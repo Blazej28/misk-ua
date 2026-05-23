@@ -54,8 +54,12 @@ export async function GET(request: NextRequest) {
     if (wlResponse.ok) {
       const wlData = await wlResponse.json()
       
-      if (wlData?.result?.subject) {
-        const subject = wlData.result.subject
+      console.log('[v0] Biała Lista response:', JSON.stringify(wlData, null, 2))
+      
+      // API może zwrócić dane w różnych strukturach
+      const subject = wlData?.result?.subject || wlData?.result?.subjects?.[0] || null
+      
+      if (subject) {
         
         // Parsuj adres (format: "ulica numer, kod miasto")
         const residenceAddress = subject.residenceAddress || ''
