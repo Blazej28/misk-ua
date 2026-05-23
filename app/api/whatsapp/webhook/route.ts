@@ -253,12 +253,24 @@ async function createAutoResponse(
     }
   }
   
-  // Check if user is responding with company selection (number)
+  // Check if user is responding with company selection (number or name)
   const companyNumber = parseInt(body?.trim())
   if (user && user.companies.length > 1 && companyNumber >= 1 && companyNumber <= user.companies.length) {
     const selectedCompany = user.companies[companyNumber - 1]
-    // TODO: Update previous message with company assignment
+    
+    // Find the most recent unassigned document (message with media_url) from this user
+    await updatePreviousDocumentWithCompany(user.id, '+' + user.phone.replace('+', ''), selectedCompany)
+    
     return `${greeting}zapisalem! Dokument zostal przypisany do firmy ${selectedCompany.name}.`
+  }
+  
+  // Check if user typed company name directly
+  if (user && user.companies.length > 1 && body?.trim()) {
+    const typedCompany = matchCompanyFromMessage(body, user.companies)
+    if (typedCompany) {
+      await updatePreviousDocumentWithCompany(user.id, '+' + user.phone.replace('+', ''), typedCompany)
+      return `${greeting}zapisalem! Dokument zostal przypisany do firmy ${typedCompany.name}.`
+    }
   }
   
   if (lowerBody.includes('faktura') || lowerBody.includes('rachunek')) {
@@ -293,4 +305,62 @@ Jak moge Ci pomoc?`
   }
   
   return 'Dzien dobry! Jestem asystentem AI Twojej Super Ksiegowej. Jak moge Ci pomoc? Mozesz wyslac zdjecie dokumentu lub zadac pytanie.'
+}
+
+// Update previous unassigned document with company info
+async function updatePreviousDocumentWithCompany(
+  userId: string,
+  userPhone: string,
+  company: { id: string; name: string }
+): Promise<void> {
+  try {
+    // Normalize phone for query
+    const phoneVariants = [
+      userPhone,
+      userPhone.replace('+', ''),
+      `whatsapp:${userPhone}`,
+      `whatsapp:+${userPhone.replace('+', '')}`
+    ]
+    
+    // Find the most recent incoming message with media that has no company assigned
+    const { data: messages, error } = await supabase
+      .from('whatsapp_messages')
+      .select('id, media_url, body, created_at')
+      .in('from_number', phoneVariants)
+      .eq('direction', 'incoming')
+      .is('company_id', null)
+      .not('media_url', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(5)
+    
+    if (error) {
+      console.error('[v0] Error finding previous documents:', error)
+      return
+    }
+    
+    if (!messages || messages.length === 0) {
+      console.log('[v0] No unassigned documents found for user')
+      return
+    }
+    
+    // Update all recent unassigned documents (in case there are multiple)
+    const messageIds = messages.map(m => m.id)
+    
+    const { error: updateError } = await supabase
+      .from('whatsapp_messages')
+      .update({
+        company_id: company.id,
+        company_name: company.name,
+        updated_at: new Date().toISOString()
+      })
+      .in('id', messageIds)
+    
+    if (updateError) {
+      console.error('[v0] Error updating documents with company:', updateError)
+    } else {
+      console.log('[v0] Updated', messageIds.length, 'documents with company:', company.name)
+    }
+  } catch (err) {
+    console.error('[v0] Error in updatePreviousDocumentWithCompany:', err)
+  }
 }
