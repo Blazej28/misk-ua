@@ -459,12 +459,177 @@ type Intent =
   | 'ask_pit_due'
   | 'ask_cit_due'
   | 'ask_ppe_due'
+  | 'ask_pfron_due'
   | 'ask_all_taxes_due'
   | 'upload_document'
   | 'create_invoice'
   | 'greeting'
   | 'help'
   | 'unknown'
+
+// =============================================================================
+// TWARDA REGUŁA SYSTEMOWA:
+// Słowa ZUS, VAT, PIT, CIT, PPE, PFRON, podatki, "do zapłaty" ZAWSZE mają 
+// pierwszeństwo przed powitaniem i przed przekazaniem do księgowej.
+// =============================================================================
+
+// Normalizacja tekstu - usuwa polskie znaki do porównywania
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/ą/g, 'a')
+    .replace(/ć/g, 'c')
+    .replace(/ę/g, 'e')
+    .replace(/ł/g, 'l')
+    .replace(/ń/g, 'n')
+    .replace(/ó/g, 'o')
+    .replace(/ś/g, 's')
+    .replace(/ź/g, 'z')
+    .replace(/ż/g, 'z')
+    .replace(/\s+/g, ' ')
+}
+
+// TWARDA REGUŁA: Słowa kluczowe podatków - jeśli występują, NIGDY nie wysyłaj powitania
+const TAX_KEYWORDS = [
+  'zus', 'vat', 'pit', 'cit', 'ppe', 'ppk', 'pfron',
+  'podatek', 'podatkow', 'podatki',
+  'do zaplaty', 'zaplacic', 'zaleglosci', 'zaleglosc',
+  'skladki', 'platnosc', 'platnosci', 'naleznosc', 'naleznosci',
+  'ile mam', 'ile do', 'kwota', 'termin platnosci'
+]
+
+function containsTaxKeyword(normalized: string): boolean {
+  return TAX_KEYWORDS.some(kw => normalized.includes(kw))
+}
+
+// Główna funkcja detekcji intencji - PODATKI NAJPIERW
+async function detectIntentAsync(message: string): Promise<Intent> {
+  const raw = message || ''
+  const normalized = normalizeText(raw)
+  
+  console.log('[v0] === INTENT DETECTION ===')
+  console.log('[v0] rawMessage:', raw.substring(0, 100))
+  console.log('[v0] normalizedMessage:', normalized.substring(0, 100))
+  
+  // 1. NAJPIERW sprawdź wzorce z bazy danych
+  const dbPatterns = await getIntentPatternsFromDB()
+  
+  if (dbPatterns && dbPatterns.length > 0) {
+    for (const p of dbPatterns) {
+      let matches = false
+      const patternNorm = normalizeText(p.pattern)
+      
+      switch (p.pattern_type) {
+        case 'exact':
+          matches = normalized === patternNorm
+          break
+        case 'contains':
+          matches = normalized.includes(patternNorm)
+          break
+        case 'starts_with':
+          matches = normalized.startsWith(patternNorm)
+          break
+        case 'ends_with':
+          matches = normalized.endsWith(patternNorm)
+          break
+        case 'regex':
+          try {
+            const regex = new RegExp(p.pattern, 'i')
+            matches = regex.test(raw)
+          } catch {
+            // Invalid regex - skip
+          }
+          break
+      }
+      
+      if (matches) {
+        console.log('[v0] DB pattern matched:', p.pattern, '->', p.intent_type)
+        return p.intent_type
+      }
+    }
+  }
+  
+  // 2. TWARDA REGUŁA: Sprawdź słowa kluczowe podatków
+  // Jeśli wiadomość zawiera słowo podatkowe, MUSI zwrócić intencję podatkową
+  
+  // ZUS - każde wystąpienie słowa "zus" = pytanie o ZUS
+  if (normalized.includes('zus')) {
+    console.log('[v0] HARD RULE: Found "zus" -> ask_zus_due')
+    return 'ask_zus_due'
+  }
+  
+  // VAT - każde wystąpienie słowa "vat" = pytanie o VAT
+  if (normalized.includes('vat')) {
+    console.log('[v0] HARD RULE: Found "vat" -> ask_vat_due')
+    return 'ask_vat_due'
+  }
+  
+  // PIT - każde wystąpienie słowa "pit" = pytanie o PIT
+  if (normalized.includes('pit')) {
+    console.log('[v0] HARD RULE: Found "pit" -> ask_pit_due')
+    return 'ask_pit_due'
+  }
+  
+  // CIT - każde wystąpienie słowa "cit" = pytanie o CIT
+  if (normalized.includes('cit')) {
+    console.log('[v0] HARD RULE: Found "cit" -> ask_cit_due')
+    return 'ask_cit_due'
+  }
+  
+  // PPE/PPK - każde wystąpienie = pytanie o PPE
+  if (normalized.includes('ppe') || normalized.includes('ppk')) {
+    console.log('[v0] HARD RULE: Found "ppe/ppk" -> ask_ppe_due')
+    return 'ask_ppe_due'
+  }
+  
+  // PFRON - każde wystąpienie = pytanie o PFRON
+  if (normalized.includes('pfron')) {
+    console.log('[v0] HARD RULE: Found "pfron" -> ask_pfron_due')
+    return 'ask_pfron_due'
+  }
+  
+  // Ogólne pytania o płatności/podatki -> wszystkie zobowiązania
+  const allTaxPatterns = [
+    'podatek', 'podatkow', 'podatki',
+    'do zaplaty', 'zaplacic', 'zaleglosci', 'zaleglosc',
+    'ile mam', 'co mam', 'ile do', 'co do',
+    'platnosci', 'naleznosci', 'skladki',
+    'ile razem', 'ile lacznie', 'suma'
+  ]
+  
+  if (allTaxPatterns.some(p => normalized.includes(p))) {
+    console.log('[v0] HARD RULE: Found general tax keyword -> ask_all_taxes_due')
+    return 'ask_all_taxes_due'
+  }
+  
+  // 3. Document upload keywords
+  if (normalized.includes('faktura') || normalized.includes('rachunek') || normalized.includes('dokument')) {
+    return 'upload_document'
+  }
+  
+  // 4. Help keywords
+  if (normalized.includes('pomoc') || normalized.includes('help') || normalized === 'start') {
+    return 'help'
+  }
+  
+  // 5. Powitanie - TYLKO jeśli NIE MA słów kluczowych podatków
+  const greetings = ['czesc', 'dzien dobry', 'witam', 'hej', 'siema', 'hello', 'hi']
+  const isOnlyGreeting = greetings.some(g => normalized === g || normalized.startsWith(g + ' ') || normalized.startsWith(g + ','))
+  
+  if (isOnlyGreeting && !containsTaxKeyword(normalized)) {
+    console.log('[v0] Pure greeting detected (no tax keywords)')
+    return 'greeting'
+  }
+  
+  // 6. Unknown - ale jeśli są słowa kluczowe podatków, zwróć ask_all_taxes_due
+  if (containsTaxKeyword(normalized)) {
+    console.log('[v0] Unknown but has tax keywords -> ask_all_taxes_due')
+    return 'ask_all_taxes_due'
+  }
+  
+  return 'unknown'
+}
 
 // Cache dla wzorców z bazy danych (odświeżany co 5 minut)
 let cachedPatterns: Array<{
@@ -491,7 +656,7 @@ async function getIntentPatternsFromDB(): Promise<typeof cachedPatterns> {
 
     if (error) {
       console.error('[v0] Error fetching intent patterns:', error)
-      return cachedPatterns // Zwróć stary cache jeśli błąd
+      return cachedPatterns
     }
 
     cachedPatterns = data as typeof cachedPatterns
@@ -502,161 +667,6 @@ async function getIntentPatternsFromDB(): Promise<typeof cachedPatterns> {
     console.error('[v0] Exception fetching intent patterns:', err)
     return cachedPatterns
   }
-}
-
-// Detect intent - najpierw sprawdza wzorce z bazy, potem hardkodowane
-async function detectIntentAsync(message: string): Promise<Intent> {
-  const lower = message.toLowerCase().trim()
-  
-  // 1. Pobierz wzorce z bazy danych
-  const dbPatterns = await getIntentPatternsFromDB()
-  
-  if (dbPatterns && dbPatterns.length > 0) {
-    for (const p of dbPatterns) {
-      let matches = false
-      
-      switch (p.pattern_type) {
-        case 'exact':
-          matches = lower === p.pattern
-          break
-        case 'contains':
-          matches = lower.includes(p.pattern)
-          break
-        case 'starts_with':
-          matches = lower.startsWith(p.pattern)
-          break
-        case 'ends_with':
-          matches = lower.endsWith(p.pattern)
-          break
-        case 'regex':
-          try {
-            const regex = new RegExp(p.pattern, 'i')
-            matches = regex.test(lower)
-          } catch {
-            // Invalid regex - skip
-          }
-          break
-      }
-      
-      if (matches) {
-        console.log('[v0] DB pattern matched:', p.pattern, '->', p.intent_type)
-        return p.intent_type
-      }
-    }
-  }
-  
-  // 2. Fallback do hardkodowanych wzorców (dla wstecznej kompatybilności)
-  return detectIntentFallback(lower)
-}
-
-// Synchroniczna wersja dla wstecznej kompatybilności  
-function detectIntent(message: string): Intent {
-  return detectIntentFallback(message.toLowerCase().trim())
-}
-
-// Hardkodowane wzorce (fallback)
-function detectIntentFallback(lower: string): Intent {
-  // REGUŁA: Jeśli wiadomość zawiera słowa kluczowe podatków/płatności, NIGDY nie zwracaj 'greeting'
-  const taxKeywords = ['zus', 'vat', 'pit', 'cit', 'ppe', 'ppk', 'podatek', 'podatkow', 'podatków', 
-                       'zaplacic', 'zapłacić', 'zaplaty', 'zapłaty', 'zaleglosc', 'zaległość',
-                       'skladki', 'składki', 'platnosc', 'płatność', 'naleznosc', 'należność',
-                       'ile mam', 'ile do', 'kwota', 'termin']
-  const hasTaxKeyword = taxKeywords.some(kw => lower.includes(kw))
-  
-  // ZUS patterns - rozszerzone
-  const zusPatterns = [
-    'ile zus', 'ile za zus', 'ile mam zaplacic zus', 'ile mam zapłacić zus',
-    'ile mam zaplacic za zus', 'ile mam zapłacić za zus',
-    'zus do zaplaty', 'zus do zapłaty', 
-    'skladki zus', 'składki zus', 'zus skladki', 'zus składki',
-    'kwota zus', 'wysokosc zus', 'wysokość zus',
-    'zus?', 'a zus', 'co z zus', 'jak zus', 'moj zus', 'mój zus'
-  ]
-  if (zusPatterns.some(p => lower.includes(p)) || 
-      (lower.includes('zus') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
-    return 'ask_zus_due'
-  }
-  
-  // VAT patterns - rozszerzone
-  const vatPatterns = [
-    'ile vat', 'ile za vat', 'vat do zaplaty', 'vat do zapłaty',
-    'ile mam zaplacic vat', 'ile mam zapłacić vat', 'kwota vat',
-    'vat?', 'a vat', 'co z vat', 'jak vat', 'moj vat', 'mój vat'
-  ]
-  if (vatPatterns.some(p => lower.includes(p)) || 
-      (lower.includes('vat') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
-    return 'ask_vat_due'
-  }
-  
-  // PIT patterns - rozszerzone
-  const pitPatterns = [
-    'ile pit', 'ile za pit', 'pit do zaplaty', 'pit do zapłaty',
-    'ile mam zaplacic pit', 'ile mam zapłacić pit', 'kwota pit',
-    'pit?', 'a pit', 'co z pit', 'jak pit', 'moj pit', 'mój pit'
-  ]
-  if (pitPatterns.some(p => lower.includes(p)) || 
-      (lower.includes('pit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
-    return 'ask_pit_due'
-  }
-  
-  // CIT patterns - rozszerzone
-  const citPatterns = [
-    'ile cit', 'ile za cit', 'cit do zaplaty', 'cit do zapłaty',
-    'ile mam zaplacic cit', 'ile mam zapłacić cit', 'kwota cit',
-    'cit?', 'a cit', 'co z cit', 'jak cit'
-  ]
-  if (citPatterns.some(p => lower.includes(p)) || 
-      (lower.includes('cit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
-    return 'ask_cit_due'
-  }
-  
-  // PPE/PPK patterns
-  const ppePatterns = [
-    'ile ppe', 'ile ppk', 'ppe do zaplaty', 'ppk do zaplaty',
-    'ile mam zaplacic ppe', 'ile mam zapłacić ppk',
-    'ppe?', 'ppk?'
-  ]
-  if (ppePatterns.some(p => lower.includes(p)) || ((lower.includes('ppe') || lower.includes('ppk')) && (lower.includes('ile') || lower.includes('?')))) {
-    return 'ask_ppe_due'
-  }
-  
-  // All taxes patterns - rozszerzone
-  const allTaxPatterns = [
-    'ile podatkow', 'ile podatków', 'ile mam razem', 'ile wszystkiego',
-    'ile lacznie', 'ile łącznie', 'ile razem do zaplaty', 'ile razem do zapłaty',
-    'wszystkie podatki', 'suma podatkow', 'suma podatków',
-    'ile mam do zaplaty', 'ile mam do zapłaty', 'ile do zaplaty', 'ile do zapłaty',
-    'co mam zaplacic', 'co mam zapłacić', 'ile mam zaplacic', 'ile mam zapłacić',
-    'moje zaleglosci', 'moje zaległości', 'zaleglosci', 'zaległości',
-    'naleznosci', 'należności', 'platnosci', 'płatności',
-    'co do zaplaty', 'co do zapłaty', 'do zaplacenia', 'do zapłacenia'
-  ]
-  if (allTaxPatterns.some(p => lower.includes(p))) {
-    return 'ask_all_taxes_due'
-  }
-  
-  // Jeśli zawiera słowo kluczowe podatku ale nie pasuje do konkretnego - pytaj o wszystkie
-  if (hasTaxKeyword && (lower.includes('ile') || lower.includes('?') || lower.includes('zaplacic') || lower.includes('zapłacić'))) {
-    return 'ask_all_taxes_due'
-  }
-  
-  // Document upload
-  if (lower.includes('faktura') || lower.includes('rachunek') || lower.includes('dokument')) {
-    return 'upload_document'
-  }
-  
-  // Greeting
-  const greetings = ['czesc', 'cześć', 'hej', 'siema', 'dzien dobry', 'dzień dobry', 'witam', 'hello', 'hi', 'start']
-  if (greetings.some(g => lower === g || lower.startsWith(g + ' ') || lower.startsWith(g + ','))) {
-    return 'greeting'
-  }
-  
-  // Help
-  if (lower.includes('pomoc') || lower.includes('help')) {
-    return 'help'
-  }
-  
-  return 'unknown'
 }
 
 // Handle tax-related intents - uses mockMonthlyPeriods data
@@ -758,6 +768,16 @@ async function handleTaxIntent(
           response += `- CIT: Nie zatwierdzono jeszcze\n`
         }
         break
+      
+      case 'ask_ppe_due':
+        // PPE/PPK - sprawdź czy jest w danych
+        response += `- PPE/PPK: Brak danych w systemie\n`
+        break
+      
+      case 'ask_pfron_due':
+        // PFRON - sprawdź czy jest w danych
+        response += `- PFRON: Brak danych w systemie\n`
+        break
         
       case 'ask_all_taxes_due':
         // ZUS
@@ -799,22 +819,31 @@ async function handleTaxIntent(
   
   // Add total if multiple companies or all taxes
   if (totalAmount > 0 && (user.companies.length > 1 || intent === 'ask_all_taxes_due')) {
-    response += `RAZEM do zaplaty: ${totalAmount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl`
+    response += `Lacznie do zaplaty: ${totalAmount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl`
   } else if (totalAmount === 0 && response.includes('Oplacone')) {
     // All paid - no action needed
   } else if (totalAmount === 0) {
     const taxLabel = intent === 'ask_zus_due' ? 'ZUS' : 
                      intent === 'ask_vat_due' ? 'VAT' : 
                      intent === 'ask_pit_due' ? 'PIT' : 
-                     intent === 'ask_cit_due' ? 'CIT' : 'podatki'
+                     intent === 'ask_cit_due' ? 'CIT' : 
+                     intent === 'ask_ppe_due' ? 'PPE/PPK' :
+                     intent === 'ask_pfron_due' ? 'PFRON' : 'podatki'
     response = userName 
-      ? `${userName}, nie masz zaleglosci ${taxLabel} do zaplaty.`
-      : `Nie masz zaleglosci ${taxLabel} do zaplaty.`
+      ? `${userName}, nie masz zatwierdzonych zobowiazan ${taxLabel} do zaplaty.`
+      : `Nie masz zatwierdzonych zobowiazan ${taxLabel} do zaplaty.`
   }
   
-  // Add greeting if we have data
+  // Add header with user name and tax type
   if (userName && totalAmount > 0) {
-    response = `${userName}, oto Twoje zobowiazania:\n\n` + response
+    const taxLabel = intent === 'ask_zus_due' ? 'ZUS' : 
+                     intent === 'ask_vat_due' ? 'VAT' : 
+                     intent === 'ask_pit_due' ? 'PIT' : 
+                     intent === 'ask_cit_due' ? 'CIT' : 
+                     intent === 'ask_ppe_due' ? 'PPE/PPK' :
+                     intent === 'ask_pfron_due' ? 'PFRON' :
+                     intent === 'ask_all_taxes_due' ? 'aktualnie' : ''
+    response = `${userName}, ${taxLabel} do zaplaty:\n\n` + response
   }
   
   console.log('[v0] Final response:', response.substring(0, 150) + '...')
