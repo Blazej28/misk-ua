@@ -19,7 +19,8 @@ interface CompanyData {
 
 // Klucz testowy GUS BIR (oficjalny, publiczny)
 const GUS_API_KEY = 'abcde12345abcde12345'
-const GUS_URL = 'https://wyszukiwarkaregontest.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc'
+// Produkcyjny endpoint (testowy nie ma prawdziwych danych!)
+const GUS_URL = 'https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc'
 
 // Formatowanie daty do YYYY-MM-DD
 function getFormattedDate(): string {
