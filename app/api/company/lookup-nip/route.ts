@@ -93,26 +93,59 @@ async function loginToGus(): Promise<string | null> {
 
 // Parsowanie XML odpowiedzi GUS
 function parseGusResponse(xml: string): CompanyData | null {
-  // Wyciągnij dane z CDATA
-  const cdataMatch = xml.match(/<DaneSzukajPodmiotyResult><!\[CDATA\[([\s\S]*?)\]\]><\/DaneSzukajPodmiotyResult>/)
-  if (!cdataMatch) return null
+  // GUS może zwrócić dane jako CDATA lub jako XML entities
+  let data = ''
   
-  const data = cdataMatch[1]
+  // Próba 1: CDATA
+  const cdataMatch = xml.match(/<DaneSzukajPodmiotyResult><!\[CDATA\[([\s\S]*?)\]\]><\/DaneSzukajPodmiotyResult>/)
+  if (cdataMatch) {
+    data = cdataMatch[1]
+  } else {
+    // Próba 2: XML entities (np. &lt; &gt;)
+    const entityMatch = xml.match(/<DaneSzukajPodmiotyResult>([\s\S]*?)<\/DaneSzukajPodmiotyResult>/)
+    if (entityMatch) {
+      // Dekoduj XML entities
+      data = entityMatch[1]
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#xD;/g, '')
+        .replace(/&#xA;/g, '')
+    }
+  }
+  
+  if (!data) return null
   
   // Parsuj poszczególne pola
   const getValue = (field: string): string => {
     const match = data.match(new RegExp(`<${field}>([^<]*)<\/${field}>`))
-    return match ? match[1] : ''
+    return match ? match[1].trim() : ''
   }
   
   const name = getValue('Nazwa')
   if (!name) return null
   
+  // Sprawdź czy firma jest zamknięta
+  const dataZakonczenia = getValue('DataZakonczeniaDzialalnosci')
+  if (dataZakonczenia) {
+    // Firma zamknięta - nie zwracaj jej
+    return null
+  }
+  
+  const nrNieruchomosci = getValue('NrNieruchomosci')
+  const nrLokalu = getValue('NrLokalu')
+  const ulica = getValue('Ulica')
+  
+  let street = ulica
+  if (nrNieruchomosci) street += ' ' + nrNieruchomosci
+  if (nrLokalu) street += '/' + nrLokalu
+  
   return {
     name: name,
     nip: getValue('Nip'),
     regon: getValue('Regon'),
-    street: getValue('Ulica') + (getValue('NrNieruchomosci') ? ' ' + getValue('NrNieruchomosci') : '') + (getValue('NrLokalu') ? '/' + getValue('NrLokalu') : ''),
+    street: street.trim(),
     city: getValue('Miejscowosc'),
     postalCode: getValue('KodPocztowy'),
     voivodeship: getValue('Wojewodztwo'),

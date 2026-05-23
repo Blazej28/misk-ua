@@ -283,7 +283,13 @@ export default function CompaniesPage() {
           postal_code: result.postalCode || '',
           voivodeship: result.voivodeship || '',
         }))
-        setNipSuccess(`Pobrano dane firmy: ${result.name}`)
+        // Informacja o źródle danych
+        const isVatOnly = !result.regon && !result.street
+        if (isVatOnly) {
+          setNipSuccess(`Pobrano dane z rejestru VAT: ${result.name}. Pełna nazwa firmy może być inna - możesz ją edytować poniżej.`)
+        } else {
+          setNipSuccess(`Pobrano dane firmy: ${result.name}`)
+        }
       } else {
         setNipError(data.error || 'Nie znaleziono firmy o podanym NIP')
       }
