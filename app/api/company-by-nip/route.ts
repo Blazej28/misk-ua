@@ -141,19 +141,30 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
     return { data: null }
   }
 
-  // Adres w v3 może być w różnych polach
-  const adresObj = (
-    firma.adresDzialalnosci || 
-    firma.adresGlowneMiejsceWykonywaniaDzialalnosci ||
-    firma.adresStalegoMiejscaWykonywaniaDzialalnosci ||
-    firma.adresKorespondencyjny ||
-    firma.adres || 
-    {}
-  ) as Record<string, string>
+  // Adres w v3 może być w różnych polach - sprawdź czy obiekt nie jest pusty
+  const getAdres = () => {
+    const candidates = [
+      firma.adresDzialalnosci,
+      firma.adresGlowneMiejsceWykonywaniaDzialalnosci,
+      firma.adresStalegoMiejscaWykonywaniaDzialalnosci,
+      firma.adresKorespondencyjny,
+      firma.adres,
+    ]
+    for (const addr of candidates) {
+      if (addr && typeof addr === 'object' && Object.keys(addr as object).length > 0) {
+        return addr as Record<string, string>
+      }
+    }
+    return {} as Record<string, string>
+  }
+  const adresObj = getAdres()
 
   // REGON jest w obiekcie wlasciciel (dla JDG)
   const wlasciciel = (firma.wlasciciel || {}) as Record<string, string>
   const regon = (firma.regon || wlasciciel.regon || '') as string
+
+  console.log('[v0] CEIDG adresObj:', JSON.stringify(adresObj))
+  console.log('[v0] CEIDG wlasciciel.regon:', wlasciciel.regon, 'final regon:', regon)
 
   const companyData: CompanyData = {
     name: businessName,
