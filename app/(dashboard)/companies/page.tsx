@@ -262,10 +262,10 @@ export default function CompaniesPage() {
     }
   }, [isAddDialogOpen])
 
-  // Pobierz dane firmy po NIP
+  // Pobierz dane firmy po NIP z GUS (CEIDG/KRS)
   const handleLookupNip = async () => {
     if (!newCompany.nip || newCompany.nip.replace(/[-\s]/g, '').length < 10) {
-      setNipError('Wprowadź pełny numer NIP (10 cyfr)')
+      setNipError('Wprowadz pelny numer NIP (10 cyfr)')
       return
     }
 
@@ -274,73 +274,33 @@ export default function CompaniesPage() {
     setNipSuccess(null)
 
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}`)
+      // Uzywamy nowego API /api/gus
+      const response = await fetch(`/api/gus?nip=${newCompany.nip}`)
       const data = await response.json()
 
-      if (response.ok && data.name) {
-        // API zwraca dane z określeniem źródła i statusem VAT
+      if (response.ok && data.success) {
+        const company = data.company
         setNewCompany(prev => ({
           ...prev,
-          name: data.name || prev.name,
-          regon: data.regon || '',
-          krs: data.krs || '',
-          address: data.address || '',
-          street: data.street || '',
-          city: data.city || '',
-          postal_code: data.postalCode || '',
-          voivodeship: data.voivodeship || '',
-          vat_payer: data.isVatPayer ?? false, // Automatycznie ustaw na podstawie Białej Listy
+          name: company.name || prev.name,
+          regon: company.regon || '',
+          krs: company.krs || '',
+          address: company.address || '',
+          street: company.street || '',
+          city: company.city || '',
+          postal_code: company.postalCode || '',
+          voivodeship: company.voivodeship || '',
+          vat_payer: company.isVatPayer ?? false,
         }))
         
-        // Informacja o źródle danych i statusie VAT
-        const sourceLabels: Record<string, string> = {
-          'CEIDG': 'CEIDG',
-          'GUS': 'GUS REGON',
-          'VAT_WHITELIST': 'rejestru VAT (tylko imię i nazwisko dla JDG)',
-        }
-        const sourceLabel = sourceLabels[data.source] || data.source
-        
-        // Dodaj info o statusie VAT
-        const vatInfo = data.isVatPayer 
-          ? ' (czynny płatnik VAT)' 
-          : ' (nie jest czynnym płatnikiem VAT)'
-        
-        if (data.source === 'VAT_WHITELIST') {
-          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}. Pełna nazwa firmy może być inna - możesz ją edytować.`)
-        } else {
-          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}`)
-        }
+        setNipSuccess(`Pobrano dane z ${data.source}: ${company.name}`)
+        toast.success(`Dane pobrane z ${data.source}`)
       } else {
-        // Firma nie znaleziona - pokaż informację z linkiem do CEIDG
-        setNipError(null)
-        setNipSuccess(null)
-        // Ustaw specjalny stan dla braku wyników - odznacz płatnika VAT
-        setNewCompany(prev => ({
-          ...prev,
-          name: '',
-          regon: '',
-          krs: '',
-          address: '',
-          street: '',
-          city: '',
-          postal_code: '',
-          voivodeship: '',
-          vat_payer: false, // Nie znaleziono = domyślnie nie jest płatnikiem VAT
-        }))
-        // Pokaż alert z linkiem do CEIDG
-        toast.error(
-          'Firma nie znaleziona w rejestrze VAT. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.',
-          {
-            duration: 8000,
-            action: {
-              label: 'Otwórz CEIDG',
-              onClick: () => window.open('https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx', '_blank'),
-            },
-          }
-        )
+        setNipError(data.error || 'Firma nie znaleziona')
+        toast.error('Firma nie znaleziona w rejestrze. Wpisz dane recznie.')
       }
     } catch (error) {
-      setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')
+      setNipError('Blad podczas pobierania danych. Wprowadz dane recznie.')
     } finally {
       setIsLoadingNip(false)
     }
