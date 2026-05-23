@@ -36,14 +36,13 @@ import {
 } from '@/components/ui/sidebar'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
-import { getUserCompanies } from '@/lib/mock-data'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { CompanySwitcher } from '@/components/company-switcher'
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { currentUser, viewMode, activeCompany, activeRole } = useApp()
+  const { currentUser, viewMode, activeCompany, activeRole, userCompanies } = useApp()
   const { approvals, whatsappMessages, documents } = useDataStore()
   
   // Calculate dynamic badges
@@ -60,8 +59,7 @@ export function AppSidebar() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
-  // Pobierz firmy użytkownika dla dynamicznej nazwy menu
-  const userCompanies = getUserCompanies(currentUser.id)
+  // Dynamiczna nazwa menu w zależności od liczby firm
   const hasOneCompany = userCompanies.length === 1
   const companiesMenuTitle = hasOneCompany ? 'Moja firma' : 'Moje firmy'
   

@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
-import { mockUsers, getUserRoleInCompany } from './mock-data'
+import { mockUsers } from './mock-data'
 import { useDataStore } from './store'
 import type { Company, User, UserRole } from './types'
 
@@ -45,12 +45,13 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
   const [viewMode, setViewMode] = useState<'accountant' | 'client'>('accountant')
   
-  // Use store's getUserCompanies which includes DB companies
-  const { getUserCompanies, loadUserCompaniesFromDb } = useDataStore()
+  // Use store's functions which include DB data
+  const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
   const userCompanies = getUserCompanies(currentUser.id)
   
+  // Get role from store (which includes DB company_users)
   const activeRole = activeCompany 
-    ? (getUserRoleInCompany(currentUser.id, activeCompany.id) as UserRole | undefined) ?? null
+    ? getUserRoleInCompany(currentUser.id, activeCompany.id)
     : null
   
   // Load companies from database on mount and user change
@@ -83,7 +84,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
         setViewMode('client')
       }
     }
-  }, [currentUser.id, userCompanies])
+  }, [currentUser.id, userCompanies, getUserRoleInCompany])
   
   // Also update when initialUserId changes
   useEffect(() => {
