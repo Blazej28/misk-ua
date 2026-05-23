@@ -57,6 +57,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
+import { getUserCompanies, mockCompanyUsers } from '@/lib/mock-data'
 
 interface NipLookupResult {
   name: string
@@ -75,7 +76,7 @@ export default function CompaniesPage() {
   const router = useRouter()
   const { viewMode, setActiveCompany } = useApp()
   const { companies, addCompany, updateCompany } = useDataStore()
-  const { user } = useAuth()
+  const { currentUser } = useAuth()
   const [searchQuery, setSearchQuery] = useState('')
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
@@ -150,7 +151,7 @@ export default function CompaniesPage() {
   // Dodaj firmę - zapis do Supabase + lokalny store
   const handleAddCompany = async () => {
     if (!newCompany.name || !newCompany.nip) return
-    if (!user) {
+    if (!currentUser) {
       setSaveError('Musisz być zalogowany, aby dodać firmę')
       return
     }
@@ -175,7 +176,7 @@ export default function CompaniesPage() {
           voivodeship: newCompany.voivodeship,
           taxForm: newCompany.tax_form,
           vatPayer: newCompany.vat_payer,
-          userId: user.id,
+          userId: currentUser.id,
           role: 'company_owner', // Twórca firmy jest jej właścicielem
         }),
       })
@@ -230,16 +231,29 @@ export default function CompaniesPage() {
     setNipSuccess(null)
   }
 
-  const filteredCompanies = companies.filter(company =>
+  // Sprawdź czy użytkownik ma uprawnienia do zarządzania firmami
+  // Pobierz role użytkownika ze wszystkich firm
+  const userRoles = currentUser 
+    ? mockCompanyUsers.filter(cu => cu.user_id === currentUser.id).map(cu => cu.role)
+    : []
+  
+  const canManageCompanies = userRoles.some(role => 
+    role === 'accountant' || 
+    role === 'company_owner' || 
+    role === 'company_admin' || 
+    role === 'super_admin'
+  )
+  
+  // Pobierz tylko firmy użytkownika (nie wszystkie)
+  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
+  
+  // Filtruj firmy użytkownika po wyszukiwaniu
+  const filteredCompanies = userCompanies.filter(company =>
     company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     company.nip.includes(searchQuery)
   )
-
-  // Sprawdź czy użytkownik ma uprawnienia do zarządzania firmami
-  const userRole = user?.role
-  const canManageCompanies = userRole === 'accountant' || userRole === 'company_owner' || userRole === 'company_admin' || userRole === 'super_admin'
   
-  if (!canManageCompanies) {
+  if (!currentUser || !canManageCompanies) {
     return (
       <div className="flex items-center justify-center h-64">
         <p className="text-muted-foreground">Brak dostępu do tej strony.</p>
