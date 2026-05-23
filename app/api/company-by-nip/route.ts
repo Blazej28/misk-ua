@@ -68,9 +68,11 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
   }
 
   try {
-    const response = await fetch(
-      `https://dane.biznes.gov.pl/api/ceidg/v2/firmy?nip=${nip}`,
-      {
+    // API v2 wymaga parametru jako tablicy: nip[]=XXXXXXXXXX
+    const url = `https://dane.biznes.gov.pl/api/ceidg/v2/firmy?nip=${nip}`
+    console.log('[v0] CEIDG API URL:', url)
+    
+    const response = await fetch(url, {
         headers: {
           'Accept': 'application/json',
           'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
@@ -79,52 +81,47 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
       }
     )
 
+    console.log('[v0] CEIDG API response status:', response.status)
+
     if (response.status === 401) {
       console.log('[v0] CEIDG API: Unauthorized - invalid token')
       return { data: null, error: 'ceidg_unauthorized' }
     }
 
     if (response.status === 404) {
+      // Spróbuj alternatywny endpoint /firma (pojedyncza firma)
+      console.log('[v0] CEIDG API: Trying alternative endpoint /firma')
+      const altUrl = `https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=${nip}`
+      const altResponse = await fetch(altUrl, {
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
+        },
+        signal: AbortSignal.timeout(10000),
+      })
+      
+      console.log('[v0] CEIDG API /firma response status:', altResponse.status)
+      
+      if (altResponse.ok) {
+        const altData = await altResponse.json()
+        console.log('[v0] CEIDG /firma response:', JSON.stringify(altData, null, 2).substring(0, 500))
+        return parseCeidgResponse(altData, nip)
+      }
+      
       console.log('[v0] CEIDG API: Company not found')
       return { data: null }
     }
 
     if (!response.ok) {
-      console.log('[v0] CEIDG API error:', response.status)
+      const errorText = await response.text()
+      console.log('[v0] CEIDG API error:', response.status, errorText.substring(0, 200))
       return { data: null, error: 'ceidg_unavailable' }
     }
 
     const data = await response.json()
+    console.log('[v0] CEIDG /firmy response:', JSON.stringify(data, null, 2).substring(0, 500))
     
-    // CEIDG v2 returns array of firms
-    const firma = data?.firmy?.[0] || data?.firma || data?.[0]
-    
-    if (!firma) {
-      return { data: null }
-    }
-
-    const adres = firma.adresDzialalnosci || firma.adresGlowneMiejsceWykonywaniaDzialalnosci || {}
-    const wlasciciel = firma.wlasciciel || {}
-    
-    // Build full business name (firma przedsiębiorcy)
-    const businessName = firma.nazwa || 
-                         firma.firmaPrzedsiebiorcy || 
-                         `${wlasciciel.imie || ''} ${wlasciciel.nazwisko || ''}`.trim()
-
-    const companyData: CompanyData = {
-      name: businessName,
-      nip: nip,
-      regon: firma.regon || '',
-      street: buildStreet(adres),
-      city: adres.miasto || adres.miejscowosc || '',
-      postalCode: adres.kodPocztowy || '',
-      voivodeship: adres.wojewodztwo || '',
-      status: mapCeidgStatus(firma.status),
-      source: 'CEIDG',
-    }
-
-    console.log('[v0] CEIDG found:', companyData.name)
-    return { data: companyData }
+    return parseCeidgResponse(data, nip)
 
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
@@ -134,6 +131,50 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
     console.error('[v0] CEIDG fetch error:', error)
     return { data: null, error: 'ceidg_unavailable' }
   }
+}
+
+// Parse CEIDG response
+function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data: CompanyData | null; error?: string } {
+  // CEIDG v2 może zwracać różne struktury
+  const firmy = data?.firmy as Record<string, unknown>[] | undefined
+  const firma = (firmy?.[0] || data?.firma || data) as Record<string, unknown> | undefined
+  
+  if (!firma || typeof firma !== 'object') {
+    return { data: null }
+  }
+
+  // Różne możliwe lokalizacje adresu
+  const adres = (firma.adresDzialalnosci || 
+                 firma.adresGlowneMiejsceWykonywaniaDzialalnosci || 
+                 firma.adres || 
+                 {}) as Record<string, string>
+  
+  const wlasciciel = (firma.wlasciciel || firma.przedsiebiorca || {}) as Record<string, string>
+  
+  // Pełna nazwa firmy (firmaPrzedsiebiorcy to oficjalna nazwa JDG)
+  const businessName = (firma.nazwa || 
+                       firma.firmaPrzedsiebiorcy || 
+                       firma.nazwaSkrocona ||
+                       `${wlasciciel.imie || ''} ${wlasciciel.nazwisko || ''}`.trim()) as string
+
+  if (!businessName) {
+    return { data: null }
+  }
+
+  const companyData: CompanyData = {
+    name: businessName,
+    nip: nip,
+    regon: (firma.regon || '') as string,
+    street: buildStreet(adres),
+    city: (adres.miasto || adres.miejscowosc || '') as string,
+    postalCode: (adres.kodPocztowy || adres.kod || '') as string,
+    voivodeship: (adres.wojewodztwo || '') as string,
+    status: mapCeidgStatus((firma.status || '') as string),
+    source: 'CEIDG',
+  }
+
+  console.log('[v0] CEIDG parsed:', companyData.name)
+  return { data: companyData }
 }
 
 // Source 2: GUS REGON/BIR API (SOAP)
