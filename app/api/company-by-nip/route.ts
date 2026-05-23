@@ -26,6 +26,8 @@ interface CompanyData {
   voivodeship?: string
   status: 'active' | 'inactive' | 'unknown'
   source: 'CEIDG' | 'GUS' | 'VAT_WHITELIST'
+  isVatPayer?: boolean  // Czy jest czynnym płatnikiem VAT (z Białej Listy)
+  vatStatus?: string    // Szczegółowy status VAT
 }
 
 interface ErrorResponse {
@@ -441,6 +443,41 @@ function mapCeidgStatus(status: string): 'active' | 'inactive' | 'unknown' {
   return 'unknown'
 }
 
+// Helper: Check VAT status from Biała Lista (only VAT status, not company data)
+async function checkVatStatus(nip: string): Promise<{ isVatPayer: boolean; vatStatus: string }> {
+  try {
+    const today = new Date().toISOString().split('T')[0]
+    
+    const response = await fetch(
+      `https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`,
+      {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      }
+    )
+
+    if (!response.ok) {
+      return { isVatPayer: false, vatStatus: 'unknown' }
+    }
+
+    const data = await response.json()
+    const subject = data?.result?.subject || data?.result?.subjects?.[0]
+    
+    if (!subject) {
+      // Firma nie jest na Białej Liście = nie jest czynnym płatnikiem VAT
+      return { isVatPayer: false, vatStatus: 'not_registered' }
+    }
+
+    // statusVat może być: "Czynny", "Zwolniony", "Niezarejestrowany"
+    const statusVat = subject.statusVat || ''
+    const isVatPayer = statusVat.toLowerCase() === 'czynny'
+    
+    return { isVatPayer, vatStatus: statusVat }
+  } catch {
+    return { isVatPayer: false, vatStatus: 'unknown' }
+  }
+}
+
 // Main API handler
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
@@ -481,7 +518,13 @@ export async function GET(request: NextRequest) {
   // Source 1: CEIDG
   const ceidgResult = await fetchFromCeidg(nip)
   if (ceidgResult.data) {
-    return NextResponse.json(ceidgResult.data)
+    // Sprawdź status VAT z Białej Listy
+    const vatInfo = await checkVatStatus(nip)
+    return NextResponse.json({
+      ...ceidgResult.data,
+      isVatPayer: vatInfo.isVatPayer,
+      vatStatus: vatInfo.vatStatus,
+    })
   }
   if (ceidgResult.error) {
     errors.push(`CEIDG: ${ceidgResult.error}`)
@@ -490,7 +533,13 @@ export async function GET(request: NextRequest) {
   // Source 2: GUS REGON
   const gusResult = await fetchFromGus(nip)
   if (gusResult.data) {
-    return NextResponse.json(gusResult.data)
+    // Sprawdź status VAT z Białej Listy
+    const vatInfo = await checkVatStatus(nip)
+    return NextResponse.json({
+      ...gusResult.data,
+      isVatPayer: vatInfo.isVatPayer,
+      vatStatus: vatInfo.vatStatus,
+    })
   }
   if (gusResult.error) {
     errors.push(`GUS: ${gusResult.error}`)
@@ -499,7 +548,13 @@ export async function GET(request: NextRequest) {
   // Source 3: VAT Whitelist (fallback)
   const vatResult = await fetchFromVatWhitelist(nip)
   if (vatResult.data) {
-    return NextResponse.json(vatResult.data)
+    // Dane z Białej Listy - firma jest na liście więc sprawdź status
+    const vatInfo = await checkVatStatus(nip)
+    return NextResponse.json({
+      ...vatResult.data,
+      isVatPayer: vatInfo.isVatPayer,
+      vatStatus: vatInfo.vatStatus,
+    })
   }
   if (vatResult.error) {
     errors.push(`VAT: ${vatResult.error}`)

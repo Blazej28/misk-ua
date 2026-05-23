@@ -270,7 +270,7 @@ export default function CompaniesPage() {
       const data = await response.json()
 
       if (response.ok && data.name) {
-        // API zwraca dane z określeniem źródła
+        // API zwraca dane z określeniem źródła i statusem VAT
         setNewCompany(prev => ({
           ...prev,
           name: data.name || prev.name,
@@ -281,9 +281,10 @@ export default function CompaniesPage() {
           city: data.city || '',
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
+          is_vat_payer: data.isVatPayer ?? false, // Automatycznie ustaw na podstawie Białej Listy
         }))
         
-        // Informacja o źródle danych
+        // Informacja o źródle danych i statusie VAT
         const sourceLabels: Record<string, string> = {
           'CEIDG': 'CEIDG',
           'GUS': 'GUS REGON',
@@ -291,16 +292,21 @@ export default function CompaniesPage() {
         }
         const sourceLabel = sourceLabels[data.source] || data.source
         
+        // Dodaj info o statusie VAT
+        const vatInfo = data.isVatPayer 
+          ? ' (czynny płatnik VAT)' 
+          : ' (nie jest czynnym płatnikiem VAT)'
+        
         if (data.source === 'VAT_WHITELIST') {
-          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}. Pełna nazwa firmy może być inna - możesz ją edytować.`)
+          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}. Pełna nazwa firmy może być inna - możesz ją edytować.`)
         } else {
-          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}`)
+          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}`)
         }
       } else {
         // Firma nie znaleziona - pokaż informację z linkiem do CEIDG
         setNipError(null)
         setNipSuccess(null)
-        // Ustaw specjalny stan dla braku wyników
+        // Ustaw specjalny stan dla braku wyników - odznacz płatnika VAT
         setNewCompany(prev => ({
           ...prev,
           name: '',
@@ -311,6 +317,7 @@ export default function CompaniesPage() {
           city: '',
           postal_code: '',
           voivodeship: '',
+          is_vat_payer: false, // Nie znaleziono = domyślnie nie jest płatnikiem VAT
         }))
         // Pokaż alert z linkiem do CEIDG
         toast.error(
