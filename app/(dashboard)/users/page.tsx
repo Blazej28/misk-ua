@@ -408,13 +408,17 @@ export default function UsersPage() {
     // Pobierz aktualne uprawnienia użytkownika
     const cu = companyUsers.find(u => u.id === companyUserId)
     if (cu) {
+      // Dla właściciela/admina auto-zaznacz wszystkie checkboxy
+      const isOwnerOrAdmin = currentRole === 'company_owner' || currentRole === 'company_admin'
+      const allRoles: CompanyUserRole[] = ['owner', 'admin', 'whatsapp_contact', 'notification_recipient', 'invoicer', 'document_uploader', 'viewer']
+      
       setPermissionsForm({
-        roles: cu.roles || ['viewer'],
-        receives_whatsapp_notifications: cu.receives_whatsapp_notifications || false,
-        receives_panel_notifications: cu.receives_panel_notifications ?? true,
-        is_primary_contact: cu.is_primary_contact || false,
-        can_send_missing_notifications: cu.can_send_missing_notifications || false,
-        can_receive_missing_notifications: cu.can_receive_missing_notifications || false,
+        roles: isOwnerOrAdmin ? allRoles : (cu.roles || ['viewer']),
+        receives_whatsapp_notifications: isOwnerOrAdmin ? true : (cu.receives_whatsapp_notifications || false),
+        receives_panel_notifications: isOwnerOrAdmin ? true : (cu.receives_panel_notifications ?? true),
+        is_primary_contact: isOwnerOrAdmin ? true : (cu.is_primary_contact || false),
+        can_send_missing_notifications: isOwnerOrAdmin ? true : (cu.can_send_missing_notifications || false),
+        can_receive_missing_notifications: isOwnerOrAdmin ? true : (cu.can_receive_missing_notifications || false),
         whatsapp_number: cu.whatsapp_number || cu.user?.phone || '',
         notification_email: cu.notification_email || cu.user?.email || '',
       })
@@ -919,7 +923,24 @@ export default function UsersPage() {
             {/* Główna rola */}
             <div className="space-y-2">
               <Label>Główna rola w systemie</Label>
-              <Select value={newRole} onValueChange={(value) => setNewRole(value as UserRole)}>
+              <Select value={newRole} onValueChange={(value) => {
+                const role = value as UserRole
+                setNewRole(role)
+                
+                // Auto-zaznacz wszystkie checkboxy dla właściciela/admina
+                if (role === 'company_owner' || role === 'company_admin') {
+                  const allRoles: CompanyUserRole[] = ['owner', 'admin', 'whatsapp_contact', 'notification_recipient', 'invoicer', 'document_uploader', 'viewer']
+                  setPermissionsForm(prev => ({
+                    ...prev,
+                    roles: allRoles,
+                    receives_whatsapp_notifications: true,
+                    receives_panel_notifications: true,
+                    is_primary_contact: true,
+                    can_send_missing_notifications: true,
+                    can_receive_missing_notifications: true,
+                  }))
+                }
+              }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Wybierz rolę" />
                 </SelectTrigger>

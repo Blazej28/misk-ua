@@ -78,6 +78,22 @@ export interface Role {
   permissions: string[]
 }
 
+// ==================== COMPANY PHONES ====================
+export interface CompanyPhone {
+  id: string
+  company_id: string
+  phone_number: string
+  contact_name?: string
+  is_primary: boolean
+  receives_whatsapp: boolean
+  can_send_documents: boolean
+  notes?: string
+  created_at: string
+  updated_at: string
+  // Joined data
+  companies?: Company[] // Firmy powiązane z tym numerem (gdy numer jest wspólny)
+}
+
 // ==================== INVOICES ====================
 export type InvoiceStatus = 
   | 'draft'       // robocza

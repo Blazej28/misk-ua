@@ -22,6 +22,7 @@ import {
   Link2,
   Bell,
   Bot,
+  Phone,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -183,6 +184,13 @@ export function AppSidebar() {
       title: 'Użytkownicy i uprawnienia', 
       icon: Users, 
       href: '/users',
+      badge: null,
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Numery telefonów', 
+      icon: Phone, 
+      href: '/settings/phones',
       badge: null,
       requiresAdmin: true,
     },
