@@ -66,7 +66,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
-import { getUserCompanies, mockCompanyUsers, mockUsers } from '@/lib/mock-data'
+import { mockCompanyUsers, mockUsers } from '@/lib/mock-data'
 import { toast } from 'sonner'
 import type { Company, UserRole } from '@/lib/types'
 
@@ -111,7 +111,7 @@ const roleColors: Record<UserRole, string> = {
 export default function CompaniesPage() {
   const router = useRouter()
   const { viewMode, setActiveCompany, activeCompany } = useApp()
-  const { companies, addCompany, updateCompany, getCompanyUsers, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog } = useDataStore()
+  const { companies, addCompany, updateCompany, getCompanyUsers, getUserCompanies, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog } = useDataStore()
   const { currentUser } = useAuth()
   
   // State
