@@ -86,6 +86,7 @@ export default function MyLinkPage() {
   }, [currentUser.id])
 
   const handleCreateCode = async () => {
+    console.log('[v0] handleCreateCode called, currentUser:', currentUser?.id, 'name:', newCodeName)
     try {
       const response = await fetch('/api/referral', {
         method: 'POST',
@@ -95,18 +96,23 @@ export default function MyLinkPage() {
           name: newCodeName || 'Link główny',
         }),
       })
+      
+      console.log('[v0] Response status:', response.status)
 
       if (response.ok) {
         const data = await response.json()
+        console.log('[v0] Created code:', data)
         setReferralCodes(prev => [...prev, data.code])
         setNewCodeName('')
         setIsCreateDialogOpen(false)
         toast.success('Kod referral został utworzony')
       } else {
+        const errorData = await response.text()
+        console.log('[v0] Error response:', errorData)
         toast.error('Nie udało się utworzyć kodu')
       }
     } catch (error) {
-      console.error('Error creating code:', error)
+      console.error('[v0] Error creating code:', error)
       toast.error('Wystąpił błąd')
     }
   }
