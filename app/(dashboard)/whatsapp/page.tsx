@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { 
   MessageSquare,
   Send,
@@ -17,6 +17,8 @@ import {
   ArrowRight,
   RefreshCw,
   Filter,
+  Loader2,
+  Database,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -27,44 +29,114 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
-import { 
-  mockWhatsAppMessages,
-  mockCompanies,
-  mockUsers,
-  getUserById,
-  getCompanyById,
-} from '@/lib/mock-data'
 import { formatDateTime, formatTime } from '@/lib/utils'
+import { createClient } from '@/lib/supabase/client'
+
+// Typ wiadomości z bazy danych
+interface WhatsAppMessage {
+  id: string
+  message_sid: string | null
+  account_sid: string | null
+  from_number: string
+  to_number: string
+  body: string | null
+  media_url: string | null
+  media_content_type: string | null
+  num_media: number
+  direction: 'incoming' | 'outgoing'
+  status: string
+  company_id: string | null
+  company_name: string | null
+  user_phone: string | null
+  user_name: string | null
+  processed: boolean
+  processed_at: string | null
+  document_type: string | null
+  document_id: string | null
+  raw_payload: Record<string, string> | null
+  created_at: string
+  updated_at: string
+}
+
+// Typ konwersacji
+interface Conversation {
+  phone: string
+  displayName: string
+  companyName: string | null
+  messages: WhatsAppMessage[]
+  lastMessageTime: string
+  unreadCount: number
+}
 
 export default function WhatsAppPage() {
   const { viewMode } = useApp()
+  const [messages, setMessages] = useState<WhatsAppMessage[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
+  const [sending, setSending] = useState(false)
   
-  // Get unique conversations (by phone number)
-  const conversations = mockWhatsAppMessages.reduce((acc, msg) => {
-    const key = msg.phone_number
-    if (!acc[key]) {
-      const user = msg.user_id ? getUserById(msg.user_id) : null
-      const company = msg.company_id ? getCompanyById(msg.company_id) : null
-      acc[key] = {
-        phone: key,
-        user,
-        company,
+  // Pobierz wiadomości z bazy
+  const fetchMessages = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    
+    try {
+      const supabase = createClient()
+      const { data, error: fetchError } = await supabase
+        .from('whatsapp_messages')
+        .select('*')
+        .order('created_at', { ascending: true })
+      
+      if (fetchError) {
+        throw fetchError
+      }
+      
+      setMessages(data || [])
+    } catch (err) {
+      console.error('[v0] Error fetching messages:', err)
+      setError('Nie udalo sie pobrac wiadomosci z bazy danych')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+  
+  // Pobierz wiadomości przy montowaniu
+  useEffect(() => {
+    fetchMessages()
+  }, [fetchMessages])
+  
+  // Grupuj wiadomości w konwersacje
+  const conversations: Record<string, Conversation> = messages.reduce((acc, msg) => {
+    // Użyj numeru telefonu użytkownika jako klucza konwersacji
+    const phone = msg.user_phone || (msg.direction === 'incoming' ? msg.from_number : msg.to_number)
+    const cleanPhone = phone.replace('whatsapp:', '')
+    
+    if (!acc[cleanPhone]) {
+      acc[cleanPhone] = {
+        phone: cleanPhone,
+        displayName: msg.user_name || cleanPhone,
+        companyName: msg.company_name,
         messages: [],
-        needsHuman: false,
         lastMessageTime: msg.created_at,
+        unreadCount: 0,
       }
     }
-    acc[key].messages.push(msg)
-    if (msg.needs_human && !msg.human_handled) {
-      acc[key].needsHuman = true
+    
+    acc[cleanPhone].messages.push(msg)
+    
+    if (new Date(msg.created_at) > new Date(acc[cleanPhone].lastMessageTime)) {
+      acc[cleanPhone].lastMessageTime = msg.created_at
     }
-    if (new Date(msg.created_at) > new Date(acc[key].lastMessageTime)) {
-      acc[key].lastMessageTime = msg.created_at
+    
+    // Licz nieprzeczytane (przychodzące, nieprzetworzone)
+    if (msg.direction === 'incoming' && !msg.processed) {
+      acc[cleanPhone].unreadCount++
     }
+    
     return acc
-  }, {} as Record<string, { phone: string; user: any; company: any; messages: typeof mockWhatsAppMessages; needsHuman: boolean; lastMessageTime: string }>)
+  }, {} as Record<string, Conversation>)
   
   const conversationList = Object.values(conversations).sort(
     (a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
@@ -73,20 +145,78 @@ export default function WhatsAppPage() {
   const selectedConv = selectedConversation ? conversations[selectedConversation] : null
   
   const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase()
+    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
   }
   
-  const getMessageTypeIcon = (type: string) => {
-    switch (type) {
-      case 'image':
+  const getMessageTypeIcon = (msg: WhatsAppMessage) => {
+    if (msg.num_media > 0) {
+      if (msg.media_content_type?.startsWith('image')) {
         return <Image className="h-4 w-4" />
-      case 'document':
-        return <FileText className="h-4 w-4" />
-      case 'voice':
-        return <Mic className="h-4 w-4" />
-      default:
-        return null
+      }
+      return <FileText className="h-4 w-4" />
     }
+    return null
+  }
+  
+  // Wyślij odpowiedź
+  const handleSendReply = async () => {
+    if (!replyText.trim() || !selectedConv) return
+    
+    setSending(true)
+    try {
+      const response = await fetch('/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: `whatsapp:${selectedConv.phone}`,
+          message: replyText,
+        }),
+      })
+      
+      if (!response.ok) {
+        throw new Error('Nie udalo sie wyslac wiadomosci')
+      }
+      
+      setReplyText('')
+      // Odśwież wiadomości
+      await fetchMessages()
+    } catch (err) {
+      console.error('[v0] Error sending message:', err)
+      alert('Nie udalo sie wyslac wiadomosci')
+    } finally {
+      setSending(false)
+    }
+  }
+  
+  // Loading state
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-200px)]">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-muted-foreground">Ladowanie wiadomosci z TSK-Database...</p>
+        </div>
+      </div>
+    )
+  }
+  
+  // Error state
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-200px)]">
+        <Card className="max-w-md">
+          <CardContent className="pt-6 text-center">
+            <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Blad polaczenia</h3>
+            <p className="text-muted-foreground mb-4">{error}</p>
+            <Button onClick={fetchMessages}>
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Sprobuj ponownie
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
   }
   
   return (
@@ -99,6 +229,10 @@ export default function WhatsAppPage() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               WhatsApp AI
             </h1>
+            <Badge variant="outline" className="ml-2">
+              <Database className="h-3 w-3 mr-1" />
+              TSK-Database
+            </Badge>
           </div>
           <p className="text-muted-foreground">
             Komunikacja z klientami przez WhatsApp z asystentem AI
@@ -110,76 +244,99 @@ export default function WhatsAppPage() {
             <Filter className="h-4 w-4 mr-2" />
             Filtruj
           </Button>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={fetchMessages}>
             <RefreshCw className="h-4 w-4 mr-2" />
-            Odśwież
+            Odswiez
           </Button>
         </div>
       </div>
       
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-2xl font-bold">{messages.length}</div>
+            <p className="text-sm text-muted-foreground">Wszystkie wiadomosci</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-2xl font-bold">{conversationList.length}</div>
+            <p className="text-sm text-muted-foreground">Konwersacje</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-2xl font-bold">{messages.filter(m => m.direction === 'incoming').length}</div>
+            <p className="text-sm text-muted-foreground">Przychodzace</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-2xl font-bold">{messages.filter(m => m.num_media > 0).length}</div>
+            <p className="text-sm text-muted-foreground">Z zalacznikami</p>
+          </CardContent>
+        </Card>
+      </div>
+      
       {/* Main Content */}
-      <div className="grid lg:grid-cols-3 gap-4 h-[calc(100vh-220px)]">
+      <div className="grid lg:grid-cols-3 gap-4 h-[calc(100vh-380px)]">
         {/* Conversations List */}
         <Card className="lg:col-span-1">
           <CardHeader className="pb-3">
-            <CardTitle className="text-lg">Konwersacje</CardTitle>
-            <Tabs defaultValue="needs_attention" className="w-full">
-              <TabsList className="w-full">
-                <TabsTrigger value="needs_attention" className="flex-1 text-xs">
-                  Wymaga uwagi
-                  <Badge variant="destructive" className="ml-1 h-5 px-1.5">
-                    {conversationList.filter(c => c.needsHuman).length}
-                  </Badge>
-                </TabsTrigger>
-                <TabsTrigger value="all" className="flex-1 text-xs">Wszystkie</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <CardTitle className="text-lg">Konwersacje ({conversationList.length})</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <ScrollArea className="h-[calc(100vh-380px)]">
-              {conversationList.map((conv) => (
-                <div
-                  key={conv.phone}
-                  className={`p-4 border-b cursor-pointer hover:bg-muted/50 transition-colors ${
-                    selectedConversation === conv.phone ? 'bg-muted' : ''
-                  }`}
-                  onClick={() => setSelectedConversation(conv.phone)}
-                >
-                  <div className="flex items-start gap-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm">
-                        {conv.user ? getInitials(conv.user.name) : '?'}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium text-sm truncate">
-                          {conv.user?.name || conv.phone}
-                        </span>
-                        {conv.needsHuman && (
-                          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-xs shrink-0 ml-2">
-                            Wymaga uwagi
-                          </Badge>
-                        )}
-                      </div>
-                      {conv.company && (
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <Building2 className="h-3 w-3" />
-                          {conv.company.name}
+            <ScrollArea className="h-[calc(100vh-500px)]">
+              {conversationList.length === 0 ? (
+                <div className="p-8 text-center text-muted-foreground">
+                  <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-30" />
+                  <p>Brak wiadomosci</p>
+                  <p className="text-sm mt-2">Wyslij wiadomosc na numer WhatsApp, aby rozpoczac</p>
+                </div>
+              ) : (
+                conversationList.map((conv) => (
+                  <div
+                    key={conv.phone}
+                    className={`p-4 border-b cursor-pointer hover:bg-muted/50 transition-colors ${
+                      selectedConversation === conv.phone ? 'bg-muted' : ''
+                    }`}
+                    onClick={() => setSelectedConversation(conv.phone)}
+                  >
+                    <div className="flex items-start gap-3">
+                      <Avatar className="h-10 w-10">
+                        <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm">
+                          {getInitials(conv.displayName)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-medium text-sm truncate">
+                            {conv.displayName}
+                          </span>
+                          {conv.unreadCount > 0 && (
+                            <Badge className="ml-2">
+                              {conv.unreadCount}
+                            </Badge>
+                          )}
                         </div>
-                      )}
-                      <p className="text-xs text-muted-foreground truncate">
-                        {conv.messages[conv.messages.length - 1]?.content || 
-                         conv.messages[conv.messages.length - 1]?.voice_transcription || 
-                         'Wiadomość głosowa'}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {formatDateTime(conv.lastMessageTime)}
-                      </p>
+                        {conv.companyName && (
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                            <Building2 className="h-3 w-3" />
+                            {conv.companyName}
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground truncate">
+                          {conv.messages[conv.messages.length - 1]?.body || '[Media]'}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {formatDateTime(conv.lastMessageTime)}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </ScrollArea>
           </CardContent>
         </Card>
@@ -193,30 +350,27 @@ export default function WhatsAppPage() {
                   <div className="flex items-center gap-3">
                     <Avatar className="h-10 w-10">
                       <AvatarFallback className="bg-emerald-100 text-emerald-700">
-                        {selectedConv.user ? getInitials(selectedConv.user.name) : '?'}
+                        {getInitials(selectedConv.displayName)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <h3 className="font-semibold">{selectedConv.user?.name || selectedConv.phone}</h3>
+                      <h3 className="font-semibold">{selectedConv.displayName}</h3>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Phone className="h-3 w-3" />
                         {selectedConv.phone}
-                        {selectedConv.company && (
+                        {selectedConv.companyName && (
                           <>
                             <Separator orientation="vertical" className="h-4" />
                             <Building2 className="h-3 w-3" />
-                            {selectedConv.company.name}
+                            {selectedConv.companyName}
                           </>
                         )}
                       </div>
                     </div>
                   </div>
-                  {selectedConv.needsHuman && viewMode === 'accountant' && (
-                    <Button size="sm">
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                      Oznacz jako obsłużone
-                    </Button>
-                  )}
+                  <Badge variant="outline">
+                    {selectedConv.messages.length} wiadomosci
+                  </Badge>
                 </div>
               </CardHeader>
               
@@ -234,50 +388,36 @@ export default function WhatsAppPage() {
                             : 'bg-muted'
                         }`}
                       >
-                        {/* Message Type Icon */}
-                        {msg.message_type !== 'text' && (
+                        {/* Media indicator */}
+                        {msg.num_media > 0 && (
                           <div className="flex items-center gap-2 mb-2 text-xs opacity-70">
-                            {getMessageTypeIcon(msg.message_type)}
-                            {msg.message_type === 'voice' && 'Wiadomość głosowa'}
-                            {msg.message_type === 'image' && 'Zdjęcie'}
-                            {msg.message_type === 'document' && 'Dokument'}
-                          </div>
-                        )}
-                        
-                        {/* Voice Transcription */}
-                        {msg.voice_transcription && (
-                          <div className="mb-2 p-2 rounded bg-black/10 text-xs">
-                            <span className="opacity-70">Transkrypcja: </span>
-                            {msg.voice_transcription}
+                            {getMessageTypeIcon(msg)}
+                            {msg.media_content_type?.startsWith('image') ? 'Zdjecie' : 'Zalacznik'}
+                            {msg.media_url && (
+                              <a 
+                                href={msg.media_url} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="underline"
+                              >
+                                [Otworz]
+                              </a>
+                            )}
                           </div>
                         )}
                         
                         {/* Content */}
-                        <p className="text-sm">{msg.content || msg.ai_response}</p>
+                        <p className="text-sm whitespace-pre-wrap">{msg.body || '[Brak tresci]'}</p>
                         
-                        {/* AI Intent */}
-                        {msg.ai_intent && msg.direction === 'incoming' && (
-                          <div className="flex items-center gap-1 mt-2 text-xs opacity-70">
-                            <Bot className="h-3 w-3" />
-                            Intencja: {msg.ai_intent}
-                            {msg.ai_confidence && ` (${Math.round(msg.ai_confidence * 100)}%)`}
-                          </div>
-                        )}
-                        
-                        {/* Needs Human Badge */}
-                        {msg.needs_human && !msg.human_handled && msg.direction === 'incoming' && (
-                          <Badge variant="outline" className="mt-2 bg-amber-100 text-amber-800 border-amber-200 text-xs">
-                            <AlertCircle className="h-3 w-3 mr-1" />
-                            Wymaga odpowiedzi księgowej
-                          </Badge>
-                        )}
-                        
-                        {/* Timestamp */}
-                        <p className={`text-xs mt-2 ${
+                        {/* Timestamp and status */}
+                        <div className={`flex items-center gap-2 text-xs mt-2 ${
                           msg.direction === 'outgoing' ? 'text-primary-foreground/70' : 'text-muted-foreground'
                         }`}>
-                          {formatTime(msg.created_at)}
-                        </p>
+                          <span>{formatTime(msg.created_at)}</span>
+                          {msg.direction === 'outgoing' && (
+                            <CheckCircle2 className="h-3 w-3" />
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -289,18 +429,26 @@ export default function WhatsAppPage() {
                 <div className="p-4 border-t">
                   <div className="flex gap-2">
                     <Input
-                      placeholder="Napisz odpowiedź..."
+                      placeholder="Napisz odpowiedz..."
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendReply()}
                       className="flex-1"
+                      disabled={sending}
                     />
-                    <Button disabled={!replyText.trim()}>
-                      <Send className="h-4 w-4 mr-2" />
-                      Wyślij
+                    <Button onClick={handleSendReply} disabled={!replyText.trim() || sending}>
+                      {sending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Send className="h-4 w-4 mr-2" />
+                          Wyslij
+                        </>
+                      )}
                     </Button>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">
-                    Odpowiedź zostanie wysłana przez główny numer WhatsApp biura
+                    Odpowiedz zostanie wyslana przez WhatsApp
                   </p>
                 </div>
               )}
@@ -308,9 +456,9 @@ export default function WhatsAppPage() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
               <MessageSquare className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium mb-2">Wybierz konwersację</h3>
+              <h3 className="text-lg font-medium mb-2">Wybierz konwersacje</h3>
               <p className="text-muted-foreground text-sm">
-                Kliknij na konwersację po lewej stronie, aby wyświetlić szczegóły
+                Kliknij na konwersacje po lewej stronie, aby wyswietlic szczegoly
               </p>
             </div>
           )}
