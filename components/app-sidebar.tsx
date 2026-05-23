@@ -96,6 +96,9 @@ export function AppSidebar() {
       href: '/ai-center',
       badge: null,
     },
+  ]
+
+  const clientNavItems = [
     { 
       title: 'Panel klienta', 
       icon: LayoutDashboard, 
@@ -106,7 +109,7 @@ export function AppSidebar() {
       title: 'Powiadomienia', 
       icon: Bell, 
       href: '/client/notifications',
-      badge: null, // TODO: add unread count
+      badge: null,
     },
     { 
       title: 'Moje dokumenty', 
