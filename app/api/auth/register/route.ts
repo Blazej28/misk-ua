@@ -5,7 +5,13 @@ import bcrypt from 'bcryptjs'
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { name, email, phone, password, companyName, nip, referralCode } = body
+    const { 
+      name, email, phone, password, 
+      companyName, nip, regon, krs, 
+      address, city, postalCode,
+      role, // 'administrator' lub 'owner'
+      referralCode 
+    } = body
 
     // Validation
     if (!name || !email || !password) {
@@ -81,6 +87,7 @@ export async function POST(request: NextRequest) {
     const userId = `user-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 
     // Create user
+    const userRole = role === 'owner' ? 'company_owner' : 'company_admin'
     const { data: newUser, error: userError } = await supabase
       .from('users')
       .insert({
@@ -88,7 +95,7 @@ export async function POST(request: NextRequest) {
         email,
         name,
         phone: phone || null,
-        role: 'company_owner',
+        role: userRole,
         password_hash: passwordHash,
         referred_by_code: referralCode || null,
         created_at: new Date().toISOString(),
@@ -113,6 +120,11 @@ export async function POST(request: NextRequest) {
         .insert({
           name: companyName || `Firma ${name}`,
           nip: nip || null,
+          regon: regon || null,
+          krs: krs || null,
+          address: address || null,
+          city: city || null,
+          postal_code: postalCode || null,
           status: 'active',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -123,13 +135,13 @@ export async function POST(request: NextRequest) {
       if (!companyError && newCompany) {
         companyId = newCompany.id
 
-        // Link user to company
+        // Link user to company with selected role
         await supabase
           .from('company_users')
           .insert({
             company_id: companyId,
             user_id: userId,
-            role: 'company_owner',
+            role: userRole,
           })
       }
     }

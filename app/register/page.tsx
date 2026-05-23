@@ -10,12 +10,24 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { CheckCircle2, User, Mail, Lock, Phone, Building2 } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 interface AccountantInfo {
   name: string
   email: string
+}
+
+interface GUSCompanyData {
+  name: string
+  nip: string
+  regon?: string
+  krs?: string
+  address?: string
+  city?: string
+  postalCode?: string
+  type: 'ceidg' | 'krs'
 }
 
 function RegisterForm() {
@@ -27,6 +39,8 @@ function RegisterForm() {
   const [isValidatingCode, setIsValidatingCode] = useState(false)
   const [isCodeValid, setIsCodeValid] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isFetchingGUS, setIsFetchingGUS] = useState(false)
+  const [gusSource, setGusSource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const [formData, setFormData] = useState({
@@ -37,6 +51,12 @@ function RegisterForm() {
     confirmPassword: '',
     companyName: '',
     nip: '',
+    regon: '',
+    krs: '',
+    address: '',
+    city: '',
+    postalCode: '',
+    role: 'administrator' as 'administrator' | 'owner',
   })
 
   // Validate referral code on load
@@ -116,6 +136,45 @@ function RegisterForm() {
       ...prev,
       [e.target.name]: e.target.value,
     }))
+  }
+
+  // Pobierz dane firmy z GUS (CEIDG/KRS)
+  const fetchFromGUS = async () => {
+    const nip = formData.nip.replace(/[\s-]/g, '')
+    
+    if (!nip || nip.length !== 10) {
+      toast.error('Wprowadz poprawny NIP (10 cyfr)')
+      return
+    }
+
+    setIsFetchingGUS(true)
+    setGusSource(null)
+    
+    try {
+      const response = await fetch(`/api/gus?nip=${nip}`)
+      const data = await response.json()
+      
+      if (response.ok && data.success) {
+        const company: GUSCompanyData = data.company
+        setFormData(prev => ({
+          ...prev,
+          companyName: company.name || prev.companyName,
+          regon: company.regon || prev.regon,
+          krs: company.krs || prev.krs,
+          address: company.address || prev.address,
+          city: company.city || prev.city,
+          postalCode: company.postalCode || prev.postalCode,
+        }))
+        setGusSource(data.source)
+        toast.success(`Pobrano dane z ${data.source}`)
+      } else {
+        toast.error(data.error || 'Nie znaleziono firmy')
+      }
+    } catch {
+      toast.error('Blad podczas pobierania danych')
+    } finally {
+      setIsFetchingGUS(false)
+    }
   }
 
   if (isValidatingCode) {
@@ -226,32 +285,143 @@ function RegisterForm() {
                 </div>
               </div>
 
-              {/* Company Info (optional) */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="companyName">Nazwa firmy (opcjonalnie)</Label>
-                  <div className="relative">
-                    <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="companyName"
-                      name="companyName"
-                      placeholder="Moja Firma"
-                      value={formData.companyName}
-                      onChange={handleChange}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="nip">NIP (opcjonalnie)</Label>
+              {/* Company Info - NIP z przyciskiem GUS */}
+              <div className="grid gap-2">
+                <Label htmlFor="nip">NIP firmy</Label>
+                <div className="flex gap-2">
                   <Input
                     id="nip"
                     name="nip"
                     placeholder="0000000000"
                     value={formData.nip}
                     onChange={handleChange}
+                    className="flex-1"
+                  />
+                  <Button 
+                    type="button" 
+                    variant="outline"
+                    onClick={fetchFromGUS}
+                    disabled={isFetchingGUS || !formData.nip}
+                    className="whitespace-nowrap"
+                  >
+                    {isFetchingGUS ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <Search className="h-4 w-4 mr-2" />
+                    )}
+                    Pobierz z GUS
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Wpisz NIP i kliknij przycisk, aby pobrać dane z CEIDG lub KRS
+                </p>
+              </div>
+
+              {/* GUS Source Badge */}
+              {gusSource && (
+                <Alert className="border-blue-200 bg-blue-50">
+                  <CheckCircle2 className="h-4 w-4 text-blue-600" />
+                  <AlertDescription className="text-blue-800">
+                    Dane pobrane z rejestru <Badge variant="secondary" className="ml-1">{gusSource}</Badge>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* Company Name */}
+              <div className="grid gap-2">
+                <Label htmlFor="companyName">Nazwa firmy</Label>
+                <div className="relative">
+                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="companyName"
+                    name="companyName"
+                    placeholder="Moja Firma Sp. z o.o."
+                    value={formData.companyName}
+                    onChange={handleChange}
+                    className="pl-10"
                   />
                 </div>
+              </div>
+
+              {/* REGON i KRS */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="regon">REGON</Label>
+                  <Input
+                    id="regon"
+                    name="regon"
+                    placeholder="000000000"
+                    value={formData.regon}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="krs">KRS (dla spolek)</Label>
+                  <Input
+                    id="krs"
+                    name="krs"
+                    placeholder="0000000000"
+                    value={formData.krs}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              {/* Adres */}
+              <div className="grid gap-2">
+                <Label htmlFor="address">Adres</Label>
+                <Input
+                  id="address"
+                  name="address"
+                  placeholder="ul. Przykladowa 1/2"
+                  value={formData.address}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="postalCode">Kod pocztowy</Label>
+                  <Input
+                    id="postalCode"
+                    name="postalCode"
+                    placeholder="00-000"
+                    value={formData.postalCode}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="city">Miasto</Label>
+                  <Input
+                    id="city"
+                    name="city"
+                    placeholder="Warszawa"
+                    value={formData.city}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              {/* Rola w firmie */}
+              <div className="grid gap-2">
+                <Label htmlFor="role">Twoja rola w firmie</Label>
+                <Select 
+                  value={formData.role} 
+                  onValueChange={(value: 'administrator' | 'owner') => 
+                    setFormData(prev => ({ ...prev, role: value }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Wybierz role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="administrator">Administrator</SelectItem>
+                    <SelectItem value="owner">Wlasciciel</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Administrator zarzadza dokumentami, Wlasciciel ma pelny dostep do firmy
+                </p>
               </div>
 
               {/* Password */}
