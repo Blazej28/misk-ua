@@ -20,6 +20,8 @@ import {
   Crown,
   UserCog,
   Plus,
+  Search,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -181,7 +183,11 @@ export default function UsersPage() {
     address: '',
     city: '',
     postal_code: '',
+    regon: '',
   })
+  const [nipLoading, setNipLoading] = useState(false)
+  const [nipError, setNipError] = useState<string | null>(null)
+  const [nipSuccess, setNipSuccess] = useState<string | null>(null)
   
   // Edit role
   const [newRole, setNewRole] = useState<UserRole | ''>('')
@@ -262,6 +268,46 @@ export default function UsersPage() {
     setIsInviteDialogOpen(false)
   }
   
+  // Pobierz dane firmy po NIP
+  const handleLookupNip = async () => {
+    const nip = companyForm.nip.replace(/[^0-9]/g, '')
+    
+    if (nip.length !== 10) {
+      setNipError('NIP musi mieć 10 cyfr')
+      return
+    }
+    
+    setNipLoading(true)
+    setNipError(null)
+    setNipSuccess(null)
+    
+    try {
+      const response = await fetch(`/api/company/lookup-nip?nip=${nip}`)
+      const data = await response.json()
+      
+      if (!response.ok) {
+        setNipError(data.error || 'Nie znaleziono firmy')
+        return
+      }
+      
+      // Wypełnij formularz danymi
+      setCompanyForm(prev => ({
+        ...prev,
+        name: data.name || prev.name,
+        regon: data.regon || '',
+        address: data.street || '',
+        city: data.city || '',
+        postal_code: data.postalCode || '',
+      }))
+      
+      setNipSuccess(`Znaleziono: ${data.name}`)
+    } catch (error) {
+      setNipError('Błąd podczas pobierania danych')
+    } finally {
+      setNipLoading(false)
+    }
+  }
+
   const handleAddCompany = () => {
     if (!companyForm.name || !companyForm.nip) {
       toast.error('Podaj nazwę i NIP firmy')
@@ -284,7 +330,9 @@ export default function UsersPage() {
     })
     
     toast.success(`Dodano firmę ${companyForm.name}`)
-    setCompanyForm({ name: '', nip: '', address: '', city: '', postal_code: '' })
+    setCompanyForm({ name: '', nip: '', address: '', city: '', postal_code: '', regon: '' })
+    setNipError(null)
+    setNipSuccess(null)
     setIsAddCompanyDialogOpen(false)
     setActiveCompany(company)
   }
@@ -696,15 +744,58 @@ export default function UsersPage() {
       </Dialog>
       
       {/* Add Company Dialog */}
-      <Dialog open={isAddCompanyDialogOpen} onOpenChange={setIsAddCompanyDialogOpen}>
+      <Dialog open={isAddCompanyDialogOpen} onOpenChange={(open) => {
+        setIsAddCompanyDialogOpen(open)
+        if (!open) {
+          setNipError(null)
+          setNipSuccess(null)
+        }
+      }}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Dodaj nową firmę</DialogTitle>
             <DialogDescription>
-              Wprowadź dane firmy, którą chcesz dodać do systemu
+              Wprowadź NIP, aby pobrać dane firmy z rejestru CEIDG/GUS
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            {/* NIP z przyciskiem pobierania */}
+            <div className="space-y-2">
+              <Label htmlFor="nip">NIP *</Label>
+              <div className="flex gap-2">
+                <Input 
+                  id="nip" 
+                  placeholder="1234567890"
+                  value={companyForm.nip}
+                  onChange={(e) => {
+                    setCompanyForm(prev => ({ ...prev, nip: e.target.value }))
+                    setNipError(null)
+                    setNipSuccess(null)
+                  }}
+                  className="flex-1"
+                />
+                <Button 
+                  type="button" 
+                  variant="secondary"
+                  onClick={handleLookupNip}
+                  disabled={nipLoading || companyForm.nip.replace(/[^0-9]/g, '').length !== 10}
+                >
+                  {nipLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                  <span className="ml-2">Pobierz dane</span>
+                </Button>
+              </div>
+              {nipError && (
+                <p className="text-sm text-red-500">{nipError}</p>
+              )}
+              {nipSuccess && (
+                <p className="text-sm text-emerald-600">{nipSuccess}</p>
+              )}
+            </div>
+            
             <div className="space-y-2">
               <Label htmlFor="company_name">Nazwa firmy *</Label>
               <Input 
@@ -714,15 +805,19 @@ export default function UsersPage() {
                 onChange={(e) => setCompanyForm(prev => ({ ...prev, name: e.target.value }))}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="nip">NIP *</Label>
-              <Input 
-                id="nip" 
-                placeholder="1234567890"
-                value={companyForm.nip}
-                onChange={(e) => setCompanyForm(prev => ({ ...prev, nip: e.target.value }))}
-              />
-            </div>
+            
+            {companyForm.regon && (
+              <div className="space-y-2">
+                <Label htmlFor="regon">REGON</Label>
+                <Input 
+                  id="regon" 
+                  value={companyForm.regon}
+                  disabled
+                  className="bg-muted"
+                />
+              </div>
+            )}
+            
             <div className="space-y-2">
               <Label htmlFor="address">Adres</Label>
               <Input 
@@ -757,7 +852,7 @@ export default function UsersPage() {
             <Button variant="outline" onClick={() => setIsAddCompanyDialogOpen(false)}>
               Anuluj
             </Button>
-            <Button onClick={handleAddCompany}>
+            <Button onClick={handleAddCompany} disabled={!companyForm.name || !companyForm.nip}>
               <Building2 className="h-4 w-4 mr-2" />
               Dodaj firmę
             </Button>
