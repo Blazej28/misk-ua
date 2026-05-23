@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 // API do pobierania danych firmy po NIP
-// Źródło główne: Biała Lista VAT (wl-api.mf.gov.pl) - darmowe, oficjalne API Ministerstwa Finansów
+// Źródło główne: GUS REGON SOAP API (oficjalne, pełna nazwa firmy JDG)
 
 interface CompanyData {
   name: string
@@ -17,10 +17,106 @@ interface CompanyData {
   status?: string
 }
 
+// Klucz testowy GUS BIR (oficjalny, publiczny)
+const GUS_API_KEY = 'abcde12345abcde12345'
+const GUS_URL = 'https://wyszukiwarkaregontest.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc'
+
 // Formatowanie daty do YYYY-MM-DD
 function getFormattedDate(): string {
   const now = new Date()
   return now.toISOString().split('T')[0]
+}
+
+// Funkcja do wywołania SOAP API GUS
+async function callGusApi(sessionId: string, nip: string): Promise<string | null> {
+  const searchBody = `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ns="http://CIS/BIR/PUBL/2014/07" xmlns:dat="http://CIS/BIR/PUBL/2014/07/DataContract">
+  <soap:Header xmlns:wsa="http://www.w3.org/2005/08/addressing">
+    <wsa:To>${GUS_URL}</wsa:To>
+    <wsa:Action>http://CIS/BIR/PUBL/2014/07/IUslugaBIRzewnPubl/DaneSzukajPodmioty</wsa:Action>
+  </soap:Header>
+  <soap:Body>
+    <ns:DaneSzukajPodmioty>
+      <ns:pParametryWyszukiwania>
+        <dat:Nip>${nip}</dat:Nip>
+      </ns:pParametryWyszukiwania>
+    </ns:DaneSzukajPodmioty>
+  </soap:Body>
+</soap:Envelope>`
+
+  const response = await fetch(GUS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/soap+xml; charset=utf-8',
+      'sid': sessionId,
+    },
+    body: searchBody,
+  })
+
+  if (!response.ok) return null
+  
+  const text = await response.text()
+  return text
+}
+
+// Funkcja do logowania do GUS API
+async function loginToGus(): Promise<string | null> {
+  const loginBody = `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ns="http://CIS/BIR/PUBL/2014/07">
+  <soap:Header xmlns:wsa="http://www.w3.org/2005/08/addressing">
+    <wsa:To>${GUS_URL}</wsa:To>
+    <wsa:Action>http://CIS/BIR/PUBL/2014/07/IUslugaBIRzewnPubl/Zaloguj</wsa:Action>
+  </soap:Header>
+  <soap:Body>
+    <ns:Zaloguj>
+      <ns:pKluczUzytkownika>${GUS_API_KEY}</ns:pKluczUzytkownika>
+    </ns:Zaloguj>
+  </soap:Body>
+</soap:Envelope>`
+
+  const response = await fetch(GUS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/soap+xml; charset=utf-8',
+    },
+    body: loginBody,
+  })
+
+  if (!response.ok) return null
+  
+  const text = await response.text()
+  // Wyciągnij session ID z odpowiedzi
+  const match = text.match(/<ZalogujResult>([^<]+)<\/ZalogujResult>/)
+  return match ? match[1] : null
+}
+
+// Parsowanie XML odpowiedzi GUS
+function parseGusResponse(xml: string): CompanyData | null {
+  // Wyciągnij dane z CDATA
+  const cdataMatch = xml.match(/<DaneSzukajPodmiotyResult><!\[CDATA\[([\s\S]*?)\]\]><\/DaneSzukajPodmiotyResult>/)
+  if (!cdataMatch) return null
+  
+  const data = cdataMatch[1]
+  
+  // Parsuj poszczególne pola
+  const getValue = (field: string): string => {
+    const match = data.match(new RegExp(`<${field}>([^<]*)<\/${field}>`))
+    return match ? match[1] : ''
+  }
+  
+  const name = getValue('Nazwa')
+  if (!name) return null
+  
+  return {
+    name: name,
+    nip: getValue('Nip'),
+    regon: getValue('Regon'),
+    street: getValue('Ulica') + (getValue('NrNieruchomosci') ? ' ' + getValue('NrNieruchomosci') : '') + (getValue('NrLokalu') ? '/' + getValue('NrLokalu') : ''),
+    city: getValue('Miejscowosc'),
+    postalCode: getValue('KodPocztowy'),
+    voivodeship: getValue('Wojewodztwo'),
+    status: 'active',
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -40,96 +136,29 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: DataPort.pl - darmowe API do GUS (pełna nazwa firmy JDG)
-    // https://dataport.pl/api/v1/company/{nip}
-    const dataportResponse = await fetch(
-      `https://dataport.pl/api/v1/company/${cleanNip}?format=full`,
-      {
-        headers: {
-          'Accept': 'application/json',
-        },
-      }
-    ).catch(() => null)
-
-    if (dataportResponse?.ok) {
-      const dataportData = await dataportResponse.json()
-      console.log('[v0] DataPort.pl response:', JSON.stringify(dataportData, null, 2))
+    // Źródło 1: GUS REGON SOAP API (oficjalne, pełna nazwa firmy)
+    console.log('[v0] Trying GUS REGON API...')
+    const sessionId = await loginToGus()
+    
+    if (sessionId) {
+      console.log('[v0] GUS login successful, session:', sessionId)
+      const gusResponse = await callGusApi(sessionId, cleanNip)
       
-      if (dataportData?.success && dataportData?.nazwa) {
-        // Parsuj adres (format: "ul. Testowa 123/45, 00-001 Warszawa")
-        const adresRaw = dataportData.adres || ''
-        let street = ''
-        let city = ''
-        let postalCode = ''
+      if (gusResponse) {
+        console.log('[v0] GUS response received')
+        const gusData = parseGusResponse(gusResponse)
         
-        if (adresRaw) {
-          const parts = adresRaw.split(',')
-          if (parts.length >= 2) {
-            street = parts[0].trim()
-            const cityPart = parts[parts.length - 1].trim()
-            const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
-            if (postalMatch) {
-              postalCode = postalMatch[1]
-              city = postalMatch[2].trim()
-            } else {
-              city = cityPart
-            }
-          } else {
-            street = adresRaw
-          }
+        if (gusData) {
+          console.log('[v0] GUS data parsed:', gusData.name)
+          return NextResponse.json(gusData)
         }
-        
-        const companyData: CompanyData = {
-          name: dataportData.nazwa || '',
-          nip: cleanNip,
-          regon: dataportData.regon || '',
-          krs: dataportData.krs || '',
-          address: adresRaw,
-          street: street,
-          city: city,
-          postalCode: postalCode,
-          status: dataportData.data_zakonczenia_dzialalnosci ? 'inactive' : 'active',
-        }
-
-        return NextResponse.json(companyData)
       }
+    } else {
+      console.log('[v0] GUS login failed')
     }
 
-    // Źródło 2: Rejestr.io - pełne dane firm (JDG i spółki)
-    // Format URL: https://rejestr.io/api/v2/org/nip{NIP}
-    const rejestrResponse = await fetch(
-      `https://rejestr.io/api/v2/org/nip${cleanNip}`,
-      {
-        headers: {
-          'Accept': 'application/json',
-        },
-      }
-    ).catch(() => null)
-
-    if (rejestrResponse?.ok) {
-      const rejestrData = await rejestrResponse.json()
-      console.log('[v0] Rejestr.io response:', JSON.stringify(rejestrData, null, 2))
-      
-      if (rejestrData && (rejestrData.nazwy?.pelna || rejestrData.nazwa)) {
-        const adres = rejestrData.adres || {}
-        
-        const companyData: CompanyData = {
-          name: rejestrData.nazwy?.pelna || rejestrData.nazwa || '',
-          nip: cleanNip,
-          regon: rejestrData.regon || '',
-          krs: rejestrData.krs || '',
-          street: adres.ulica || '',
-          city: adres.miejscowosc || '',
-          postalCode: adres.kodPocztowy || '',
-          voivodeship: adres.wojewodztwo || '',
-          status: 'active',
-        }
-
-        return NextResponse.json(companyData)
-      }
-    }
-
-    // Źródło 2: Biała Lista VAT - Ministerstwo Finansów (darmowe, bez autoryzacji)
+    // Źródło 2: Biała Lista VAT - Ministerstwo Finansów (backup - tylko imię i nazwisko dla JDG)
+    console.log('[v0] Falling back to Biała Lista VAT...')
     const today = getFormattedDate()
     const wlResponse = await fetch(
       `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
@@ -145,28 +174,22 @@ export async function GET(request: NextRequest) {
       
       console.log('[v0] Biała Lista response:', JSON.stringify(wlData, null, 2))
       
-      // API może zwrócić dane w różnych strukturach
       const subject = wlData?.result?.subject || wlData?.result?.subjects?.[0] || null
       
       if (subject) {
-        
-        // Parsuj adres (format: "ulica numer, kod miasto")
         const residenceAddress = subject.residenceAddress || ''
         const workingAddress = subject.workingAddress || ''
         const address = workingAddress || residenceAddress
         
-        // Próbuj wyciągnąć części adresu
         let street = ''
         let city = ''
         let postalCode = ''
         
         if (address) {
-          // Format typowy: "ul. Przykładowa 1/2, 00-000 Warszawa"
           const parts = address.split(',')
           if (parts.length >= 2) {
             street = parts[0].trim()
             const cityPart = parts[parts.length - 1].trim()
-            // Szukaj kodu pocztowego (XX-XXX)
             const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
             if (postalMatch) {
               postalCode = postalMatch[1]
@@ -195,7 +218,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Źródło zapasowe: KRS Online API (dla spółek)
+    // Źródło 3: KRS Online API (dla spółek)
     const krsResponse = await fetch(
       `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
       {
