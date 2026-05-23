@@ -49,8 +49,8 @@ export async function POST(request: NextRequest) {
     
     // Extract message data from Twilio webhook
     const from = formData.get('From') as string // e.g., "whatsapp:+48731282923"
-    const to = formData.get('To') as string
-    const body = formData.get('Body') as string
+    const to = formData.get('To') as string || process.env.TWILIO_WHATSAPP_NUMBER || 'whatsapp:+14155238886'
+    const body = formData.get('Body') as string || ''
     const messageSid = formData.get('MessageSid') as string
     const accountSid = formData.get('AccountSid') as string
     const numMedia = parseInt(formData.get('NumMedia') as string || '0')
@@ -223,26 +223,40 @@ export async function POST(request: NextRequest) {
       responseMessage = 'Przepraszam, wystąpił błąd podczas przetwarzania. Spróbuj ponownie lub napisz "pomoc".'
     }
     
-    // Save outgoing response to database as well
-    await supabase
-      .from('whatsapp_messages')
-      .insert({
-        from_number: to,
-        to_number: from,
-        body: responseMessage,
-        direction: 'outgoing',
-        status: 'sent',
-        user_phone: phoneNumber,
-        user_name: user?.name || null,
-        company_id: matchedCompany?.id || null,
-        company_name: matchedCompany?.name || null
-      })
+    // Save outgoing response to database (don't block on error)
+    try {
+      await supabase
+        .from('whatsapp_messages')
+        .insert({
+          from_number: to,
+          to_number: from,
+          body: responseMessage,
+          direction: 'outgoing',
+          status: 'sent',
+          user_phone: phoneNumber,
+          user_name: user?.name || null,
+          company_id: matchedCompany?.id || null,
+          company_name: matchedCompany?.name || null
+        })
+    } catch (saveError) {
+      console.error('[v0] Error saving outgoing message:', saveError)
+    }
     
-    // Send response using TwiML
+    // ALWAYS send response using TwiML - this is critical for WhatsApp to receive reply
+    // Escape special XML characters in response
+    const escapedResponse = responseMessage
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;')
+    
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Message>${responseMessage}</Message>
+  <Message>${escapedResponse}</Message>
 </Response>`
+    
+    console.log('[v0] Sending TwiML response:', twiml.substring(0, 200))
     
     return new NextResponse(twiml, {
       headers: { 'Content-Type': 'text/xml' }
@@ -250,7 +264,14 @@ export async function POST(request: NextRequest) {
     
   } catch (error) {
     console.error('[v0] WhatsApp webhook error:', error)
-    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 })
+    // ALWAYS return TwiML even on error - Twilio expects XML response
+    const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Message>Przepraszam, wystąpił błąd. Spróbuj ponownie za chwilę.</Message>
+</Response>`
+    return new NextResponse(errorTwiml, {
+      headers: { 'Content-Type': 'text/xml' }
+    })
   }
 }
 
