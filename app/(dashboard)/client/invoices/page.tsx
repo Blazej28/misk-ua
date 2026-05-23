@@ -1,0 +1,221 @@
+'use client'
+
+import { useState } from 'react'
+import { useApp } from '@/lib/context'
+import { useDataStore } from '@/lib/store'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { 
+  FileText, 
+  Plus, 
+  Search, 
+  MoreHorizontal, 
+  Eye, 
+  Download,
+  Filter,
+  Building2
+} from 'lucide-react'
+import { formatDate, formatCurrency } from '@/lib/utils'
+
+export default function ClientInvoicesPage() {
+  const { activeCompany } = useApp()
+  const { invoices } = useDataStore()
+  const [searchQuery, setSearchQuery] = useState('')
+
+  if (!activeCompany) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+          <h2 className="text-xl font-semibold mb-2">Brak aktywnej firmy</h2>
+          <p className="text-muted-foreground">Wybierz firmę z górnego paska</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Filter invoices for current company
+  const companyInvoices = invoices.filter(inv => inv.company_id === activeCompany.id)
+  
+  // Filter by search query
+  const filteredInvoices = companyInvoices.filter(inv =>
+    inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    inv.contractor_name.toLowerCase().includes(searchQuery.toLowerCase())
+  )
+
+  // Calculate totals
+  const totalAmount = companyInvoices.reduce((sum, inv) => sum + inv.total_gross, 0)
+  const paidAmount = companyInvoices
+    .filter(inv => inv.status === 'paid')
+    .reduce((sum, inv) => sum + inv.total_gross, 0)
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'paid':
+        return <Badge className="bg-green-100 text-green-700">Opłacona</Badge>
+      case 'pending':
+        return <Badge className="bg-yellow-100 text-yellow-700">Oczekuje</Badge>
+      case 'overdue':
+        return <Badge className="bg-red-100 text-red-700">Przeterminowana</Badge>
+      case 'draft':
+        return <Badge variant="outline">Szkic</Badge>
+      default:
+        return <Badge variant="outline">{status}</Badge>
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Moje faktury
+          </h1>
+          <p className="text-muted-foreground">
+            Faktury firmy {activeCompany.name}
+          </p>
+        </div>
+        
+        <Button>
+          <Plus className="h-4 w-4 mr-2" />
+          Wystaw fakturę
+        </Button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Wszystkie faktury</CardTitle>
+            <FileText className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{companyInvoices.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Suma brutto</CardTitle>
+            <FileText className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(totalAmount)}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Opłacone</CardTitle>
+            <FileText className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(paidAmount)}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Search */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Szukaj faktur..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <Button variant="outline">
+              <Filter className="h-4 w-4 mr-2" />
+              Filtry
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Invoices Table */}
+      <Card>
+        <CardContent className="pt-6">
+          {filteredInvoices.length === 0 ? (
+            <div className="text-center py-12">
+              <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-lg font-medium mb-2">Brak faktur</h3>
+              <p className="text-muted-foreground mb-4">
+                Nie znaleziono faktur dla tej firmy
+              </p>
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Wystaw pierwszą fakturę
+              </Button>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Numer</TableHead>
+                  <TableHead>Kontrahent</TableHead>
+                  <TableHead>Data wystawienia</TableHead>
+                  <TableHead>Termin płatności</TableHead>
+                  <TableHead className="text-right">Kwota brutto</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Akcje</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredInvoices.map((invoice) => (
+                  <TableRow key={invoice.id}>
+                    <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
+                    <TableCell>{invoice.contractor_name}</TableCell>
+                    <TableCell>{formatDate(invoice.issue_date)}</TableCell>
+                    <TableCell>{formatDate(invoice.due_date)}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      {formatCurrency(invoice.total_gross)}
+                    </TableCell>
+                    <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem>
+                            <Eye className="h-4 w-4 mr-2" />
+                            Podgląd
+                          </DropdownMenuItem>
+                          <DropdownMenuItem>
+                            <Download className="h-4 w-4 mr-2" />
+                            Pobierz PDF
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -1,0 +1,111 @@
+'use client'
+
+import { useState } from 'react'
+import { Building2, ChevronDown, Check, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useApp } from '@/lib/context'
+import { roleLabels } from '@/lib/mock-data'
+
+export function CompanySwitcher() {
+  const { activeCompany, setActiveCompany, userCompanies, activeRole } = useApp()
+  const [searchQuery, setSearchQuery] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
+  
+  // Filter companies by name or NIP
+  const filteredCompanies = userCompanies.filter((company) => {
+    const query = searchQuery.toLowerCase()
+    return (
+      company.name.toLowerCase().includes(query) ||
+      company.nip.toLowerCase().includes(query)
+    )
+  })
+  
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open)
+    if (!open) {
+      setSearchQuery('')
+    }
+  }
+  
+  const handleSelectCompany = (company: typeof activeCompany) => {
+    setActiveCompany(company)
+    setIsOpen(false)
+    setSearchQuery('')
+  }
+  
+  return (
+    <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="gap-1.5 h-8 px-2">
+          <Building2 className="h-4 w-4 text-primary" />
+          <span className="font-medium max-w-[120px] truncate">
+            {activeCompany ? activeCompany.name : 'Wybierz firmę'}
+          </span>
+          <ChevronDown className="h-3 w-3 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel>Zmień firmę</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        
+        {/* Search Input */}
+        <div className="px-2 pb-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Szukaj po nazwie lub NIP..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-8 h-9 text-sm"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </div>
+        </div>
+        
+        {/* Companies List */}
+        <div className="max-h-48 overflow-y-auto">
+          {filteredCompanies.length === 0 ? (
+            <div className="px-2 py-3 text-sm text-muted-foreground text-center">
+              Nie znaleziono firmy
+            </div>
+          ) : (
+            filteredCompanies.map((company) => (
+              <DropdownMenuItem
+                key={company.id}
+                onClick={() => handleSelectCompany(company)}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <div className="flex flex-col">
+                  <span className="font-medium">{company.name}</span>
+                  <span className="text-xs text-muted-foreground">NIP: {company.nip}</span>
+                </div>
+                {activeCompany && company.id === activeCompany.id && (
+                  <Check className="h-4 w-4 text-primary" />
+                )}
+              </DropdownMenuItem>
+            ))
+          )}
+        </div>
+        
+        {activeRole && (
+          <>
+            <DropdownMenuSeparator />
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">
+              Twoja rola: <span className="font-medium text-foreground">{roleLabels[activeRole]}</span>
+            </div>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

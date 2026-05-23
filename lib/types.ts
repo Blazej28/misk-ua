@@ -1,0 +1,394 @@
+// ==================== USER & AUTH ====================
+export type UserRole = 
+  | 'super_admin'           // Właściciel platformy / Super Admin
+  | 'accountant_admin'      // Administrator biura księgowego
+  | 'accountant'            // Księgowa
+  | 'company_owner'         // Właściciel firmy / klient główny
+  | 'company_admin'         // Administrator firmy
+  | 'invoicer'              // Fakturzysta
+  | 'document_uploader'     // Osoba dodająca dokumenty
+  | 'viewer'                // Podgląd
+
+export interface User {
+  id: string
+  email: string
+  name: string
+  phone?: string
+  avatar_url?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Company {
+  id: string
+  name: string
+  nip: string
+  address?: string
+  city?: string
+  postal_code?: string
+  logo_url?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CompanyUser {
+  id: string
+  user_id: string
+  company_id: string
+  role: UserRole
+  created_at: string
+  user?: User
+  company?: Company
+}
+
+export interface Role {
+  id: string
+  name: UserRole
+  display_name: string
+  description: string
+  permissions: string[]
+}
+
+// ==================== INVOICES ====================
+export type InvoiceStatus = 
+  | 'draft'       // robocza
+  | 'issued'      // wystawiona
+  | 'sent'        // wysłana
+  | 'paid'        // opłacona
+  | 'overdue'     // po terminie
+
+export type InvoiceType = 
+  | 'vat'         // Faktura VAT
+  | 'non_vat'     // Faktura bez VAT
+  | 'proforma'    // Faktura pro forma
+  | 'correction'  // Faktura korekta
+
+export interface Invoice {
+  id: string
+  company_id: string
+  invoice_number: string
+  invoice_type: InvoiceType
+  status: InvoiceStatus
+  contractor_id: string
+  contractor?: Contractor
+  issue_date: string
+  sale_date: string
+  due_date: string
+  net_amount: number
+  vat_amount: number
+  gross_amount: number
+  currency: string
+  description?: string
+  items: InvoiceItem[]
+  pdf_url?: string
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface InvoiceItem {
+  id: string
+  name: string
+  quantity: number
+  unit: string
+  net_price: number
+  vat_rate: number
+  net_amount: number
+  vat_amount: number
+  gross_amount: number
+}
+
+export interface Contractor {
+  id: string
+  company_id: string
+  name: string
+  nip?: string
+  address?: string
+  city?: string
+  postal_code?: string
+  email?: string
+  phone?: string
+  created_at: string
+}
+
+// ==================== DOCUMENTS ====================
+export type DocumentStatus = 
+  | 'received'              // odebrany
+  | 'ai_recognized'         // rozpoznany przez AI
+  | 'needs_description'     // wymaga opisu
+  | 'unreadable'            // nieczytelny
+  | 'needs_approval'        // wymaga zatwierdzenia
+  | 'approved'              // zatwierdzony
+  | 'rejected'              // odrzucony
+  | 'booked'                // zaksięgowany
+
+export type DocumentType = 
+  | 'sales_invoice'         // faktura sprzedaży
+  | 'cost_invoice'          // faktura kosztowa
+  | 'receipt'               // paragon
+  | 'zus_transfer'          // potwierdzenie przelewu ZUS
+  | 'tax_transfer'          // potwierdzenie przelewu podatku
+  | 'bank_statement'        // wyciąg bankowy
+  | 'contract'              // umowa
+  | 'unreadable'            // nieczytelny
+  | 'non_accounting'        // nieksięgowy
+  | 'other'                 // inny
+
+export interface Document {
+  id: string
+  company_id: string
+  document_type: DocumentType
+  status: DocumentStatus
+  file_url: string
+  file_name: string
+  month: string // format: "2026-05"
+  
+  // AI extracted data
+  ai_invoice_number?: string
+  ai_issue_date?: string
+  ai_sale_date?: string
+  ai_contractor_nip?: string
+  ai_contractor_name?: string
+  ai_net_amount?: number
+  ai_vat_amount?: number
+  ai_gross_amount?: number
+  ai_currency?: string
+  ai_category?: string
+  ai_confidence?: number
+  
+  uploaded_by: string
+  approved_by?: string
+  approved_at?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== MONTHLY ACCOUNTING ====================
+export type MonthStatus = 
+  | 'waiting_documents'     // Czekamy na dokumenty
+  | 'incomplete'            // Dokumenty niekompletne
+  | 'complete'              // Dokumenty kompletne
+  | 'checking'              // W trakcie sprawdzania
+  | 'needs_clarification'   // Wymaga wyjaśnienia
+  | 'ready_for_approval'    // Gotowe do zatwierdzenia
+  | 'settlement_ready'      // Rozliczenie gotowe
+  | 'client_notified'       // Klient poinformowany
+  | 'closed'                // Miesiąc zamknięty
+
+export interface MonthlyAccountingPeriod {
+  id: string
+  company_id: string
+  month: string // format: "2026-05"
+  status: MonthStatus
+  
+  // Documents counts
+  received_documents: number
+  missing_documents: number
+  
+  // Tax amounts (approved by accountant)
+  zus_amount?: number
+  zus_due_date?: string
+  zus_paid: boolean
+  zus_approved: boolean
+  
+  vat_amount?: number
+  vat_due_date?: string
+  vat_paid: boolean
+  vat_approved: boolean
+  
+  pit_amount?: number
+  pit_due_date?: string
+  pit_paid: boolean
+  pit_approved: boolean
+  
+  documents_confirmed: boolean
+  documents_confirmed_at?: string
+  documents_confirmed_by?: string
+  
+  notes?: string
+  assigned_accountant_id?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// ==================== APPROVALS ====================
+export type ApprovalStatus = 
+  | 'new'                   // nowe
+  | 'in_progress'           // w trakcie
+  | 'needs_data'            // wymaga danych
+  | 'approved'              // zatwierdzone
+  | 'rejected'              // odrzucone
+  | 'closed'                // zamknięte
+
+export type ApprovalType = 
+  | 'document'              // dokument do zatwierdzenia
+  | 'draft_invoice'         // faktura robocza
+  | 'client_question'       // pytanie klienta
+  | 'unreadable_document'   // nieczytelny dokument
+  | 'tax_matter'            // sprawa podatkowa
+  | 'ai_handoff'            // przekazane przez AI
+
+export interface Approval {
+  id: string
+  company_id: string
+  approval_type: ApprovalType
+  status: ApprovalStatus
+  priority: 'low' | 'medium' | 'high' | 'urgent'
+  
+  title: string
+  description?: string
+  
+  related_document_id?: string
+  related_invoice_id?: string
+  related_message_id?: string
+  
+  user_id: string // kto zgłosił
+  user?: User
+  
+  suggested_action?: string
+  
+  assigned_to?: string
+  resolved_by?: string
+  resolved_at?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// ==================== WHATSAPP MESSAGES ====================
+export type MessageDirection = 'incoming' | 'outgoing'
+export type MessageType = 'text' | 'image' | 'document' | 'voice' | 'button_response'
+
+export interface WhatsAppMessage {
+  id: string
+  company_id?: string
+  user_id?: string
+  user?: User
+  
+  phone_number: string
+  direction: MessageDirection
+  message_type: MessageType
+  
+  content: string
+  media_url?: string
+  voice_transcription?: string
+  
+  ai_intent?: string
+  ai_response?: string
+  ai_confidence?: number
+  
+  needs_human: boolean
+  human_handled: boolean
+  handled_by?: string
+  handled_at?: string
+  
+  created_at: string
+}
+
+// ==================== AI TASKS ====================
+export type AITaskStatus = 'pending' | 'processing' | 'completed' | 'failed'
+export type AITaskType = 
+  | 'document_recognition'
+  | 'voice_transcription'
+  | 'intent_recognition'
+  | 'invoice_preparation'
+  | 'response_generation'
+
+export interface AITask {
+  id: string
+  task_type: AITaskType
+  status: AITaskStatus
+  
+  input_data: Record<string, unknown>
+  output_data?: Record<string, unknown>
+  error_message?: string
+  
+  related_document_id?: string
+  related_message_id?: string
+  
+  created_at: string
+  completed_at?: string
+}
+
+// ==================== NOTIFICATIONS ====================
+export type NotificationType = 
+  | 'document_uploaded'
+  | 'document_approved'
+  | 'invoice_issued'
+  | 'tax_approved'
+  | 'month_closed'
+  | 'missing_documents'
+  | 'client_question'
+  | 'ai_handoff'
+
+export interface Notification {
+  id: string
+  user_id: string
+  company_id?: string
+  
+  notification_type: NotificationType
+  title: string
+  message: string
+  
+  read: boolean
+  read_at?: string
+  
+  action_url?: string
+  
+  created_at: string
+}
+
+// ==================== ACTIVITY LOG ====================
+export type ActivityAction = 
+  | 'invoice_created'
+  | 'invoice_updated'
+  | 'invoice_issued'
+  | 'document_uploaded'
+  | 'document_approved'
+  | 'document_rejected'
+  | 'month_status_changed'
+  | 'user_added'
+  | 'user_removed'
+  | 'permission_changed'
+  | 'tax_approved'
+  | 'message_sent'
+  | 'message_received'
+
+export interface ActivityLog {
+  id: string
+  company_id: string
+  user_id: string
+  user?: User
+  
+  action: ActivityAction
+  description: string
+  
+  related_entity_type?: string
+  related_entity_id?: string
+  
+  metadata?: Record<string, unknown>
+  
+  created_at: string
+}
+
+// ==================== MISSING DOCUMENTS ====================
+export type MissingDocumentType = 
+  | 'sales_invoice'
+  | 'cost_invoice'
+  | 'zus_transfer'
+  | 'tax_transfer'
+  | 'description'
+  | 'contractor_data'
+  | 'documents_confirmation'
+
+export interface MissingDocument {
+  id: string
+  company_id: string
+  month: string
+  missing_type: MissingDocumentType
+  description: string
+  resolved: boolean
+  resolved_at?: string
+  created_at: string
+}

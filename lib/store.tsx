@@ -1,0 +1,581 @@
+'use client'
+
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import type {
+  User,
+  Company,
+  CompanyUser,
+  Invoice,
+  InvoiceItem,
+  Contractor,
+  Document,
+  MonthlyAccountingPeriod,
+  Approval,
+  WhatsAppMessage,
+  Notification,
+  ActivityLog,
+  MissingDocument,
+  UserRole,
+  InvoiceStatus,
+  DocumentStatus,
+  ApprovalStatus,
+  MonthStatus,
+} from './types'
+import {
+  mockUsers,
+  mockCompanies,
+  mockCompanyUsers,
+  mockInvoices,
+  mockContractors,
+  mockDocuments,
+  mockMonthlyPeriods,
+  mockApprovals,
+  mockWhatsAppMessages,
+  mockNotifications,
+  mockActivityLogs,
+  mockMissingDocuments,
+} from './mock-data'
+
+// Generate unique IDs
+const generateId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
+interface DataStore {
+  // Data
+  users: User[]
+  companies: Company[]
+  companyUsers: CompanyUser[]
+  invoices: Invoice[]
+  contractors: Contractor[]
+  documents: Document[]
+  monthlyPeriods: MonthlyAccountingPeriod[]
+  approvals: Approval[]
+  whatsappMessages: WhatsAppMessage[]
+  notifications: Notification[]
+  activityLogs: ActivityLog[]
+  missingDocuments: MissingDocument[]
+
+  // User CRUD
+  addUser: (user: Omit<User, 'id' | 'created_at' | 'updated_at'>) => User
+  updateUser: (id: string, updates: Partial<User>) => void
+  deleteUser: (id: string) => void
+
+  // Company CRUD
+  addCompany: (company: Omit<Company, 'id' | 'created_at' | 'updated_at'>) => Company
+  updateCompany: (id: string, updates: Partial<Company>) => void
+  deleteCompany: (id: string) => void
+
+  // CompanyUser CRUD
+  addCompanyUser: (companyUser: Omit<CompanyUser, 'id' | 'created_at'>) => CompanyUser
+  updateCompanyUser: (id: string, updates: Partial<CompanyUser>) => void
+  deleteCompanyUser: (id: string) => void
+
+  // Invoice CRUD
+  addInvoice: (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
+  updateInvoice: (id: string, updates: Partial<Invoice>) => void
+  deleteInvoice: (id: string) => void
+
+  // Contractor CRUD
+  addContractor: (contractor: Omit<Contractor, 'id' | 'created_at'>) => Contractor
+  updateContractor: (id: string, updates: Partial<Contractor>) => void
+  deleteContractor: (id: string) => void
+
+  // Document CRUD
+  addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
+  updateDocument: (id: string, updates: Partial<Document>) => void
+  deleteDocument: (id: string) => void
+
+  // MonthlyPeriod CRUD
+  addMonthlyPeriod: (period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>) => MonthlyAccountingPeriod
+  updateMonthlyPeriod: (id: string, updates: Partial<MonthlyAccountingPeriod>) => void
+
+  // Approval CRUD
+  addApproval: (approval: Omit<Approval, 'id' | 'created_at' | 'updated_at'>) => Approval
+  updateApproval: (id: string, updates: Partial<Approval>) => void
+  deleteApproval: (id: string) => void
+
+  // WhatsApp Message CRUD
+  addWhatsAppMessage: (message: Omit<WhatsAppMessage, 'id' | 'created_at'>) => WhatsAppMessage
+  updateWhatsAppMessage: (id: string, updates: Partial<WhatsAppMessage>) => void
+
+  // Notification CRUD
+  addNotification: (notification: Omit<Notification, 'id' | 'created_at'>) => Notification
+  markNotificationRead: (id: string) => void
+  deleteNotification: (id: string) => void
+
+  // Activity Log
+  addActivityLog: (log: Omit<ActivityLog, 'id' | 'created_at'>) => ActivityLog
+
+  // Missing Document CRUD
+  addMissingDocument: (doc: Omit<MissingDocument, 'id' | 'created_at'>) => MissingDocument
+  resolveMissingDocument: (id: string) => void
+
+  // Helper functions
+  getUserById: (id: string) => User | undefined
+  getCompanyById: (id: string) => Company | undefined
+  getContractorById: (id: string) => Contractor | undefined
+  getInvoiceById: (id: string) => Invoice | undefined
+  getDocumentById: (id: string) => Document | undefined
+  getApprovalById: (id: string) => Approval | undefined
+  getUserCompanies: (userId: string) => Company[]
+  getUserRoleInCompany: (userId: string, companyId: string) => UserRole | undefined
+  getCompanyUsers: (companyId: string) => (CompanyUser & { user: User })[]
+  getCompanyDocuments: (companyId: string, month?: string) => Document[]
+  getCompanyInvoices: (companyId: string) => Invoice[]
+  getCompanyContractors: (companyId: string) => Contractor[]
+  getCompanyPeriod: (companyId: string, month: string) => MonthlyAccountingPeriod | undefined
+  getCompanyApprovals: (companyId: string) => Approval[]
+  getPendingApprovals: () => Approval[]
+  getCompanyMissingDocuments: (companyId: string, month?: string) => MissingDocument[]
+  getCompanyWhatsAppMessages: (companyId: string) => WhatsAppMessage[]
+  getUnhandledWhatsAppMessages: () => WhatsAppMessage[]
+  getCompanyActivityLogs: (companyId: string) => ActivityLog[]
+  getUserNotifications: (userId: string) => Notification[]
+}
+
+const DataStoreContext = createContext<DataStore | null>(null)
+
+const STORAGE_KEY = 'superksiegowa_data'
+
+export function DataStoreProvider({ children }: { children: ReactNode }) {
+  // Initialize state from mock data
+  const [users, setUsers] = useState<User[]>(mockUsers)
+  const [companies, setCompanies] = useState<Company[]>(mockCompanies)
+  const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>(mockCompanyUsers)
+  const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices)
+  const [contractors, setContractors] = useState<Contractor[]>(mockContractors)
+  const [documents, setDocuments] = useState<Document[]>(mockDocuments)
+  const [monthlyPeriods, setMonthlyPeriods] = useState<MonthlyAccountingPeriod[]>(mockMonthlyPeriods)
+  const [approvals, setApprovals] = useState<Approval[]>(mockApprovals)
+  const [whatsappMessages, setWhatsappMessages] = useState<WhatsAppMessage[]>(mockWhatsAppMessages)
+  const [notifications, setNotifications] = useState<Notification[]>(mockNotifications)
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(mockActivityLogs)
+  const [missingDocuments, setMissingDocuments] = useState<MissingDocument[]>(mockMissingDocuments)
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        const data = JSON.parse(saved)
+        if (data.users) setUsers(data.users)
+        if (data.companies) setCompanies(data.companies)
+        if (data.companyUsers) setCompanyUsers(data.companyUsers)
+        if (data.invoices) setInvoices(data.invoices)
+        if (data.contractors) setContractors(data.contractors)
+        if (data.documents) setDocuments(data.documents)
+        if (data.monthlyPeriods) setMonthlyPeriods(data.monthlyPeriods)
+        if (data.approvals) setApprovals(data.approvals)
+        if (data.whatsappMessages) setWhatsappMessages(data.whatsappMessages)
+        if (data.notifications) setNotifications(data.notifications)
+        if (data.activityLogs) setActivityLogs(data.activityLogs)
+        if (data.missingDocuments) setMissingDocuments(data.missingDocuments)
+      }
+    } catch (e) {
+      console.error('[v0] Failed to load data from localStorage:', e)
+    }
+  }, [])
+
+  // Save to localStorage on change
+  useEffect(() => {
+    try {
+      const data = {
+        users,
+        companies,
+        companyUsers,
+        invoices,
+        contractors,
+        documents,
+        monthlyPeriods,
+        approvals,
+        whatsappMessages,
+        notifications,
+        activityLogs,
+        missingDocuments,
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    } catch (e) {
+      console.error('[v0] Failed to save data to localStorage:', e)
+    }
+  }, [users, companies, companyUsers, invoices, contractors, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
+
+  const now = () => new Date().toISOString()
+
+  // User CRUD
+  const addUser = useCallback((user: Omit<User, 'id' | 'created_at' | 'updated_at'>): User => {
+    const newUser: User = {
+      ...user,
+      id: generateId('user'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setUsers(prev => [...prev, newUser])
+    return newUser
+  }, [])
+
+  const updateUser = useCallback((id: string, updates: Partial<User>) => {
+    setUsers(prev => prev.map(u => u.id === id ? { ...u, ...updates, updated_at: now() } : u))
+  }, [])
+
+  const deleteUser = useCallback((id: string) => {
+    setUsers(prev => prev.filter(u => u.id !== id))
+    setCompanyUsers(prev => prev.filter(cu => cu.user_id !== id))
+  }, [])
+
+  // Company CRUD
+  const addCompany = useCallback((company: Omit<Company, 'id' | 'created_at' | 'updated_at'>): Company => {
+    const newCompany: Company = {
+      ...company,
+      id: generateId('company'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setCompanies(prev => [...prev, newCompany])
+    return newCompany
+  }, [])
+
+  const updateCompany = useCallback((id: string, updates: Partial<Company>) => {
+    setCompanies(prev => prev.map(c => c.id === id ? { ...c, ...updates, updated_at: now() } : c))
+  }, [])
+
+  const deleteCompany = useCallback((id: string) => {
+    setCompanies(prev => prev.filter(c => c.id !== id))
+    setCompanyUsers(prev => prev.filter(cu => cu.company_id !== id))
+    setInvoices(prev => prev.filter(i => i.company_id !== id))
+    setDocuments(prev => prev.filter(d => d.company_id !== id))
+  }, [])
+
+  // CompanyUser CRUD
+  const addCompanyUser = useCallback((companyUser: Omit<CompanyUser, 'id' | 'created_at'>): CompanyUser => {
+    const newCompanyUser: CompanyUser = {
+      ...companyUser,
+      id: generateId('cu'),
+      created_at: now(),
+    }
+    setCompanyUsers(prev => [...prev, newCompanyUser])
+    return newCompanyUser
+  }, [])
+
+  const updateCompanyUser = useCallback((id: string, updates: Partial<CompanyUser>) => {
+    setCompanyUsers(prev => prev.map(cu => cu.id === id ? { ...cu, ...updates } : cu))
+  }, [])
+
+  const deleteCompanyUser = useCallback((id: string) => {
+    setCompanyUsers(prev => prev.filter(cu => cu.id !== id))
+  }, [])
+
+  // Invoice CRUD
+  const addInvoice = useCallback((invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
+    const newInvoice: Invoice = {
+      ...invoice,
+      id: generateId('inv'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setInvoices(prev => [...prev, newInvoice])
+    return newInvoice
+  }, [])
+
+  const updateInvoice = useCallback((id: string, updates: Partial<Invoice>) => {
+    setInvoices(prev => prev.map(i => i.id === id ? { ...i, ...updates, updated_at: now() } : i))
+  }, [])
+
+  const deleteInvoice = useCallback((id: string) => {
+    setInvoices(prev => prev.filter(i => i.id !== id))
+  }, [])
+
+  // Contractor CRUD
+  const addContractor = useCallback((contractor: Omit<Contractor, 'id' | 'created_at'>): Contractor => {
+    const newContractor: Contractor = {
+      ...contractor,
+      id: generateId('contractor'),
+      created_at: now(),
+    }
+    setContractors(prev => [...prev, newContractor])
+    return newContractor
+  }, [])
+
+  const updateContractor = useCallback((id: string, updates: Partial<Contractor>) => {
+    setContractors(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c))
+  }, [])
+
+  const deleteContractor = useCallback((id: string) => {
+    setContractors(prev => prev.filter(c => c.id !== id))
+  }, [])
+
+  // Document CRUD
+  const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
+    const newDocument: Document = {
+      ...document,
+      id: generateId('doc'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setDocuments(prev => [...prev, newDocument])
+    return newDocument
+  }, [])
+
+  const updateDocument = useCallback((id: string, updates: Partial<Document>) => {
+    setDocuments(prev => prev.map(d => d.id === id ? { ...d, ...updates, updated_at: now() } : d))
+  }, [])
+
+  const deleteDocument = useCallback((id: string) => {
+    setDocuments(prev => prev.filter(d => d.id !== id))
+  }, [])
+
+  // MonthlyPeriod CRUD
+  const addMonthlyPeriod = useCallback((period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>): MonthlyAccountingPeriod => {
+    const newPeriod: MonthlyAccountingPeriod = {
+      ...period,
+      id: generateId('period'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setMonthlyPeriods(prev => [...prev, newPeriod])
+    return newPeriod
+  }, [])
+
+  const updateMonthlyPeriod = useCallback((id: string, updates: Partial<MonthlyAccountingPeriod>) => {
+    setMonthlyPeriods(prev => prev.map(p => p.id === id ? { ...p, ...updates, updated_at: now() } : p))
+  }, [])
+
+  // Approval CRUD
+  const addApproval = useCallback((approval: Omit<Approval, 'id' | 'created_at' | 'updated_at'>): Approval => {
+    const newApproval: Approval = {
+      ...approval,
+      id: generateId('approval'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setApprovals(prev => [...prev, newApproval])
+    return newApproval
+  }, [])
+
+  const updateApproval = useCallback((id: string, updates: Partial<Approval>) => {
+    setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...updates, updated_at: now() } : a))
+  }, [])
+
+  const deleteApproval = useCallback((id: string) => {
+    setApprovals(prev => prev.filter(a => a.id !== id))
+  }, [])
+
+  // WhatsApp Message CRUD
+  const addWhatsAppMessage = useCallback((message: Omit<WhatsAppMessage, 'id' | 'created_at'>): WhatsAppMessage => {
+    const newMessage: WhatsAppMessage = {
+      ...message,
+      id: generateId('msg'),
+      created_at: now(),
+    }
+    setWhatsappMessages(prev => [...prev, newMessage])
+    return newMessage
+  }, [])
+
+  const updateWhatsAppMessage = useCallback((id: string, updates: Partial<WhatsAppMessage>) => {
+    setWhatsappMessages(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))
+  }, [])
+
+  // Notification CRUD
+  const addNotification = useCallback((notification: Omit<Notification, 'id' | 'created_at'>): Notification => {
+    const newNotification: Notification = {
+      ...notification,
+      id: generateId('notif'),
+      created_at: now(),
+    }
+    setNotifications(prev => [newNotification, ...prev])
+    return newNotification
+  }, [])
+
+  const markNotificationRead = useCallback((id: string) => {
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true, read_at: now() } : n))
+  }, [])
+
+  const deleteNotification = useCallback((id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id))
+  }, [])
+
+  // Activity Log
+  const addActivityLog = useCallback((log: Omit<ActivityLog, 'id' | 'created_at'>): ActivityLog => {
+    const newLog: ActivityLog = {
+      ...log,
+      id: generateId('log'),
+      created_at: now(),
+    }
+    setActivityLogs(prev => [newLog, ...prev])
+    return newLog
+  }, [])
+
+  // Missing Document CRUD
+  const addMissingDocument = useCallback((doc: Omit<MissingDocument, 'id' | 'created_at'>): MissingDocument => {
+    const newDoc: MissingDocument = {
+      ...doc,
+      id: generateId('missing'),
+      created_at: now(),
+    }
+    setMissingDocuments(prev => [...prev, newDoc])
+    return newDoc
+  }, [])
+
+  const resolveMissingDocument = useCallback((id: string) => {
+    setMissingDocuments(prev => prev.map(m => m.id === id ? { ...m, resolved: true, resolved_at: now() } : m))
+  }, [])
+
+  // Helper functions
+  const getUserById = useCallback((id: string) => users.find(u => u.id === id), [users])
+  const getCompanyById = useCallback((id: string) => companies.find(c => c.id === id), [companies])
+  const getContractorById = useCallback((id: string) => contractors.find(c => c.id === id), [contractors])
+  const getInvoiceById = useCallback((id: string) => invoices.find(i => i.id === id), [invoices])
+  const getDocumentById = useCallback((id: string) => documents.find(d => d.id === id), [documents])
+  const getApprovalById = useCallback((id: string) => approvals.find(a => a.id === id), [approvals])
+
+  const getUserCompanies = useCallback((userId: string): Company[] => {
+    const companyIds = companyUsers
+      .filter(cu => cu.user_id === userId)
+      .map(cu => cu.company_id)
+    return companies.filter(c => companyIds.includes(c.id))
+  }, [companyUsers, companies])
+
+  const getUserRoleInCompany = useCallback((userId: string, companyId: string): UserRole | undefined => {
+    const cu = companyUsers.find(cu => cu.user_id === userId && cu.company_id === companyId)
+    return cu?.role
+  }, [companyUsers])
+
+  const getCompanyUsers = useCallback((companyId: string): (CompanyUser & { user: User })[] => {
+    return companyUsers
+      .filter(cu => cu.company_id === companyId)
+      .map(cu => ({
+        ...cu,
+        user: users.find(u => u.id === cu.user_id)!,
+      }))
+      .filter(cu => cu.user)
+  }, [companyUsers, users])
+
+  const getCompanyDocuments = useCallback((companyId: string, month?: string): Document[] => {
+    return documents.filter(d =>
+      d.company_id === companyId &&
+      (month ? d.month === month : true)
+    )
+  }, [documents])
+
+  const getCompanyInvoices = useCallback((companyId: string): Invoice[] => {
+    return invoices.filter(i => i.company_id === companyId)
+  }, [invoices])
+
+  const getCompanyContractors = useCallback((companyId: string): Contractor[] => {
+    return contractors.filter(c => c.company_id === companyId)
+  }, [contractors])
+
+  const getCompanyPeriod = useCallback((companyId: string, month: string): MonthlyAccountingPeriod | undefined => {
+    return monthlyPeriods.find(p => p.company_id === companyId && p.month === month)
+  }, [monthlyPeriods])
+
+  const getCompanyApprovals = useCallback((companyId: string): Approval[] => {
+    return approvals.filter(a => a.company_id === companyId)
+  }, [approvals])
+
+  const getPendingApprovals = useCallback((): Approval[] => {
+    return approvals.filter(a => a.status === 'new' || a.status === 'in_progress')
+  }, [approvals])
+
+  const getCompanyMissingDocuments = useCallback((companyId: string, month?: string): MissingDocument[] => {
+    return missingDocuments.filter(m =>
+      m.company_id === companyId &&
+      !m.resolved &&
+      (month ? m.month === month : true)
+    )
+  }, [missingDocuments])
+
+  const getCompanyWhatsAppMessages = useCallback((companyId: string): WhatsAppMessage[] => {
+    return whatsappMessages.filter(m => m.company_id === companyId)
+  }, [whatsappMessages])
+
+  const getUnhandledWhatsAppMessages = useCallback((): WhatsAppMessage[] => {
+    return whatsappMessages.filter(m => m.needs_human && !m.human_handled)
+  }, [whatsappMessages])
+
+  const getCompanyActivityLogs = useCallback((companyId: string): ActivityLog[] => {
+    return activityLogs.filter(l => l.company_id === companyId)
+  }, [activityLogs])
+
+  const getUserNotifications = useCallback((userId: string): Notification[] => {
+    return notifications.filter(n => n.user_id === userId)
+  }, [notifications])
+
+  const store: DataStore = {
+    users,
+    companies,
+    companyUsers,
+    invoices,
+    contractors,
+    documents,
+    monthlyPeriods,
+    approvals,
+    whatsappMessages,
+    notifications,
+    activityLogs,
+    missingDocuments,
+    addUser,
+    updateUser,
+    deleteUser,
+    addCompany,
+    updateCompany,
+    deleteCompany,
+    addCompanyUser,
+    updateCompanyUser,
+    deleteCompanyUser,
+    addInvoice,
+    updateInvoice,
+    deleteInvoice,
+    addContractor,
+    updateContractor,
+    deleteContractor,
+    addDocument,
+    updateDocument,
+    deleteDocument,
+    addMonthlyPeriod,
+    updateMonthlyPeriod,
+    addApproval,
+    updateApproval,
+    deleteApproval,
+    addWhatsAppMessage,
+    updateWhatsAppMessage,
+    addNotification,
+    markNotificationRead,
+    deleteNotification,
+    addActivityLog,
+    addMissingDocument,
+    resolveMissingDocument,
+    getUserById,
+    getCompanyById,
+    getContractorById,
+    getInvoiceById,
+    getDocumentById,
+    getApprovalById,
+    getUserCompanies,
+    getUserRoleInCompany,
+    getCompanyUsers,
+    getCompanyDocuments,
+    getCompanyInvoices,
+    getCompanyContractors,
+    getCompanyPeriod,
+    getCompanyApprovals,
+    getPendingApprovals,
+    getCompanyMissingDocuments,
+    getCompanyWhatsAppMessages,
+    getUnhandledWhatsAppMessages,
+    getCompanyActivityLogs,
+    getUserNotifications,
+  }
+
+  return (
+    <DataStoreContext.Provider value={store}>
+      {children}
+    </DataStoreContext.Provider>
+  )
+}
+
+export function useDataStore() {
+  const context = useContext(DataStoreContext)
+  if (!context) {
+    throw new Error('useDataStore must be used within DataStoreProvider')
+  }
+  return context
+}

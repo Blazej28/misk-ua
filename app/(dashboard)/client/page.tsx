@@ -1,0 +1,461 @@
+'use client'
+
+import { 
+  FileText, 
+  Upload,
+  MessageSquare,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  CreditCard,
+  ArrowRight,
+  Plus,
+  Bot,
+  Calendar,
+  FileCheck,
+  Building2,
+  BanknoteIcon,
+} from 'lucide-react'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { Separator } from '@/components/ui/separator'
+import { useApp } from '@/lib/context'
+import { 
+  mockMonthlyPeriods, 
+  mockMissingDocuments,
+  mockInvoices,
+  mockDocuments,
+  monthStatusLabels,
+  monthStatusColors,
+  getCompanyInvoices,
+  getCompanyDocuments,
+  getCompanyMissingDocuments,
+} from '@/lib/mock-data'
+import Link from 'next/link'
+
+export default function ClientDashboard() {
+  const { activeCompany, viewMode, setViewMode } = useApp()
+  
+  // If accountant view, show redirect
+  if (viewMode === 'accountant') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+        <h1 className="text-2xl font-semibold">Panel księgowej</h1>
+        <p className="text-muted-foreground">Przełącz widok na klienta, aby zobaczyć panel klienta</p>
+        <Button onClick={() => setViewMode('client')}>
+          Przełącz na widok klienta
+        </Button>
+      </div>
+    )
+  }
+  
+  if (!activeCompany) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+        <h1 className="text-2xl font-semibold">Brak aktywnej firmy</h1>
+        <p className="text-muted-foreground">Wybierz firmę z górnego paska</p>
+      </div>
+    )
+  }
+  
+  const currentMonth = '2026-05'
+  const period = mockMonthlyPeriods.find(p => p.company_id === activeCompany.id && p.month === currentMonth)
+  const missingDocs = getCompanyMissingDocuments(activeCompany.id, currentMonth)
+  const invoices = getCompanyInvoices(activeCompany.id)
+  const documents = getCompanyDocuments(activeCompany.id, currentMonth)
+  
+  // Calculate progress
+  const totalExpectedDocs = (period?.received_documents || 0) + (period?.missing_documents || 0)
+  const progress = totalExpectedDocs > 0 
+    ? Math.round(((period?.received_documents || 0) / totalExpectedDocs) * 100)
+    : 0
+  
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-6 w-6 text-primary" />
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {activeCompany.name}
+          </h1>
+        </div>
+        <p className="text-muted-foreground">
+          Panel klienta - Maj 2026
+        </p>
+      </div>
+      
+      {/* Status Card */}
+      <Card className="border-l-4 border-l-primary">
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-6">
+            <div className="flex-1">
+              <div className="flex items-center gap-3 mb-3">
+                <Calendar className="h-5 w-5 text-primary" />
+                <span className="text-lg font-semibold">Status miesiąca: Maj 2026</span>
+              </div>
+              {period ? (
+                <Badge 
+                  variant="outline" 
+                  className={`${monthStatusColors[period.status]} border-0 text-sm px-3 py-1`}
+                >
+                  {monthStatusLabels[period.status]}
+                </Badge>
+              ) : (
+                <Badge variant="outline">Brak danych</Badge>
+              )}
+              
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-sm mb-2">
+                  <span className="text-muted-foreground">Kompletność dokumentów</span>
+                  <span className="font-medium">{progress}%</span>
+                </div>
+                <Progress value={progress} className="h-2" />
+                <p className="text-xs text-muted-foreground mt-1">
+                  {period?.received_documents || 0} z {totalExpectedDocs} dokumentów
+                </p>
+              </div>
+            </div>
+            
+            <Separator orientation="vertical" className="h-24 hidden lg:block" />
+            
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-muted-foreground">Co trzeba zrobić:</p>
+              {missingDocs.length > 0 ? (
+                <ul className="space-y-1">
+                  {missingDocs.slice(0, 3).map((doc) => (
+                    <li key={doc.id} className="flex items-center gap-2 text-sm">
+                      <AlertTriangle className="h-4 w-4 text-orange-500" />
+                      <span>{doc.description}</span>
+                    </li>
+                  ))}
+                  {missingDocs.length > 3 && (
+                    <li className="text-sm text-muted-foreground">
+                      +{missingDocs.length - 3} więcej...
+                    </li>
+                  )}
+                </ul>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-emerald-600">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>Wszystkie dokumenty kompletne!</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      
+      {/* Quick Actions */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Button size="lg" className="h-auto py-4 flex flex-col gap-2" asChild>
+          <Link href="/documents">
+            <Upload className="h-6 w-6" />
+            <span className="font-semibold">Dodaj dokument</span>
+          </Link>
+        </Button>
+        <Button size="lg" variant="secondary" className="h-auto py-4 flex flex-col gap-2" asChild>
+          <Link href="/invoices">
+            <FileText className="h-6 w-6" />
+            <span className="font-semibold">Wystaw fakturę</span>
+          </Link>
+        </Button>
+        <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2" asChild>
+          <Link href="/whatsapp">
+            <Bot className="h-6 w-6" />
+            <span className="font-semibold">Zapytaj AI</span>
+          </Link>
+        </Button>
+      </div>
+      
+      {/* Taxes Section */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <CreditCard className="h-5 w-5 text-primary" />
+            Podatki i płatności do zapłaty
+          </CardTitle>
+          <CardDescription>
+            Kwoty zatwierdzone przez księgową
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            {/* ZUS */}
+            <div className="p-4 rounded-lg border bg-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-semibold">ZUS</span>
+                {period?.zus_approved ? (
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    Zatwierdzone
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                    W przygotowaniu
+                  </Badge>
+                )}
+              </div>
+              {period?.zus_approved && period.zus_amount ? (
+                <>
+                  <p className="text-2xl font-bold text-foreground">
+                    {period.zus_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                  </p>
+                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+                    <Clock className="h-4 w-4" />
+                    <span>Termin: {period.zus_due_date ? new Date(period.zus_due_date).toLocaleDateString('pl-PL') : '-'}</span>
+                  </div>
+                  {period.zus_paid ? (
+                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
+                  ) : (
+                    <Button size="sm" className="mt-3 w-full">
+                      <BanknoteIcon className="h-4 w-4 mr-2" />
+                      Zapłać
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Kwota nie została jeszcze zatwierdzona przez księgową.
+                </p>
+              )}
+            </div>
+            
+            {/* VAT */}
+            <div className="p-4 rounded-lg border bg-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-semibold">VAT</span>
+                {period?.vat_approved ? (
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    Zatwierdzone
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                    W przygotowaniu
+                  </Badge>
+                )}
+              </div>
+              {period?.vat_approved && period.vat_amount ? (
+                <>
+                  <p className="text-2xl font-bold text-foreground">
+                    {period.vat_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                  </p>
+                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+                    <Clock className="h-4 w-4" />
+                    <span>Termin: {period.vat_due_date ? new Date(period.vat_due_date).toLocaleDateString('pl-PL') : '-'}</span>
+                  </div>
+                  {period.vat_paid ? (
+                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
+                  ) : (
+                    <Button size="sm" className="mt-3 w-full">
+                      <BanknoteIcon className="h-4 w-4 mr-2" />
+                      Zapłać
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Kwota nie została jeszcze zatwierdzona przez księgową.
+                </p>
+              )}
+            </div>
+            
+            {/* PIT */}
+            <div className="p-4 rounded-lg border bg-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-semibold">PIT</span>
+                {period?.pit_approved ? (
+                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                    Zatwierdzone
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                    W przygotowaniu
+                  </Badge>
+                )}
+              </div>
+              {period?.pit_approved && period.pit_amount ? (
+                <>
+                  <p className="text-2xl font-bold text-foreground">
+                    {period.pit_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                  </p>
+                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+                    <Clock className="h-4 w-4" />
+                    <span>Termin: {period.pit_due_date ? new Date(period.pit_due_date).toLocaleDateString('pl-PL') : '-'}</span>
+                  </div>
+                  {period.pit_paid ? (
+                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
+                  ) : (
+                    <Button size="sm" className="mt-3 w-full">
+                      <BanknoteIcon className="h-4 w-4 mr-2" />
+                      Zapłać
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Kwota nie została jeszcze zatwierdzona przez księgową.
+                </p>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      
+      {/* Two Column Layout */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Recent Invoices */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Ostatnie faktury</CardTitle>
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/invoices">
+                  Zobacz wszystkie
+                  <ArrowRight className="h-4 w-4 ml-1" />
+                </Link>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {invoices.slice(0, 3).map((invoice) => (
+              <div 
+                key={invoice.id}
+                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-blue-50">
+                    <FileText className="h-4 w-4 text-blue-600" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm">{invoice.invoice_number}</p>
+                    <p className="text-xs text-muted-foreground">{invoice.description}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-sm">
+                    {invoice.gross_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                  </p>
+                  <Badge 
+                    variant="outline" 
+                    className={`text-xs ${
+                      invoice.status === 'paid' ? 'bg-emerald-50 text-emerald-700' :
+                      invoice.status === 'draft' ? 'bg-amber-50 text-amber-700' :
+                      'bg-blue-50 text-blue-700'
+                    }`}
+                  >
+                    {invoice.status === 'paid' ? 'Opłacona' :
+                     invoice.status === 'draft' ? 'Robocza' :
+                     invoice.status === 'issued' ? 'Wystawiona' : invoice.status}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+            {invoices.length === 0 && (
+              <div className="text-center py-6 text-muted-foreground">
+                <FileText className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p>Brak faktur</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        
+        {/* Recent Documents */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Ostatnie dokumenty</CardTitle>
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/documents">
+                  Zobacz wszystkie
+                  <ArrowRight className="h-4 w-4 ml-1" />
+                </Link>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {documents.slice(0, 3).map((doc) => (
+              <div 
+                key={doc.id}
+                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-lg ${
+                    doc.status === 'approved' ? 'bg-emerald-50' :
+                    doc.status === 'unreadable' ? 'bg-red-50' :
+                    'bg-amber-50'
+                  }`}>
+                    <FileCheck className={`h-4 w-4 ${
+                      doc.status === 'approved' ? 'text-emerald-600' :
+                      doc.status === 'unreadable' ? 'text-red-600' :
+                      'text-amber-600'
+                    }`} />
+                  </div>
+                  <div>
+                    <p className="font-medium text-sm truncate max-w-[150px]">{doc.file_name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {doc.ai_contractor_name || doc.ai_category || 'Dokument'}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  {doc.ai_gross_amount && (
+                    <p className="font-semibold text-sm">
+                      {doc.ai_gross_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                    </p>
+                  )}
+                  <Badge 
+                    variant="outline" 
+                    className={`text-xs ${
+                      doc.status === 'approved' ? 'bg-emerald-50 text-emerald-700' :
+                      doc.status === 'unreadable' ? 'bg-red-50 text-red-700' :
+                      doc.status === 'needs_approval' ? 'bg-amber-50 text-amber-700' :
+                      'bg-blue-50 text-blue-700'
+                    }`}
+                  >
+                    {doc.status === 'approved' ? 'Zatwierdzony' :
+                     doc.status === 'unreadable' ? 'Nieczytelny' :
+                     doc.status === 'needs_approval' ? 'Do zatwierdzenia' :
+                     doc.status === 'ai_recognized' ? 'Rozpoznany' : doc.status}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+            {documents.length === 0 && (
+              <div className="text-center py-6 text-muted-foreground">
+                <FileCheck className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p>Brak dokumentów</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      
+      {/* Confirm Documents Button */}
+      {period && !period.documents_confirmed && (
+        <Card className="border-primary/50 bg-primary/5">
+          <CardContent className="p-6">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-primary/10">
+                  <CheckCircle2 className="h-6 w-6 text-primary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold">Potwierdź komplet dokumentów</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Gdy dodasz wszystkie dokumenty za maj 2026, kliknij przycisk poniżej
+                  </p>
+                </div>
+              </div>
+              <Button size="lg" disabled={missingDocs.length > 0}>
+                <CheckCircle2 className="h-5 w-5 mr-2" />
+                Potwierdzam komplet dokumentów
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
