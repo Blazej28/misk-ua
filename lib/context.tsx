@@ -74,11 +74,16 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [userCompanies, activeCompany])
   
-  // Auto-switch view mode based on first company role
+  // Auto-switch view mode based on ANY accountant role across all companies
   useEffect(() => {
     if (userCompanies.length > 0) {
-      const firstRole = getUserRoleInCompany(currentUser.id, userCompanies[0].id)
-      if (firstRole === 'accountant' || firstRole === 'accountant_admin' || firstRole === 'super_admin') {
+      // Check if user has accountant role in ANY company
+      const hasAccountantRole = userCompanies.some(company => {
+        const role = getUserRoleInCompany(currentUser.id, company.id)
+        return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
+      })
+      
+      if (hasAccountantRole) {
         setViewMode('accountant')
       } else {
         setViewMode('client')

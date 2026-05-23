@@ -15,6 +15,16 @@ import type {
 
 // ==================== USERS ====================
 export const mockUsers: User[] = [
+  // Anna Werpachowska - główna księgowa (domyślny użytkownik)
+  {
+    id: 'accountant-anna-1',
+    email: 'anna.werpachowska@gmail.com',
+    name: 'Anna Werpachowska',
+    phone: '+48 600 100 200',
+    avatar_url: '',
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  },
   {
     id: 'user-1',
     email: 'anna.kowalska@biurorachunkowe.pl',
@@ -86,15 +96,6 @@ export const mockUsers: User[] = [
     avatar_url: '',
     created_at: '2024-08-01T00:00:00Z',
     updated_at: '2024-08-01T00:00:00Z',
-  },
-  {
-    id: 'accountant-anna-1',
-    email: 'anna.werpachowska@gmail.com',
-    name: 'Anna Werpachowska',
-    phone: '+48 600 100 200',
-    avatar_url: '',
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
   },
 ]
 
@@ -192,7 +193,7 @@ export const mockCompanyUsers: CompanyUser[] = [
   { id: 'cu-13', user_id: 'user-7', company_id: 'company-2', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
   { id: 'cu-14', user_id: 'user-7', company_id: 'company-3', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
   
-  // Anna Werpachowska - właściciel Arapacho i Szoszoni IT
+  // Anna Werpachowska (user-8) - właściciel Arapacho i Szoszoni IT (jako klient)
   { id: 'cu-15', user_id: 'user-8', company_id: 'company-5', role: 'company_owner', created_at: '2024-08-01T00:00:00Z' },
   { id: 'cu-16', user_id: 'user-8', company_id: 'company-6', role: 'company_owner', created_at: '2024-08-01T00:00:00Z' },
   
@@ -200,13 +201,16 @@ export const mockCompanyUsers: CompanyUser[] = [
   { id: 'cu-17', user_id: 'user-1', company_id: 'company-5', role: 'accountant', created_at: '2024-08-01T00:00:00Z' },
   { id: 'cu-18', user_id: 'user-1', company_id: 'company-6', role: 'accountant', created_at: '2024-08-01T00:00:00Z' },
   
-  // Anna Werpachowska (główna księgowa) - dostęp do wszystkich firm jako accountant
+  // Anna Werpachowska (główna księgowa accountant-anna-1):
+  // - jako księgowa: dostęp do firm klientów (company-1 do company-4)
+  // - jako klient: właściciel własnych firm (company-5, company-6)
   { id: 'cu-19', user_id: 'accountant-anna-1', company_id: 'company-1', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-20', user_id: 'accountant-anna-1', company_id: 'company-2', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-21', user_id: 'accountant-anna-1', company_id: 'company-3', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-22', user_id: 'accountant-anna-1', company_id: 'company-4', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-23', user_id: 'accountant-anna-1', company_id: 'company-5', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-24', user_id: 'accountant-anna-1', company_id: 'company-6', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
+  // Anna jako właściciel własnych firm (widok klienta)
+  { id: 'cu-25', user_id: 'accountant-anna-1', company_id: 'company-5', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
+  { id: 'cu-26', user_id: 'accountant-anna-1', company_id: 'company-6', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
 ]
 
 // ==================== CONTRACTORS ====================
