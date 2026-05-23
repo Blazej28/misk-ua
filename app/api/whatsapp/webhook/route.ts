@@ -353,8 +353,8 @@ async function createAutoResponse(
   const userName = user?.name?.split(' ')[0] || '' // First name
   const greeting = userName ? `${userName}, ` : ''
   
-  // 1. Detect intent FIRST - before any other processing
-  const intent = detectIntent(lowerBody)
+  // 1. Detect intent FIRST - before any other processing (uses DB patterns)
+  const intent = await detectIntentAsync(lowerBody)
   console.log('[v0] Detected intent:', intent, 'for message:', body?.substring(0, 50))
   
   // 2. Handle tax-related intents - NEVER send greeting for these
@@ -466,9 +466,96 @@ type Intent =
   | 'help'
   | 'unknown'
 
-function detectIntent(message: string): Intent {
+// Cache dla wzorców z bazy danych (odświeżany co 5 minut)
+let cachedPatterns: Array<{
+  intent_type: Intent
+  pattern: string
+  pattern_type: string
+  priority: number
+}> | null = null
+let cacheTimestamp = 0
+const CACHE_TTL = 5 * 60 * 1000 // 5 minut
+
+async function getIntentPatternsFromDB(): Promise<typeof cachedPatterns> {
+  const now = Date.now()
+  if (cachedPatterns && (now - cacheTimestamp) < CACHE_TTL) {
+    return cachedPatterns
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('intent_patterns')
+      .select('intent_type, pattern, pattern_type, priority')
+      .eq('is_active', true)
+      .order('priority', { ascending: false })
+
+    if (error) {
+      console.error('[v0] Error fetching intent patterns:', error)
+      return cachedPatterns // Zwróć stary cache jeśli błąd
+    }
+
+    cachedPatterns = data as typeof cachedPatterns
+    cacheTimestamp = now
+    console.log('[v0] Loaded', data?.length || 0, 'intent patterns from DB')
+    return cachedPatterns
+  } catch (err) {
+    console.error('[v0] Exception fetching intent patterns:', err)
+    return cachedPatterns
+  }
+}
+
+// Detect intent - najpierw sprawdza wzorce z bazy, potem hardkodowane
+async function detectIntentAsync(message: string): Promise<Intent> {
   const lower = message.toLowerCase().trim()
   
+  // 1. Pobierz wzorce z bazy danych
+  const dbPatterns = await getIntentPatternsFromDB()
+  
+  if (dbPatterns && dbPatterns.length > 0) {
+    for (const p of dbPatterns) {
+      let matches = false
+      
+      switch (p.pattern_type) {
+        case 'exact':
+          matches = lower === p.pattern
+          break
+        case 'contains':
+          matches = lower.includes(p.pattern)
+          break
+        case 'starts_with':
+          matches = lower.startsWith(p.pattern)
+          break
+        case 'ends_with':
+          matches = lower.endsWith(p.pattern)
+          break
+        case 'regex':
+          try {
+            const regex = new RegExp(p.pattern, 'i')
+            matches = regex.test(lower)
+          } catch {
+            // Invalid regex - skip
+          }
+          break
+      }
+      
+      if (matches) {
+        console.log('[v0] DB pattern matched:', p.pattern, '->', p.intent_type)
+        return p.intent_type
+      }
+    }
+  }
+  
+  // 2. Fallback do hardkodowanych wzorców (dla wstecznej kompatybilności)
+  return detectIntentFallback(lower)
+}
+
+// Synchroniczna wersja dla wstecznej kompatybilności  
+function detectIntent(message: string): Intent {
+  return detectIntentFallback(message.toLowerCase().trim())
+}
+
+// Hardkodowane wzorce (fallback)
+function detectIntentFallback(lower: string): Intent {
   // REGUŁA: Jeśli wiadomość zawiera słowa kluczowe podatków/płatności, NIGDY nie zwracaj 'greeting'
   const taxKeywords = ['zus', 'vat', 'pit', 'cit', 'ppe', 'ppk', 'podatek', 'podatkow', 'podatków', 
                        'zaplacic', 'zapłacić', 'zaplaty', 'zapłaty', 'zaleglosc', 'zaległość',
