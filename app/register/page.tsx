@@ -31,6 +31,7 @@ function RegisterForm() {
   const [isFetchingGUS, setIsFetchingGUS] = useState(false)
   const [gusSource, setGusSource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -91,9 +92,10 @@ function RegisterForm() {
     }
 
     if (formData.password.length < 8) {
-      setError('Hasło musi mieć co najmniej 8 znaków')
+      setPasswordError('Haslo musi miec co najmniej 8 znakow')
       return
     }
+    setPasswordError(null)
 
     setIsSubmitting(true)
     try {
@@ -420,20 +422,27 @@ function RegisterForm() {
 
               {/* Password */}
               <div className="grid gap-2">
-                <Label htmlFor="password">Hasło</Label>
+                <Label htmlFor="password">Haslo</Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
                     name="password"
                     type="password"
-                    placeholder="Minimum 8 znaków"
+                    placeholder="Minimum 8 znakow"
                     value={formData.password}
-                    onChange={handleChange}
-                    className="pl-10"
+                    onChange={(e) => {
+                      handleChange(e)
+                      if (passwordError) setPasswordError(null)
+                    }}
+                    className={`pl-10 ${passwordError ? 'border-red-500' : ''}`}
                     required
                   />
                 </div>
+                {passwordError && (
+                  <p className="text-sm text-red-500">{passwordError}</p>
+                )}
+              </div>
               </div>
 
               <div className="grid gap-2">
