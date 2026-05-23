@@ -145,7 +145,7 @@ export async function GET(request: NextRequest) {
       const gusResponse = await callGusApi(sessionId, cleanNip)
       
       if (gusResponse) {
-        console.log('[v0] GUS response received')
+        console.log('[v0] GUS raw response:', gusResponse.substring(0, 1500))
         const gusData = parseGusResponse(gusResponse)
         
         if (gusData) {
