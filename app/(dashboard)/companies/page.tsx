@@ -201,12 +201,16 @@ export default function CompaniesPage() {
     const willBeOwnerOrAdmin = newRole === 'company_owner' || newRole === 'company_admin'
     
     // Jeśli degradujemy właściciela/admina i zostałby tylko 1 lub mniej
+    // ALE: pozwól ostatniemu adminowi zmienić się na właściciela (to awans, nie degradacja)
     if (wasOwnerOrAdmin && !willBeOwnerOrAdmin && ownersAndAdminsCount <= 1) {
       return { 
         allowed: false, 
         reason: 'Musi pozostać co najmniej jeden właściciel lub administrator w firmie' 
       }
     }
+    
+    // Specjalny przypadek: ostatni admin może awansować się na właściciela
+    // (bo właściciel to wyższa rola, więc firma nadal ma osobę z uprawnieniami)
     
     return { allowed: true }
   }
@@ -580,21 +584,11 @@ export default function CompaniesPage() {
                               <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>Akcje</DropdownMenuLabel>
                                 <DropdownMenuSeparator />
-                                {/* Zmień rolę - tylko jeśli można */}
-                                {(() => {
-                                  const isLastAdmin = (cu.role === 'company_owner' || cu.role === 'company_admin') && ownersAndAdminsCount <= 1
-                                  return (
-                                    <DropdownMenuItem 
-                                      onClick={() => openEditRoleDialog(cu.id, cu.role)}
-                                      disabled={isLastAdmin}
-                                      className={isLastAdmin ? 'opacity-50' : ''}
-                                    >
-                                      <Pencil className="h-4 w-4 mr-2" />
-                                      Zmień rolę
-                                      {isLastAdmin && <span className="ml-2 text-xs text-muted-foreground">(ostatni admin)</span>}
-                                    </DropdownMenuItem>
-                                  )
-                                })()}
+                                {/* Zmień rolę - zawsze dostępne (walidacja w handleEditRole) */}
+                                <DropdownMenuItem onClick={() => openEditRoleDialog(cu.id, cu.role)}>
+                                  <Pencil className="h-4 w-4 mr-2" />
+                                  Zmień rolę
+                                </DropdownMenuItem>
                                 {/* Usuń z firmy - tylko jeśli można */}
                                 {(() => {
                                   const validation = canRemoveUser(cu.user_id, cu.role)
@@ -691,19 +685,51 @@ export default function CompaniesPage() {
               <DialogTitle>Zmień rolę użytkownika</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>Nowa rola</Label>
-                <Select value={newRole} onValueChange={setNewRole}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(roleLabels).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {(() => {
+                const cu = companyUsers.find(u => u.id === selectedCompanyUser)
+                const isLastAdmin = cu && (cu.role === 'company_owner' || cu.role === 'company_admin') && ownersAndAdminsCount <= 1
+                
+                return (
+                  <>
+                    {isLastAdmin && (
+                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
+                        <p className="text-sm text-amber-800">
+                          <strong>Uwaga:</strong> To ostatni administrator/właściciel w firmie. 
+                          Możesz tylko awansować tę osobę na wyższą rolę (np. Właściciel).
+                        </p>
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <Label>Nowa rola</Label>
+                      <Select value={newRole} onValueChange={setNewRole}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(roleLabels).map(([value, label]) => {
+                            // Jeśli ostatni admin - pozwól tylko na właściciela
+                            const isDisabled = isLastAdmin && 
+                              value !== 'company_owner' && 
+                              (cu?.role === 'company_admin' || cu?.role === 'company_owner')
+                            
+                            return (
+                              <SelectItem 
+                                key={value} 
+                                value={value}
+                                disabled={isDisabled}
+                                className={isDisabled ? 'opacity-50' : ''}
+                              >
+                                {label}
+                                {isDisabled && ' (niedostępne - ostatni admin)'}
+                              </SelectItem>
+                            )
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </>
+                )
+              })()}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsEditRoleDialogOpen(false)}>
