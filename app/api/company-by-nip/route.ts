@@ -153,6 +153,14 @@ async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> 
     
     const data = await response.json()
     console.log('[v0] CEIDG detailed response keys:', Object.keys(data))
+    
+    // Szczegółowa odpowiedź ma strukturę { firma: [...], properties: [...] }
+    // Wyciągnij pierwszy element z tablicy firma
+    if (data?.firma && Array.isArray(data.firma) && data.firma.length > 0) {
+      console.log('[v0] CEIDG detailed firma[0] keys:', Object.keys(data.firma[0]))
+      return data.firma[0]
+    }
+    
     return data
   } catch (error) {
     console.error('[v0] CEIDG details fetch error:', error)
