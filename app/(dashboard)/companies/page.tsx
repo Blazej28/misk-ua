@@ -235,7 +235,11 @@ export default function CompaniesPage() {
     company.nip.includes(searchQuery)
   )
 
-  if (viewMode !== 'accountant') {
+  // Sprawdź czy użytkownik ma uprawnienia do zarządzania firmami
+  const userRole = user?.role
+  const canManageCompanies = userRole === 'accountant' || userRole === 'company_owner' || userRole === 'company_admin' || userRole === 'super_admin'
+  
+  if (!canManageCompanies) {
     return (
       <div className="flex items-center justify-center h-64">
         <p className="text-muted-foreground">Brak dostępu do tej strony.</p>
@@ -243,13 +247,16 @@ export default function CompaniesPage() {
     )
   }
 
+  // Dla klientów pokazuj tylko ich firmy, dla księgowych wszystkie
+  const isAccountantView = viewMode === 'accountant'
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Firmy</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{isAccountantView ? 'Firmy' : 'Moje firmy'}</h1>
           <p className="text-muted-foreground">
-            Zarządzaj firmami obsługiwanymi przez biuro
+            {isAccountantView ? 'Zarządzaj firmami obsługiwanymi przez biuro' : 'Zarządzaj swoimi firmami'}
           </p>
         </div>
         <Button onClick={() => setIsAddDialogOpen(true)}>
