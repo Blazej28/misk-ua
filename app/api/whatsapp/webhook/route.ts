@@ -352,7 +352,30 @@ async function createAutoResponse(
   const userName = user?.name?.split(' ')[0] || '' // First name
   const greeting = userName ? `${userName}, ` : ''
   
-  // If document was sent
+  // 1. Detect intent FIRST - before any other processing
+  const intent = detectIntent(lowerBody)
+  console.log('[v0] Detected intent:', intent, 'for message:', body?.substring(0, 50))
+  
+  // 2. Handle tax-related intents - NEVER send greeting for these
+  if (intent.startsWith('ask_')) {
+    console.log('[v0] Processing tax intent:', intent)
+    
+    // Detect company from message if specified
+    let targetCompany = matchedCompany
+    if (!targetCompany && user && user.companies.length > 0) {
+      targetCompany = matchCompanyFromMessage(body, user.companies)
+    }
+    
+    console.log('[v0] Target company:', targetCompany?.name || 'all companies')
+    console.log('[v0] User companies:', user?.companies.map(c => c.name) || 'none')
+    
+    // Get tax obligations
+    const taxResponse = await handleTaxIntent(intent, user, targetCompany, userName)
+    console.log('[v0] Tax response generated, length:', taxResponse.length)
+    return taxResponse
+  }
+  
+  // 3. If document was sent
   if (hasMedia) {
     if (matchedCompany) {
       return `${greeting}dziekuje za dokument! Przypisalem go do firmy ${matchedCompany.name}. Ksiegowa sprawdzi go wkrotce.`
@@ -368,7 +391,7 @@ async function createAutoResponse(
     }
   }
   
-  // Check if user is responding with company selection (number or name)
+  // 4. Check if user is responding with company selection (number or name)
   const companyNumber = parseInt(body?.trim())
   if (user && user.companies.length > 1 && companyNumber >= 1 && companyNumber <= user.companies.length) {
     const selectedCompany = user.companies[companyNumber - 1]
@@ -379,7 +402,7 @@ async function createAutoResponse(
     return `${greeting}zapisalem! Dokument zostal przypisany do firmy ${selectedCompany.name}.`
   }
   
-  // Check if user typed company name directly
+  // 5. Check if user typed company name directly
   if (user && user.companies.length > 1 && body?.trim()) {
     const typedCompany = matchCompanyFromMessage(body, user.companies)
     if (typedCompany) {
@@ -388,38 +411,267 @@ async function createAutoResponse(
     }
   }
   
+  // 6. Handle document-related keywords
   if (lowerBody.includes('faktura') || lowerBody.includes('rachunek')) {
     return `${greeting}rozumiem, ze chodzi o fakture. Mozesz przeslac zdjecie dokumentu, a nasz system AI automatycznie go przetworzy.`
   }
   
-  if (lowerBody.includes('vat') || lowerBody.includes('podatek')) {
-    return `${greeting}pytanie o VAT/podatki zostalo przekazane do ksiegowej. Odpowiemy najszybciej jak to mozliwe.`
-  }
-  
-  if (lowerBody.includes('status') || lowerBody.includes('rozliczenie')) {
-    return `${greeting}sprawdzam status Twojego rozliczenia. Ksiegowa skontaktuje sie z Toba z aktualnymi informacjami.`
-  }
-  
-  if (lowerBody.includes('pomoc') || lowerBody.includes('help')) {
+  // 7. Handle help request
+  if (lowerBody.includes('pomoc') || lowerBody.includes('help') || lowerBody === 'start') {
     return `Twoja Super Ksiegowa - Pomoc
 
 Mozesz:
+- Zapytac "ile ZUS?" lub "ile VAT?"
+- Zapytac "ile mam do zaplaty?"
 - Wyslac zdjecie faktury lub paragonu
-- Zapytac o status rozliczenia  
-- Zadac pytanie o VAT lub podatki
-- Poprosic o kontakt z ksiegowa
+- Zapytac o status rozliczenia
 
 ${user ? `Twoje firmy: ${user.companies.map(c => c.name).join(', ')}` : ''}
 
 Jak moge Ci pomoc?`
   }
   
-  // Default greeting
-  if (userName) {
-    return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz wyslac zdjecie dokumentu lub zadac pytanie.`
+  // 8. Handle greetings ONLY for greeting messages
+  const greetingWords = ['czesc', 'cześć', 'hej', 'siema', 'dzien dobry', 'dzień dobry', 'witam', 'hello', 'hi']
+  const isGreeting = greetingWords.some(g => lowerBody.trim() === g || lowerBody.startsWith(g + ' ') || lowerBody.startsWith(g + ','))
+  
+  if (isGreeting) {
+    if (userName) {
+      return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz zapytac o ZUS, VAT, PIT lub wyslac zdjecie dokumentu.`
+    }
+    return 'Dzien dobry! Jestem asystentem AI Twojej Super Ksiegowej. Jak moge Ci pomoc?'
   }
   
-  return 'Dzien dobry! Jestem asystentem AI Twojej Super Ksiegowej. Jak moge Ci pomoc? Mozesz wyslac zdjecie dokumentu lub zadac pytanie.'
+  // 9. Unknown intent - ask for clarification (NEVER send greeting)
+  if (intent === 'unknown') {
+    return 'Nie mam pewnosci, o co pytasz. Czy chodzi Ci o ZUS, VAT, PIT, CIT, PPE czy wszystkie podatki? Mozesz tez wyslac zdjecie dokumentu.'
+  }
+  
+  // Default - should not reach here
+  return 'Jak moge Ci pomoc? Zapytaj o ZUS, VAT, PIT lub wyslij zdjecie dokumentu.'
+}
+
+// Detect intent from message
+type Intent = 
+  | 'ask_zus_due'
+  | 'ask_vat_due' 
+  | 'ask_pit_due'
+  | 'ask_cit_due'
+  | 'ask_ppe_due'
+  | 'ask_all_taxes_due'
+  | 'upload_document'
+  | 'create_invoice'
+  | 'greeting'
+  | 'help'
+  | 'unknown'
+
+function detectIntent(message: string): Intent {
+  const lower = message.toLowerCase().trim()
+  
+  // ZUS patterns
+  const zusPatterns = [
+    'ile zus', 'ile za zus', 'ile mam zaplacic zus', 'ile mam zapłacić zus',
+    'ile mam zaplacic za zus', 'ile mam zapłacić za zus',
+    'zus do zaplaty', 'zus do zapłaty', 'zus do zaplaty', 
+    'skladki zus', 'składki zus', 'zus skladki', 'zus składki',
+    'kwota zus', 'wysokosc zus', 'wysokość zus'
+  ]
+  if (zusPatterns.some(p => lower.includes(p)) || (lower.includes('zus') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+    return 'ask_zus_due'
+  }
+  
+  // VAT patterns
+  const vatPatterns = [
+    'ile vat', 'ile za vat', 'vat do zaplaty', 'vat do zapłaty',
+    'ile mam zaplacic vat', 'ile mam zapłacić vat', 'kwota vat'
+  ]
+  if (vatPatterns.some(p => lower.includes(p)) || (lower.includes('vat') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+    return 'ask_vat_due'
+  }
+  
+  // PIT patterns
+  const pitPatterns = [
+    'ile pit', 'ile za pit', 'pit do zaplaty', 'pit do zapłaty',
+    'ile mam zaplacic pit', 'ile mam zapłacić pit', 'kwota pit'
+  ]
+  if (pitPatterns.some(p => lower.includes(p)) || (lower.includes('pit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+    return 'ask_pit_due'
+  }
+  
+  // CIT patterns
+  const citPatterns = [
+    'ile cit', 'ile za cit', 'cit do zaplaty', 'cit do zapłaty',
+    'ile mam zaplacic cit', 'ile mam zapłacić cit', 'kwota cit'
+  ]
+  if (citPatterns.some(p => lower.includes(p)) || (lower.includes('cit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+    return 'ask_cit_due'
+  }
+  
+  // PPE/PPK patterns
+  const ppePatterns = [
+    'ile ppe', 'ile ppk', 'ppe do zaplaty', 'ppk do zaplaty',
+    'ile mam zaplacic ppe', 'ile mam zapłacić ppk'
+  ]
+  if (ppePatterns.some(p => lower.includes(p)) || ((lower.includes('ppe') || lower.includes('ppk')) && lower.includes('ile'))) {
+    return 'ask_ppe_due'
+  }
+  
+  // All taxes patterns
+  const allTaxPatterns = [
+    'ile podatkow', 'ile podatków', 'ile mam razem', 'ile wszystkiego',
+    'ile lacznie', 'ile łącznie', 'ile razem do zaplaty', 'ile razem do zapłaty',
+    'wszystkie podatki', 'suma podatkow', 'suma podatków',
+    'ile mam do zaplaty', 'ile mam do zapłaty', 'ile do zaplaty', 'ile do zapłaty'
+  ]
+  if (allTaxPatterns.some(p => lower.includes(p))) {
+    return 'ask_all_taxes_due'
+  }
+  
+  // Document upload
+  if (lower.includes('faktura') || lower.includes('rachunek') || lower.includes('dokument')) {
+    return 'upload_document'
+  }
+  
+  // Greeting
+  const greetings = ['czesc', 'cześć', 'hej', 'siema', 'dzien dobry', 'dzień dobry', 'witam', 'hello', 'hi', 'start']
+  if (greetings.some(g => lower === g || lower.startsWith(g + ' ') || lower.startsWith(g + ','))) {
+    return 'greeting'
+  }
+  
+  // Help
+  if (lower.includes('pomoc') || lower.includes('help')) {
+    return 'help'
+  }
+  
+  return 'unknown'
+}
+
+// Handle tax-related intents
+async function handleTaxIntent(
+  intent: Intent,
+  user: UserWithCompanies | null,
+  targetCompany: { id: string; name: string } | null,
+  userName: string
+): Promise<string> {
+  if (!user || user.companies.length === 0) {
+    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
+  }
+  
+  // Determine which tax types to query
+  let taxTypes: string[] = []
+  let taxLabel = ''
+  
+  switch (intent) {
+    case 'ask_zus_due':
+      taxTypes = ['ZUS', 'ZUS_SPOLKA']
+      taxLabel = 'ZUS'
+      break
+    case 'ask_vat_due':
+      taxTypes = ['VAT']
+      taxLabel = 'VAT'
+      break
+    case 'ask_pit_due':
+      taxTypes = ['PIT']
+      taxLabel = 'PIT'
+      break
+    case 'ask_cit_due':
+      taxTypes = ['CIT']
+      taxLabel = 'CIT'
+      break
+    case 'ask_ppe_due':
+      taxTypes = ['PPK']
+      taxLabel = 'PPE/PPK'
+      break
+    case 'ask_all_taxes_due':
+      taxTypes = ['VAT', 'PIT', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK']
+      taxLabel = 'podatki'
+      break
+    default:
+      return 'Nie rozpoznalem typu podatku. Zapytaj o ZUS, VAT, PIT, CIT lub PPE.'
+  }
+  
+  // Determine which companies to query
+  const companyIds = targetCompany 
+    ? [targetCompany.id]
+    : user.companies.map(c => c.id)
+  
+  console.log('[v0] Querying tax obligations for companies:', companyIds, 'tax types:', taxTypes)
+  
+  // Query tax obligations
+  const { data: obligations, error } = await supabase
+    .from('tax_obligations')
+    .select('*')
+    .in('company_id', companyIds)
+    .in('tax_type', taxTypes)
+    .in('status', ['pending', 'overdue', 'partially_paid'])
+    .order('due_date', { ascending: true })
+  
+  if (error) {
+    console.error('[v0] Error fetching tax obligations:', error)
+    return 'Wystapil blad podczas pobierania danych. Sprobuj ponownie.'
+  }
+  
+  console.log('[v0] Found obligations:', obligations?.length || 0)
+  
+  // Group obligations by company
+  const obligationsByCompany: Record<string, typeof obligations> = {}
+  
+  for (const company of user.companies) {
+    if (targetCompany && company.id !== targetCompany.id) continue
+    
+    obligationsByCompany[company.name] = obligations?.filter(o => o.company_id === company.id) || []
+  }
+  
+  // Build response
+  let response = userName ? `${userName}, ${taxLabel} do zaplaty:\n\n` : `${taxLabel} do zaplaty:\n\n`
+  let totalAmount = 0
+  
+  for (const [companyName, companyObligations] of Object.entries(obligationsByCompany)) {
+    response += `${companyName}:\n`
+    
+    if (companyObligations.length === 0) {
+      response += `- brak zaleglosci ${taxLabel}\n`
+    } else {
+      let companyTotal = 0
+      
+      for (const obl of companyObligations) {
+        const amount = Number(obl.amount) - Number(obl.paid_amount || 0)
+        const dueDate = new Date(obl.due_date)
+        const formattedDate = `${dueDate.getDate().toString().padStart(2, '0')}.${(dueDate.getMonth() + 1).toString().padStart(2, '0')}.${dueDate.getFullYear()}`
+        const formattedAmount = amount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        
+        let status = ''
+        if (obl.status === 'overdue') {
+          status = ', PO TERMINIE!'
+        } else if (obl.status === 'partially_paid') {
+          status = ', czesciowo oplacone'
+        }
+        
+        response += `- ${obl.month}: ${formattedAmount} zl, termin ${formattedDate}${status}\n`
+        companyTotal += amount
+        totalAmount += amount
+      }
+      
+      if (companyObligations.length > 1) {
+        response += `Suma ${companyName}: ${companyTotal.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zl\n`
+      }
+    }
+    
+    response += '\n'
+  }
+  
+  // Add grand total if multiple companies
+  if (Object.keys(obligationsByCompany).length > 1 && totalAmount > 0) {
+    response += `Lacznie ${taxLabel} do zaplaty: ${totalAmount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zl`
+  } else if (totalAmount === 0) {
+    response = userName 
+      ? `${userName}, nie masz zaleglosci ${taxLabel} do zaplaty.`
+      : `Nie masz zaleglosci ${taxLabel} do zaplaty.`
+  }
+  
+  console.log('[v0] Final response:', response.substring(0, 100) + '...')
+  
+  return response.trim()
 }
 
 // Update previous unassigned document with company info
