@@ -1,8 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
-import { useDataStore } from '@/lib/store'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,14 +29,68 @@ import {
   Download,
   Filter,
   Calendar,
-  Building2
+  Building2,
+  MessageSquare,
+  Image,
+  Loader2
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 
+interface Document {
+  id: string
+  company_id: string
+  file_name: string
+  file_url: string
+  file_type: string
+  category: string
+  status: string
+  extracted_data?: Record<string, unknown>
+  sender_phone?: string
+  company_name?: string
+  message_body?: string
+  created_at: string
+  updated_at: string
+  source: string
+}
+
 export default function ClientDocumentsPage() {
   const { activeCompany } = useApp()
-  const { documents } = useDataStore()
+  const [documents, setDocuments] = useState<Document[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+
+  // Pobierz dokumenty z bazy danych
+  useEffect(() => {
+    async function fetchDocuments() {
+      if (!activeCompany) {
+        setLoading(false)
+        return
+      }
+
+      setLoading(true)
+      try {
+        // Spróbuj po company_id i po nazwie firmy
+        const params = new URLSearchParams()
+        if (activeCompany.id) params.set('companyId', activeCompany.id)
+        if (activeCompany.name) params.set('companyName', activeCompany.name)
+
+        const response = await fetch(`/api/documents?${params.toString()}`)
+        const data = await response.json()
+
+        if (data.success) {
+          setDocuments(data.documents)
+        } else {
+          console.error('[v0] Failed to fetch documents:', data.error)
+        }
+      } catch (error) {
+        console.error('[v0] Error fetching documents:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDocuments()
+  }, [activeCompany])
 
   if (!activeCompany) {
     return (
@@ -51,13 +104,11 @@ export default function ClientDocumentsPage() {
     )
   }
 
-  // Filter documents for current company
-  const companyDocuments = documents.filter(doc => doc.company_id === activeCompany.id)
-  
   // Filter by search query
-  const filteredDocuments = companyDocuments.filter(doc =>
+  const filteredDocuments = documents.filter(doc =>
     doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    doc.category.toLowerCase().includes(searchQuery.toLowerCase())
+    doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
   )
 
   const getStatusBadge = (status: string) => {
@@ -68,6 +119,8 @@ export default function ClientDocumentsPage() {
         return <Badge className="bg-yellow-100 text-yellow-700">Oczekuje</Badge>
       case 'rejected':
         return <Badge className="bg-red-100 text-red-700">Odrzucony</Badge>
+      case 'identified':
+        return <Badge className="bg-blue-100 text-blue-700">Rozpoznany</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -79,8 +132,27 @@ export default function ClientDocumentsPage() {
       'receipt': 'Paragon',
       'contract': 'Umowa',
       'other': 'Inne',
+      'unknown': 'Nieznany',
     }
     return categories[category] || category
+  }
+
+  const getSourceIcon = (source: string) => {
+    if (source === 'whatsapp') {
+      return <MessageSquare className="h-4 w-4 text-green-600" />
+    }
+    return <FileText className="h-4 w-4 text-muted-foreground" />
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <Loader2 className="h-12 w-12 mx-auto text-muted-foreground mb-4 animate-spin" />
+          <h2 className="text-xl font-semibold mb-2">Ładowanie dokumentów...</h2>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -110,7 +182,7 @@ export default function ClientDocumentsPage() {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{companyDocuments.length}</div>
+            <div className="text-2xl font-bold">{documents.length}</div>
           </CardContent>
         </Card>
         <Card>
@@ -120,7 +192,7 @@ export default function ClientDocumentsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {companyDocuments.filter(d => d.status === 'processed').length}
+              {documents.filter(d => d.status === 'processed').length}
             </div>
           </CardContent>
         </Card>
@@ -131,7 +203,7 @@ export default function ClientDocumentsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {companyDocuments.filter(d => d.status === 'pending').length}
+              {documents.filter(d => d.status === 'pending' || d.status === 'identified').length}
             </div>
           </CardContent>
         </Card>
@@ -181,7 +253,8 @@ export default function ClientDocumentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nazwa pliku</TableHead>
+                  <TableHead>Źródło</TableHead>
+                  <TableHead>Nazwa / Opis</TableHead>
                   <TableHead>Kategoria</TableHead>
                   <TableHead>Data dodania</TableHead>
                   <TableHead>Status</TableHead>
@@ -191,10 +264,17 @@ export default function ClientDocumentsPage() {
               <TableBody>
                 {filteredDocuments.map((doc) => (
                   <TableRow key={doc.id}>
+                    <TableCell>
+                      {getSourceIcon(doc.source)}
+                    </TableCell>
                     <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-muted-foreground" />
-                        {doc.file_name}
+                      <div className="flex flex-col">
+                        <span>{doc.file_name}</span>
+                        {doc.message_body && (
+                          <span className="text-xs text-muted-foreground truncate max-w-[200px]">
+                            {doc.message_body}
+                          </span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>{getCategoryLabel(doc.category)}</TableCell>
@@ -208,14 +288,18 @@ export default function ClientDocumentsPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem>
-                            <Eye className="h-4 w-4 mr-2" />
-                            Podgląd
-                          </DropdownMenuItem>
-                          <DropdownMenuItem>
-                            <Download className="h-4 w-4 mr-2" />
-                            Pobierz
-                          </DropdownMenuItem>
+                          {doc.file_url && (
+                            <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
+                              <Eye className="h-4 w-4 mr-2" />
+                              Podgląd
+                            </DropdownMenuItem>
+                          )}
+                          {doc.file_url && (
+                            <DropdownMenuItem>
+                              <Download className="h-4 w-4 mr-2" />
+                              Pobierz
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
