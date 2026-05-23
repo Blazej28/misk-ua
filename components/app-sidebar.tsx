@@ -93,6 +93,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: 'Wszystkie dokumenty', 
+      icon: FolderOpen, 
+      href: '/all-documents',
+      badge: null,
+    },
+    { 
       title: 'WhatsApp', 
       icon: MessageSquare, 
       href: '/whatsapp',

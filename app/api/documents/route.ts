@@ -22,33 +22,46 @@ function convertTwilioUrlToProxy(url: string | null): string {
 }
 
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
+// GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
+// GET /api/documents?allCompanies=true - pobierz wszystkie dokumenty (dla księgowej)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('companyId')
+    const companyIds = searchParams.get('companyIds') // Comma-separated list
     const companyNip = searchParams.get('companyNip')
     const companyName = searchParams.get('companyName')
-
-    if (!companyId && !companyNip && !companyName) {
-      return NextResponse.json(
-        { success: false, error: 'Wymagany jest companyId, companyNip lub companyName' },
-        { status: 400 }
-      )
-    }
+    const allCompanies = searchParams.get('allCompanies') === 'true'
 
     // Pobierz dokumenty z tabeli whatsapp_messages
-    // Filtruj tylko przychodzące wiadomości z załącznikami (media_url)
+    // Filtruj tylko przychodzące wiadomości
     let query = supabase
       .from('whatsapp_messages')
       .select('*')
       .eq('direction', 'incoming')
       .order('created_at', { ascending: false })
 
-    // Filtruj po company_id lub company_name
-    if (companyId) {
+    // Filtruj w zależności od parametrów
+    if (allCompanies) {
+      // Księgowa widzi wszystkie dokumenty - brak filtrowania po firmie
+      console.log('[v0] Fetching ALL documents for accountant view')
+    } else if (companyIds) {
+      // Właściciel/admin wielu firm - widzi dokumenty wszystkich swoich firm
+      const ids = companyIds.split(',').filter(id => id.trim())
+      if (ids.length > 0) {
+        query = query.in('company_id', ids)
+        console.log('[v0] Fetching documents for multiple companies:', ids)
+      }
+    } else if (companyId) {
+      // Pojedyncza firma
       query = query.eq('company_id', companyId)
     } else if (companyName) {
       query = query.ilike('company_name', `%${companyName}%`)
+    } else {
+      return NextResponse.json(
+        { success: false, error: 'Wymagany jest companyId, companyIds, companyName lub allCompanies=true' },
+        { status: 400 }
+      )
     }
 
     const { data: whatsappDocs, error: whatsappError } = await query
