@@ -149,6 +149,7 @@ export default function UsersPage() {
     getCompanyUsers, 
     companies,
     users,
+    getUserCompanies,
     addUser, 
     addCompany, 
     addCompanyUser, 
@@ -156,6 +157,9 @@ export default function UsersPage() {
     updateCompanyUser,
     addActivityLog,
   } = useDataStore()
+  
+  // Pobierz tylko firmy, do których użytkownik ma dostęp
+  const userCompanies = getUserCompanies(currentUser.id)
   
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [isAddCompanyDialogOpen, setIsAddCompanyDialogOpen] = useState(false)
@@ -357,7 +361,7 @@ export default function UsersPage() {
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Użytkownicy</TabsTrigger>
-          <TabsTrigger value="companies">Firmy ({companies.length})</TabsTrigger>
+          <TabsTrigger value="companies">Firmy ({userCompanies.length})</TabsTrigger>
           <TabsTrigger value="roles">Role</TabsTrigger>
         </TabsList>
         
@@ -472,14 +476,14 @@ export default function UsersPage() {
           {/* Companies List */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Wszystkie firmy</CardTitle>
+              <CardTitle className="text-lg">Moje firmy</CardTitle>
               <CardDescription>
-                Lista firm w systemie
+                Lista firm, do których masz dostęp
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {companies.map((company) => (
+                {userCompanies.map((company) => (
                   <Card 
                     key={company.id} 
                     className={`cursor-pointer transition-colors hover:bg-muted/50 ${
