@@ -20,6 +20,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { 
   FileText, 
   Upload, 
@@ -31,8 +37,14 @@ import {
   Calendar,
   Building2,
   MessageSquare,
-  Image,
-  Loader2
+  Loader2,
+  X,
+  Phone,
+  Clock,
+  ExternalLink,
+  ZoomIn,
+  ZoomOut,
+  RotateCw,
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 
@@ -58,6 +70,9 @@ export default function ClientDocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+  const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
+  const [imageZoom, setImageZoom] = useState(100)
+  const [imageRotation, setImageRotation] = useState(0)
 
   // Pobierz dokumenty z bazy danych
   useEffect(() => {
@@ -142,6 +157,18 @@ export default function ClientDocumentsPage() {
       return <MessageSquare className="h-4 w-4 text-green-600" />
     }
     return <FileText className="h-4 w-4 text-muted-foreground" />
+  }
+
+  const openPreview = (doc: Document) => {
+    setPreviewDoc(doc)
+    setImageZoom(100)
+    setImageRotation(0)
+  }
+
+  const closePreview = () => {
+    setPreviewDoc(null)
+    setImageZoom(100)
+    setImageRotation(0)
   }
 
   if (loading) {
@@ -263,7 +290,11 @@ export default function ClientDocumentsPage() {
               </TableHeader>
               <TableBody>
                 {filteredDocuments.map((doc) => (
-                  <TableRow key={doc.id}>
+                  <TableRow 
+                    key={doc.id} 
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => openPreview(doc)}
+                  >
                     <TableCell>
                       {getSourceIcon(doc.source)}
                     </TableCell>
@@ -280,7 +311,7 @@ export default function ClientDocumentsPage() {
                     <TableCell>{getCategoryLabel(doc.category)}</TableCell>
                     <TableCell>{formatDate(doc.created_at)}</TableCell>
                     <TableCell>{getStatusBadge(doc.status)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon">
@@ -288,10 +319,14 @@ export default function ClientDocumentsPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openPreview(doc)}>
+                            <Eye className="h-4 w-4 mr-2" />
+                            Podgląd
+                          </DropdownMenuItem>
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
-                              <Eye className="h-4 w-4 mr-2" />
-                              Podgląd
+                              <ExternalLink className="h-4 w-4 mr-2" />
+                              Otwórz w nowej karcie
                             </DropdownMenuItem>
                           )}
                           {doc.file_url && (
@@ -310,6 +345,153 @@ export default function ClientDocumentsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Modal podglądu dokumentu */}
+      <Dialog open={!!previewDoc} onOpenChange={(open) => !open && closePreview()}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+          <DialogHeader className="flex-shrink-0">
+            <DialogTitle className="flex items-center gap-2">
+              {previewDoc?.source === 'whatsapp' && (
+                <MessageSquare className="h-5 w-5 text-green-600" />
+              )}
+              {previewDoc?.file_name || 'Podgląd dokumentu'}
+            </DialogTitle>
+          </DialogHeader>
+          
+          {previewDoc && (
+            <div className="flex-1 overflow-hidden flex flex-col gap-4">
+              {/* Informacje o dokumencie */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">
+                <div>
+                  <p className="text-xs text-muted-foreground">Kategoria</p>
+                  <p className="font-medium">{getCategoryLabel(previewDoc.category)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Status</p>
+                  <div className="mt-1">{getStatusBadge(previewDoc.status)}</div>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Data dodania</p>
+                  <p className="font-medium flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {formatDate(previewDoc.created_at)}
+                  </p>
+                </div>
+                {previewDoc.sender_phone && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Nadawca</p>
+                    <p className="font-medium flex items-center gap-1">
+                      <Phone className="h-3 w-3" />
+                      {previewDoc.sender_phone}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Treść wiadomości (jeśli istnieje) */}
+              {previewDoc.message_body && (
+                <div className="p-4 bg-green-50 border border-green-200 rounded-lg flex-shrink-0">
+                  <p className="text-xs text-green-700 mb-1 font-medium">Treść wiadomości WhatsApp:</p>
+                  <p className="text-sm text-green-900">{previewDoc.message_body}</p>
+                </div>
+              )}
+
+              {/* Kontrolki obrazu */}
+              {previewDoc.file_url && (
+                <div className="flex items-center justify-center gap-2 flex-shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImageZoom(Math.max(25, imageZoom - 25))}
+                    disabled={imageZoom <= 25}
+                  >
+                    <ZoomOut className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-muted-foreground min-w-[60px] text-center">
+                    {imageZoom}%
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImageZoom(Math.min(200, imageZoom + 25))}
+                    disabled={imageZoom >= 200}
+                  >
+                    <ZoomIn className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImageRotation((imageRotation + 90) % 360)}
+                  >
+                    <RotateCw className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.open(previewDoc.file_url, '_blank')}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-1" />
+                    Otwórz
+                  </Button>
+                </div>
+              )}
+
+              {/* Podgląd obrazu */}
+              {previewDoc.file_url ? (
+                <div className="flex-1 overflow-auto bg-muted/30 rounded-lg flex items-center justify-center p-4 min-h-[300px]">
+                  <img
+                    src={previewDoc.file_url}
+                    alt={previewDoc.file_name}
+                    className="max-w-full h-auto object-contain transition-transform duration-200"
+                    style={{
+                      transform: `scale(${imageZoom / 100}) rotate(${imageRotation}deg)`,
+                    }}
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement
+                      target.style.display = 'none'
+                      target.nextElementSibling?.classList.remove('hidden')
+                    }}
+                  />
+                  <div className="hidden text-center">
+                    <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                    <p className="text-muted-foreground">Nie można załadować podglądu</p>
+                    <Button
+                      variant="outline"
+                      className="mt-4"
+                      onClick={() => window.open(previewDoc.file_url, '_blank')}
+                    >
+                      <ExternalLink className="h-4 w-4 mr-2" />
+                      Otwórz w nowej karcie
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center bg-muted/30 rounded-lg min-h-[300px]">
+                  <div className="text-center">
+                    <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                    <p className="text-muted-foreground">Brak załącznika</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Dane wyekstrahowane (jeśli istnieją) */}
+              {previewDoc.extracted_data && Object.keys(previewDoc.extracted_data).length > 0 && (
+                <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg flex-shrink-0">
+                  <p className="text-xs text-blue-700 mb-2 font-medium">Wyekstrahowane dane:</p>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    {Object.entries(previewDoc.extracted_data).map(([key, value]) => (
+                      <div key={key}>
+                        <span className="text-blue-600">{key}:</span>{' '}
+                        <span className="text-blue-900">{String(value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
