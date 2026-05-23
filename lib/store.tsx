@@ -130,6 +130,9 @@ interface DataStore {
   getUnhandledWhatsAppMessages: () => WhatsAppMessage[]
   getCompanyActivityLogs: (companyId: string) => ActivityLog[]
   getUserNotifications: (userId: string) => Notification[]
+  
+  // Load data from database
+  loadUserCompaniesFromDb: (userId: string) => Promise<void>
 }
 
 const DataStoreContext = createContext<DataStore | null>(null)
@@ -499,6 +502,63 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     return notifications.filter(n => n.user_id === userId)
   }, [notifications])
 
+  // Load user's companies from database
+  const loadUserCompaniesFromDb = useCallback(async (userId: string): Promise<void> => {
+    try {
+      const response = await fetch(`/api/company?userId=${userId}`)
+      if (!response.ok) {
+        console.error('[v0] Failed to load companies from DB:', response.status)
+        return
+      }
+      
+      const data = await response.json()
+      if (data.success && data.companies) {
+        // Merge database companies with existing companies (avoid duplicates by ID)
+        const dbCompanies = data.companies.map((c: Record<string, unknown>) => ({
+          id: c.id,
+          name: c.name,
+          nip: c.nip,
+          regon: c.regon || '',
+          krs: c.krs || '',
+          address: c.address || '',
+          street: c.street || '',
+          city: c.city || '',
+          postal_code: c.postal_code || '',
+          voivodeship: c.voivodeship || '',
+          tax_form: c.tax_form || 'vat',
+          vat_payer: c.vat_payer ?? true,
+          status: c.status || 'active',
+          created_at: c.created_at || new Date().toISOString(),
+          updated_at: c.updated_at || new Date().toISOString(),
+        }))
+        
+        // Also create company_user entries
+        const dbCompanyUsers = data.companies.map((c: Record<string, unknown>) => ({
+          id: `cu-db-${c.id}-${userId}`,
+          company_id: c.id as string,
+          user_id: userId,
+          role: (c.role || 'company_owner') as UserRole,
+        }))
+        
+        setCompanies(prev => {
+          const existingIds = new Set(prev.map(c => c.id))
+          const newCompanies = dbCompanies.filter((c: Company) => !existingIds.has(c.id))
+          return [...prev, ...newCompanies]
+        })
+        
+        setCompanyUsers(prev => {
+          const existingKeys = new Set(prev.map(cu => `${cu.company_id}-${cu.user_id}`))
+          const newCompanyUsers = dbCompanyUsers.filter((cu: CompanyUser) => !existingKeys.has(`${cu.company_id}-${cu.user_id}`))
+          return [...prev, ...newCompanyUsers]
+        })
+        
+        console.log('[v0] Loaded', dbCompanies.length, 'companies from database for user', userId)
+      }
+    } catch (error) {
+      console.error('[v0] Error loading companies from DB:', error)
+    }
+  }, [])
+
   const store: DataStore = {
     users,
     companies,
@@ -563,6 +623,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     getUnhandledWhatsAppMessages,
     getCompanyActivityLogs,
     getUserNotifications,
+    loadUserCompaniesFromDb,
   }
 
   return (

@@ -136,9 +136,18 @@ export async function GET(request: NextRequest) {
           id,
           name,
           nip,
+          regon,
+          krs,
           address,
+          street,
           city,
-          postal_code
+          postal_code,
+          voivodeship,
+          tax_form,
+          vat_payer,
+          status,
+          created_at,
+          updated_at
         )
       `)
       .eq('user_id', userId)

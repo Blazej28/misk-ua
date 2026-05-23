@@ -111,7 +111,7 @@ const roleColors: Record<UserRole, string> = {
 export default function CompaniesPage() {
   const router = useRouter()
   const { viewMode, setActiveCompany, activeCompany } = useApp()
-  const { companies, addCompany, updateCompany, getCompanyUsers, getUserCompanies, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog } = useDataStore()
+  const { companies, addCompany, updateCompany, getCompanyUsers, getUserCompanies, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog, loadUserCompaniesFromDb } = useDataStore()
   const { currentUser } = useAuth()
   
   // State
@@ -148,6 +148,13 @@ export default function CompaniesPage() {
     tax_form: 'vat' as 'vat' | 'ryczalt' | 'kpir',
     vat_payer: true,
   })
+
+  // Pobierz firmy użytkownika z bazy danych przy ładowaniu
+  useEffect(() => {
+    if (currentUser?.id) {
+      loadUserCompaniesFromDb(currentUser.id)
+    }
+  }, [currentUser?.id, loadUserCompaniesFromDb])
 
   // Pobierz firmy użytkownika
   const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
