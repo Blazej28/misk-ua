@@ -170,13 +170,35 @@ export default function MyLinkPage() {
     }
   }
 
-  const copyToClipboard = (code: string) => {
+  const copyToClipboard = async (code: string) => {
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
     const link = `${baseUrl}/register?ref=${code}`
-    navigator.clipboard.writeText(link)
-    setCopiedCode(code)
-    toast.success('Link skopiowany do schowka')
-    setTimeout(() => setCopiedCode(null), 2000)
+    
+    try {
+      // Try modern Clipboard API first
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(link)
+      } else {
+        // Fallback for restricted environments (iframes, non-secure contexts)
+        const textArea = document.createElement('textarea')
+        textArea.value = link
+        textArea.style.position = 'fixed'
+        textArea.style.left = '-999999px'
+        textArea.style.top = '-999999px'
+        document.body.appendChild(textArea)
+        textArea.focus()
+        textArea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textArea)
+      }
+      setCopiedCode(code)
+      toast.success('Link skopiowany do schowka')
+      setTimeout(() => setCopiedCode(null), 2000)
+    } catch (err) {
+      console.error('Failed to copy:', err)
+      // Show link in prompt as last resort
+      window.prompt('Skopiuj link:', link)
+    }
   }
 
   const getRegisterLink = (code: string) => {
