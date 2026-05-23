@@ -432,6 +432,9 @@ async function fetchFromVatWhitelist(nip: string): Promise<{ data: CompanyData |
     // Parse address
     const address = subject.workingAddress || subject.residenceAddress || ''
     const { street, city, postalCode } = parseAddress(address)
+    
+    // Determine voivodeship from postal code
+    const voivodeship = getVoivodeshipFromPostalCode(postalCode)
 
     const companyData: CompanyData = {
       name: subject.name || '',
@@ -441,6 +444,7 @@ async function fetchFromVatWhitelist(nip: string): Promise<{ data: CompanyData |
       street: street,
       city: city,
       postalCode: postalCode,
+      voivodeship: voivodeship,
       status: subject.statusVat === 'Czynny' ? 'active' : 'inactive',
       source: 'VAT_WHITELIST',
     }
@@ -456,6 +460,60 @@ async function fetchFromVatWhitelist(nip: string): Promise<{ data: CompanyData |
     console.error('[v0] VAT Whitelist error:', error)
     return { data: null, error: 'vat_whitelist_unavailable' }
   }
+}
+
+// Helper: Get voivodeship from postal code (first two digits)
+function getVoivodeshipFromPostalCode(postalCode: string): string {
+  if (!postalCode) return ''
+  
+  const prefix = postalCode.substring(0, 2)
+  
+  // Mapowanie przedrostków kodów pocztowych na województwa
+  const postalToVoivodeship: Record<string, string> = {
+    // Dolnośląskie (50-59)
+    '50': 'DOLNOŚLĄSKIE', '51': 'DOLNOŚLĄSKIE', '52': 'DOLNOŚLĄSKIE', '53': 'DOLNOŚLĄSKIE',
+    '54': 'DOLNOŚLĄSKIE', '55': 'DOLNOŚLĄSKIE', '56': 'DOLNOŚLĄSKIE', '57': 'DOLNOŚLĄSKIE',
+    '58': 'DOLNOŚLĄSKIE', '59': 'DOLNOŚLĄSKIE',
+    // Kujawsko-Pomorskie (85-89)
+    '85': 'KUJAWSKO-POMORSKIE', '86': 'KUJAWSKO-POMORSKIE', '87': 'KUJAWSKO-POMORSKIE',
+    '88': 'KUJAWSKO-POMORSKIE', '89': 'KUJAWSKO-POMORSKIE',
+    // Lubelskie (20-24)
+    '20': 'LUBELSKIE', '21': 'LUBELSKIE', '22': 'LUBELSKIE', '23': 'LUBELSKIE', '24': 'LUBELSKIE',
+    // Lubuskie (65-69)
+    '65': 'LUBUSKIE', '66': 'LUBUSKIE', '67': 'LUBUSKIE', '68': 'LUBUSKIE', '69': 'LUBUSKIE',
+    // Łódzkie (90-99)
+    '90': 'ŁÓDZKIE', '91': 'ŁÓDZKIE', '92': 'ŁÓDZKIE', '93': 'ŁÓDZKIE', '94': 'ŁÓDZKIE',
+    '95': 'ŁÓDZKIE', '96': 'ŁÓDZKIE', '97': 'ŁÓDZKIE', '98': 'ŁÓDZKIE', '99': 'ŁÓDZKIE',
+    // Małopolskie (30-34)
+    '30': 'MAŁOPOLSKIE', '31': 'MAŁOPOLSKIE', '32': 'MAŁOPOLSKIE', '33': 'MAŁOPOLSKIE', '34': 'MAŁOPOLSKIE',
+    // Mazowieckie (00-09, 26-27)
+    '00': 'MAZOWIECKIE', '01': 'MAZOWIECKIE', '02': 'MAZOWIECKIE', '03': 'MAZOWIECKIE', '04': 'MAZOWIECKIE',
+    '05': 'MAZOWIECKIE', '06': 'MAZOWIECKIE', '07': 'MAZOWIECKIE', '08': 'MAZOWIECKIE', '09': 'MAZOWIECKIE',
+    '26': 'MAZOWIECKIE', '27': 'MAZOWIECKIE',
+    // Opolskie (45-49)
+    '45': 'OPOLSKIE', '46': 'OPOLSKIE', '47': 'OPOLSKIE', '48': 'OPOLSKIE', '49': 'OPOLSKIE',
+    // Podkarpackie (35-39)
+    '35': 'PODKARPACKIE', '36': 'PODKARPACKIE', '37': 'PODKARPACKIE', '38': 'PODKARPACKIE', '39': 'PODKARPACKIE',
+    // Podlaskie (15-19)
+    '15': 'PODLASKIE', '16': 'PODLASKIE', '17': 'PODLASKIE', '18': 'PODLASKIE', '19': 'PODLASKIE',
+    // Pomorskie (80-84)
+    '80': 'POMORSKIE', '81': 'POMORSKIE', '82': 'POMORSKIE', '83': 'POMORSKIE', '84': 'POMORSKIE',
+    // Śląskie (40-44)
+    '40': 'ŚLĄSKIE', '41': 'ŚLĄSKIE', '42': 'ŚLĄSKIE', '43': 'ŚLĄSKIE', '44': 'ŚLĄSKIE',
+    // Świętokrzyskie (25, 28-29)
+    '25': 'ŚWIĘTOKRZYSKIE', '28': 'ŚWIĘTOKRZYSKIE', '29': 'ŚWIĘTOKRZYSKIE',
+    // Warmińsko-Mazurskie (10-14)
+    '10': 'WARMIŃSKO-MAZURSKIE', '11': 'WARMIŃSKO-MAZURSKIE', '12': 'WARMIŃSKO-MAZURSKIE',
+    '13': 'WARMIŃSKO-MAZURSKIE', '14': 'WARMIŃSKO-MAZURSKIE',
+    // Wielkopolskie (60-64)
+    '60': 'WIELKOPOLSKIE', '61': 'WIELKOPOLSKIE', '62': 'WIELKOPOLSKIE', '63': 'WIELKOPOLSKIE', '64': 'WIELKOPOLSKIE',
+    // Zachodniopomorskie (70-78)
+    '70': 'ZACHODNIOPOMORSKIE', '71': 'ZACHODNIOPOMORSKIE', '72': 'ZACHODNIOPOMORSKIE',
+    '73': 'ZACHODNIOPOMORSKIE', '74': 'ZACHODNIOPOMORSKIE', '75': 'ZACHODNIOPOMORSKIE',
+    '76': 'ZACHODNIOPOMORSKIE', '77': 'ZACHODNIOPOMORSKIE', '78': 'ZACHODNIOPOMORSKIE',
+  }
+  
+  return postalToVoivodeship[prefix] || ''
 }
 
 // Helper: Build street from address object
