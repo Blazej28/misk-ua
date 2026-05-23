@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { put } from '@vercel/blob'
+import { mockMonthlyPeriods, mockCompanies } from '@/lib/mock-data'
 
 // Create Supabase client for API routes (using service role for writes)
 const supabase = createClient(
@@ -546,7 +547,7 @@ function detectIntent(message: string): Intent {
   return 'unknown'
 }
 
-// Handle tax-related intents
+// Handle tax-related intents - uses mockMonthlyPeriods data
 async function handleTaxIntent(
   intent: Intent,
   user: UserWithCompanies | null,
@@ -557,119 +558,154 @@ async function handleTaxIntent(
     return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
   }
   
-  // Determine which tax types to query
-  let taxTypes: string[] = []
-  let taxLabel = ''
-  
-  switch (intent) {
-    case 'ask_zus_due':
-      taxTypes = ['ZUS', 'ZUS_SPOLKA']
-      taxLabel = 'ZUS'
-      break
-    case 'ask_vat_due':
-      taxTypes = ['VAT']
-      taxLabel = 'VAT'
-      break
-    case 'ask_pit_due':
-      taxTypes = ['PIT']
-      taxLabel = 'PIT'
-      break
-    case 'ask_cit_due':
-      taxTypes = ['CIT']
-      taxLabel = 'CIT'
-      break
-    case 'ask_ppe_due':
-      taxTypes = ['PPK']
-      taxLabel = 'PPE/PPK'
-      break
-    case 'ask_all_taxes_due':
-      taxTypes = ['VAT', 'PIT', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK']
-      taxLabel = 'podatki'
-      break
-    default:
-      return 'Nie rozpoznalem typu podatku. Zapytaj o ZUS, VAT, PIT, CIT lub PPE.'
-  }
+  // Get current month in format YYYY-MM
+  const now = new Date()
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   
   // Determine which companies to query
   const companyIds = targetCompany 
     ? [targetCompany.id]
     : user.companies.map(c => c.id)
   
-  console.log('[v0] Querying tax obligations for companies:', companyIds, 'tax types:', taxTypes)
+  console.log('[v0] Querying mock periods for companies:', companyIds, 'month:', currentMonth)
   
-  // Query tax obligations
-  const { data: obligations, error } = await supabase
-    .from('tax_obligations')
-    .select('*')
-    .in('company_id', companyIds)
-    .in('tax_type', taxTypes)
-    .in('status', ['pending', 'overdue', 'partially_paid'])
-    .order('due_date', { ascending: true })
+  // Get periods from mock data for user's companies
+  const periods = mockMonthlyPeriods.filter(p => 
+    companyIds.includes(p.company_id) && 
+    (p.month === currentMonth || p.month === '2026-05') // Current month or May 2026 (mock data month)
+  )
   
-  if (error) {
-    console.error('[v0] Error fetching tax obligations:', error)
-    return 'Wystapil blad podczas pobierania danych. Sprobuj ponownie.'
-  }
+  console.log('[v0] Found periods:', periods.length)
   
-  console.log('[v0] Found obligations:', obligations?.length || 0)
-  
-  // Group obligations by company
-  const obligationsByCompany: Record<string, typeof obligations> = {}
+  // Build response based on intent
+  let response = ''
+  let totalAmount = 0
   
   for (const company of user.companies) {
     if (targetCompany && company.id !== targetCompany.id) continue
     
-    obligationsByCompany[company.name] = obligations?.filter(o => o.company_id === company.id) || []
-  }
-  
-  // Build response
-  let response = userName ? `${userName}, ${taxLabel} do zaplaty:\n\n` : `${taxLabel} do zaplaty:\n\n`
-  let totalAmount = 0
-  
-  for (const [companyName, companyObligations] of Object.entries(obligationsByCompany)) {
+    const period = periods.find(p => p.company_id === company.id)
+    const companyName = company.name
+    
+    if (!period) {
+      response += `${companyName}:\n- Brak danych za biezacy miesiac\n\n`
+      continue
+    }
+    
     response += `${companyName}:\n`
     
-    if (companyObligations.length === 0) {
-      response += `- brak zaleglosci ${taxLabel}\n`
-    } else {
-      let companyTotal = 0
-      
-      for (const obl of companyObligations) {
-        const amount = Number(obl.amount) - Number(obl.paid_amount || 0)
-        const dueDate = new Date(obl.due_date)
-        const formattedDate = `${dueDate.getDate().toString().padStart(2, '0')}.${(dueDate.getMonth() + 1).toString().padStart(2, '0')}.${dueDate.getFullYear()}`
-        const formattedAmount = amount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        
-        let status = ''
-        if (obl.status === 'overdue') {
-          status = ', PO TERMINIE!'
-        } else if (obl.status === 'partially_paid') {
-          status = ', czesciowo oplacone'
+    switch (intent) {
+      case 'ask_zus_due':
+        if (period.zus_approved && period.zus_amount && !period.zus_paid) {
+          const dueDate = period.zus_due_date ? new Date(period.zus_due_date).toLocaleDateString('pl-PL') : '-'
+          response += `- ZUS: ${period.zus_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl\n`
+          response += `- Termin: ${dueDate}\n`
+          totalAmount += period.zus_amount
+        } else if (period.zus_paid) {
+          response += `- ZUS: Oplacone\n`
+        } else {
+          response += `- ZUS: Nie zatwierdzono jeszcze\n`
         }
+        break
         
-        response += `- ${obl.month}: ${formattedAmount} zl, termin ${formattedDate}${status}\n`
-        companyTotal += amount
-        totalAmount += amount
-      }
-      
-      if (companyObligations.length > 1) {
-        response += `Suma ${companyName}: ${companyTotal.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zl\n`
-      }
+      case 'ask_vat_due':
+        if (period.vat_approved && period.vat_amount && !period.vat_paid) {
+          const dueDate = period.vat_due_date ? new Date(period.vat_due_date).toLocaleDateString('pl-PL') : '-'
+          response += `- VAT: ${period.vat_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl\n`
+          response += `- Termin: ${dueDate}\n`
+          totalAmount += period.vat_amount
+        } else if (period.vat_paid) {
+          response += `- VAT: Oplacone\n`
+        } else {
+          response += `- VAT: Nie zatwierdzono jeszcze\n`
+        }
+        break
+        
+      case 'ask_pit_due':
+        if (period.pit_approved && period.pit_amount && !period.pit_paid) {
+          const dueDate = period.pit_due_date ? new Date(period.pit_due_date).toLocaleDateString('pl-PL') : '-'
+          response += `- PIT: ${period.pit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl\n`
+          response += `- Termin: ${dueDate}\n`
+          totalAmount += period.pit_amount
+        } else if (period.pit_paid) {
+          response += `- PIT: Oplacone\n`
+        } else {
+          response += `- PIT: Nie zatwierdzono jeszcze\n`
+        }
+        break
+        
+      case 'ask_cit_due':
+        if (period.cit_approved && period.cit_amount && !period.cit_paid) {
+          const dueDate = period.cit_due_date ? new Date(period.cit_due_date).toLocaleDateString('pl-PL') : '-'
+          response += `- CIT: ${period.cit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl\n`
+          response += `- Termin: ${dueDate}\n`
+          totalAmount += period.cit_amount
+        } else if (period.cit_paid) {
+          response += `- CIT: Oplacone\n`
+        } else {
+          response += `- CIT: Nie zatwierdzono jeszcze\n`
+        }
+        break
+        
+      case 'ask_all_taxes_due':
+        // ZUS
+        if (period.zus_approved && period.zus_amount && !period.zus_paid) {
+          response += `- ZUS: ${period.zus_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl (termin: ${period.zus_due_date ? new Date(period.zus_due_date).toLocaleDateString('pl-PL') : '-'})\n`
+          totalAmount += period.zus_amount
+        } else if (period.zus_paid) {
+          response += `- ZUS: Oplacone\n`
+        }
+        // VAT
+        if (period.vat_approved && period.vat_amount && !period.vat_paid) {
+          response += `- VAT: ${period.vat_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl (termin: ${period.vat_due_date ? new Date(period.vat_due_date).toLocaleDateString('pl-PL') : '-'})\n`
+          totalAmount += period.vat_amount
+        } else if (period.vat_paid) {
+          response += `- VAT: Oplacone\n`
+        }
+        // PIT
+        if (period.pit_approved && period.pit_amount && !period.pit_paid) {
+          response += `- PIT: ${period.pit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl (termin: ${period.pit_due_date ? new Date(period.pit_due_date).toLocaleDateString('pl-PL') : '-'})\n`
+          totalAmount += period.pit_amount
+        } else if (period.pit_paid) {
+          response += `- PIT: Oplacone\n`
+        }
+        // CIT
+        if (period.cit_approved && period.cit_amount && !period.cit_paid) {
+          response += `- CIT: ${period.cit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl (termin: ${period.cit_due_date ? new Date(period.cit_due_date).toLocaleDateString('pl-PL') : '-'})\n`
+          totalAmount += period.cit_amount
+        } else if (period.cit_paid) {
+          response += `- CIT: Oplacone\n`
+        }
+        break
+        
+      default:
+        response += `- Nie rozpoznano typu podatku\n`
     }
     
     response += '\n'
   }
   
-  // Add grand total if multiple companies
-  if (Object.keys(obligationsByCompany).length > 1 && totalAmount > 0) {
-    response += `Lacznie ${taxLabel} do zaplaty: ${totalAmount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zl`
+  // Add total if multiple companies or all taxes
+  if (totalAmount > 0 && (user.companies.length > 1 || intent === 'ask_all_taxes_due')) {
+    response += `RAZEM do zaplaty: ${totalAmount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl`
+  } else if (totalAmount === 0 && response.includes('Oplacone')) {
+    // All paid - no action needed
   } else if (totalAmount === 0) {
+    const taxLabel = intent === 'ask_zus_due' ? 'ZUS' : 
+                     intent === 'ask_vat_due' ? 'VAT' : 
+                     intent === 'ask_pit_due' ? 'PIT' : 
+                     intent === 'ask_cit_due' ? 'CIT' : 'podatki'
     response = userName 
       ? `${userName}, nie masz zaleglosci ${taxLabel} do zaplaty.`
       : `Nie masz zaleglosci ${taxLabel} do zaplaty.`
   }
   
-  console.log('[v0] Final response:', response.substring(0, 100) + '...')
+  // Add greeting if we have data
+  if (userName && totalAmount > 0) {
+    response = `${userName}, oto Twoje zobowiazania:\n\n` + response
+  }
+  
+  console.log('[v0] Final response:', response.substring(0, 150) + '...')
   
   return response.trim()
 }
