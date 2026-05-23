@@ -214,8 +214,14 @@ export async function POST(request: NextRequest) {
     }
     console.log('[v0] ========== END WEBHOOK ==========')
     
-    // Create auto-response
-    const responseMessage = await createAutoResponse(body, numMedia > 0, user, matchedCompany)
+    // Create auto-response with error handling
+    let responseMessage: string
+    try {
+      responseMessage = await createAutoResponse(body, numMedia > 0, user, matchedCompany)
+    } catch (responseError) {
+      console.error('[v0] Error generating response:', responseError)
+      responseMessage = 'Przepraszam, wystąpił błąd podczas przetwarzania. Spróbuj ponownie lub napisz "pomoc".'
+    }
     
     // Save outgoing response to database as well
     await supabase
@@ -480,9 +486,12 @@ type Intent =
 
 // Normalizacja tekstu - usuwa polskie znaki do porównywania
 function normalizeText(text: string): string {
+  if (!text) return ''
   return text
     .toLowerCase()
     .trim()
+    // Usuń mentions (@nazwa) z wiadomości
+    .replace(/@\w+/g, '')
     .replace(/ą/g, 'a')
     .replace(/ć/g, 'c')
     .replace(/ę/g, 'e')
@@ -493,6 +502,7 @@ function normalizeText(text: string): string {
     .replace(/ź/g, 'z')
     .replace(/ż/g, 'z')
     .replace(/\s+/g, ' ')
+    .trim()
 }
 
 // TWARDA REGUŁA: Słowa kluczowe podatków - jeśli występują, NIGDY nie wysyłaj powitania
@@ -694,13 +704,14 @@ async function handleTaxIntent(
   targetCompany: { id: string; name: string } | null,
   userName: string
 ): Promise<string> {
-  if (!user || user.companies.length === 0) {
-    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
-  }
-  
-  // Get current month in format YYYY-MM
-  const now = new Date()
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  try {
+    if (!user || user.companies.length === 0) {
+      return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
+    }
+    
+    // Get current month in format YYYY-MM
+    const now = new Date()
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   
   // Determine which companies to query
   const companyIds = targetCompany 
@@ -867,6 +878,12 @@ async function handleTaxIntent(
   console.log('[v0] Final response:', response.substring(0, 150) + '...')
   
   return response.trim()
+  } catch (error) {
+    console.error('[v0] Error in handleTaxIntent:', error)
+    return userName 
+      ? `${userName}, przepraszam - wystąpił błąd podczas sprawdzania zobowiązań. Spróbuj ponownie za chwilę.`
+      : 'Przepraszam, wystąpił błąd podczas sprawdzania zobowiązań. Spróbuj ponownie za chwilę.'
+  }
 }
 
 // Update previous unassigned document with company info
