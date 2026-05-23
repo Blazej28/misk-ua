@@ -266,29 +266,35 @@ export default function CompaniesPage() {
     setNipSuccess(null)
 
     try {
-      const response = await fetch(`/api/company/lookup-nip?nip=${newCompany.nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}`)
       const data = await response.json()
 
       if (response.ok && data.name) {
-        // API zwraca dane bezpośrednio (nie w strukturze {success, data})
-        const result = data as NipLookupResult
+        // API zwraca dane z określeniem źródła
         setNewCompany(prev => ({
           ...prev,
-          name: result.name || prev.name,
-          regon: result.regon || '',
-          krs: result.krs || '',
-          address: result.address || '',
-          street: result.street || '',
-          city: result.city || '',
-          postal_code: result.postalCode || '',
-          voivodeship: result.voivodeship || '',
+          name: data.name || prev.name,
+          regon: data.regon || '',
+          krs: data.krs || '',
+          address: data.address || '',
+          street: data.street || '',
+          city: data.city || '',
+          postal_code: data.postalCode || '',
+          voivodeship: data.voivodeship || '',
         }))
+        
         // Informacja o źródle danych
-        const isVatOnly = !result.regon && !result.street
-        if (isVatOnly) {
-          setNipSuccess(`Pobrano dane z rejestru VAT: ${result.name}. Pełna nazwa firmy może być inna - możesz ją edytować poniżej.`)
+        const sourceLabels: Record<string, string> = {
+          'CEIDG': 'CEIDG',
+          'GUS': 'GUS REGON',
+          'VAT_WHITELIST': 'rejestru VAT (tylko imię i nazwisko dla JDG)',
+        }
+        const sourceLabel = sourceLabels[data.source] || data.source
+        
+        if (data.source === 'VAT_WHITELIST') {
+          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}. Pełna nazwa firmy może być inna - możesz ją edytować.`)
         } else {
-          setNipSuccess(`Pobrano dane firmy: ${result.name}`)
+          setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}`)
         }
       } else {
         // Firma nie znaleziona - pokaż informację z linkiem do CEIDG
