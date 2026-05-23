@@ -29,7 +29,7 @@ function getClientUsers() {
 }
 
 export default function LoginPage() {
-  const { login, isAuthenticated } = useAuth()
+  const { login, isAuthenticated, user } = useAuth()
   const router = useRouter()
   
   const [email, setEmail] = useState('')
@@ -37,12 +37,26 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [isRedirecting, setIsRedirecting] = useState(false)
   
-  // Redirect if already authenticated - handled by login function
-  // No automatic redirect here to avoid race conditions
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && user && !isRedirecting) {
+      setIsRedirecting(true)
+      router.push('/')
+    }
+  }, [isAuthenticated, user, router, isRedirecting])
   
-  if (isAuthenticated) {
-    return null
+  // Show loading while redirecting
+  if (isAuthenticated || isRedirecting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <span className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-muted-foreground">Przekierowanie do panelu...</p>
+        </div>
+      </div>
+    )
   }
   
   const handleSubmit = async (e: React.FormEvent) => {
