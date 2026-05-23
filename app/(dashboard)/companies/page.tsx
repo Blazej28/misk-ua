@@ -291,8 +291,32 @@ export default function CompaniesPage() {
           setNipSuccess(`Pobrano dane firmy: ${result.name}`)
         }
       } else {
-        // Firma nie znaleziona w rejestrze VAT - może być zwolniona z VAT lub niezarejestrowana
-        setNipError('Firma nie została znaleziona w rejestrze VAT. Możliwe przyczyny: firma korzysta ze zwolnienia z VAT lub nie jest czynnym podatnikiem. Wprowadź dane ręcznie (możesz sprawdzić na CEIDG.gov.pl).')
+        // Firma nie znaleziona - pokaż informację z linkiem do CEIDG
+        setNipError(null)
+        setNipSuccess(null)
+        // Ustaw specjalny stan dla braku wyników
+        setNewCompany(prev => ({
+          ...prev,
+          name: '',
+          regon: '',
+          krs: '',
+          address: '',
+          street: '',
+          city: '',
+          postal_code: '',
+          voivodeship: '',
+        }))
+        // Pokaż alert z linkiem do CEIDG
+        toast.error(
+          'Firma nie znaleziona w rejestrze VAT. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.',
+          {
+            duration: 8000,
+            action: {
+              label: 'Otwórz CEIDG',
+              onClick: () => window.open('https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx', '_blank'),
+            },
+          }
+        )
       }
     } catch (error) {
       setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')

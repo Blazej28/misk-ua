@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 
 // API do pobierania danych firmy po NIP
 // Źródła: DataPort.pl (GUS BIR1.1), CEIDG API, Biała Lista VAT, KRS
+// 
+// WAŻNE: Biała Lista VAT zwraca tylko imię i nazwisko dla JDG (nie pełną nazwę firmy)
+// Aby uzyskać pełne dane, ustaw DATAPORT_API_KEY (darmowe 10 zapytań/dzień na dataport.pl)
 
 interface CompanyData {
   name: string
@@ -27,125 +30,22 @@ function getFormattedDate(): string {
   return now.toISOString().split('T')[0]
 }
 
-// Źródło 1: Scraping podobne-firmy.pl (agreguje dane z CEIDG, darmowe)
-async function fetchFromPodobneFirmy(nip: string): Promise<CompanyData | null> {
-  try {
-    console.log('[v0] Trying podobne-firmy.pl...')
-    
-    // Najpierw szukamy firmy po NIP
-    const searchUrl = `https://podobne-firmy.pl/szukaj?q=${nip}`
-    const searchResponse = await fetch(searchUrl, {
-      headers: {
-        'Accept': 'text/html',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      },
-    })
-    
-    if (!searchResponse.ok) {
-      console.log('[v0] podobne-firmy.pl search failed:', searchResponse.status)
-      return null
-    }
-    
-    const searchHtml = await searchResponse.text()
-    
-    // Szukaj linku do strony firmy
-    const firmLinkMatch = searchHtml.match(/href="(https:\/\/podobne-firmy\.pl\/[^"]+)"[^>]*>[^<]*<\/a>/i) ||
-                          searchHtml.match(/href="(\/[^"]+)"[^>]*class="[^"]*firm/i)
-    
-    let firmUrl = ''
-    if (firmLinkMatch) {
-      firmUrl = firmLinkMatch[1].startsWith('http') ? firmLinkMatch[1] : `https://podobne-firmy.pl${firmLinkMatch[1]}`
-    } else {
-      // Spróbuj bezpośrednio przez przekierowanie
-      if (searchResponse.url && searchResponse.url.includes('podobne-firmy.pl/') && !searchResponse.url.includes('szukaj')) {
-        firmUrl = searchResponse.url
-      }
-    }
-    
-    if (!firmUrl) {
-      console.log('[v0] No firm page found on podobne-firmy.pl')
-      return null
-    }
-    
-    console.log('[v0] Found firm URL:', firmUrl)
-    
-    // Pobierz stronę firmy
-    const firmResponse = await fetch(firmUrl, {
-      headers: {
-        'Accept': 'text/html',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      },
-    })
-    
-    if (!firmResponse.ok) {
-      return null
-    }
-    
-    const firmHtml = await firmResponse.text()
-    
-    // Parsuj dane ze strony
-    const getName = () => {
-      const match = firmHtml.match(/<h1[^>]*>([^<]+)<\/h1>/i) ||
-                    firmHtml.match(/<title>([^:]+):/i)
-      return match ? match[1].trim() : null
-    }
-    
-    const getField = (label: string): string => {
-      const regex = new RegExp(`${label}[^<]*<[^>]*>\\s*([^<]+)`, 'i')
-      const match = firmHtml.match(regex)
-      return match ? match[1].trim() : ''
-    }
-    
-    const name = getName()
-    if (!name) {
-      console.log('[v0] Could not parse firm name from podobne-firmy.pl')
-      return null
-    }
-    
-    // Wyciągnij dane
-    const regonMatch = firmHtml.match(/REGON[:\s]*<[^>]*>\s*(\d+)/i) || firmHtml.match(/REGON[:\s]*(\d+)/i)
-    const nipMatch = firmHtml.match(/NIP[:\s]*<[^>]*>\s*(\d+)/i) || firmHtml.match(/NIP[:\s]*(\d+)/i)
-    const postalMatch = firmHtml.match(/KOD POCZTOWY[:\s]*<[^>]*>\s*([\d-]+)/i) || firmHtml.match(/(\d{2}-\d{3})/i)
-    const cityMatch = firmHtml.match(/MIASTO[:\s]*<[^>]*>\s*([^<]+)/i)
-    const streetMatch = firmHtml.match(/ULICA[:\s]*<[^>]*>\s*([^<]+)/i) || firmHtml.match(/ADRES[:\s]*<[^>]*>\s*([^<,]+)/i)
-    const statusMatch = firmHtml.match(/STATUS[:\s]*<[^>]*>\s*([^<]+)/i)
-    const voivodeshipMatch = firmHtml.match(/WOJEWÓDZTWO[:\s]*<[^>]*>\s*([^<]+)/i)
-    
-    console.log('[v0] Parsed from podobne-firmy.pl:', name)
-    
-    return {
-      name: name,
-      nip: nipMatch ? nipMatch[1].replace(/[^0-9]/g, '') : nip,
-      regon: regonMatch ? regonMatch[1] : '',
-      street: streetMatch ? streetMatch[1].trim() : '',
-      city: cityMatch ? cityMatch[1].trim() : '',
-      postalCode: postalMatch ? postalMatch[1] : '',
-      voivodeship: voivodeshipMatch ? voivodeshipMatch[1].trim() : '',
-      status: statusMatch && statusMatch[1].toLowerCase().includes('aktywny') ? 'active' : 'active',
-    }
-    
-  } catch (error) {
-    console.error('[v0] podobne-firmy.pl error:', error)
-    return null
-  }
-}
-
 // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane firm JDG i spółek)
-// Darmowy plan: 10 zapytań/dzień
+// Darmowy plan: 10 zapytań/dzień - zarejestruj się na https://dataport.pl/api
 async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
   if (!DATAPORT_API_KEY) {
-    console.log('[v0] No DataPort API key configured - skipping')
+    console.log('[v0] No DataPort API key - add DATAPORT_API_KEY env var for full company names')
     return null
   }
   
   try {
     console.log('[v0] Trying DataPort.pl API...')
     const response = await fetch(
-      `https://dataport.pl/api/v1/company/${nip}?format=full`,
+      `https://dataport.pl/api/v1/company/${nip}`,
       {
         headers: {
           'Accept': 'application/json',
-          'X-API-Key': DATAPORT_API_KEY,
+          'Authorization': `Bearer ${DATAPORT_API_KEY}`,
         },
       }
     )
@@ -158,14 +58,7 @@ async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
     const data = await response.json()
     console.log('[v0] DataPort response:', JSON.stringify(data, null, 2))
     
-    if (data?.success && data?.nazwa) {
-      // Sprawdź czy firma jest zamknięta
-      if (data.data_zakonczenia_dzialalnosci) {
-        console.log('[v0] Firma zamknięta:', data.data_zakonczenia_dzialalnosci)
-        // Zwróć dane ale oznacz jako nieaktywna
-      }
-      
-      // Format full: ulica, numer_budynku, numer_lokalu, kod_pocztowy, miasto
+    if (data?.nazwa) {
       let street = data.ulica || ''
       if (data.numer_budynku) street += ' ' + data.numer_budynku
       if (data.numer_lokalu) street += '/' + data.numer_lokalu
@@ -188,7 +81,7 @@ async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
   }
 }
 
-// Źródło 1: Oficjalne API CEIDG (wymaga klucza JWT)
+// Źródło 2: Oficjalne API CEIDG (wymaga klucza JWT z dane.biznes.gov.pl)
 async function fetchFromCeidg(nip: string): Promise<CompanyData | null> {
   if (!CEIDG_API_KEY) {
     return null
@@ -242,44 +135,34 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'NIP jest wymagany' }, { status: 400 })
   }
 
-  // Usuń myślniki i spacje z NIP
   const cleanNip = nip.replace(/[-\s]/g, '')
 
-  // Walidacja NIP (10 cyfr)
   if (!/^\d{10}$/.test(cleanNip)) {
     return NextResponse.json({ error: 'Nieprawidłowy format NIP (wymagane 10 cyfr)' }, { status: 400 })
   }
 
   try {
-    // Źródło 1: podobne-firmy.pl - agregator CEIDG (darmowe, bez API key)
-    const podobneFirmyData = await fetchFromPodobneFirmy(cleanNip)
-    if (podobneFirmyData) {
-      console.log('[v0] Found in podobne-firmy.pl:', podobneFirmyData.name)
-      return NextResponse.json(podobneFirmyData)
-    }
-
-    // Źródło 2: DataPort.pl - GUS BIR 1.1 (wymaga API key)
+    // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane z rejestru REGON)
     const dataportData = await fetchFromDataPort(cleanNip)
     if (dataportData) {
       console.log('[v0] Found in DataPort/GUS:', dataportData.name)
       return NextResponse.json(dataportData)
     }
 
-    // Źródło 3: Oficjalne API CEIDG (wymaga klucza JWT)
+    // Źródło 2: Oficjalne API CEIDG (wymaga klucza JWT)
     const ceidgData = await fetchFromCeidg(cleanNip)
     if (ceidgData) {
       console.log('[v0] Found in CEIDG:', ceidgData.name)
       return NextResponse.json(ceidgData)
     }
 
-    // Źródło 4: Biała Lista VAT - Ministerstwo Finansów
+    // Źródło 3: Biała Lista VAT - Ministerstwo Finansów
+    // UWAGA: Dla JDG zwraca tylko imię i nazwisko, nie pełną nazwę firmy
     const today = getFormattedDate()
     const wlResponse = await fetch(
       `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
       {
-        headers: {
-          'Accept': 'application/json',
-        },
+        headers: { 'Accept': 'application/json' },
       }
     )
 
@@ -313,7 +196,7 @@ export async function GET(request: NextRequest) {
           }
         }
         
-        const companyData: CompanyData = {
+        return NextResponse.json({
           name: subject.name || '',
           nip: cleanNip,
           regon: subject.regon || '',
@@ -323,20 +206,14 @@ export async function GET(request: NextRequest) {
           city: city,
           postalCode: postalCode,
           status: subject.statusVat || 'active',
-        }
-
-        return NextResponse.json(companyData)
+        })
       }
     }
 
-    // Źródło 5: KRS Online API (dla spółek)
+    // Źródło 4: KRS Online API (dla spółek)
     const krsResponse = await fetch(
       `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
-      {
-        headers: {
-          'Accept': 'application/json',
-        },
-      }
+      { headers: { 'Accept': 'application/json' } }
     ).catch(() => null)
 
     if (krsResponse?.ok) {
@@ -345,7 +222,7 @@ export async function GET(request: NextRequest) {
         const dane = krsData.odpis.dane
         const adres = dane?.siedzibaIAdres?.adres || {}
         
-        const companyData: CompanyData = {
+        return NextResponse.json({
           name: dane?.nazwa || '',
           nip: cleanNip,
           regon: dane?.regon || '',
@@ -356,15 +233,15 @@ export async function GET(request: NextRequest) {
           voivodeship: adres.wojewodztwo || '',
           legalForm: dane?.formaPrawna || '',
           status: 'active',
-        }
-
-        return NextResponse.json(companyData)
+        })
       }
     }
 
     // Żadne źródło nie znalazło firmy
     return NextResponse.json({ 
-      error: 'Nie znaleziono firmy o podanym NIP w rejestrze VAT. Firma może korzystać ze zwolnienia z VAT. Wprowadź dane ręcznie (sprawdź na CEIDG.gov.pl).',
+      error: 'Nie znaleziono firmy w rejestrze VAT. Firma może korzystać ze zwolnienia z VAT.',
+      suggestion: 'Wyszukaj firmę ręcznie na stronie CEIDG i wprowadź dane.',
+      ceidgUrl: 'https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx',
       nip: cleanNip 
     }, { status: 404 })
 
