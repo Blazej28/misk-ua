@@ -1,0 +1,162 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+
+interface CreateCompanyRequest {
+  name: string
+  nip: string
+  regon?: string
+  krs?: string
+  address?: string
+  city?: string
+  postalCode?: string
+  street?: string
+  voivodeship?: string
+  legalForm?: string
+  taxForm?: 'vat' | 'ryczalt' | 'kpir'
+  vatPayer?: boolean
+  userId: string  // ID użytkownika tworzącego firmę
+  role?: string   // Rola użytkownika w firmie (domyślnie company_owner)
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body: CreateCompanyRequest = await request.json()
+
+    if (!body.name || !body.nip || !body.userId) {
+      return NextResponse.json({ 
+        error: 'Nazwa firmy, NIP i ID użytkownika są wymagane' 
+      }, { status: 400 })
+    }
+
+    // Usuń formatowanie z NIP
+    const cleanNip = body.nip.replace(/[-\s]/g, '')
+
+    const supabase = await createClient()
+
+    // Sprawdź czy firma o tym NIP już istnieje
+    const { data: existingCompany } = await supabase
+      .from('companies')
+      .select('id, name')
+      .eq('nip', cleanNip)
+      .single()
+
+    if (existingCompany) {
+      return NextResponse.json({ 
+        error: `Firma o NIP ${cleanNip} już istnieje w systemie: ${existingCompany.name}`,
+        existingCompanyId: existingCompany.id
+      }, { status: 409 })
+    }
+
+    // Generuj unikalne ID dla firmy
+    const companyId = `company-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
+    // Utwórz firmę z wszystkimi polami
+    const { data: newCompany, error: companyError } = await supabase
+      .from('companies')
+      .insert({
+        id: companyId,
+        name: body.name,
+        nip: cleanNip,
+        regon: body.regon || null,
+        krs: body.krs || null,
+        street: body.street || null,
+        address: [body.street, body.city, body.postalCode].filter(Boolean).join(', ') || body.address || null,
+        city: body.city || null,
+        postal_code: body.postalCode || null,
+        voivodeship: body.voivodeship || null,
+        tax_form: body.taxForm || 'vat',
+        vat_payer: body.vatPayer !== undefined ? body.vatPayer : true,
+        status: 'active',
+      })
+      .select()
+      .single()
+
+    if (companyError) {
+      console.error('[v0] Error creating company:', companyError)
+      return NextResponse.json({ 
+        error: 'Błąd podczas tworzenia firmy: ' + companyError.message 
+      }, { status: 500 })
+    }
+
+    // Przypisz użytkownika do firmy jako właściciela (lub inną rolę)
+    const companyUserId = `cu-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+    const role = body.role || 'company_owner'
+
+    const { error: assignError } = await supabase
+      .from('company_users')
+      .insert({
+        id: companyUserId,
+        user_id: body.userId,
+        company_id: companyId,
+        role: role,
+      })
+
+    if (assignError) {
+      console.error('[v0] Error assigning user to company:', assignError)
+      // Usuń firmę jeśli nie udało się przypisać użytkownika
+      await supabase.from('companies').delete().eq('id', companyId)
+      return NextResponse.json({ 
+        error: 'Błąd podczas przypisywania użytkownika do firmy: ' + assignError.message 
+      }, { status: 500 })
+    }
+
+    console.log(`[v0] Created new company: ${body.name} (${cleanNip}) for user ${body.userId}`)
+
+    return NextResponse.json({ 
+      success: true, 
+      company: newCompany,
+      message: `Firma "${body.name}" została utworzona i przypisana do Twojego konta.`
+    })
+
+  } catch (error) {
+    console.error('[v0] Error in create company API:', error)
+    return NextResponse.json({ 
+      error: 'Wystąpił nieoczekiwany błąd' 
+    }, { status: 500 })
+  }
+}
+
+// GET - pobierz firmy użytkownika
+export async function GET(request: NextRequest) {
+  const searchParams = request.nextUrl.searchParams
+  const userId = searchParams.get('userId')
+
+  if (!userId) {
+    return NextResponse.json({ error: 'userId jest wymagany' }, { status: 400 })
+  }
+
+  try {
+    const supabase = await createClient()
+
+    const { data: userCompanies, error } = await supabase
+      .from('company_users')
+      .select(`
+        role,
+        companies (
+          id,
+          name,
+          nip,
+          address,
+          city,
+          postal_code
+        )
+      `)
+      .eq('user_id', userId)
+
+    if (error) {
+      console.error('[v0] Error fetching user companies:', error)
+      return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
+    }
+
+    const companies = userCompanies?.map(uc => ({
+      ...uc.companies,
+      role: uc.role
+    })) || []
+
+    return NextResponse.json({ success: true, companies })
+
+  } catch (error) {
+    console.error('[v0] Error:', error)
+    return NextResponse.json({ error: 'Wystąpił błąd' }, { status: 500 })
+  }
+}
