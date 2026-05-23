@@ -55,7 +55,7 @@ export default function MyLinkPage() {
       setIsLoading(true)
       try {
         // Fetch referral codes
-        const codesRes = await fetch(`/api/referral?accountantId=${currentUser.id}`)
+        const codesRes = await fetch(`/api/referral?accountantUserId=${currentUser.id}`)
         if (codesRes.ok) {
           const codesData = await codesRes.json()
           setReferralCodes(codesData.codes || [])
@@ -91,7 +91,7 @@ export default function MyLinkPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          accountantId: currentUser.id,
+          accountantUserId: currentUser.id,
           name: newCodeName || 'Link główny',
         }),
       })
@@ -113,7 +113,7 @@ export default function MyLinkPage() {
 
   const handleDeleteCode = async (codeId: string) => {
     try {
-      const response = await fetch(`/api/referral?id=${codeId}`, {
+      const response = await fetch(`/api/referral?codeId=${codeId}`, {
         method: 'DELETE',
       })
 
