@@ -27,6 +27,109 @@ function getFormattedDate(): string {
   return now.toISOString().split('T')[0]
 }
 
+// Źródło 1: Scraping podobne-firmy.pl (agreguje dane z CEIDG, darmowe)
+async function fetchFromPodobneFirmy(nip: string): Promise<CompanyData | null> {
+  try {
+    console.log('[v0] Trying podobne-firmy.pl...')
+    
+    // Najpierw szukamy firmy po NIP
+    const searchUrl = `https://podobne-firmy.pl/szukaj?q=${nip}`
+    const searchResponse = await fetch(searchUrl, {
+      headers: {
+        'Accept': 'text/html',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    })
+    
+    if (!searchResponse.ok) {
+      console.log('[v0] podobne-firmy.pl search failed:', searchResponse.status)
+      return null
+    }
+    
+    const searchHtml = await searchResponse.text()
+    
+    // Szukaj linku do strony firmy
+    const firmLinkMatch = searchHtml.match(/href="(https:\/\/podobne-firmy\.pl\/[^"]+)"[^>]*>[^<]*<\/a>/i) ||
+                          searchHtml.match(/href="(\/[^"]+)"[^>]*class="[^"]*firm/i)
+    
+    let firmUrl = ''
+    if (firmLinkMatch) {
+      firmUrl = firmLinkMatch[1].startsWith('http') ? firmLinkMatch[1] : `https://podobne-firmy.pl${firmLinkMatch[1]}`
+    } else {
+      // Spróbuj bezpośrednio przez przekierowanie
+      if (searchResponse.url && searchResponse.url.includes('podobne-firmy.pl/') && !searchResponse.url.includes('szukaj')) {
+        firmUrl = searchResponse.url
+      }
+    }
+    
+    if (!firmUrl) {
+      console.log('[v0] No firm page found on podobne-firmy.pl')
+      return null
+    }
+    
+    console.log('[v0] Found firm URL:', firmUrl)
+    
+    // Pobierz stronę firmy
+    const firmResponse = await fetch(firmUrl, {
+      headers: {
+        'Accept': 'text/html',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    })
+    
+    if (!firmResponse.ok) {
+      return null
+    }
+    
+    const firmHtml = await firmResponse.text()
+    
+    // Parsuj dane ze strony
+    const getName = () => {
+      const match = firmHtml.match(/<h1[^>]*>([^<]+)<\/h1>/i) ||
+                    firmHtml.match(/<title>([^:]+):/i)
+      return match ? match[1].trim() : null
+    }
+    
+    const getField = (label: string): string => {
+      const regex = new RegExp(`${label}[^<]*<[^>]*>\\s*([^<]+)`, 'i')
+      const match = firmHtml.match(regex)
+      return match ? match[1].trim() : ''
+    }
+    
+    const name = getName()
+    if (!name) {
+      console.log('[v0] Could not parse firm name from podobne-firmy.pl')
+      return null
+    }
+    
+    // Wyciągnij dane
+    const regonMatch = firmHtml.match(/REGON[:\s]*<[^>]*>\s*(\d+)/i) || firmHtml.match(/REGON[:\s]*(\d+)/i)
+    const nipMatch = firmHtml.match(/NIP[:\s]*<[^>]*>\s*(\d+)/i) || firmHtml.match(/NIP[:\s]*(\d+)/i)
+    const postalMatch = firmHtml.match(/KOD POCZTOWY[:\s]*<[^>]*>\s*([\d-]+)/i) || firmHtml.match(/(\d{2}-\d{3})/i)
+    const cityMatch = firmHtml.match(/MIASTO[:\s]*<[^>]*>\s*([^<]+)/i)
+    const streetMatch = firmHtml.match(/ULICA[:\s]*<[^>]*>\s*([^<]+)/i) || firmHtml.match(/ADRES[:\s]*<[^>]*>\s*([^<,]+)/i)
+    const statusMatch = firmHtml.match(/STATUS[:\s]*<[^>]*>\s*([^<]+)/i)
+    const voivodeshipMatch = firmHtml.match(/WOJEWÓDZTWO[:\s]*<[^>]*>\s*([^<]+)/i)
+    
+    console.log('[v0] Parsed from podobne-firmy.pl:', name)
+    
+    return {
+      name: name,
+      nip: nipMatch ? nipMatch[1].replace(/[^0-9]/g, '') : nip,
+      regon: regonMatch ? regonMatch[1] : '',
+      street: streetMatch ? streetMatch[1].trim() : '',
+      city: cityMatch ? cityMatch[1].trim() : '',
+      postalCode: postalMatch ? postalMatch[1] : '',
+      voivodeship: voivodeshipMatch ? voivodeshipMatch[1].trim() : '',
+      status: statusMatch && statusMatch[1].toLowerCase().includes('aktywny') ? 'active' : 'active',
+    }
+    
+  } catch (error) {
+    console.error('[v0] podobne-firmy.pl error:', error)
+    return null
+  }
+}
+
 // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane firm JDG i spółek)
 // Darmowy plan: 10 zapytań/dzień
 async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
@@ -148,21 +251,28 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane z rejestru REGON)
+    // Źródło 1: podobne-firmy.pl - agregator CEIDG (darmowe, bez API key)
+    const podobneFirmyData = await fetchFromPodobneFirmy(cleanNip)
+    if (podobneFirmyData) {
+      console.log('[v0] Found in podobne-firmy.pl:', podobneFirmyData.name)
+      return NextResponse.json(podobneFirmyData)
+    }
+
+    // Źródło 2: DataPort.pl - GUS BIR 1.1 (wymaga API key)
     const dataportData = await fetchFromDataPort(cleanNip)
     if (dataportData) {
       console.log('[v0] Found in DataPort/GUS:', dataportData.name)
       return NextResponse.json(dataportData)
     }
 
-    // Źródło 2: Oficjalne API CEIDG (jeśli klucz jest skonfigurowany)
+    // Źródło 3: Oficjalne API CEIDG (wymaga klucza JWT)
     const ceidgData = await fetchFromCeidg(cleanNip)
     if (ceidgData) {
       console.log('[v0] Found in CEIDG:', ceidgData.name)
       return NextResponse.json(ceidgData)
     }
 
-    // Źródło 3: Biała Lista VAT - Ministerstwo Finansów
+    // Źródło 4: Biała Lista VAT - Ministerstwo Finansów
     const today = getFormattedDate()
     const wlResponse = await fetch(
       `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
@@ -219,7 +329,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Źródło 4: KRS Online API (dla spółek)
+    // Źródło 5: KRS Online API (dla spółek)
     const krsResponse = await fetch(
       `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
       {
