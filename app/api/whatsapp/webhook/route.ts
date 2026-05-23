@@ -469,62 +469,87 @@ type Intent =
 function detectIntent(message: string): Intent {
   const lower = message.toLowerCase().trim()
   
-  // ZUS patterns
+  // REGUŁA: Jeśli wiadomość zawiera słowa kluczowe podatków/płatności, NIGDY nie zwracaj 'greeting'
+  const taxKeywords = ['zus', 'vat', 'pit', 'cit', 'ppe', 'ppk', 'podatek', 'podatkow', 'podatków', 
+                       'zaplacic', 'zapłacić', 'zaplaty', 'zapłaty', 'zaleglosc', 'zaległość',
+                       'skladki', 'składki', 'platnosc', 'płatność', 'naleznosc', 'należność',
+                       'ile mam', 'ile do', 'kwota', 'termin']
+  const hasTaxKeyword = taxKeywords.some(kw => lower.includes(kw))
+  
+  // ZUS patterns - rozszerzone
   const zusPatterns = [
     'ile zus', 'ile za zus', 'ile mam zaplacic zus', 'ile mam zapłacić zus',
     'ile mam zaplacic za zus', 'ile mam zapłacić za zus',
-    'zus do zaplaty', 'zus do zapłaty', 'zus do zaplaty', 
+    'zus do zaplaty', 'zus do zapłaty', 
     'skladki zus', 'składki zus', 'zus skladki', 'zus składki',
-    'kwota zus', 'wysokosc zus', 'wysokość zus'
+    'kwota zus', 'wysokosc zus', 'wysokość zus',
+    'zus?', 'a zus', 'co z zus', 'jak zus', 'moj zus', 'mój zus'
   ]
-  if (zusPatterns.some(p => lower.includes(p)) || (lower.includes('zus') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+  if (zusPatterns.some(p => lower.includes(p)) || 
+      (lower.includes('zus') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
     return 'ask_zus_due'
   }
   
-  // VAT patterns
+  // VAT patterns - rozszerzone
   const vatPatterns = [
     'ile vat', 'ile za vat', 'vat do zaplaty', 'vat do zapłaty',
-    'ile mam zaplacic vat', 'ile mam zapłacić vat', 'kwota vat'
+    'ile mam zaplacic vat', 'ile mam zapłacić vat', 'kwota vat',
+    'vat?', 'a vat', 'co z vat', 'jak vat', 'moj vat', 'mój vat'
   ]
-  if (vatPatterns.some(p => lower.includes(p)) || (lower.includes('vat') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+  if (vatPatterns.some(p => lower.includes(p)) || 
+      (lower.includes('vat') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
     return 'ask_vat_due'
   }
   
-  // PIT patterns
+  // PIT patterns - rozszerzone
   const pitPatterns = [
     'ile pit', 'ile za pit', 'pit do zaplaty', 'pit do zapłaty',
-    'ile mam zaplacic pit', 'ile mam zapłacić pit', 'kwota pit'
+    'ile mam zaplacic pit', 'ile mam zapłacić pit', 'kwota pit',
+    'pit?', 'a pit', 'co z pit', 'jak pit', 'moj pit', 'mój pit'
   ]
-  if (pitPatterns.some(p => lower.includes(p)) || (lower.includes('pit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+  if (pitPatterns.some(p => lower.includes(p)) || 
+      (lower.includes('pit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
     return 'ask_pit_due'
   }
   
-  // CIT patterns
+  // CIT patterns - rozszerzone
   const citPatterns = [
     'ile cit', 'ile za cit', 'cit do zaplaty', 'cit do zapłaty',
-    'ile mam zaplacic cit', 'ile mam zapłacić cit', 'kwota cit'
+    'ile mam zaplacic cit', 'ile mam zapłacić cit', 'kwota cit',
+    'cit?', 'a cit', 'co z cit', 'jak cit'
   ]
-  if (citPatterns.some(p => lower.includes(p)) || (lower.includes('cit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić')))) {
+  if (citPatterns.some(p => lower.includes(p)) || 
+      (lower.includes('cit') && (lower.includes('ile') || lower.includes('kwota') || lower.includes('zaplacic') || lower.includes('zapłacić') || lower.includes('?')))) {
     return 'ask_cit_due'
   }
   
   // PPE/PPK patterns
   const ppePatterns = [
     'ile ppe', 'ile ppk', 'ppe do zaplaty', 'ppk do zaplaty',
-    'ile mam zaplacic ppe', 'ile mam zapłacić ppk'
+    'ile mam zaplacic ppe', 'ile mam zapłacić ppk',
+    'ppe?', 'ppk?'
   ]
-  if (ppePatterns.some(p => lower.includes(p)) || ((lower.includes('ppe') || lower.includes('ppk')) && lower.includes('ile'))) {
+  if (ppePatterns.some(p => lower.includes(p)) || ((lower.includes('ppe') || lower.includes('ppk')) && (lower.includes('ile') || lower.includes('?')))) {
     return 'ask_ppe_due'
   }
   
-  // All taxes patterns
+  // All taxes patterns - rozszerzone
   const allTaxPatterns = [
     'ile podatkow', 'ile podatków', 'ile mam razem', 'ile wszystkiego',
     'ile lacznie', 'ile łącznie', 'ile razem do zaplaty', 'ile razem do zapłaty',
     'wszystkie podatki', 'suma podatkow', 'suma podatków',
-    'ile mam do zaplaty', 'ile mam do zapłaty', 'ile do zaplaty', 'ile do zapłaty'
+    'ile mam do zaplaty', 'ile mam do zapłaty', 'ile do zaplaty', 'ile do zapłaty',
+    'co mam zaplacic', 'co mam zapłacić', 'ile mam zaplacic', 'ile mam zapłacić',
+    'moje zaleglosci', 'moje zaległości', 'zaleglosci', 'zaległości',
+    'naleznosci', 'należności', 'platnosci', 'płatności',
+    'co do zaplaty', 'co do zapłaty', 'do zaplacenia', 'do zapłacenia'
   ]
   if (allTaxPatterns.some(p => lower.includes(p))) {
+    return 'ask_all_taxes_due'
+  }
+  
+  // Jeśli zawiera słowo kluczowe podatku ale nie pasuje do konkretnego - pytaj o wszystkie
+  if (hasTaxKeyword && (lower.includes('ile') || lower.includes('?') || lower.includes('zaplacic') || lower.includes('zapłacić'))) {
     return 'ask_all_taxes_due'
   }
   
