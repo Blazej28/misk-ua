@@ -14,13 +14,37 @@ export async function POST(request: NextRequest) {
     const authToken = process.env.TWILIO_AUTH_TOKEN
 
     console.log('[v0] Migration: Starting media migration')
-    console.log('[v0] Migration: TWILIO_ACCOUNT_SID present:', !!accountSid)
-    console.log('[v0] Migration: TWILIO_AUTH_TOKEN present:', !!authToken)
+    console.log('[v0] Migration: TWILIO_ACCOUNT_SID value:', accountSid?.substring(0, 12) + '...')
+    console.log('[v0] Migration: TWILIO_AUTH_TOKEN length:', authToken?.length)
+    console.log('[v0] Migration: TWILIO_AUTH_TOKEN first 8 chars:', authToken?.substring(0, 8))
 
     if (!accountSid || !authToken) {
       console.error('[v0] Migration: Missing Twilio credentials')
       return NextResponse.json({ error: 'Missing Twilio credentials' }, { status: 500 })
     }
+
+    // Test credentials first
+    const testAuth = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
+    console.log('[v0] Migration: Testing Twilio API credentials...')
+    
+    const testResponse = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}.json`, {
+      headers: {
+        'Authorization': `Basic ${testAuth}`,
+      },
+    })
+    
+    if (!testResponse.ok) {
+      const errorText = await testResponse.text()
+      console.error('[v0] Migration: Twilio credential test FAILED:', testResponse.status, errorText.substring(0, 200))
+      return NextResponse.json({ 
+        error: 'Invalid Twilio credentials',
+        sidUsed: accountSid?.substring(0, 12) + '...',
+        tokenLength: authToken?.length,
+        twilioStatus: testResponse.status
+      }, { status: 401 })
+    }
+    
+    console.log('[v0] Migration: Twilio credentials VALID!')
 
     // Pobierz wszystkie wiadomości z media_url z Twilio (nie blob)
     const { data: messages, error } = await supabase
