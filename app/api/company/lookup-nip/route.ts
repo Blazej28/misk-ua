@@ -40,10 +40,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: CEIDG API (dla JDG - zwraca pełną nazwę firmy)
-    // https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=XXXXXXXXXX
-    const ceidgResponse = await fetch(
-      `https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=${cleanNip}`,
+    // Źródło 1: Rejestr.io - pełne dane firm (JDG i spółki)
+    // Format URL: https://rejestr.io/api/v2/org/nip{NIP}
+    const rejestrResponse = await fetch(
+      `https://rejestr.io/api/v2/org/nip${cleanNip}`,
       {
         headers: {
           'Accept': 'application/json',
@@ -51,26 +51,23 @@ export async function GET(request: NextRequest) {
       }
     ).catch(() => null)
 
-    if (ceidgResponse?.ok) {
-      const ceidgData = await ceidgResponse.json()
-      console.log('[v0] CEIDG response:', JSON.stringify(ceidgData, null, 2))
+    if (rejestrResponse?.ok) {
+      const rejestrData = await rejestrResponse.json()
+      console.log('[v0] Rejestr.io response:', JSON.stringify(rejestrData, null, 2))
       
-      // CEIDG może zwrócić tablicę firm lub obiekt
-      const firma = Array.isArray(ceidgData?.firmy) ? ceidgData.firmy[0] : ceidgData?.firma || ceidgData
-      
-      if (firma && (firma.nazwa || firma.name)) {
-        const adres = firma.adresDzialalnosci || firma.adres || {}
+      if (rejestrData && (rejestrData.nazwy?.pelna || rejestrData.nazwa)) {
+        const adres = rejestrData.adres || {}
         
         const companyData: CompanyData = {
-          name: firma.nazwa || firma.name || '',
+          name: rejestrData.nazwy?.pelna || rejestrData.nazwa || '',
           nip: cleanNip,
-          regon: firma.regon || '',
-          krs: '',
-          street: adres.ulica ? `${adres.ulica} ${adres.budynek || ''}${adres.lokal ? '/' + adres.lokal : ''}`.trim() : '',
-          city: adres.miasto || adres.miejscowosc || '',
-          postalCode: adres.kodPocztowy || adres.kod || '',
+          regon: rejestrData.regon || '',
+          krs: rejestrData.krs || '',
+          street: adres.ulica || '',
+          city: adres.miejscowosc || '',
+          postalCode: adres.kodPocztowy || '',
           voivodeship: adres.wojewodztwo || '',
-          status: firma.status || 'active',
+          status: 'active',
         }
 
         return NextResponse.json(companyData)
