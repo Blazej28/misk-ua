@@ -6,6 +6,21 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
+// Helper function to convert Twilio URL to proxy URL
+function convertTwilioUrlToProxy(url: string | null): string {
+  if (!url) return ''
+  
+  // Check if this is a Twilio URL
+  if (url.includes('api.twilio.com')) {
+    // Extract the path after api.twilio.com/
+    // Example: https://api.twilio.com/2010-04-01/Accounts/XXX/Messages/XXX/Media/XXX
+    const twilioPath = url.replace('https://api.twilio.com/', '')
+    return `/api/media/${twilioPath}`
+  }
+  
+  return url
+}
+
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
 export async function GET(request: NextRequest) {
   try {
@@ -52,14 +67,14 @@ export async function GET(request: NextRequest) {
       id: msg.id,
       company_id: msg.company_id || companyId,
       file_name: msg.media_url ? `Dokument z WhatsApp - ${new Date(msg.created_at).toLocaleDateString('pl-PL')}` : msg.message_body?.substring(0, 50) || 'Wiadomość WhatsApp',
-      file_url: msg.media_url || '',
+      file_url: convertTwilioUrlToProxy(msg.media_url),
       file_type: msg.media_type || 'text',
       category: msg.document_type || 'other',
       status: msg.processing_status || 'pending',
       extracted_data: msg.extracted_data,
-      sender_phone: msg.sender_phone,
+      sender_phone: msg.from_number || msg.sender_phone,
       company_name: msg.company_name,
-      message_body: msg.message_body,
+      message_body: msg.body || msg.message_body,
       created_at: msg.created_at,
       updated_at: msg.updated_at || msg.created_at,
       source: 'whatsapp',
