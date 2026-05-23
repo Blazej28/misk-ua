@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 // API do pobierania danych firmy po NIP
-// Używamy kilku źródeł: rejestr.io, dane.gov.pl
+// Źródło główne: Biała Lista VAT (wl-api.mf.gov.pl) - darmowe, oficjalne API Ministerstwa Finansów
 
 interface CompanyData {
   name: string
@@ -15,6 +15,12 @@ interface CompanyData {
   voivodeship?: string
   legalForm?: string
   status?: string
+}
+
+// Formatowanie daty do YYYY-MM-DD
+function getFormattedDate(): string {
+  const now = new Date()
+  return now.toISOString().split('T')[0]
 }
 
 export async function GET(request: NextRequest) {
@@ -34,16 +40,81 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: KRS Online API (darmowe)
-    const krsResponse = await fetch(`https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`, {
-      headers: {
-        'Accept': 'application/json',
-      },
-    })
+    // Źródło główne: Biała Lista VAT - Ministerstwo Finansów (darmowe, bez autoryzacji)
+    const today = getFormattedDate()
+    const wlResponse = await fetch(
+      `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
+      {
+        headers: {
+          'Accept': 'application/json',
+        },
+      }
+    )
 
-    if (krsResponse.ok) {
+    if (wlResponse.ok) {
+      const wlData = await wlResponse.json()
+      
+      if (wlData?.result?.subject) {
+        const subject = wlData.result.subject
+        
+        // Parsuj adres (format: "ulica numer, kod miasto")
+        const residenceAddress = subject.residenceAddress || ''
+        const workingAddress = subject.workingAddress || ''
+        const address = workingAddress || residenceAddress
+        
+        // Próbuj wyciągnąć części adresu
+        let street = ''
+        let city = ''
+        let postalCode = ''
+        
+        if (address) {
+          // Format typowy: "ul. Przykładowa 1/2, 00-000 Warszawa"
+          const parts = address.split(',')
+          if (parts.length >= 2) {
+            street = parts[0].trim()
+            const cityPart = parts[parts.length - 1].trim()
+            // Szukaj kodu pocztowego (XX-XXX)
+            const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
+            if (postalMatch) {
+              postalCode = postalMatch[1]
+              city = postalMatch[2].trim()
+            } else {
+              city = cityPart
+            }
+          } else {
+            street = address
+          }
+        }
+        
+        const companyData: CompanyData = {
+          name: subject.name || '',
+          nip: cleanNip,
+          regon: subject.regon || '',
+          krs: subject.krs || '',
+          address: address,
+          street: street,
+          city: city,
+          postalCode: postalCode,
+          status: subject.statusVat || 'active',
+        }
+
+        return NextResponse.json(companyData)
+      }
+    }
+
+    // Źródło zapasowe: KRS Online API (dla spółek)
+    const krsResponse = await fetch(
+      `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
+      {
+        headers: {
+          'Accept': 'application/json',
+        },
+      }
+    ).catch(() => null)
+
+    if (krsResponse?.ok) {
       const krsData = await krsResponse.json()
-      if (krsData && krsData.odpis) {
+      if (krsData?.odpis) {
         const dane = krsData.odpis.dane
         const adres = dane?.siedzibaIAdres?.adres || {}
         
@@ -58,61 +129,6 @@ export async function GET(request: NextRequest) {
           voivodeship: adres.wojewodztwo || '',
           legalForm: dane?.formaPrawna || '',
           status: 'active',
-        }
-
-        return NextResponse.json(companyData)
-      }
-    }
-
-    // Źródło 2: Wyszukiwarka CEIDG przez proxy
-    const ceidgResponse = await fetch(`https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc/ajaxEndpoint/DaneSzukaj?pParametryWyszukiwania={"Nip":"${cleanNip}"}`, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      },
-    }).catch(() => null)
-
-    if (ceidgResponse?.ok) {
-      const ceidgData = await ceidgResponse.json()
-      if (ceidgData && ceidgData.length > 0) {
-        const firma = ceidgData[0]
-        
-        return NextResponse.json({
-          name: firma.Nazwa || '',
-          nip: cleanNip,
-          regon: firma.Regon || '',
-          city: firma.Miejscowosc || '',
-          postalCode: firma.KodPocztowy || '',
-          street: firma.Ulica || '',
-          voivodeship: firma.Wojewodztwo || '',
-          status: 'active',
-        })
-      }
-    }
-
-    // Źródło 3: rejestr.io (poprawiony URL)
-    const rejestrResponse = await fetch(`https://rejestr.io/api/v2/org?nip=${cleanNip}`, {
-      headers: {
-        'Accept': 'application/json',
-      },
-    }).catch(() => null)
-
-    if (rejestrResponse?.ok) {
-      const data = await rejestrResponse.json()
-      
-      if (data && (data.nazwa || data.name)) {
-        const companyData: CompanyData = {
-          name: data.nazwa || data.name || '',
-          nip: cleanNip,
-          regon: data.regon || '',
-          krs: data.krs || '',
-          address: data.adres || '',
-          city: data.miejscowosc || data.miasto || '',
-          postalCode: data.kodPocztowy || data.kod_pocztowy || '',
-          street: data.ulica || '',
-          voivodeship: data.wojewodztwo || '',
-          legalForm: data.formaPrawna || data.forma_prawna || '',
-          status: data.status || 'active',
         }
 
         return NextResponse.json(companyData)
