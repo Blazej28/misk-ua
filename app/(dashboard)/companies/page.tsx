@@ -16,6 +16,14 @@ import {
   Loader2,
   Download,
   AlertCircle,
+  ArrowLeft,
+  UserPlus,
+  Mail,
+  Phone,
+  Shield,
+  Trash2,
+  Crown,
+  UserCog,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -54,10 +62,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
-import { getUserCompanies, mockCompanyUsers } from '@/lib/mock-data'
+import { getUserCompanies, mockCompanyUsers, mockUsers } from '@/lib/mock-data'
+import { toast } from 'sonner'
+import type { Company, UserRole } from '@/lib/types'
 
 interface NipLookupResult {
   name: string
@@ -72,18 +83,57 @@ interface NipLookupResult {
   legalForm?: string
 }
 
+// Role labels and icons
+const roleLabels: Record<UserRole, string> = {
+  company_owner: 'Właściciel',
+  company_admin: 'Administrator',
+  accountant: 'Księgowa',
+  invoicer: 'Fakturzysta',
+  viewer: 'Podgląd',
+}
+
+const roleIcons: Record<UserRole, any> = {
+  company_owner: Crown,
+  company_admin: UserCog,
+  accountant: Shield,
+  invoicer: FileText,
+  viewer: Eye,
+}
+
+const roleColors: Record<UserRole, string> = {
+  company_owner: 'bg-amber-100 text-amber-700 border-amber-200',
+  company_admin: 'bg-blue-100 text-blue-700 border-blue-200',
+  accountant: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  invoicer: 'bg-purple-100 text-purple-700 border-purple-200',
+  viewer: 'bg-gray-100 text-gray-700 border-gray-200',
+}
+
 export default function CompaniesPage() {
   const router = useRouter()
-  const { viewMode, setActiveCompany } = useApp()
-  const { companies, addCompany, updateCompany } = useDataStore()
+  const { viewMode, setActiveCompany, activeCompany } = useApp()
+  const { companies, addCompany, updateCompany, getCompanyUsers, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog } = useDataStore()
   const { currentUser } = useAuth()
+  
+  // State
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
+  const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [nipError, setNipError] = useState<string | null>(null)
   const [nipSuccess, setNipSuccess] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [selectedCompanyUser, setSelectedCompanyUser] = useState<string | null>(null)
+  const [newRole, setNewRole] = useState<string>('')
+  
+  // Invite form
+  const [inviteForm, setInviteForm] = useState({
+    email: '',
+    name: '',
+    role: 'viewer' as UserRole,
+  })
   
   const [newCompany, setNewCompany] = useState({
     name: '',
@@ -99,6 +149,38 @@ export default function CompaniesPage() {
     vat_payer: true,
   })
 
+  // Pobierz firmy użytkownika
+  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
+  const hasOneCompany = userCompanies.length === 1
+  
+  // Jeśli jest tylko jedna firma, automatycznie ją wybierz
+  useEffect(() => {
+    if (hasOneCompany && !selectedCompany) {
+      setSelectedCompany(userCompanies[0])
+    }
+  }, [hasOneCompany, userCompanies, selectedCompany])
+
+  // Sprawdź uprawnienia
+  const userRoles = currentUser 
+    ? mockCompanyUsers.filter(cu => cu.user_id === currentUser.id).map(cu => cu.role)
+    : []
+  
+  const canManageCompanies = userRoles.some(role => 
+    role === 'accountant' || 
+    role === 'company_owner' || 
+    role === 'company_admin' || 
+    role === 'super_admin'
+  )
+
+  // Pobierz użytkowników wybranej firmy
+  const companyUsers = selectedCompany ? getCompanyUsers(selectedCompany.id) : []
+  
+  // Filtruj firmy
+  const filteredCompanies = userCompanies.filter(company =>
+    company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    company.nip.includes(searchQuery)
+  )
+
   // Reset błędów przy otwieraniu dialogu
   useEffect(() => {
     if (isAddDialogOpen) {
@@ -108,7 +190,7 @@ export default function CompaniesPage() {
     }
   }, [isAddDialogOpen])
 
-  // Pobierz dane firmy po NIP z CEIDG/GUS
+  // Pobierz dane firmy po NIP
   const handleLookupNip = async () => {
     if (!newCompany.nip || newCompany.nip.replace(/[-\s]/g, '').length < 10) {
       setNipError('Wprowadź pełny numer NIP (10 cyfr)')
@@ -141,14 +223,13 @@ export default function CompaniesPage() {
         setNipError(data.error || 'Nie znaleziono firmy o podanym NIP')
       }
     } catch (error) {
-      console.error('[v0] NIP lookup error:', error)
       setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')
     } finally {
       setIsLoadingNip(false)
     }
   }
 
-  // Dodaj firmę - zapis do Supabase + lokalny store
+  // Dodaj firmę
   const handleAddCompany = async () => {
     if (!newCompany.name || !newCompany.nip) return
     if (!currentUser) {
@@ -160,7 +241,6 @@ export default function CompaniesPage() {
     setSaveError(null)
 
     try {
-      // Zapisz do Supabase
       const response = await fetch('/api/company', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -177,82 +257,130 @@ export default function CompaniesPage() {
           taxForm: newCompany.tax_form,
           vatPayer: newCompany.vat_payer,
           userId: currentUser.id,
-          role: 'company_owner', // Twórca firmy jest jej właścicielem
+          role: 'company_owner',
         }),
       })
 
       const data = await response.json()
 
       if (response.ok && data.success) {
-        // Dodaj też do lokalnego store (dla natychmiastowego UI)
         addCompany({
           ...newCompany,
           id: data.company.id,
           status: 'active',
         })
 
-        // Reset formularza
         setNewCompany({
-          name: '',
-          nip: '',
-          regon: '',
-          krs: '',
-          address: '',
-          street: '',
-          city: '',
-          postal_code: '',
-          voivodeship: '',
-          tax_form: 'vat',
-          vat_payer: true,
+          name: '', nip: '', regon: '', krs: '', address: '', street: '',
+          city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
         })
         setIsAddDialogOpen(false)
+        toast.success('Firma została dodana')
       } else {
         setSaveError(data.error || 'Błąd podczas dodawania firmy')
       }
     } catch (error) {
-      console.error('[v0] Error adding company:', error)
       setSaveError('Wystąpił błąd podczas dodawania firmy')
     } finally {
       setIsSaving(false)
     }
   }
 
-  const handleSelectCompany = (company: typeof companies[0]) => {
-    setActiveCompany(company)
-    router.push('/')
+  // Zaproś użytkownika
+  const handleInviteUser = () => {
+    if (!inviteForm.email || !selectedCompany || !currentUser) return
+    
+    // Sprawdź czy użytkownik już istnieje
+    let existingUser = mockUsers.find(u => u.email === inviteForm.email)
+    
+    if (!existingUser) {
+      // Utwórz nowego użytkownika
+      existingUser = {
+        id: `user-${Date.now()}`,
+        email: inviteForm.email,
+        name: inviteForm.name || inviteForm.email.split('@')[0],
+        phone: '',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+    }
+    
+    // Dodaj powiązanie użytkownik-firma
+    addCompanyUser({
+      user_id: existingUser.id,
+      company_id: selectedCompany.id,
+      role: inviteForm.role,
+      user: existingUser,
+    })
+    
+    addActivityLog({
+      company_id: selectedCompany.id,
+      user_id: currentUser.id,
+      action: 'user_invited',
+      description: `Zaproszono użytkownika ${existingUser.name} do firmy`,
+    })
+    
+    toast.success(`Zaproszono użytkownika ${existingUser.name}`)
+    setInviteForm({ email: '', name: '', role: 'viewer' })
+    setIsInviteDialogOpen(false)
   }
 
-  // Formatuj NIP podczas wpisywania
+  // Usuń użytkownika z firmy
+  const handleRemoveUser = (companyUserId: string) => {
+    const cu = companyUsers.find(u => u.id === companyUserId)
+    if (!cu || !currentUser || !selectedCompany) return
+    
+    deleteCompanyUser(companyUserId)
+    
+    addActivityLog({
+      company_id: selectedCompany.id,
+      user_id: currentUser.id,
+      action: 'user_removed',
+      description: `Usunięto użytkownika ${cu.user.name} z firmy`,
+    })
+    
+    toast.success('Usunięto użytkownika z firmy')
+  }
+
+  // Edytuj rolę
+  const handleEditRole = () => {
+    if (!selectedCompanyUser || !newRole || !currentUser || !selectedCompany) return
+    
+    const cu = companyUsers.find(u => u.id === selectedCompanyUser)
+    if (!cu) return
+    
+    updateCompanyUser(selectedCompanyUser, { role: newRole as UserRole })
+    
+    addActivityLog({
+      company_id: selectedCompany.id,
+      user_id: currentUser.id,
+      action: 'permission_changed',
+      description: `Zmieniono rolę użytkownika ${cu.user.name} na ${roleLabels[newRole as UserRole]}`,
+    })
+    
+    toast.success('Zmieniono uprawnienia')
+    setIsEditRoleDialogOpen(false)
+    setSelectedCompanyUser(null)
+    setNewRole('')
+  }
+
+  const openEditRoleDialog = (companyUserId: string, currentRole: UserRole) => {
+    setSelectedCompanyUser(companyUserId)
+    setNewRole(currentRole)
+    setIsEditRoleDialogOpen(true)
+  }
+
   const handleNipChange = (value: string) => {
-    // Usuń wszystko poza cyframi
     const digits = value.replace(/\D/g, '').slice(0, 10)
     setNewCompany({ ...newCompany, nip: digits })
     setNipError(null)
     setNipSuccess(null)
   }
 
-  // Sprawdź czy użytkownik ma uprawnienia do zarządzania firmami
-  // Pobierz role użytkownika ze wszystkich firm
-  const userRoles = currentUser 
-    ? mockCompanyUsers.filter(cu => cu.user_id === currentUser.id).map(cu => cu.role)
-    : []
-  
-  const canManageCompanies = userRoles.some(role => 
-    role === 'accountant' || 
-    role === 'company_owner' || 
-    role === 'company_admin' || 
-    role === 'super_admin'
-  )
-  
-  // Pobierz tylko firmy użytkownika (nie wszystkie)
-  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
-  
-  // Filtruj firmy użytkownika po wyszukiwaniu
-  const filteredCompanies = userCompanies.filter(company =>
-    company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    company.nip.includes(searchQuery)
-  )
-  
+  const getInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase()
+  }
+
   if (!currentUser || !canManageCompanies) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -261,16 +389,244 @@ export default function CompaniesPage() {
     )
   }
 
-  // Dla klientów pokazuj tylko ich firmy, dla księgowych wszystkie
-  const isAccountantView = viewMode === 'accountant'
+  // WIDOK UŻYTKOWNIKÓW FIRMY
+  if (selectedCompany) {
+    return (
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            {!hasOneCompany && (
+              <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={() => setSelectedCompany(null)}>
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Powrót do listy firm
+              </Button>
+            )}
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Building2 className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {hasOneCompany ? 'Moja firma' : selectedCompany.name}
+                </h1>
+                <p className="text-muted-foreground">
+                  NIP: {selectedCompany.nip} • {selectedCompany.city}
+                </p>
+              </div>
+            </div>
+          </div>
+          
+          <Button onClick={() => setIsInviteDialogOpen(true)}>
+            <UserPlus className="h-4 w-4 mr-2" />
+            Zaproś użytkownika
+          </Button>
+        </div>
 
+        {/* Users Table */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Użytkownicy firmy
+            </CardTitle>
+            <CardDescription>
+              Lista osób z dostępem do {selectedCompany.name}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Użytkownik</TableHead>
+                  <TableHead>E-mail</TableHead>
+                  <TableHead>Telefon</TableHead>
+                  <TableHead>Rola</TableHead>
+                  <TableHead>Data dodania</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {companyUsers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Brak użytkowników w tej firmie
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  companyUsers.map((cu) => {
+                    const RoleIcon = roleIcons[cu.role] || Users
+                    return (
+                      <TableRow key={cu.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <Avatar className="h-8 w-8">
+                              <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                                {getInitials(cu.user.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium">{cu.user.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <Mail className="h-4 w-4" />
+                            {cu.user.email}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {cu.user.phone ? (
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <Phone className="h-4 w-4" />
+                              {cu.user.phone}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge className={roleColors[cu.role]}>
+                            <RoleIcon className="h-3 w-3 mr-1" />
+                            {roleLabels[cu.role]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {new Date(cu.created_at).toLocaleDateString('pl-PL')}
+                        </TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Akcje</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => openEditRoleDialog(cu.id, cu.role)}>
+                                <Pencil className="h-4 w-4 mr-2" />
+                                Zmień rolę
+                              </DropdownMenuItem>
+                              <DropdownMenuItem 
+                                onClick={() => handleRemoveUser(cu.id)}
+                                className="text-red-600"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Usuń z firmy
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        {/* Invite User Dialog */}
+        <Dialog open={isInviteDialogOpen} onOpenChange={setIsInviteDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Zaproś użytkownika</DialogTitle>
+              <DialogDescription>
+                Wyślij zaproszenie do {selectedCompany.name}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="invite_email">E-mail *</Label>
+                <Input
+                  id="invite_email"
+                  type="email"
+                  placeholder="jan@przykład.pl"
+                  value={inviteForm.email}
+                  onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="invite_name">Imię i nazwisko</Label>
+                <Input
+                  id="invite_name"
+                  placeholder="Jan Kowalski"
+                  value={inviteForm.name}
+                  onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="invite_role">Rola</Label>
+                <Select
+                  value={inviteForm.role}
+                  onValueChange={(value) => setInviteForm({ ...inviteForm, role: value as UserRole })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(roleLabels).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsInviteDialogOpen(false)}>
+                Anuluj
+              </Button>
+              <Button onClick={handleInviteUser} disabled={!inviteForm.email}>
+                <UserPlus className="h-4 w-4 mr-2" />
+                Zaproś
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Role Dialog */}
+        <Dialog open={isEditRoleDialogOpen} onOpenChange={setIsEditRoleDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Zmień rolę użytkownika</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label>Nowa rola</Label>
+                <Select value={newRole} onValueChange={setNewRole}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(roleLabels).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsEditRoleDialogOpen(false)}>
+                Anuluj
+              </Button>
+              <Button onClick={handleEditRole}>
+                Zapisz zmiany
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    )
+  }
+
+  // WIDOK LISTY FIRM (gdy użytkownik ma więcej niż 1 firmę)
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{isAccountantView ? 'Firmy' : 'Moje firmy'}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Moje firmy</h1>
           <p className="text-muted-foreground">
-            {isAccountantView ? 'Zarządzaj firmami obsługiwanymi przez biuro' : 'Zarządzaj swoimi firmami'}
+            Zarządzaj firmami i użytkownikami
           </p>
         </div>
         <Button onClick={() => setIsAddDialogOpen(true)}>
@@ -294,119 +650,63 @@ export default function CompaniesPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nazwa firmy</TableHead>
-                <TableHead>NIP</TableHead>
-                <TableHead>Forma opodatkowania</TableHead>
-                <TableHead>VAT</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-[70px]"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredCompanies.map((company) => (
-                <TableRow 
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredCompanies.map((company) => {
+              const companyUserCount = getCompanyUsers(company.id).length
+              return (
+                <Card 
                   key={company.id} 
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => handleSelectCompany(company)}
+                  className="cursor-pointer hover:shadow-md transition-shadow"
+                  onClick={() => setSelectedCompany(company)}
                 >
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-primary/10">
-                        <Building2 className="h-4 w-4 text-primary" />
+                  <CardContent className="p-6">
+                    <div className="flex items-start gap-4">
+                      <div className="p-3 rounded-lg bg-primary/10">
+                        <Building2 className="h-6 w-6 text-primary" />
                       </div>
-                      <div>
-                        <p className="font-medium">{company.name}</p>
-                        <p className="text-xs text-muted-foreground">{company.city}</p>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold truncate">{company.name}</h3>
+                        <p className="text-sm text-muted-foreground">NIP: {company.nip}</p>
+                        <p className="text-sm text-muted-foreground">{company.city}</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="outline" className="text-xs">
+                            <Users className="h-3 w-3 mr-1" />
+                            {companyUserCount} użytkowników
+                          </Badge>
+                        </div>
                       </div>
                     </div>
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{company.nip}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {company.tax_form === 'vat' && 'VAT'}
-                      {company.tax_form === 'ryczalt' && 'Ryczałt'}
-                      {company.tax_form === 'kpir' && 'KPiR'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {company.vat_payer ? (
-                      <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-200">
-                        <CheckCircle2 className="h-3 w-3 mr-1" />
-                        Tak
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary">
-                        <XCircle className="h-3 w-3 mr-1" />
-                        Nie
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge 
-                      className={
-                        company.status === 'active' 
-                          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-200'
-                          : 'bg-gray-500/10 text-gray-600 border-gray-200'
-                      }
-                    >
-                      {company.status === 'active' ? 'Aktywna' : 'Nieaktywna'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Akcje</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => router.push(`/companies/${company.id}`)}>
-                          <Eye className="h-4 w-4 mr-2" />
-                          Szczegóły
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleSelectCompany(company)}>
-                          <Building2 className="h-4 w-4 mr-2" />
-                          Wybierz jako aktywną
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <Pencil className="h-4 w-4 mr-2" />
-                          Edytuj
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <Users className="h-4 w-4 mr-2" />
-                          Użytkownicy
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <FileText className="h-4 w-4 mr-2" />
-                          Dokumenty
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </CardContent>
+                </Card>
+              )
+            })}
+            
+            {/* Add Company Card */}
+            <Card 
+              className="cursor-pointer border-dashed hover:border-primary hover:bg-muted/50 transition-colors"
+              onClick={() => setIsAddDialogOpen(true)}
+            >
+              <CardContent className="p-6 flex flex-col items-center justify-center h-full min-h-[150px]">
+                <Plus className="h-8 w-8 text-muted-foreground mb-2" />
+                <p className="text-muted-foreground font-medium">Dodaj nową firmę</p>
+              </CardContent>
+            </Card>
+          </div>
         </CardContent>
       </Card>
 
-      {/* Add Company Dialog - z pobieraniem danych po NIP */}
+      {/* Add Company Dialog */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj nową firmę</DialogTitle>
             <DialogDescription>
-              Wprowadź NIP, aby automatycznie pobrać dane z CEIDG/GUS lub wypełnij formularz ręcznie
+              Wprowadź NIP, aby pobrać dane z CEIDG/GUS
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
-            {/* NIP z przyciskiem pobierania */}
+            {/* NIP z przyciskiem */}
             <div className="space-y-2">
               <Label htmlFor="nip">NIP *</Label>
               <div className="flex gap-2">
@@ -414,7 +714,7 @@ export default function CompaniesPage() {
                   id="nip"
                   value={newCompany.nip}
                   onChange={(e) => handleNipChange(e.target.value)}
-                  placeholder="Wprowadź 10 cyfr NIP"
+                  placeholder="10 cyfr"
                   className="font-mono"
                   maxLength={10}
                 />
@@ -429,113 +729,58 @@ export default function CompaniesPage() {
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  <span className="ml-2 hidden sm:inline">Pobierz dane</span>
+                  <span className="ml-2">Pobierz</span>
                 </Button>
               </div>
-              {nipError && (
-                <Alert variant="destructive" className="py-2">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{nipError}</AlertDescription>
-                </Alert>
-              )}
-              {nipSuccess && (
-                <Alert className="py-2 border-emerald-200 bg-emerald-50 text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <AlertDescription>{nipSuccess}</AlertDescription>
-                </Alert>
-              )}
+              {nipError && <p className="text-sm text-red-500">{nipError}</p>}
+              {nipSuccess && <p className="text-sm text-emerald-600">{nipSuccess}</p>}
             </div>
 
-            {/* Nazwa firmy */}
             <div className="space-y-2">
               <Label htmlFor="name">Nazwa firmy *</Label>
               <Input
                 id="name"
                 value={newCompany.name}
                 onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
-                placeholder="np. ABC Sp. z o.o."
               />
             </div>
 
-            {/* REGON i KRS w jednym wierszu */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="regon">REGON</Label>
-                <Input
-                  id="regon"
-                  value={newCompany.regon}
-                  onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })}
-                  placeholder="np. 123456789"
-                  className="font-mono"
-                />
+                <Label>REGON</Label>
+                <Input value={newCompany.regon} onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="krs">KRS</Label>
-                <Input
-                  id="krs"
-                  value={newCompany.krs}
-                  onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })}
-                  placeholder="np. 0000123456"
-                  className="font-mono"
-                />
+                <Label>KRS</Label>
+                <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
               </div>
             </div>
 
-            {/* Adres */}
             <div className="space-y-2">
-              <Label htmlFor="street">Ulica i numer</Label>
-              <Input
-                id="street"
-                value={newCompany.street}
-                onChange={(e) => setNewCompany({ ...newCompany, street: e.target.value })}
-                placeholder="np. ul. Przykładowa 1/2"
-              />
+              <Label>Ulica</Label>
+              <Input value={newCompany.street} onChange={(e) => setNewCompany({ ...newCompany, street: e.target.value })} />
             </div>
 
-            {/* Kod pocztowy, miasto, województwo */}
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="postal_code">Kod pocztowy</Label>
-                <Input
-                  id="postal_code"
-                  value={newCompany.postal_code}
-                  onChange={(e) => setNewCompany({ ...newCompany, postal_code: e.target.value })}
-                  placeholder="00-000"
-                />
+                <Label>Kod pocztowy</Label>
+                <Input value={newCompany.postal_code} onChange={(e) => setNewCompany({ ...newCompany, postal_code: e.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="city">Miasto</Label>
-                <Input
-                  id="city"
-                  value={newCompany.city}
-                  onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })}
-                  placeholder="Warszawa"
-                />
+                <Label>Miasto</Label>
+                <Input value={newCompany.city} onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="voivodeship">Województwo</Label>
-                <Input
-                  id="voivodeship"
-                  value={newCompany.voivodeship}
-                  onChange={(e) => setNewCompany({ ...newCompany, voivodeship: e.target.value })}
-                  placeholder="mazowieckie"
-                />
+                <Label>Województwo</Label>
+                <Input value={newCompany.voivodeship} onChange={(e) => setNewCompany({ ...newCompany, voivodeship: e.target.value })} />
               </div>
             </div>
 
-            {/* Forma opodatkowania i VAT */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="tax_form">Forma opodatkowania</Label>
-                <Select
-                  value={newCompany.tax_form}
-                  onValueChange={(value: 'vat' | 'ryczalt' | 'kpir') => 
-                    setNewCompany({ ...newCompany, tax_form: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
+                <Label>Forma opodatkowania</Label>
+                <Select value={newCompany.tax_form} onValueChange={(v: any) => setNewCompany({ ...newCompany, tax_form: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="vat">VAT</SelectItem>
                     <SelectItem value="ryczalt">Ryczałt</SelectItem>
@@ -546,46 +791,20 @@ export default function CompaniesPage() {
               <div className="space-y-2">
                 <Label>Płatnik VAT</Label>
                 <div className="flex items-center h-10 gap-2">
-                  <input
-                    type="checkbox"
-                    id="vat_payer"
-                    checked={newCompany.vat_payer}
-                    onChange={(e) => setNewCompany({ ...newCompany, vat_payer: e.target.checked })}
-                    className="rounded border-gray-300 h-4 w-4"
-                  />
-                  <Label htmlFor="vat_payer" className="font-normal">Tak, firma jest płatnikiem VAT</Label>
+                  <input type="checkbox" id="vat_payer" checked={newCompany.vat_payer} onChange={(e) => setNewCompany({ ...newCompany, vat_payer: e.target.checked })} className="rounded" />
+                  <Label htmlFor="vat_payer" className="font-normal">Tak</Label>
                 </div>
               </div>
             </div>
 
-            {/* Błąd zapisu */}
-            {saveError && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{saveError}</AlertDescription>
-              </Alert>
-            )}
+            {saveError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{saveError}</AlertDescription></Alert>}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} disabled={isSaving}>
-              Anuluj
-            </Button>
-            <Button 
-              onClick={handleAddCompany} 
-              disabled={!newCompany.name || !newCompany.nip || isSaving}
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Zapisuję...
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Dodaj firmę
-                </>
-              )}
+            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>Anuluj</Button>
+            <Button onClick={handleAddCompany} disabled={!newCompany.name || !newCompany.nip || isSaving}>
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
+              Dodaj firmę
             </Button>
           </DialogFooter>
         </DialogContent>

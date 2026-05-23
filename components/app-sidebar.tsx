@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
+import { getUserCompanies } from '@/lib/mock-data'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { CompanySwitcher } from '@/components/company-switcher'
@@ -57,6 +58,11 @@ export function AppSidebar() {
   const isAccountant = activeRole === 'accountant' || activeRole === 'accountant_admin' || activeRole === 'super_admin'
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
+  
+  // Pobierz firmy użytkownika dla dynamicznej nazwy menu
+  const userCompanies = getUserCompanies(currentUser.id)
+  const hasOneCompany = userCompanies.length === 1
+  const companiesMenuTitle = hasOneCompany ? 'Moja firma' : 'Moje firmy'
   
   const accountantNavItems = [
     { 
@@ -106,13 +112,7 @@ export function AppSidebar() {
     },
     ...(isAdmin ? [
       { 
-        title: 'Użytkownicy', 
-        icon: Users, 
-        href: '/users',
-        badge: null,
-      },
-      { 
-        title: 'Moje firmy', 
+        title: companiesMenuTitle, 
         icon: Building2, 
         href: '/companies',
         badge: null,
