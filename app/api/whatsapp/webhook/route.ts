@@ -786,16 +786,8 @@ async function handleTaxIntent(
         break
         
       case 'ask_cit_due':
-        if (period.cit_approved && period.cit_amount && !period.cit_paid) {
-          const dueDate = period.cit_due_date ? new Date(period.cit_due_date).toLocaleDateString('pl-PL') : '-'
-          response += `- CIT: ${period.cit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl\n`
-          response += `- Termin: ${dueDate}\n`
-          totalAmount += period.cit_amount
-        } else if (period.cit_paid) {
-          response += `- CIT: Oplacone\n`
-        } else {
-          response += `- CIT: Nie zatwierdzono jeszcze\n`
-        }
+        // CIT nie jest obecnie obsługiwany w monthly_accounting_periods
+        response += `- CIT: Brak danych w systemie\n`
         break
       
       case 'ask_ppe_due':
@@ -830,13 +822,7 @@ async function handleTaxIntent(
         } else if (period.pit_paid) {
           response += `- PIT: Oplacone\n`
         }
-        // CIT
-        if (period.cit_approved && period.cit_amount && !period.cit_paid) {
-          response += `- CIT: ${period.cit_amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zl (termin: ${period.cit_due_date ? new Date(period.cit_due_date).toLocaleDateString('pl-PL') : '-'})\n`
-          totalAmount += period.cit_amount
-        } else if (period.cit_paid) {
-          response += `- CIT: Oplacone\n`
-        }
+        // CIT - nie obsługiwany w monthly_accounting_periods
         break
         
       default:
