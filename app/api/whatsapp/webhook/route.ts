@@ -357,6 +357,11 @@ async function createAutoResponse(
   const intent = await detectIntentAsync(lowerBody)
   console.log('[v0] Detected intent:', intent, 'for message:', body?.substring(0, 50))
   
+  // Log intent usage for statistics (async, don't wait)
+  logIntentUsage(intent, body, user?.phone || 'unknown').catch(err => 
+    console.error('[v0] Failed to log intent usage:', err)
+  )
+  
   // 2. Handle tax-related intents - NEVER send greeting for these
   if (intent.startsWith('ask_')) {
     console.log('[v0] Processing tax intent:', intent)
@@ -629,6 +634,19 @@ async function detectIntentAsync(message: string): Promise<Intent> {
   }
   
   return 'unknown'
+}
+
+// Logowanie użycia intencji do statystyk
+async function logIntentUsage(intent: Intent, message: string, phoneNumber: string): Promise<void> {
+  try {
+    await supabase.from('intent_usage_logs').insert({
+      intent_type: intent,
+      message_preview: message?.substring(0, 100) || '',
+      phone_number: phoneNumber?.replace(/\d{4}$/, '****') || 'unknown', // Maskuj ostatnie 4 cyfry
+    })
+  } catch (err) {
+    console.error('[v0] Error logging intent usage:', err)
+  }
 }
 
 // Cache dla wzorców z bazy danych (odświeżany co 5 minut)

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Plus, Trash2, Edit, MessageSquare, Bot, Search, Sparkles } from 'lucide-react'
+import { Plus, Trash2, Edit, MessageSquare, Bot, Search, Sparkles, BarChart3, TrendingUp, Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
@@ -28,12 +28,20 @@ interface IntentPattern {
   created_at: string
 }
 
+interface IntentStats {
+  intent_type: string
+  monthly_count: number
+  yearly_count: number
+  last_used: string | null
+}
+
 const INTENT_TYPES = [
   { value: 'ask_zus_due', label: 'ZUS', color: 'bg-blue-100 text-blue-800', description: 'Pytania o składki ZUS' },
   { value: 'ask_vat_due', label: 'VAT', color: 'bg-green-100 text-green-800', description: 'Pytania o podatek VAT' },
   { value: 'ask_pit_due', label: 'PIT', color: 'bg-yellow-100 text-yellow-800', description: 'Pytania o podatek PIT' },
   { value: 'ask_cit_due', label: 'CIT', color: 'bg-orange-100 text-orange-800', description: 'Pytania o podatek CIT' },
   { value: 'ask_ppe_due', label: 'PPE/PPK', color: 'bg-purple-100 text-purple-800', description: 'Pytania o PPE/PPK' },
+  { value: 'ask_pfron_due', label: 'PFRON', color: 'bg-indigo-100 text-indigo-800', description: 'Pytania o PFRON' },
   { value: 'ask_all_taxes_due', label: 'Wszystkie podatki', color: 'bg-red-100 text-red-800', description: 'Pytania o wszystkie zobowiązania' },
   { value: 'greeting', label: 'Powitanie', color: 'bg-gray-100 text-gray-800', description: 'Powitania (niski priorytet)' },
   { value: 'help', label: 'Pomoc', color: 'bg-cyan-100 text-cyan-800', description: 'Prośby o pomoc' },
@@ -50,6 +58,7 @@ const PATTERN_TYPES = [
 
 export default function IntentPatternsPage() {
   const { data, error, isLoading } = useSWR('/api/intent-patterns?activeOnly=false', fetcher)
+  const { data: statsData } = useSWR('/api/intent-patterns/stats', fetcher)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [editingPattern, setEditingPattern] = useState<IntentPattern | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -65,6 +74,14 @@ export default function IntentPatternsPage() {
 
   const patterns: IntentPattern[] = data?.patterns || []
   const grouped: Record<string, IntentPattern[]> = data?.grouped || {}
+  const stats: IntentStats[] = statsData?.stats || []
+  const totalMonthly = statsData?.totals?.monthly || 0
+  const totalYearly = statsData?.totals?.yearly || 0
+
+  // Get stats for a specific intent type
+  const getStatsForIntent = (intentType: string): IntentStats | undefined => {
+    return stats.find(s => s.intent_type === intentType)
+  }
 
   // Filter patterns
   const filteredPatterns = patterns.filter(p => {
@@ -167,6 +184,77 @@ export default function IntentPatternsPage() {
               Dodaj wzorzec
             </Button>
           </DialogTrigger>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <Calendar className="h-4 w-4" />
+              Zapytania w tym miesiącu
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalMonthly}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <TrendingUp className="h-4 w-4" />
+              Zapytania w tym roku
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalYearly}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <BarChart3 className="h-4 w-4" />
+              Aktywne wzorce
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{patterns.filter(p => p.is_active).length}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Stats by Intent Type */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <BarChart3 className="h-5 w-5" />
+            Statystyki zapytań wg typu
+          </CardTitle>
+          <CardDescription>Ile razy każda intencja była wykryta w bieżącym miesiącu i roku</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            {INTENT_TYPES.map(type => {
+              const intentStats = getStatsForIntent(type.value)
+              return (
+                <div key={type.value} className="p-3 rounded-lg border bg-card">
+                  <Badge className={cn('text-xs mb-2', type.color)}>{type.label}</Badge>
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-muted-foreground">Miesiąc:</span>
+                      <span className="font-semibold">{intentStats?.monthly_count || 0}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-muted-foreground">Rok:</span>
+                      <span className="font-semibold">{intentStats?.yearly_count || 0}</span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
           <DialogContent className="sm:max-w-[500px]">
             <DialogHeader>
               <DialogTitle>{editingPattern ? 'Edytuj wzorzec' : 'Dodaj nowy wzorzec'}</DialogTitle>
