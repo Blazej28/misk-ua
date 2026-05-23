@@ -645,6 +645,8 @@ async function checkVatStatus(nip: string): Promise<{ isVatPayer: boolean; vatSt
     const data = await response.json()
     const subject = data?.result?.subject || data?.result?.subjects?.[0]
     
+    console.log('[v0] VAT Whitelist statusVat for', nip, ':', subject?.statusVat)
+    
     if (!subject) {
       // Firma nie jest na Białej Liście = nie jest czynnym płatnikiem VAT
       return { isVatPayer: false, vatStatus: 'not_registered' }
@@ -653,6 +655,8 @@ async function checkVatStatus(nip: string): Promise<{ isVatPayer: boolean; vatSt
     // statusVat może być: "Czynny", "Zwolniony", "Niezarejestrowany"
     const statusVat = subject.statusVat || ''
     const isVatPayer = statusVat.toLowerCase() === 'czynny'
+    
+    console.log('[v0] VAT check result - isVatPayer:', isVatPayer, 'vatStatus:', statusVat)
     
     return { isVatPayer, vatStatus: statusVat }
   } catch {

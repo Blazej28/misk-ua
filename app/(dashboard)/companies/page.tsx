@@ -281,7 +281,7 @@ export default function CompaniesPage() {
           city: data.city || '',
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
-          is_vat_payer: data.isVatPayer ?? false, // Automatycznie ustaw na podstawie Białej Listy
+          vat_payer: data.isVatPayer ?? false, // Automatycznie ustaw na podstawie Białej Listy
         }))
         
         // Informacja o źródle danych i statusie VAT
@@ -317,7 +317,7 @@ export default function CompaniesPage() {
           city: '',
           postal_code: '',
           voivodeship: '',
-          is_vat_payer: false, // Nie znaleziono = domyślnie nie jest płatnikiem VAT
+          vat_payer: false, // Nie znaleziono = domyślnie nie jest płatnikiem VAT
         }))
         // Pokaż alert z linkiem do CEIDG
         toast.error(
