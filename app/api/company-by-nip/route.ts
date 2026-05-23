@@ -60,7 +60,7 @@ function normalizeNip(nip: string): string {
   return nip.replace(/[\s\-]/g, '').replace(/[^0-9]/g, '')
 }
 
-// Source 1: CEIDG API (dane.biznes.gov.pl)
+// Source 1: CEIDG API v3 (dane.biznes.gov.pl)
 async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; error?: string }> {
   if (!CEIDG_API_TOKEN) {
     console.log('[v0] CEIDG_API_TOKEN not configured')
@@ -68,58 +68,39 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
   }
 
   try {
-    // API v2 wymaga parametru jako tablicy: nip[]=XXXXXXXXXX
-    const url = `https://dane.biznes.gov.pl/api/ceidg/v2/firmy?nip=${nip}`
-    console.log('[v0] CEIDG API URL:', url)
+    // API v3 - produkcyjny endpoint
+    const url = `https://dane.biznes.gov.pl/api/ceidg/v3/firmy?nip=${nip}`
+    console.log('[v0] CEIDG API v3 URL:', url)
     
     const response = await fetch(url, {
         headers: {
           'Accept': 'application/json',
           'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
         },
-        signal: AbortSignal.timeout(10000), // 10s timeout
+        signal: AbortSignal.timeout(10000),
       }
     )
 
     console.log('[v0] CEIDG API response status:', response.status)
 
     if (response.status === 401) {
-      console.log('[v0] CEIDG API: Unauthorized - invalid token')
+      console.log('[v0] CEIDG API: Unauthorized - invalid or expired token')
       return { data: null, error: 'ceidg_unauthorized' }
     }
 
-    if (response.status === 404) {
-      // Spróbuj alternatywny endpoint /firma (pojedyncza firma)
-      console.log('[v0] CEIDG API: Trying alternative endpoint /firma')
-      const altUrl = `https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=${nip}`
-      const altResponse = await fetch(altUrl, {
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
-        },
-        signal: AbortSignal.timeout(10000),
-      })
-      
-      console.log('[v0] CEIDG API /firma response status:', altResponse.status)
-      
-      if (altResponse.ok) {
-        const altData = await altResponse.json()
-        console.log('[v0] CEIDG /firma response:', JSON.stringify(altData, null, 2).substring(0, 500))
-        return parseCeidgResponse(altData, nip)
-      }
-      
+    if (response.status === 404 || response.status === 204) {
       console.log('[v0] CEIDG API: Company not found')
       return { data: null }
     }
 
     if (!response.ok) {
       const errorText = await response.text()
-      console.log('[v0] CEIDG API error:', response.status, errorText.substring(0, 200))
+      console.log('[v0] CEIDG API error:', response.status, errorText.substring(0, 300))
       return { data: null, error: 'ceidg_unavailable' }
     }
 
     const data = await response.json()
-    console.log('[v0] CEIDG /firmy response:', JSON.stringify(data, null, 2).substring(0, 500))
+    console.log('[v0] CEIDG v3 response:', JSON.stringify(data, null, 2).substring(0, 1000))
     
     return parseCeidgResponse(data, nip)
 
@@ -133,47 +114,56 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
   }
 }
 
-// Parse CEIDG response
+// Parse CEIDG v3 response
 function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data: CompanyData | null; error?: string } {
-  // CEIDG v2 może zwracać różne struktury
-  const firmy = data?.firmy as Record<string, unknown>[] | undefined
-  const firma = (firmy?.[0] || data?.firma || data) as Record<string, unknown> | undefined
+  // API v3 zwraca tablicę "firmy" z obiektami firm
+  const firmy = (data?.firmy || data?.items || [data]) as Record<string, unknown>[]
+  const firma = firmy?.[0]
   
   if (!firma || typeof firma !== 'object') {
+    console.log('[v0] CEIDG: No firma in response')
     return { data: null }
   }
 
-  // Różne możliwe lokalizacje adresu
-  const adres = (firma.adresDzialalnosci || 
-                 firma.adresGlowneMiejsceWykonywaniaDzialalnosci || 
-                 firma.adres || 
-                 {}) as Record<string, string>
-  
-  const wlasciciel = (firma.wlasciciel || firma.przedsiebiorca || {}) as Record<string, string>
-  
-  // Pełna nazwa firmy (firmaPrzedsiebiorcy to oficjalna nazwa JDG)
-  const businessName = (firma.nazwa || 
-                       firma.firmaPrzedsiebiorcy || 
-                       firma.nazwaSkrocona ||
-                       `${wlasciciel.imie || ''} ${wlasciciel.nazwisko || ''}`.trim()) as string
+  console.log('[v0] CEIDG firma object keys:', Object.keys(firma))
+
+  // W API v3 nazwa firmy jest w polu "nazwa" lub "firma"
+  const businessName = (
+    firma.nazwa || 
+    firma.firma ||
+    firma.firmaPrzedsiebiorcy || 
+    firma.nazwaSkrocona ||
+    ''
+  ) as string
 
   if (!businessName) {
+    console.log('[v0] CEIDG: No business name found')
     return { data: null }
   }
+
+  // Adres w v3 może być w różnych polach
+  const adresObj = (
+    firma.adresDzialalnosci || 
+    firma.adresGlowneMiejsceWykonywaniaDzialalnosci ||
+    firma.adresStalegoMiejscaWykonywaniaDzialalnosci ||
+    firma.adresKorespondencyjny ||
+    firma.adres || 
+    {}
+  ) as Record<string, string>
 
   const companyData: CompanyData = {
     name: businessName,
     nip: nip,
     regon: (firma.regon || '') as string,
-    street: buildStreet(adres),
-    city: (adres.miasto || adres.miejscowosc || '') as string,
-    postalCode: (adres.kodPocztowy || adres.kod || '') as string,
-    voivodeship: (adres.wojewodztwo || '') as string,
+    street: buildStreet(adresObj),
+    city: (adresObj.miasto || adresObj.miejscowosc || '') as string,
+    postalCode: (adresObj.kodPocztowy || adresObj.kod || '') as string,
+    voivodeship: (adresObj.wojewodztwo || '') as string,
     status: mapCeidgStatus((firma.status || '') as string),
     source: 'CEIDG',
   }
 
-  console.log('[v0] CEIDG parsed:', companyData.name)
+  console.log('[v0] CEIDG parsed successfully:', companyData.name)
   return { data: companyData }
 }
 
