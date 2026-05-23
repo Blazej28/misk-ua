@@ -158,7 +158,7 @@ export function AppSidebar() {
       icon: Building2, 
       href: '/companies',
       badge: null,
-      requiresAccountant: true,
+      requiresAdmin: true, // Dostępne dla adminów i właścicieli firm
     },
     { 
       title: 'Archiwum', 
