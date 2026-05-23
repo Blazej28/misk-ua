@@ -269,8 +269,9 @@ export default function CompaniesPage() {
       const response = await fetch(`/api/company/lookup-nip?nip=${newCompany.nip}`)
       const data = await response.json()
 
-      if (response.ok && data.success) {
-        const result: NipLookupResult = data.data
+      if (response.ok && data.name) {
+        // API zwraca dane bezpośrednio (nie w strukturze {success, data})
+        const result = data as NipLookupResult
         setNewCompany(prev => ({
           ...prev,
           name: result.name || prev.name,
