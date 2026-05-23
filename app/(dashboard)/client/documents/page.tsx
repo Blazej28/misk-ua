@@ -38,7 +38,6 @@ import {
   Building2,
   MessageSquare,
   Loader2,
-  X,
   Phone,
   Clock,
   ExternalLink,
@@ -73,6 +72,8 @@ export default function ClientDocumentsPage() {
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [imageZoom, setImageZoom] = useState(100)
   const [imageRotation, setImageRotation] = useState(0)
+  const [imageError, setImageError] = useState(false)
+  const [migrating, setMigrating] = useState(false)
 
   // Pobierz dokumenty z bazy danych
   useEffect(() => {
@@ -106,6 +107,41 @@ export default function ClientDocumentsPage() {
 
     fetchDocuments()
   }, [activeCompany])
+
+  // Funkcja do migracji mediów z Twilio do Vercel Blob
+  const migrateMedia = async () => {
+    setMigrating(true)
+    try {
+      const response = await fetch('/api/migrate-media', { method: 'POST' })
+      const data = await response.json()
+      
+      if (data.migrated > 0) {
+        // Odśwież dokumenty po migracji
+        const params = new URLSearchParams()
+        if (activeCompany?.id) params.set('companyId', activeCompany.id)
+        if (activeCompany?.name) params.set('companyName', activeCompany.name)
+        
+        const refreshResponse = await fetch(`/api/documents?${params.toString()}`)
+        const refreshData = await refreshResponse.json()
+        
+        if (refreshData.success) {
+          setDocuments(refreshData.documents)
+          // Zamknij i otwórz ponownie podgląd jeśli był otwarty
+          if (previewDoc) {
+            const updatedDoc = refreshData.documents.find((d: Document) => d.id === previewDoc.id)
+            if (updatedDoc) {
+              setPreviewDoc(updatedDoc)
+              setImageError(false)
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('[v0] Migration error:', error)
+    } finally {
+      setMigrating(false)
+    }
+  }
 
   if (!activeCompany) {
     return (
@@ -163,12 +199,14 @@ export default function ClientDocumentsPage() {
     setPreviewDoc(doc)
     setImageZoom(100)
     setImageRotation(0)
+    setImageError(false)
   }
 
   const closePreview = () => {
     setPreviewDoc(null)
     setImageZoom(100)
     setImageRotation(0)
+    setImageError(false)
   }
 
   if (loading) {
@@ -439,31 +477,42 @@ export default function ClientDocumentsPage() {
               {/* Podgląd obrazu */}
               {previewDoc.file_url ? (
                 <div className="flex-1 overflow-auto bg-muted/30 rounded-lg flex items-center justify-center p-4 min-h-[300px]">
-                  <img
-                    src={previewDoc.file_url}
-                    alt={previewDoc.file_name}
-                    className="max-w-full h-auto object-contain transition-transform duration-200"
-                    style={{
-                      transform: `scale(${imageZoom / 100}) rotate(${imageRotation}deg)`,
-                    }}
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement
-                      target.style.display = 'none'
-                      target.nextElementSibling?.classList.remove('hidden')
-                    }}
-                  />
-                  <div className="hidden text-center">
-                    <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                    <p className="text-muted-foreground">Nie można załadować podglądu</p>
-                    <Button
-                      variant="outline"
-                      className="mt-4"
-                      onClick={() => window.open(previewDoc.file_url, '_blank')}
-                    >
-                      <ExternalLink className="h-4 w-4 mr-2" />
-                      Otwórz w nowej karcie
-                    </Button>
-                  </div>
+                  {!imageError ? (
+                    <img
+                      src={previewDoc.file_url}
+                      alt={previewDoc.file_name}
+                      className="max-w-full h-auto object-contain transition-transform duration-200"
+                      style={{
+                        transform: `scale(${imageZoom / 100}) rotate(${imageRotation}deg)`,
+                      }}
+                      onError={() => setImageError(true)}
+                    />
+                  ) : (
+                    <div className="text-center">
+                      <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                      <p className="text-muted-foreground mb-2">Nie można załadować podglądu</p>
+                      <p className="text-sm text-muted-foreground mb-4">
+                        Obraz wymaga migracji z Twilio do pamięci aplikacji
+                      </p>
+                      <Button
+                        variant="default"
+                        onClick={migrateMedia}
+                        disabled={migrating}
+                      >
+                        {migrating ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Migrowanie...
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-4 w-4 mr-2" />
+                            Napraw podgląd
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex-1 flex items-center justify-center bg-muted/30 rounded-lg min-h-[300px]">
