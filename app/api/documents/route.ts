@@ -37,18 +37,17 @@ export async function GET(request: NextRequest) {
     }
 
     // Pobierz dokumenty z tabeli whatsapp_messages
+    // Filtruj tylko przychodzące wiadomości z załącznikami (media_url)
     let query = supabase
       .from('whatsapp_messages')
       .select('*')
+      .eq('direction', 'incoming')
       .order('created_at', { ascending: false })
 
-    // Filtruj po company_id lub company_name/nip
+    // Filtruj po company_id lub company_name
     if (companyId) {
       query = query.eq('company_id', companyId)
-    }
-    
-    // Jeśli mamy NIP lub nazwę firmy, szukaj w company_name
-    if (companyName) {
+    } else if (companyName) {
       query = query.ilike('company_name', `%${companyName}%`)
     }
 
