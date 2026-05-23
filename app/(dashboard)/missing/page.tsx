@@ -12,6 +12,9 @@ import {
   CreditCard,
   MessageSquare,
   Trash2,
+  Send,
+  Loader2,
+  Users,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -41,9 +44,11 @@ import {
 } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import type { MissingDocumentType } from '@/lib/types'
+import { toast } from 'sonner'
 
 const missingTypeLabels: Record<MissingDocumentType, string> = {
   sales_invoice: 'Faktura sprzedaży',
@@ -76,6 +81,11 @@ export default function MissingDocumentsPage() {
   } = useDataStore()
   
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  const [isSendDialogOpen, setIsSendDialogOpen] = useState(false)
+  const [isSending, setIsSending] = useState(false)
+  const [sendChannel, setSendChannel] = useState<'whatsapp' | 'panel' | 'both'>('both')
+  const [recipients, setRecipients] = useState<any[]>([])
+  const [loadingRecipients, setLoadingRecipients] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState('2026-05')
   const [newMissing, setNewMissing] = useState({
     missing_type: 'cost_invoice' as MissingDocumentType,
@@ -121,6 +131,78 @@ export default function MissingDocumentsPage() {
     resolveMissingDocument(id)
   }
   
+  // Pobierz odbiorców przed otwarciem dialogu
+  const openSendDialog = async () => {
+    setLoadingRecipients(true)
+    setIsSendDialogOpen(true)
+    
+    try {
+      const response = await fetch(`/api/notifications/send-missing?company_id=${activeCompany.id}`)
+      const data = await response.json()
+      
+      if (response.ok) {
+        setRecipients(data.recipients || [])
+      } else {
+        toast.error(data.error || 'Błąd pobierania odbiorców')
+      }
+    } catch (error) {
+      toast.error('Błąd połączenia z serwerem')
+    } finally {
+      setLoadingRecipients(false)
+    }
+  }
+  
+  // Wyślij listę braków
+  const handleSendMissingList = async () => {
+    if (missingDocuments.length === 0) {
+      toast.error('Brak dokumentów do wysłania')
+      return
+    }
+    
+    setIsSending(true)
+    
+    try {
+      const response = await fetch('/api/notifications/send-missing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          month: selectedMonth === 'all' ? '2026-05' : selectedMonth,
+          missing_documents: missingDocuments.map(d => ({
+            id: d.id,
+            description: d.description,
+            missing_type: d.missing_type,
+          })),
+          sent_by_user_id: currentUser.id,
+          channel: sendChannel,
+        }),
+      })
+      
+      const data = await response.json()
+      
+      if (response.ok) {
+        const results = data.results
+        let message = 'Wysłano powiadomienia'
+        
+        if (results.whatsapp.sent > 0) {
+          message += ` WhatsApp: ${results.whatsapp.sent}`
+        }
+        if (results.panel.sent > 0) {
+          message += ` Panel: ${results.panel.sent}`
+        }
+        
+        toast.success(message)
+        setIsSendDialogOpen(false)
+      } else {
+        toast.error(data.error || 'Błąd wysyłania')
+      }
+    } catch (error) {
+      toast.error('Błąd połączenia z serwerem')
+    } finally {
+      setIsSending(false)
+    }
+  }
+  
   const formatDate = (date: string) => {
     return new Date(date).toLocaleDateString('pl-PL')
   }
@@ -160,6 +242,12 @@ export default function MissingDocumentsPage() {
             <Plus className="h-4 w-4 mr-2" />
             Dodaj brak
           </Button>
+          {missingDocuments.length > 0 && (
+            <Button variant="secondary" onClick={openSendDialog}>
+              <Send className="h-4 w-4 mr-2" />
+              Wyślij do klienta
+            </Button>
+          )}
         </div>
       </div>
       
@@ -307,6 +395,139 @@ export default function MissingDocumentsPage() {
             </Button>
             <Button onClick={handleAddMissing}>
               Dodaj do listy braków
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Send Missing Documents Dialog */}
+      <Dialog open={isSendDialogOpen} onOpenChange={setIsSendDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Send className="h-5 w-5" />
+              Wyślij listę braków do klienta
+            </DialogTitle>
+            <DialogDescription>
+              Powiadom klienta o brakujących dokumentach za {selectedMonth === 'all' ? 'wszystkie miesiące' : selectedMonth}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {/* Podsumowanie braków */}
+            <div className="rounded-lg border p-4 bg-muted/50">
+              <h4 className="font-medium mb-2">Dokumenty do wysłania ({missingDocuments.length}):</h4>
+              <ul className="text-sm text-muted-foreground space-y-1 max-h-32 overflow-y-auto">
+                {missingDocuments.slice(0, 5).map((doc, i) => (
+                  <li key={doc.id} className="flex items-start gap-2">
+                    <span className="text-muted-foreground">{i + 1}.</span>
+                    <span className="truncate">{doc.description}</span>
+                  </li>
+                ))}
+                {missingDocuments.length > 5 && (
+                  <li className="text-muted-foreground">... i {missingDocuments.length - 5} więcej</li>
+                )}
+              </ul>
+            </div>
+            
+            {/* Odbiorcy */}
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Odbiorcy powiadomienia
+              </Label>
+              {loadingRecipients ? (
+                <div className="flex items-center gap-2 text-muted-foreground p-3 border rounded-lg">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Ładowanie odbiorców...
+                </div>
+              ) : recipients.length === 0 ? (
+                <div className="p-3 border rounded-lg bg-yellow-50 text-yellow-800 text-sm">
+                  Brak skonfigurowanych odbiorców. Ustaw uprawnienia w Użytkownicy &gt; Edytuj uprawnienia.
+                </div>
+              ) : (
+                <div className="border rounded-lg divide-y">
+                  {recipients.map((recipient, i) => (
+                    <div key={i} className="p-3 flex items-center justify-between">
+                      <div>
+                        <p className="font-medium">{recipient.user_name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {recipient.email}
+                          {recipient.phone && ` • ${recipient.phone}`}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        {recipient.receives_whatsapp && recipient.phone && (
+                          <Badge variant="outline" className="text-green-700 border-green-300">WhatsApp</Badge>
+                        )}
+                        {recipient.receives_panel && (
+                          <Badge variant="outline" className="text-blue-700 border-blue-300">Panel</Badge>
+                        )}
+                        {recipient.is_primary_contact && (
+                          <Badge className="bg-amber-100 text-amber-800">Główny</Badge>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            
+            {/* Kanał wysyłki */}
+            <div className="space-y-2">
+              <Label>Kanał wysyłki</Label>
+              <div className="flex gap-4">
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="channel-whatsapp"
+                    checked={sendChannel === 'whatsapp' || sendChannel === 'both'}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSendChannel(sendChannel === 'panel' ? 'both' : 'whatsapp')
+                      } else {
+                        setSendChannel('panel')
+                      }
+                    }}
+                  />
+                  <label htmlFor="channel-whatsapp" className="text-sm cursor-pointer">WhatsApp</label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="channel-panel"
+                    checked={sendChannel === 'panel' || sendChannel === 'both'}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSendChannel(sendChannel === 'whatsapp' ? 'both' : 'panel')
+                      } else {
+                        setSendChannel('whatsapp')
+                      }
+                    }}
+                  />
+                  <label htmlFor="channel-panel" className="text-sm cursor-pointer">Panel klienta</label>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsSendDialogOpen(false)}>
+              Anuluj
+            </Button>
+            <Button 
+              onClick={handleSendMissingList} 
+              disabled={isSending || recipients.length === 0}
+            >
+              {isSending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Wysyłanie...
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4 mr-2" />
+                  Wyślij powiadomienie
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -22,6 +22,11 @@ import {
   Plus,
   Search,
   Loader2,
+  MessageSquare,
+  Bell,
+  BellRing,
+  Star,
+  Send,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -62,10 +67,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Checkbox } from '@/components/ui/checkbox'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { roleLabels } from '@/lib/mock-data'
-import type { UserRole } from '@/lib/types'
+import type { UserRole, CompanyUserRole } from '@/lib/types'
+import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 
 // Role descriptions
@@ -191,6 +198,18 @@ export default function UsersPage() {
   
   // Edit role
   const [newRole, setNewRole] = useState<UserRole | ''>('')
+  
+  // Edit permissions form
+  const [permissionsForm, setPermissionsForm] = useState({
+    roles: [] as CompanyUserRole[],
+    receives_whatsapp_notifications: false,
+    receives_panel_notifications: true,
+    is_primary_contact: false,
+    can_send_missing_notifications: false,
+    can_receive_missing_notifications: false,
+    whatsapp_number: '',
+    notification_email: '',
+  })
   
   if (!activeCompany) {
     return (
@@ -356,16 +375,27 @@ export default function UsersPage() {
     const cu = companyUsers.find(u => u.id === selectedCompanyUser)
     if (!cu) return
     
-    updateCompanyUser(selectedCompanyUser, { role: newRole as UserRole })
+    // Zapisz wszystkie uprawnienia
+    updateCompanyUser(selectedCompanyUser, { 
+      role: newRole as UserRole,
+      roles: permissionsForm.roles,
+      receives_whatsapp_notifications: permissionsForm.receives_whatsapp_notifications,
+      receives_panel_notifications: permissionsForm.receives_panel_notifications,
+      is_primary_contact: permissionsForm.is_primary_contact,
+      can_send_missing_notifications: permissionsForm.can_send_missing_notifications,
+      can_receive_missing_notifications: permissionsForm.can_receive_missing_notifications,
+      whatsapp_number: permissionsForm.whatsapp_number || undefined,
+      notification_email: permissionsForm.notification_email || undefined,
+    })
     
     addActivityLog({
       company_id: activeCompany.id,
       user_id: currentUser.id,
       action: 'permission_changed',
-      description: `Zmieniono rolę użytkownika ${cu.user.name} na ${roleLabels[newRole]}`,
+      description: `Zmieniono uprawnienia użytkownika ${cu.user.name}`,
     })
     
-    toast.success('Zmieniono uprawnienia')
+    toast.success('Zapisano uprawnienia')
     setIsEditRoleDialogOpen(false)
     setSelectedCompanyUser(null)
     setNewRole('')
@@ -374,6 +404,22 @@ export default function UsersPage() {
   const openEditRoleDialog = (companyUserId: string, currentRole: UserRole) => {
     setSelectedCompanyUser(companyUserId)
     setNewRole(currentRole)
+    
+    // Pobierz aktualne uprawnienia użytkownika
+    const cu = companyUsers.find(u => u.id === companyUserId)
+    if (cu) {
+      setPermissionsForm({
+        roles: cu.roles || ['viewer'],
+        receives_whatsapp_notifications: cu.receives_whatsapp_notifications || false,
+        receives_panel_notifications: cu.receives_panel_notifications ?? true,
+        is_primary_contact: cu.is_primary_contact || false,
+        can_send_missing_notifications: cu.can_send_missing_notifications || false,
+        can_receive_missing_notifications: cu.can_receive_missing_notifications || false,
+        whatsapp_number: cu.whatsapp_number || cu.user?.phone || '',
+        notification_email: cu.notification_email || cu.user?.email || '',
+      })
+    }
+    
     setIsEditRoleDialogOpen(true)
   }
   
@@ -860,18 +906,19 @@ export default function UsersPage() {
         </DialogContent>
       </Dialog>
       
-      {/* Edit Role Dialog */}
+      {/* Edit Role Dialog - Extended with Permissions */}
       <Dialog open={isEditRoleDialogOpen} onOpenChange={setIsEditRoleDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Zmień uprawnienia</DialogTitle>
+            <DialogTitle>Edytuj uprawnienia użytkownika</DialogTitle>
             <DialogDescription>
-              Wybierz nową rolę dla użytkownika
+              Skonfiguruj role, uprawnienia i ustawienia powiadomień
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
+          <div className="space-y-6 py-4">
+            {/* Główna rola */}
             <div className="space-y-2">
-              <Label>Nowa rola</Label>
+              <Label>Główna rola w systemie</Label>
               <Select value={newRole} onValueChange={(value) => setNewRole(value as UserRole)}>
                 <SelectTrigger>
                   <SelectValue placeholder="Wybierz rolę" />
@@ -885,13 +932,159 @@ export default function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
+            
+            {/* Role dodatkowe (multi-select jako checkboxy) */}
+            <div className="space-y-3">
+              <Label>Dodatkowe role i funkcje</Label>
+              <div className="grid grid-cols-2 gap-3">
+                {(Object.entries(COMPANY_USER_ROLE_LABELS) as [CompanyUserRole, string][]).map(([role, label]) => (
+                  <div key={role} className="flex items-center space-x-2">
+                    <Checkbox 
+                      id={`role-${role}`}
+                      checked={permissionsForm.roles.includes(role)}
+                      onCheckedChange={(checked) => {
+                        if (checked) {
+                          setPermissionsForm(prev => ({
+                            ...prev,
+                            roles: [...prev.roles, role]
+                          }))
+                        } else {
+                          setPermissionsForm(prev => ({
+                            ...prev,
+                            roles: prev.roles.filter(r => r !== role)
+                          }))
+                        }
+                      }}
+                    />
+                    <label 
+                      htmlFor={`role-${role}`} 
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                    >
+                      {label}
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Separator */}
+            <div className="border-t pt-4">
+              <h4 className="font-medium mb-3 flex items-center gap-2">
+                <Bell className="h-4 w-4" />
+                Ustawienia powiadomień
+              </h4>
+              
+              {/* Checkboxy powiadomień */}
+              <div className="space-y-3">
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="is_primary_contact"
+                    checked={permissionsForm.is_primary_contact}
+                    onCheckedChange={(checked) => 
+                      setPermissionsForm(prev => ({ ...prev, is_primary_contact: !!checked }))
+                    }
+                  />
+                  <label htmlFor="is_primary_contact" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    <Star className="h-4 w-4 text-amber-500" />
+                    Główny kontakt firmy
+                  </label>
+                </div>
+                <p className="text-xs text-muted-foreground ml-6">
+                  Otrzymuje powiadomienia jako pierwszy, np. o brakujących dokumentach
+                </p>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="receives_whatsapp_notifications"
+                    checked={permissionsForm.receives_whatsapp_notifications}
+                    onCheckedChange={(checked) => 
+                      setPermissionsForm(prev => ({ ...prev, receives_whatsapp_notifications: !!checked }))
+                    }
+                  />
+                  <label htmlFor="receives_whatsapp_notifications" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-green-600" />
+                    Otrzymuje powiadomienia WhatsApp
+                  </label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="receives_panel_notifications"
+                    checked={permissionsForm.receives_panel_notifications}
+                    onCheckedChange={(checked) => 
+                      setPermissionsForm(prev => ({ ...prev, receives_panel_notifications: !!checked }))
+                    }
+                  />
+                  <label htmlFor="receives_panel_notifications" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    <BellRing className="h-4 w-4 text-blue-600" />
+                    Otrzymuje powiadomienia w panelu
+                  </label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="can_receive_missing_notifications"
+                    checked={permissionsForm.can_receive_missing_notifications}
+                    onCheckedChange={(checked) => 
+                      setPermissionsForm(prev => ({ ...prev, can_receive_missing_notifications: !!checked }))
+                    }
+                  />
+                  <label htmlFor="can_receive_missing_notifications" className="text-sm font-medium cursor-pointer">
+                    Może odbierać listę brakujących dokumentów
+                  </label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="can_send_missing_notifications"
+                    checked={permissionsForm.can_send_missing_notifications}
+                    onCheckedChange={(checked) => 
+                      setPermissionsForm(prev => ({ ...prev, can_send_missing_notifications: !!checked }))
+                    }
+                  />
+                  <label htmlFor="can_send_missing_notifications" className="text-sm font-medium cursor-pointer flex items-center gap-2">
+                    <Send className="h-4 w-4" />
+                    Może wysyłać listę brakujących dokumentów
+                  </label>
+                </div>
+              </div>
+            </div>
+            
+            {/* Dane kontaktowe do powiadomień */}
+            <div className="border-t pt-4 space-y-4">
+              <h4 className="font-medium">Dane kontaktowe do powiadomień</h4>
+              
+              <div className="space-y-2">
+                <Label htmlFor="whatsapp_number">Numer WhatsApp</Label>
+                <Input 
+                  id="whatsapp_number"
+                  placeholder="+48 123 456 789"
+                  value={permissionsForm.whatsapp_number}
+                  onChange={(e) => setPermissionsForm(prev => ({ ...prev, whatsapp_number: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Numer telefonu do wysyłki powiadomień WhatsApp
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="notification_email">E-mail do powiadomień</Label>
+                <Input 
+                  id="notification_email"
+                  type="email"
+                  placeholder="jan.kowalski@example.com"
+                  value={permissionsForm.notification_email}
+                  onChange={(e) => setPermissionsForm(prev => ({ ...prev, notification_email: e.target.value }))}
+                />
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditRoleDialogOpen(false)}>
               Anuluj
             </Button>
             <Button onClick={handleEditRole}>
-              Zapisz zmiany
+              Zapisz uprawnienia
             </Button>
           </DialogFooter>
         </DialogContent>

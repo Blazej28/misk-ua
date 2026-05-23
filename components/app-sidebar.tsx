@@ -20,6 +20,7 @@ import {
   HelpCircle,
   Building2,
   Link2,
+  Bell,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -96,6 +97,12 @@ export function AppSidebar() {
       icon: LayoutDashboard, 
       href: '/client',
       badge: null,
+    },
+    { 
+      title: 'Powiadomienia', 
+      icon: Bell, 
+      href: '/client/notifications',
+      badge: null, // TODO: add unread count
     },
     { 
       title: 'Moje dokumenty', 

@@ -9,6 +9,26 @@ export type UserRole =
   | 'document_uploader'     // Osoba dodająca dokumenty
   | 'viewer'                // Podgląd
 
+// Role użytkownika w kontekście firmy (uprawnienia w company_users)
+export type CompanyUserRole = 
+  | 'owner'                 // Właściciel firmy
+  | 'admin'                 // Administrator
+  | 'whatsapp_contact'      // Kontakt WhatsApp
+  | 'notification_recipient'// Odbiorca powiadomień
+  | 'invoicer'              // Fakturzysta
+  | 'document_uploader'     // Dodający dokumenty
+  | 'viewer'                // Tylko podgląd
+
+export const COMPANY_USER_ROLE_LABELS: Record<CompanyUserRole, string> = {
+  owner: 'Właściciel',
+  admin: 'Administrator',
+  whatsapp_contact: 'Kontakt WhatsApp',
+  notification_recipient: 'Odbiorca powiadomień',
+  invoicer: 'Fakturzysta',
+  document_uploader: 'Dodający dokumenty',
+  viewer: 'Tylko podgląd',
+}
+
 export interface User {
   id: string
   email: string
@@ -36,6 +56,15 @@ export interface CompanyUser {
   user_id: string
   company_id: string
   role: UserRole
+  // Nowe pola uprawnień
+  roles?: CompanyUserRole[]
+  receives_whatsapp_notifications?: boolean
+  receives_panel_notifications?: boolean
+  is_primary_contact?: boolean
+  whatsapp_number?: string
+  notification_email?: string
+  can_send_missing_notifications?: boolean
+  can_receive_missing_notifications?: boolean
   created_at: string
   user?: User
   company?: Company
@@ -391,4 +420,46 @@ export interface MissingDocument {
   resolved: boolean
   resolved_at?: string
   created_at: string
+}
+
+// ==================== NOTIFICATION HISTORY ====================
+export type NotificationChannel = 'whatsapp' | 'panel' | 'both'
+export type NotificationHistoryStatus = 'sent' | 'delivered' | 'read' | 'resolved' | 'failed'
+
+export interface NotificationHistory {
+  id: string
+  company_id: string
+  sent_by_user_id: string
+  sent_to_user_id?: string
+  month: string
+  missing_documents: MissingDocument[]
+  channel: NotificationChannel
+  whatsapp_message_sid?: string
+  status: NotificationHistoryStatus
+  created_at: string
+  read_at?: string
+  resolved_at?: string
+}
+
+// ==================== CLIENT NOTIFICATIONS (Panel) ====================
+export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system'
+export type ClientNotificationStatus = 'unread' | 'read' | 'resolved'
+
+export interface ClientNotification {
+  id: string
+  company_id: string
+  user_id?: string
+  title: string
+  body: string
+  type: ClientNotificationType
+  status: ClientNotificationStatus
+  metadata?: {
+    month?: string
+    missing_documents?: MissingDocument[]
+    notification_history_id?: string
+    [key: string]: unknown
+  }
+  notification_history_id?: string
+  created_at: string
+  read_at?: string
 }
