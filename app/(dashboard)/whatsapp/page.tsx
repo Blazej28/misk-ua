@@ -142,6 +142,36 @@ export default function WhatsAppPage() {
     (a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
   )
   
+  // Oznacz wiadomości jako przeczytane (pokaże niebieskie ptaszki na telefonie nadawcy)
+  // MUSI być przed handleSelectConversation który tego używa
+  const markMessagesAsRead = useCallback(async (conv: Conversation) => {
+    // Znajdź nieprzeczytane przychodzące wiadomości z message_sid
+    const unreadMessages = conv.messages.filter(
+      msg => msg.direction === 'incoming' && msg.status !== 'read' && msg.message_sid
+    )
+    
+    // Oznacz każdą jako przeczytaną
+    for (const msg of unreadMessages) {
+      try {
+        await fetch('/api/whatsapp/mark-read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messageId: msg.id,
+            messageSid: msg.message_sid,
+          }),
+        })
+      } catch (err) {
+        console.error('[v0] Error marking message as read:', err)
+      }
+    }
+    
+    // Odśwież wiadomości jeśli coś zostało oznaczone
+    if (unreadMessages.length > 0) {
+      await fetchMessages()
+    }
+  }, [fetchMessages])
+  
   // Obsłuż wybór konwersacji i oznacz jako przeczytane
   const handleSelectConversation = useCallback(async (phone: string) => {
     setSelectedConversation(phone)
@@ -166,36 +196,6 @@ export default function WhatsAppPage() {
     }
     return null
   }
-  
-  // Oznacz wiadomości jako przeczytane (pokaże niebieskie ptaszki na telefonie nadawcy)
-  const markMessagesAsRead = useCallback(async (conv: Conversation) => {
-    // Znajdź nieprzeczytane przychodzące wiadomości z message_sid
-    const unreadMessages = conv.messages.filter(
-      msg => msg.direction === 'incoming' && msg.status !== 'read' && msg.message_sid
-    )
-    
-    // Oznacz każdą jako przeczytaną
-    for (const msg of unreadMessages) {
-      try {
-        await fetch('/api/whatsapp/mark-read', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messageId: msg.id,
-            messageSid: msg.message_sid,
-          }),
-        })
-        console.log('[v0] Marked as read:', msg.message_sid)
-      } catch (err) {
-        console.error('[v0] Error marking message as read:', err)
-      }
-    }
-    
-    // Odśwież wiadomości jeśli coś zostało oznaczone
-    if (unreadMessages.length > 0) {
-      await fetchMessages()
-    }
-  }, [fetchMessages])
   
   // Wyślij odpowiedź
   const handleSendReply = async () => {
