@@ -40,7 +40,62 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: Rejestr.io - pełne dane firm (JDG i spółki)
+    // Źródło 1: DataPort.pl - darmowe API do GUS (pełna nazwa firmy JDG)
+    // https://dataport.pl/api/v1/company/{nip}
+    const dataportResponse = await fetch(
+      `https://dataport.pl/api/v1/company/${cleanNip}?format=full`,
+      {
+        headers: {
+          'Accept': 'application/json',
+        },
+      }
+    ).catch(() => null)
+
+    if (dataportResponse?.ok) {
+      const dataportData = await dataportResponse.json()
+      console.log('[v0] DataPort.pl response:', JSON.stringify(dataportData, null, 2))
+      
+      if (dataportData?.success && dataportData?.nazwa) {
+        // Parsuj adres (format: "ul. Testowa 123/45, 00-001 Warszawa")
+        const adresRaw = dataportData.adres || ''
+        let street = ''
+        let city = ''
+        let postalCode = ''
+        
+        if (adresRaw) {
+          const parts = adresRaw.split(',')
+          if (parts.length >= 2) {
+            street = parts[0].trim()
+            const cityPart = parts[parts.length - 1].trim()
+            const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
+            if (postalMatch) {
+              postalCode = postalMatch[1]
+              city = postalMatch[2].trim()
+            } else {
+              city = cityPart
+            }
+          } else {
+            street = adresRaw
+          }
+        }
+        
+        const companyData: CompanyData = {
+          name: dataportData.nazwa || '',
+          nip: cleanNip,
+          regon: dataportData.regon || '',
+          krs: dataportData.krs || '',
+          address: adresRaw,
+          street: street,
+          city: city,
+          postalCode: postalCode,
+          status: dataportData.data_zakonczenia_dzialalnosci ? 'inactive' : 'active',
+        }
+
+        return NextResponse.json(companyData)
+      }
+    }
+
+    // Źródło 2: Rejestr.io - pełne dane firm (JDG i spółki)
     // Format URL: https://rejestr.io/api/v2/org/nip{NIP}
     const rejestrResponse = await fetch(
       `https://rejestr.io/api/v2/org/nip${cleanNip}`,
