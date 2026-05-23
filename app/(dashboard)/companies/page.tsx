@@ -175,6 +175,66 @@ export default function CompaniesPage() {
   // Pobierz użytkowników wybranej firmy
   const companyUsers = selectedCompany ? getCompanyUsers(selectedCompany.id) : []
   
+  // Sprawdź rolę aktualnego użytkownika w wybranej firmie
+  const currentUserCompanyRole = selectedCompany 
+    ? companyUsers.find(cu => cu.user_id === currentUser?.id)?.role 
+    : null
+  
+  // Czy aktualny użytkownik może zarządzać rolami (tylko właściciel lub admin)
+  const canManageRoles = currentUserCompanyRole === 'company_owner' || currentUserCompanyRole === 'company_admin'
+  
+  // Policz właścicieli i adminów w firmie
+  const ownersAndAdmins = companyUsers.filter(cu => 
+    cu.role === 'company_owner' || cu.role === 'company_admin'
+  )
+  const ownersAndAdminsCount = ownersAndAdmins.length
+  
+  // Funkcja sprawdzająca czy można zmienić rolę użytkownika
+  const canChangeUserRole = (userId: string, currentRole: UserRole, newRole: UserRole): { allowed: boolean; reason?: string } => {
+    // Sprawdź czy aktualny użytkownik ma uprawnienia
+    if (!canManageRoles) {
+      return { allowed: false, reason: 'Tylko właściciel lub administrator może zmieniać role' }
+    }
+    
+    // Jeśli zmieniamy z właściciela/admina na niższą rolę
+    const wasOwnerOrAdmin = currentRole === 'company_owner' || currentRole === 'company_admin'
+    const willBeOwnerOrAdmin = newRole === 'company_owner' || newRole === 'company_admin'
+    
+    // Jeśli degradujemy właściciela/admina i zostałby tylko 1 lub mniej
+    if (wasOwnerOrAdmin && !willBeOwnerOrAdmin && ownersAndAdminsCount <= 1) {
+      return { 
+        allowed: false, 
+        reason: 'Musi pozostać co najmniej jeden właściciel lub administrator w firmie' 
+      }
+    }
+    
+    return { allowed: true }
+  }
+  
+  // Funkcja sprawdzająca czy można usunąć użytkownika z firmy
+  const canRemoveUser = (userId: string, userRole: UserRole): { allowed: boolean; reason?: string } => {
+    // Sprawdź czy aktualny użytkownik ma uprawnienia
+    if (!canManageRoles) {
+      return { allowed: false, reason: 'Tylko właściciel lub administrator może usuwać użytkowników' }
+    }
+    
+    // Nie można usunąć siebie
+    if (userId === currentUser?.id) {
+      return { allowed: false, reason: 'Nie możesz usunąć siebie z firmy' }
+    }
+    
+    // Jeśli usuwamy właściciela/admina i zostałby tylko 1 lub mniej
+    const isOwnerOrAdmin = userRole === 'company_owner' || userRole === 'company_admin'
+    if (isOwnerOrAdmin && ownersAndAdminsCount <= 1) {
+      return { 
+        allowed: false, 
+        reason: 'Musi pozostać co najmniej jeden właściciel lub administrator w firmie' 
+      }
+    }
+    
+    return { allowed: true }
+  }
+  
   // Filtruj firmy
   const filteredCompanies = userCompanies.filter(company =>
     company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -330,6 +390,13 @@ export default function CompaniesPage() {
     const cu = companyUsers.find(u => u.id === companyUserId)
     if (!cu || !currentUser || !selectedCompany) return
     
+    // Walidacja
+    const validation = canRemoveUser(cu.user_id, cu.role)
+    if (!validation.allowed) {
+      toast.error(validation.reason)
+      return
+    }
+    
     deleteCompanyUser(companyUserId)
     
     addActivityLog({
@@ -348,6 +415,13 @@ export default function CompaniesPage() {
     
     const cu = companyUsers.find(u => u.id === selectedCompanyUser)
     if (!cu) return
+    
+    // Walidacja
+    const validation = canChangeUserRole(cu.user_id, cu.role, newRole as UserRole)
+    if (!validation.allowed) {
+      toast.error(validation.reason)
+      return
+    }
     
     updateCompanyUser(selectedCompanyUser, { role: newRole as UserRole })
     
@@ -417,10 +491,12 @@ export default function CompaniesPage() {
             </div>
           </div>
           
-          <Button onClick={() => setIsInviteDialogOpen(true)}>
-            <UserPlus className="h-4 w-4 mr-2" />
-            Zaproś użytkownika
-          </Button>
+          {canManageRoles && (
+            <Button onClick={() => setIsInviteDialogOpen(true)}>
+              <UserPlus className="h-4 w-4 mr-2" />
+              Zaproś użytkownika
+            </Button>
+          )}
         </div>
 
         {/* Users Table */}
@@ -494,28 +570,52 @@ export default function CompaniesPage() {
                           {new Date(cu.created_at).toLocaleDateString('pl-PL')}
                         </TableCell>
                         <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuLabel>Akcje</DropdownMenuLabel>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => openEditRoleDialog(cu.id, cu.role)}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Zmień rolę
-                              </DropdownMenuItem>
-                              <DropdownMenuItem 
-                                onClick={() => handleRemoveUser(cu.id)}
-                                className="text-red-600"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Usuń z firmy
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          {canManageRoles ? (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Akcje</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {/* Zmień rolę - tylko jeśli można */}
+                                {(() => {
+                                  const isLastAdmin = (cu.role === 'company_owner' || cu.role === 'company_admin') && ownersAndAdminsCount <= 1
+                                  return (
+                                    <DropdownMenuItem 
+                                      onClick={() => openEditRoleDialog(cu.id, cu.role)}
+                                      disabled={isLastAdmin}
+                                      className={isLastAdmin ? 'opacity-50' : ''}
+                                    >
+                                      <Pencil className="h-4 w-4 mr-2" />
+                                      Zmień rolę
+                                      {isLastAdmin && <span className="ml-2 text-xs text-muted-foreground">(ostatni admin)</span>}
+                                    </DropdownMenuItem>
+                                  )
+                                })()}
+                                {/* Usuń z firmy - tylko jeśli można */}
+                                {(() => {
+                                  const validation = canRemoveUser(cu.user_id, cu.role)
+                                  return (
+                                    <DropdownMenuItem 
+                                      onClick={() => handleRemoveUser(cu.id)}
+                                      className={validation.allowed ? 'text-red-600' : 'text-red-600 opacity-50'}
+                                      disabled={!validation.allowed}
+                                    >
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Usuń z firmy
+                                      {!validation.allowed && cu.user_id === currentUser?.id && <span className="ml-2 text-xs">(to Ty)</span>}
+                                      {!validation.allowed && cu.user_id !== currentUser?.id && <span className="ml-2 text-xs">(ostatni admin)</span>}
+                                    </DropdownMenuItem>
+                                  )
+                                })()}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">-</span>
+                          )}
                         </TableCell>
                       </TableRow>
                     )
