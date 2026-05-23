@@ -40,7 +40,44 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło główne: Biała Lista VAT - Ministerstwo Finansów (darmowe, bez autoryzacji)
+    // Źródło 1: CEIDG API (dla JDG - zwraca pełną nazwę firmy)
+    // https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=XXXXXXXXXX
+    const ceidgResponse = await fetch(
+      `https://dane.biznes.gov.pl/api/ceidg/v2/firma?nip=${cleanNip}`,
+      {
+        headers: {
+          'Accept': 'application/json',
+        },
+      }
+    ).catch(() => null)
+
+    if (ceidgResponse?.ok) {
+      const ceidgData = await ceidgResponse.json()
+      console.log('[v0] CEIDG response:', JSON.stringify(ceidgData, null, 2))
+      
+      // CEIDG może zwrócić tablicę firm lub obiekt
+      const firma = Array.isArray(ceidgData?.firmy) ? ceidgData.firmy[0] : ceidgData?.firma || ceidgData
+      
+      if (firma && (firma.nazwa || firma.name)) {
+        const adres = firma.adresDzialalnosci || firma.adres || {}
+        
+        const companyData: CompanyData = {
+          name: firma.nazwa || firma.name || '',
+          nip: cleanNip,
+          regon: firma.regon || '',
+          krs: '',
+          street: adres.ulica ? `${adres.ulica} ${adres.budynek || ''}${adres.lokal ? '/' + adres.lokal : ''}`.trim() : '',
+          city: adres.miasto || adres.miejscowosc || '',
+          postalCode: adres.kodPocztowy || adres.kod || '',
+          voivodeship: adres.wojewodztwo || '',
+          status: firma.status || 'active',
+        }
+
+        return NextResponse.json(companyData)
+      }
+    }
+
+    // Źródło 2: Biała Lista VAT - Ministerstwo Finansów (darmowe, bez autoryzacji)
     const today = getFormattedDate()
     const wlResponse = await fetch(
       `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
