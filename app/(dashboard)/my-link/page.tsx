@@ -170,9 +170,10 @@ export default function MyLinkPage() {
     }
   }
 
+  const REFERRAL_BASE_URL = 'https://v0-twoja-super-ksiegowa.vercel.app'
+
   const copyToClipboard = async (code: string) => {
-    const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
-    const link = `${baseUrl}/register?ref=${code}`
+    const link = `${REFERRAL_BASE_URL}/register?ref=${code}`
     
     try {
       // Try modern Clipboard API first
@@ -202,8 +203,7 @@ export default function MyLinkPage() {
   }
 
   const getRegisterLink = (code: string) => {
-    const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
-    return `${baseUrl}/register?ref=${code}`
+    return `${REFERRAL_BASE_URL}/register?ref=${code}`
   }
 
   return (
