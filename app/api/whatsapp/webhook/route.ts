@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { put } from '@vercel/blob'
 
 // Create Supabase client for API routes (using service role for writes)
 const supabase = createClient(
@@ -38,9 +39,48 @@ export async function POST(request: NextRequest) {
     // Extract media URLs if present (e.g., photos of invoices)
     let mediaUrl: string | null = null
     let mediaContentType: string | null = null
+    let blobUrl: string | null = null
+    
     if (numMedia > 0) {
-      mediaUrl = formData.get('MediaUrl0') as string
+      const twilioMediaUrl = formData.get('MediaUrl0') as string
       mediaContentType = formData.get('MediaContentType0') as string
+      
+      // Download media from Twilio and upload to Vercel Blob for permanent storage
+      try {
+        const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
+        const authToken = process.env.TWILIO_AUTH_TOKEN
+        
+        if (accountSidEnv && authToken && twilioMediaUrl) {
+          const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
+          const mediaResponse = await fetch(twilioMediaUrl, {
+            headers: {
+              'Authorization': `Basic ${auth}`,
+            },
+          })
+          
+          if (mediaResponse.ok) {
+            const mediaBuffer = await mediaResponse.arrayBuffer()
+            const extension = mediaContentType?.split('/')[1] || 'jpg'
+            const filename = `whatsapp/${messageSid}-${Date.now()}.${extension}`
+            
+            // Upload to Vercel Blob
+            const blob = await put(filename, mediaBuffer, {
+              access: 'public',
+              contentType: mediaContentType || 'image/jpeg',
+            })
+            
+            blobUrl = blob.url
+            console.log('[v0] Media saved to Vercel Blob:', blobUrl)
+          } else {
+            console.error('[v0] Failed to download Twilio media:', mediaResponse.status)
+          }
+        }
+      } catch (blobError) {
+        console.error('[v0] Error saving media to blob:', blobError)
+      }
+      
+      // Use blob URL if available, otherwise keep original Twilio URL
+      mediaUrl = blobUrl || twilioMediaUrl
     }
     
     // Parse phone number (remove "whatsapp:" prefix)
