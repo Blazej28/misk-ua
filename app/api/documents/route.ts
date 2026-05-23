@@ -62,22 +62,38 @@ export async function GET(request: NextRequest) {
     }
 
     // Przekształć wiadomości WhatsApp na format dokumentów
-    const documents = (whatsappDocs || []).map(msg => ({
-      id: msg.id,
-      company_id: msg.company_id || companyId,
-      file_name: msg.media_url ? `Dokument z WhatsApp - ${new Date(msg.created_at).toLocaleDateString('pl-PL')}` : msg.message_body?.substring(0, 50) || 'Wiadomość WhatsApp',
-      file_url: convertTwilioUrlToProxy(msg.media_url),
-      file_type: msg.media_type || 'text',
-      category: msg.document_type || 'other',
-      status: msg.processing_status || 'pending',
-      extracted_data: msg.extracted_data,
-      sender_phone: msg.from_number || msg.sender_phone,
-      company_name: msg.company_name,
-      message_body: msg.body || msg.message_body,
-      created_at: msg.created_at,
-      updated_at: msg.updated_at || msg.created_at,
-      source: 'whatsapp',
-    }))
+    const documents = (whatsappDocs || []).map(msg => {
+      // Prefer stored_file_url (Vercel Blob), fall back to media_url, then try proxy
+      let fileUrl = msg.stored_file_url || msg.media_url || ''
+      
+      // If URL is still a Twilio URL (old records), convert to proxy
+      if (fileUrl.includes('api.twilio.com')) {
+        fileUrl = convertTwilioUrlToProxy(fileUrl)
+      }
+      
+      // Determine file type from content type
+      const isImage = msg.media_content_type?.startsWith('image/')
+      const isPdf = msg.media_content_type === 'application/pdf'
+      
+      return {
+        id: msg.id,
+        company_id: msg.company_id || companyId,
+        file_name: msg.file_name || (msg.media_url ? `Dokument z WhatsApp - ${new Date(msg.created_at).toLocaleDateString('pl-PL')}` : msg.body?.substring(0, 50) || 'Wiadomość WhatsApp'),
+        file_url: fileUrl,
+        file_type: isImage ? 'image' : (isPdf ? 'pdf' : 'other'),
+        media_content_type: msg.media_content_type,
+        category: msg.document_type || 'other',
+        status: msg.num_media > 0 ? 'received_from_whatsapp' : 'pending',
+        extracted_data: msg.extracted_data,
+        sender_phone: msg.from_number || msg.user_phone,
+        company_name: msg.company_name,
+        message_body: msg.body,
+        created_at: msg.created_at,
+        updated_at: msg.updated_at || msg.created_at,
+        source: 'whatsapp',
+        has_media: msg.num_media > 0,
+      }
+    })
 
     console.log('[v0] Fetched', documents.length, 'documents for company:', companyId || companyName)
 

@@ -53,6 +53,7 @@ interface Document {
   file_name: string
   file_url: string
   file_type: string
+  media_content_type?: string
   category: string
   status: string
   extracted_data?: Record<string, unknown>
@@ -62,6 +63,7 @@ interface Document {
   created_at: string
   updated_at: string
   source: string
+  has_media?: boolean
 }
 
 export default function ClientDocumentsPage() {
@@ -172,6 +174,8 @@ export default function ClientDocumentsPage() {
         return <Badge className="bg-red-100 text-red-700">Odrzucony</Badge>
       case 'identified':
         return <Badge className="bg-blue-100 text-blue-700">Rozpoznany</Badge>
+      case 'received_from_whatsapp':
+        return <Badge className="bg-green-100 text-green-700">Odebrany z WhatsApp</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
     }
@@ -474,10 +478,25 @@ export default function ClientDocumentsPage() {
                 </div>
               )}
 
-              {/* Podgląd obrazu */}
+              {/* Podgląd pliku (obraz lub PDF) */}
               {previewDoc.file_url ? (
                 <div className="flex-1 overflow-auto bg-muted/30 rounded-lg flex items-center justify-center p-4 min-h-[300px]">
-                  {!imageError ? (
+                  {previewDoc.file_type === 'pdf' || previewDoc.media_content_type === 'application/pdf' ? (
+                    // PDF Preview
+                    <div className="text-center">
+                      <FileText className="h-20 w-20 mx-auto text-red-500 mb-4" />
+                      <p className="text-lg font-medium mb-2">Dokument PDF</p>
+                      <p className="text-sm text-muted-foreground mb-4">{previewDoc.file_name}</p>
+                      <Button
+                        variant="default"
+                        onClick={() => window.open(previewDoc.file_url, '_blank')}
+                      >
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Otwórz PDF
+                      </Button>
+                    </div>
+                  ) : !imageError ? (
+                    // Image Preview
                     <img
                       src={previewDoc.file_url}
                       alt={previewDoc.file_name}
@@ -488,6 +507,7 @@ export default function ClientDocumentsPage() {
                       onError={() => setImageError(true)}
                     />
                   ) : (
+                    // Error fallback with retry button
                     <div className="text-center">
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground mb-2">Nie można załadować podglądu</p>

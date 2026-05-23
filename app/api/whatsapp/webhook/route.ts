@@ -23,6 +23,24 @@ interface UserWithCompanies {
   }[]
 }
 
+// Helper to get file extension from content type
+function getFileExtension(contentType: string | null): string {
+  const mimeToExt: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+    'image/heic': 'heic',
+    'application/pdf': 'pdf',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  }
+  return mimeToExt[contentType || ''] || 'bin'
+}
+
 // Twilio webhook - receives incoming WhatsApp messages
 export async function POST(request: NextRequest) {
   try {
@@ -36,52 +54,104 @@ export async function POST(request: NextRequest) {
     const accountSid = formData.get('AccountSid') as string
     const numMedia = parseInt(formData.get('NumMedia') as string || '0')
     
-    // Extract media URLs if present (e.g., photos of invoices)
-    let mediaUrl: string | null = null
-    let mediaContentType: string | null = null
-    let blobUrl: string | null = null
+    // Debug: Log all incoming parameters
+    console.log('[v0] ========== WHATSAPP WEBHOOK ==========')
+    console.log('[v0] MessageSid:', messageSid)
+    console.log('[v0] From:', from)
+    console.log('[v0] To:', to)
+    console.log('[v0] Body:', body?.substring(0, 100))
+    console.log('[v0] NumMedia:', numMedia)
+    
+    // Process all media files (photos, PDFs, etc.)
+    const mediaFiles: Array<{
+      originalUrl: string
+      storedUrl: string
+      contentType: string
+      fileName: string
+    }> = []
     
     if (numMedia > 0) {
-      const twilioMediaUrl = formData.get('MediaUrl0') as string
-      mediaContentType = formData.get('MediaContentType0') as string
+      console.log('[v0] Processing', numMedia, 'media files...')
       
-      // Download media from Twilio and upload to Vercel Blob for permanent storage
-      try {
-        const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
-        const authToken = process.env.TWILIO_AUTH_TOKEN
+      const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
+      const authToken = process.env.TWILIO_AUTH_TOKEN
+      
+      console.log('[v0] TWILIO_ACCOUNT_SID present:', !!accountSidEnv)
+      console.log('[v0] TWILIO_AUTH_TOKEN present:', !!authToken)
+      
+      for (let i = 0; i < numMedia; i++) {
+        const twilioMediaUrl = formData.get(`MediaUrl${i}`) as string
+        const mediaContentType = formData.get(`MediaContentType${i}`) as string
         
-        if (accountSidEnv && authToken && twilioMediaUrl) {
-          const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
-          const mediaResponse = await fetch(twilioMediaUrl, {
-            headers: {
-              'Authorization': `Basic ${auth}`,
-            },
-          })
-          
-          if (mediaResponse.ok) {
-            const mediaBuffer = await mediaResponse.arrayBuffer()
-            const extension = mediaContentType?.split('/')[1] || 'jpg'
-            const filename = `whatsapp/${messageSid}-${Date.now()}.${extension}`
+        console.log(`[v0] Media ${i}: URL=${twilioMediaUrl?.substring(0, 80)}...`)
+        console.log(`[v0] Media ${i}: ContentType=${mediaContentType}`)
+        
+        if (!twilioMediaUrl) {
+          console.log(`[v0] Media ${i}: No URL provided, skipping`)
+          continue
+        }
+        
+        // Download media from Twilio with Basic Auth
+        let storedUrl = twilioMediaUrl // fallback to original URL
+        let fileName = `document-${i}`
+        
+        if (accountSidEnv && authToken) {
+          try {
+            const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
             
-            // Upload to Vercel Blob
-            const blob = await put(filename, mediaBuffer, {
-              access: 'public',
-              contentType: mediaContentType || 'image/jpeg',
+            console.log(`[v0] Media ${i}: Downloading from Twilio...`)
+            
+            const mediaResponse = await fetch(twilioMediaUrl, {
+              headers: {
+                'Authorization': `Basic ${auth}`,
+              },
             })
             
-            blobUrl = blob.url
-            console.log('[v0] Media saved to Vercel Blob:', blobUrl)
-          } else {
-            console.error('[v0] Failed to download Twilio media:', mediaResponse.status)
+            console.log(`[v0] Media ${i}: Twilio response status=${mediaResponse.status}`)
+            
+            if (mediaResponse.ok) {
+              const mediaBuffer = await mediaResponse.arrayBuffer()
+              const extension = getFileExtension(mediaContentType)
+              fileName = `whatsapp-${messageSid}-${i}-${Date.now()}.${extension}`
+              const blobPath = `whatsapp/${fileName}`
+              
+              console.log(`[v0] Media ${i}: Downloaded ${mediaBuffer.byteLength} bytes, uploading to Blob...`)
+              
+              // Upload to Vercel Blob
+              const blob = await put(blobPath, mediaBuffer, {
+                access: 'public',
+                contentType: mediaContentType || 'application/octet-stream',
+              })
+              
+              storedUrl = blob.url
+              console.log(`[v0] Media ${i}: Saved to Vercel Blob: ${storedUrl}`)
+            } else {
+              const errorText = await mediaResponse.text()
+              console.error(`[v0] Media ${i}: Failed to download - Status ${mediaResponse.status}`)
+              console.error(`[v0] Media ${i}: Error response: ${errorText.substring(0, 200)}`)
+            }
+          } catch (downloadError) {
+            console.error(`[v0] Media ${i}: Download/upload error:`, downloadError)
           }
+        } else {
+          console.error(`[v0] Media ${i}: Missing Twilio credentials, cannot download media`)
         }
-      } catch (blobError) {
-        console.error('[v0] Error saving media to blob:', blobError)
+        
+        mediaFiles.push({
+          originalUrl: twilioMediaUrl,
+          storedUrl: storedUrl,
+          contentType: mediaContentType || 'application/octet-stream',
+          fileName: fileName,
+        })
       }
       
-      // Use blob URL if available, otherwise keep original Twilio URL
-      mediaUrl = blobUrl || twilioMediaUrl
+      console.log(`[v0] Processed ${mediaFiles.length} media files`)
     }
+    
+    // Use first media for main record (for backwards compatibility)
+    const primaryMedia = mediaFiles[0] || null
+    const mediaUrl = primaryMedia?.storedUrl || null
+    const mediaContentType = primaryMedia?.contentType || null
     
     // Parse phone number (remove "whatsapp:" prefix)
     const phoneNumber = from.replace('whatsapp:', '')
@@ -119,6 +189,9 @@ export async function POST(request: NextRequest) {
         body: body,
         media_url: mediaUrl,
         media_content_type: mediaContentType,
+        original_twilio_media_url: primaryMedia?.originalUrl || null,
+        stored_file_url: primaryMedia?.storedUrl || null,
+        file_name: primaryMedia?.fileName || null,
         num_media: numMedia,
         direction: 'incoming',
         status: 'received',
@@ -136,7 +209,9 @@ export async function POST(request: NextRequest) {
       console.error('[v0] Error saving message to database:', dbError)
     } else {
       console.log('[v0] Message saved to TSK-Database:', savedMessage?.id, 'Company:', matchedCompany?.name || 'not matched')
+      console.log('[v0] Stored media URL:', primaryMedia?.storedUrl || 'none')
     }
+    console.log('[v0] ========== END WEBHOOK ==========')
     
     // Create auto-response
     const responseMessage = await createAutoResponse(body, numMedia > 0, user, matchedCompany)

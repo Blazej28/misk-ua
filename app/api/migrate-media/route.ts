@@ -13,21 +13,29 @@ export async function POST(request: NextRequest) {
     const accountSid = process.env.TWILIO_ACCOUNT_SID
     const authToken = process.env.TWILIO_AUTH_TOKEN
 
+    console.log('[v0] Migration: Starting media migration')
+    console.log('[v0] Migration: TWILIO_ACCOUNT_SID present:', !!accountSid)
+    console.log('[v0] Migration: TWILIO_AUTH_TOKEN present:', !!authToken)
+
     if (!accountSid || !authToken) {
+      console.error('[v0] Migration: Missing Twilio credentials')
       return NextResponse.json({ error: 'Missing Twilio credentials' }, { status: 500 })
     }
 
     // Pobierz wszystkie wiadomości z media_url z Twilio (nie blob)
     const { data: messages, error } = await supabase
       .from('whatsapp_messages')
-      .select('id, media_url, media_type')
+      .select('id, media_url, media_content_type')
       .not('media_url', 'is', null)
       .like('media_url', '%api.twilio.com%')
       .limit(50)
 
     if (error) {
+      console.error('[v0] Migration: Database error:', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+
+    console.log('[v0] Migration: Found', messages?.length || 0, 'messages with Twilio URLs')
 
     if (!messages || messages.length === 0) {
       return NextResponse.json({ message: 'No Twilio media to migrate', migrated: 0 })
@@ -37,6 +45,9 @@ export async function POST(request: NextRequest) {
 
     for (const msg of messages) {
       try {
+        console.log(`[v0] Migration: Processing message ${msg.id}`)
+        console.log(`[v0] Migration: Original URL: ${msg.media_url?.substring(0, 80)}...`)
+        
         // Pobierz obraz z Twilio
         const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
         const response = await fetch(msg.media_url, {
@@ -45,15 +56,21 @@ export async function POST(request: NextRequest) {
           },
         })
 
+        console.log(`[v0] Migration: Twilio response status: ${response.status}`)
+
         if (!response.ok) {
+          const errorText = await response.text()
+          console.error(`[v0] Migration: Twilio error: ${errorText.substring(0, 200)}`)
           results.push({ id: msg.id, success: false, error: `Twilio returned ${response.status}` })
           continue
         }
 
         const mediaBuffer = await response.arrayBuffer()
-        const contentType = response.headers.get('content-type') || msg.media_type || 'image/jpeg'
+        const contentType = response.headers.get('content-type') || msg.media_content_type || 'image/jpeg'
         const extension = contentType.split('/')[1] || 'jpg'
-        const filename = `whatsapp/migrated-${msg.id}.${extension}`
+        const filename = `whatsapp/migrated-${msg.id}-${Date.now()}.${extension}`
+
+        console.log(`[v0] Migration: Downloaded ${mediaBuffer.byteLength} bytes, uploading to Blob as ${filename}`)
 
         // Upload do Vercel Blob
         const blob = await put(filename, mediaBuffer, {
@@ -61,23 +78,35 @@ export async function POST(request: NextRequest) {
           contentType,
         })
 
-        // Zaktualizuj rekord w bazie
+        console.log(`[v0] Migration: Uploaded to Blob: ${blob.url}`)
+
+        // Zaktualizuj rekord w bazie - zapisz w obu polach
         const { error: updateError } = await supabase
           .from('whatsapp_messages')
-          .update({ media_url: blob.url, updated_at: new Date().toISOString() })
+          .update({ 
+            media_url: blob.url,
+            stored_file_url: blob.url,
+            file_name: filename,
+            updated_at: new Date().toISOString() 
+          })
           .eq('id', msg.id)
 
         if (updateError) {
+          console.error(`[v0] Migration: DB update error: ${updateError.message}`)
           results.push({ id: msg.id, success: false, error: updateError.message })
         } else {
+          console.log(`[v0] Migration: Successfully migrated ${msg.id}`)
           results.push({ id: msg.id, success: true, newUrl: blob.url })
         }
       } catch (err) {
+        console.error(`[v0] Migration: Error processing ${msg.id}:`, err)
         results.push({ id: msg.id, success: false, error: String(err) })
       }
     }
 
     const migrated = results.filter(r => r.success).length
+    console.log(`[v0] Migration: Completed - ${migrated}/${messages.length} migrated`)
+    
     return NextResponse.json({ 
       message: `Migrated ${migrated} of ${messages.length} media files`,
       migrated,
