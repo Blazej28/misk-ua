@@ -243,8 +243,20 @@ export async function POST(request: NextRequest) {
     }
     
     // ALWAYS send response using TwiML - this is critical for WhatsApp to receive reply
+    // Remove Polish diacritics to avoid encoding issues with Twilio
+    const sanitizedResponse = responseMessage
+      .replace(/ą/g, 'a').replace(/Ą/g, 'A')
+      .replace(/ć/g, 'c').replace(/Ć/g, 'C')
+      .replace(/ę/g, 'e').replace(/Ę/g, 'E')
+      .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+      .replace(/ń/g, 'n').replace(/Ń/g, 'N')
+      .replace(/ó/g, 'o').replace(/Ó/g, 'O')
+      .replace(/ś/g, 's').replace(/Ś/g, 'S')
+      .replace(/ź/g, 'z').replace(/Ź/g, 'Z')
+      .replace(/ż/g, 'z').replace(/Ż/g, 'Z')
+    
     // Escape special XML characters in response
-    const escapedResponse = responseMessage
+    const escapedResponse = sanitizedResponse
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -259,18 +271,25 @@ export async function POST(request: NextRequest) {
     console.log('[v0] Sending TwiML response:', twiml.substring(0, 200))
     
     return new NextResponse(twiml, {
-      headers: { 'Content-Type': 'text/xml' }
+      headers: { 
+        'Content-Type': 'text/xml; charset=utf-8',
+        'Cache-Control': 'no-cache'
+      }
     })
     
   } catch (error) {
     console.error('[v0] WhatsApp webhook error:', error)
     // ALWAYS return TwiML even on error - Twilio expects XML response
+    // Use ASCII only to avoid encoding issues
     const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Message>Przepraszam, wystąpił błąd. Spróbuj ponownie za chwilę.</Message>
+  <Message>Przepraszam, wystapil blad. Sprobuj ponownie za chwile.</Message>
 </Response>`
     return new NextResponse(errorTwiml, {
-      headers: { 'Content-Type': 'text/xml' }
+      headers: { 
+        'Content-Type': 'text/xml; charset=utf-8',
+        'Cache-Control': 'no-cache'
+      }
     })
   }
 }
