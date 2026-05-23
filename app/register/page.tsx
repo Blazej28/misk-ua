@@ -443,7 +443,6 @@ function RegisterForm() {
                   <p className="text-sm text-red-500">{passwordError}</p>
                 )}
               </div>
-              </div>
 
               <div className="grid gap-2">
                 <Label htmlFor="confirmPassword">Powtórz hasło</Label>

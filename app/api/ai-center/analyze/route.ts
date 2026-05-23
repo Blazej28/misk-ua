@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // Schema dla klasyfikacji dokumentu
 const classificationSchema = z.object({
@@ -58,6 +53,7 @@ const receiptExtractionSchema = z.object({
 // POST /api/ai-center/analyze - analizuj dokument
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     const { whatsapp_message_id, image_url, analysis_type = 'full' } = body
 

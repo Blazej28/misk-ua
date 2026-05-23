@@ -1,15 +1,9 @@
 'use server'
 
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { put } from '@vercel/blob'
 import { mockMonthlyPeriods, mockCompanies } from '@/lib/mock-data'
-
-// Create Supabase client for API routes (using service role for writes)
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // Types
 interface UserWithCompanies {

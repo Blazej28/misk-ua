@@ -1,14 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
 // Pobiera powiadomienia dla użytkownika/firmy
 export async function GET(request: NextRequest) {
+  const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const company_id = searchParams.get('company_id')
   const user_id = searchParams.get('user_id')
