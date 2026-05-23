@@ -104,12 +104,20 @@ export function AppSidebar() {
       href: '/client/settlements',
       badge: null,
     },
-    ...(isAdmin ? [{ 
-      title: 'Użytkownicy', 
-      icon: Users, 
-      href: '/users',
-      badge: null,
-    }] : []),
+    ...(isAdmin ? [
+      { 
+        title: 'Użytkownicy', 
+        icon: Users, 
+        href: '/users',
+        badge: null,
+      },
+      { 
+        title: 'Moje firmy', 
+        icon: Building2, 
+        href: '/companies',
+        badge: null,
+      },
+    ] : []),
   ]
 
   const companyNavItems = [
