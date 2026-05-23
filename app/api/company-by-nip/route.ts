@@ -104,6 +104,24 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
     const data = await response.json()
     console.log('[v0] CEIDG v3 response:', JSON.stringify(data, null, 2).substring(0, 1000))
     
+    // Sprawdź czy mamy adres w podstawowej odpowiedzi
+    const firmy = (data?.firmy || []) as Record<string, unknown>[]
+    const firma = firmy?.[0]
+    
+    if (firma) {
+      const adresDzialalnosci = firma.adresDzialalnosci as Record<string, string> | undefined
+      const hasAddress = adresDzialalnosci && Object.keys(adresDzialalnosci).length > 0
+      
+      // Jeśli brak adresu, spróbuj pobrać szczegółowe dane z /firma/{id}
+      if (!hasAddress && firma.link) {
+        console.log('[v0] CEIDG: No address in basic response, fetching detailed data...')
+        const detailedData = await fetchCeidgDetails(firma.link as string)
+        if (detailedData) {
+          return parseCeidgResponse({ firmy: [detailedData] }, nip)
+        }
+      }
+    }
+    
     return parseCeidgResponse(data, nip)
 
   } catch (error) {
@@ -113,6 +131,32 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
     }
     console.error('[v0] CEIDG fetch error:', error)
     return { data: null, error: 'ceidg_unavailable' }
+  }
+}
+
+// Fetch detailed company data from CEIDG /firma/{id} endpoint
+async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> | null> {
+  try {
+    console.log('[v0] CEIDG fetching details from:', link)
+    const response = await fetch(link, {
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    })
+    
+    if (!response.ok) {
+      console.log('[v0] CEIDG details fetch failed:', response.status)
+      return null
+    }
+    
+    const data = await response.json()
+    console.log('[v0] CEIDG detailed response keys:', Object.keys(data))
+    return data
+  } catch (error) {
+    console.error('[v0] CEIDG details fetch error:', error)
+    return null
   }
 }
 
@@ -150,7 +194,12 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
       firma.adresGlowneMiejsceWykonywaniaDzialalnosci,
       firma.adresStalegoMiejscaWykonywaniaDzialalnosci,
       firma.adresKorespondencyjny,
+      firma.adresZamieszkania,
+      firma.adresSiedziby,
       firma.adres,
+      // Szczegółowe dane mogą mieć inne struktury
+      (firma.dane as Record<string, unknown>)?.adres,
+      (firma.danePodstawowe as Record<string, unknown>)?.adres,
     ]
     for (const addr of candidates) {
       if (addr && typeof addr === 'object' && Object.keys(addr as object).length > 0) {
