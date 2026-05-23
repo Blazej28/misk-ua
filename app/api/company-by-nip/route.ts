@@ -151,10 +151,14 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
     {}
   ) as Record<string, string>
 
+  // REGON jest w obiekcie wlasciciel (dla JDG)
+  const wlasciciel = (firma.wlasciciel || {}) as Record<string, string>
+  const regon = (firma.regon || wlasciciel.regon || '') as string
+
   const companyData: CompanyData = {
     name: businessName,
     nip: nip,
-    regon: (firma.regon || '') as string,
+    regon: regon,
     street: buildStreet(adresObj),
     city: (adresObj.miasto || adresObj.miejscowosc || '') as string,
     postalCode: (adresObj.kodPocztowy || adresObj.kod || '') as string,
