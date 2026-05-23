@@ -2,10 +2,11 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { mockUsers, mockCompanyUsers, getUserCompanies, getUserRoleInCompany } from './mock-data'
-import type { User, UserRole } from './types'
+import { mockUsers, mockCompanyUsers, getUserCompanies } from './mock-data'
+import { createClient } from '@/lib/supabase/client'
+import type { User } from './types'
 
-// Default password for all users in demo mode
+// Default password for demo users only
 const DEFAULT_PASSWORD = '123'
 
 interface AuthContextType {
@@ -43,14 +44,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   
   // Check for existing session on mount
   useEffect(() => {
-    const savedUserId = localStorage.getItem('auth_user_id')
-    if (savedUserId) {
-      const user = mockUsers.find(u => u.id === savedUserId)
-      if (user) {
-        setCurrentUser(user)
+    const loadUser = async () => {
+      const savedUserId = localStorage.getItem('auth_user_id')
+      const userSource = localStorage.getItem('auth_user_source')
+      
+      if (savedUserId) {
+        if (userSource === 'database') {
+          // Load from database
+          const supabase = createClient()
+          const { data: dbUser } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', savedUserId)
+            .single()
+          
+          if (dbUser) {
+            setCurrentUser({
+              id: dbUser.id,
+              email: dbUser.email,
+              name: dbUser.name,
+              role: dbUser.role,
+              phone: dbUser.phone,
+              avatar: dbUser.avatar,
+              created_at: dbUser.created_at,
+              updated_at: dbUser.updated_at,
+            })
+          }
+        } else {
+          // Load from mock data
+          const user = mockUsers.find(u => u.id === savedUserId)
+          if (user) {
+            setCurrentUser(user)
+          }
+        }
       }
+      setIsLoading(false)
     }
-    setIsLoading(false)
+    
+    loadUser()
   }, [])
   
   const userType = currentUser 
@@ -58,30 +89,85 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     : null
   
   const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
-    // Find user by email
-    const user = mockUsers.find(u => u.email.toLowerCase() === email.toLowerCase())
+    const supabase = createClient()
     
-    if (!user) {
-      return { success: false, error: 'Nie znaleziono użytkownika o podanym adresie e-mail' }
+    // First, try to find user in database
+    const { data: dbUser, error: dbError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('email', email.toLowerCase())
+      .single()
+    
+    if (dbUser) {
+      // User found in database - verify password with bcrypt
+      const bcryptResponse = await fetch('/api/auth/verify-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          password, 
+          passwordHash: dbUser.password_hash 
+        }),
+      })
+      
+      const bcryptResult = await bcryptResponse.json()
+      
+      if (!bcryptResult.valid) {
+        return { success: false, error: 'Nieprawidlowe haslo' }
+      }
+      
+      // Convert db user to User type
+      const user: User = {
+        id: dbUser.id,
+        email: dbUser.email,
+        name: dbUser.name,
+        role: dbUser.role,
+        phone: dbUser.phone,
+        avatar: dbUser.avatar,
+        created_at: dbUser.created_at,
+        updated_at: dbUser.updated_at,
+      }
+      
+      // Login successful
+      setCurrentUser(user)
+      localStorage.setItem('auth_user_id', user.id)
+      localStorage.setItem('auth_user_source', 'database')
+      
+      // Redirect based on user role
+      const isAccountant = user.role === 'accountant' || user.role === 'accountant_admin' || user.role === 'super_admin'
+      if (isAccountant) {
+        router.push('/')
+      } else {
+        router.push('/client')
+      }
+      
+      return { success: true }
     }
     
-    // Check password (all users have default password "123")
+    // Fallback to mock users for demo
+    const mockUser = mockUsers.find(u => u.email.toLowerCase() === email.toLowerCase())
+    
+    if (!mockUser) {
+      return { success: false, error: 'Nie znaleziono uzytkownika o podanym adresie e-mail' }
+    }
+    
+    // Check password for mock users (all have default password "123")
     if (password !== DEFAULT_PASSWORD) {
-      return { success: false, error: 'Nieprawidłowe hasło' }
+      return { success: false, error: 'Nieprawidlowe haslo' }
     }
     
     // Check if user has any company access
-    const companies = getUserCompanies(user.id)
+    const companies = getUserCompanies(mockUser.id)
     if (companies.length === 0) {
-      return { success: false, error: 'Użytkownik nie ma dostępu do żadnej firmy' }
+      return { success: false, error: 'Uzytkownik nie ma dostepu do zadnej firmy' }
     }
     
     // Login successful
-    setCurrentUser(user)
-    localStorage.setItem('auth_user_id', user.id)
+    setCurrentUser(mockUser)
+    localStorage.setItem('auth_user_id', mockUser.id)
+    localStorage.setItem('auth_user_source', 'mock')
     
     // Redirect based on user type
-    const isAccountant = isAccountantUser(user.id)
+    const isAccountant = isAccountantUser(mockUser.id)
     if (isAccountant) {
       router.push('/')
     } else {
