@@ -291,7 +291,8 @@ export default function CompaniesPage() {
           setNipSuccess(`Pobrano dane firmy: ${result.name}`)
         }
       } else {
-        setNipError(data.error || 'Nie znaleziono firmy o podanym NIP')
+        // Firma nie znaleziona w rejestrze VAT - może być zwolniona z VAT lub niezarejestrowana
+        setNipError('Firma nie została znaleziona w rejestrze VAT. Możliwe przyczyny: firma korzysta ze zwolnienia z VAT lub nie jest czynnym podatnikiem. Wprowadź dane ręcznie (możesz sprawdzić na CEIDG.gov.pl).')
       }
     } catch (error) {
       setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')
