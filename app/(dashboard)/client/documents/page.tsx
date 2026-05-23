@@ -491,8 +491,9 @@ export default function ClientDocumentsPage() {
                     <div className="text-center">
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground mb-2">Nie można załadować podglądu</p>
-                      <p className="text-sm text-muted-foreground mb-4">
-                        Obraz wymaga migracji z Twilio do pamięci aplikacji
+                      <p className="text-sm text-muted-foreground mb-4 max-w-md">
+                        Obraz jest przechowywany w Twilio i wymaga autoryzacji.
+                        Sprawdź czy TWILIO_AUTH_TOKEN jest aktualny w ustawieniach projektu (Settings &gt; Vars).
                       </p>
                       <Button
                         variant="default"
@@ -507,7 +508,7 @@ export default function ClientDocumentsPage() {
                         ) : (
                           <>
                             <Download className="h-4 w-4 mr-2" />
-                            Napraw podgląd
+                            Spróbuj ponownie
                           </>
                         )}
                       </Button>
