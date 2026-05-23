@@ -238,15 +238,15 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
     name: businessName,
     nip: nip,
     regon: regon,
-    street: buildStreet(adresObj),
-    city: (adresObj.miasto || adresObj.miejscowosc || '') as string,
+    street: buildStreetFromCeidg(adresObj),
+    city: getCityFromCeidg(adresObj),
     postalCode: (adresObj.kodPocztowy || adresObj.kod || '') as string,
     voivodeship: (adresObj.wojewodztwo || '') as string,
     status: mapCeidgStatus((firma.status || '') as string),
     source: 'CEIDG',
   }
 
-  console.log('[v0] CEIDG parsed successfully:', companyData.name)
+  console.log('[v0] CEIDG final companyData:', JSON.stringify(companyData))
   return { data: companyData }
 }
 
@@ -498,6 +498,64 @@ function parseAddress(address: string): { street: string; city: string; postalCo
   }
   
   return { street, city, postalCode }
+}
+
+// Helper: Build street address from CEIDG data
+// Dla wsi bez ulicy: miejscowość + numer budynku
+// Dla miast: ulica + numer budynku
+function buildStreetFromCeidg(adres: Record<string, string>): string {
+  const ulica = adres.ulica || ''
+  const numerBudynku = adres.numerBudynku || adres.budynek || ''
+  const numerLokalu = adres.numerLokalu || adres.lokal || ''
+  const miejscowosc = adres.miejscowosc || adres.miasto || ''
+  
+  // Jeśli jest ulica - standardowy format: ulica + numer
+  if (ulica) {
+    let street = ulica
+    if (numerBudynku) street += ' ' + numerBudynku
+    if (numerLokalu) street += '/' + numerLokalu
+    return street.trim()
+  }
+  
+  // Brak ulicy (wieś) - miejscowość + numer jako adres
+  // np. "Laski 7" zamiast ulicy
+  if (miejscowosc && numerBudynku) {
+    let street = miejscowosc + ' ' + numerBudynku
+    if (numerLokalu) street += '/' + numerLokalu
+    return street.trim()
+  }
+  
+  // Tylko numer budynku
+  if (numerBudynku) {
+    let street = numerBudynku
+    if (numerLokalu) street += '/' + numerLokalu
+    return street.trim()
+  }
+  
+  return ''
+}
+
+// Helper: Get city from CEIDG address
+// Dla wsi: gmina jest "miastem" (np. Wola Krzysztoporska dla kodu 97-371)
+// Dla miast: miasto jest miastem
+function getCityFromCeidg(adres: Record<string, string>): string {
+  const ulica = adres.ulica || ''
+  const miasto = adres.miasto || ''
+  const gmina = adres.gmina || ''
+  
+  // Jeśli jest ulica - to jest miasto, użyj pola miasto
+  if (ulica && miasto) {
+    return miasto
+  }
+  
+  // Brak ulicy (wieś) - gmina jest "miastem" dla adresu pocztowego
+  // bo miejscowość (np. Laski) jest już w polu ulica
+  if (!ulica && gmina) {
+    return gmina
+  }
+  
+  // Fallback
+  return miasto || gmina || ''
 }
 
 // Helper: Map CEIDG status to our status
