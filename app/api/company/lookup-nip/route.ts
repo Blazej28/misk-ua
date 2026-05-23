@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 // API do pobierania danych firmy po NIP
-// Źródła: CEIDG API (jeśli klucz), Biała Lista VAT, KRS
+// Źródła: DataPort.pl (GUS BIR1.1), CEIDG API, Biała Lista VAT, KRS
 
 interface CompanyData {
   name: string
@@ -17,13 +17,72 @@ interface CompanyData {
   status?: string
 }
 
-// Klucz API CEIDG (opcjonalny - użytkownik może dodać w env)
+// Klucze API (opcjonalne - użytkownik może dodać w env)
+const DATAPORT_API_KEY = process.env.DATAPORT_API_KEY || ''
 const CEIDG_API_KEY = process.env.CEIDG_API_KEY || ''
 
 // Formatowanie daty do YYYY-MM-DD
 function getFormattedDate(): string {
   const now = new Date()
   return now.toISOString().split('T')[0]
+}
+
+// Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane firm JDG i spółek)
+// Darmowy plan: 10 zapytań/dzień
+async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
+  if (!DATAPORT_API_KEY) {
+    console.log('[v0] No DataPort API key configured - skipping')
+    return null
+  }
+  
+  try {
+    console.log('[v0] Trying DataPort.pl API...')
+    const response = await fetch(
+      `https://dataport.pl/api/v1/company/${nip}?format=full`,
+      {
+        headers: {
+          'Accept': 'application/json',
+          'X-API-Key': DATAPORT_API_KEY,
+        },
+      }
+    )
+    
+    if (!response.ok) {
+      console.log('[v0] DataPort API error:', response.status)
+      return null
+    }
+    
+    const data = await response.json()
+    console.log('[v0] DataPort response:', JSON.stringify(data, null, 2))
+    
+    if (data?.success && data?.nazwa) {
+      // Sprawdź czy firma jest zamknięta
+      if (data.data_zakonczenia_dzialalnosci) {
+        console.log('[v0] Firma zamknięta:', data.data_zakonczenia_dzialalnosci)
+        // Zwróć dane ale oznacz jako nieaktywna
+      }
+      
+      // Format full: ulica, numer_budynku, numer_lokalu, kod_pocztowy, miasto
+      let street = data.ulica || ''
+      if (data.numer_budynku) street += ' ' + data.numer_budynku
+      if (data.numer_lokalu) street += '/' + data.numer_lokalu
+      
+      return {
+        name: data.nazwa || '',
+        nip: nip,
+        regon: data.regon || '',
+        street: street.trim(),
+        city: data.miasto || '',
+        postalCode: data.kod_pocztowy || '',
+        status: data.data_zakonczenia_dzialalnosci ? 'inactive' : 'active',
+      }
+    }
+    
+    return null
+  } catch (error) {
+    console.error('[v0] DataPort fetch error:', error)
+    return null
+  }
 }
 
 // Źródło 1: Oficjalne API CEIDG (wymaga klucza JWT)
@@ -89,13 +148,21 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Źródło 1: Oficjalne API CEIDG (jeśli klucz jest skonfigurowany)
+    // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane z rejestru REGON)
+    const dataportData = await fetchFromDataPort(cleanNip)
+    if (dataportData) {
+      console.log('[v0] Found in DataPort/GUS:', dataportData.name)
+      return NextResponse.json(dataportData)
+    }
+
+    // Źródło 2: Oficjalne API CEIDG (jeśli klucz jest skonfigurowany)
     const ceidgData = await fetchFromCeidg(cleanNip)
     if (ceidgData) {
+      console.log('[v0] Found in CEIDG:', ceidgData.name)
       return NextResponse.json(ceidgData)
     }
 
-    // Źródło 2: Biała Lista VAT - Ministerstwo Finansów
+    // Źródło 3: Biała Lista VAT - Ministerstwo Finansów
     const today = getFormattedDate()
     const wlResponse = await fetch(
       `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
@@ -152,7 +219,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Źródło 3: KRS Online API (dla spółek)
+    // Źródło 4: KRS Online API (dla spółek)
     const krsResponse = await fetch(
       `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
       {
