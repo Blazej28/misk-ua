@@ -463,3 +463,108 @@ export interface ClientNotification {
   created_at: string
   read_at?: string
 }
+
+// ==================== AI CENTER ====================
+export type ConversationStatus = 'active' | 'archived' | 'resolved'
+
+export interface Conversation {
+  id: string
+  company_id?: string
+  contact_phone: string
+  contact_name?: string
+  last_message_at: string
+  last_message_preview?: string
+  unread_count: number
+  status: ConversationStatus
+  assigned_to_user_id?: string
+  created_at: string
+  updated_at: string
+  // Joined data
+  company?: Company
+  messages?: WhatsAppMessage[]
+}
+
+export type AIDocumentClass = 'invoice' | 'receipt' | 'contract' | 'bank_statement' | 'payroll' | 'other'
+export type AIAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed'
+export type AIAnalysisType = 'classification' | 'extraction' | 'ocr'
+
+export interface AIDocumentAnalysis {
+  id: string
+  whatsapp_message_id?: string
+  document_id?: string
+  analysis_type: AIAnalysisType
+  document_class?: AIDocumentClass
+  confidence?: number
+  extracted_data?: {
+    vendor_name?: string
+    vendor_nip?: string
+    invoice_number?: string
+    invoice_date?: string
+    due_date?: string
+    net_amount?: number
+    vat_amount?: number
+    gross_amount?: number
+    currency?: string
+    items?: {
+      description: string
+      quantity?: number
+      unit_price?: number
+      vat_rate?: string
+      amount?: number
+    }[]
+    [key: string]: unknown
+  }
+  ocr_text?: string
+  processing_status: AIAnalysisStatus
+  error_message?: string
+  created_at: string
+  completed_at?: string
+}
+
+export type MessageTemplateCategory = 'missing_docs' | 'reminder' | 'greeting' | 'thank_you' | 'custom'
+
+export interface MessageTemplate {
+  id: string
+  name: string
+  body: string
+  category: MessageTemplateCategory
+  variables?: string[]
+  is_active: boolean
+  created_by_user_id?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface WhatsAppMessage {
+  id: string
+  message_sid?: string
+  conversation_id?: string
+  from_number: string
+  to_number: string
+  body?: string
+  media_url?: string
+  media_content_type?: string
+  stored_file_url?: string
+  file_name?: string
+  num_media: number
+  direction: 'incoming' | 'outgoing'
+  status: string
+  user_phone?: string
+  user_name?: string
+  company_id?: string
+  company_name?: string
+  ai_analysis_status?: AIAnalysisStatus
+  ai_document_class?: AIDocumentClass
+  created_at: string
+  // Joined data
+  ai_analysis?: AIDocumentAnalysis
+}
+
+export const AI_DOCUMENT_CLASS_LABELS: Record<AIDocumentClass, string> = {
+  invoice: 'Faktura VAT',
+  receipt: 'Paragon',
+  contract: 'Umowa',
+  bank_statement: 'Wyciąg bankowy',
+  payroll: 'Lista płac',
+  other: 'Inny dokument',
+}

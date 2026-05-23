@@ -21,6 +21,7 @@ import {
   Building2,
   Link2,
   Bell,
+  Bot,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -84,14 +85,17 @@ export function AppSidebar() {
       badge: pendingApprovals > 0 ? pendingApprovals : null,
     },
     { 
-      title: 'WhatsApp AI', 
+      title: 'WhatsApp', 
       icon: MessageSquare, 
       href: '/whatsapp',
       badge: unreadWhatsApp > 0 ? unreadWhatsApp : null,
     },
-  ]
-
-  const clientNavItems = [
+    { 
+      title: 'Centrum AI', 
+      icon: Bot, 
+      href: '/ai-center',
+      badge: null,
+    },
     { 
       title: 'Panel klienta', 
       icon: LayoutDashboard, 

@@ -1,0 +1,321 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { generateText, Output } from 'ai'
+import { z } from 'zod'
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+// Schema dla klasyfikacji dokumentu
+const classificationSchema = z.object({
+  document_class: z.enum(['invoice', 'receipt', 'contract', 'bank_statement', 'payroll', 'other']),
+  confidence: z.number().min(0).max(1),
+  reasoning: z.string(),
+})
+
+// Schema dla ekstrakcji danych z faktury
+const invoiceExtractionSchema = z.object({
+  vendor_name: z.string().nullable(),
+  vendor_nip: z.string().nullable(),
+  vendor_address: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  invoice_date: z.string().nullable(),
+  due_date: z.string().nullable(),
+  net_amount: z.number().nullable(),
+  vat_amount: z.number().nullable(),
+  gross_amount: z.number().nullable(),
+  currency: z.string().nullable(),
+  payment_method: z.string().nullable(),
+  items: z.array(z.object({
+    description: z.string(),
+    quantity: z.number().nullable(),
+    unit: z.string().nullable(),
+    unit_price: z.number().nullable(),
+    vat_rate: z.string().nullable(),
+    net_amount: z.number().nullable(),
+    gross_amount: z.number().nullable(),
+  })).nullable(),
+})
+
+// Schema dla ekstrakcji danych z paragonu
+const receiptExtractionSchema = z.object({
+  store_name: z.string().nullable(),
+  store_address: z.string().nullable(),
+  receipt_date: z.string().nullable(),
+  receipt_number: z.string().nullable(),
+  total_amount: z.number().nullable(),
+  payment_method: z.string().nullable(),
+  items: z.array(z.object({
+    description: z.string(),
+    quantity: z.number().nullable(),
+    unit_price: z.number().nullable(),
+    amount: z.number().nullable(),
+  })).nullable(),
+})
+
+// POST /api/ai-center/analyze - analizuj dokument
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json()
+    const { whatsapp_message_id, image_url, analysis_type = 'full' } = body
+
+    if (!image_url) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'image_url is required' 
+      }, { status: 400 })
+    }
+
+    // Utwórz rekord analizy ze statusem 'processing'
+    const { data: analysisRecord, error: insertError } = await supabase
+      .from('ai_document_analysis')
+      .insert({
+        whatsapp_message_id,
+        analysis_type: analysis_type === 'classification' ? 'classification' : 'extraction',
+        processing_status: 'processing',
+      })
+      .select()
+      .single()
+
+    if (insertError) {
+      console.error('[v0] Error creating analysis record:', insertError)
+    }
+
+    // Aktualizuj status wiadomości WhatsApp
+    if (whatsapp_message_id) {
+      await supabase
+        .from('whatsapp_messages')
+        .update({ ai_analysis_status: 'processing' })
+        .eq('id', whatsapp_message_id)
+    }
+
+    try {
+      // Krok 1: Klasyfikacja dokumentu
+      console.log('[v0] Starting document classification...')
+      
+      const { output: classification } = await generateText({
+        model: 'openai/gpt-4o',
+        output: Output.object({
+          schema: classificationSchema,
+        }),
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: `Analyze this document image and classify it into one of these categories:
+- invoice: Faktura VAT, rachunek
+- receipt: Paragon fiskalny
+- contract: Umowa, aneks do umowy
+- bank_statement: Wyciąg bankowy, potwierdzenie przelewu
+- payroll: Lista płac, pasek wypłaty
+- other: Inny dokument
+
+Provide your classification with confidence score (0-1) and brief reasoning.`,
+              },
+              {
+                type: 'image',
+                image: image_url,
+              },
+            ],
+          },
+        ],
+      })
+
+      console.log('[v0] Classification result:', classification)
+
+      // Krok 2: Ekstrakcja danych (jeśli to faktura lub paragon)
+      let extractedData = null
+      
+      if (analysis_type !== 'classification' && classification) {
+        if (classification.document_class === 'invoice') {
+          console.log('[v0] Extracting invoice data...')
+          
+          const { output: invoiceData } = await generateText({
+            model: 'openai/gpt-4o',
+            output: Output.object({
+              schema: invoiceExtractionSchema,
+            }),
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: `Extract all invoice data from this document image. Include:
+- Vendor details (name, NIP, address)
+- Invoice number and dates
+- All amounts (net, VAT, gross)
+- Line items with descriptions, quantities, prices, VAT rates
+- Payment information
+
+Format dates as YYYY-MM-DD. Use null for missing values.`,
+                  },
+                  {
+                    type: 'image',
+                    image: image_url,
+                  },
+                ],
+              },
+            ],
+          })
+          
+          extractedData = invoiceData
+          console.log('[v0] Invoice data extracted')
+          
+        } else if (classification.document_class === 'receipt') {
+          console.log('[v0] Extracting receipt data...')
+          
+          const { output: receiptData } = await generateText({
+            model: 'openai/gpt-4o',
+            output: Output.object({
+              schema: receiptExtractionSchema,
+            }),
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: `Extract all receipt data from this document image. Include:
+- Store name and address
+- Receipt date and number
+- Total amount
+- All purchased items with prices
+- Payment method
+
+Format dates as YYYY-MM-DD. Use null for missing values.`,
+                  },
+                  {
+                    type: 'image',
+                    image: image_url,
+                  },
+                ],
+              },
+            ],
+          })
+          
+          extractedData = receiptData
+          console.log('[v0] Receipt data extracted')
+        }
+      }
+
+      // Zapisz wyniki do bazy danych
+      const analysisResult = {
+        document_class: classification?.document_class,
+        confidence: classification?.confidence,
+        extracted_data: extractedData ? {
+          ...extractedData,
+          classification_reasoning: classification?.reasoning,
+        } : {
+          classification_reasoning: classification?.reasoning,
+        },
+        processing_status: 'completed',
+        completed_at: new Date().toISOString(),
+      }
+
+      if (analysisRecord?.id) {
+        await supabase
+          .from('ai_document_analysis')
+          .update(analysisResult)
+          .eq('id', analysisRecord.id)
+      }
+
+      // Aktualizuj wiadomość WhatsApp
+      if (whatsapp_message_id) {
+        await supabase
+          .from('whatsapp_messages')
+          .update({ 
+            ai_analysis_status: 'completed',
+            ai_document_class: classification?.document_class,
+          })
+          .eq('id', whatsapp_message_id)
+      }
+
+      return NextResponse.json({
+        success: true,
+        analysis: {
+          id: analysisRecord?.id,
+          document_class: classification?.document_class,
+          confidence: classification?.confidence,
+          reasoning: classification?.reasoning,
+          extracted_data: extractedData,
+        }
+      })
+
+    } catch (aiError: any) {
+      console.error('[v0] AI analysis error:', aiError)
+
+      // Zapisz błąd
+      if (analysisRecord?.id) {
+        await supabase
+          .from('ai_document_analysis')
+          .update({ 
+            processing_status: 'failed',
+            error_message: aiError.message,
+          })
+          .eq('id', analysisRecord.id)
+      }
+
+      if (whatsapp_message_id) {
+        await supabase
+          .from('whatsapp_messages')
+          .update({ ai_analysis_status: 'failed' })
+          .eq('id', whatsapp_message_id)
+      }
+
+      return NextResponse.json({
+        success: false,
+        error: `AI analysis failed: ${aiError.message}`,
+      }, { status: 500 })
+    }
+
+  } catch (error) {
+    console.error('[v0] Error in analyze API:', error)
+    return NextResponse.json({ 
+      success: false, 
+      error: 'Internal server error' 
+    }, { status: 500 })
+  }
+}
+
+// GET /api/ai-center/analyze?message_id=xxx - pobierz wyniki analizy
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const messageId = searchParams.get('message_id')
+
+    if (!messageId) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'message_id is required' 
+      }, { status: 400 })
+    }
+
+    const { data: analysis, error } = await supabase
+      .from('ai_document_analysis')
+      .select('*')
+      .eq('whatsapp_message_id', messageId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+
+    if (error) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'Analysis not found' 
+      }, { status: 404 })
+    }
+
+    return NextResponse.json({ success: true, analysis })
+  } catch (error) {
+    console.error('[v0] Error fetching analysis:', error)
+    return NextResponse.json({ 
+      success: false, 
+      error: 'Internal server error' 
+    }, { status: 500 })
+  }
+}
