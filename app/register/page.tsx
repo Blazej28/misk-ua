@@ -149,7 +149,7 @@ function RegisterForm() {
           companyName: data.name || prev.companyName,
           regon: data.regon || prev.regon,
           krs: data.krs || prev.krs,
-          address: data.address || prev.address,
+          address: data.street || prev.address,
           city: data.city || prev.city,
           postalCode: data.postalCode || prev.postalCode,
         }))
@@ -303,11 +303,11 @@ function RegisterForm() {
                     ) : (
                       <Search className="h-4 w-4 mr-2" />
                     )}
-                    Pobierz z GUS
+                    Pobierz
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Wpisz NIP i kliknij przycisk, aby pobrać dane z CEIDG lub KRS
+                  Wpisz NIP i kliknij przycisk, aby pobrac dane firmy
                 </p>
               </div>
 
