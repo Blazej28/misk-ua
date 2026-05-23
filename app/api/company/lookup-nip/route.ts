@@ -91,6 +91,109 @@ async function loginToGus(): Promise<string | null> {
   return match ? match[1] : null
 }
 
+// Parsowanie strony CEIDG (HTML)
+function parseCeidgHtml(html: string): CompanyData | null {
+  // Szukaj nazwy firmy
+  const nameMatch = html.match(/Nazwa:[\s\S]*?<div[^>]*class="[^"]*value[^"]*"[^>]*>([^<]+)<\/div>/i) ||
+                    html.match(/<td[^>]*>Nazwa<\/td>\s*<td[^>]*>([^<]+)<\/td>/i) ||
+                    html.match(/id="MainContent_lblFirmaName"[^>]*>([^<]+)</i)
+  
+  // Szukaj NIP
+  const nipMatch = html.match(/NIP:[\s\S]*?<div[^>]*class="[^"]*value[^"]*"[^>]*>([^<]+)<\/div>/i) ||
+                   html.match(/<td[^>]*>NIP<\/td>\s*<td[^>]*>([^<]+)<\/td>/i) ||
+                   html.match(/id="MainContent_lblNIP"[^>]*>([^<]+)</i)
+  
+  // Szukaj REGON
+  const regonMatch = html.match(/REGON:[\s\S]*?<div[^>]*class="[^"]*value[^"]*"[^>]*>([^<]+)<\/div>/i) ||
+                     html.match(/<td[^>]*>REGON<\/td>\s*<td[^>]*>([^<]+)<\/td>/i) ||
+                     html.match(/id="MainContent_lblREGON"[^>]*>([^<]+)</i)
+  
+  // Szukaj adresu
+  const addressMatch = html.match(/Adres[\s\S]*?głównego[\s\S]*?<div[^>]*class="[^"]*value[^"]*"[^>]*>([\s\S]*?)<\/div>/i) ||
+                       html.match(/id="MainContent_lblAdresGlowny"[^>]*>([\s\S]*?)</i)
+
+  const name = nameMatch ? nameMatch[1].trim() : null
+  if (!name) return null
+
+  const addressRaw = addressMatch ? addressMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ''
+  
+  // Parsuj adres
+  let street = ''
+  let city = ''
+  let postalCode = ''
+  
+  if (addressRaw) {
+    // Format: "ul. Nazwa 123, 00-000 Miasto" lub "Nazwa 123, 00-000 Miasto"
+    const postalMatch = addressRaw.match(/(\d{2}-\d{3})\s+([^,]+)/)
+    if (postalMatch) {
+      postalCode = postalMatch[1]
+      city = postalMatch[2].trim()
+      street = addressRaw.substring(0, addressRaw.indexOf(postalCode)).replace(/,\s*$/, '').trim()
+    }
+  }
+
+  return {
+    name: name,
+    nip: nipMatch ? nipMatch[1].replace(/[^0-9]/g, '') : '',
+    regon: regonMatch ? regonMatch[1].replace(/[^0-9]/g, '') : '',
+    street: street,
+    city: city,
+    postalCode: postalCode,
+    status: 'active',
+  }
+}
+
+// Funkcja do wyszukiwania firmy przez Google i pobierania danych z CEIDG
+async function searchCeidgViaGoogle(nip: string): Promise<CompanyData | null> {
+  try {
+    // Krok 1: Wyszukaj w Google aby znaleźć link do CEIDG
+    // Używamy SerpAPI lub bezpośredniego wyszukiwania
+    const searchUrl = `https://www.google.com/search?q=NIP+${nip}+site:aplikacja.ceidg.gov.pl`
+    
+    const searchResponse = await fetch(searchUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml',
+      },
+    }).catch(() => null)
+    
+    if (!searchResponse?.ok) return null
+    
+    const searchHtml = await searchResponse.text()
+    
+    // Szukaj linku do CEIDG w wynikach
+    const ceidgLinkMatch = searchHtml.match(/https:\/\/aplikacja\.ceidg\.gov\.pl\/[^"'\s]+SearchDetails\.aspx\?Id=[a-f0-9-]+/i)
+    
+    if (!ceidgLinkMatch) {
+      console.log('[v0] No CEIDG link found in Google results')
+      return null
+    }
+    
+    const ceidgUrl = ceidgLinkMatch[0].replace(/&amp;/g, '&')
+    console.log('[v0] Found CEIDG URL:', ceidgUrl)
+    
+    // Krok 2: Pobierz stronę CEIDG
+    const ceidgResponse = await fetch(ceidgUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml',
+      },
+    }).catch(() => null)
+    
+    if (!ceidgResponse?.ok) return null
+    
+    const ceidgHtml = await ceidgResponse.text()
+    console.log('[v0] CEIDG page fetched, length:', ceidgHtml.length)
+    
+    // Krok 3: Parsuj dane ze strony CEIDG
+    return parseCeidgHtml(ceidgHtml)
+    
+  } catch (error) {
+    console.error('[v0] Error in searchCeidgViaGoogle:', error)
+    return null
+  }
+}
+
 // Parsowanie XML odpowiedzi GUS
 function parseGusResponse(xml: string): CompanyData | null {
   // GUS może zwrócić dane jako CDATA lub jako XML entities
@@ -191,7 +294,16 @@ export async function GET(request: NextRequest) {
       console.log('[v0] GUS login failed')
     }
 
-    // Źródło 2: Biała Lista VAT - Ministerstwo Finansów (backup - tylko imię i nazwisko dla JDG)
+    // Źródło 2: Wyszukiwanie Google + scraping CEIDG (pełna nazwa firmy JDG)
+    console.log('[v0] Trying Google + CEIDG scraping...')
+    const ceidgData = await searchCeidgViaGoogle(cleanNip)
+    
+    if (ceidgData) {
+      console.log('[v0] CEIDG data found:', ceidgData.name)
+      return NextResponse.json(ceidgData)
+    }
+
+    // Źródło 3: Biała Lista VAT - Ministerstwo Finansów (backup - tylko imię i nazwisko dla JDG)
     console.log('[v0] Falling back to Biała Lista VAT...')
     const today = getFormattedDate()
     const wlResponse = await fetch(
@@ -252,7 +364,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Źródło 3: KRS Online API (dla spółek)
+    // Źródło 4: KRS Online API (dla spółek)
     const krsResponse = await fetch(
       `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
       {
