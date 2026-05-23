@@ -94,6 +94,67 @@ export interface CompanyPhone {
   companies?: Company[] // Firmy powiązane z tym numerem (gdy numer jest wspólny)
 }
 
+// ==================== TAX OBLIGATIONS ====================
+export type TaxType = 'VAT' | 'PIT' | 'CIT' | 'ZUS' | 'ZUS_SPOLKA' | 'PPK' | 'OTHER'
+export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_paid'
+
+export const TAX_TYPE_LABELS: Record<TaxType, string> = {
+  VAT: 'VAT',
+  PIT: 'PIT',
+  CIT: 'CIT',
+  ZUS: 'ZUS Pracownicy',
+  ZUS_SPOLKA: 'ZUS Wspólnicy',
+  PPK: 'PPK',
+  OTHER: 'Inne',
+}
+
+export const TAX_STATUS_LABELS: Record<TaxObligationStatus, string> = {
+  pending: 'Do zapłaty',
+  paid: 'Opłacone',
+  overdue: 'Po terminie',
+  partially_paid: 'Częściowo opłacone',
+}
+
+export interface TaxObligation {
+  id: string
+  company_id: string
+  month: string // Format: YYYY-MM
+  tax_type: TaxType
+  amount: number
+  due_date: string
+  status: TaxObligationStatus
+  paid_amount: number
+  paid_at?: string
+  notes?: string
+  created_at: string
+  updated_at: string
+  created_by_user_id?: string
+  // Joined data
+  company?: Company
+}
+
+export interface TaxObligationsSummary {
+  id: string
+  user_id: string
+  month: string
+  tax_type: TaxType
+  total_amount: number
+  total_paid: number
+  companies_count: number
+  companies_paid_count: number
+  generated_at: string
+}
+
+export interface TaxAggregation {
+  tax_type: TaxType
+  total_amount: number
+  total_paid: number
+  pending_amount: number
+  companies_count: number
+  companies_paid_count: number
+  obligations: TaxObligation[]
+}
+
 // ==================== INVOICES ====================
 export type InvoiceStatus = 
   | 'draft'       // robocza

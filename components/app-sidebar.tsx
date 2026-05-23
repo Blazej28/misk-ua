@@ -23,6 +23,7 @@ import {
   Bell,
   Bot,
   Phone,
+  Calculator,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -84,6 +85,12 @@ export function AppSidebar() {
       icon: CheckSquare, 
       href: '/approvals',
       badge: pendingApprovals > 0 ? pendingApprovals : null,
+    },
+    { 
+      title: 'Zobowiązania podatkowe', 
+      icon: Calculator, 
+      href: '/tax-obligations',
+      badge: null,
     },
     { 
       title: 'WhatsApp', 
