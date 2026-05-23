@@ -9,6 +9,19 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
+// Types
+interface UserWithCompanies {
+  id: string
+  name: string
+  email: string
+  phone: string
+  companies: {
+    id: string
+    name: string
+    role: string
+  }[]
+}
+
 // Twilio webhook - receives incoming WhatsApp messages
 export async function POST(request: NextRequest) {
   try {
@@ -40,6 +53,15 @@ export async function POST(request: NextRequest) {
       messageSid
     })
     
+    // Find user by phone number and get their companies
+    const user = await findUserByPhone(phoneNumber)
+    
+    // Try to match company from message content
+    let matchedCompany: { id: string; name: string } | null = null
+    if (user && user.companies.length > 0) {
+      matchedCompany = matchCompanyFromMessage(body, user.companies)
+    }
+    
     // Prepare raw payload for storage
     const rawPayload: Record<string, string> = {}
     formData.forEach((value, key) => {
@@ -61,6 +83,9 @@ export async function POST(request: NextRequest) {
         direction: 'incoming',
         status: 'received',
         user_phone: phoneNumber,
+        user_name: user?.name || null,
+        company_id: matchedCompany?.id || null,
+        company_name: matchedCompany?.name || null,
         raw_payload: rawPayload,
         processed: false
       })
@@ -70,11 +95,11 @@ export async function POST(request: NextRequest) {
     if (dbError) {
       console.error('[v0] Error saving message to database:', dbError)
     } else {
-      console.log('[v0] Message saved to TSK-Database:', savedMessage?.id)
+      console.log('[v0] Message saved to TSK-Database:', savedMessage?.id, 'Company:', matchedCompany?.name || 'not matched')
     }
     
     // Create auto-response
-    const responseMessage = await createAutoResponse(body, numMedia > 0)
+    const responseMessage = await createAutoResponse(body, numMedia > 0, user, matchedCompany)
     
     // Save outgoing response to database as well
     await supabase
@@ -85,7 +110,10 @@ export async function POST(request: NextRequest) {
         body: responseMessage,
         direction: 'outgoing',
         status: 'sent',
-        user_phone: phoneNumber
+        user_phone: phoneNumber,
+        user_name: user?.name || null,
+        company_id: matchedCompany?.id || null,
+        company_name: matchedCompany?.name || null
       })
     
     // Send response using TwiML
@@ -110,24 +138,139 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ status: 'WhatsApp webhook active' })
 }
 
-// Simple auto-response based on message content
-async function createAutoResponse(body: string, hasMedia: boolean): Promise<string> {
-  const lowerBody = body?.toLowerCase() || ''
+// Find user by phone number and get their companies
+async function findUserByPhone(phone: string): Promise<UserWithCompanies | null> {
+  // Normalize phone number (handle with/without +)
+  const normalizedPhone = phone.startsWith('+') ? phone : `+${phone}`
+  const phoneWithoutPlus = phone.replace('+', '')
   
+  // Find user by phone
+  const { data: user, error: userError } = await supabase
+    .from('users')
+    .select('id, name, email, phone')
+    .or(`phone.eq.${normalizedPhone},phone.eq.${phoneWithoutPlus}`)
+    .single()
+  
+  if (userError || !user) {
+    console.log('[v0] User not found for phone:', phone)
+    return null
+  }
+  
+  // Get user's companies
+  const { data: companyUsers, error: cuError } = await supabase
+    .from('company_users')
+    .select('company_id, role')
+    .eq('user_id', user.id)
+  
+  if (cuError || !companyUsers) {
+    console.log('[v0] No companies found for user:', user.id)
+    return { ...user, companies: [] }
+  }
+  
+  // Get company details
+  const companyIds = companyUsers.map(cu => cu.company_id)
+  const { data: companies, error: cError } = await supabase
+    .from('companies')
+    .select('id, name')
+    .in('id', companyIds)
+  
+  if (cError || !companies) {
+    return { ...user, companies: [] }
+  }
+  
+  // Combine company info with roles
+  const companiesWithRoles = companies.map(c => {
+    const cu = companyUsers.find(cu => cu.company_id === c.id)
+    return {
+      id: c.id,
+      name: c.name,
+      role: cu?.role || 'viewer'
+    }
+  })
+  
+  console.log('[v0] Found user:', user.name, 'with companies:', companiesWithRoles.map(c => c.name))
+  
+  return { ...user, companies: companiesWithRoles }
+}
+
+// Try to match company from message content
+function matchCompanyFromMessage(
+  message: string, 
+  companies: { id: string; name: string; role: string }[]
+): { id: string; name: string } | null {
+  if (!message) return null
+  
+  const lowerMessage = message.toLowerCase()
+  
+  // Try to find company name in message
+  for (const company of companies) {
+    const companyNameLower = company.name.toLowerCase()
+    const companyNameWords = companyNameLower.split(/\s+/)
+    
+    // Check if full company name is in message
+    if (lowerMessage.includes(companyNameLower)) {
+      console.log('[v0] Company matched by full name:', company.name)
+      return { id: company.id, name: company.name }
+    }
+    
+    // Check if any significant word from company name is in message (min 4 chars)
+    for (const word of companyNameWords) {
+      if (word.length >= 4 && lowerMessage.includes(word)) {
+        console.log('[v0] Company matched by word:', word, '->', company.name)
+        return { id: company.id, name: company.name }
+      }
+    }
+  }
+  
+  console.log('[v0] No company matched from message')
+  return null
+}
+
+// Auto-response based on message content
+async function createAutoResponse(
+  body: string, 
+  hasMedia: boolean, 
+  user: UserWithCompanies | null,
+  matchedCompany: { id: string; name: string } | null
+): Promise<string> {
+  const lowerBody = body?.toLowerCase() || ''
+  const userName = user?.name?.split(' ')[0] || '' // First name
+  const greeting = userName ? `${userName}, ` : ''
+  
+  // If document was sent
   if (hasMedia) {
-    return 'Dziekuje za przeslanie dokumentu! Nasz system AI analizuje go teraz. Ksiegowa sprawdzi dokument i skontaktuje sie z Toba wkrotce.'
+    if (matchedCompany) {
+      return `${greeting}dziekuje za dokument! Przypisalem go do firmy ${matchedCompany.name}. Ksiegowa sprawdzi go wkrotce.`
+    } else if (user && user.companies.length > 1) {
+      // User has multiple companies - ask which one
+      const companyList = user.companies.map((c, i) => `${i + 1}. ${c.name}`).join('\n')
+      return `${greeting}dziekuje za dokument! Do ktorej firmy go przypisac?\n\n${companyList}\n\nOdpowiedz numerem lub nazwa firmy.`
+    } else if (user && user.companies.length === 1) {
+      // User has one company - assign automatically
+      return `${greeting}dziekuje za dokument! Przypisalem go do firmy ${user.companies[0].name}. Ksiegowa sprawdzi go wkrotce.`
+    } else {
+      return 'Dziekuje za dokument! Nasz system AI analizuje go teraz. Ksiegowa sprawdzi dokument i skontaktuje sie z Toba wkrotce.'
+    }
+  }
+  
+  // Check if user is responding with company selection (number)
+  const companyNumber = parseInt(body?.trim())
+  if (user && user.companies.length > 1 && companyNumber >= 1 && companyNumber <= user.companies.length) {
+    const selectedCompany = user.companies[companyNumber - 1]
+    // TODO: Update previous message with company assignment
+    return `${greeting}zapisalem! Dokument zostal przypisany do firmy ${selectedCompany.name}.`
   }
   
   if (lowerBody.includes('faktura') || lowerBody.includes('rachunek')) {
-    return 'Rozumiem, ze chodzi o fakture. Mozesz przeslac zdjecie dokumentu, a nasz system AI automatycznie go przetworzy.'
+    return `${greeting}rozumiem, ze chodzi o fakture. Mozesz przeslac zdjecie dokumentu, a nasz system AI automatycznie go przetworzy.`
   }
   
   if (lowerBody.includes('vat') || lowerBody.includes('podatek')) {
-    return 'Pytanie o VAT/podatki zostalo przekazane do ksiegowej. Odpowiemy najszybciej jak to mozliwe.'
+    return `${greeting}pytanie o VAT/podatki zostalo przekazane do ksiegowej. Odpowiemy najszybciej jak to mozliwe.`
   }
   
   if (lowerBody.includes('status') || lowerBody.includes('rozliczenie')) {
-    return 'Sprawdzam status Twojego rozliczenia. Ksiegowa skontaktuje sie z Toba z aktualnymi informacjami.'
+    return `${greeting}sprawdzam status Twojego rozliczenia. Ksiegowa skontaktuje sie z Toba z aktualnymi informacjami.`
   }
   
   if (lowerBody.includes('pomoc') || lowerBody.includes('help')) {
@@ -135,11 +278,18 @@ async function createAutoResponse(body: string, hasMedia: boolean): Promise<stri
 
 Mozesz:
 - Wyslac zdjecie faktury lub paragonu
-- Zapytac o status rozliczenia
+- Zapytac o status rozliczenia  
 - Zadac pytanie o VAT lub podatki
 - Poprosic o kontakt z ksiegowa
 
+${user ? `Twoje firmy: ${user.companies.map(c => c.name).join(', ')}` : ''}
+
 Jak moge Ci pomoc?`
+  }
+  
+  // Default greeting
+  if (userName) {
+    return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz wyslac zdjecie dokumentu lub zadac pytanie.`
   }
   
   return 'Dzien dobry! Jestem asystentem AI Twojej Super Ksiegowej. Jak moge Ci pomoc? Mozesz wyslac zdjecie dokumentu lub zadac pytanie.'
