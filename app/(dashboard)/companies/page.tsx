@@ -262,10 +262,10 @@ export default function CompaniesPage() {
     }
   }, [isAddDialogOpen])
 
-  // Pobierz dane firmy po NIP z GUS (CEIDG/KRS)
+  // Pobierz dane firmy po NIP
   const handleLookupNip = async () => {
     if (!newCompany.nip || newCompany.nip.replace(/[-\s]/g, '').length < 10) {
-      setNipError('Wprowadz pelny numer NIP (10 cyfr)')
+      setNipError('Wprowadź pełny numer NIP (10 cyfr)')
       return
     }
 
@@ -274,33 +274,62 @@ export default function CompaniesPage() {
     setNipSuccess(null)
 
     try {
-      // Uzywamy nowego API /api/gus
-      const response = await fetch(`/api/gus?nip=${newCompany.nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}`)
       const data = await response.json()
 
-      if (response.ok && data.success) {
-        const company = data.company
+      if (response.ok && data.name) {
         setNewCompany(prev => ({
           ...prev,
-          name: company.name || prev.name,
-          regon: company.regon || '',
-          krs: company.krs || '',
-          address: company.address || '',
-          street: company.street || '',
-          city: company.city || '',
-          postal_code: company.postalCode || '',
-          voivodeship: company.voivodeship || '',
-          vat_payer: company.isVatPayer ?? false,
+          name: data.name || prev.name,
+          regon: data.regon || '',
+          krs: data.krs || '',
+          address: data.address || '',
+          street: data.street || '',
+          city: data.city || '',
+          postal_code: data.postalCode || '',
+          voivodeship: data.voivodeship || '',
+          vat_payer: data.isVatPayer ?? false,
         }))
         
-        setNipSuccess(`Pobrano dane z ${data.source}: ${company.name}`)
-        toast.success(`Dane pobrane z ${data.source}`)
+        const sourceLabels: Record<string, string> = {
+          'CEIDG': 'CEIDG',
+          'GUS': 'GUS REGON',
+          'VAT_WHITELIST': 'rejestru VAT',
+        }
+        const sourceLabel = sourceLabels[data.source] || data.source
+        
+        const vatInfo = data.isVatPayer 
+          ? ' (czynny płatnik VAT)' 
+          : ' (nie jest czynnym płatnikiem VAT)'
+        
+        setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}`)
+        toast.success(`Dane pobrane z ${sourceLabel}`)
       } else {
-        setNipError(data.error || 'Firma nie znaleziona')
-        toast.error('Firma nie znaleziona w rejestrze. Wpisz dane recznie.')
+        setNewCompany(prev => ({
+          ...prev,
+          name: '',
+          regon: '',
+          krs: '',
+          address: '',
+          street: '',
+          city: '',
+          postal_code: '',
+          voivodeship: '',
+          vat_payer: false,
+        }))
+        toast.error(
+          'Firma nie znaleziona. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.',
+          {
+            duration: 8000,
+            action: {
+              label: 'Otwórz CEIDG',
+              onClick: () => window.open('https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx', '_blank'),
+            },
+          }
+        )
       }
     } catch (error) {
-      setNipError('Blad podczas pobierania danych. Wprowadz dane recznie.')
+      setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')
     } finally {
       setIsLoadingNip(false)
     }

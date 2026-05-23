@@ -19,17 +19,6 @@ interface AccountantInfo {
   email: string
 }
 
-interface GUSCompanyData {
-  name: string
-  nip: string
-  regon?: string
-  krs?: string
-  address?: string
-  city?: string
-  postalCode?: string
-  type: 'ceidg' | 'krs'
-}
-
 function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -138,7 +127,7 @@ function RegisterForm() {
     }))
   }
 
-  // Pobierz dane firmy z GUS (CEIDG/KRS)
+  // Pobierz dane firmy z API company-by-nip
   const fetchFromGUS = async () => {
     const nip = formData.nip.replace(/[\s-]/g, '')
     
@@ -151,24 +140,29 @@ function RegisterForm() {
     setGusSource(null)
     
     try {
-      const response = await fetch(`/api/gus?nip=${nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${nip}`)
       const data = await response.json()
       
-      if (response.ok && data.success) {
-        const company: GUSCompanyData = data.company
+      if (response.ok && data.name) {
         setFormData(prev => ({
           ...prev,
-          companyName: company.name || prev.companyName,
-          regon: company.regon || prev.regon,
-          krs: company.krs || prev.krs,
-          address: company.address || prev.address,
-          city: company.city || prev.city,
-          postalCode: company.postalCode || prev.postalCode,
+          companyName: data.name || prev.companyName,
+          regon: data.regon || prev.regon,
+          krs: data.krs || prev.krs,
+          address: data.address || prev.address,
+          city: data.city || prev.city,
+          postalCode: data.postalCode || prev.postalCode,
         }))
-        setGusSource(data.source)
-        toast.success(`Pobrano dane z ${data.source}`)
+        
+        const sourceLabels: Record<string, string> = {
+          'CEIDG': 'CEIDG',
+          'GUS': 'GUS REGON',
+          'VAT_WHITELIST': 'rejestru VAT',
+        }
+        setGusSource(sourceLabels[data.source] || data.source)
+        toast.success(`Pobrano dane z ${sourceLabels[data.source] || data.source}`)
       } else {
-        toast.error(data.error || 'Nie znaleziono firmy')
+        toast.error('Nie znaleziono firmy. Wpisz dane recznie.')
       }
     } catch {
       toast.error('Blad podczas pobierania danych')
