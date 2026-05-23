@@ -19,6 +19,7 @@ import {
   Settings,
   HelpCircle,
   Building2,
+  Link2,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -72,6 +73,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: 'Mój link', 
+      icon: Link2, 
+      href: '/my-link',
+      badge: null,
+    },
+    { 
       title: 'Do zatwierdzenia', 
       icon: CheckSquare, 
       href: '/approvals',
@@ -108,6 +115,12 @@ export function AppSidebar() {
       title: 'Rozliczenia', 
       icon: CalendarDays, 
       href: '/client/settlements',
+      badge: null,
+    },
+    { 
+      title: 'Moje księgowe', 
+      icon: Users, 
+      href: '/client/my-accountants',
       badge: null,
     },
     ...(isAdmin ? [

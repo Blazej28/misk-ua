@@ -1,0 +1,174 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import bcrypt from 'bcryptjs'
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json()
+    const { name, email, phone, password, companyName, nip, referralCode } = body
+
+    // Validation
+    if (!name || !email || !password) {
+      return NextResponse.json(
+        { error: 'Imię, email i hasło są wymagane' },
+        { status: 400 }
+      )
+    }
+
+    if (password.length < 8) {
+      return NextResponse.json(
+        { error: 'Hasło musi mieć co najmniej 8 znaków' },
+        { status: 400 }
+      )
+    }
+
+    const supabase = await createClient()
+
+    // Check if user already exists
+    const { data: existingUser } = await supabase
+      .from('users')
+      .select('id')
+      .eq('email', email)
+      .single()
+
+    if (existingUser) {
+      return NextResponse.json(
+        { error: 'Użytkownik z tym adresem email już istnieje' },
+        { status: 409 }
+      )
+    }
+
+    // Validate referral code if provided
+    let referralCodeData = null
+    let accountantId = null
+
+    if (referralCode) {
+      const { data: codeData } = await supabase
+        .from('accountant_referral_codes')
+        .select('id, accountant_user_id, is_active, expires_at')
+        .eq('code', referralCode)
+        .single()
+
+      if (!codeData) {
+        return NextResponse.json(
+          { error: 'Nieprawidłowy kod referral' },
+          { status: 400 }
+        )
+      }
+
+      if (!codeData.is_active) {
+        return NextResponse.json(
+          { error: 'Ten kod referral jest nieaktywny' },
+          { status: 400 }
+        )
+      }
+
+      if (codeData.expires_at && new Date(codeData.expires_at) < new Date()) {
+        return NextResponse.json(
+          { error: 'Ten kod referral wygasł' },
+          { status: 400 }
+        )
+      }
+
+      referralCodeData = codeData
+      accountantId = codeData.accountant_user_id
+    }
+
+    // Hash password
+    const passwordHash = await bcrypt.hash(password, 12)
+
+    // Generate user ID
+    const userId = `user-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+
+    // Create user
+    const { data: newUser, error: userError } = await supabase
+      .from('users')
+      .insert({
+        id: userId,
+        email,
+        name,
+        phone: phone || null,
+        role: 'company_owner',
+        password_hash: passwordHash,
+        referred_by_code: referralCode || null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .select()
+      .single()
+
+    if (userError) {
+      console.error('Error creating user:', userError)
+      return NextResponse.json(
+        { error: 'Nie udało się utworzyć konta' },
+        { status: 500 }
+      )
+    }
+
+    // If company info provided, create company
+    let companyId = null
+    if (companyName || nip) {
+      const { data: newCompany, error: companyError } = await supabase
+        .from('companies')
+        .insert({
+          name: companyName || `Firma ${name}`,
+          nip: nip || null,
+          status: 'active',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .select()
+        .single()
+
+      if (!companyError && newCompany) {
+        companyId = newCompany.id
+
+        // Link user to company
+        await supabase
+          .from('company_users')
+          .insert({
+            company_id: companyId,
+            user_id: userId,
+            role: 'company_owner',
+          })
+      }
+    }
+
+    // If referral code was used, create user-accountant relationship
+    if (accountantId && referralCodeData) {
+      // Create user-accountant relationship (primary and locked)
+      await supabase
+        .from('user_accountants')
+        .insert({
+          user_id: userId,
+          accountant_user_id: accountantId,
+          is_primary: true,
+          is_locked: true, // Cannot be removed - came from referral link
+          referral_code_id: referralCodeData.id,
+          created_at: new Date().toISOString(),
+        })
+
+      // Increment uses count on referral code
+      await supabase.rpc('increment_referral_uses', { code_id: referralCodeData.id })
+
+      console.log(`[v0] New user ${email} registered with referral code ${referralCode}, assigned to accountant ${accountantId}`)
+    }
+
+    return NextResponse.json({
+      success: true,
+      user: {
+        id: newUser.id,
+        email: newUser.email,
+        name: newUser.name,
+      },
+      companyId,
+    })
+
+  } catch (error) {
+    console.error('Registration error:', error)
+    return NextResponse.json(
+      { error: 'Wystąpił błąd podczas rejestracji' },
+      { status: 500 }
+    )
+  }
+}

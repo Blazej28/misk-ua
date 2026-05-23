@@ -1,0 +1,325 @@
+'use client'
+
+import { useState, useEffect, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
+import Image from 'next/image'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { CheckCircle2, User, Mail, Lock, Phone, Building2 } from 'lucide-react'
+import { toast } from 'sonner'
+
+interface AccountantInfo {
+  name: string
+  email: string
+}
+
+function RegisterForm() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const refCode = searchParams.get('ref')
+
+  const [accountantInfo, setAccountantInfo] = useState<AccountantInfo | null>(null)
+  const [isValidatingCode, setIsValidatingCode] = useState(false)
+  const [isCodeValid, setIsCodeValid] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    companyName: '',
+    nip: '',
+  })
+
+  // Validate referral code on load
+  useEffect(() => {
+    if (refCode) {
+      validateReferralCode(refCode)
+    }
+  }, [refCode])
+
+  const validateReferralCode = async (code: string) => {
+    setIsValidatingCode(true)
+    try {
+      const response = await fetch(`/api/referral/${code}`)
+      if (response.ok) {
+        const data = await response.json()
+        if (data.valid) {
+          setIsCodeValid(true)
+          setAccountantInfo({
+            name: data.accountant.name,
+            email: data.accountant.email,
+          })
+        } else {
+          setError('Ten link rejestracyjny jest nieaktywny lub wygasł')
+        }
+      } else {
+        setError('Nieprawidłowy link rejestracyjny')
+      }
+    } catch {
+      setError('Nie udało się zweryfikować linku')
+    } finally {
+      setIsValidatingCode(false)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+
+    // Validation
+    if (formData.password !== formData.confirmPassword) {
+      setError('Hasła nie są identyczne')
+      return
+    }
+
+    if (formData.password.length < 8) {
+      setError('Hasło musi mieć co najmniej 8 znaków')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          referralCode: refCode,
+        }),
+      })
+
+      if (response.ok) {
+        toast.success('Konto zostało utworzone!')
+        router.push('/login?registered=true')
+      } else {
+        const data = await response.json()
+        setError(data.error || 'Nie udało się utworzyć konta')
+      }
+    } catch {
+      setError('Wystąpił błąd podczas rejestracji')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData(prev => ({
+      ...prev,
+      [e.target.name]: e.target.value,
+    }))
+  }
+
+  if (isValidatingCode) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6 text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4" />
+            <p className="text-muted-foreground">Weryfikowanie linku rejestracyjnego...</p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-background p-4">
+      <Card className="w-full max-w-lg">
+        <CardHeader className="text-center">
+          <div className="flex justify-center mb-4">
+            <div className="relative h-16 w-16 overflow-hidden rounded-lg">
+              <Image
+                src="/images/logo.png"
+                alt="Twoja Super Księgowa"
+                fill
+                className="object-cover"
+              />
+            </div>
+          </div>
+          <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
+          <CardDescription>
+            Zarejestruj się i zacznij korzystać z usług księgowych online
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* Referral Code Info */}
+          {isCodeValid && accountantInfo && (
+            <Alert className="mb-6 border-green-200 bg-green-50">
+              <CheckCircle2 className="h-4 w-4 text-green-600" />
+              <AlertDescription className="text-green-800">
+                <div className="font-medium">Zostaniesz klientem księgowej:</div>
+                <div className="flex items-center gap-2 mt-1">
+                  <Badge variant="secondary" className="bg-green-100 text-green-800">
+                    {accountantInfo.name}
+                  </Badge>
+                </div>
+                <p className="text-sm mt-2 text-green-700">
+                  Po rejestracji {accountantInfo.name} będzie Twoją główną księgową i będzie mieć dostęp do Twoich dokumentów.
+                </p>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {error && (
+            <Alert variant="destructive" className="mb-6">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid gap-4">
+              {/* Personal Info */}
+              <div className="grid gap-2">
+                <Label htmlFor="name">Imię i nazwisko</Label>
+                <div className="relative">
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="name"
+                    name="name"
+                    placeholder="Jan Kowalski"
+                    value={formData.name}
+                    onChange={handleChange}
+                    className="pl-10"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="email">Email</Label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    placeholder="jan@example.com"
+                    value={formData.email}
+                    onChange={handleChange}
+                    className="pl-10"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="phone">Telefon</Label>
+                <div className="relative">
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="phone"
+                    name="phone"
+                    placeholder="+48 600 000 000"
+                    value={formData.phone}
+                    onChange={handleChange}
+                    className="pl-10"
+                  />
+                </div>
+              </div>
+
+              {/* Company Info (optional) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="companyName">Nazwa firmy (opcjonalnie)</Label>
+                  <div className="relative">
+                    <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      id="companyName"
+                      name="companyName"
+                      placeholder="Moja Firma"
+                      value={formData.companyName}
+                      onChange={handleChange}
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="nip">NIP (opcjonalnie)</Label>
+                  <Input
+                    id="nip"
+                    name="nip"
+                    placeholder="0000000000"
+                    value={formData.nip}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div className="grid gap-2">
+                <Label htmlFor="password">Hasło</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    placeholder="Minimum 8 znaków"
+                    value={formData.password}
+                    onChange={handleChange}
+                    className="pl-10"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="confirmPassword">Powtórz hasło</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type="password"
+                    placeholder="Powtórz hasło"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    className="pl-10"
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? 'Rejestrowanie...' : 'Zarejestruj się'}
+            </Button>
+          </form>
+
+          <div className="mt-6 text-center text-sm">
+            <span className="text-muted-foreground">Masz już konto? </span>
+            <Link href="/login" className="text-primary hover:underline font-medium">
+              Zaloguj się
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6 text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4" />
+            <p className="text-muted-foreground">Ładowanie...</p>
+          </CardContent>
+        </Card>
+      </div>
+    }>
+      <RegisterForm />
+    </Suspense>
+  )
+}
