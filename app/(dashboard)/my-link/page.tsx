@@ -264,9 +264,15 @@ export default function MyLinkPage() {
                   <TableRow key={code.id}>
                     <TableCell className="font-medium">{code.name || 'Link główny'}</TableCell>
                     <TableCell>
-                      <code className="text-xs bg-muted px-2 py-1 rounded">
-                        {getRegisterLink(code.code)}
-                      </code>
+                      <button
+                        onClick={() => copyToClipboard(code.code)}
+                        className="text-left cursor-pointer hover:bg-muted/50 rounded transition-colors"
+                        title="Kliknij aby skopiować"
+                      >
+                        <code className="text-xs bg-muted px-2 py-1 rounded block max-w-[300px] truncate">
+                          {getRegisterLink(code.code)}
+                        </code>
+                      </button>
                     </TableCell>
                     <TableCell className="text-center">
                       <Badge variant="secondary">{code.uses_count}</Badge>

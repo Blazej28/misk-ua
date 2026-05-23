@@ -48,11 +48,12 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
+      valid: true,
       referralCode: {
         id: referralCode.id,
         code: referralCode.code,
-        accountant: referralCode.accountant,
-      }
+      },
+      accountant: referralCode.accountant,
     })
   } catch (error) {
     console.error('[v0] Error validating referral code:', error)
