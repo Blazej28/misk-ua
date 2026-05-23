@@ -24,6 +24,7 @@ import {
   Trash2,
   Crown,
   UserCog,
+  Check,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -548,10 +549,31 @@ export default function CompaniesPage() {
           </div>
           
           {canManageRoles && (
-            <Button onClick={() => setIsInviteDialogOpen(true)}>
-              <UserPlus className="h-4 w-4 mr-2" />
-              Zaproś użytkownika
-            </Button>
+            <div className="flex items-center gap-2">
+              {/* Przycisk przełączenia firmy */}
+              {activeCompany?.id !== selectedCompany.id && (
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setActiveCompany(selectedCompany)
+                    toast.success(`Przełączono na firmę: ${selectedCompany.name}`)
+                  }}
+                >
+                  <Building2 className="h-4 w-4 mr-2" />
+                  Przełącz na tę firmę
+                </Button>
+              )}
+              {activeCompany?.id === selectedCompany.id && (
+                <Badge variant="secondary" className="h-9 px-3 flex items-center gap-2">
+                  <Check className="h-4 w-4" />
+                  Aktywna firma
+                </Badge>
+              )}
+              <Button onClick={() => setIsInviteDialogOpen(true)}>
+                <UserPlus className="h-4 w-4 mr-2" />
+                Zaproś użytkownika
+              </Button>
+            </div>
           )}
         </div>
 

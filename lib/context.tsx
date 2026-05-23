@@ -1,7 +1,8 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
-import { mockCompanies, mockUsers, mockCompanyUsers, getUserCompanies, getUserRoleInCompany } from './mock-data'
+import { mockUsers, getUserRoleInCompany } from './mock-data'
+import { useDataStore } from './store'
 import type { Company, User, UserRole } from './types'
 
 interface AppContextType {
@@ -22,6 +23,9 @@ interface AppContextType {
   
   // User switching (for demo purposes)
   switchUser: (userId: string) => void
+  
+  // Refresh companies from database
+  refreshCompanies: () => Promise<void>
 }
 
 const AppContext = createContext<AppContextType | null>(null)
@@ -41,32 +45,45 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
   const [viewMode, setViewMode] = useState<'accountant' | 'client'>('accountant')
   
+  // Use store's getUserCompanies which includes DB companies
+  const { getUserCompanies, loadUserCompaniesFromDb } = useDataStore()
   const userCompanies = getUserCompanies(currentUser.id)
   
   const activeRole = activeCompany 
     ? (getUserRoleInCompany(currentUser.id, activeCompany.id) as UserRole | undefined) ?? null
     : null
   
-  // Initialize on user change
+  // Load companies from database on mount and user change
   useEffect(() => {
-    const companies = getUserCompanies(currentUser.id)
-    if (companies.length > 0) {
-      setActiveCompanyState(companies[0])
-    } else {
+    loadUserCompaniesFromDb(currentUser.id)
+  }, [currentUser.id, loadUserCompaniesFromDb])
+  
+  // Initialize active company when userCompanies changes
+  useEffect(() => {
+    if (userCompanies.length > 0 && !activeCompany) {
+      setActiveCompanyState(userCompanies[0])
+    } else if (userCompanies.length > 0 && activeCompany) {
+      // Check if active company is still in the list
+      const stillExists = userCompanies.find(c => c.id === activeCompany.id)
+      if (!stillExists) {
+        setActiveCompanyState(userCompanies[0])
+      }
+    } else if (userCompanies.length === 0) {
       setActiveCompanyState(null)
     }
-    
-    // Auto-switch view mode based on role
-    const firstRole = companies.length > 0 
-      ? getUserRoleInCompany(currentUser.id, companies[0].id)
-      : null
-    
-    if (firstRole === 'accountant' || firstRole === 'accountant_admin' || firstRole === 'super_admin') {
-      setViewMode('accountant')
-    } else {
-      setViewMode('client')
+  }, [userCompanies, activeCompany])
+  
+  // Auto-switch view mode based on first company role
+  useEffect(() => {
+    if (userCompanies.length > 0) {
+      const firstRole = getUserRoleInCompany(currentUser.id, userCompanies[0].id)
+      if (firstRole === 'accountant' || firstRole === 'accountant_admin' || firstRole === 'super_admin') {
+        setViewMode('accountant')
+      } else {
+        setViewMode('client')
+      }
     }
-  }, [currentUser])
+  }, [currentUser.id, userCompanies])
   
   // Also update when initialUserId changes
   useEffect(() => {
@@ -89,6 +106,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [])
   
+  const refreshCompanies = useCallback(async () => {
+    await loadUserCompaniesFromDb(currentUser.id)
+  }, [currentUser.id, loadUserCompaniesFromDb])
+  
   return (
     <AppContext.Provider value={{
       currentUser,
@@ -99,6 +120,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       viewMode,
       setViewMode,
       switchUser,
+      refreshCompanies,
     }}>
       {children}
     </AppContext.Provider>
