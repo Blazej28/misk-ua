@@ -14,6 +14,7 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
+  Settings2,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -108,6 +109,14 @@ const summaryCards = [
     bgColor: 'bg-rose-50',
     href: '/taxes?filter=overdue',
   },
+  {
+    title: 'Wzorce intencji AI',
+    value: null,
+    icon: Settings2,
+    color: 'text-violet-600',
+    bgColor: 'bg-violet-50',
+    href: '/admin/intent-patterns',
+  },
 ]
 
 export default function AccountantDashboard() {
@@ -159,7 +168,7 @@ export default function AccountantDashboard() {
                       {card.title}
                     </p>
                     <p className="text-2xl font-bold text-foreground">
-                      {card.value}
+                      {card.value !== null ? card.value : 'Konfiguruj'}
                     </p>
                   </div>
                 </div>
