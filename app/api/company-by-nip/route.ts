@@ -162,8 +162,21 @@ async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> 
 
 // Parse CEIDG v3 response
 function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data: CompanyData | null; error?: string } {
-  // API v3 zwraca tablicę "firmy" z obiektami firm
-  const firmy = (data?.firmy || data?.items || [data]) as Record<string, unknown>[]
+  // API v3 może zwracać różne struktury:
+  // - lista: { firmy: [...] }
+  // - szczegóły: { firma: [...], properties: [...] }
+  let firmy = data?.firmy as Record<string, unknown>[] | undefined
+  
+  // Szczegółowa odpowiedź ma pole "firma" (tablica)
+  if (!firmy && data?.firma) {
+    firmy = Array.isArray(data.firma) ? data.firma as Record<string, unknown>[] : [data.firma as Record<string, unknown>]
+  }
+  
+  // Fallback - dane bezpośrednio
+  if (!firmy || firmy.length === 0) {
+    firmy = [data] as Record<string, unknown>[]
+  }
+  
   const firma = firmy?.[0]
   
   if (!firma || typeof firma !== 'object') {
@@ -173,17 +186,16 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
 
   console.log('[v0] CEIDG firma object keys:', Object.keys(firma))
 
-  // W API v3 nazwa firmy jest w polu "nazwa" lub "firma"
+  // W API v3 nazwa firmy jest w polu "nazwa"
   const businessName = (
     firma.nazwa || 
-    firma.firma ||
     firma.firmaPrzedsiebiorcy || 
     firma.nazwaSkrocona ||
     ''
   ) as string
 
-  if (!businessName) {
-    console.log('[v0] CEIDG: No business name found')
+  if (!businessName || typeof businessName !== 'string') {
+    console.log('[v0] CEIDG: No valid business name found, got:', typeof businessName)
     return { data: null }
   }
 
@@ -197,9 +209,6 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
       firma.adresZamieszkania,
       firma.adresSiedziby,
       firma.adres,
-      // Szczegółowe dane mogą mieć inne struktury
-      (firma.dane as Record<string, unknown>)?.adres,
-      (firma.danePodstawowe as Record<string, unknown>)?.adres,
     ]
     for (const addr of candidates) {
       if (addr && typeof addr === 'object' && Object.keys(addr as object).length > 0) {
