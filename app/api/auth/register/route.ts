@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
       if (!companyError && newCompany) {
         companyId = newCompany.id
 
-        // Link user to company with selected role
+        // Link user to company with selected role (owner/admin)
         await supabase
           .from('company_users')
           .insert({
@@ -143,6 +143,19 @@ export async function POST(request: NextRequest) {
             user_id: userId,
             role: userRole,
           })
+
+        // If referral code was used, also add accountant to this company
+        if (accountantId) {
+          await supabase
+            .from('company_users')
+            .insert({
+              company_id: companyId,
+              user_id: accountantId,
+              role: 'accountant',
+            })
+          
+          console.log(`[v0] Added accountant ${accountantId} to company ${companyId}`)
+        }
       }
     }
 
