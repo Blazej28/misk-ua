@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { mockUsers } from './mock-data'
 import { useDataStore } from './store'
+import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
 
 interface AppContextType {
@@ -36,14 +37,33 @@ interface AppProviderProps {
 }
 
 export function AppProvider({ children, initialUserId }: AppProviderProps) {
-  // Find initial user - either from initialUserId prop or default to first user
-  const initialUser = initialUserId 
-    ? mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
-    : mockUsers[0]
+  // Get authenticated user from AuthProvider
+  const { user: authUser, userType } = useAuth()
+  
+  // Find initial user - prioritize auth user, then initialUserId, then fallback to mock
+  const initialUser = authUser 
+    ? authUser
+    : (initialUserId 
+        ? mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
+        : mockUsers[0])
   
   const [currentUser, setCurrentUser] = useState<User>(initialUser)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
-  const [viewMode, setViewMode] = useState<'accountant' | 'client'>('accountant')
+  const [viewMode, setViewMode] = useState<'accountant' | 'client'>(userType === 'accountant' ? 'accountant' : 'client')
+  
+  // Sync currentUser with authUser when it changes
+  useEffect(() => {
+    if (authUser) {
+      setCurrentUser(authUser)
+    }
+  }, [authUser])
+  
+  // Sync viewMode with userType from auth
+  useEffect(() => {
+    if (userType) {
+      setViewMode(userType)
+    }
+  }, [userType])
   
   // Use store's functions which include DB data
   const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
@@ -74,8 +94,11 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [userCompanies, activeCompany])
   
-  // Auto-switch view mode based on ANY accountant role across all companies
+  // Auto-switch view mode for mock users only (auth users get viewMode from userType)
   useEffect(() => {
+    // Skip if we have an authenticated user - their viewMode comes from auth
+    if (authUser) return
+    
     if (userCompanies.length > 0) {
       // Check if user has accountant role in ANY company
       const hasAccountantRole = userCompanies.some(company => {
@@ -89,9 +112,9 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
         setViewMode('client')
       }
     }
-  }, [currentUser.id, userCompanies, getUserRoleInCompany])
+  }, [authUser, currentUser.id, userCompanies, getUserRoleInCompany])
   
-  // Also update when initialUserId changes
+  // Also update when initialUserId changes (for mock users only)
   useEffect(() => {
     if (initialUserId) {
       const user = mockUsers.find(u => u.id === initialUserId)
