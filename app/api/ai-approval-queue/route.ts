@@ -2,6 +2,29 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { updateInteractionFeedback } from '@/lib/ai-helper'
 
+// Helper: Get user's accessible company IDs
+async function getUserAccessibleCompanyIds(
+  supabase: ReturnType<typeof createServiceRoleClient>, 
+  userId: string, 
+  userRole: string
+): Promise<string[]> {
+  // Super admin can access all companies
+  if (userRole === 'super_admin') {
+    const { data: allCompanies } = await supabase
+      .from('companies')
+      .select('id')
+    return allCompanies?.map(c => c.id) || []
+  }
+  
+  // For all other users, get companies they have access to via company_users
+  const { data: companyUsers } = await supabase
+    .from('company_users')
+    .select('company_id')
+    .eq('user_id', userId)
+  
+  return companyUsers?.map(cu => cu.company_id) || []
+}
+
 /**
  * GET /api/ai-approval-queue
  * Fetch pending AI responses awaiting accountant approval
@@ -13,7 +36,25 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status') || 'pending_accountant_approval'
     const companyId = searchParams.get('company_id')
+    const userId = searchParams.get('user_id')
+    const userRole = searchParams.get('user_role') || ''
     const limit = parseInt(searchParams.get('limit') || '50')
+    
+    // SECURITY: Get accessible companies for user
+    let accessibleCompanyIds: string[] = []
+    if (userId) {
+      accessibleCompanyIds = await getUserAccessibleCompanyIds(supabase, userId, userRole)
+      
+      // If user has no companies, return empty list
+      if (accessibleCompanyIds.length === 0 && userRole !== 'super_admin') {
+        return NextResponse.json({
+          success: true,
+          responses: [],
+          count: 0,
+          message: 'User has no accessible companies'
+        })
+      }
+    }
     
     // Build query
     let query = supabase
@@ -34,8 +75,19 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(limit)
     
+    // SECURITY: Filter by company
     if (companyId) {
+      // If specific company requested, verify user has access
+      if (userId && userRole !== 'super_admin' && !accessibleCompanyIds.includes(companyId)) {
+        return NextResponse.json({
+          success: false,
+          error: 'Access denied to this company'
+        }, { status: 403 })
+      }
       query = query.eq('company_id', companyId)
+    } else if (userId && userRole !== 'super_admin' && accessibleCompanyIds.length > 0) {
+      // No specific company - filter to user's accessible companies only
+      query = query.in('company_id', accessibleCompanyIds)
     }
     
     const { data: interactions, error } = await query

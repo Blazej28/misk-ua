@@ -29,6 +29,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
+import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatTime } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
@@ -69,7 +70,8 @@ interface Conversation {
 }
 
 export default function WhatsAppPage() {
-  const { viewMode } = useApp()
+  const { viewMode, activeCompany, currentUser, userCompanies } = useApp()
+  const { currentUser: authUser } = useAuth()
   const [messages, setMessages] = useState<WhatsAppMessage[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -77,17 +79,56 @@ export default function WhatsAppPage() {
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   
+  // Get the actual user (prefer authUser, fallback to currentUser from context)
+  const user = authUser || currentUser
+  
+  // Get user's accessible company IDs
+  const accessibleCompanyIds = userCompanies.map(c => c.id)
+  
   // Pobierz wiadomości z bazy
   const fetchMessages = useCallback(async () => {
+    // SECURITY: Don't fetch if no user
+    if (!user) {
+      setLoading(false)
+      return
+    }
+    
+    // For non-super_admin, require active company
+    if (user.role !== 'super_admin' && !activeCompany) {
+      setMessages([])
+      setLoading(false)
+      return
+    }
+    
     setLoading(true)
     setError(null)
     
     try {
       const supabase = createClient()
-      const { data, error: fetchError } = await supabase
+      
+      // SECURITY: Build query with proper company filtering
+      let query = supabase
         .from('whatsapp_messages')
         .select('*')
         .order('created_at', { ascending: true })
+      
+      // Filter by company_id based on user role
+      if (user.role === 'super_admin') {
+        // Super admin can see all messages (no filter)
+      } else if (activeCompany) {
+        // Regular users: filter by active company only
+        query = query.eq('company_id', activeCompany.id)
+      } else if (accessibleCompanyIds.length > 0) {
+        // Fallback: filter by all user's accessible companies
+        query = query.in('company_id', accessibleCompanyIds)
+      } else {
+        // No companies = no messages
+        setMessages([])
+        setLoading(false)
+        return
+      }
+      
+      const { data, error: fetchError } = await query
       
       if (fetchError) {
         throw fetchError
@@ -100,9 +141,9 @@ export default function WhatsAppPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [user, activeCompany, accessibleCompanyIds])
   
-  // Pobierz wiadomości przy montowaniu
+  // Pobierz wiadomości przy montowaniu i zmianie firmy
   useEffect(() => {
     fetchMessages()
   }, [fetchMessages])
@@ -225,6 +266,23 @@ export default function WhatsAppPage() {
     } finally {
       setSending(false)
     }
+  }
+  
+  // No active company state for non-super_admin
+  if (user && user.role !== 'super_admin' && !activeCompany) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-200px)]">
+        <Card className="max-w-md">
+          <CardContent className="pt-6 text-center">
+            <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Wybierz firmę</h3>
+            <p className="text-muted-foreground mb-4">
+              Aby zobaczyć wiadomości WhatsApp, wybierz firmę z listy w górnym menu.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
   }
   
   // Loading state

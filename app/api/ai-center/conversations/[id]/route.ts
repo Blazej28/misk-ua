@@ -1,6 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
+// Helper: Check if user can access this conversation's company
+async function canUserAccessConversation(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  userId: string,
+  userRole: string,
+  companyId: string | null
+): Promise<boolean> {
+  // Super admin can access everything
+  if (userRole === 'super_admin') {
+    return true
+  }
+  
+  // Conversations without company_id are only visible to super_admin
+  if (!companyId) {
+    return false
+  }
+  
+  // Check if user has access to this company via company_users
+  const { data: access } = await supabase
+    .from('company_users')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('company_id', companyId)
+    .limit(1)
+  
+  return (access && access.length > 0) || false
+}
+
 // GET /api/ai-center/conversations/[id] - szczegóły konwersacji z wiadomościami
 export async function GET(
   request: NextRequest,
@@ -9,6 +37,9 @@ export async function GET(
   try {
     const supabase = createServiceRoleClient()
     const { id } = await params
+    const { searchParams } = new URL(request.url)
+    const userId = searchParams.get('user_id')
+    const userRole = searchParams.get('user_role') || ''
 
     // Pobierz konwersację
     const { data: conversation, error: convError } = await supabase
@@ -22,6 +53,23 @@ export async function GET(
         success: false, 
         error: 'Conversation not found' 
       }, { status: 404 })
+    }
+
+    // SECURITY: Check if user can access this conversation
+    if (userId) {
+      const canAccess = await canUserAccessConversation(
+        supabase, 
+        userId, 
+        userRole, 
+        conversation.company_id
+      )
+      
+      if (!canAccess) {
+        return NextResponse.json({ 
+          success: false, 
+          error: 'Access denied to this conversation' 
+        }, { status: 403 })
+      }
     }
 
     // Pobierz dane firmy jeśli jest przypisana
@@ -87,10 +135,34 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const supabase = createServiceRoleClient()
     const { id } = await params
     const body = await request.json()
     
-    const { status, assigned_to_user_id, unread_count } = body
+    const { status, assigned_to_user_id, unread_count, user_id, user_role } = body
+
+    // SECURITY: First get the conversation to check access
+    const { data: existing } = await supabase
+      .from('conversations')
+      .select('company_id')
+      .eq('id', id)
+      .single()
+    
+    if (existing && user_id) {
+      const canAccess = await canUserAccessConversation(
+        supabase,
+        user_id,
+        user_role || '',
+        existing.company_id
+      )
+      
+      if (!canAccess) {
+        return NextResponse.json({ 
+          success: false, 
+          error: 'Access denied' 
+        }, { status: 403 })
+      }
+    }
 
     const updateData: Record<string, any> = {
       updated_at: new Date().toISOString()

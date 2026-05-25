@@ -44,6 +44,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
+import { useAuth } from '@/lib/auth'
 import type { Conversation, WhatsAppMessage, AIDocumentClass, MissingDocument } from '@/lib/types'
 import { AI_DOCUMENT_CLASS_LABELS } from '@/lib/types'
 import { formatDistanceToNow, format } from 'date-fns'
@@ -54,7 +55,11 @@ export default function ConversationPage() {
   const params = useParams()
   const router = useRouter()
   const conversationId = params.conversationId as string
-  const { activeCompany, missingDocuments } = useApp()
+  const { activeCompany, missingDocuments, currentUser } = useApp()
+  const { currentUser: authUser } = useAuth()
+  
+  // Get the actual user
+  const user = authUser || currentUser
   
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<WhatsAppMessage[]>([])
@@ -62,14 +67,15 @@ export default function ConversationPage() {
   const [sending, setSending] = useState(false)
   const [messageText, setMessageText] = useState('')
   const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const [accessDenied, setAccessDenied] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // Pobierz dane konwersacji
   useEffect(() => {
-    if (conversationId) {
+    if (conversationId && user) {
       fetchConversation()
     }
-  }, [conversationId])
+  }, [conversationId, user])
 
   // Scroll do dołu przy nowych wiadomościach
   useEffect(() => {
@@ -77,10 +83,24 @@ export default function ConversationPage() {
   }, [messages])
 
   const fetchConversation = async () => {
+    if (!user) return
+    
     setLoading(true)
+    setAccessDenied(false)
     try {
-      const response = await fetch(`/api/ai-center/conversations/${conversationId}`)
+      // SECURITY: Pass user_id and user_role for access control
+      const params = new URLSearchParams()
+      params.set('user_id', user.id)
+      params.set('user_role', user.role)
+      
+      const response = await fetch(`/api/ai-center/conversations/${conversationId}?${params.toString()}`)
       const data = await response.json()
+      
+      if (response.status === 403) {
+        setAccessDenied(true)
+        toast.error('Brak dostępu do tej konwersacji')
+        return
+      }
       
       if (data.success) {
         setConversation(data.conversation)
@@ -169,6 +189,21 @@ export default function ConversationPage() {
     return (
       <div className="flex items-center justify-center h-full">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full">
+        <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
+        <h3 className="font-medium text-lg">Brak dostępu</h3>
+        <p className="text-muted-foreground text-center mt-2 max-w-md">
+          Nie masz uprawnień do przeglądania tej konwersacji. Możesz widzieć tylko rozmowy firm, do których masz dostęp.
+        </p>
+        <Button variant="outline" className="mt-4" onClick={() => router.push('/ai-center')}>
+          Wróć do listy
+        </Button>
       </div>
     )
   }

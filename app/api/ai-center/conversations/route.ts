@@ -1,23 +1,94 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
+// Helper: Get user's accessible company IDs
+async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createServiceRoleClient>, userId: string, userRole: string): Promise<string[]> {
+  // Super admin can access all companies
+  if (userRole === 'super_admin') {
+    const { data: allCompanies } = await supabase
+      .from('companies')
+      .select('id')
+    return allCompanies?.map(c => c.id) || []
+  }
+  
+  // For all other users, get companies they have access to via company_users
+  const { data: companyUsers } = await supabase
+    .from('company_users')
+    .select('company_id')
+    .eq('user_id', userId)
+  
+  return companyUsers?.map(cu => cu.company_id) || []
+}
+
 // GET /api/ai-center/conversations - lista konwersacji
 export async function GET(request: NextRequest) {
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('company_id')
+    const userId = searchParams.get('user_id')
+    const userRole = searchParams.get('user_role') || ''
     const status = searchParams.get('status')
     const limit = parseInt(searchParams.get('limit') || '50')
     const offset = parseInt(searchParams.get('offset') || '0')
 
-    // Najpierw sprawdź czy są jakiekolwiek konwersacje
-    let { data: conversations, error } = await supabase
+    // SECURITY: If user_id is provided, filter by user's accessible companies
+    let accessibleCompanyIds: string[] = []
+    
+    if (userId) {
+      accessibleCompanyIds = await getUserAccessibleCompanyIds(supabase, userId, userRole)
+      
+      // If user has no companies, return empty list (except for super_admin creating conversations)
+      if (accessibleCompanyIds.length === 0 && userRole !== 'super_admin') {
+        return NextResponse.json({
+          success: true,
+          conversations: [],
+          total: 0,
+          message: 'User has no accessible companies'
+        })
+      }
+    }
+
+    // Build query with proper filtering
+    let query = supabase
       .from('conversations')
       .select('*')
       .order('last_message_at', { ascending: false })
-      .limit(limit)
-      .range(offset, offset + limit - 1)
+    
+    // SECURITY: Filter by company_id
+    if (companyId) {
+      // If specific company requested, verify user has access
+      if (userId && userRole !== 'super_admin' && !accessibleCompanyIds.includes(companyId)) {
+        return NextResponse.json({
+          success: false,
+          error: 'Access denied to this company'
+        }, { status: 403 })
+      }
+      query = query.eq('company_id', companyId)
+    } else if (userId && userRole !== 'super_admin') {
+      // No specific company - filter to user's accessible companies only
+      if (accessibleCompanyIds.length > 0) {
+        query = query.in('company_id', accessibleCompanyIds)
+      } else {
+        // User has no companies, return empty
+        return NextResponse.json({
+          success: true,
+          conversations: [],
+          total: 0
+        })
+      }
+    }
+    // For super_admin without company_id filter, show all (no filter added)
+    
+    // Add status filter if provided
+    if (status) {
+      query = query.eq('status', status)
+    }
+    
+    // Add pagination
+    query = query.limit(limit).range(offset, offset + limit - 1)
+
+    let { data: conversations, error } = await query
 
     if (error) {
       console.error('[v0] Error fetching conversations:', error)
@@ -26,15 +97,22 @@ export async function GET(request: NextRequest) {
 
     // Jeśli brak konwersacji, utwórz je z istniejących wiadomości WhatsApp
     if (!conversations || conversations.length === 0) {
-      await createConversationsFromMessages()
+      await createConversationsFromMessages(supabase)
       
-      // Pobierz ponownie
-      const result = await supabase
+      // Pobierz ponownie z tymi samymi filtrami
+      let retryQuery = supabase
         .from('conversations')
         .select('*')
         .order('last_message_at', { ascending: false })
         .limit(limit)
       
+      if (companyId) {
+        retryQuery = retryQuery.eq('company_id', companyId)
+      } else if (userId && userRole !== 'super_admin' && accessibleCompanyIds.length > 0) {
+        retryQuery = retryQuery.in('company_id', accessibleCompanyIds)
+      }
+      
+      const result = await retryQuery
       conversations = result.data || []
     }
 
@@ -71,7 +149,7 @@ export async function GET(request: NextRequest) {
 }
 
 // Funkcja pomocnicza - tworzy konwersacje z istniejących wiadomości
-async function createConversationsFromMessages() {
+async function createConversationsFromMessages(supabase: ReturnType<typeof createServiceRoleClient>) {
   try {
     // Pobierz unikalne numery telefonów z wiadomości
     const { data: messages, error } = await supabase

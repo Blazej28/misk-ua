@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useApp } from '@/lib/context'
+import { useAuth } from '@/lib/auth'
 import type { Conversation, AIDocumentClass } from '@/lib/types'
 import { AI_DOCUMENT_CLASS_LABELS } from '@/lib/types'
 import { formatDistanceToNow } from 'date-fns'
@@ -41,7 +42,8 @@ import { pl } from 'date-fns/locale'
 
 export default function AICenterPage() {
   const router = useRouter()
-  const { activeCompany } = useApp()
+  const { activeCompany, currentUser, userCompanies } = useApp()
+  const { currentUser: authUser } = useAuth()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -49,20 +51,55 @@ export default function AICenterPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
 
+  // Get the actual user (prefer authUser, fallback to currentUser from context)
+  const user = authUser || currentUser
+
   // Pobierz konwersacje
   useEffect(() => {
     fetchConversations()
-  }, [activeCompany])
+  }, [activeCompany, user])
 
   const fetchConversations = async () => {
+    // SECURITY: Don't fetch if no user or no company for non-super_admin
+    if (!user) {
+      setLoading(false)
+      return
+    }
+    
+    // For clients/regular users, require active company
+    if (user.role !== 'super_admin' && !activeCompany) {
+      setConversations([])
+      setLoading(false)
+      return
+    }
+    
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (activeCompany?.id) params.set('company_id', activeCompany.id)
+      
+      // SECURITY: Always pass user_id and user_role for access control
+      params.set('user_id', user.id)
+      params.set('user_role', user.role)
+      
+      // For non-super_admin, always filter by active company
+      if (activeCompany?.id) {
+        params.set('company_id', activeCompany.id)
+      }
+      
+      const pendingParams = new URLSearchParams()
+      pendingParams.set('status', 'pending_accountant_approval')
+      pendingParams.set('limit', '100')
+      if (user) {
+        pendingParams.set('user_id', user.id)
+        pendingParams.set('user_role', user.role)
+      }
+      if (activeCompany?.id) {
+        pendingParams.set('company_id', activeCompany.id)
+      }
       
       const [convResponse, pendingResponse] = await Promise.all([
         fetch(`/api/ai-center/conversations?${params.toString()}`),
-        fetch('/api/ai-approval-queue?status=pending_accountant_approval&limit=100'),
+        fetch(`/api/ai-approval-queue?${pendingParams.toString()}`),
       ])
       
       const [convData, pendingData] = await Promise.all([
@@ -133,6 +170,34 @@ export default function AICenterPage() {
       case 'archived': return 'bg-gray-400'
       default: return 'bg-gray-400'
     }
+  }
+
+  // No active company state for non-super_admin
+  if (user && user.role !== 'super_admin' && !activeCompany) {
+    return (
+      <div className="flex flex-col h-full">
+        <div className="flex items-center justify-between p-6 border-b">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Bot className="h-6 w-6" />
+              Centrum AI
+            </h1>
+            <p className="text-muted-foreground">
+              Zarządzaj konwersacjami WhatsApp i analizuj dokumenty
+            </p>
+          </div>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center max-w-md">
+            <Building2 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Wybierz firmę</h3>
+            <p className="text-muted-foreground">
+              Aby zobaczyć konwersacje WhatsApp AI, wybierz firmę z listy w górnym menu.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
