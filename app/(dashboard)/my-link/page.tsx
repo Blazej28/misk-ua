@@ -63,10 +63,8 @@ export default function MyLinkPage() {
 
         // Fetch clients (users who registered with this accountant's codes)
         const clientsRes = await fetch(`/api/user-accountants?accountantId=${currentUser.id}`)
-        console.log('[v0] Clients response status:', clientsRes.status)
         if (clientsRes.ok) {
           const clientsData = await clientsRes.json()
-          console.log('[v0] Clients data:', clientsData)
           setClients(clientsData.clients || [])
         }
 
@@ -88,7 +86,6 @@ export default function MyLinkPage() {
   }, [currentUser.id])
 
   const handleCreateCode = async () => {
-    console.log('[v0] handleCreateCode START, currentUser:', currentUser?.id, 'name:', newCodeName)
     try {
       const response = await fetch('/api/referral', {
         method: 'POST',
@@ -98,24 +95,18 @@ export default function MyLinkPage() {
           name: newCodeName || 'Link główny',
         }),
       })
-      
-      console.log('[v0] Response status:', response.status)
 
       if (response.ok) {
         const data = await response.json()
-        console.log('[v0] Created code:', data)
         setReferralCodes(prev => [...prev, data.code])
         setNewCodeName('')
         setIsCreateDialogOpen(false)
         toast.success('Kod referral został utworzony')
-        console.log('[v0] handleCreateCode END - success, staying on page')
       } else {
-        const errorData = await response.text()
-        console.log('[v0] Error response:', errorData)
         toast.error('Nie udało się utworzyć kodu')
       }
     } catch (error) {
-      console.error('[v0] Error creating code:', error)
+      console.error('Error creating code:', error)
       toast.error('Wystąpił błąd')
     }
   }

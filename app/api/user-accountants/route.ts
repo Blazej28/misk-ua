@@ -12,51 +12,33 @@ export async function GET(request: NextRequest) {
   // Pobierz klientów dla księgowej
   if (accountantId) {
     try {
-      // Pobierz użytkowników którzy zarejestrowali się przez kody tej księgowej
+      // Najpierw pobierz kody referral tej księgowej
+      const { data: codes, error: codesError } = await supabase
+        .from('accountant_referral_codes')
+        .select('code')
+        .eq('accountant_user_id', accountantId)
+      
+      if (codesError) {
+        console.error('[v0] Error fetching codes:', codesError)
+        return NextResponse.json({ success: true, clients: [] })
+      }
+      
+      if (!codes || codes.length === 0) {
+        return NextResponse.json({ success: true, clients: [] })
+      }
+      
+      const codeValues = codes.map(c => c.code)
+      
+      // Pobierz użytkowników którzy użyli tych kodów
       const { data: clients, error } = await supabase
         .from('users')
-        .select(`
-          id,
-          name,
-          email,
-          phone,
-          role,
-          referred_by_code,
-          created_at
-        `)
-        .in('referred_by_code', 
-          supabase
-            .from('accountant_referral_codes')
-            .select('code')
-            .eq('accountant_user_id', accountantId)
-        )
+        .select('id, name, email, phone, role, referred_by_code, created_at')
+        .in('referred_by_code', codeValues)
         .order('created_at', { ascending: false })
-
+      
       if (error) {
         console.error('[v0] Error fetching clients:', error)
-        // Fallback - pobierz przez subquery
-        const { data: codes } = await supabase
-          .from('accountant_referral_codes')
-          .select('code')
-          .eq('accountant_user_id', accountantId)
-        
-        if (codes && codes.length > 0) {
-          const codeValues = codes.map(c => c.code)
-          const { data: clientsAlt, error: altError } = await supabase
-            .from('users')
-            .select('id, name, email, phone, role, referred_by_code, created_at')
-            .in('referred_by_code', codeValues)
-            .order('created_at', { ascending: false })
-          
-          if (altError) {
-            console.error('[v0] Error fetching clients (alt):', altError)
-            return NextResponse.json({ success: false, error: 'Failed to fetch clients' }, { status: 500 })
-          }
-          
-          return NextResponse.json({ success: true, clients: clientsAlt || [] })
-        }
-        
-        return NextResponse.json({ success: true, clients: [] })
+        return NextResponse.json({ success: false, error: 'Failed to fetch clients' }, { status: 500 })
       }
 
       return NextResponse.json({ success: true, clients: clients || [] })
@@ -66,18 +48,31 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Pobierz nieprzypisane firmy (dla admina)
+  // Pobierz nieprzypisane firmy (dla admina) - firmy bez księgowej w company_users
   if (unassigned === 'true') {
     try {
+      // Pobierz firmy które nie mają żadnego użytkownika z rolą accountant
       const { data: companies, error } = await supabase
         .from('companies')
-        .select('id, name, nip, status')
-        .is('accountant_id', null)
+        .select(`
+          id, 
+          name, 
+          nip, 
+          status,
+          company_users!inner(role)
+        `)
         .eq('status', 'active')
+        .not('company_users.role', 'eq', 'accountant')
       
       if (error) {
         console.error('[v0] Error fetching unassigned companies:', error)
-        return NextResponse.json({ success: false, error: 'Failed to fetch companies' }, { status: 500 })
+        // Fallback - pobierz wszystkie aktywne firmy
+        const { data: allCompanies } = await supabase
+          .from('companies')
+          .select('id, name, nip, status')
+          .eq('status', 'active')
+        
+        return NextResponse.json({ success: true, companies: allCompanies || [] })
       }
       
       return NextResponse.json({ success: true, companies: companies || [] })

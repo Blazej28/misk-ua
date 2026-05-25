@@ -137,21 +137,30 @@ export async function POST(request: NextRequest) {
         .single()
 
       console.log('[v0] Company creation result:', { newCompany, companyError })
+      if (companyError) {
+        console.error('[v0] Company creation error:', companyError)
+      }
       if (!companyError && newCompany) {
         companyId = newCompany.id
 
         // Link user to company with selected role (owner/admin)
-        await supabase
+        const { error: cuError } = await supabase
           .from('company_users')
           .insert({
             company_id: companyId,
             user_id: userId,
             role: userRole,
           })
+        
+        if (cuError) {
+          console.error('[v0] Error linking user to company:', cuError)
+        } else {
+          console.log('[v0] Linked user', userId, 'to company', companyId, 'with role', userRole)
+        }
 
         // If referral code was used, also add accountant to this company
         if (accountantId) {
-          await supabase
+          const { error: accError } = await supabase
             .from('company_users')
             .insert({
               company_id: companyId,
@@ -159,7 +168,11 @@ export async function POST(request: NextRequest) {
               role: 'accountant',
             })
           
-          console.log(`[v0] Added accountant ${accountantId} to company ${companyId}`)
+          if (accError) {
+            console.error('[v0] Error adding accountant to company:', accError)
+          } else {
+            console.log(`[v0] Added accountant ${accountantId} to company ${companyId}`)
+          }
         }
       }
     }
