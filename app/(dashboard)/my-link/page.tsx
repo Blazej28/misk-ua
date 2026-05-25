@@ -362,7 +362,7 @@ export default function MyLinkPage() {
                     <TableCell className="font-medium">{client.name}</TableCell>
                     <TableCell>{client.email}</TableCell>
                     <TableCell>
-                      {client.companies.length > 0 ? (
+                      {client.companies && client.companies.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {client.companies.map((company) => (
                             <Badge key={company.id} variant="outline">
