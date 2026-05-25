@@ -63,8 +63,10 @@ export default function MyLinkPage() {
 
         // Fetch clients (users who registered with this accountant's codes)
         const clientsRes = await fetch(`/api/user-accountants?accountantId=${currentUser.id}`)
+        console.log('[v0] Clients response status:', clientsRes.status)
         if (clientsRes.ok) {
           const clientsData = await clientsRes.json()
+          console.log('[v0] Clients data:', clientsData)
           setClients(clientsData.clients || [])
         }
 
