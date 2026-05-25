@@ -6,7 +6,8 @@ import {
   Building2, Users, Shield, FileWarning, AlertTriangle, 
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
-  Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus
+  Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
+  Pause, Play
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -77,7 +78,7 @@ export default function NimdaPage() {
   const [activeTab, setActiveTab] = useState('companies')
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<'problems' | 'name' | 'newest' | 'most-problems'>('problems')
-  const [filterStatus, setFilterStatus] = useState<'all' | 'problems' | 'no-accountant' | 'ok'>('all')
+  const [filterStatus, setFilterStatus] = useState<'all' | 'problems' | 'no-accountant' | 'ok' | 'suspended'>('all')
   
   // Dialog state
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false)
@@ -190,7 +191,10 @@ export default function NimdaPage() {
         result = result.filter(c => c.accountants.length === 0)
         break
       case 'ok':
-        result = result.filter(c => c.problemCount === 0)
+        result = result.filter(c => c.problemCount === 0 && c.status !== 'suspended')
+        break
+      case 'suspended':
+        result = result.filter(c => c.status === 'suspended')
         break
     }
     
@@ -218,7 +222,8 @@ export default function NimdaPage() {
     total: companiesWithProblems.length,
     withProblems: companiesWithProblems.filter(c => c.problemCount > 0).length,
     withoutAccountant: companiesWithProblems.filter(c => c.accountants.length === 0).length,
-    ok: companiesWithProblems.filter(c => c.problemCount === 0).length,
+    ok: companiesWithProblems.filter(c => c.problemCount === 0 && c.status !== 'suspended').length,
+    suspended: companiesWithProblems.filter(c => c.status === 'suspended').length,
   }), [companiesWithProblems])
   
   // Available accountants for assignment (excluding those already assigned as accountant to selected company)
@@ -413,17 +418,43 @@ export default function NimdaPage() {
           companyId,
         }),
       })
-      
       const data = await res.json()
-      
       if (data.success) {
         toast.success('Firma została usunięta')
         fetchData()
       } else {
-        toast.error(data.error || 'Błąd usuwania firmy')
+        toast.error(data.error || 'Błąd podczas usuwania firmy')
       }
-    } catch (error) {
-      toast.error('Błąd usuwania firmy')
+    } catch {
+      toast.error('Błąd podczas usuwania firmy')
+    }
+  }
+  
+  const handleToggleSuspend = async (companyId: string, currentStatus: string) => {
+    const newStatus = currentStatus === 'suspended' ? 'active' : 'suspended'
+    const action = newStatus === 'suspended' ? 'zawiesić' : 'odwiesić'
+    
+    if (!confirm(`Czy na pewno chcesz ${action} tę firmę?`)) return
+    
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-company',
+          companyId,
+          updates: { status: newStatus },
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        toast.success(newStatus === 'suspended' ? 'Firma została zawieszona' : 'Firma została odwieszona')
+        fetchData()
+      } else {
+        toast.error(data.error || `Błąd podczas ${action === 'zawiesić' ? 'zawieszania' : 'odwieszania'} firmy`)
+      }
+    } catch {
+      toast.error(`Błąd podczas ${action === 'zawiesić' ? 'zawieszania' : 'odwieszania'} firmy`)
     }
   }
   
@@ -582,6 +613,18 @@ export default function NimdaPage() {
                 </div>
               </CardContent>
             </Card>
+            
+            <Card 
+              className={`cursor-pointer transition-all bg-zinc-900 border-zinc-800 hover:bg-zinc-800 ${filterStatus === 'suspended' ? 'ring-2 ring-orange-500' : ''}`}
+              onClick={() => setFilterStatus('suspended')}
+            >
+              <CardContent className="pt-4 pb-4">
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-orange-400">{companyStats.suspended}</p>
+                  <p className="text-sm text-zinc-400">Zawieszone</p>
+                </div>
+              </CardContent>
+            </Card>
           </div>
           
           {/* Search and Sort */}
@@ -651,8 +694,14 @@ export default function NimdaPage() {
                     </TableCell>
                     <TableCell className="font-mono text-sm text-zinc-300">{company.nip || '-'}</TableCell>
                     <TableCell>
-                      <Badge variant={company.status === 'active' ? 'default' : 'secondary'} className={company.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : ''}>
-                        {company.status === 'active' ? 'Aktywna' : 'Nieaktywna'}
+                      <Badge 
+                        variant={company.status === 'active' ? 'default' : company.status === 'suspended' ? 'destructive' : 'secondary'} 
+                        className={
+                          company.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 
+                          company.status === 'suspended' ? 'bg-orange-500/20 text-orange-400 border-orange-500/30' : ''
+                        }
+                      >
+                        {company.status === 'active' ? 'Aktywna' : company.status === 'suspended' ? 'Zawieszona' : 'Nieaktywna'}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -708,11 +757,31 @@ export default function NimdaPage() {
                               setIsManageDialogOpen(true)
                             }}
                           >
-                            <Users className="h-4 w-4 mr-2" />
-                            Zarządzaj użytkownikami
+                          <Users className="h-4 w-4 mr-2" />
+                          Zarządzaj użytkownikami
                           </DropdownMenuItem>
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
+                            className={company.status === 'suspended' 
+                              ? "text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 cursor-pointer"
+                              : "text-orange-400 hover:bg-orange-500/20 hover:text-orange-300 cursor-pointer"
+                            }
+                            onClick={() => handleToggleSuspend(company.id, company.status)}
+                          >
+                            {company.status === 'suspended' ? (
+                              <>
+                                <Play className="h-4 w-4 mr-2" />
+                                Odwieś firmę
+                              </>
+                            ) : (
+                              <>
+                                <Pause className="h-4 w-4 mr-2" />
+                                Zawieś firmę
+                              </>
+                            )}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="bg-zinc-700" />
+                          <DropdownMenuItem
                             className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                             onClick={() => handleDeleteCompany(company.id)}
                           >
