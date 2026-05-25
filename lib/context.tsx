@@ -40,6 +40,9 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Get authenticated user from AuthProvider
   const { user: authUser, userType, isLoading: authLoading } = useAuth()
   
+  // Use store's functions which include DB data - MUST be before any conditional returns
+  const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
+  
   // For database users, ALWAYS use authUser. Only fall back to mock for demo users.
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
@@ -63,31 +66,20 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [authUser, authLoading, userType, initialUserId])
   
-  // Show loading while we don't have a user
-  if (!currentUser) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
-        </div>
-      </div>
-    )
-  }
-  
-  // Use store's functions which include DB data
-  const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
-  const userCompanies = getUserCompanies(currentUser.id)
+  // Get companies for current user (or empty array if no user yet)
+  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
   
   // Get role from store (which includes DB company_users)
-  const activeRole = activeCompany 
+  const activeRole = activeCompany && currentUser
     ? getUserRoleInCompany(currentUser.id, activeCompany.id)
     : null
   
   // Load companies from database on mount and user change
   useEffect(() => {
-    loadUserCompaniesFromDb(currentUser.id)
-  }, [currentUser.id, loadUserCompaniesFromDb])
+    if (currentUser) {
+      loadUserCompaniesFromDb(currentUser.id)
+    }
+  }, [currentUser, loadUserCompaniesFromDb])
   
   // Initialize active company when userCompanies changes
   useEffect(() => {
@@ -136,8 +128,22 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   }, [])
   
   const refreshCompanies = useCallback(async () => {
-    await loadUserCompaniesFromDb(currentUser.id)
-  }, [currentUser.id, loadUserCompaniesFromDb])
+    if (currentUser) {
+      await loadUserCompaniesFromDb(currentUser.id)
+    }
+  }, [currentUser, loadUserCompaniesFromDb])
+  
+  // Show loading while we don't have a user
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
+        </div>
+      </div>
+    )
+  }
   
   return (
     <AppContext.Provider value={{
