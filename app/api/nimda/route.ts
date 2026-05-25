@@ -51,6 +51,43 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(result)
       }
       
+      case 'check-nip': {
+        const nip = searchParams.get('nip')
+        if (!nip) {
+          return NextResponse.json({ exists: false })
+        }
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const { data: company } = await supabase
+          .from('companies')
+          .select('id, name')
+          .eq('nip', nip.replace(/[\s-]/g, ''))
+          .maybeSingle()
+        
+        return NextResponse.json({ 
+          exists: !!company,
+          companyId: company?.id,
+          companyName: company?.name,
+        })
+      }
+      
+      case 'search-users': {
+        const query = searchParams.get('query')
+        if (!query || query.length < 2) {
+          return NextResponse.json({ success: true, users: [] })
+        }
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const { data: users, error } = await supabase
+          .from('users')
+          .select('id, email, name, role')
+          .or(`name.ilike.%${query}%,email.ilike.%${query}%`)
+          .limit(10)
+        
+        if (error) {
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        return NextResponse.json({ success: true, users: users || [] })
+      }
+      
       default:
         return NextResponse.json(
           { success: false, error: 'Invalid type parameter' },
@@ -255,6 +292,159 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ 
           success: true, 
           roles: (roles || []).map(r => r.role) 
+        })
+      }
+      
+      case 'create-company-full': {
+        // Create company with all related data (owner, accountants, accounting profile)
+        const { company, accountingProfile, owner, accountantIds } = body
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        
+        // 1. Check if company with this NIP already exists
+        if (company.nip) {
+          const { data: existingCompany } = await supabase
+            .from('companies')
+            .select('id')
+            .eq('nip', company.nip)
+            .maybeSingle()
+          
+          if (existingCompany) {
+            return NextResponse.json({ 
+              success: false, 
+              error: 'Firma z tym NIP już istnieje w systemie' 
+            })
+          }
+        }
+        
+        // 2. Create the company
+        const { data: newCompany, error: companyError } = await supabase
+          .from('companies')
+          .insert({
+            name: company.name,
+            nip: company.nip,
+            regon: company.regon || null,
+            krs: company.krs || null,
+            address: company.address || null,
+            postal_code: company.postal_code || null,
+            city: company.city || null,
+            voivodeship: company.voivodeship || null,
+            country: company.country || 'Polska',
+            legal_form: company.legal_form || null,
+            status: company.status || 'active',
+            email: company.email || null,
+            phone: company.phone || null,
+          })
+          .select()
+          .single()
+        
+        if (companyError) {
+          console.error('[nimda-api] Error creating company:', companyError)
+          return NextResponse.json({ 
+            success: false, 
+            error: 'Błąd podczas tworzenia firmy: ' + companyError.message 
+          })
+        }
+        
+        const companyId = newCompany.id
+        
+        // 3. Create accounting profile if provided
+        if (accountingProfile) {
+          const { error: profileError } = await supabase
+            .from('accounting_profiles')
+            .insert({
+              company_id: companyId,
+              taxation_form: accountingProfile.taxation_form || 'not_set',
+              vat_status: accountingProfile.vat_status || 'no_vat',
+              business_type: accountingProfile.business_type || 'services',
+              has_leasing: accountingProfile.has_leasing || false,
+              has_car: accountingProfile.has_car || false,
+              has_company_phone: accountingProfile.has_company_phone || false,
+              has_foreign_subscriptions: accountingProfile.has_foreign_subscriptions || false,
+              has_insurance_policies: accountingProfile.has_insurance_policies || false,
+              accountant_notes: accountingProfile.accountant_notes || null,
+            })
+          
+          if (profileError) {
+            console.error('[nimda-api] Error creating accounting profile:', profileError)
+            // Don't fail the whole operation, just log the error
+          }
+        }
+        
+        // 4. Handle owner/admin
+        let ownerId: string | null = null
+        
+        if (owner.mode === 'existing' && owner.existingUserId) {
+          ownerId = owner.existingUserId
+        } else if (owner.mode === 'new' && owner.email) {
+          // Check if user with this email already exists
+          const { data: existingUser } = await supabase
+            .from('users')
+            .select('id')
+            .eq('email', owner.email)
+            .maybeSingle()
+          
+          if (existingUser) {
+            ownerId = existingUser.id
+          } else {
+            // Create new user
+            const password_hash = await bcrypt.hash('demo123', 10)
+            const { data: newUser, error: userError } = await supabase
+              .from('users')
+              .insert({
+                email: owner.email,
+                name: owner.name,
+                role: owner.globalRole || 'company_owner',
+                phone: owner.phone || null,
+                password_hash,
+              })
+              .select()
+              .single()
+            
+            if (userError) {
+              console.error('[nimda-api] Error creating owner:', userError)
+            } else {
+              ownerId = newUser.id
+            }
+          }
+        }
+        
+        // 5. Assign owner to company
+        if (ownerId) {
+          const companyRole = owner.companyRole || 'company_owner'
+          const { error: ownerAssignError } = await supabase
+            .from('company_users')
+            .insert({
+              company_id: companyId,
+              user_id: ownerId,
+              role: companyRole,
+            })
+          
+          if (ownerAssignError) {
+            console.error('[nimda-api] Error assigning owner:', ownerAssignError)
+          }
+        }
+        
+        // 6. Assign accountants
+        if (accountantIds && accountantIds.length > 0) {
+          for (const accountantId of accountantIds) {
+            const { error: accError } = await supabase
+              .from('company_users')
+              .insert({
+                company_id: companyId,
+                user_id: accountantId,
+                role: 'accountant',
+              })
+            
+            if (accError) {
+              console.error('[nimda-api] Error assigning accountant:', accError)
+            }
+          }
+        }
+        
+        return NextResponse.json({ 
+          success: true, 
+          company: newCompany,
+          companyId: companyId,
         })
       }
       

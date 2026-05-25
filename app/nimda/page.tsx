@@ -26,6 +26,7 @@ import { Separator } from '@/components/ui/separator'
 import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
+import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 
 // ==================== TYPES ====================
 
@@ -108,13 +109,6 @@ export default function NimdaPage() {
     role: 'client' as string,
     phone: '',
     password: '',
-  })
-  
-  // New company form
-  const [newCompany, setNewCompany] = useState({
-    name: '',
-    nip: '',
-    city: '',
   })
   
   // ==================== DATA FETCHING ====================
@@ -728,41 +722,6 @@ export default function NimdaPage() {
       }
     } catch (error) {
       toast.error('Błąd usuwania użytkownika')
-    }
-  }
-  
-  const handleAddCompany = async () => {
-    if (!newCompany.name) {
-      toast.error('Podaj nazwę firmy')
-      return
-    }
-    
-    setIsSaving(true)
-    try {
-      const res = await fetch('/api/nimda', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'create-company',
-          ...newCompany,
-          status: 'active',
-        }),
-      })
-      
-      const data = await res.json()
-      
-      if (data.success) {
-        toast.success('Firma została dodana')
-        setIsAddCompanyDialogOpen(false)
-        setNewCompany({ name: '', nip: '', city: '' })
-        fetchData()
-      } else {
-        toast.error(data.error || 'Błąd dodawania firmy')
-      }
-    } catch (error) {
-      toast.error('Błąd dodawania firmy')
-    } finally {
-      setIsSaving(false)
     }
   }
   
@@ -2100,62 +2059,13 @@ export default function NimdaPage() {
         </DialogContent>
       </Dialog>
       
-      {/* Add Company Dialog */}
-      <Dialog open={isAddCompanyDialogOpen} onOpenChange={setIsAddCompanyDialogOpen}>
-        <DialogContent className="bg-zinc-900 border-zinc-700 text-white">
-          <DialogHeader>
-            <DialogTitle className="text-white">Dodaj firmę</DialogTitle>
-            <DialogDescription className="text-zinc-400">
-              Utwórz nową firmę w systemie
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="company-name" className="text-zinc-300">Nazwa firmy *</Label>
-              <Input 
-                id="company-name"
-                value={newCompany.name}
-                onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
-                placeholder="Firma XYZ Sp. z o.o."
-                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
-              />
-            </div>
-            
-            <div className="space-y-2">
-              <Label htmlFor="company-nip" className="text-zinc-300">NIP</Label>
-              <Input 
-                id="company-nip"
-                value={newCompany.nip}
-                onChange={(e) => setNewCompany({ ...newCompany, nip: e.target.value })}
-                placeholder="1234567890"
-                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
-              />
-            </div>
-            
-            <div className="space-y-2">
-              <Label htmlFor="company-city" className="text-zinc-300">Miasto</Label>
-              <Input 
-                id="company-city"
-                value={newCompany.city}
-                onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })}
-                placeholder="Warszawa"
-                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
-              />
-            </div>
-          </div>
-          
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddCompanyDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
-              Anuluj
-            </Button>
-            <Button onClick={handleAddCompany} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700 text-white">
-              {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Dodaj
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Add Company Dialog - Full version with NIP lookup, owner, accountants */}
+      <AddCompanyDialog
+        open={isAddCompanyDialogOpen}
+        onOpenChange={setIsAddCompanyDialogOpen}
+        accountants={accountants}
+        onSuccess={fetchData}
+      />
     </div>
   )
 }
