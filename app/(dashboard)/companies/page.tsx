@@ -89,8 +89,8 @@ interface NipLookupResult {
 
 // Role labels and icons
 const roleLabels: Record<CompanyUserRole, string> = {
-  owner: 'Właściciel',
-  admin: 'Administrator',
+  company_owner: 'Właściciel',
+  company_admin: 'Administrator',
   accountant: 'Księgowa',
   invoicer: 'Fakturzysta',
   document_uploader: 'Dodający dokumenty',
@@ -99,8 +99,8 @@ const roleLabels: Record<CompanyUserRole, string> = {
 }
 
 const roleIcons: Record<CompanyUserRole, any> = {
-  owner: Crown,
-  admin: UserCog,
+  company_owner: Crown,
+  company_admin: UserCog,
   accountant: Shield,
   invoicer: FileText,
   document_uploader: FileText,
@@ -109,8 +109,8 @@ const roleIcons: Record<CompanyUserRole, any> = {
 }
 
 const roleColors: Record<CompanyUserRole, string> = {
-  owner: 'bg-amber-100 text-amber-700 border-amber-200',
-  admin: 'bg-blue-100 text-blue-700 border-blue-200',
+  company_owner: 'bg-amber-100 text-amber-700 border-amber-200',
+  company_admin: 'bg-blue-100 text-blue-700 border-blue-200',
   accountant: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   invoicer: 'bg-purple-100 text-purple-700 border-purple-200',
   document_uploader: 'bg-indigo-100 text-indigo-700 border-indigo-200',
@@ -210,11 +210,11 @@ export default function CompaniesPage() {
     : null
   
   // Czy aktualny użytkownik może zarządzać rolami (tylko właściciel lub admin)
-  const canManageRoles = currentUserCompanyRole === 'owner' || currentUserCompanyRole === 'admin'
+  const canManageRoles = currentUserCompanyRole === 'company_owner' || currentUserCompanyRole === 'company_admin'
   
   // Policz właścicieli i adminów w firmie
   const ownersAndAdmins = companyUsers.filter(cu => 
-    cu.role === 'owner' || cu.role === 'admin'
+    cu.role === 'company_owner' || cu.role === 'company_admin'
   )
   const ownersAndAdminsCount = ownersAndAdmins.length
   
@@ -226,8 +226,8 @@ export default function CompaniesPage() {
     }
     
     // Jeśli zmieniamy z właściciela/admina na niższą rolę
-    const wasOwnerOrAdmin = currentRole === 'owner' || currentRole === 'admin'
-    const willBeOwnerOrAdmin = newRole === 'owner' || newRole === 'admin'
+    const wasOwnerOrAdmin = currentRole === 'company_owner' || currentRole === 'company_admin'
+    const willBeOwnerOrAdmin = newRole === 'company_owner' || newRole === 'company_admin'
     
     // Jeśli degradujemy właściciela/admina i zostałby tylko 1 lub mniej
     // ALE: pozwól ostatniemu adminowi zmienić się na właściciela (to awans, nie degradacja)
@@ -257,7 +257,7 @@ export default function CompaniesPage() {
     }
     
     // Jeśli usuwamy właściciela/admina i zostałby tylko 1 lub mniej
-    const isOwnerOrAdmin = userRole === 'owner' || userRole === 'admin'
+    const isOwnerOrAdmin = userRole === 'company_owner' || userRole === 'company_admin'
     if (isOwnerOrAdmin && ownersAndAdminsCount <= 1) {
       return { 
         allowed: false, 
@@ -384,7 +384,7 @@ export default function CompaniesPage() {
           taxForm: newCompany.tax_form,
           vatPayer: newCompany.vat_payer,
           userId: currentUser.id,
-          role: 'owner',
+          role: 'company_owner',
         }),
       })
 
@@ -771,7 +771,7 @@ export default function CompaniesPage() {
             <div className="space-y-4 py-4">
               {(() => {
                 const cu = companyUsers.find(u => u.id === selectedCompanyUser)
-                const isLastAdmin = cu && (cu.role === 'owner' || cu.role === 'admin') && ownersAndAdminsCount <= 1
+                const isLastAdmin = cu && (cu.role === 'company_owner' || cu.role === 'company_admin') && ownersAndAdminsCount <= 1
                 
                 return (
                   <>
@@ -793,8 +793,8 @@ export default function CompaniesPage() {
                           {Object.entries(roleLabels).map(([value, label]) => {
                             // Jeśli ostatni admin - pozwól tylko na właściciela
                             const isDisabled = isLastAdmin && 
-                              value !== 'owner' &&
-                              (cu?.role === 'admin' || cu?.role === 'owner')
+                              value !== 'company_owner' &&
+                              (cu?.role === 'company_admin' || cu?.role === 'company_owner')
                             
                             return (
                               <SelectItem 

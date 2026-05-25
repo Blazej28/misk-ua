@@ -6,11 +6,14 @@ export type UserRole =
   | 'accountant_admin'      // Administrator biura księgowego
   | 'accountant'            // Księgowa
   | 'client'                // Klient (właściciel firmy)
+  | 'company_owner'         // Legacy - właściciel firmy
+  | 'company_admin'         // Legacy - admin firmy
+  | 'company_employee'      // Legacy - pracownik firmy
 
 // Role użytkownika w kontekście firmy (uprawnienia w company_users)
 export type CompanyUserRole = 
-  | 'owner'                 // Właściciel firmy
-  | 'admin'                 // Administrator
+  | 'company_owner'         // Właściciel firmy
+  | 'company_admin'         // Administrator
   | 'accountant'            // Księgowa przypisana do firmy
   | 'invoicer'              // Fakturzysta
   | 'document_uploader'     // Dodający dokumenty
@@ -22,11 +25,14 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   accountant_admin: 'Administrator biura',
   accountant: 'Księgowa',
   client: 'Klient',
+  company_owner: 'Właściciel firmy',
+  company_admin: 'Administrator firmy',
+  company_employee: 'Pracownik firmy',
 }
 
 export const COMPANY_USER_ROLE_LABELS: Record<CompanyUserRole, string> = {
-  owner: 'Właściciel',
-  admin: 'Administrator',
+  company_owner: 'Właściciel',
+  company_admin: 'Administrator',
   accountant: 'Księgowa',
   invoicer: 'Fakturzysta',
   document_uploader: 'Dodający dokumenty',
