@@ -50,10 +50,12 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   
   // Initialize user from auth when available
   useEffect(() => {
+    console.log('[v0] AppProvider useEffect - authLoading:', authLoading, 'authUser:', authUser?.email, 'userType:', userType)
     if (authLoading) return // Wait for auth to load
     
     if (authUser) {
       // Real user from database
+      console.log('[v0] Setting currentUser from authUser:', authUser.email, 'viewMode:', userType)
       setCurrentUser(authUser)
       setViewMode(userType === 'accountant' ? 'accountant' : 'client')
     } else if (initialUserId) {

@@ -86,7 +86,7 @@ export default function MyLinkPage() {
   }, [currentUser.id])
 
   const handleCreateCode = async () => {
-    console.log('[v0] handleCreateCode called, currentUser:', currentUser?.id, 'name:', newCodeName)
+    console.log('[v0] handleCreateCode START, currentUser:', currentUser?.id, 'name:', newCodeName)
     try {
       const response = await fetch('/api/referral', {
         method: 'POST',
@@ -106,6 +106,7 @@ export default function MyLinkPage() {
         setNewCodeName('')
         setIsCreateDialogOpen(false)
         toast.success('Kod referral został utworzony')
+        console.log('[v0] handleCreateCode END - success, staying on page')
       } else {
         const errorData = await response.text()
         console.log('[v0] Error response:', errorData)
@@ -256,7 +257,7 @@ export default function MyLinkPage() {
                 <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
                   Anuluj
                 </Button>
-                <Button onClick={handleCreateCode}>
+                <Button onClick={handleCreateCode} type="button">
                   Utwórz link
                 </Button>
               </DialogFooter>
