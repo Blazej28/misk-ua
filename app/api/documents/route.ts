@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { DocumentStatus } from '@/lib/types'
 
 // Helper function to convert Twilio URL to proxy URL
 function convertTwilioUrlToProxy(url: string | null): string {
@@ -20,6 +21,8 @@ function convertTwilioUrlToProxy(url: string | null): string {
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
 // GET /api/documents?allCompanies=true - pobierz wszystkie dokumenty (dla księgowej)
 export async function GET(request: NextRequest) {
+  const supabase = createServiceRoleClient()
+  
   try {
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('companyId')
@@ -83,6 +86,9 @@ export async function GET(request: NextRequest) {
       const isImage = msg.media_content_type?.startsWith('image/')
       const isPdf = msg.media_content_type === 'application/pdf'
       
+      // Map to valid DocumentStatus - use 'received' for WhatsApp documents
+      const status: DocumentStatus = msg.num_media > 0 ? 'received' : 'received'
+      
       return {
         id: msg.id,
         company_id: msg.company_id || companyId,
@@ -91,7 +97,7 @@ export async function GET(request: NextRequest) {
         file_type: isImage ? 'image' : (isPdf ? 'pdf' : 'other'),
         media_content_type: msg.media_content_type,
         category: msg.document_type || 'other',
-        status: msg.num_media > 0 ? 'received_from_whatsapp' : 'pending',
+        status,
         extracted_data: msg.extracted_data,
         sender_phone: msg.from_number || msg.user_phone,
         company_name: msg.company_name,

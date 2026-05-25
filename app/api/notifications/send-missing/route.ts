@@ -35,6 +35,8 @@ interface Recipient {
 // POST /api/notifications/send-missing
 // Wysyła listę brakujących dokumentów do wybranych odbiorców
 export async function POST(request: NextRequest) {
+  const supabase = createServiceRoleClient()
+  
   try {
     const { 
       company_id, 
@@ -267,6 +269,7 @@ export async function POST(request: NextRequest) {
 // GET /api/notifications/send-missing?company_id=xxx
 // Pobiera listę potencjalnych odbiorców
 export async function GET(request: NextRequest) {
+  const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const company_id = searchParams.get('company_id')
 

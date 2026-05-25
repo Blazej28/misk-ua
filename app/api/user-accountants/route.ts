@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // GET - pobierz księgowe użytkownika lub klientów księgowej
 export async function GET(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const userId = searchParams.get('userId')
   const accountantId = searchParams.get('accountantId')
@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
 
 // POST - dodaj księgową do użytkownika (używane przy rejestracji przez link)
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   try {
     const body = await request.json()
@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
 
 // DELETE - usuń księgową (tylko niezablokowane)
 export async function DELETE(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')
 
