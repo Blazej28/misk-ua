@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
         if (!nip) {
           return NextResponse.json({ exists: false })
         }
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         const { data: company } = await supabase
           .from('companies')
           .select('id, name')
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
         if (!query || query.length < 2) {
           return NextResponse.json({ success: true, users: [] })
         }
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         const { data: users, error } = await supabase
           .from('users')
           .select('id, email, name, role')
@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
         
         // Remove roles first
         for (const role of rolesToRemove || []) {
-          const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+          const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
           const { error } = await supabase
             .from('company_users')
             .delete()
@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
       case 'get-or-create-user': {
         // Get user by email or create new one
         const { email, name, role: globalRole } = body
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         // Check if user exists
         const { data: existingUser } = await supabase
@@ -262,7 +262,7 @@ export async function POST(request: NextRequest) {
       
       case 'search-users': {
         const { query } = body
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         const { data: users, error } = await supabase
           .from('users')
@@ -278,7 +278,7 @@ export async function POST(request: NextRequest) {
       
       case 'get-user-roles-in-company': {
         const { companyId, userId } = body
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         const { data: roles, error } = await supabase
           .from('company_users')
@@ -298,7 +298,7 @@ export async function POST(request: NextRequest) {
       case 'create-company-full': {
         // Create company with all related data (owner, accountants, accounting profile)
         const { company, accountingProfile, owner, accountantIds } = body
-        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         // 1. Check if company with this NIP already exists
         if (company.nip) {
