@@ -732,3 +732,164 @@ export interface IntentPattern {
   created_at: string
   updated_at: string
 }
+
+// ==================== JDG MVP - ACCOUNTING PROFILE ====================
+export type TaxationForm = 'ryczalt' | 'kpir' | 'karta_podatkowa' | 'other' | 'not_set'
+export type VatStatus = 'no_vat' | 'vat_active' | 'vat_exempt'
+export type BusinessType = 'services' | 'trade' | 'mixed' | 'other'
+
+export const TAXATION_FORM_LABELS: Record<TaxationForm, string> = {
+  ryczalt: 'Ryczałt',
+  kpir: 'KPiR (Książka Przychodów i Rozchodów)',
+  karta_podatkowa: 'Karta podatkowa',
+  other: 'Inna forma',
+  not_set: 'Nie ustawiono',
+}
+
+export const VAT_STATUS_LABELS: Record<VatStatus, string> = {
+  no_vat: 'Nie-VATowiec',
+  vat_active: 'Czynny VAT',
+  vat_exempt: 'Zwolniony z VAT',
+}
+
+export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
+  services: 'Usługi',
+  trade: 'Handel',
+  mixed: 'Mieszana',
+  other: 'Inna',
+}
+
+export interface AccountingProfile {
+  id: string
+  company_id: string
+  taxation_form: TaxationForm
+  vat_status: VatStatus
+  business_type: BusinessType
+  has_leasing: boolean
+  has_car: boolean
+  has_company_phone: boolean
+  has_foreign_subscriptions: boolean
+  has_insurance_policies: boolean
+  accountant_notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - MONTHLY CHECKLIST ====================
+export type JDGMonthStatus = 
+  | 'dokumenty_niekompletne'
+  | 'oczekuje_na_klienta'
+  | 'dokumenty_przyjete'
+  | 'gotowe_do_ksiegowania'
+  | 'w_trakcie_ksiegowania'
+  | 'rozliczenie_gotowe'
+  | 'podatki_do_zaplaty'
+  | 'miesiac_zamkniety'
+
+export const JDG_MONTH_STATUS_LABELS: Record<JDGMonthStatus, string> = {
+  dokumenty_niekompletne: 'Dokumenty niekompletne',
+  oczekuje_na_klienta: 'Oczekuje na klienta',
+  dokumenty_przyjete: 'Dokumenty przyjęte',
+  gotowe_do_ksiegowania: 'Gotowe do księgowania',
+  w_trakcie_ksiegowania: 'W trakcie księgowania',
+  rozliczenie_gotowe: 'Rozliczenie gotowe',
+  podatki_do_zaplaty: 'Podatki do zapłaty',
+  miesiac_zamkniety: 'Miesiąc zamknięty',
+}
+
+export interface MonthlyChecklist {
+  id: string
+  company_id: string
+  month: string // Format: YYYY-MM
+  month_status: JDGMonthStatus
+  client_confirmed_complete: boolean
+  client_confirmed_at?: string
+  client_confirmed_by?: string
+  detected_missing_items: string[] // JSON array of missing item descriptions
+  accountant_notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - CHECKLIST ITEMS ====================
+export type ChecklistItemStatus = 
+  | 'expected'
+  | 'added'
+  | 'missing'
+  | 'not_applicable'
+  | 'to_clarify'
+  | 'approved'
+
+export type ChecklistCategory = 
+  | 'sales_invoices'
+  | 'cost_invoices'
+  | 'bank_documents'
+  | 'zus'
+  | 'taxes'
+  | 'leasing'
+  | 'phone'
+  | 'car'
+  | 'subscriptions'
+  | 'insurance'
+  | 'other'
+
+export const CHECKLIST_ITEM_STATUS_LABELS: Record<ChecklistItemStatus, string> = {
+  expected: 'Oczekiwane',
+  added: 'Dodane',
+  missing: 'Brakuje',
+  not_applicable: 'Nie dotyczy',
+  to_clarify: 'Do wyjaśnienia',
+  approved: 'Zatwierdzone',
+}
+
+export const CHECKLIST_CATEGORY_LABELS: Record<ChecklistCategory, string> = {
+  sales_invoices: 'Faktury sprzedaży',
+  cost_invoices: 'Faktury kosztowe',
+  bank_documents: 'Dokumenty bankowe',
+  zus: 'ZUS',
+  taxes: 'Podatki',
+  leasing: 'Leasing',
+  phone: 'Telefon firmowy',
+  car: 'Samochód firmowy',
+  subscriptions: 'Subskrypcje zagraniczne',
+  insurance: 'Ubezpieczenia',
+  other: 'Inne',
+}
+
+export interface ChecklistItem {
+  id: string
+  checklist_id: string
+  category: ChecklistCategory
+  name: string
+  status: ChecklistItemStatus
+  auto_generated: boolean
+  document_id?: string
+  notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - FAQ PATTERNS ====================
+export type FAQCategory = 'zus' | 'taxes' | 'costs' | 'leasing' | 'vat' | 'general'
+
+export const FAQ_CATEGORY_LABELS: Record<FAQCategory, string> = {
+  zus: 'ZUS',
+  taxes: 'Podatki',
+  costs: 'Koszty',
+  leasing: 'Leasing',
+  vat: 'VAT',
+  general: 'Ogólne',
+}
+
+export interface FAQPattern {
+  id: string
+  intent_key: string
+  display_name: string
+  sample_questions: string[]
+  answer_template?: string
+  requires_accountant_approval: boolean
+  category: FAQCategory
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
