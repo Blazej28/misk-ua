@@ -94,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ? (isAccountantRole(currentUser.role) ? 'accountant' : 'client')
     : null
   
+  console.log('[v0] Auth: currentUser:', currentUser?.email, 'role:', currentUser?.role, 'userType:', userType)
+  
   const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     const supabase = createClient()
     

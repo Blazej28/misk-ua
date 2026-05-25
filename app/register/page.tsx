@@ -99,13 +99,16 @@ function RegisterForm() {
 
     setIsSubmitting(true)
     try {
+      const payload = {
+        ...formData,
+        referralCode: refCode,
+      }
+      console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
+      
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          referralCode: refCode,
-        }),
+        body: JSON.stringify(payload),
       })
 
       if (response.ok) {
