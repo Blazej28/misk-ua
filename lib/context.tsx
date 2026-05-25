@@ -54,6 +54,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     
     if (authUser) {
       // Real user from database
+      console.log('[v0] Context: Setting user from auth:', authUser.email, 'userType:', userType)
       setCurrentUser(authUser)
       setViewMode(userType === 'accountant' ? 'accountant' : 'client')
     } else if (initialUserId) {

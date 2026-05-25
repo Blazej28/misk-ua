@@ -134,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       
       // Login successful
+      console.log('[v0] Login successful for:', user.email, 'role:', user.role, 'isAccountant:', isAccountantRole(user.role))
       setCurrentUser(user)
       localStorage.setItem('auth_user_id', user.id)
       localStorage.setItem('auth_user_source', 'database')
