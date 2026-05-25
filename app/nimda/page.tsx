@@ -27,6 +27,7 @@ import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
+import { ConfirmationDialog, type ConfirmationState, initialConfirmationState, type ConfirmationVariant } from '@/components/nimda/confirmation-dialog'
 
 // ==================== TYPES ====================
 
@@ -101,6 +102,9 @@ export default function NimdaPage() {
   const [selectedCompany, setSelectedCompany] = useState<CompanyWithProblems | null>(null)
   const [selectedAccountantId, setSelectedAccountantId] = useState<string>('')
   const [isSaving, setIsSaving] = useState(false)
+  
+  // Confirmation dialog state
+  const [confirmation, setConfirmation] = useState<ConfirmationState>(initialConfirmationState)
   
   // New user form
   const [newUser, setNewUser] = useState({
@@ -327,9 +331,19 @@ export default function NimdaPage() {
         u.role === 'company_owner' || u.role === 'company_admin'
       )
       if (ownersAndAdmins.length <= 1) {
-        if (!confirm('Ta firma zostanie bez właściciela lub administratora. Czy na pewno chcesz kontynuować?')) {
-          return
-        }
+        // Show warning modal for last owner/admin
+        setConfirmation({
+          open: true,
+          title: 'Firma zostanie bez właściciela lub administratora',
+          description: `To ostatni właściciel lub administrator przypisany do firmy "${selectedCompany.name}".`,
+          helperText: 'Po tej operacji firma nie będzie miała osoby odpowiedzialnej po stronie klienta. Możesz to zrobić jako Super Admin, ale wymaga to świadomego potwierdzenia.',
+          confirmLabel: 'Kontynuuj mimo ryzyka',
+          cancelLabel: 'Anuluj',
+          variant: 'danger',
+          loading: false,
+          onConfirm: () => executeRemoveUserRole(userId, role, userName),
+        })
+        return
       }
     }
     
@@ -337,26 +351,45 @@ export default function NimdaPage() {
     if (role === 'accountant') {
       const accountants = selectedCompany.users.filter(u => u.role === 'accountant')
       if (accountants.length <= 1) {
-        if (!confirm('Ta firma zostanie bez przypisanej księgowej. Czy na pewno chcesz kontynuować?')) {
-          return
-        }
+        // Show warning modal for last accountant
+        setConfirmation({
+          open: true,
+          title: 'Firma zostanie bez księgowej',
+          description: `To ostatnia księgowa przypisana do firmy "${selectedCompany.name}".`,
+          helperText: 'Po tej operacji firma trafi do alertów jako firma bez przypisanej księgowej.',
+          confirmLabel: 'Usuń mimo to',
+          cancelLabel: 'Anuluj',
+          variant: 'warning',
+          loading: false,
+          onConfirm: () => executeRemoveUserRole(userId, role, userName),
+        })
+        return
       }
     }
     
-    setIsSaving(true)
+    // Show standard confirmation for role removal
+    const roleLabel = COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role
+    setConfirmation({
+      open: true,
+      title: 'Usuń rolę użytkownika',
+      description: `Czy na pewno chcesz usunąć rolę "${roleLabel}" użytkownika ${userName} w firmie "${selectedCompany.name}"?`,
+      helperText: 'Konto użytkownika nie zostanie usunięte. Usunięta zostanie tylko wybrana rola w tej firmie.',
+      confirmLabel: 'Usuń rolę',
+      cancelLabel: 'Anuluj',
+      variant: 'danger',
+      loading: false,
+      onConfirm: () => executeRemoveUserRole(userId, role, userName),
+    })
+  }
+  
+  // Execute the actual role removal
+  const executeRemoveUserRole = async (userId: string, role: string, userName: string) => {
+    if (!selectedCompany) return
+    
+    setConfirmation(prev => ({ ...prev, loading: true }))
+    
     try {
       const res = await fetch('/api/nimda', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'remove-accountant', // This function works for any role
-          companyId: selectedCompany.id,
-          userId: userId,
-        }),
-      })
-      
-      // Actually we need to use bulk update to remove specific role
-      const res2 = await fetch('/api/nimda', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -368,7 +401,7 @@ export default function NimdaPage() {
         }),
       })
       
-      const data = await res2.json()
+      const data = await res.json()
       
       if (data.success || data.removed?.length > 0) {
         toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została usunięta`)
@@ -385,13 +418,14 @@ export default function NimdaPage() {
             : selectedCompany.owners,
         }
         setSelectedCompany(updatedCompany)
+        setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.errors?.[0] || 'Błąd usuwania roli')
+        setConfirmation(prev => ({ ...prev, loading: false }))
       }
     } catch (error) {
       toast.error('Błąd usuwania roli')
-    } finally {
-      setIsSaving(false)
+      setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
   
@@ -582,9 +616,18 @@ export default function NimdaPage() {
       const userKeepsOwnerAdmin = newRoles.includes('company_owner') || newRoles.includes('company_admin')
       
       if (remainingOwnersAdmins.length === 0 && !userKeepsOwnerAdmin) {
-        if (!confirm('Ta firma zostanie bez właściciela lub administratora. Czy na pewno chcesz kontynuować?')) {
-          return
-        }
+        setConfirmation({
+          open: true,
+          title: 'Firma zostanie bez właściciela lub administratora',
+          description: `To ostatni właściciel lub administrator przypisany do firmy "${selectedCompany.name}".`,
+          helperText: 'Po tej operacji firma nie będzie miała osoby odpowiedzialnej po stronie klienta. Możesz to zrobić jako Super Admin, ale wymaga to świadomego potwierdzenia.',
+          confirmLabel: 'Kontynuuj mimo ryzyka',
+          cancelLabel: 'Anuluj',
+          variant: 'danger',
+          loading: false,
+          onConfirm: () => executeSaveUserRoles(rolesToAdd, rolesToRemove),
+        })
+        return
       }
     }
     
@@ -596,9 +639,18 @@ export default function NimdaPage() {
       const userKeepsAccountant = newRoles.includes('accountant')
       
       if (remainingAccountants.length === 0 && !userKeepsAccountant) {
-        if (!confirm('Ta firma zostanie bez przypisanej księgowej. Czy na pewno chcesz kontynuować?')) {
-          return
-        }
+        setConfirmation({
+          open: true,
+          title: 'Firma zostanie bez księgowej',
+          description: `To ostatnia księgowa przypisana do firmy "${selectedCompany.name}".`,
+          helperText: 'Po tej operacji firma trafi do alertów jako firma bez przypisanej księgowej.',
+          confirmLabel: 'Usuń mimo to',
+          cancelLabel: 'Anuluj',
+          variant: 'warning',
+          loading: false,
+          onConfirm: () => executeSaveUserRoles(rolesToAdd, rolesToRemove),
+        })
+        return
       }
     }
     
@@ -608,7 +660,17 @@ export default function NimdaPage() {
       return
     }
     
+    // No warning needed, execute directly
+    executeSaveUserRoles(rolesToAdd, rolesToRemove)
+  }
+  
+  // Execute the actual role save
+  const executeSaveUserRoles = async (rolesToAdd: string[], rolesToRemove: string[]) => {
+    if (!selectedCompany || !editingUserRoles) return
+    
+    setConfirmation(prev => prev.open ? { ...prev, loading: true } : prev)
     setIsSaving(true)
+    
     try {
       const res = await fetch('/api/nimda', {
         method: 'POST',
@@ -625,16 +687,19 @@ export default function NimdaPage() {
       const data = await res.json()
       
       if (data.success || data.added?.length > 0 || data.removed?.length > 0) {
-        toast.success('Role zostały zaktualizowane')
+        toast.success('Role użytkownika zostały zaktualizowane')
         fetchData()
         setManageSubView('main')
         setEditingUserRoles(null)
         setSelectedRoles([])
+        setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.errors?.[0] || 'Błąd aktualizacji ról')
+        setConfirmation(prev => prev.open ? { ...prev, loading: false } : prev)
       }
     } catch (error) {
       toast.error('Błąd aktualizacji ról')
+      setConfirmation(prev => prev.open ? { ...prev, loading: false } : prev)
     } finally {
       setIsSaving(false)
     }
@@ -699,8 +764,22 @@ export default function NimdaPage() {
     }
   }
   
-  const handleDeleteUser = async (userId: string) => {
-    if (!confirm('Czy na pewno chcesz usunąć tego użytkownika?')) return
+  const handleDeleteUser = async (userId: string, userName?: string) => {
+    setConfirmation({
+      open: true,
+      title: 'Usuń użytkownika',
+      description: `Czy na pewno chcesz usunąć użytkownika ${userName || 'tego użytkownika'}?`,
+      helperText: 'Ta operacja jest nieodwracalna. Użytkownik zostanie trwale usunięty z systemu wraz ze wszystkimi swoimi rolami we wszystkich firmach.',
+      confirmLabel: 'Usuń użytkownika',
+      cancelLabel: 'Anuluj',
+      variant: 'danger',
+      loading: false,
+      onConfirm: () => executeDeleteUser(userId),
+    })
+  }
+  
+  const executeDeleteUser = async (userId: string) => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
     
     try {
       const res = await fetch('/api/nimda', {
@@ -717,16 +796,33 @@ export default function NimdaPage() {
       if (data.success) {
         toast.success('Użytkownik został usunięty')
         fetchData()
+        setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.error || 'Błąd usuwania użytkownika')
+        setConfirmation(prev => ({ ...prev, loading: false }))
       }
     } catch (error) {
       toast.error('Błąd usuwania użytkownika')
+      setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
   
-  const handleDeleteCompany = async (companyId: string) => {
-    if (!confirm('Czy na pewno chcesz usunąć tę firmę?')) return
+  const handleDeleteCompany = async (companyId: string, companyName?: string) => {
+    setConfirmation({
+      open: true,
+      title: 'Usuń firmę',
+      description: `Czy na pewno chcesz usunąć firmę ${companyName || 'tę firmę'}?`,
+      helperText: 'Ta operacja jest nieodwracalna. Firma zostanie trwale usunięta z systemu wraz ze wszystkimi dokumentami i powiązaniami z użytkownikami.',
+      confirmLabel: 'Usuń firmę',
+      cancelLabel: 'Anuluj',
+      variant: 'danger',
+      loading: false,
+      onConfirm: () => executeDeleteCompany(companyId),
+    })
+  }
+  
+  const executeDeleteCompany = async (companyId: string) => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
     
     try {
       const res = await fetch('/api/nimda', {
@@ -741,19 +837,40 @@ export default function NimdaPage() {
       if (data.success) {
         toast.success('Firma została usunięta')
         fetchData()
+        setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.error || 'Błąd podczas usuwania firmy')
+        setConfirmation(prev => ({ ...prev, loading: false }))
       }
     } catch {
       toast.error('Błąd podczas usuwania firmy')
+      setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
   
-  const handleToggleSuspend = async (companyId: string, currentStatus: string) => {
+  const handleToggleSuspend = async (companyId: string, currentStatus: string, companyName?: string) => {
     const newStatus = currentStatus === 'suspended' ? 'active' : 'suspended'
-    const action = newStatus === 'suspended' ? 'zawiesić' : 'odwiesić'
+    const isSuspending = newStatus === 'suspended'
     
-    if (!confirm(`Czy na pewno chcesz ${action} tę firmę?`)) return
+    setConfirmation({
+      open: true,
+      title: isSuspending ? 'Zawieś firmę' : 'Aktywuj firmę',
+      description: isSuspending 
+        ? `Czy na pewno chcesz zawiesić firmę "${companyName || 'tę firmę'}"?`
+        : `Czy na pewno chcesz aktywować firmę "${companyName || 'tę firmę'}"?`,
+      helperText: isSuspending
+        ? 'Firma zostanie oznaczona jako zawieszona. Dane nie zostaną usunięte. Status będzie można później zmienić z powrotem na aktywny.'
+        : 'Firma ponownie otrzyma status aktywnej.',
+      confirmLabel: isSuspending ? 'Zawieś firmę' : 'Aktywuj firmę',
+      cancelLabel: 'Anuluj',
+      variant: isSuspending ? 'warning' : 'success',
+      loading: false,
+      onConfirm: () => executeToggleSuspend(companyId, newStatus),
+    })
+  }
+  
+  const executeToggleSuspend = async (companyId: string, newStatus: string) => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
     
     try {
       const res = await fetch('/api/nimda', {
@@ -767,13 +884,16 @@ export default function NimdaPage() {
       })
       const data = await res.json()
       if (data.success) {
-        toast.success(newStatus === 'suspended' ? 'Firma została zawieszona' : 'Firma została odwieszona')
+        toast.success(newStatus === 'suspended' ? 'Firma została zawieszona' : 'Firma została aktywowana')
         fetchData()
+        setConfirmation(initialConfirmationState)
       } else {
-        toast.error(data.error || `Błąd podczas ${action === 'zawiesić' ? 'zawieszania' : 'odwieszania'} firmy`)
+        toast.error(data.error || `Błąd podczas ${newStatus === 'suspended' ? 'zawieszania' : 'aktywowania'} firmy`)
+        setConfirmation(prev => ({ ...prev, loading: false }))
       }
     } catch {
-      toast.error(`Błąd podczas ${action === 'zawiesić' ? 'zawieszania' : 'odwieszania'} firmy`)
+      toast.error(`Błąd podczas ${newStatus === 'suspended' ? 'zawieszania' : 'aktywowania'} firmy`)
+      setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
   
@@ -1101,7 +1221,7 @@ export default function NimdaPage() {
                               ? "text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 cursor-pointer"
                               : "text-orange-400 hover:bg-orange-500/20 hover:text-orange-300 cursor-pointer"
                             }
-                            onClick={() => handleToggleSuspend(company.id, company.status)}
+                            onClick={() => handleToggleSuspend(company.id, company.status, company.name)}
                           >
                             {company.status === 'suspended' ? (
                               <>
@@ -1118,7 +1238,7 @@ export default function NimdaPage() {
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem
                             className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
-                            onClick={() => handleDeleteCompany(company.id)}
+                            onClick={() => handleDeleteCompany(company.id, company.name)}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
                             Usuń firmę
@@ -1198,7 +1318,7 @@ export default function NimdaPage() {
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
                             className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
-                            onClick={() => handleDeleteUser(user.id)}
+                            onClick={() => handleDeleteUser(user.id, user.name)}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
                             Usuń
@@ -2065,6 +2185,21 @@ export default function NimdaPage() {
         onOpenChange={setIsAddCompanyDialogOpen}
         accountants={accountants}
         onSuccess={fetchData}
+      />
+      
+      {/* Confirmation Dialog for dangerous actions */}
+      <ConfirmationDialog
+        open={confirmation.open}
+        onOpenChange={(open) => !confirmation.loading && setConfirmation(prev => ({ ...prev, open }))}
+        title={confirmation.title}
+        description={confirmation.description}
+        helperText={confirmation.helperText}
+        confirmLabel={confirmation.confirmLabel}
+        cancelLabel={confirmation.cancelLabel}
+        variant={confirmation.variant}
+        loading={confirmation.loading}
+        onConfirm={confirmation.onConfirm}
+        onCancel={() => setConfirmation(initialConfirmationState)}
       />
     </div>
   )

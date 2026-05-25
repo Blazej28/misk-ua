@@ -33,6 +33,7 @@ import {
 import { toast } from 'sonner'
 import type { FAQPattern, FAQCategory } from '@/lib/types'
 import { FAQ_CATEGORY_LABELS } from '@/lib/types'
+import { ConfirmationDialog, type ConfirmationState, initialConfirmationState } from '@/components/nimda/confirmation-dialog'
 
 const CATEGORY_COLORS: Record<FAQCategory, string> = {
   zus: 'bg-blue-500/20 text-blue-600 border-blue-500/30',
@@ -53,6 +54,7 @@ export default function FAQPatternsPage() {
   // Dialog state
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingPattern, setEditingPattern] = useState<FAQPattern | null>(null)
+  const [confirmation, setConfirmation] = useState<ConfirmationState>(initialConfirmationState)
   const [formData, setFormData] = useState({
     intent_key: '',
     display_name: '',
@@ -166,9 +168,22 @@ export default function FAQPatternsPage() {
   
   // Delete pattern
   const handleDelete = async (pattern: FAQPattern) => {
-    if (!confirm(`Czy na pewno chcesz usunąć wzorzec "${pattern.display_name}"?`)) return
+    setConfirmation({
+      open: true,
+      title: 'Usuń wzorzec FAQ',
+      description: `Czy na pewno chcesz usunąć wzorzec "${pattern.display_name}"?`,
+      helperText: 'Ta operacja jest nieodwracalna. Wzorzec zostanie trwale usunięty z systemu.',
+      confirmLabel: 'Usuń wzorzec',
+      cancelLabel: 'Anuluj',
+      variant: 'danger',
+      loading: false,
+      onConfirm: () => executeDelete(pattern),
+    })
+  }
+  
+  const executeDelete = async (pattern: FAQPattern) => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
     
-    setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
         method: 'POST',
@@ -184,13 +199,14 @@ export default function FAQPatternsPage() {
       if (data.success) {
         toast.success('Wzorzec został usunięty')
         fetchPatterns()
+        setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.error || 'Błąd usuwania')
+        setConfirmation(prev => ({ ...prev, loading: false }))
       }
     } catch (error) {
       toast.error('Błąd usuwania')
-    } finally {
-      setIsSaving(false)
+      setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
   
@@ -622,6 +638,21 @@ export default function FAQPatternsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      {/* Confirmation Dialog for delete */}
+      <ConfirmationDialog
+        open={confirmation.open}
+        onOpenChange={(open) => !confirmation.loading && setConfirmation(prev => ({ ...prev, open }))}
+        title={confirmation.title}
+        description={confirmation.description}
+        helperText={confirmation.helperText}
+        confirmLabel={confirmation.confirmLabel}
+        cancelLabel={confirmation.cancelLabel}
+        variant={confirmation.variant}
+        loading={confirmation.loading}
+        onConfirm={confirmation.onConfirm}
+        onCancel={() => setConfirmation(initialConfirmationState)}
+      />
     </div>
   )
 }
