@@ -1,0 +1,310 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { updateInteractionFeedback } from '@/lib/ai-helper'
+
+/**
+ * GET /api/ai-approval-queue
+ * Fetch pending AI responses awaiting accountant approval
+ */
+export async function GET(request: NextRequest) {
+  const supabase = createServiceRoleClient()
+  
+  try {
+    const searchParams = request.nextUrl.searchParams
+    const status = searchParams.get('status') || 'pending_accountant_approval'
+    const companyId = searchParams.get('company_id')
+    const limit = parseInt(searchParams.get('limit') || '50')
+    
+    // Build query
+    let query = supabase
+      .from('ai_interactions')
+      .select(`
+        id,
+        company_id,
+        customer_user_id,
+        customer_message,
+        detected_intent,
+        confidence,
+        ai_draft_answer,
+        status,
+        created_at,
+        conversation_id
+      `)
+      .eq('status', status)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    
+    if (companyId) {
+      query = query.eq('company_id', companyId)
+    }
+    
+    const { data: interactions, error } = await query
+    
+    if (error) {
+      console.error('[ai-approval-queue] Error fetching interactions:', error)
+      return NextResponse.json({
+        success: false,
+        error: 'Failed to fetch pending responses',
+      }, { status: 500 })
+    }
+    
+    // Enrich with company and user names
+    const companyIds = [...new Set(interactions?.filter(i => i.company_id).map(i => i.company_id) || [])]
+    const userIds = [...new Set(interactions?.filter(i => i.customer_user_id).map(i => i.customer_user_id) || [])]
+    
+    // Fetch company names
+    let companiesMap: Record<string, string> = {}
+    if (companyIds.length > 0) {
+      const { data: companies } = await supabase
+        .from('companies')
+        .select('id, name')
+        .in('id', companyIds)
+      
+      companiesMap = (companies || []).reduce((acc: Record<string, string>, c) => {
+        acc[c.id] = c.name
+        return acc
+      }, {})
+    }
+    
+    // Fetch user names
+    let usersMap: Record<string, { name: string; phone: string }> = {}
+    if (userIds.length > 0) {
+      const { data: users } = await supabase
+        .from('users')
+        .select('id, name, phone')
+        .in('id', userIds)
+      
+      usersMap = (users || []).reduce((acc: Record<string, { name: string; phone: string }>, u) => {
+        acc[u.id] = { name: u.name, phone: u.phone }
+        return acc
+      }, {})
+    }
+    
+    // Map to response format
+    const responses = (interactions || []).map(i => ({
+      id: i.id,
+      company_id: i.company_id,
+      company_name: i.company_id ? companiesMap[i.company_id] : null,
+      customer_user_id: i.customer_user_id,
+      customer_name: i.customer_user_id ? usersMap[i.customer_user_id]?.name : null,
+      customer_phone: i.customer_user_id ? usersMap[i.customer_user_id]?.phone : null,
+      customer_message: i.customer_message,
+      detected_intent: i.detected_intent,
+      confidence: i.confidence || 0,
+      ai_draft_answer: i.ai_draft_answer,
+      status: i.status,
+      created_at: i.created_at,
+      conversation_id: i.conversation_id,
+    }))
+    
+    return NextResponse.json({
+      success: true,
+      responses,
+      count: responses.length,
+    })
+    
+  } catch (error) {
+    console.error('[ai-approval-queue] Error:', error)
+    return NextResponse.json({
+      success: false,
+      error: 'Internal server error',
+    }, { status: 500 })
+  }
+}
+
+/**
+ * POST /api/ai-approval-queue
+ * Handle accountant actions: approve, edit, reject
+ */
+export async function POST(request: NextRequest) {
+  const supabase = createServiceRoleClient()
+  
+  try {
+    const body = await request.json()
+    const { action, interactionId, editedAnswer, sendToClient } = body
+    
+    if (!action || !interactionId) {
+      return NextResponse.json({
+        success: false,
+        error: 'Action and interactionId are required',
+      }, { status: 400 })
+    }
+    
+    // Get the interaction
+    const { data: interaction, error: fetchError } = await supabase
+      .from('ai_interactions')
+      .select('*')
+      .eq('id', interactionId)
+      .single()
+    
+    if (fetchError || !interaction) {
+      return NextResponse.json({
+        success: false,
+        error: 'Interaction not found',
+      }, { status: 404 })
+    }
+    
+    let result
+    
+    switch (action) {
+      case 'approve':
+        // Approve without changes
+        result = await updateInteractionFeedback(supabase, interactionId, 'approved', {
+          finalAnswerSent: interaction.ai_draft_answer,
+        })
+        
+        // Send to client via WhatsApp if requested
+        if (sendToClient && interaction.ai_draft_answer) {
+          await sendWhatsAppResponse(supabase, interaction)
+        }
+        break
+        
+      case 'edit':
+        // Approve with edits
+        if (!editedAnswer) {
+          return NextResponse.json({
+            success: false,
+            error: 'editedAnswer is required for edit action',
+          }, { status: 400 })
+        }
+        
+        result = await updateInteractionFeedback(supabase, interactionId, 'edited', {
+          finalAnswerSent: editedAnswer,
+        })
+        
+        // Send to client via WhatsApp if requested
+        if (sendToClient) {
+          await sendWhatsAppResponse(supabase, { ...interaction, ai_draft_answer: editedAnswer })
+        }
+        break
+        
+      case 'reject':
+        // Reject the AI response
+        result = await updateInteractionFeedback(supabase, interactionId, 'rejected')
+        break
+        
+      default:
+        return NextResponse.json({
+          success: false,
+          error: 'Invalid action',
+        }, { status: 400 })
+    }
+    
+    if (!result.success) {
+      return NextResponse.json({
+        success: false,
+        error: result.error,
+      }, { status: 500 })
+    }
+    
+    return NextResponse.json({
+      success: true,
+      message: `Action ${action} completed successfully`,
+    })
+    
+  } catch (error) {
+    console.error('[ai-approval-queue] Error:', error)
+    return NextResponse.json({
+      success: false,
+      error: 'Internal server error',
+    }, { status: 500 })
+  }
+}
+
+/**
+ * Send WhatsApp response using Twilio
+ * This is a simplified version - in production you'd want more error handling
+ */
+async function sendWhatsAppResponse(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  interaction: {
+    customer_user_id?: string
+    ai_draft_answer?: string
+    company_id?: string
+  }
+): Promise<void> {
+  try {
+    // Get user phone number
+    if (!interaction.customer_user_id) {
+      console.log('[ai-approval-queue] No customer_user_id, cannot send WhatsApp')
+      return
+    }
+    
+    const { data: user } = await supabase
+      .from('users')
+      .select('phone')
+      .eq('id', interaction.customer_user_id)
+      .single()
+    
+    if (!user?.phone) {
+      console.log('[ai-approval-queue] No phone number found for user')
+      return
+    }
+    
+    // Check if Twilio is configured
+    const accountSid = process.env.TWILIO_ACCOUNT_SID
+    const authToken = process.env.TWILIO_AUTH_TOKEN
+    const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER
+    
+    if (!accountSid || !authToken || !fromNumber) {
+      console.log('[ai-approval-queue] Twilio not configured')
+      return
+    }
+    
+    // Format phone number
+    const toNumber = user.phone.startsWith('+') ? user.phone : `+${user.phone}`
+    const toWhatsApp = `whatsapp:${toNumber}`
+    const fromWhatsApp = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`
+    
+    // Sanitize message (remove Polish diacritics for Twilio)
+    const message = (interaction.ai_draft_answer || '')
+      .replace(/ą/g, 'a').replace(/Ą/g, 'A')
+      .replace(/ć/g, 'c').replace(/Ć/g, 'C')
+      .replace(/ę/g, 'e').replace(/Ę/g, 'E')
+      .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+      .replace(/ń/g, 'n').replace(/Ń/g, 'N')
+      .replace(/ó/g, 'o').replace(/Ó/g, 'O')
+      .replace(/ś/g, 's').replace(/Ś/g, 'S')
+      .replace(/ź/g, 'z').replace(/Ź/g, 'Z')
+      .replace(/ż/g, 'z').replace(/Ż/g, 'Z')
+    
+    // Send via Twilio API
+    const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`
+    const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
+    
+    const formData = new URLSearchParams()
+    formData.append('From', fromWhatsApp)
+    formData.append('To', toWhatsApp)
+    formData.append('Body', message)
+    
+    const response = await fetch(twilioUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: formData.toString(),
+    })
+    
+    if (response.ok) {
+      console.log('[ai-approval-queue] WhatsApp message sent successfully')
+      
+      // Log outgoing message to database
+      await supabase.from('whatsapp_messages').insert({
+        from_number: fromWhatsApp,
+        to_number: toWhatsApp,
+        body: message,
+        direction: 'outgoing',
+        status: 'sent',
+        user_phone: toNumber,
+        company_id: interaction.company_id,
+      })
+    } else {
+      const errorText = await response.text()
+      console.error('[ai-approval-queue] Twilio error:', errorText)
+    }
+    
+  } catch (error) {
+    console.error('[ai-approval-queue] Error sending WhatsApp:', error)
+  }
+}

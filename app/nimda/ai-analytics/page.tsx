@@ -6,7 +6,8 @@ import {
   ArrowLeft, Brain, TrendingUp, TrendingDown, Minus, MessageSquare, 
   Bot, User, CheckCircle, AlertTriangle, Clock, Search, Filter,
   BarChart3, LineChart, Settings, AlertCircle, Plus, Sparkles,
-  ChevronRight, RefreshCw, Loader2, HelpCircle, Lightbulb
+  ChevronRight, RefreshCw, Loader2, HelpCircle, Lightbulb, Play,
+  Zap, ThumbsUp, ThumbsDown, Send
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -61,6 +62,32 @@ export default function AIAnalyticsPage() {
   const [confidenceThreshold, setConfidenceThreshold] = useState(70)
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(true)
   const [isSavingSettings, setIsSavingSettings] = useState(false)
+  
+  // Test pattern state
+  const [testMessage, setTestMessage] = useState('')
+  const [testResult, setTestResult] = useState<{
+    originalMessage: string
+    normalizedMessage: string
+    hardRuleMatched: boolean
+    hardRuleIntent: string | null
+    intentKey: string
+    intentName: string
+    confidence: number
+    matchedKeywords: string[]
+    matchedPhrases: string[]
+    actionKey: string
+    priority: number
+    minConfidence: number
+    answerTemplate: string
+    wouldAutoSend: boolean
+    wouldEscalateToAccountant: boolean
+    confidenceThreshold: number
+    sampleResponse: string
+    patternUsageCount: number
+    patternAvgConfidence: number
+    patternSuccessRate: number
+  } | null>(null)
+  const [isTestingPattern, setIsTestingPattern] = useState(false)
   
   // Fetch data
   const fetchData = useCallback(async (showLoading = true) => {
@@ -146,6 +173,37 @@ export default function AIAnalyticsPage() {
       toast.error('Błąd zapisywania ustawień')
     } finally {
       setIsSavingSettings(false)
+    }
+  }
+  
+  // Test pattern
+  const handleTestPattern = async () => {
+    if (!testMessage.trim()) {
+      toast.error('Wpisz wiadomość do przetestowania')
+      return
+    }
+    
+    setIsTestingPattern(true)
+    setTestResult(null)
+    
+    try {
+      const res = await fetch('/api/ai-stats/test-pattern', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: testMessage }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        setTestResult(data.result)
+      } else {
+        toast.error(data.error || 'Błąd testowania wzorca')
+      }
+    } catch (error) {
+      toast.error('Błąd połączenia z API')
+    } finally {
+      setIsTestingPattern(false)
     }
   }
   
@@ -862,6 +920,10 @@ export default function AIAnalyticsPage() {
             <Lightbulb className="h-4 w-4 mr-2" />
             Do poprawy
           </TabsTrigger>
+          <TabsTrigger value="test" className="data-[state=active]:bg-zinc-800">
+            <Play className="h-4 w-4 mr-2" />
+            Testuj
+          </TabsTrigger>
           <TabsTrigger value="settings" className="data-[state=active]:bg-zinc-800">
             <Settings className="h-4 w-4 mr-2" />
             Ustawienia
@@ -890,6 +952,243 @@ export default function AIAnalyticsPage() {
         
         <TabsContent value="improvements" className="mt-6">
           {renderImprovementsTab()}
+        </TabsContent>
+        
+        <TabsContent value="test" className="mt-6">
+          <div className="space-y-6">
+            {/* Test Input */}
+            <Card className="bg-zinc-900 border-zinc-800">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center gap-2">
+                  <Play className="h-5 w-5 text-purple-500" />
+                  Testuj wzorzec AI
+                </CardTitle>
+                <CardDescription className="text-zinc-400">
+                  Wpisz przykładową wiadomość, aby sprawdzić jak AI ją zinterpretuje
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-3">
+                  <Input
+                    placeholder='np. "Ile mam ZUS do zapłaty?" lub "Czego brakuje w dokumentach?"'
+                    value={testMessage}
+                    onChange={(e) => setTestMessage(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleTestPattern()}
+                    className="flex-1 bg-zinc-800 border-zinc-700 text-white"
+                  />
+                  <Button onClick={handleTestPattern} disabled={isTestingPattern}>
+                    {isTestingPattern ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 mr-2" />
+                        Testuj
+                      </>
+                    )}
+                  </Button>
+                </div>
+                
+                {/* Quick test examples */}
+                <div className="flex flex-wrap gap-2">
+                  <span className="text-xs text-zinc-500">Szybkie testy:</span>
+                  {[
+                    'Ile mam ZUS?',
+                    'Ile mam do zapłaty?',
+                    'Czego brakuje?',
+                    'Dlaczego taki podatek?',
+                    'Chcę porozmawiać z księgową',
+                    'Cześć',
+                  ].map((example) => (
+                    <Button
+                      key={example}
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-7"
+                      onClick={() => {
+                        setTestMessage(example)
+                        setTimeout(() => handleTestPattern(), 100)
+                      }}
+                    >
+                      {example}
+                    </Button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+            
+            {/* Test Results */}
+            {testResult && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Left column - Detection results */}
+                <Card className="bg-zinc-900 border-zinc-800">
+                  <CardHeader>
+                    <CardTitle className="text-white text-lg">Wynik analizy</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Intent detected */}
+                    <div className="p-4 bg-zinc-800/50 rounded-lg">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm text-zinc-400">Rozpoznana intencja</span>
+                        <Badge variant={testResult.confidence >= 70 ? 'default' : testResult.confidence >= 50 ? 'secondary' : 'destructive'}>
+                          {testResult.confidence}% pewności
+                        </Badge>
+                      </div>
+                      <p className="text-lg font-medium text-white">{testResult.intentName}</p>
+                      <p className="text-xs text-zinc-500">{testResult.intentKey}</p>
+                    </div>
+                    
+                    {/* Hard rule */}
+                    {testResult.hardRuleMatched && (
+                      <div className="p-3 bg-amber-900/20 border border-amber-800/30 rounded-lg">
+                        <div className="flex items-center gap-2">
+                          <Zap className="h-4 w-4 text-amber-500" />
+                          <span className="text-sm text-amber-500">Twarda reguła podatkowa</span>
+                        </div>
+                        <p className="text-xs text-zinc-400 mt-1">
+                          Słowo kluczowe podatku wykryte - intencja przypisana automatycznie
+                        </p>
+                      </div>
+                    )}
+                    
+                    {/* Matched keywords */}
+                    {testResult.matchedKeywords.length > 0 && (
+                      <div>
+                        <p className="text-sm text-zinc-400 mb-2">Dopasowane słowa kluczowe:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {testResult.matchedKeywords.map((kw, i) => (
+                            <Badge key={i} variant="outline" className="text-xs">
+                              {kw}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Matched phrases */}
+                    {testResult.matchedPhrases.length > 0 && (
+                      <div>
+                        <p className="text-sm text-zinc-400 mb-2">Dopasowane frazy:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {testResult.matchedPhrases.map((phrase, i) => (
+                            <Badge key={i} variant="secondary" className="text-xs">
+                              {phrase}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Action key */}
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-zinc-400">Akcja systemowa:</span>
+                      <code className="text-xs bg-zinc-800 px-2 py-1 rounded text-cyan-400">
+                        {testResult.actionKey || 'brak'}
+                      </code>
+                    </div>
+                    
+                    {/* Priority */}
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-zinc-400">Priorytet wzorca:</span>
+                      <span className="text-white">{testResult.priority}</span>
+                    </div>
+                    
+                    {/* Pattern stats */}
+                    {testResult.patternUsageCount > 0 && (
+                      <div className="p-3 bg-zinc-800/50 rounded-lg">
+                        <p className="text-xs text-zinc-400 mb-2">Statystyki wzorca:</p>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div>
+                            <p className="text-lg font-bold text-white">{testResult.patternUsageCount}</p>
+                            <p className="text-xs text-zinc-500">użyć</p>
+                          </div>
+                          <div>
+                            <p className="text-lg font-bold text-blue-500">{testResult.patternAvgConfidence.toFixed(0)}%</p>
+                            <p className="text-xs text-zinc-500">śr. pewność</p>
+                          </div>
+                          <div>
+                            <p className="text-lg font-bold text-emerald-500">{testResult.patternSuccessRate.toFixed(0)}%</p>
+                            <p className="text-xs text-zinc-500">skuteczność</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+                
+                {/* Right column - Decision and response */}
+                <Card className="bg-zinc-900 border-zinc-800">
+                  <CardHeader>
+                    <CardTitle className="text-white text-lg">Decyzja systemu</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Decision */}
+                    <div className={`p-4 rounded-lg border ${
+                      testResult.wouldAutoSend 
+                        ? 'bg-emerald-900/20 border-emerald-800/30' 
+                        : 'bg-amber-900/20 border-amber-800/30'
+                    }`}>
+                      <div className="flex items-center gap-3">
+                        {testResult.wouldAutoSend ? (
+                          <>
+                            <Send className="h-6 w-6 text-emerald-500" />
+                            <div>
+                              <p className="font-medium text-emerald-500">Automatyczna odpowiedź</p>
+                              <p className="text-xs text-zinc-400">
+                                Pewność {testResult.confidence}% &gt;= próg {testResult.confidenceThreshold}%
+                              </p>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="h-6 w-6 text-amber-500" />
+                            <div>
+                              <p className="font-medium text-amber-500">Do zatwierdzenia przez księgową</p>
+                              <p className="text-xs text-zinc-400">
+                                {testResult.wouldEscalateToAccountant 
+                                  ? 'Intencja wymaga zatwierdzenia lub pewność poniżej progu'
+                                  : `Pewność ${testResult.confidence}% < próg ${testResult.confidenceThreshold}%`
+                                }
+                              </p>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* Normalized message */}
+                    <div>
+                      <p className="text-sm text-zinc-400 mb-1">Znormalizowana wiadomość:</p>
+                      <p className="text-sm text-zinc-300 bg-zinc-800/50 p-2 rounded">
+                        {testResult.normalizedMessage}
+                      </p>
+                    </div>
+                    
+                    {/* Answer template */}
+                    {testResult.answerTemplate && (
+                      <div>
+                        <p className="text-sm text-zinc-400 mb-1">Szablon odpowiedzi:</p>
+                        <p className="text-sm text-zinc-300 bg-zinc-800/50 p-2 rounded whitespace-pre-wrap">
+                          {testResult.answerTemplate}
+                        </p>
+                      </div>
+                    )}
+                    
+                    {/* Sample response */}
+                    {testResult.sampleResponse && (
+                      <div>
+                        <p className="text-sm text-zinc-400 mb-1">Przykładowa odpowiedź:</p>
+                        <div className="p-3 bg-zinc-800 rounded-lg border border-zinc-700">
+                          <p className="text-sm text-white whitespace-pre-wrap">
+                            {testResult.sampleResponse}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </div>
         </TabsContent>
         
         <TabsContent value="settings" className="mt-6">

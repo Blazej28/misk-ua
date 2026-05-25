@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { 
   MessageSquare, 
   Search, 
@@ -18,6 +19,7 @@ import {
   Loader2,
   MoreHorizontal,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -45,6 +47,7 @@ export default function AICenterPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'unread' | 'with_attachments'>('all')
   const [refreshing, setRefreshing] = useState(false)
+  const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
 
   // Pobierz konwersacje
   useEffect(() => {
@@ -57,11 +60,22 @@ export default function AICenterPage() {
       const params = new URLSearchParams()
       if (activeCompany?.id) params.set('company_id', activeCompany.id)
       
-      const response = await fetch(`/api/ai-center/conversations?${params.toString()}`)
-      const data = await response.json()
+      const [convResponse, pendingResponse] = await Promise.all([
+        fetch(`/api/ai-center/conversations?${params.toString()}`),
+        fetch('/api/ai-approval-queue?status=pending_accountant_approval&limit=100'),
+      ])
       
-      if (data.success) {
-        setConversations(data.conversations)
+      const [convData, pendingData] = await Promise.all([
+        convResponse.json(),
+        pendingResponse.json(),
+      ])
+      
+      if (convData.success) {
+        setConversations(convData.conversations)
+      }
+      
+      if (pendingData.success) {
+        setPendingApprovalCount(pendingData.count || 0)
       }
     } catch (error) {
       console.error('[v0] Error fetching conversations:', error)
@@ -135,6 +149,14 @@ export default function AICenterPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {pendingApprovalCount > 0 && (
+            <Button variant="outline" size="sm" className="border-amber-500/50 text-amber-500 hover:bg-amber-500/10" asChild>
+              <Link href="/ai-center/approval-queue">
+                <AlertTriangle className="h-4 w-4 mr-2" />
+                {pendingApprovalCount} do zatwierdzenia
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
             <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
             Odśwież
