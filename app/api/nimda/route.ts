@@ -186,13 +186,29 @@ export async function POST(request: NextRequest) {
       case 'remove-user-role': {
         // Remove specific role from user in company
         const { companyId, userId, role } = body
-        const result = await removeAccountantFromCompany(companyId, userId) // This function works for any role
-        return NextResponse.json(result)
+        console.log('[nimda-api] remove-user-role request', { companyId, userId, role })
+        
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        const { error } = await supabase
+          .from('company_users')
+          .delete()
+          .eq('company_id', companyId)
+          .eq('user_id', userId)
+          .eq('role', role)
+        
+        if (error) {
+          console.error('[nimda-api] remove-user-role error', error)
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        
+        console.log('[nimda-api] remove-user-role success')
+        return NextResponse.json({ success: true })
       }
       
       case 'bulk-update-user-roles': {
         // Add/remove multiple roles for a user in a company
         const { companyId, userId, rolesToAdd, rolesToRemove } = body
+        console.log('[nimda-api] bulk-update-user-roles request', { companyId, userId, rolesToAdd, rolesToRemove })
         const results = { added: [], removed: [], errors: [] as string[] }
         
         // Remove roles first
@@ -228,6 +244,7 @@ export async function POST(request: NextRequest) {
           }
         }
         
+        console.log('[nimda-api] bulk-update-user-roles result', results)
         return NextResponse.json({ 
           success: results.errors.length === 0, 
           ...results 

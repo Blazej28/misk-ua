@@ -144,6 +144,23 @@ export default function NimdaPage() {
     }
   }, [])
   
+  // Helper function to refresh companies and update selectedCompany
+  const refreshCompaniesAndSelectedCompany = useCallback(async (companyId: string) => {
+    try {
+      const res = await fetch('/api/nimda?type=companies-with-users')
+      const data = await res.json()
+      if (data.success) {
+        setCompanies(data.companies)
+        const updatedCompany = data.companies.find((c: Company) => c.id === companyId)
+        if (updatedCompany) {
+          setSelectedCompany(updatedCompany)
+        }
+      }
+    } catch (error) {
+      console.error('[v0] Error refreshing companies:', error)
+    }
+  }, [])
+  
   useEffect(() => {
     fetchData()
   }, [fetchData])
@@ -405,19 +422,7 @@ export default function NimdaPage() {
       
       if (data.success || data.removed?.length > 0) {
         toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została usunięta`)
-        fetchData()
-        // Update selected company
-        const updatedCompany = {
-          ...selectedCompany,
-          users: selectedCompany.users.filter(u => !(u.user_id === userId && u.role === role)),
-          accountants: role === 'accountant' 
-            ? selectedCompany.accountants.filter(a => a.id !== userId)
-            : selectedCompany.accountants,
-          owners: (role === 'company_owner' || role === 'company_admin')
-            ? selectedCompany.owners.filter(o => o.id !== userId)
-            : selectedCompany.owners,
-        }
-        setSelectedCompany(updatedCompany)
+        await refreshCompaniesAndSelectedCompany(selectedCompany.id)
         setConfirmation(initialConfirmationState)
       } else {
         toast.error(data.errors?.[0] || 'Błąd usuwania roli')
@@ -447,18 +452,20 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
+      console.log('[v0] handleAddRoleToUser response', data)
       
       if (data.success) {
         toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została dodana`)
-        fetchData()
+        await refreshCompaniesAndSelectedCompany(selectedCompany.id)
+        setManageSubView('main')
       } else {
         toast.error(data.error || 'Błąd dodawania roli')
       }
     } catch (error) {
+      console.error('[v0] handleAddRoleToUser error', error)
       toast.error('Błąd dodawania roli')
     } finally {
       setIsSaving(false)
-      setManageSubView('main')
     }
   }
   
@@ -511,18 +518,20 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
+      console.log('[v0] handleAddExistingUserToCompany response', data)
       
       if (data.success || data.added?.length > 0) {
         toast.success('Użytkownik został dodany do firmy')
-        fetchData()
+        await refreshCompaniesAndSelectedCompany(selectedCompany.id)
         setManageSubView('main')
         setSearchUserQuery('')
         setSearchUserResults([])
         setSelectedRoles([])
       } else {
-        toast.error(data.errors?.[0] || 'Błąd dodawania użytkownika')
+        toast.error(data.errors?.join(', ') || data.error || 'Błąd dodawania użytkownika')
       }
     } catch (error) {
+      console.error('[v0] handleAddExistingUserToCompany error', error)
       toast.error('Błąd dodawania użytkownika')
     } finally {
       setIsSaving(false)
@@ -556,9 +565,11 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
+      console.log('[v0] create user response', data)
       
       if (!data.success) {
         toast.error(data.error || 'Błąd tworzenia użytkownika')
+        setIsSaving(false)
         return
       }
       
@@ -578,19 +589,21 @@ export default function NimdaPage() {
       })
       
       const data2 = await res2.json()
+      console.log('[v0] add user roles response', data2)
       
       if (data2.success || data2.added?.length > 0) {
         toast.success(data.created 
           ? 'Użytkownik został utworzony i dodany do firmy' 
           : 'Użytkownik został dodany do firmy'
         )
-        fetchData()
+        await refreshCompaniesAndSelectedCompany(selectedCompany.id)
         setManageSubView('main')
         setNewCompanyUser({ name: '', email: '', globalRole: 'client', companyRoles: [] })
       } else {
-        toast.error(data2.errors?.[0] || 'Błąd dodawania użytkownika do firmy')
+        toast.error(data2.errors?.join(', ') || data2.error || 'Błąd dodawania użytkownika do firmy')
       }
     } catch (error) {
+      console.error('[v0] handleCreateAndAddUserToCompany error', error)
       toast.error('Błąd dodawania użytkownika')
     } finally {
       setIsSaving(false)
@@ -688,13 +701,13 @@ export default function NimdaPage() {
       
       if (data.success || data.added?.length > 0 || data.removed?.length > 0) {
         toast.success('Role użytkownika zostały zaktualizowane')
-        fetchData()
+        await refreshCompaniesAndSelectedCompany(selectedCompany.id)
         setManageSubView('main')
         setEditingUserRoles(null)
         setSelectedRoles([])
         setConfirmation(initialConfirmationState)
       } else {
-        toast.error(data.errors?.[0] || 'Błąd aktualizacji ról')
+        toast.error(data.errors?.join(', ') || data.error || 'Błąd aktualizacji ról')
         setConfirmation(prev => prev.open ? { ...prev, loading: false } : prev)
       }
     } catch (error) {
