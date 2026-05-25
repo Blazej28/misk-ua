@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
       .from('accountant_referral_codes')
       .select('*')
       .eq('accountant_user_id', accountantUserId)
+      .eq('is_active', true)
       .order('created_at', { ascending: false })
 
     if (error) {
