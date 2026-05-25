@@ -147,9 +147,11 @@ export async function POST(request: NextRequest) {
         companyId = newCompany.id
 
         // Link user to company with selected role (owner/admin)
+        const cuId = `cu-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
         const { error: cuError } = await supabase
           .from('company_users')
           .insert({
+            id: cuId,
             company_id: companyId,
             user_id: userId,
             role: userRole,
@@ -163,9 +165,11 @@ export async function POST(request: NextRequest) {
 
         // If referral code was used, also add accountant to this company
         if (accountantId) {
+          const accCuId = `cu-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
           const { error: accError } = await supabase
             .from('company_users')
             .insert({
+              id: accCuId,
               company_id: companyId,
               user_id: accountantId,
               role: 'accountant',
