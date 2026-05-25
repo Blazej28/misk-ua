@@ -40,7 +40,7 @@ function getDefaultDashboardForUser(user: User): string {
   
   switch (role) {
     case 'super_admin':
-      return '/admin'
+      return '/nimda'
     case 'accountant_admin':
     case 'accountant':
       return '/' // Panel księgowej

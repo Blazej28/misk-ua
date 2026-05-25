@@ -33,7 +33,7 @@ function getRedirectPath(user: { role?: string }): string {
   const role = user.role || 'client'
   switch (role) {
     case 'super_admin':
-      return '/admin'
+      return '/nimda'
     case 'accountant_admin':
     case 'accountant':
       return '/'
