@@ -27,15 +27,20 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
-// Check if user is an accountant
-function isAccountantUser(userId: string): boolean {
-  const userRoles = mockCompanyUsers.filter(cu => cu.user_id === userId)
-  return userRoles.some(cu => 
-    cu.role === 'accountant' || 
-    cu.role === 'accountant_admin' || 
-    cu.role === 'super_admin'
-  )
-}
+  // Check if user is an accountant based on role
+  function isAccountantRole(role: string): boolean {
+    return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
+  }
+  
+  // Check if mock user is an accountant (for backward compatibility)
+  function isAccountantUser(userId: string): boolean {
+    const userRoles = mockCompanyUsers.filter(cu => cu.user_id === userId)
+    return userRoles.some(cu =>
+      cu.role === 'accountant' ||
+      cu.role === 'accountant_admin' ||
+      cu.role === 'super_admin'
+    )
+  }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
@@ -84,8 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadUser()
   }, [])
   
+  // Determine user type based on role from user object (works for both db and mock users)
   const userType = currentUser 
-    ? (isAccountantUser(currentUser.id) ? 'accountant' : 'client')
+    ? (isAccountantRole(currentUser.role) ? 'accountant' : 'client')
     : null
   
   const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
@@ -133,8 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('auth_user_source', 'database')
       
       // Redirect based on user role
-      const isAccountant = user.role === 'accountant' || user.role === 'accountant_admin' || user.role === 'super_admin'
-      if (isAccountant) {
+      if (isAccountantRole(user.role)) {
         router.push('/')
       } else {
         router.push('/client')
