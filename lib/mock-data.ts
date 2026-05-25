@@ -15,6 +15,17 @@ import type {
 
 // ==================== USERS ====================
 export const mockUsers: User[] = [
+  // Błażej Dąbrowski - Super Admin systemu
+  {
+    id: 'super-admin-1',
+    email: 'bd4@oop.pl',
+    name: 'Błażej Dąbrowski',
+    role: 'super_admin',
+    phone: '+48731282923',
+    avatar_url: '',
+    created_at: '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+  },
   // Anna Werpachowska - główna księgowa (domyślny użytkownik)
   {
     id: 'accountant-anna-1',
