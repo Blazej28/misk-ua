@@ -13,6 +13,8 @@ export async function POST(request: NextRequest) {
       referralCode 
     } = body
 
+    console.log('[v0] Register API - received data:', { name, email, companyName, nip, role, referralCode })
+
     // Validation
     if (!name || !email || !password) {
       return NextResponse.json(
@@ -114,7 +116,9 @@ export async function POST(request: NextRequest) {
 
     // If company info provided, create company
     let companyId = null
+    console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
     if (companyName || nip) {
+      console.log('[v0] Creating company with name:', companyName || `Firma ${name}`)
       const { data: newCompany, error: companyError } = await supabase
         .from('companies')
         .insert({
@@ -132,6 +136,7 @@ export async function POST(request: NextRequest) {
         .select()
         .single()
 
+      console.log('[v0] Company creation result:', { newCompany, companyError })
       if (!companyError && newCompany) {
         companyId = newCompany.id
 
