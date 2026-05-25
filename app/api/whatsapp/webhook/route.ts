@@ -3,7 +3,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { put } from '@vercel/blob'
-import { mockMonthlyPeriods, mockCompanies } from '@/lib/mock-data'
+import { getUnpaidTaxObligations, getUserByPhone } from '@/lib/tax-obligations'
+import { TaxType } from '@/lib/types'
 
 // Types
 interface UserWithCompanies {

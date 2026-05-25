@@ -1,15 +1,5 @@
 // WhatsApp integration helpers for client-side usage
-
-export interface WhatsAppMessage {
-  id: string
-  from: string
-  to: string
-  body: string
-  direction: 'incoming' | 'outgoing'
-  status: 'sent' | 'delivered' | 'read' | 'failed'
-  mediaUrls?: string[]
-  timestamp: Date
-}
+// WhatsAppMessage type is defined in lib/types.ts - import from there
 
 export interface SendMessageParams {
   to: string

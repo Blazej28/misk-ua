@@ -1,40 +1,47 @@
 // ==================== USER & AUTH ====================
+
+// Globalna rola użytkownika w systemie
 export type UserRole = 
   | 'super_admin'           // Właściciel platformy / Super Admin
   | 'accountant_admin'      // Administrator biura księgowego
   | 'accountant'            // Księgowa
-  | 'company_owner'         // Właściciel firmy / klient główny
-  | 'company_admin'         // Administrator firmy
-  | 'invoicer'              // Fakturzysta
-  | 'document_uploader'     // Osoba dodająca dokumenty
-  | 'viewer'                // Podgląd
+  | 'client'                // Klient (właściciel firmy)
 
 // Role użytkownika w kontekście firmy (uprawnienia w company_users)
 export type CompanyUserRole = 
   | 'owner'                 // Właściciel firmy
   | 'admin'                 // Administrator
-  | 'whatsapp_contact'      // Kontakt WhatsApp
-  | 'notification_recipient'// Odbiorca powiadomień
+  | 'accountant'            // Księgowa przypisana do firmy
   | 'invoicer'              // Fakturzysta
   | 'document_uploader'     // Dodający dokumenty
   | 'viewer'                // Tylko podgląd
+  | 'notification_contact'  // Kontakt do powiadomień (WhatsApp/email)
+
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: 'Super Admin',
+  accountant_admin: 'Administrator biura',
+  accountant: 'Księgowa',
+  client: 'Klient',
+}
 
 export const COMPANY_USER_ROLE_LABELS: Record<CompanyUserRole, string> = {
   owner: 'Właściciel',
   admin: 'Administrator',
-  whatsapp_contact: 'Kontakt WhatsApp',
-  notification_recipient: 'Odbiorca powiadomień',
+  accountant: 'Księgowa',
   invoicer: 'Fakturzysta',
   document_uploader: 'Dodający dokumenty',
   viewer: 'Tylko podgląd',
+  notification_contact: 'Kontakt do powiadomień',
 }
 
 export interface User {
   id: string
   email: string
   name: string
+  role: UserRole
   phone?: string
   avatar_url?: string
+  referred_by_code?: string
   created_at: string
   updated_at: string
 }
@@ -43,10 +50,13 @@ export interface Company {
   id: string
   name: string
   nip: string
+  regon?: string
+  krs?: string
   address?: string
   city?: string
   postal_code?: string
   logo_url?: string
+  status: 'active' | 'inactive' | 'suspended'
   created_at: string
   updated_at: string
 }
@@ -55,27 +65,17 @@ export interface CompanyUser {
   id: string
   user_id: string
   company_id: string
-  role: UserRole
-  // Nowe pola uprawnień
-  roles?: CompanyUserRole[]
-  receives_whatsapp_notifications?: boolean
-  receives_panel_notifications?: boolean
-  is_primary_contact?: boolean
+  roles: CompanyUserRole[]  // Użytkownik może mieć wiele ról w firmie
+  receives_whatsapp_notifications: boolean
+  receives_panel_notifications: boolean
+  is_primary_contact: boolean
   whatsapp_number?: string
   notification_email?: string
-  can_send_missing_notifications?: boolean
-  can_receive_missing_notifications?: boolean
   created_at: string
+  updated_at: string
+  // Joined data
   user?: User
   company?: Company
-}
-
-export interface Role {
-  id: string
-  name: UserRole
-  display_name: string
-  description: string
-  permissions: string[]
 }
 
 // ==================== COMPANY PHONES ====================
@@ -91,11 +91,22 @@ export interface CompanyPhone {
   created_at: string
   updated_at: string
   // Joined data
-  companies?: Company[] // Firmy powiązane z tym numerem (gdy numer jest wspólny)
+  companies?: Company[]
 }
 
 // ==================== TAX OBLIGATIONS ====================
-export type TaxType = 'VAT' | 'PIT' | 'CIT' | 'ZUS' | 'ZUS_SPOLKA' | 'PPK' | 'OTHER'
+// GŁÓWNE ŹRÓDŁO PRAWDY dla wszystkich zobowiązań podatkowych
+export type TaxType = 
+  | 'VAT' 
+  | 'PIT' 
+  | 'CIT' 
+  | 'ZUS'           // ZUS pracownicy
+  | 'ZUS_SPOLKA'    // ZUS wspólnicy/właściciele
+  | 'PPK'           // Pracownicze Plany Kapitałowe
+  | 'PPE'           // Pracownicze Programy Emerytalne
+  | 'PFRON'         // PFRON
+  | 'OTHER'
+
 export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_paid'
 
 export const TAX_TYPE_LABELS: Record<TaxType, string> = {
@@ -105,6 +116,8 @@ export const TAX_TYPE_LABELS: Record<TaxType, string> = {
   ZUS: 'ZUS Pracownicy',
   ZUS_SPOLKA: 'ZUS Wspólnicy',
   PPK: 'PPK',
+  PPE: 'PPE',
+  PFRON: 'PFRON',
   OTHER: 'Inne',
 }
 
@@ -115,6 +128,7 @@ export const TAX_STATUS_LABELS: Record<TaxObligationStatus, string> = {
   partially_paid: 'Częściowo opłacone',
 }
 
+// Główna tabela zobowiązań podatkowych - SOURCE OF TRUTH
 export interface TaxObligation {
   id: string
   company_id: string
@@ -126,6 +140,9 @@ export interface TaxObligation {
   paid_amount: number
   paid_at?: string
   notes?: string
+  approved: boolean
+  approved_by?: string
+  approved_at?: string
   created_at: string
   updated_at: string
   created_by_user_id?: string
@@ -162,12 +179,22 @@ export type InvoiceStatus =
   | 'sent'        // wysłana
   | 'paid'        // opłacona
   | 'overdue'     // po terminie
+  | 'cancelled'   // anulowana
 
 export type InvoiceType = 
   | 'vat'         // Faktura VAT
   | 'non_vat'     // Faktura bez VAT
   | 'proforma'    // Faktura pro forma
   | 'correction'  // Faktura korekta
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  draft: 'Robocza',
+  issued: 'Wystawiona',
+  sent: 'Wysłana',
+  paid: 'Opłacona',
+  overdue: 'Po terminie',
+  cancelled: 'Anulowana',
+}
 
 export interface Invoice {
   id: string
@@ -219,7 +246,8 @@ export interface Contractor {
 
 // ==================== DOCUMENTS ====================
 export type DocumentStatus = 
-  | 'received'              // odebrany
+  | 'received'              // odebrany (z WhatsApp lub upload)
+  | 'ai_processing'         // przetwarzany przez AI
   | 'ai_recognized'         // rozpoznany przez AI
   | 'needs_description'     // wymaga opisu
   | 'unreadable'            // nieczytelny
@@ -236,9 +264,36 @@ export type DocumentType =
   | 'tax_transfer'          // potwierdzenie przelewu podatku
   | 'bank_statement'        // wyciąg bankowy
   | 'contract'              // umowa
+  | 'payroll'               // lista płac
   | 'unreadable'            // nieczytelny
   | 'non_accounting'        // nieksięgowy
   | 'other'                 // inny
+
+export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, string> = {
+  received: 'Odebrany',
+  ai_processing: 'Przetwarzanie AI',
+  ai_recognized: 'Rozpoznany',
+  needs_description: 'Wymaga opisu',
+  unreadable: 'Nieczytelny',
+  needs_approval: 'Do zatwierdzenia',
+  approved: 'Zatwierdzony',
+  rejected: 'Odrzucony',
+  booked: 'Zaksięgowany',
+}
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  sales_invoice: 'Faktura sprzedaży',
+  cost_invoice: 'Faktura kosztowa',
+  receipt: 'Paragon',
+  zus_transfer: 'Przelew ZUS',
+  tax_transfer: 'Przelew podatku',
+  bank_statement: 'Wyciąg bankowy',
+  contract: 'Umowa',
+  payroll: 'Lista płac',
+  unreadable: 'Nieczytelny',
+  non_accounting: 'Nieksięgowy',
+  other: 'Inny',
+}
 
 export interface Document {
   id: string
@@ -270,6 +325,7 @@ export interface Document {
 }
 
 // ==================== MONTHLY ACCOUNTING ====================
+// Status miesiąca - NIE przechowuje kwot podatków (to jest w TaxObligation)
 export type MonthStatus = 
   | 'waiting_documents'     // Czekamy na dokumenty
   | 'incomplete'            // Dokumenty niekompletne
@@ -281,6 +337,18 @@ export type MonthStatus =
   | 'client_notified'       // Klient poinformowany
   | 'closed'                // Miesiąc zamknięty
 
+export const MONTH_STATUS_LABELS: Record<MonthStatus, string> = {
+  waiting_documents: 'Czekamy na dokumenty',
+  incomplete: 'Niekompletne',
+  complete: 'Dokumenty kompletne',
+  checking: 'W trakcie sprawdzania',
+  needs_clarification: 'Wymaga wyjaśnienia',
+  ready_for_approval: 'Do zatwierdzenia',
+  settlement_ready: 'Rozliczenie gotowe',
+  client_notified: 'Klient poinformowany',
+  closed: 'Zamknięty',
+}
+
 export interface MonthlyAccountingPeriod {
   id: string
   company_id: string
@@ -291,22 +359,7 @@ export interface MonthlyAccountingPeriod {
   received_documents: number
   missing_documents: number
   
-  // Tax amounts (approved by accountant)
-  zus_amount?: number
-  zus_due_date?: string
-  zus_paid: boolean
-  zus_approved: boolean
-  
-  vat_amount?: number
-  vat_due_date?: string
-  vat_paid: boolean
-  vat_approved: boolean
-  
-  pit_amount?: number
-  pit_due_date?: string
-  pit_paid: boolean
-  pit_approved: boolean
-  
+  // Status flags (kwoty są w TaxObligation)
   documents_confirmed: boolean
   documents_confirmed_at?: string
   documents_confirmed_by?: string
@@ -334,6 +387,15 @@ export type ApprovalType =
   | 'unreadable_document'   // nieczytelny dokument
   | 'tax_matter'            // sprawa podatkowa
   | 'ai_handoff'            // przekazane przez AI
+
+export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
+  new: 'Nowe',
+  in_progress: 'W trakcie',
+  needs_data: 'Wymaga danych',
+  approved: 'Zatwierdzone',
+  rejected: 'Odrzucone',
+  closed: 'Zamknięte',
+}
 
 export interface Approval {
   id: string
@@ -363,33 +425,36 @@ export interface Approval {
 }
 
 // ==================== WHATSAPP MESSAGES ====================
+// JEDNA DEFINICJA - zgodna z tabelą whatsapp_messages w bazie
 export type MessageDirection = 'incoming' | 'outgoing'
-export type MessageType = 'text' | 'image' | 'document' | 'voice' | 'button_response'
+export type WhatsAppMessageStatus = 'received' | 'sent' | 'delivered' | 'read' | 'failed'
 
 export interface WhatsAppMessage {
   id: string
-  company_id?: string
-  user_id?: string
-  user?: User
-  
-  phone_number: string
-  direction: MessageDirection
-  message_type: MessageType
-  
-  content: string
+  message_sid?: string
+  conversation_id?: string
+  from_number: string
+  to_number: string
+  body?: string
   media_url?: string
-  voice_transcription?: string
-  
+  media_content_type?: string
+  stored_file_url?: string
+  file_name?: string
+  num_media: number
+  direction: MessageDirection
+  status: WhatsAppMessageStatus
+  user_id?: string
+  user_phone?: string
+  user_name?: string
+  company_id?: string
+  company_name?: string
   ai_intent?: string
   ai_response?: string
   ai_confidence?: number
-  
   needs_human: boolean
-  human_handled: boolean
-  handled_by?: string
-  handled_at?: string
-  
+  processed: boolean
   created_at: string
+  updated_at?: string
 }
 
 // ==================== AI TASKS ====================
@@ -413,6 +478,53 @@ export interface AITask {
   related_document_id?: string
   related_message_id?: string
   
+  created_at: string
+  completed_at?: string
+}
+
+// ==================== AI DOCUMENT ANALYSIS ====================
+export type AIDocumentClass = 'invoice' | 'receipt' | 'contract' | 'bank_statement' | 'payroll' | 'other'
+export type AIAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed'
+export type AIAnalysisType = 'classification' | 'extraction' | 'ocr'
+
+export const AI_DOCUMENT_CLASS_LABELS: Record<AIDocumentClass, string> = {
+  invoice: 'Faktura VAT',
+  receipt: 'Paragon',
+  contract: 'Umowa',
+  bank_statement: 'Wyciąg bankowy',
+  payroll: 'Lista płac',
+  other: 'Inny dokument',
+}
+
+export interface AIDocumentAnalysis {
+  id: string
+  whatsapp_message_id?: string
+  document_id?: string
+  analysis_type: AIAnalysisType
+  document_class?: AIDocumentClass
+  confidence?: number
+  extracted_data?: {
+    vendor_name?: string
+    vendor_nip?: string
+    invoice_number?: string
+    invoice_date?: string
+    due_date?: string
+    net_amount?: number
+    vat_amount?: number
+    gross_amount?: number
+    currency?: string
+    items?: {
+      description: string
+      quantity?: number
+      unit_price?: number
+      vat_rate?: string
+      amount?: number
+    }[]
+    [key: string]: unknown
+  }
+  ocr_text?: string
+  processing_status: AIAnalysisStatus
+  error_message?: string
   created_at: string
   completed_at?: string
 }
@@ -443,6 +555,41 @@ export interface Notification {
   action_url?: string
   
   created_at: string
+}
+
+// ==================== CONVERSATIONS ====================
+export type ConversationStatus = 'active' | 'archived' | 'resolved'
+
+export interface Conversation {
+  id: string
+  company_id?: string
+  contact_phone: string
+  contact_name?: string
+  last_message_at: string
+  last_message_preview?: string
+  unread_count: number
+  status: ConversationStatus
+  assigned_to_user_id?: string
+  created_at: string
+  updated_at: string
+  // Joined data
+  company?: Company
+  messages?: WhatsAppMessage[]
+}
+
+// ==================== MESSAGE TEMPLATES ====================
+export type MessageTemplateCategory = 'missing_docs' | 'reminder' | 'greeting' | 'thank_you' | 'custom'
+
+export interface MessageTemplate {
+  id: string
+  name: string
+  body: string
+  category: MessageTemplateCategory
+  variables?: string[]
+  is_active: boolean
+  created_by_user_id?: string
+  created_at: string
+  updated_at: string
 }
 
 // ==================== ACTIVITY LOG ====================
@@ -541,107 +688,41 @@ export interface ClientNotification {
   read_at?: string
 }
 
-// ==================== AI CENTER ====================
-export type ConversationStatus = 'active' | 'archived' | 'resolved'
-
-export interface Conversation {
+// ==================== REFERRAL CODES ====================
+export interface AccountantReferralCode {
   id: string
-  company_id?: string
-  contact_phone: string
-  contact_name?: string
-  last_message_at: string
-  last_message_preview?: string
-  unread_count: number
-  status: ConversationStatus
-  assigned_to_user_id?: string
-  created_at: string
-  updated_at: string
-  // Joined data
-  company?: Company
-  messages?: WhatsAppMessage[]
-}
-
-export type AIDocumentClass = 'invoice' | 'receipt' | 'contract' | 'bank_statement' | 'payroll' | 'other'
-export type AIAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed'
-export type AIAnalysisType = 'classification' | 'extraction' | 'ocr'
-
-export interface AIDocumentAnalysis {
-  id: string
-  whatsapp_message_id?: string
-  document_id?: string
-  analysis_type: AIAnalysisType
-  document_class?: AIDocumentClass
-  confidence?: number
-  extracted_data?: {
-    vendor_name?: string
-    vendor_nip?: string
-    invoice_number?: string
-    invoice_date?: string
-    due_date?: string
-    net_amount?: number
-    vat_amount?: number
-    gross_amount?: number
-    currency?: string
-    items?: {
-      description: string
-      quantity?: number
-      unit_price?: number
-      vat_rate?: string
-      amount?: number
-    }[]
-    [key: string]: unknown
-  }
-  ocr_text?: string
-  processing_status: AIAnalysisStatus
-  error_message?: string
-  created_at: string
-  completed_at?: string
-}
-
-export type MessageTemplateCategory = 'missing_docs' | 'reminder' | 'greeting' | 'thank_you' | 'custom'
-
-export interface MessageTemplate {
-  id: string
+  code: string
+  accountant_user_id: string
   name: string
-  body: string
-  category: MessageTemplateCategory
-  variables?: string[]
   is_active: boolean
-  created_by_user_id?: string
+  uses_count: number
   created_at: string
   updated_at: string
 }
 
-export interface WhatsAppMessage {
-  id: string
-  message_sid?: string
-  conversation_id?: string
-  from_number: string
-  to_number: string
-  body?: string
-  media_url?: string
-  media_content_type?: string
-  stored_file_url?: string
-  file_name?: string
-  num_media: number
-  direction: 'incoming' | 'outgoing'
-  status: string
-  user_phone?: string
-  user_name?: string
-  company_id?: string
-  company_name?: string
-  ai_analysis_status?: AIAnalysisStatus
-  ai_document_class?: AIDocumentClass
-  created_at: string
-  // Joined data
-  ai_analysis?: AIDocumentAnalysis
-}
+// ==================== INTENT PATTERNS ====================
+export type IntentType = 
+  | 'ask_zus_due'
+  | 'ask_vat_due'
+  | 'ask_pit_due'
+  | 'ask_cit_due'
+  | 'ask_ppe_due'
+  | 'ask_ppk_due'
+  | 'ask_pfron_due'
+  | 'ask_all_taxes_due'
+  | 'upload_document'
+  | 'create_invoice'
+  | 'greeting'
+  | 'help'
+  | 'unknown'
 
-export const AI_DOCUMENT_CLASS_LABELS: Record<AIDocumentClass, string> = {
-  invoice: 'Faktura VAT',
-  receipt: 'Paragon',
-  contract: 'Umowa',
-  bank_statement: 'Wyciąg bankowy',
-  payroll: 'Lista płac',
-  other: 'Inny dokument',
+export interface IntentPattern {
+  id: string
+  intent_type: IntentType
+  pattern: string
+  pattern_type: 'keyword' | 'phrase' | 'regex'
+  priority: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
 }
