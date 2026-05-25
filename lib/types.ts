@@ -893,3 +893,240 @@ export interface FAQPattern {
   created_at: string
   updated_at: string
 }
+
+// ==================== AI INTERACTIONS & ANALYTICS ====================
+
+// Status odpowiedzi AI
+export type AIResponseStatus = 
+  | 'draft_generated'           // AI przygotowało projekt odpowiedzi
+  | 'pending_accountant_approval' // AI nie było wystarczająco pewne i czeka na księgową
+  | 'approved_by_accountant'    // księgowa zaakceptowała odpowiedź bez zmian
+  | 'edited_by_accountant'      // księgowa zmieniła odpowiedź przed wysłaniem
+  | 'rejected_by_accountant'    // księgowa odrzuciła odpowiedź AI
+  | 'auto_sent'                 // AI odpowiedziało automatycznie, bo confidence było powyżej progu
+  | 'sent_to_client'            // wysłano do klienta
+  | 'client_confirmed'          // klient potwierdził, że odpowiedź jest pomocna
+  | 'client_questioned'         // klient zakwestionował odpowiedź
+  | 'unresolved'                // sprawa nie została zakończona
+
+// Źródło odpowiedzi
+export type AIAnswerSource = 
+  | 'ai_auto'                   // AI odpowiedziało automatycznie
+  | 'accountant_approved'       // księgowa zatwierdziła bez zmian
+  | 'accountant_edited'         // księgowa poprawiła odpowiedź
+  | 'accountant_manual'         // księgowa napisała własną odpowiedź
+
+// Feedback księgowej
+export type AccountantFeedbackType = 
+  | 'approved'                  // zatwierdzono
+  | 'edited'                    // poprawiono
+  | 'rejected'                  // odrzucono
+  | 'marked_wrong'              // oznaczono jako błędne
+  | 'marked_good'               // oznaczono jako dobre
+
+// Feedback klienta (automatyczna heurystyka)
+export type ClientFeedbackType = 
+  | 'confirmed'                 // dziękuję, ok, rozumiem, super, jasne
+  | 'questioned'                // nie rozumiem, to się nie zgadza, dlaczego, ale, chyba źle
+
+export const AI_RESPONSE_STATUS_LABELS: Record<AIResponseStatus, string> = {
+  draft_generated: 'Wersja robocza',
+  pending_accountant_approval: 'Czeka na księgową',
+  approved_by_accountant: 'Zatwierdzone przez księgową',
+  edited_by_accountant: 'Poprawione przez księgową',
+  rejected_by_accountant: 'Odrzucone przez księgową',
+  auto_sent: 'Wysłane automatycznie',
+  sent_to_client: 'Wysłane do klienta',
+  client_confirmed: 'Potwierdzone przez klienta',
+  client_questioned: 'Zakwestionowane przez klienta',
+  unresolved: 'Nierozwiązane',
+}
+
+export const AI_ANSWER_SOURCE_LABELS: Record<AIAnswerSource, string> = {
+  ai_auto: 'AI automatycznie',
+  accountant_approved: 'Księgowa zatwierdziła',
+  accountant_edited: 'Księgowa poprawiła',
+  accountant_manual: 'Księgowa ręcznie',
+}
+
+export const ACCOUNTANT_FEEDBACK_LABELS: Record<AccountantFeedbackType, string> = {
+  approved: 'Zatwierdzone',
+  edited: 'Poprawione',
+  rejected: 'Odrzucone',
+  marked_wrong: 'Oznaczone jako błędne',
+  marked_good: 'Oznaczone jako dobre',
+}
+
+// Interakcja AI - główna tabela do zbierania statystyk
+export interface AIInteraction {
+  id: string
+  company_id?: string
+  customer_user_id?: string
+  accountant_user_id?: string
+  conversation_id?: string
+  message_id?: string
+  
+  // Wiadomość klienta
+  customer_message: string
+  
+  // Rozpoznanie intencji
+  detected_intent?: string
+  confidence: number
+  
+  // Odpowiedzi
+  ai_draft_answer?: string
+  final_answer_sent?: string
+  
+  // Źródło i status
+  answer_source?: AIAnswerSource
+  status: AIResponseStatus
+  
+  // Feedback
+  accountant_feedback?: AccountantFeedbackType
+  accountant_feedback_note?: string
+  client_feedback?: ClientFeedbackType
+  
+  // Czas odpowiedzi
+  response_time_ms?: number
+  
+  created_at: string
+  updated_at?: string
+}
+
+// Statystyki fraz/słów klientów
+export interface AIPhraseStats {
+  id: string
+  phrase: string
+  normalized_phrase: string
+  count: number
+  company_count: number
+  user_count: number
+  related_intents: string[] // JSON array
+  trend: 'rising' | 'falling' | 'stable'
+  last_used_at: string
+  created_at: string
+  updated_at?: string
+}
+
+// Rozszerzone wzorce intencji AI
+export interface AIIntentPattern {
+  id: string
+  intent_key: string
+  name: string
+  description?: string
+  keywords: string[] // JSON array
+  example_phrases: string[] // JSON array
+  action_key?: string
+  priority: number
+  is_active: boolean
+  
+  // Statystyki
+  usage_count: number
+  avg_confidence: number
+  success_rate: number
+  wrong_classification_count: number
+  last_used_at?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// Ustawienia AI
+export interface AISettings {
+  id: string
+  key: string
+  value: string
+  description?: string
+  updated_at: string
+  updated_by?: string
+}
+
+// Stałe kluczy ustawień AI
+export const AI_SETTINGS_KEYS = {
+  AUTO_REPLY_CONFIDENCE_THRESHOLD: 'ai_auto_reply_confidence_threshold',
+  MAX_RESPONSE_TIME_MS: 'ai_max_response_time_ms',
+  ENABLE_AUTO_REPLY: 'ai_enable_auto_reply',
+  DEFAULT_INTENT: 'ai_default_intent',
+} as const
+
+// Domyślne wartości ustawień AI
+export const AI_SETTINGS_DEFAULTS = {
+  [AI_SETTINGS_KEYS.AUTO_REPLY_CONFIDENCE_THRESHOLD]: '70',
+  [AI_SETTINGS_KEYS.MAX_RESPONSE_TIME_MS]: '5000',
+  [AI_SETTINGS_KEYS.ENABLE_AUTO_REPLY]: 'true',
+  [AI_SETTINGS_KEYS.DEFAULT_INTENT]: 'unknown_intent',
+} as const
+
+// Słowa do ignorowania w analizie fraz
+export const AI_STOP_WORDS = [
+  'i', 'że', 'czy', 'mam', 'jest', 'do', 'na', 'w', 'się', 'mi',
+  'ale', 'to', 'nie', 'co', 'jak', 'tak', 'jeszcze', 'już', 'tylko',
+  'bo', 'z', 'za', 'od', 'po', 'przy', 'bez', 'dla', 'przez', 'o',
+  'a', 'ten', 'ta', 'te', 'ten', 'tej', 'tego', 'tym', 'tych',
+] as const
+
+// Słowa kluczowe do śledzenia w analizie fraz
+export const AI_TRACKED_KEYWORDS = [
+  'ZUS', 'VAT', 'PIT', 'CIT', 'podatek', 'do zapłaty', 'faktura', 'koszt',
+  'leasing', 'samochód', 'paliwo', 'polisa', 'ubezpieczenie', 'ChatGPT',
+  'subskrypcja', 'dokumenty', 'brakuje', 'termin', 'przelew', 'potwierdzenie',
+  'ryczałt', 'KPiR', 'amortyzacja', 'rata', 'kredyt', 'konto', 'bank',
+] as const
+
+// Typy statystyk AI Dashboard
+export interface AIDashboardStats {
+  totalMessages: number
+  aiResponses: number
+  accountantResponses: number
+  autoSentResponses: number
+  pendingApproval: number
+  editedByAccountant: number
+  avgConfidence: number
+  aiSuccessRate: number
+  topIntent: string
+  unknownIntentCount: number
+  
+  // Trendy (w porównaniu do poprzedniego okresu)
+  trends?: {
+    messages: number // procent zmiany
+    aiSuccessRate: number
+    avgConfidence: number
+  }
+}
+
+// Filtry dla statystyk AI
+export interface AIStatsFilters {
+  dateRange: 'today' | '7days' | '30days' | '90days' | 'all'
+  companyId?: string
+  accountantId?: string
+  intentType?: string
+  status?: AIResponseStatus
+  channel?: 'whatsapp' | 'panel' | 'email'
+}
+
+// Najczęstsze pytanie klienta
+export interface AIFrequentQuestion {
+  question: string
+  count: number
+  relatedIntent?: string
+  avgConfidence: number
+  autoSentCount: number
+  accountantRequiredCount: number
+  editedCount: number
+  lastOccurrence: string
+}
+
+// Odpowiedź wymagająca poprawy
+export interface AIResponseToImprove {
+  id: string
+  date: string
+  companyName?: string
+  customerMessage: string
+  detectedIntent?: string
+  confidence: number
+  aiDraftAnswer?: string
+  finalAnswer?: string
+  status: AIResponseStatus
+  accountantFeedback?: AccountantFeedbackType
+}
+

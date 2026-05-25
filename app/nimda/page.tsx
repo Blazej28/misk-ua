@@ -992,7 +992,7 @@ export default function NimdaPage() {
           </CardContent>
         </Card>
         
-        <Link href="/nimda/faq-patterns">
+        <Link href="/nimda/ai-analytics">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-cyan-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
@@ -1001,7 +1001,7 @@ export default function NimdaPage() {
                 </div>
                 <div>
                   <p className="text-lg font-bold text-white">FAQ / AI</p>
-                  <p className="text-sm text-zinc-400">Wzorce intencji</p>
+                  <p className="text-sm text-zinc-400">Statystyki i ustawienia</p>
                 </div>
               </div>
             </CardContent>
