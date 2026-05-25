@@ -88,6 +88,41 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ success: true, users: users || [] })
       }
       
+      case 'settings': {
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        
+        // Fetch all settings from system_settings table
+        const { data: settingsRows, error } = await supabase
+          .from('system_settings')
+          .select('key, value')
+        
+        if (error) {
+          console.error('[nimda-api] settings fetch error:', error)
+          // Return empty settings if table doesn't exist yet
+          return NextResponse.json({ 
+            success: true, 
+            settings: {
+              auto_assign_default_accountant: 'false',
+              auto_assign_default_accountant_enabled_at: null,
+              default_accountant_user_id: '',
+            }
+          })
+        }
+        
+        // Convert array to object
+        const settings: Record<string, string | null> = {
+          auto_assign_default_accountant: 'false',
+          auto_assign_default_accountant_enabled_at: null,
+          default_accountant_user_id: '',
+        }
+        
+        settingsRows?.forEach(row => {
+          settings[row.key] = row.value
+        })
+        
+        return NextResponse.json({ success: true, settings })
+      }
+      
       default:
         return NextResponse.json(
           { success: false, error: 'Invalid type parameter' },
@@ -456,12 +491,145 @@ export async function POST(request: NextRequest) {
               console.error('[nimda-api] Error assigning accountant:', accError)
             }
           }
+        } else {
+          // No accountants provided - check if auto-assign is enabled
+          const { data: autoAssignSetting } = await supabase
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'auto_assign_default_accountant')
+            .maybeSingle()
+          
+          if (autoAssignSetting?.value === 'true') {
+            const { data: defaultAccountantSetting } = await supabase
+              .from('system_settings')
+              .select('value')
+              .eq('key', 'default_accountant_user_id')
+              .maybeSingle()
+            
+            if (defaultAccountantSetting?.value) {
+              // Check that default accountant is not already the owner
+              const defaultAccountantId = defaultAccountantSetting.value
+              
+              // Assign default accountant (even if they are the owner - dual role is allowed)
+              const { error: autoAssignError } = await supabase
+                .from('company_users')
+                .insert({
+                  company_id: companyId,
+                  user_id: defaultAccountantId,
+                  role: 'accountant',
+                })
+              
+              if (autoAssignError) {
+                console.error('[nimda-api] Error auto-assigning default accountant:', autoAssignError)
+              } else {
+                console.log('[nimda-api] Auto-assigned default accountant to new company:', defaultAccountantId)
+              }
+            }
+          }
         }
         
         return NextResponse.json({ 
           success: true, 
           company: newCompany,
           companyId: companyId,
+        })
+      }
+      
+      case 'update-setting': {
+        const { key, value } = body
+        console.log('[nimda-api] update-setting', { key, value })
+        
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        
+        // Special handling for auto_assign_default_accountant - also update enabled_at
+        if (key === 'auto_assign_default_accountant' && value === 'true') {
+          // Upsert both the setting and the enabled_at timestamp
+          const { error: error1 } = await supabase
+            .from('system_settings')
+            .upsert({ key: 'auto_assign_default_accountant', value: 'true' }, { onConflict: 'key' })
+          
+          const { error: error2 } = await supabase
+            .from('system_settings')
+            .upsert({ key: 'auto_assign_default_accountant_enabled_at', value: new Date().toISOString() }, { onConflict: 'key' })
+          
+          if (error1 || error2) {
+            console.error('[nimda-api] update-setting error:', error1 || error2)
+            return NextResponse.json({ success: false, error: (error1 || error2)?.message })
+          }
+          
+          return NextResponse.json({ success: true })
+        }
+        
+        // Standard upsert for other settings
+        const { error } = await supabase
+          .from('system_settings')
+          .upsert({ key, value }, { onConflict: 'key' })
+        
+        if (error) {
+          console.error('[nimda-api] update-setting error:', error)
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        
+        return NextResponse.json({ success: true })
+      }
+      
+      case 'assign-accountant-to-companies-without-one': {
+        const { accountantId } = body
+        console.log('[nimda-api] assign-accountant-to-companies-without-one', { accountantId })
+        
+        if (!accountantId) {
+          return NextResponse.json({ success: false, error: 'Nie wybrano księgowej' })
+        }
+        
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        
+        // Find all companies without an accountant
+        // First get all company IDs that have an accountant
+        const { data: companiesWithAccountant } = await supabase
+          .from('company_users')
+          .select('company_id')
+          .eq('role', 'accountant')
+        
+        const companyIdsWithAccountant = companiesWithAccountant?.map(c => c.company_id) || []
+        
+        // Get all companies
+        const { data: allCompanies } = await supabase
+          .from('companies')
+          .select('id')
+          .not('status', 'eq', 'suspended')
+        
+        // Filter to get companies without accountant
+        const companiesWithoutAccountant = allCompanies?.filter(
+          c => !companyIdsWithAccountant.includes(c.id)
+        ) || []
+        
+        if (companiesWithoutAccountant.length === 0) {
+          return NextResponse.json({ 
+            success: true, 
+            updatedCount: 0,
+            message: 'Wszystkie firmy mają już przypisaną księgową'
+          })
+        }
+        
+        // Add accountant to each company without one
+        const inserts = companiesWithoutAccountant.map(company => ({
+          company_id: company.id,
+          user_id: accountantId,
+          role: 'accountant',
+        }))
+        
+        const { error } = await supabase
+          .from('company_users')
+          .insert(inserts)
+        
+        if (error) {
+          console.error('[nimda-api] assign-accountant-to-companies-without-one error:', error)
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        
+        return NextResponse.json({ 
+          success: true, 
+          updatedCount: companiesWithoutAccountant.length 
         })
       }
       

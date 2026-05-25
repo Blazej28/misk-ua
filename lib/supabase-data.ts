@@ -309,6 +309,43 @@ export async function createCompany(company: Partial<Company>): Promise<{ succes
     return { success: false, company: null, error: error.message }
   }
   
+  // Check if auto-assign default accountant is enabled
+  try {
+    const { data: autoAssignSetting } = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'auto_assign_default_accountant')
+      .maybeSingle()
+    
+    if (autoAssignSetting?.value === 'true') {
+      const { data: defaultAccountantSetting } = await supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'default_accountant_user_id')
+        .maybeSingle()
+      
+      if (defaultAccountantSetting?.value) {
+        // Assign default accountant to the new company
+        const { error: assignError } = await supabase
+          .from('company_users')
+          .insert({
+            company_id: id,
+            user_id: defaultAccountantSetting.value,
+            role: 'accountant',
+          })
+        
+        if (assignError) {
+          console.error('[supabase-data] Error auto-assigning default accountant:', assignError)
+        } else {
+          console.log('[supabase-data] Auto-assigned default accountant to new company:', defaultAccountantSetting.value)
+        }
+      }
+    }
+  } catch (e) {
+    // Silently fail if system_settings table doesn't exist
+    console.log('[supabase-data] Could not check auto-assign settings (table may not exist yet)')
+  }
+  
   return { success: true, company: data }
 }
 

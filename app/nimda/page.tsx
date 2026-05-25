@@ -115,27 +115,41 @@ export default function NimdaPage() {
     password: '',
   })
   
+  // Settings state
+  const [autoAssignAccountant, setAutoAssignAccountant] = useState(false)
+  const [autoAssignEnabledAt, setAutoAssignEnabledAt] = useState<string | null>(null)
+  const [defaultAccountantId, setDefaultAccountantId] = useState<string>('')
+  const [isSavingSettings, setIsSavingSettings] = useState(false)
+  const [isAssigningToExisting, setIsAssigningToExisting] = useState(false)
+  
   // ==================== DATA FETCHING ====================
   
   const fetchData = useCallback(async () => {
     setIsLoading(true)
     try {
-      const [usersRes, companiesRes, accountantsRes, statsRes] = await Promise.all([
+      const [usersRes, companiesRes, accountantsRes, statsRes, settingsRes] = await Promise.all([
         fetch('/api/nimda?type=users'),
         fetch('/api/nimda?type=companies-with-users'),
         fetch('/api/nimda?type=accountants'),
         fetch('/api/nimda?type=stats'),
+        fetch('/api/nimda?type=settings'),
       ])
       
       const usersData = await usersRes.json()
       const companiesData = await companiesRes.json()
       const accountantsData = await accountantsRes.json()
       const statsData = await statsRes.json()
+      const settingsData = await settingsRes.json()
       
       if (usersData.success) setUsers(usersData.users)
       if (companiesData.success) setCompanies(companiesData.companies)
       if (accountantsData.success) setAccountants(accountantsData.accountants)
       if (statsData.success) setStats(statsData.stats)
+      if (settingsData.success) {
+        setAutoAssignAccountant(settingsData.settings.auto_assign_default_accountant === 'true')
+        setAutoAssignEnabledAt(settingsData.settings.auto_assign_default_accountant_enabled_at || null)
+        setDefaultAccountantId(settingsData.settings.default_accountant_user_id || '')
+      }
     } catch (error) {
       console.error('Error fetching data:', error)
       toast.error('Błąd pobierania danych')
@@ -910,6 +924,162 @@ export default function NimdaPage() {
     }
   }
   
+  // ==================== SETTINGS HANDLERS ====================
+  
+  // Handle toggling auto-assign accountant
+  const handleToggleAutoAssign = (enabled: boolean) => {
+    if (enabled) {
+      // Show confirmation modal for enabling
+      setConfirmation({
+        open: true,
+        title: 'Włączyć automatyczne przypisywanie księgowych?',
+        description: 'Od teraz nowe firmy będą automatycznie przypisywane do wybranej domyślnej księgowej.',
+        helperText: 'To ustawienie nie zmieni księgowych przypisanych wcześniej do istniejących firm.',
+        confirmLabel: 'Włącz od teraz',
+        cancelLabel: 'Anuluj',
+        variant: 'info',
+        loading: false,
+        onConfirm: () => executeToggleAutoAssign(true),
+      })
+    } else {
+      // Show confirmation modal for disabling
+      setConfirmation({
+        open: true,
+        title: 'Wyłączyć automatyczne przypisywanie księgowych?',
+        description: 'Nowe firmy nie będą już automatycznie przypisywane do domyślnej księgowej.',
+        helperText: 'Istniejące przypisania księgowych pozostaną bez zmian.',
+        confirmLabel: 'Wyłącz',
+        cancelLabel: 'Anuluj',
+        variant: 'warning',
+        loading: false,
+        onConfirm: () => executeToggleAutoAssign(false),
+      })
+    }
+  }
+  
+  const executeToggleAutoAssign = async (enabled: boolean) => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
+    
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-setting',
+          key: 'auto_assign_default_accountant',
+          value: enabled ? 'true' : 'false',
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        setAutoAssignAccountant(enabled)
+        if (enabled) {
+          setAutoAssignEnabledAt(new Date().toISOString())
+          toast.success('Automatyczne przypisywanie księgowych zostało włączone dla nowych firm.')
+        } else {
+          toast.success('Automatyczne przypisywanie księgowych zostało wyłączone.')
+        }
+        setConfirmation(initialConfirmationState)
+      } else {
+        toast.error(data.error || 'Błąd zapisywania ustawienia')
+        setConfirmation(prev => ({ ...prev, loading: false }))
+      }
+    } catch {
+      toast.error('Błąd zapisywania ustawienia')
+      setConfirmation(prev => ({ ...prev, loading: false }))
+    }
+  }
+  
+  // Handle changing default accountant
+  const handleChangeDefaultAccountant = async (accountantId: string) => {
+    // Handle special "__none__" value
+    const actualValue = accountantId === '__none__' ? '' : accountantId
+    
+    setIsSavingSettings(true)
+    
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update-setting',
+          key: 'default_accountant_user_id',
+          value: actualValue,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        setDefaultAccountantId(actualValue)
+        if (actualValue) {
+          toast.success('Nowa domyślna księgowa będzie przypisywana tylko do nowych firm tworzonych od teraz.')
+        } else {
+          toast.success('Domyślna księgowa została usunięta.')
+        }
+      } else {
+        toast.error(data.error || 'Błąd zapisywania ustawienia')
+      }
+    } catch {
+      toast.error('Błąd zapisywania ustawienia')
+    } finally {
+      setIsSavingSettings(false)
+    }
+  }
+  
+  // Handle assigning default accountant to existing companies without one
+  const handleAssignToExistingCompanies = () => {
+    if (!defaultAccountantId) {
+      toast.error('Najpierw wybierz domyślną księgową')
+      return
+    }
+    
+    const defaultAccountant = accountants.find(a => a.id === defaultAccountantId)
+    
+    setConfirmation({
+      open: true,
+      title: 'Przypisać domyślną księgową do istniejących firm bez księgowej?',
+      description: `Ta akcja przypisze "${defaultAccountant?.name || 'wybraną księgową'}" tylko do firm, które obecnie nie mają żadnej księgowej.`,
+      helperText: 'Firmy, które już mają przypisaną księgową, nie zostaną zmienione.',
+      confirmLabel: 'Przypisz do firm bez księgowej',
+      cancelLabel: 'Anuluj',
+      variant: 'info',
+      loading: false,
+      onConfirm: executeAssignToExistingCompanies,
+    })
+  }
+  
+  const executeAssignToExistingCompanies = async () => {
+    setConfirmation(prev => ({ ...prev, loading: true }))
+    
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign-accountant-to-companies-without-one',
+          accountantId: defaultAccountantId,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        toast.success(`Księgowa została przypisana do ${data.updatedCount} firm.`)
+        fetchData()
+        setConfirmation(initialConfirmationState)
+      } else {
+        toast.error(data.error || 'Błąd przypisywania księgowej')
+        setConfirmation(prev => ({ ...prev, loading: false }))
+      }
+    } catch {
+      toast.error('Błąd przypisywania księgowej')
+      setConfirmation(prev => ({ ...prev, loading: false }))
+    }
+  }
+  
   // ==================== RENDER ====================
   
   if (isLoading) {
@@ -1389,24 +1559,117 @@ export default function NimdaPage() {
         
         {/* Settings Tab */}
         <TabsContent value="settings" className="space-y-4">
+          {/* Auto-assign accountant settings */}
           <Card className="bg-zinc-900 border-zinc-800">
             <CardHeader>
-              <CardTitle className="text-white">Ustawienia systemu</CardTitle>
-              <CardDescription className="text-zinc-400">Konfiguracja globalna aplikacji</CardDescription>
+              <CardTitle className="text-white">Automatyczne przypisywanie księgowych</CardTitle>
+              <CardDescription className="text-zinc-400">
+                Konfiguracja automatycznego przypisywania domyślnej księgowej do nowych firm
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Toggle auto-assign */}
+              <div className="flex items-center justify-between">
+                <div className="flex-1">
+                  <p className="font-medium text-white">Automatyczne przypisywanie księgowych</p>
+                  <p className="text-sm text-zinc-400">
+                    Dotyczy tylko nowych firm tworzonych od momentu włączenia.
+                  </p>
+                  {autoAssignAccountant && autoAssignEnabledAt && (
+                    <p className="text-xs text-emerald-500 mt-1">
+                      Włączone od: {new Date(autoAssignEnabledAt).toLocaleDateString('pl-PL', { 
+                        day: '2-digit', 
+                        month: '2-digit', 
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </p>
+                  )}
+                </div>
+                <Switch 
+                  checked={autoAssignAccountant}
+                  onCheckedChange={handleToggleAutoAssign}
+                />
+              </div>
+              
+              {/* Warning if enabled but no default accountant */}
+              {autoAssignAccountant && !defaultAccountantId && (
+                <div className="p-3 bg-amber-900/20 border border-amber-800/30 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+                    <p className="text-sm text-amber-500">
+                      Automatyczne przypisywanie jest włączone, ale nie wybrano domyślnej księgowej.
+                    </p>
+                  </div>
+                </div>
+              )}
+              
+              {/* Default accountant select */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-white">Domyślna księgowa</label>
+                <Select 
+                  value={defaultAccountantId} 
+                  onValueChange={handleChangeDefaultAccountant}
+                  disabled={isSavingSettings}
+                >
+                  <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+                    <SelectValue placeholder="Wybierz domyślną księgową" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-900 border-zinc-700">
+                    <SelectItem value="__none__" className="text-zinc-400 hover:bg-zinc-800">
+                      -- Brak domyślnej księgowej --
+                    </SelectItem>
+                    {accountants.map((accountant) => (
+                      <SelectItem 
+                        key={accountant.id} 
+                        value={accountant.id}
+                        className="text-white hover:bg-zinc-800"
+                      >
+                        {accountant.name} ({accountant.email})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-zinc-500">
+                  Nowa domyślna księgowa będzie przypisywana tylko do nowych firm tworzonych od teraz.
+                </p>
+              </div>
+              
+              {/* Separator */}
+              <div className="border-t border-zinc-800 pt-4">
+                <p className="text-sm font-medium text-white mb-2">Akcje jednorazowe</p>
+                <p className="text-sm text-zinc-400 mb-4">
+                  Przypisz domyślną księgową do istniejących firm, które obecnie nie mają żadnej księgowej.
+                </p>
+                <Button 
+                  variant="outline" 
+                  onClick={handleAssignToExistingCompanies}
+                  disabled={!defaultAccountantId || isAssigningToExisting}
+                  className="border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700"
+                >
+                  {isAssigningToExisting ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <UserPlus className="h-4 w-4 mr-2" />
+                  )}
+                  Przypisz domyślną księgową do firm bez księgowej ({stats.companiesWithoutAccountant})
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+          
+          {/* Other settings */}
+          <Card className="bg-zinc-900 border-zinc-800">
+            <CardHeader>
+              <CardTitle className="text-white">Inne ustawienia</CardTitle>
+              <CardDescription className="text-zinc-400">Dodatkowa konfiguracja systemu</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium text-white">Tryb demo</p>
                   <p className="text-sm text-zinc-400">Włącz dane demonstracyjne</p>
-                </div>
-                <Switch />
-              </div>
-              
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-white">Automatyczne przypisywanie księgowych</p>
-                  <p className="text-sm text-zinc-400">Nowe firmy będą automatycznie przypisywane do domyślnej księgowej</p>
                 </div>
                 <Switch />
               </div>
