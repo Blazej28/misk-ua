@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { 
   Building2, Users, Shield, FileWarning, AlertTriangle, 
   FileText, Calculator, Bot, Brain, Activity, Settings,
-  ChevronRight, RefreshCw, Check, X, Loader2
+  ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
+  Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,8 +14,114 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Switch } from '@/components/ui/switch'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { mockUsers, mockCompanies, mockCompanyUsers, mockDocuments } from '@/lib/mock-data'
 import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
+import { toast } from 'sonner'
+import type { Company, User, CompanyUser } from '@/lib/types'
+
+// ==================== TYPES ====================
+
+interface CompanyProblem {
+  type: 'no_accountant' | 'no_owner' | 'overdue_taxes' | 'docs_no_company'
+  label: string
+  severity: 'critical' | 'warning'
+}
+
+interface CompanyWithProblems extends Company {
+  problems: CompanyProblem[]
+  accountants: { userId: string; userName: string; companyUserId: string }[]
+  owners: { userId: string; userName: string; role: string }[]
+  problemCount: number
+}
+
+// ==================== HELPER FUNCTIONS ====================
+
+function getCompanyProblems(companyId: string): CompanyProblem[] {
+  const problems: CompanyProblem[] = []
+  const companyUsers = mockCompanyUsers.filter(cu => cu.company_id === companyId)
+  
+  // 1. Check for accountant
+  const hasAccountant = companyUsers.some(cu => cu.role === 'accountant')
+  if (!hasAccountant) {
+    problems.push({
+      type: 'no_accountant',
+      label: 'Brak księgowej',
+      severity: 'critical'
+    })
+  }
+  
+  // 2. Check for owner/admin
+  const hasOwner = companyUsers.some(cu => 
+    cu.role === 'company_owner' || cu.role === 'company_admin'
+  )
+  if (!hasOwner) {
+    problems.push({
+      type: 'no_owner',
+      label: 'Brak właściciela/admina',
+      severity: 'critical'
+    })
+  }
+  
+  // 3. Check for documents without company (simplified - would need real data)
+  // This would require checking documents table
+  
+  // 4. Check for overdue taxes (simplified - would need real data)
+  // This would require checking tax_obligations table
+  
+  return problems
+}
+
+function getCompanyAccountants(companyId: string) {
+  const companyUsers = mockCompanyUsers.filter(cu => 
+    cu.company_id === companyId && cu.role === 'accountant'
+  )
+  
+  return companyUsers.map(cu => {
+    const user = mockUsers.find(u => u.id === cu.user_id)
+    return {
+      userId: cu.user_id,
+      userName: user?.name || 'Nieznany użytkownik',
+      companyUserId: cu.id
+    }
+  })
+}
+
+function getCompanyOwners(companyId: string) {
+  const companyUsers = mockCompanyUsers.filter(cu => 
+    cu.company_id === companyId && 
+    (cu.role === 'company_owner' || cu.role === 'company_admin')
+  )
+  
+  return companyUsers.map(cu => {
+    const user = mockUsers.find(u => u.id === cu.user_id)
+    return {
+      userId: cu.user_id,
+      userName: user?.name || 'Nieznany użytkownik',
+      role: cu.role
+    }
+  })
+}
+
+function getAvailableAccountants() {
+  // Get users with global role: accountant, accountant_admin, or super_admin
+  return mockUsers.filter(user => 
+    user.role === 'accountant' || 
+    user.role === 'accountant_admin' || 
+    user.role === 'super_admin'
+  )
+}
+
+function companyHasAccountant(companyId: string, accountantUserId: string): boolean {
+  return mockCompanyUsers.some(cu => 
+    cu.company_id === companyId && 
+    cu.user_id === accountantUserId && 
+    cu.role === 'accountant'
+  )
+}
 
 // ==================== SYSTEM ALERTS ====================
 
@@ -30,7 +137,6 @@ interface SystemAlert {
 function calculateSystemAlerts(): SystemAlert[] {
   const alerts: SystemAlert[] = []
   
-  // 1. Companies without accountant
   const companiesWithoutAccountant = mockCompanies.filter(company => {
     const companyUsers = mockCompanyUsers.filter(cu => cu.company_id === company.id)
     return !companyUsers.some(cu => cu.role === 'accountant')
@@ -46,7 +152,6 @@ function calculateSystemAlerts(): SystemAlert[] {
     })
   }
   
-  // 2. Companies without owner or admin
   const companiesWithoutOwnerOrAdmin = mockCompanies.filter(company => {
     const companyUsers = mockCompanyUsers.filter(cu => cu.company_id === company.id)
     return !companyUsers.some(cu => cu.role === 'company_owner' || cu.role === 'company_admin')
@@ -62,7 +167,6 @@ function calculateSystemAlerts(): SystemAlert[] {
     })
   }
   
-  // 3. Documents without company
   const documentsWithoutCompany = mockDocuments.filter(doc => !doc.company_id)
   if (documentsWithoutCompany.length > 0) {
     alerts.push({
@@ -75,7 +179,6 @@ function calculateSystemAlerts(): SystemAlert[] {
     })
   }
   
-  // 4. Users without global role
   const usersWithoutRole = mockUsers.filter(user => !user.role)
   if (usersWithoutRole.length > 0) {
     alerts.push({
@@ -159,15 +262,6 @@ const defaultAIIntents: AIIntent[] = [
     action: 'forward_to_accountant',
   },
   {
-    id: 'company_selection_required',
-    name: 'Wybór firmy wymagany',
-    description: 'Użytkownik ma wiele firm - wymaga wyboru',
-    keywords: [],
-    active: true,
-    priority: 10,
-    action: 'request_company_selection',
-  },
-  {
     id: 'greeting',
     name: 'Powitanie',
     description: 'Powitania i pozdrowienia',
@@ -205,6 +299,544 @@ const envVariables: EnvVariable[] = [
   { name: 'CEIDG_API_TOKEN', status: 'missing', category: 'CEIDG' },
   { name: 'BLOB_READ_WRITE_TOKEN', status: 'configured', category: 'Storage' },
 ]
+
+// ==================== COMPANIES TAB COMPONENT ====================
+
+type CompanyFilter = 'all' | 'problems' | 'no_accountant' | 'ok'
+type CompanySort = 'problems' | 'name_asc' | 'newest' | 'most_problems'
+
+function CompaniesTab() {
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filter, setFilter] = useState<CompanyFilter>('all')
+  const [sortBy, setSortBy] = useState<CompanySort>('problems')
+  const [selectedCompany, setSelectedCompany] = useState<CompanyWithProblems | null>(null)
+  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false)
+  const [isManageDialogOpen, setIsManageDialogOpen] = useState(false)
+  const [selectedAccountant, setSelectedAccountant] = useState<string>('')
+  const [isLoading, setIsLoading] = useState(false)
+  
+  // Process companies with problems
+  const companiesWithProblems: CompanyWithProblems[] = useMemo(() => {
+    return mockCompanies.map(company => {
+      const problems = getCompanyProblems(company.id)
+      const accountants = getCompanyAccountants(company.id)
+      const owners = getCompanyOwners(company.id)
+      
+      return {
+        ...company,
+        problems,
+        accountants,
+        owners,
+        problemCount: problems.length
+      }
+    })
+  }, [])
+  
+  // Filter and sort companies
+  const filteredCompanies = useMemo(() => {
+    let result = [...companiesWithProblems]
+    
+    // Apply search filter
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase()
+      result = result.filter(c => 
+        c.name.toLowerCase().includes(query) ||
+        c.nip?.toLowerCase().includes(query)
+      )
+    }
+    
+    // Apply status filter
+    switch (filter) {
+      case 'problems':
+        result = result.filter(c => c.problemCount > 0)
+        break
+      case 'no_accountant':
+        result = result.filter(c => c.problems.some(p => p.type === 'no_accountant'))
+        break
+      case 'ok':
+        result = result.filter(c => c.problemCount === 0)
+        break
+    }
+    
+    // Apply sorting
+    switch (sortBy) {
+      case 'problems':
+        result.sort((a, b) => b.problemCount - a.problemCount)
+        break
+      case 'name_asc':
+        result.sort((a, b) => a.name.localeCompare(b.name))
+        break
+      case 'newest':
+        result.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+        break
+      case 'most_problems':
+        result.sort((a, b) => b.problemCount - a.problemCount)
+        break
+    }
+    
+    return result
+  }, [companiesWithProblems, searchQuery, filter, sortBy])
+  
+  // Available accountants for assignment
+  const availableAccountants = useMemo(() => getAvailableAccountants(), [])
+  
+  // Get accountants not yet assigned to selected company
+  const unassignedAccountants = useMemo(() => {
+    if (!selectedCompany) return availableAccountants
+    return availableAccountants.filter(acc => 
+      !companyHasAccountant(selectedCompany.id, acc.id)
+    )
+  }, [selectedCompany, availableAccountants])
+  
+  // Assign accountant to company
+  const handleAssignAccountant = async () => {
+    if (!selectedCompany || !selectedAccountant) return
+    
+    // Check if already assigned
+    if (companyHasAccountant(selectedCompany.id, selectedAccountant)) {
+      toast.error('Ta księgowa jest już przypisana do tej firmy')
+      return
+    }
+    
+    setIsLoading(true)
+    
+    try {
+      // In real app, this would be an API call
+      // For now, we show success message (mock data won't persist)
+      const accountant = availableAccountants.find(a => a.id === selectedAccountant)
+      
+      // Simulate API call
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      toast.success(`Przypisano ${accountant?.name} do firmy ${selectedCompany.name}`)
+      setIsAssignDialogOpen(false)
+      setSelectedAccountant('')
+      setSelectedCompany(null)
+    } catch (error) {
+      toast.error('Wystąpił błąd podczas przypisywania księgowej')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+  
+  // Remove accountant from company
+  const handleRemoveAccountant = async (companyId: string, accountantUserId: string, accountantName: string) => {
+    setIsLoading(true)
+    
+    try {
+      // In real app, this would be an API call to delete from company_users
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      toast.success(`Usunięto ${accountantName} z firmy`)
+      setIsManageDialogOpen(false)
+    } catch (error) {
+      toast.error('Wystąpił błąd podczas usuwania księgowej')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+  
+  // Stats
+  const stats = useMemo(() => ({
+    total: mockCompanies.length,
+    withProblems: companiesWithProblems.filter(c => c.problemCount > 0).length,
+    noAccountant: companiesWithProblems.filter(c => c.problems.some(p => p.type === 'no_accountant')).length,
+    ok: companiesWithProblems.filter(c => c.problemCount === 0).length
+  }), [companiesWithProblems])
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid gap-4 md:grid-cols-4">
+        <Card 
+          className={`bg-zinc-900 border-zinc-800 cursor-pointer transition-colors ${filter === 'all' ? 'ring-2 ring-zinc-600' : 'hover:border-zinc-700'}`}
+          onClick={() => setFilter('all')}
+        >
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-zinc-400">Wszystkie firmy</p>
+                <p className="text-2xl font-bold text-white">{stats.total}</p>
+              </div>
+              <Building2 className="h-8 w-8 text-zinc-600" />
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card 
+          className={`bg-zinc-900 border-zinc-800 cursor-pointer transition-colors ${filter === 'problems' ? 'ring-2 ring-red-500/50' : 'hover:border-zinc-700'}`}
+          onClick={() => setFilter('problems')}
+        >
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-zinc-400">Z problemami</p>
+                <p className="text-2xl font-bold text-red-400">{stats.withProblems}</p>
+              </div>
+              <AlertTriangle className="h-8 w-8 text-red-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card 
+          className={`bg-zinc-900 border-zinc-800 cursor-pointer transition-colors ${filter === 'no_accountant' ? 'ring-2 ring-amber-500/50' : 'hover:border-zinc-700'}`}
+          onClick={() => setFilter('no_accountant')}
+        >
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-zinc-400">Bez księgowej</p>
+                <p className="text-2xl font-bold text-amber-400">{stats.noAccountant}</p>
+              </div>
+              <UserMinus className="h-8 w-8 text-amber-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card 
+          className={`bg-zinc-900 border-zinc-800 cursor-pointer transition-colors ${filter === 'ok' ? 'ring-2 ring-green-500/50' : 'hover:border-zinc-700'}`}
+          onClick={() => setFilter('ok')}
+        >
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-zinc-400">OK</p>
+                <p className="text-2xl font-bold text-green-400">{stats.ok}</p>
+              </div>
+              <Check className="h-8 w-8 text-green-500/50" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      
+      {/* Filters and Search */}
+      <Card className="bg-zinc-900 border-zinc-800">
+        <CardContent className="pt-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+              <Input 
+                placeholder="Szukaj po nazwie lub NIP..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
+              />
+            </div>
+            
+            <Select value={sortBy} onValueChange={(v) => setSortBy(v as CompanySort)}>
+              <SelectTrigger className="w-[200px] bg-zinc-800 border-zinc-700 text-white">
+                <ArrowUpDown className="h-4 w-4 mr-2 text-zinc-500" />
+                <SelectValue placeholder="Sortuj" />
+              </SelectTrigger>
+              <SelectContent className="bg-zinc-800 border-zinc-700">
+                <SelectItem value="problems">Problemy na górze</SelectItem>
+                <SelectItem value="name_asc">Nazwa A-Z</SelectItem>
+                <SelectItem value="newest">Najnowsze</SelectItem>
+                <SelectItem value="most_problems">Najwięcej problemów</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+      
+      {/* Companies Table */}
+      <Card className="bg-zinc-900 border-zinc-800">
+        <CardHeader>
+          <CardTitle className="text-white">
+            Wszystkie firmy 
+            <Badge variant="outline" className="ml-2 border-zinc-600 text-zinc-400">
+              {filteredCompanies.length}
+            </Badge>
+          </CardTitle>
+          <CardDescription className="text-zinc-400">
+            Firmy posortowane według problemów. Kliknij na firmę, aby zarządzać księgowymi.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow className="border-zinc-800">
+                <TableHead className="text-zinc-400">Nazwa firmy</TableHead>
+                <TableHead className="text-zinc-400">NIP</TableHead>
+                <TableHead className="text-zinc-400">Księgowe</TableHead>
+                <TableHead className="text-zinc-400">Właściciel/Admin</TableHead>
+                <TableHead className="text-zinc-400">Status</TableHead>
+                <TableHead className="text-zinc-400 text-right">Akcje</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredCompanies.map(company => (
+                <TableRow 
+                  key={company.id} 
+                  className={`border-zinc-800 ${company.problemCount > 0 ? 'bg-red-500/5' : ''}`}
+                >
+                  <TableCell className="font-medium">
+                    <div className="flex items-center gap-2">
+                      <span className="text-white">{company.name}</span>
+                      {company.problemCount > 0 && (
+                        <Badge variant="outline" className="border-red-500/50 text-red-400 text-xs">
+                          {company.problemCount} {company.problemCount === 1 ? 'problem' : 'problemy'}
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-zinc-400">{company.nip || '-'}</TableCell>
+                  <TableCell>
+                    {company.accountants.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {company.accountants.map(acc => (
+                          <Badge key={acc.userId} variant="outline" className="border-emerald-500/50 text-emerald-400 text-xs">
+                            {acc.userName}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <Badge variant="outline" className="border-red-500 text-red-400 text-xs">
+                        Brak księgowej
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {company.owners.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {company.owners.map(owner => (
+                          <Badge key={owner.userId} variant="outline" className="border-blue-500/50 text-blue-400 text-xs">
+                            {owner.userName}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <Badge variant="outline" className="border-red-500 text-red-400 text-xs">
+                        Brak
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {company.problems.length === 0 ? (
+                        <Badge variant="outline" className="border-green-500 text-green-400">
+                          <Check className="h-3 w-3 mr-1" />
+                          OK
+                        </Badge>
+                      ) : (
+                        company.problems.map(problem => (
+                          <Badge 
+                            key={problem.type} 
+                            variant="outline" 
+                            className={
+                              problem.severity === 'critical' 
+                                ? 'border-red-500 text-red-400' 
+                                : 'border-amber-500 text-amber-400'
+                            }
+                          >
+                            {problem.label}
+                          </Badge>
+                        ))
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-white">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="bg-zinc-800 border-zinc-700">
+                        <DropdownMenuLabel className="text-zinc-400">Akcje</DropdownMenuLabel>
+                        <DropdownMenuSeparator className="bg-zinc-700" />
+                        
+                        {company.accountants.length === 0 ? (
+                          <DropdownMenuItem 
+                            className="text-white hover:bg-zinc-700 cursor-pointer"
+                            onClick={() => {
+                              setSelectedCompany(company)
+                              setIsAssignDialogOpen(true)
+                            }}
+                          >
+                            <UserPlus className="h-4 w-4 mr-2 text-emerald-400" />
+                            Przypisz księgową
+                          </DropdownMenuItem>
+                        ) : (
+                          <>
+                            <DropdownMenuItem 
+                              className="text-white hover:bg-zinc-700 cursor-pointer"
+                              onClick={() => {
+                                setSelectedCompany(company)
+                                setIsAssignDialogOpen(true)
+                              }}
+                            >
+                              <Plus className="h-4 w-4 mr-2 text-blue-400" />
+                              Dodaj kolejną księgową
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              className="text-white hover:bg-zinc-700 cursor-pointer"
+                              onClick={() => {
+                                setSelectedCompany(company)
+                                setIsManageDialogOpen(true)
+                              }}
+                            >
+                              <Edit className="h-4 w-4 mr-2 text-amber-400" />
+                              Zarządzaj księgowymi
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          
+          {filteredCompanies.length === 0 && (
+            <div className="text-center py-8 text-zinc-500">
+              Brak firm spełniających kryteria wyszukiwania
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      
+      {/* Assign Accountant Dialog */}
+      <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
+        <DialogContent className="bg-zinc-900 border-zinc-800 text-white">
+          <DialogHeader>
+            <DialogTitle>Przypisz księgową do firmy</DialogTitle>
+            <DialogDescription className="text-zinc-400">
+              {selectedCompany?.name}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {unassignedAccountants.length === 0 ? (
+              <div className="text-center py-4 text-zinc-500">
+                Wszystkie dostępne księgowe są już przypisane do tej firmy
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="text-sm text-zinc-400">Wybierz księgową</label>
+                <Select value={selectedAccountant} onValueChange={setSelectedAccountant}>
+                  <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+                    <SelectValue placeholder="Wybierz księgową..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-800 border-zinc-700">
+                    {unassignedAccountants.map(acc => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        <div className="flex items-center gap-2">
+                          <span>{acc.name}</span>
+                          <Badge variant="outline" className="border-zinc-600 text-zinc-400 text-xs">
+                            {USER_ROLE_LABELS[acc.role] || acc.role}
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+          
+          <DialogFooter>
+            <Button 
+              variant="outline" 
+              onClick={() => {
+                setIsAssignDialogOpen(false)
+                setSelectedAccountant('')
+              }}
+              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+            >
+              Anuluj
+            </Button>
+            <Button 
+              onClick={handleAssignAccountant}
+              disabled={!selectedAccountant || isLoading}
+              className="bg-emerald-600 hover:bg-emerald-700"
+            >
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <UserPlus className="h-4 w-4 mr-2" />
+              )}
+              Przypisz
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Manage Accountants Dialog */}
+      <Dialog open={isManageDialogOpen} onOpenChange={setIsManageDialogOpen}>
+        <DialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Zarządzaj księgowymi</DialogTitle>
+            <DialogDescription className="text-zinc-400">
+              {selectedCompany?.name}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm text-zinc-400">Przypisane księgowe</label>
+              {selectedCompany?.accountants.map(acc => (
+                <div 
+                  key={acc.userId} 
+                  className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg"
+                >
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-emerald-400" />
+                    <span className="text-white">{acc.userName}</span>
+                  </div>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => handleRemoveAccountant(selectedCompany!.id, acc.userId, acc.userName)}
+                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              ))}
+              
+              {selectedCompany?.accountants.length === 0 && (
+                <div className="text-center py-4 text-zinc-500">
+                  Brak przypisanych księgowych
+                </div>
+              )}
+            </div>
+            
+            <div className="border-t border-zinc-800 pt-4">
+              <Button 
+                variant="outline"
+                onClick={() => {
+                  setIsManageDialogOpen(false)
+                  setIsAssignDialogOpen(true)
+                }}
+                className="w-full border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Dodaj kolejną księgową
+              </Button>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button 
+              variant="outline" 
+              onClick={() => setIsManageDialogOpen(false)}
+              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+            >
+              Zamknij
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
 
 // ==================== MAIN COMPONENT ====================
 
@@ -299,11 +931,11 @@ export default function NimdaPage() {
         </div>
       )}
 
-      {/* Navigation Cards */}
+      {/* Navigation Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="bg-zinc-900 border border-zinc-800 p-1 flex flex-wrap h-auto gap-1">
           <TabsTrigger value="dashboard" className="data-[state=active]:bg-zinc-700">Dashboard</TabsTrigger>
-          <TabsTrigger value="companies" className="data-[state=active]:bg-zinc-700">Firmy</TabsTrigger>
+          <TabsTrigger value="companies" className="data-[state=active]:bg-zinc-700">Wszystkie firmy</TabsTrigger>
           <TabsTrigger value="users" className="data-[state=active]:bg-zinc-700">Użytkownicy</TabsTrigger>
           <TabsTrigger value="roles" className="data-[state=active]:bg-zinc-700">Role</TabsTrigger>
           <TabsTrigger value="ai-config" className="data-[state=active]:bg-zinc-700">Konfiguracja AI</TabsTrigger>
@@ -387,64 +1019,9 @@ export default function NimdaPage() {
           </div>
         </TabsContent>
 
-        {/* Companies Tab */}
+        {/* Companies Tab - New expanded version */}
         <TabsContent value="companies" className="space-y-6">
-          <Card className="bg-zinc-900 border-zinc-800">
-            <CardHeader>
-              <CardTitle className="text-white">Wszystkie firmy</CardTitle>
-              <CardDescription className="text-zinc-400">Lista wszystkich firm w systemie</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-zinc-800">
-                    <TableHead className="text-zinc-400">Nazwa</TableHead>
-                    <TableHead className="text-zinc-400">NIP</TableHead>
-                    <TableHead className="text-zinc-400">Status</TableHead>
-                    <TableHead className="text-zinc-400">Użytkownicy</TableHead>
-                    <TableHead className="text-zinc-400">Problemy</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {mockCompanies.map(company => {
-                    const users = mockCompanyUsers.filter(cu => cu.company_id === company.id)
-                    const hasAccountant = users.some(cu => cu.role === 'accountant')
-                    const hasOwner = users.some(cu => cu.role === 'company_owner' || cu.role === 'company_admin')
-                    
-                    return (
-                      <TableRow key={company.id} className="border-zinc-800">
-                        <TableCell className="text-white font-medium">{company.name}</TableCell>
-                        <TableCell className="text-zinc-400">{company.nip || '-'}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="border-green-500 text-green-400">
-                            {company.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-zinc-400">{users.length}</TableCell>
-                        <TableCell>
-                          <div className="flex gap-2">
-                            {!hasAccountant && (
-                              <Badge variant="outline" className="border-red-500 text-red-400 text-xs">
-                                Brak księgowej
-                              </Badge>
-                            )}
-                            {!hasOwner && (
-                              <Badge variant="outline" className="border-red-500 text-red-400 text-xs">
-                                Brak właściciela
-                              </Badge>
-                            )}
-                            {hasAccountant && hasOwner && (
-                              <Check className="h-4 w-4 text-green-500" />
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <CompaniesTab />
         </TabsContent>
 
         {/* Users Tab */}
@@ -558,7 +1135,7 @@ export default function NimdaPage() {
               <div className="p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
                 <p className="text-sm text-blue-400">
                   W tabeli <code className="bg-zinc-800 px-1 rounded">company_users</code> używaj ról: 
-                  owner, admin, accountant, invoicer, document_uploader, viewer, notification_contact.
+                  company_owner, company_admin, accountant, invoicer, document_uploader, viewer, notification_contact.
                 </p>
               </div>
             </CardContent>
