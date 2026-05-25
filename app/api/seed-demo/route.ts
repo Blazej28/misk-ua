@@ -59,8 +59,8 @@ const DEMO_COMPANY_USERS = [
 export async function POST() {
   try {
     const supabase = createServiceRoleClient()
-    const defaultPassword = await bcrypt.hash('demo123', 10)
-    const adminPassword = await bcrypt.hash('admin123', 10)
+    // All demo users have the same password: 12345678
+    const demoPasswordHash = await bcrypt.hash('12345678', 10)
     
     const results = {
       users: { created: 0, updated: 0, errors: [] as string[] },
@@ -70,8 +70,7 @@ export async function POST() {
     
     // 1. Seed users
     for (const user of DEMO_USERS) {
-      const password = user.role === 'super_admin' ? adminPassword : defaultPassword
-      
+      // All users get the same demo password: 12345678
       const { error } = await supabase
         .from('users')
         .upsert({
@@ -80,7 +79,7 @@ export async function POST() {
           name: user.name,
           role: user.role,
           phone: user.phone,
-          password_hash: password,
+          password_hash: demoPasswordHash,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         }, { onConflict: 'id' })

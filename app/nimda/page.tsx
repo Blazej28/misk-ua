@@ -2433,7 +2433,7 @@ export default function NimdaPage() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="user-password" className="text-zinc-300">Hasło (domyślne: demo123)</Label>
+                <Label htmlFor="user-password" className="text-zinc-300">Hasło (domyślne testowe: 12345678)</Label>
               <Input 
                 id="user-password"
                 type="password"

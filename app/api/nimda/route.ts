@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
     switch (action) {
       case 'create-user': {
         const { email, name, role, phone, password } = body
-        const password_hash = password ? await bcrypt.hash(password, 10) : await bcrypt.hash('demo123', 10)
+        const password_hash = password ? await bcrypt.hash(password, 10) : await bcrypt.hash('12345678', 10)
         const result = await createUser({ email, name, role, phone, password_hash })
         return NextResponse.json(result)
       }
@@ -303,7 +303,7 @@ export async function POST(request: NextRequest) {
         }
         
         // Create new user
-        const password_hash = await bcrypt.hash('demo123', 10)
+        const password_hash = await bcrypt.hash('12345678', 10)
         const result = await createUser({ email, name, role: globalRole, password_hash })
         
         if (result.success) {
@@ -439,7 +439,7 @@ export async function POST(request: NextRequest) {
             ownerId = existingUser.id
           } else {
             // Create new user
-            const password_hash = await bcrypt.hash('demo123', 10)
+            const password_hash = await bcrypt.hash('12345678', 10)
             const { data: newUser, error: userError } = await supabase
               .from('users')
               .insert({
