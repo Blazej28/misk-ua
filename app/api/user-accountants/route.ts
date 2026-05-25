@@ -1,15 +1,95 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
-// GET - pobierz księgowe użytkownika
+// GET - pobierz księgowe użytkownika lub klientów księgowej
 export async function GET(request: NextRequest) {
   const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const userId = searchParams.get('userId')
+  const accountantId = searchParams.get('accountantId')
+  const unassigned = searchParams.get('unassigned')
+
+  // Pobierz klientów dla księgowej
+  if (accountantId) {
+    try {
+      // Pobierz użytkowników którzy zarejestrowali się przez kody tej księgowej
+      const { data: clients, error } = await supabase
+        .from('users')
+        .select(`
+          id,
+          name,
+          email,
+          phone,
+          role,
+          referred_by_code,
+          created_at
+        `)
+        .in('referred_by_code', 
+          supabase
+            .from('accountant_referral_codes')
+            .select('code')
+            .eq('accountant_user_id', accountantId)
+        )
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('[v0] Error fetching clients:', error)
+        // Fallback - pobierz przez subquery
+        const { data: codes } = await supabase
+          .from('accountant_referral_codes')
+          .select('code')
+          .eq('accountant_user_id', accountantId)
+        
+        if (codes && codes.length > 0) {
+          const codeValues = codes.map(c => c.code)
+          const { data: clientsAlt, error: altError } = await supabase
+            .from('users')
+            .select('id, name, email, phone, role, referred_by_code, created_at')
+            .in('referred_by_code', codeValues)
+            .order('created_at', { ascending: false })
+          
+          if (altError) {
+            console.error('[v0] Error fetching clients (alt):', altError)
+            return NextResponse.json({ success: false, error: 'Failed to fetch clients' }, { status: 500 })
+          }
+          
+          return NextResponse.json({ success: true, clients: clientsAlt || [] })
+        }
+        
+        return NextResponse.json({ success: true, clients: [] })
+      }
+
+      return NextResponse.json({ success: true, clients: clients || [] })
+    } catch (error) {
+      console.error('[v0] Error in GET /api/user-accountants (accountantId):', error)
+      return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
+    }
+  }
+
+  // Pobierz nieprzypisane firmy (dla admina)
+  if (unassigned === 'true') {
+    try {
+      const { data: companies, error } = await supabase
+        .from('companies')
+        .select('id, name, nip, status')
+        .is('accountant_id', null)
+        .eq('status', 'active')
+      
+      if (error) {
+        console.error('[v0] Error fetching unassigned companies:', error)
+        return NextResponse.json({ success: false, error: 'Failed to fetch companies' }, { status: 500 })
+      }
+      
+      return NextResponse.json({ success: true, companies: companies || [] })
+    } catch (error) {
+      console.error('[v0] Error in GET /api/user-accountants (unassigned):', error)
+      return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
+    }
+  }
 
   if (!userId) {
     return NextResponse.json(
-      { success: false, error: 'userId is required' },
+      { success: false, error: 'userId or accountantId is required' },
       { status: 400 }
     )
   }
