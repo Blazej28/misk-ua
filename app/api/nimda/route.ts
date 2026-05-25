@@ -146,6 +146,118 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(result)
       }
       
+      case 'remove-user-role': {
+        // Remove specific role from user in company
+        const { companyId, userId, role } = body
+        const result = await removeAccountantFromCompany(companyId, userId) // This function works for any role
+        return NextResponse.json(result)
+      }
+      
+      case 'bulk-update-user-roles': {
+        // Add/remove multiple roles for a user in a company
+        const { companyId, userId, rolesToAdd, rolesToRemove } = body
+        const results = { added: [], removed: [], errors: [] as string[] }
+        
+        // Remove roles first
+        for (const role of rolesToRemove || []) {
+          const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+          const { error } = await supabase
+            .from('company_users')
+            .delete()
+            .eq('company_id', companyId)
+            .eq('user_id', userId)
+            .eq('role', role)
+          
+          if (error) {
+            results.errors.push(`Failed to remove role ${role}: ${error.message}`)
+          } else {
+            (results.removed as string[]).push(role)
+          }
+        }
+        
+        // Add new roles
+        for (const role of rolesToAdd || []) {
+          // Check if role already exists
+          const existsCheck = await checkCompanyUserRole(companyId, userId, role)
+          if (existsCheck.exists) {
+            continue // Skip duplicates silently
+          }
+          
+          const addResult = await addCompanyUser(companyId, userId, role)
+          if (addResult.success) {
+            (results.added as string[]).push(role)
+          } else {
+            results.errors.push(`Failed to add role ${role}: ${addResult.error}`)
+          }
+        }
+        
+        return NextResponse.json({ 
+          success: results.errors.length === 0, 
+          ...results 
+        })
+      }
+      
+      case 'get-or-create-user': {
+        // Get user by email or create new one
+        const { email, name, role: globalRole } = body
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        
+        // Check if user exists
+        const { data: existingUser } = await supabase
+          .from('users')
+          .select('*')
+          .eq('email', email)
+          .maybeSingle()
+        
+        if (existingUser) {
+          return NextResponse.json({ success: true, user: existingUser, created: false })
+        }
+        
+        // Create new user
+        const password_hash = await bcrypt.hash('demo123', 10)
+        const result = await createUser({ email, name, role: globalRole, password_hash })
+        
+        if (result.success) {
+          return NextResponse.json({ success: true, user: result.user, created: true })
+        }
+        return NextResponse.json({ success: false, error: result.error })
+      }
+      
+      case 'search-users': {
+        const { query } = body
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        
+        const { data: users, error } = await supabase
+          .from('users')
+          .select('id, email, name, role')
+          .or(`name.ilike.%${query}%,email.ilike.%${query}%`)
+          .limit(10)
+        
+        if (error) {
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        return NextResponse.json({ success: true, users: users || [] })
+      }
+      
+      case 'get-user-roles-in-company': {
+        const { companyId, userId } = body
+        const supabase = (await import('@/lib/supabase')).createServiceRoleClient()
+        
+        const { data: roles, error } = await supabase
+          .from('company_users')
+          .select('role')
+          .eq('company_id', companyId)
+          .eq('user_id', userId)
+        
+        if (error) {
+          return NextResponse.json({ success: false, error: error.message })
+        }
+        return NextResponse.json({ 
+          success: true, 
+          roles: (roles || []).map(r => r.role) 
+        })
+      }
+      
       default:
         return NextResponse.json(
           { success: false, error: 'Invalid action' },

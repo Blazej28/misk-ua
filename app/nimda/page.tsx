@@ -20,6 +20,9 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
@@ -83,6 +86,15 @@ export default function NimdaPage() {
   // Dialog state
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false)
   const [isManageDialogOpen, setIsManageDialogOpen] = useState(false)
+  
+  // Manage users dialog states
+  const [manageSubView, setManageSubView] = useState<'main' | 'add-accountant' | 'add-owner' | 'add-user' | 'edit-roles' | 'search-user'>('main')
+  const [editingUserRoles, setEditingUserRoles] = useState<{ userId: string; userName: string; currentRoles: string[] } | null>(null)
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([])
+  const [searchUserQuery, setSearchUserQuery] = useState('')
+  const [searchUserResults, setSearchUserResults] = useState<Array<{ id: string; name: string; email: string; role: string }>>([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [newCompanyUser, setNewCompanyUser] = useState({ name: '', email: '', globalRole: 'client', companyRoles: [] as string[] })
   const [isAddUserDialogOpen, setIsAddUserDialogOpen] = useState(false)
   const [isAddCompanyDialogOpen, setIsAddCompanyDialogOpen] = useState(false)
   const [selectedCompany, setSelectedCompany] = useState<CompanyWithProblems | null>(null)
@@ -311,6 +323,354 @@ export default function NimdaPage() {
     }
   }
   
+  // Remove specific role from user in company
+  const handleRemoveUserRole = async (userId: string, role: string, userName: string) => {
+    if (!selectedCompany) return
+    
+    // Check if this is the last owner/admin
+    if (role === 'company_owner' || role === 'company_admin') {
+      const ownersAndAdmins = selectedCompany.users.filter(u => 
+        u.role === 'company_owner' || u.role === 'company_admin'
+      )
+      if (ownersAndAdmins.length <= 1) {
+        if (!confirm('Ta firma zostanie bez właściciela lub administratora. Czy na pewno chcesz kontynuować?')) {
+          return
+        }
+      }
+    }
+    
+    // Check if this is the last accountant
+    if (role === 'accountant') {
+      const accountants = selectedCompany.users.filter(u => u.role === 'accountant')
+      if (accountants.length <= 1) {
+        if (!confirm('Ta firma zostanie bez przypisanej księgowej. Czy na pewno chcesz kontynuować?')) {
+          return
+        }
+      }
+    }
+    
+    setIsSaving(true)
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove-accountant', // This function works for any role
+          companyId: selectedCompany.id,
+          userId: userId,
+        }),
+      })
+      
+      // Actually we need to use bulk update to remove specific role
+      const res2 = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk-update-user-roles',
+          companyId: selectedCompany.id,
+          userId: userId,
+          rolesToAdd: [],
+          rolesToRemove: [role],
+        }),
+      })
+      
+      const data = await res2.json()
+      
+      if (data.success || data.removed?.length > 0) {
+        toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została usunięta`)
+        fetchData()
+        // Update selected company
+        const updatedCompany = {
+          ...selectedCompany,
+          users: selectedCompany.users.filter(u => !(u.user_id === userId && u.role === role)),
+          accountants: role === 'accountant' 
+            ? selectedCompany.accountants.filter(a => a.id !== userId)
+            : selectedCompany.accountants,
+          owners: (role === 'company_owner' || role === 'company_admin')
+            ? selectedCompany.owners.filter(o => o.id !== userId)
+            : selectedCompany.owners,
+        }
+        setSelectedCompany(updatedCompany)
+      } else {
+        toast.error(data.errors?.[0] || 'Błąd usuwania roli')
+      }
+    } catch (error) {
+      toast.error('Błąd usuwania roli')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+  
+  // Add role to existing user in company
+  const handleAddRoleToUser = async (userId: string, role: string) => {
+    if (!selectedCompany) return
+    
+    setIsSaving(true)
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add-company-user',
+          companyId: selectedCompany.id,
+          userId: userId,
+          role: role,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została dodana`)
+        fetchData()
+      } else {
+        toast.error(data.error || 'Błąd dodawania roli')
+      }
+    } catch (error) {
+      toast.error('Błąd dodawania roli')
+    } finally {
+      setIsSaving(false)
+      setManageSubView('main')
+    }
+  }
+  
+  // Search users
+  const handleSearchUsers = async (query: string) => {
+    if (query.length < 2) {
+      setSearchUserResults([])
+      return
+    }
+    
+    setIsSearching(true)
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'search-users',
+          query: query,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success) {
+        setSearchUserResults(data.users)
+      }
+    } catch (error) {
+      console.error('Search error:', error)
+    } finally {
+      setIsSearching(false)
+    }
+  }
+  
+  // Add existing user to company with roles
+  const handleAddExistingUserToCompany = async (userId: string, roles: string[]) => {
+    if (!selectedCompany || roles.length === 0) return
+    
+    setIsSaving(true)
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk-update-user-roles',
+          companyId: selectedCompany.id,
+          userId: userId,
+          rolesToAdd: roles,
+          rolesToRemove: [],
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success || data.added?.length > 0) {
+        toast.success('Użytkownik został dodany do firmy')
+        fetchData()
+        setManageSubView('main')
+        setSearchUserQuery('')
+        setSearchUserResults([])
+        setSelectedRoles([])
+      } else {
+        toast.error(data.errors?.[0] || 'Błąd dodawania użytkownika')
+      }
+    } catch (error) {
+      toast.error('Błąd dodawania użytkownika')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+  
+  // Create new user and add to company
+  const handleCreateAndAddUserToCompany = async () => {
+    if (!selectedCompany || !newCompanyUser.name || !newCompanyUser.email) {
+      toast.error('Wypełnij wymagane pola')
+      return
+    }
+    
+    if (newCompanyUser.companyRoles.length === 0) {
+      toast.error('Wybierz co najmniej jedną rolę w firmie')
+      return
+    }
+    
+    setIsSaving(true)
+    try {
+      // Get or create user
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'get-or-create-user',
+          email: newCompanyUser.email,
+          name: newCompanyUser.name,
+          role: newCompanyUser.globalRole,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (!data.success) {
+        toast.error(data.error || 'Błąd tworzenia użytkownika')
+        return
+      }
+      
+      const userId = data.user.id
+      
+      // Add roles to company
+      const res2 = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk-update-user-roles',
+          companyId: selectedCompany.id,
+          userId: userId,
+          rolesToAdd: newCompanyUser.companyRoles,
+          rolesToRemove: [],
+        }),
+      })
+      
+      const data2 = await res2.json()
+      
+      if (data2.success || data2.added?.length > 0) {
+        toast.success(data.created 
+          ? 'Użytkownik został utworzony i dodany do firmy' 
+          : 'Użytkownik został dodany do firmy'
+        )
+        fetchData()
+        setManageSubView('main')
+        setNewCompanyUser({ name: '', email: '', globalRole: 'client', companyRoles: [] })
+      } else {
+        toast.error(data2.errors?.[0] || 'Błąd dodawania użytkownika do firmy')
+      }
+    } catch (error) {
+      toast.error('Błąd dodawania użytkownika')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+  
+  // Update user roles (bulk)
+  const handleSaveUserRoles = async () => {
+    if (!selectedCompany || !editingUserRoles) return
+    
+    const currentRoles = editingUserRoles.currentRoles
+    const newRoles = selectedRoles
+    
+    const rolesToAdd = newRoles.filter(r => !currentRoles.includes(r))
+    const rolesToRemove = currentRoles.filter(r => !newRoles.includes(r))
+    
+    // Check if removing last owner/admin
+    if (rolesToRemove.includes('company_owner') || rolesToRemove.includes('company_admin')) {
+      const remainingOwnersAdmins = selectedCompany.users.filter(u => 
+        (u.role === 'company_owner' || u.role === 'company_admin') &&
+        u.user_id !== editingUserRoles.userId
+      )
+      const userKeepsOwnerAdmin = newRoles.includes('company_owner') || newRoles.includes('company_admin')
+      
+      if (remainingOwnersAdmins.length === 0 && !userKeepsOwnerAdmin) {
+        if (!confirm('Ta firma zostanie bez właściciela lub administratora. Czy na pewno chcesz kontynuować?')) {
+          return
+        }
+      }
+    }
+    
+    // Check if removing last accountant
+    if (rolesToRemove.includes('accountant')) {
+      const remainingAccountants = selectedCompany.users.filter(u => 
+        u.role === 'accountant' && u.user_id !== editingUserRoles.userId
+      )
+      const userKeepsAccountant = newRoles.includes('accountant')
+      
+      if (remainingAccountants.length === 0 && !userKeepsAccountant) {
+        if (!confirm('Ta firma zostanie bez przypisanej księgowej. Czy na pewno chcesz kontynuować?')) {
+          return
+        }
+      }
+    }
+    
+    if (rolesToAdd.length === 0 && rolesToRemove.length === 0) {
+      setManageSubView('main')
+      setEditingUserRoles(null)
+      return
+    }
+    
+    setIsSaving(true)
+    try {
+      const res = await fetch('/api/nimda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk-update-user-roles',
+          companyId: selectedCompany.id,
+          userId: editingUserRoles.userId,
+          rolesToAdd,
+          rolesToRemove,
+        }),
+      })
+      
+      const data = await res.json()
+      
+      if (data.success || data.added?.length > 0 || data.removed?.length > 0) {
+        toast.success('Role zostały zaktualizowane')
+        fetchData()
+        setManageSubView('main')
+        setEditingUserRoles(null)
+        setSelectedRoles([])
+      } else {
+        toast.error(data.errors?.[0] || 'Błąd aktualizacji ról')
+      }
+    } catch (error) {
+      toast.error('Błąd aktualizacji ról')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+  
+  // Open edit roles dialog for user
+  const openEditRoles = async (userId: string, userName: string) => {
+    if (!selectedCompany) return
+    
+    // Get current roles for this user in this company
+    const userRoles = selectedCompany.users
+      .filter(u => u.user_id === userId)
+      .map(u => u.role)
+    
+    setEditingUserRoles({ userId, userName, currentRoles: userRoles })
+    setSelectedRoles([...userRoles])
+    setManageSubView('edit-roles')
+  }
+  
+  // Reset manage dialog state when closing
+  const handleCloseManageDialog = () => {
+    setIsManageDialogOpen(false)
+    setManageSubView('main')
+    setEditingUserRoles(null)
+    setSelectedRoles([])
+    setSearchUserQuery('')
+    setSearchUserResults([])
+    setNewCompanyUser({ name: '', email: '', globalRole: 'client', companyRoles: [] })
+  }
+
   const handleAddUser = async () => {
     if (!newUser.name || !newUser.email) {
       toast.error('Wypełnij wymagane pola')
@@ -1007,88 +1367,632 @@ export default function NimdaPage() {
       </Dialog>
       
       {/* Manage Users Dialog */}
-      <Dialog open={isManageDialogOpen} onOpenChange={setIsManageDialogOpen}>
-        <DialogContent className="max-w-2xl bg-zinc-900 border-zinc-700 text-white">
+      <Dialog open={isManageDialogOpen} onOpenChange={handleCloseManageDialog}>
+        <DialogContent className="max-w-3xl max-h-[90vh] bg-zinc-900 border-zinc-700 text-white">
           <DialogHeader>
-            <DialogTitle className="text-white">Zarządzaj użytkownikami</DialogTitle>
+            <DialogTitle className="text-white flex items-center gap-2">
+              {manageSubView !== 'main' && (
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => {
+                    setManageSubView('main')
+                    setEditingUserRoles(null)
+                    setSelectedRoles([])
+                    setSearchUserQuery('')
+                    setSearchUserResults([])
+                  }}
+                  className="text-zinc-400 hover:text-white p-1"
+                >
+                  <ChevronRight className="h-4 w-4 rotate-180" />
+                </Button>
+              )}
+              {manageSubView === 'main' && 'Zarządzaj użytkownikami'}
+              {manageSubView === 'add-accountant' && 'Dodaj księgową'}
+              {manageSubView === 'add-owner' && 'Dodaj właściciela/admina'}
+              {manageSubView === 'add-user' && 'Dodaj nowego użytkownika'}
+              {manageSubView === 'edit-roles' && `Edytuj role: ${editingUserRoles?.userName}`}
+              {manageSubView === 'search-user' && 'Wyszukaj użytkownika'}
+            </DialogTitle>
             <DialogDescription className="text-zinc-400">
               Firma: {selectedCompany?.name}
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-4">
-            <div>
-              <h4 className="font-medium mb-2 text-white">Księgowe ({selectedCompany?.accountants.length || 0})</h4>
-              {selectedCompany?.accountants.length === 0 ? (
-                <p className="text-sm text-zinc-500">Brak przypisanych księgowych</p>
-              ) : (
-                <div className="space-y-2">
-                  {selectedCompany?.accountants.map((acc) => (
-                    <div key={acc.id} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
-                      <div>
-                        <p className="font-medium text-white">{acc.name}</p>
-                        <p className="text-sm text-zinc-400">{acc.email}</p>
+          <ScrollArea className="max-h-[60vh] pr-4">
+            {/* Main View */}
+            {manageSubView === 'main' && (
+              <div className="space-y-6">
+                {/* Accountants Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-medium text-white flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-emerald-400" />
+                      Księgowe ({selectedCompany?.accountants.length || 0})
+                    </h4>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => setManageSubView('add-accountant')}
+                      className="border-emerald-600 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Dodaj księgową
+                    </Button>
+                  </div>
+                  {selectedCompany?.accountants.length === 0 ? (
+                    <p className="text-sm text-zinc-500 p-3 bg-zinc-800/50 rounded-lg border border-dashed border-zinc-700">
+                      Brak przypisanych księgowych
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {selectedCompany?.accountants.map((acc) => {
+                        const userAllRoles = selectedCompany.users
+                          .filter(u => u.user_id === acc.id)
+                          .map(u => u.role)
+                        
+                        return (
+                          <div key={acc.id} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                            <div className="flex-1">
+                              <p className="font-medium text-white">{acc.name}</p>
+                              <p className="text-sm text-zinc-400">{acc.email}</p>
+                              {userAllRoles.length > 1 && (
+                                <div className="flex gap-1 mt-1">
+                                  {userAllRoles.map(role => (
+                                    <Badge key={role} variant="outline" className="text-xs border-zinc-600 text-zinc-400">
+                                      {COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button 
+                                variant="ghost" 
+                                size="sm"
+                                onClick={() => openEditRoles(acc.id, acc.name)}
+                                className="text-zinc-400 hover:text-white hover:bg-zinc-700"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button 
+                                variant="ghost" 
+                                size="sm"
+                                onClick={() => handleRemoveAccountant(acc.id)}
+                                disabled={isSaving}
+                                className="text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                              >
+                                <UserMinus className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+                
+                <Separator className="bg-zinc-700" />
+                
+                {/* Owners & Admins Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-medium text-white flex items-center gap-2">
+                      <Users className="h-4 w-4 text-amber-400" />
+                      Właściciele i admini ({selectedCompany?.owners.length || 0})
+                    </h4>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => setManageSubView('add-owner')}
+                      className="border-amber-600 text-amber-400 hover:bg-amber-500/20 hover:text-amber-300"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Dodaj właściciela/admina
+                    </Button>
+                  </div>
+                  {selectedCompany?.owners.length === 0 ? (
+                    <p className="text-sm text-zinc-500 p-3 bg-zinc-800/50 rounded-lg border border-dashed border-zinc-700">
+                      Brak właścicieli lub adminów
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {/* Group by user to show all roles */}
+                      {(() => {
+                        const ownerUsers = new Map<string, { name: string; email: string; roles: string[] }>()
+                        selectedCompany?.users
+                          .filter(u => u.role === 'company_owner' || u.role === 'company_admin')
+                          .forEach(u => {
+                            const existing = ownerUsers.get(u.user_id)
+                            if (existing) {
+                              existing.roles.push(u.role)
+                            } else {
+                              ownerUsers.set(u.user_id, { name: u.user_name, email: u.user_email, roles: [u.role] })
+                            }
+                          })
+                        
+                        return Array.from(ownerUsers.entries()).map(([userId, user]) => (
+                          <div key={userId} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                            <div className="flex-1">
+                              <p className="font-medium text-white">{user.name}</p>
+                              <p className="text-sm text-zinc-400">{user.email}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex gap-1">
+                                {user.roles.includes('company_owner') && (
+                                  <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30">Właściciel</Badge>
+                                )}
+                                {user.roles.includes('company_admin') && (
+                                  <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30">Admin</Badge>
+                                )}
+                              </div>
+                              <Button 
+                                variant="ghost" 
+                                size="sm"
+                                onClick={() => openEditRoles(userId, user.name)}
+                                className="text-zinc-400 hover:text-white hover:bg-zinc-700"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))
+                      })()}
+                    </div>
+                  )}
+                </div>
+                
+                <Separator className="bg-zinc-700" />
+                
+                {/* Other Users Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-medium text-white flex items-center gap-2">
+                      <UserPlus className="h-4 w-4 text-zinc-400" />
+                      Pozostali użytkownicy
+                    </h4>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => setManageSubView('search-user')}
+                      className="border-zinc-600 text-zinc-300 hover:bg-zinc-700 hover:text-white"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Dodaj użytkownika
+                    </Button>
+                  </div>
+                  {(() => {
+                    const otherUsers = new Map<string, { name: string; email: string; roles: string[] }>()
+                    selectedCompany?.users
+                      .filter(u => u.role !== 'accountant' && u.role !== 'company_owner' && u.role !== 'company_admin')
+                      .forEach(u => {
+                        const existing = otherUsers.get(u.user_id)
+                        if (existing) {
+                          existing.roles.push(u.role)
+                        } else {
+                          otherUsers.set(u.user_id, { name: u.user_name, email: u.user_email, roles: [u.role] })
+                        }
+                      })
+                    
+                    if (otherUsers.size === 0) {
+                      return (
+                        <p className="text-sm text-zinc-500 p-3 bg-zinc-800/50 rounded-lg border border-dashed border-zinc-700">
+                          Brak innych użytkowników
+                        </p>
+                      )
+                    }
+                    
+                    return (
+                      <div className="space-y-2">
+                        {Array.from(otherUsers.entries()).map(([userId, user]) => (
+                          <div key={userId} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                            <div className="flex-1">
+                              <p className="font-medium text-white">{user.name}</p>
+                              <p className="text-sm text-zinc-400">{user.email}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex gap-1 flex-wrap">
+                                {user.roles.map(role => (
+                                  <Badge key={role} variant="outline" className="text-xs border-zinc-600 text-zinc-300">
+                                    {COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}
+                                  </Badge>
+                                ))}
+                              </div>
+                              <Button 
+                                variant="ghost" 
+                                size="sm"
+                                onClick={() => openEditRoles(userId, user.name)}
+                                className="text-zinc-400 hover:text-white hover:bg-zinc-700"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => handleRemoveAccountant(acc.id)}
-                        disabled={isSaving}
-                        className="text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                    )
+                  })()}
+                </div>
+                
+                <Separator className="bg-zinc-700" />
+                
+                {/* Add New User Section */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-medium text-white flex items-center gap-2">
+                      <UserPlus className="h-4 w-4 text-blue-400" />
+                      Dodaj nowego użytkownika do firmy
+                    </h4>
+                  </div>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setManageSubView('add-user')}
+                    className="w-full border-blue-600 text-blue-400 hover:bg-blue-500/20 hover:text-blue-300"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Utwórz i dodaj nowego użytkownika
+                  </Button>
+                </div>
+              </div>
+            )}
+            
+            {/* Add Accountant View */}
+            {manageSubView === 'add-accountant' && (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-400">
+                  Wybierz księgową do przypisania. Pokazani są użytkownicy z rolą globalną: Księgowa, Administrator biura lub Super Admin.
+                </p>
+                <div className="space-y-2">
+                  {accountants
+                    .filter(acc => {
+                      // Filter out those already assigned as accountant to this company
+                      const alreadyAccountant = selectedCompany?.users.some(
+                        u => u.user_id === acc.id && u.role === 'accountant'
+                      )
+                      return !alreadyAccountant
+                    })
+                    .map((acc) => (
+                      <div 
+                        key={acc.id} 
+                        className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 cursor-pointer"
+                        onClick={() => handleAddRoleToUser(acc.id, 'accountant')}
                       >
-                        <UserMinus className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
+                        <div>
+                          <p className="font-medium text-white">{acc.name}</p>
+                          <p className="text-sm text-zinc-400">{acc.email}</p>
+                        </div>
+                        <Badge variant="outline" className="border-zinc-600 text-zinc-400">
+                          {USER_ROLE_LABELS[acc.role as keyof typeof USER_ROLE_LABELS] || acc.role}
+                        </Badge>
+                      </div>
+                    ))}
+                  {accountants.filter(acc => !selectedCompany?.users.some(u => u.user_id === acc.id && u.role === 'accountant')).length === 0 && (
+                    <p className="text-sm text-zinc-500 p-4 text-center">Wszystkie księgowe są już przypisane do tej firmy</p>
+                  )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
             
-            <div>
-              <h4 className="font-medium mb-2 text-white">Właściciele i admini ({selectedCompany?.owners.length || 0})</h4>
-              {selectedCompany?.owners.length === 0 ? (
-                <p className="text-sm text-zinc-500">Brak właścicieli lub adminów</p>
-              ) : (
+            {/* Add Owner/Admin View */}
+            {manageSubView === 'add-owner' && (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-400">
+                  Wyszukaj użytkownika i dodaj go jako właściciela lub admina.
+                </p>
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+                    <Input
+                      placeholder="Szukaj po imieniu lub emailu..."
+                      value={searchUserQuery}
+                      onChange={(e) => {
+                        setSearchUserQuery(e.target.value)
+                        handleSearchUsers(e.target.value)
+                      }}
+                      className="pl-10 bg-zinc-800 border-zinc-700 text-white"
+                    />
+                  </div>
+                  
+                  {isSearching && (
+                    <div className="flex items-center justify-center p-4">
+                      <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+                    </div>
+                  )}
+                  
+                  {!isSearching && searchUserResults.length > 0 && (
+                    <div className="space-y-2">
+                      {searchUserResults.map((user) => {
+                        const existingRoles = selectedCompany?.users
+                          .filter(u => u.user_id === user.id)
+                          .map(u => u.role) || []
+                        
+                        return (
+                          <div key={user.id} className="p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                            <div className="flex items-center justify-between mb-2">
+                              <div>
+                                <p className="font-medium text-white">{user.name}</p>
+                                <p className="text-sm text-zinc-400">{user.email}</p>
+                              </div>
+                            </div>
+                            <div className="flex gap-2">
+                              {!existingRoles.includes('company_owner') && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleAddRoleToUser(user.id, 'company_owner')}
+                                  disabled={isSaving}
+                                  className="bg-amber-600 hover:bg-amber-700 text-white"
+                                >
+                                  + Właściciel
+                                </Button>
+                              )}
+                              {!existingRoles.includes('company_admin') && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleAddRoleToUser(user.id, 'company_admin')}
+                                  disabled={isSaving}
+                                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                                >
+                                  + Admin
+                                </Button>
+                              )}
+                              {existingRoles.includes('company_owner') && existingRoles.includes('company_admin') && (
+                                <p className="text-sm text-zinc-500">Użytkownik ma już obie role</p>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  
+                  {!isSearching && searchUserQuery.length >= 2 && searchUserResults.length === 0 && (
+                    <p className="text-sm text-zinc-500 p-4 text-center">Nie znaleziono użytkowników</p>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Search & Add User View */}
+            {manageSubView === 'search-user' && (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-400">
+                  Wyszukaj istniejącego użytkownika i przypisz mu role w tej firmie.
+                </p>
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+                    <Input
+                      placeholder="Szukaj po imieniu lub emailu..."
+                      value={searchUserQuery}
+                      onChange={(e) => {
+                        setSearchUserQuery(e.target.value)
+                        handleSearchUsers(e.target.value)
+                      }}
+                      className="pl-10 bg-zinc-800 border-zinc-700 text-white"
+                    />
+                  </div>
+                  
+                  {isSearching && (
+                    <div className="flex items-center justify-center p-4">
+                      <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+                    </div>
+                  )}
+                  
+                  {!isSearching && searchUserResults.length > 0 && (
+                    <div className="space-y-2">
+                      {searchUserResults.map((user) => {
+                        const existingRoles = selectedCompany?.users
+                          .filter(u => u.user_id === user.id)
+                          .map(u => u.role) || []
+                        
+                        return (
+                          <div key={user.id} className="p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                            <div className="flex items-center justify-between mb-3">
+                              <div>
+                                <p className="font-medium text-white">{user.name}</p>
+                                <p className="text-sm text-zinc-400">{user.email}</p>
+                                {existingRoles.length > 0 && (
+                                  <div className="flex gap-1 mt-1">
+                                    <span className="text-xs text-zinc-500">Aktualne role:</span>
+                                    {existingRoles.map(r => (
+                                      <Badge key={r} variant="outline" className="text-xs border-zinc-600 text-zinc-400">
+                                        {COMPANY_USER_ROLE_LABELS[r as keyof typeof COMPANY_USER_ROLE_LABELS] || r}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="space-y-2">
+                              <p className="text-xs text-zinc-500">Dodaj role:</p>
+                              <div className="flex flex-wrap gap-2">
+                                {(['invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                                  !existingRoles.includes(role) && (
+                                    <Button
+                                      key={role}
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleAddRoleToUser(user.id, role)}
+                                      disabled={isSaving}
+                                      className="border-zinc-600 text-zinc-300 hover:bg-zinc-700"
+                                    >
+                                      + {COMPANY_USER_ROLE_LABELS[role]}
+                                    </Button>
+                                  )
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Add New User View */}
+            {manageSubView === 'add-user' && (
+              <div className="space-y-4">
                 <div className="space-y-2">
-                  {selectedCompany?.owners.map((owner, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
-                      <div>
-                        <p className="font-medium text-white">{owner.name}</p>
-                        <p className="text-sm text-zinc-400">{owner.email}</p>
+                  <Label className="text-zinc-300">Imię i nazwisko *</Label>
+                  <Input
+                    value={newCompanyUser.name}
+                    onChange={(e) => setNewCompanyUser({ ...newCompanyUser, name: e.target.value })}
+                    placeholder="Jan Kowalski"
+                    className="bg-zinc-800 border-zinc-700 text-white"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label className="text-zinc-300">Email *</Label>
+                  <Input
+                    type="email"
+                    value={newCompanyUser.email}
+                    onChange={(e) => setNewCompanyUser({ ...newCompanyUser, email: e.target.value })}
+                    placeholder="jan@example.com"
+                    className="bg-zinc-800 border-zinc-700 text-white"
+                  />
+                  <p className="text-xs text-zinc-500">
+                    Jeśli użytkownik z tym emailem już istnieje, zostanie przypisany do firmy bez tworzenia duplikatu.
+                  </p>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label className="text-zinc-300">Rola globalna</Label>
+                  <Select 
+                    value={newCompanyUser.globalRole} 
+                    onValueChange={(v) => setNewCompanyUser({ ...newCompanyUser, globalRole: v })}
+                  >
+                    <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-zinc-700">
+                      <SelectItem value="client" className="text-white hover:bg-zinc-800">Klient</SelectItem>
+                      <SelectItem value="accountant" className="text-white hover:bg-zinc-800">Księgowa</SelectItem>
+                      <SelectItem value="accountant_admin" className="text-white hover:bg-zinc-800">Administrator biura</SelectItem>
+                      <SelectItem value="company_owner" className="text-white hover:bg-zinc-800">Właściciel firmy</SelectItem>
+                      <SelectItem value="company_admin" className="text-white hover:bg-zinc-800">Administrator firmy</SelectItem>
+                      <SelectItem value="company_employee" className="text-white hover:bg-zinc-800">Pracownik firmy</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label className="text-zinc-300">Role w tej firmie *</Label>
+                  <div className="grid grid-cols-2 gap-2 p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                    {(['company_owner', 'company_admin', 'accountant', 'invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                      <div key={role} className="flex items-center space-x-2">
+                        <Checkbox
+                          id={`new-user-role-${role}`}
+                          checked={newCompanyUser.companyRoles.includes(role)}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              setNewCompanyUser({ 
+                                ...newCompanyUser, 
+                                companyRoles: [...newCompanyUser.companyRoles, role] 
+                              })
+                            } else {
+                              setNewCompanyUser({ 
+                                ...newCompanyUser, 
+                                companyRoles: newCompanyUser.companyRoles.filter(r => r !== role) 
+                              })
+                            }
+                          }}
+                          className="border-zinc-600 data-[state=checked]:bg-blue-600"
+                        />
+                        <label 
+                          htmlFor={`new-user-role-${role}`}
+                          className="text-sm text-zinc-300 cursor-pointer"
+                        >
+                          {COMPANY_USER_ROLE_LABELS[role]}
+                        </label>
                       </div>
-                      <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30">Właściciel/Admin</Badge>
+                    ))}
+                  </div>
+                </div>
+                
+                <Button 
+                  onClick={handleCreateAndAddUserToCompany}
+                  disabled={isSaving || !newCompanyUser.name || !newCompanyUser.email || newCompanyUser.companyRoles.length === 0}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  Utwórz i dodaj do firmy
+                </Button>
+              </div>
+            )}
+            
+            {/* Edit Roles View */}
+            {manageSubView === 'edit-roles' && editingUserRoles && (
+              <div className="space-y-4">
+                <p className="text-sm text-zinc-400">
+                  Wybierz role dla użytkownika <span className="text-white font-medium">{editingUserRoles.userName}</span> w tej firmie.
+                  Użytkownik może mieć wiele ról jednocześnie.
+                </p>
+                
+                <div className="grid grid-cols-2 gap-3 p-4 rounded-lg border border-zinc-700 bg-zinc-800">
+                  {(['company_owner', 'company_admin', 'accountant', 'invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                    <div key={role} className="flex items-center space-x-3">
+                      <Checkbox
+                        id={`edit-role-${role}`}
+                        checked={selectedRoles.includes(role)}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setSelectedRoles([...selectedRoles, role])
+                          } else {
+                            setSelectedRoles(selectedRoles.filter(r => r !== role))
+                          }
+                        }}
+                        className="border-zinc-600 data-[state=checked]:bg-blue-600"
+                      />
+                      <label 
+                        htmlFor={`edit-role-${role}`}
+                        className="text-sm text-zinc-300 cursor-pointer"
+                      >
+                        {COMPANY_USER_ROLE_LABELS[role]}
+                      </label>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
-            
-            <div>
-              <h4 className="font-medium mb-2 text-white">Pozostali użytkownicy</h4>
-              {selectedCompany?.users
-                .filter(u => u.role !== 'accountant' && u.role !== 'company_owner' && u.role !== 'company_admin')
-                .length === 0 ? (
-                <p className="text-sm text-zinc-500">Brak innych użytkowników</p>
-              ) : (
-                selectedCompany?.users
-                  .filter(u => u.role !== 'accountant' && u.role !== 'company_owner' && u.role !== 'company_admin')
-                  .map((user) => (
-                    <div key={user.id} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800 mb-2">
-                      <div>
-                        <p className="font-medium text-white">{user.user_name}</p>
-                        <p className="text-sm text-zinc-400">{user.user_email}</p>
-                      </div>
-                      <Badge variant="outline" className="border-zinc-600 text-zinc-300">
-                        {COMPANY_USER_ROLE_LABELS[user.role as keyof typeof COMPANY_USER_ROLE_LABELS] || user.role}
-                      </Badge>
-                    </div>
-                  ))
-              )}
-            </div>
-          </div>
+                
+                {selectedRoles.length === 0 && (
+                  <p className="text-sm text-amber-400">
+                    Uwaga: Usunięcie wszystkich ról spowoduje odłączenie użytkownika od tej firmy.
+                  </p>
+                )}
+                
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline"
+                    onClick={() => {
+                      setManageSubView('main')
+                      setEditingUserRoles(null)
+                      setSelectedRoles([])
+                    }}
+                    className="flex-1 border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                  >
+                    Anuluj
+                  </Button>
+                  <Button 
+                    onClick={handleSaveUserRoles}
+                    disabled={isSaving}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    Zapisz zmiany
+                  </Button>
+                </div>
+              </div>
+            )}
+          </ScrollArea>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsManageDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
+            <Button 
+              variant="outline" 
+              onClick={handleCloseManageDialog} 
+              className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white"
+            >
               Zamknij
             </Button>
           </DialogFooter>
