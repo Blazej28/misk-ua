@@ -221,6 +221,16 @@ export default function NimdaPage() {
     ok: companiesWithProblems.filter(c => c.problemCount === 0).length,
   }), [companiesWithProblems])
   
+  // Available accountants for assignment (excluding those already assigned as accountant to selected company)
+  const availableAccountants = useMemo(() => {
+    if (!selectedCompany) return accountants
+    
+    // Only filter out users who are already accountants in this company
+    // Allow owners/admins to also be added as accountants
+    const existingAccountantIds = selectedCompany.accountants.map(a => a.id)
+    return accountants.filter(a => !existingAccountantIds.includes(a.id))
+  }, [accountants, selectedCompany])
+  
   // ==================== ACTIONS ====================
   
   const handleAssignAccountant = async () => {
@@ -256,23 +266,36 @@ export default function NimdaPage() {
     }
   }
   
-  const handleRemoveAccountant = async (companyUserId: string) => {
+  // Remove accountant using userId (removes only accountant role, not other roles)
+  const handleRemoveAccountant = async (userId: string) => {
+    if (!selectedCompany) return
+    
     setIsSaving(true)
     try {
       const res = await fetch('/api/nimda', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'remove-company-user',
-          companyUserId,
+          action: 'remove-accountant',
+          companyId: selectedCompany.id,
+          userId: userId,
         }),
       })
       
       const data = await res.json()
       
       if (data.success) {
-        toast.success('Księgowa została usunięta')
+        toast.success('Księgowa została usunięta z firmy')
         fetchData()
+        // Update selected company in dialog
+        if (selectedCompany) {
+          const updatedCompany = {
+            ...selectedCompany,
+            accountants: selectedCompany.accountants.filter(a => a.id !== userId),
+            users: selectedCompany.users.filter(u => !(u.user_id === userId && u.role === 'accountant')),
+          }
+          setSelectedCompany(updatedCompany)
+        }
       } else {
         toast.error(data.error || 'Błąd usuwania księgowej')
       }
@@ -408,21 +431,21 @@ export default function NimdaPage() {
   
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <Loader2 className="h-8 w-8 animate-spin text-zinc-400" />
       </div>
     )
   }
   
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 bg-black min-h-screen p-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Panel Super Admina</h1>
-          <p className="text-muted-foreground">Zarządzanie całym systemem</p>
+          <h1 className="text-3xl font-bold text-white">Panel Super Admina</h1>
+          <p className="text-zinc-400">Zarządzanie całym systemem</p>
         </div>
-        <Button variant="outline" onClick={fetchData}>
+        <Button variant="outline" onClick={fetchData} className="border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white">
           <RefreshCw className="h-4 w-4 mr-2" />
           Odśwież
         </Button>
@@ -430,57 +453,57 @@ export default function NimdaPage() {
       
       {/* Quick Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
+        <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-blue-100">
-                <Users className="h-6 w-6 text-blue-600" />
+              <div className="p-3 rounded-full bg-blue-500/20">
+                <Users className="h-6 w-6 text-blue-400" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.totalUsers}</p>
-                <p className="text-sm text-muted-foreground">Użytkowników</p>
+                <p className="text-2xl font-bold text-white">{stats.totalUsers}</p>
+                <p className="text-sm text-zinc-400">Użytkowników</p>
               </div>
             </div>
           </CardContent>
         </Card>
         
-        <Card>
+        <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-emerald-100">
-                <Building2 className="h-6 w-6 text-emerald-600" />
+              <div className="p-3 rounded-full bg-emerald-500/20">
+                <Building2 className="h-6 w-6 text-emerald-400" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.totalCompanies}</p>
-                <p className="text-sm text-muted-foreground">Firm</p>
+                <p className="text-2xl font-bold text-white">{stats.totalCompanies}</p>
+                <p className="text-sm text-zinc-400">Firm</p>
               </div>
             </div>
           </CardContent>
         </Card>
         
-        <Card>
+        <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-purple-100">
-                <Shield className="h-6 w-6 text-purple-600" />
+              <div className="p-3 rounded-full bg-purple-500/20">
+                <Shield className="h-6 w-6 text-purple-400" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.totalAccountants}</p>
-                <p className="text-sm text-muted-foreground">Księgowych</p>
+                <p className="text-2xl font-bold text-white">{stats.totalAccountants}</p>
+                <p className="text-sm text-zinc-400">Księgowych</p>
               </div>
             </div>
           </CardContent>
         </Card>
         
-        <Card>
+        <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-amber-100">
-                <AlertTriangle className="h-6 w-6 text-amber-600" />
+              <div className="p-3 rounded-full bg-amber-500/20">
+                <AlertTriangle className="h-6 w-6 text-amber-400" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.companiesWithoutAccountant}</p>
-                <p className="text-sm text-muted-foreground">Bez księgowej</p>
+                <p className="text-2xl font-bold text-white">{stats.companiesWithoutAccountant}</p>
+                <p className="text-sm text-zinc-400">Bez księgowej</p>
               </div>
             </div>
           </CardContent>
@@ -488,21 +511,21 @@ export default function NimdaPage() {
       </div>
       
       {/* Main Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="companies">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="bg-zinc-900 border border-zinc-800">
+          <TabsTrigger value="companies" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Building2 className="h-4 w-4 mr-2" />
             Wszystkie firmy
           </TabsTrigger>
-          <TabsTrigger value="users">
+          <TabsTrigger value="users" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Users className="h-4 w-4 mr-2" />
             Użytkownicy
           </TabsTrigger>
-          <TabsTrigger value="accountants">
+          <TabsTrigger value="accountants" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Shield className="h-4 w-4 mr-2" />
             Księgowe
           </TabsTrigger>
-          <TabsTrigger value="settings">
+          <TabsTrigger value="settings" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Settings className="h-4 w-4 mr-2" />
             Ustawienia
           </TabsTrigger>
@@ -513,49 +536,49 @@ export default function NimdaPage() {
           {/* Filter Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card 
-              className={`cursor-pointer transition-all ${filterStatus === 'all' ? 'ring-2 ring-primary' : 'hover:bg-muted/50'}`}
+              className={`cursor-pointer transition-all bg-zinc-900 border-zinc-800 hover:bg-zinc-800 ${filterStatus === 'all' ? 'ring-2 ring-blue-500' : ''}`}
               onClick={() => setFilterStatus('all')}
             >
               <CardContent className="pt-4 pb-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold">{companyStats.total}</p>
-                  <p className="text-sm text-muted-foreground">Wszystkie</p>
+                  <p className="text-2xl font-bold text-white">{companyStats.total}</p>
+                  <p className="text-sm text-zinc-400">Wszystkie</p>
                 </div>
               </CardContent>
             </Card>
             
             <Card 
-              className={`cursor-pointer transition-all ${filterStatus === 'problems' ? 'ring-2 ring-destructive' : 'hover:bg-muted/50'}`}
+              className={`cursor-pointer transition-all bg-zinc-900 border-zinc-800 hover:bg-zinc-800 ${filterStatus === 'problems' ? 'ring-2 ring-red-500' : ''}`}
               onClick={() => setFilterStatus('problems')}
             >
               <CardContent className="pt-4 pb-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-destructive">{companyStats.withProblems}</p>
-                  <p className="text-sm text-muted-foreground">Z problemami</p>
+                  <p className="text-2xl font-bold text-red-400">{companyStats.withProblems}</p>
+                  <p className="text-sm text-zinc-400">Z problemami</p>
                 </div>
               </CardContent>
             </Card>
             
             <Card 
-              className={`cursor-pointer transition-all ${filterStatus === 'no-accountant' ? 'ring-2 ring-amber-500' : 'hover:bg-muted/50'}`}
+              className={`cursor-pointer transition-all bg-zinc-900 border-zinc-800 hover:bg-zinc-800 ${filterStatus === 'no-accountant' ? 'ring-2 ring-amber-500' : ''}`}
               onClick={() => setFilterStatus('no-accountant')}
             >
               <CardContent className="pt-4 pb-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-amber-600">{companyStats.withoutAccountant}</p>
-                  <p className="text-sm text-muted-foreground">Bez księgowej</p>
+                  <p className="text-2xl font-bold text-amber-400">{companyStats.withoutAccountant}</p>
+                  <p className="text-sm text-zinc-400">Bez księgowej</p>
                 </div>
               </CardContent>
             </Card>
             
             <Card 
-              className={`cursor-pointer transition-all ${filterStatus === 'ok' ? 'ring-2 ring-emerald-500' : 'hover:bg-muted/50'}`}
+              className={`cursor-pointer transition-all bg-zinc-900 border-zinc-800 hover:bg-zinc-800 ${filterStatus === 'ok' ? 'ring-2 ring-emerald-500' : ''}`}
               onClick={() => setFilterStatus('ok')}
             >
               <CardContent className="pt-4 pb-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-emerald-600">{companyStats.ok}</p>
-                  <p className="text-sm text-muted-foreground">OK</p>
+                  <p className="text-2xl font-bold text-emerald-400">{companyStats.ok}</p>
+                  <p className="text-sm text-zinc-400">OK</p>
                 </div>
               </CardContent>
             </Card>
@@ -564,53 +587,53 @@ export default function NimdaPage() {
           {/* Search and Sort */}
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
               <Input
                 placeholder="Szukaj po nazwie lub NIP..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
+                className="pl-10 bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-500 focus:border-zinc-600"
               />
             </div>
             
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-              <SelectTrigger className="w-[200px]">
+              <SelectTrigger className="w-[200px] bg-zinc-900 border-zinc-700 text-white">
                 <ArrowUpDown className="h-4 w-4 mr-2" />
                 <SelectValue placeholder="Sortuj" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="problems">Problemy na górze</SelectItem>
-                <SelectItem value="name">Nazwa A-Z</SelectItem>
-                <SelectItem value="newest">Najnowsze</SelectItem>
-                <SelectItem value="most-problems">Najwięcej problemów</SelectItem>
+              <SelectContent className="bg-zinc-900 border-zinc-700">
+                <SelectItem value="problems" className="text-white hover:bg-zinc-800">Problemy na górze</SelectItem>
+                <SelectItem value="name" className="text-white hover:bg-zinc-800">Nazwa A-Z</SelectItem>
+                <SelectItem value="newest" className="text-white hover:bg-zinc-800">Najnowsze</SelectItem>
+                <SelectItem value="most-problems" className="text-white hover:bg-zinc-800">Najwięcej problemów</SelectItem>
               </SelectContent>
             </Select>
             
-            <Button onClick={() => setIsAddCompanyDialogOpen(true)}>
+            <Button onClick={() => setIsAddCompanyDialogOpen(true)} className="bg-blue-600 hover:bg-blue-700 text-white">
               <Plus className="h-4 w-4 mr-2" />
               Dodaj firmę
             </Button>
           </div>
           
           {/* Companies Table */}
-          <Card>
+          <Card className="bg-zinc-900 border-zinc-800">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Firma</TableHead>
-                  <TableHead>NIP</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Księgowe</TableHead>
-                  <TableHead>Właściciele</TableHead>
-                  <TableHead className="text-right">Akcje</TableHead>
+                <TableRow className="border-zinc-800 hover:bg-zinc-800/50">
+                  <TableHead className="text-zinc-400">Firma</TableHead>
+                  <TableHead className="text-zinc-400">NIP</TableHead>
+                  <TableHead className="text-zinc-400">Status</TableHead>
+                  <TableHead className="text-zinc-400">Księgowe</TableHead>
+                  <TableHead className="text-zinc-400">Właściciele</TableHead>
+                  <TableHead className="text-right text-zinc-400">Akcje</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredCompanies.map((company) => (
-                  <TableRow key={company.id}>
+                  <TableRow key={company.id} className="border-zinc-800 hover:bg-zinc-800/50">
                     <TableCell>
                       <div>
-                        <p className="font-medium">{company.name}</p>
+                        <p className="font-medium text-white">{company.name}</p>
                         {company.problems.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {company.problems.map((problem, idx) => (
@@ -626,9 +649,9 @@ export default function NimdaPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-sm">{company.nip || '-'}</TableCell>
+                    <TableCell className="font-mono text-sm text-zinc-300">{company.nip || '-'}</TableCell>
                     <TableCell>
-                      <Badge variant={company.status === 'active' ? 'default' : 'secondary'}>
+                      <Badge variant={company.status === 'active' ? 'default' : 'secondary'} className={company.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : ''}>
                         {company.status === 'active' ? 'Aktywna' : 'Nieaktywna'}
                       </Badge>
                     </TableCell>
@@ -636,55 +659,61 @@ export default function NimdaPage() {
                       {company.accountants.length > 0 ? (
                         <div className="space-y-1">
                           {company.accountants.map((acc, idx) => (
-                            <Badge key={idx} variant="outline" className="mr-1">
+                            <Badge key={idx} variant="outline" className="mr-1 border-zinc-700 text-zinc-300">
                               {acc.name}
                             </Badge>
                           ))}
                         </div>
                       ) : (
-                        <span className="text-muted-foreground text-sm">Brak księgowej</span>
+                        <span className="text-amber-400 text-sm">Brak księgowej</span>
                       )}
                     </TableCell>
                     <TableCell>
                       {company.owners.length > 0 ? (
                         <div className="space-y-1">
                           {company.owners.map((owner, idx) => (
-                            <Badge key={idx} variant="outline" className="mr-1">
+                            <Badge key={idx} variant="outline" className="mr-1 border-zinc-700 text-zinc-300">
                               {owner.name}
                             </Badge>
                           ))}
                         </div>
                       ) : (
-                        <span className="text-muted-foreground text-sm">Brak właściciela</span>
+                        <span className="text-red-400 text-sm">Brak właściciela</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
+                          <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Akcje</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => {
-                            setSelectedCompany(company)
-                            setIsAssignDialogOpen(true)
-                          }}>
+                        <DropdownMenuContent align="end" className="bg-zinc-900 border-zinc-700">
+                          <DropdownMenuLabel className="text-zinc-400">Akcje</DropdownMenuLabel>
+                          <DropdownMenuSeparator className="bg-zinc-700" />
+                          <DropdownMenuItem 
+                            className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                            onClick={() => {
+                              setSelectedCompany(company)
+                              setIsAssignDialogOpen(true)
+                            }}
+                          >
                             <UserPlus className="h-4 w-4 mr-2" />
                             Przypisz księgową
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => {
-                            setSelectedCompany(company)
-                            setIsManageDialogOpen(true)
-                          }}>
+                          <DropdownMenuItem 
+                            className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                            onClick={() => {
+                              setSelectedCompany(company)
+                              setIsManageDialogOpen(true)
+                            }}
+                          >
                             <Users className="h-4 w-4 mr-2" />
                             Zarządzaj użytkownikami
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator />
+                          <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
-                            className="text-destructive"
+                            className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                             onClick={() => handleDeleteCompany(company.id)}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
@@ -698,7 +727,7 @@ export default function NimdaPage() {
                 
                 {filteredCompanies.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-zinc-500">
                       Brak firm spełniających kryteria
                     </TableCell>
                   </TableRow>
@@ -711,56 +740,60 @@ export default function NimdaPage() {
         {/* Users Tab */}
         <TabsContent value="users" className="space-y-4">
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-semibold">Wszyscy użytkownicy ({users.length})</h2>
-            <Button onClick={() => setIsAddUserDialogOpen(true)}>
+            <h2 className="text-xl font-semibold text-white">Wszyscy użytkownicy ({users.length})</h2>
+            <Button onClick={() => setIsAddUserDialogOpen(true)} className="bg-blue-600 hover:bg-blue-700 text-white">
               <Plus className="h-4 w-4 mr-2" />
               Dodaj użytkownika
             </Button>
           </div>
           
-          <Card>
+          <Card className="bg-zinc-900 border-zinc-800">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Nazwa</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Rola</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead>Data utworzenia</TableHead>
-                  <TableHead className="text-right">Akcje</TableHead>
+                <TableRow className="border-zinc-800 hover:bg-zinc-800/50">
+                  <TableHead className="text-zinc-400">Nazwa</TableHead>
+                  <TableHead className="text-zinc-400">Email</TableHead>
+                  <TableHead className="text-zinc-400">Rola</TableHead>
+                  <TableHead className="text-zinc-400">Telefon</TableHead>
+                  <TableHead className="text-zinc-400">Data utworzenia</TableHead>
+                  <TableHead className="text-right text-zinc-400">Akcje</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {users.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell className="font-medium">{user.name}</TableCell>
-                    <TableCell>{user.email}</TableCell>
+                  <TableRow key={user.id} className="border-zinc-800 hover:bg-zinc-800/50">
+                    <TableCell className="font-medium text-white">{user.name}</TableCell>
+                    <TableCell className="text-zinc-300">{user.email}</TableCell>
                     <TableCell>
                       <Badge variant={
                         user.role === 'super_admin' ? 'destructive' :
                         user.role === 'accountant' || user.role === 'accountant_admin' ? 'default' :
                         'secondary'
+                      } className={
+                        user.role === 'super_admin' ? 'bg-red-500/20 text-red-400 border-red-500/30' :
+                        user.role === 'accountant' || user.role === 'accountant_admin' ? 'bg-purple-500/20 text-purple-400 border-purple-500/30' :
+                        'bg-zinc-700 text-zinc-300'
                       }>
                         {USER_ROLE_LABELS[user.role as keyof typeof USER_ROLE_LABELS] || user.role}
                       </Badge>
                     </TableCell>
-                    <TableCell>{user.phone || '-'}</TableCell>
-                    <TableCell>{new Date(user.created_at).toLocaleDateString('pl-PL')}</TableCell>
+                    <TableCell className="text-zinc-300">{user.phone || '-'}</TableCell>
+                    <TableCell className="text-zinc-300">{new Date(user.created_at).toLocaleDateString('pl-PL')}</TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
+                          <Button variant="ghost" size="icon" className="text-zinc-400 hover:text-white hover:bg-zinc-800">
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem>
+                        <DropdownMenuContent align="end" className="bg-zinc-900 border-zinc-700">
+                          <DropdownMenuItem className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer">
                             <Edit className="h-4 w-4 mr-2" />
                             Edytuj
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator />
+                          <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
-                            className="text-destructive"
+                            className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                             onClick={() => handleDeleteUser(user.id)}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
@@ -778,7 +811,7 @@ export default function NimdaPage() {
         
         {/* Accountants Tab */}
         <TabsContent value="accountants" className="space-y-4">
-          <h2 className="text-xl font-semibold">Księgowe ({accountants.length})</h2>
+          <h2 className="text-xl font-semibold text-white">Księgowe ({accountants.length})</h2>
           
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {accountants.map((accountant) => {
@@ -787,21 +820,25 @@ export default function NimdaPage() {
               ).length
               
               return (
-                <Card key={accountant.id}>
+                <Card key={accountant.id} className="bg-zinc-900 border-zinc-800">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-lg">{accountant.name}</CardTitle>
-                    <CardDescription>{accountant.email}</CardDescription>
+                    <CardTitle className="text-lg text-white">{accountant.name}</CardTitle>
+                    <CardDescription className="text-zinc-400">{accountant.email}</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">{clientCount} firm</span>
+                        <Building2 className="h-4 w-4 text-zinc-500" />
+                        <span className="text-sm text-zinc-300">{clientCount} firm</span>
                       </div>
                       <Badge variant={
                         accountant.role === 'super_admin' ? 'destructive' :
                         accountant.role === 'accountant_admin' ? 'default' :
                         'secondary'
+                      } className={
+                        accountant.role === 'super_admin' ? 'bg-red-500/20 text-red-400 border-red-500/30' :
+                        accountant.role === 'accountant_admin' ? 'bg-purple-500/20 text-purple-400 border-purple-500/30' :
+                        'bg-zinc-700 text-zinc-300'
                       }>
                         {USER_ROLE_LABELS[accountant.role as keyof typeof USER_ROLE_LABELS] || accountant.role}
                       </Badge>
@@ -815,32 +852,32 @@ export default function NimdaPage() {
         
         {/* Settings Tab */}
         <TabsContent value="settings" className="space-y-4">
-          <Card>
+          <Card className="bg-zinc-900 border-zinc-800">
             <CardHeader>
-              <CardTitle>Ustawienia systemu</CardTitle>
-              <CardDescription>Konfiguracja globalna aplikacji</CardDescription>
+              <CardTitle className="text-white">Ustawienia systemu</CardTitle>
+              <CardDescription className="text-zinc-400">Konfiguracja globalna aplikacji</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-medium">Tryb demo</p>
-                  <p className="text-sm text-muted-foreground">Włącz dane demonstracyjne</p>
+                  <p className="font-medium text-white">Tryb demo</p>
+                  <p className="text-sm text-zinc-400">Włącz dane demonstracyjne</p>
                 </div>
                 <Switch />
               </div>
               
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-medium">Automatyczne przypisywanie księgowych</p>
-                  <p className="text-sm text-muted-foreground">Nowe firmy będą automatycznie przypisywane do domyślnej księgowej</p>
+                  <p className="font-medium text-white">Automatyczne przypisywanie księgowych</p>
+                  <p className="text-sm text-zinc-400">Nowe firmy będą automatycznie przypisywane do domyślnej księgowej</p>
                 </div>
                 <Switch />
               </div>
               
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-medium">Powiadomienia WhatsApp</p>
-                  <p className="text-sm text-muted-foreground">Włącz integrację z WhatsApp</p>
+                  <p className="font-medium text-white">Powiadomienia WhatsApp</p>
+                  <p className="text-sm text-zinc-400">Włącz integrację z WhatsApp</p>
                 </div>
                 <Switch defaultChecked />
               </div>
@@ -851,36 +888,48 @@ export default function NimdaPage() {
       
       {/* Assign Accountant Dialog */}
       <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
-        <DialogContent>
+        <DialogContent className="bg-zinc-900 border-zinc-700 text-white">
           <DialogHeader>
-            <DialogTitle>Przypisz księgową</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-white">Przypisz księgową</DialogTitle>
+            <DialogDescription className="text-zinc-400">
               Wybierz księgową dla firmy: {selectedCompany?.name}
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <Select value={selectedAccountantId} onValueChange={setSelectedAccountantId}>
-              <SelectTrigger>
+              <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
                 <SelectValue placeholder="Wybierz księgową" />
               </SelectTrigger>
-              <SelectContent>
-                {accountants
-                  .filter(a => !selectedCompany?.accountants.some(ca => ca.id === a.id))
-                  .map((accountant) => (
-                    <SelectItem key={accountant.id} value={accountant.id}>
+              <SelectContent className="bg-zinc-900 border-zinc-700">
+                {availableAccountants.length === 0 ? (
+                  <div className="p-2 text-zinc-400 text-sm">Wszystkie księgowe są już przypisane</div>
+                ) : (
+                  availableAccountants.map((accountant) => (
+                    <SelectItem 
+                      key={accountant.id} 
+                      value={accountant.id}
+                      className="text-white hover:bg-zinc-800"
+                    >
                       {accountant.name} ({accountant.email})
                     </SelectItem>
-                  ))}
+                  ))
+                )}
               </SelectContent>
             </Select>
+            
+            {selectedCompany && selectedCompany.owners.length > 0 && (
+              <p className="text-xs text-zinc-500">
+                Właściciele firmy mogą być również przypisani jako księgowi.
+              </p>
+            )}
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAssignDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsAssignDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
               Anuluj
             </Button>
-            <Button onClick={handleAssignAccountant} disabled={!selectedAccountantId || isSaving}>
+            <Button onClick={handleAssignAccountant} disabled={!selectedAccountantId || isSaving} className="bg-blue-600 hover:bg-blue-700 text-white">
               {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Przypisz
             </Button>
@@ -890,55 +939,36 @@ export default function NimdaPage() {
       
       {/* Manage Users Dialog */}
       <Dialog open={isManageDialogOpen} onOpenChange={setIsManageDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl bg-zinc-900 border-zinc-700 text-white">
           <DialogHeader>
-            <DialogTitle>Zarządzaj użytkownikami</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-white">Zarządzaj użytkownikami</DialogTitle>
+            <DialogDescription className="text-zinc-400">
               Firma: {selectedCompany?.name}
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <div>
-              <h4 className="font-medium mb-2">Księgowe ({selectedCompany?.accountants.length || 0})</h4>
+              <h4 className="font-medium mb-2 text-white">Księgowe ({selectedCompany?.accountants.length || 0})</h4>
               {selectedCompany?.accountants.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Brak przypisanych księgowych</p>
+                <p className="text-sm text-zinc-500">Brak przypisanych księgowych</p>
               ) : (
                 <div className="space-y-2">
-                  {selectedCompany?.users
-                    .filter(u => u.role === 'accountant')
-                    .map((user) => (
-                      <div key={user.id} className="flex items-center justify-between p-2 rounded-lg border">
-                        <div>
-                          <p className="font-medium">{user.user_name}</p>
-                          <p className="text-sm text-muted-foreground">{user.user_email}</p>
-                        </div>
-                        <Button 
-                          variant="ghost" 
-                          size="sm"
-                          onClick={() => handleRemoveAccountant(user.id)}
-                          disabled={isSaving}
-                        >
-                          <UserMinus className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-            
-            <div>
-              <h4 className="font-medium mb-2">Właściciele i admini ({selectedCompany?.owners.length || 0})</h4>
-              {selectedCompany?.owners.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Brak właścicieli lub adminów</p>
-              ) : (
-                <div className="space-y-2">
-                  {selectedCompany?.owners.map((owner, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-2 rounded-lg border">
+                  {selectedCompany?.accountants.map((acc) => (
+                    <div key={acc.id} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
                       <div>
-                        <p className="font-medium">{owner.name}</p>
-                        <p className="text-sm text-muted-foreground">{owner.email}</p>
+                        <p className="font-medium text-white">{acc.name}</p>
+                        <p className="text-sm text-zinc-400">{acc.email}</p>
                       </div>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => handleRemoveAccountant(acc.id)}
+                        disabled={isSaving}
+                        className="text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                      >
+                        <UserMinus className="h-4 w-4" />
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -946,25 +976,50 @@ export default function NimdaPage() {
             </div>
             
             <div>
-              <h4 className="font-medium mb-2">Pozostali użytkownicy</h4>
+              <h4 className="font-medium mb-2 text-white">Właściciele i admini ({selectedCompany?.owners.length || 0})</h4>
+              {selectedCompany?.owners.length === 0 ? (
+                <p className="text-sm text-zinc-500">Brak właścicieli lub adminów</p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedCompany?.owners.map((owner, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800">
+                      <div>
+                        <p className="font-medium text-white">{owner.name}</p>
+                        <p className="text-sm text-zinc-400">{owner.email}</p>
+                      </div>
+                      <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30">Właściciel/Admin</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            
+            <div>
+              <h4 className="font-medium mb-2 text-white">Pozostali użytkownicy</h4>
               {selectedCompany?.users
                 .filter(u => u.role !== 'accountant' && u.role !== 'company_owner' && u.role !== 'company_admin')
-                .map((user) => (
-                  <div key={user.id} className="flex items-center justify-between p-2 rounded-lg border mb-2">
-                    <div>
-                      <p className="font-medium">{user.user_name}</p>
-                      <p className="text-sm text-muted-foreground">{user.user_email}</p>
+                .length === 0 ? (
+                <p className="text-sm text-zinc-500">Brak innych użytkowników</p>
+              ) : (
+                selectedCompany?.users
+                  .filter(u => u.role !== 'accountant' && u.role !== 'company_owner' && u.role !== 'company_admin')
+                  .map((user) => (
+                    <div key={user.id} className="flex items-center justify-between p-3 rounded-lg border border-zinc-700 bg-zinc-800 mb-2">
+                      <div>
+                        <p className="font-medium text-white">{user.user_name}</p>
+                        <p className="text-sm text-zinc-400">{user.user_email}</p>
+                      </div>
+                      <Badge variant="outline" className="border-zinc-600 text-zinc-300">
+                        {COMPANY_USER_ROLE_LABELS[user.role as keyof typeof COMPANY_USER_ROLE_LABELS] || user.role}
+                      </Badge>
                     </div>
-                    <Badge variant="outline">
-                      {COMPANY_USER_ROLE_LABELS[user.role as keyof typeof COMPANY_USER_ROLE_LABELS] || user.role}
-                    </Badge>
-                  </div>
-                ))}
+                  ))
+              )}
             </div>
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsManageDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsManageDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
               Zamknij
             </Button>
           </DialogFooter>
@@ -973,78 +1028,82 @@ export default function NimdaPage() {
       
       {/* Add User Dialog */}
       <Dialog open={isAddUserDialogOpen} onOpenChange={setIsAddUserDialogOpen}>
-        <DialogContent>
+        <DialogContent className="bg-zinc-900 border-zinc-700 text-white">
           <DialogHeader>
-            <DialogTitle>Dodaj użytkownika</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-white">Dodaj użytkownika</DialogTitle>
+            <DialogDescription className="text-zinc-400">
               Utwórz nowego użytkownika w systemie
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="user-name">Imię i nazwisko *</Label>
+              <Label htmlFor="user-name" className="text-zinc-300">Imię i nazwisko *</Label>
               <Input 
                 id="user-name"
                 value={newUser.name}
                 onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
                 placeholder="Jan Kowalski"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="user-email">Email *</Label>
+              <Label htmlFor="user-email" className="text-zinc-300">Email *</Label>
               <Input 
                 id="user-email"
                 type="email"
                 value={newUser.email}
                 onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
                 placeholder="jan@example.com"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="user-role">Rola</Label>
+              <Label htmlFor="user-role" className="text-zinc-300">Rola</Label>
               <Select value={newUser.role} onValueChange={(v) => setNewUser({ ...newUser, role: v })}>
-                <SelectTrigger>
+                <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="client">Klient</SelectItem>
-                  <SelectItem value="accountant">Księgowa</SelectItem>
-                  <SelectItem value="accountant_admin">Administrator biura</SelectItem>
-                  <SelectItem value="super_admin">Super Admin</SelectItem>
+                <SelectContent className="bg-zinc-900 border-zinc-700">
+                  <SelectItem value="client" className="text-white hover:bg-zinc-800">Klient</SelectItem>
+                  <SelectItem value="accountant" className="text-white hover:bg-zinc-800">Księgowa</SelectItem>
+                  <SelectItem value="accountant_admin" className="text-white hover:bg-zinc-800">Administrator biura</SelectItem>
+                  <SelectItem value="super_admin" className="text-white hover:bg-zinc-800">Super Admin</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="user-phone">Telefon</Label>
+              <Label htmlFor="user-phone" className="text-zinc-300">Telefon</Label>
               <Input 
                 id="user-phone"
                 value={newUser.phone}
                 onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
                 placeholder="+48 600 100 200"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="user-password">Hasło (domyślne: demo123)</Label>
+              <Label htmlFor="user-password" className="text-zinc-300">Hasło (domyślne: demo123)</Label>
               <Input 
                 id="user-password"
                 type="password"
                 value={newUser.password}
                 onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
                 placeholder="Zostaw puste dla domyślnego"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddUserDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsAddUserDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
               Anuluj
             </Button>
-            <Button onClick={handleAddUser} disabled={isSaving}>
+            <Button onClick={handleAddUser} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700 text-white">
               {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Dodaj
             </Button>
@@ -1054,51 +1113,54 @@ export default function NimdaPage() {
       
       {/* Add Company Dialog */}
       <Dialog open={isAddCompanyDialogOpen} onOpenChange={setIsAddCompanyDialogOpen}>
-        <DialogContent>
+        <DialogContent className="bg-zinc-900 border-zinc-700 text-white">
           <DialogHeader>
-            <DialogTitle>Dodaj firmę</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-white">Dodaj firmę</DialogTitle>
+            <DialogDescription className="text-zinc-400">
               Utwórz nową firmę w systemie
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="company-name">Nazwa firmy *</Label>
+              <Label htmlFor="company-name" className="text-zinc-300">Nazwa firmy *</Label>
               <Input 
                 id="company-name"
                 value={newCompany.name}
                 onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
-                placeholder="Firma Sp. z o.o."
+                placeholder="Firma XYZ Sp. z o.o."
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="company-nip">NIP</Label>
+              <Label htmlFor="company-nip" className="text-zinc-300">NIP</Label>
               <Input 
                 id="company-nip"
                 value={newCompany.nip}
                 onChange={(e) => setNewCompany({ ...newCompany, nip: e.target.value })}
                 placeholder="1234567890"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="company-city">Miasto</Label>
+              <Label htmlFor="company-city" className="text-zinc-300">Miasto</Label>
               <Input 
                 id="company-city"
                 value={newCompany.city}
                 onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })}
                 placeholder="Warszawa"
+                className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddCompanyDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsAddCompanyDialogOpen(false)} className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
               Anuluj
             </Button>
-            <Button onClick={handleAddCompany} disabled={isSaving}>
+            <Button onClick={handleAddCompany} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700 text-white">
               {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Dodaj
             </Button>

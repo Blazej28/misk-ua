@@ -423,6 +423,52 @@ export async function removeCompanyUser(companyUserId: string): Promise<{ succes
   return { success: true }
 }
 
+// Remove accountant from company by userId (deletes only the accountant role, not other roles)
+export async function removeAccountantFromCompany(
+  companyId: string, 
+  userId: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = createServiceRoleClient()
+  
+  const { error } = await supabase
+    .from('company_users')
+    .delete()
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .eq('role', 'accountant')
+  
+  if (error) {
+    console.error('[supabase-data] Error removing accountant from company:', error)
+    return { success: false, error: error.message }
+  }
+  
+  return { success: true }
+}
+
+// Check if user already has a specific role in company
+export async function checkCompanyUserRole(
+  companyId: string, 
+  userId: string, 
+  role: CompanyUserRole
+): Promise<{ success: boolean; exists: boolean; error?: string }> {
+  const supabase = createServiceRoleClient()
+  
+  const { data, error } = await supabase
+    .from('company_users')
+    .select('id')
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .eq('role', role)
+    .maybeSingle()
+  
+  if (error) {
+    console.error('[supabase-data] Error checking company user role:', error)
+    return { success: false, exists: false, error: error.message }
+  }
+  
+  return { success: true, exists: !!data }
+}
+
 export async function updateCompanyUserRole(
   companyUserId: string, 
   newRole: CompanyUserRole

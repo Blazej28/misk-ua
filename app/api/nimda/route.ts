@@ -13,6 +13,8 @@ import {
   deleteCompany,
   addCompanyUser,
   removeCompanyUser,
+  removeAccountantFromCompany,
+  checkCompanyUserRole,
   updateCompanyUserRole,
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
@@ -110,6 +112,18 @@ export async function POST(request: NextRequest) {
       
       case 'add-company-user': {
         const { companyId, userId, role } = body
+        
+        // Check if user already has this specific role in this company (true duplicate)
+        const existsCheck = await checkCompanyUserRole(companyId, userId, role)
+        if (existsCheck.exists) {
+          return NextResponse.json({ 
+            success: false, 
+            error: role === 'accountant' 
+              ? 'Ta księgowa jest już przypisana do tej firmy' 
+              : 'Ten użytkownik ma już tę rolę w tej firmie'
+          })
+        }
+        
         const result = await addCompanyUser(companyId, userId, role)
         return NextResponse.json(result)
       }
@@ -117,6 +131,12 @@ export async function POST(request: NextRequest) {
       case 'remove-company-user': {
         const { companyUserId } = body
         const result = await removeCompanyUser(companyUserId)
+        return NextResponse.json(result)
+      }
+      
+      case 'remove-accountant': {
+        const { companyId, userId } = body
+        const result = await removeAccountantFromCompany(companyId, userId)
         return NextResponse.json(result)
       }
       
