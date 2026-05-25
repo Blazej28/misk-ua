@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Loader2, Shield, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -85,6 +86,7 @@ export default function NimdaLayout({
               <span className="text-sm text-zinc-400">
                 {currentUser?.name}
               </span>
+              <ThemeToggle />
               <Button 
                 variant="ghost" 
                 size="sm"
