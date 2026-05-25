@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useAuth } from '@/lib/auth'
 
 interface AccountantInfo {
   name: string
@@ -23,7 +24,8 @@ function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const refCode = searchParams.get('ref')
-
+  const { clearSession } = useAuth()
+  
   const [accountantInfo, setAccountantInfo] = useState<AccountantInfo | null>(null)
   const [isValidatingCode, setIsValidatingCode] = useState(false)
   const [isCodeValid, setIsCodeValid] = useState(false)
@@ -112,9 +114,8 @@ function RegisterForm() {
       })
 
       if (response.ok) {
-        // Clear any existing session before redirecting to login
-        localStorage.removeItem('auth_user_id')
-        localStorage.removeItem('auth_user_source')
+        // Clear any existing session (both localStorage and React state) before redirecting to login
+        clearSession()
         toast.success('Konto zostało utworzone!')
         router.push('/login?registered=true')
       } else {

@@ -28,8 +28,26 @@ function getClientUsers() {
   })
 }
 
+// Helper function to get redirect path based on user role
+function getRedirectPath(user: { role?: string }): string {
+  const role = user.role || 'client'
+  switch (role) {
+    case 'super_admin':
+      return '/admin'
+    case 'accountant_admin':
+    case 'accountant':
+      return '/'
+    case 'company_owner':
+    case 'company_admin':
+    case 'company_employee':
+    case 'client':
+    default:
+      return '/client'
+  }
+}
+
 export default function LoginPage() {
-  const { login, isAuthenticated, user } = useAuth()
+  const { login, isAuthenticated, currentUser } = useAuth()
   const router = useRouter()
   
   const [email, setEmail] = useState('')
@@ -41,11 +59,12 @@ export default function LoginPage() {
   
   // Redirect if already authenticated
   useEffect(() => {
-    if (isAuthenticated && user && !isRedirecting) {
+    if (isAuthenticated && currentUser && !isRedirecting) {
       setIsRedirecting(true)
-      router.push('/')
+      const redirectPath = getRedirectPath(currentUser)
+      router.push(redirectPath)
     }
-  }, [isAuthenticated, user, router, isRedirecting])
+  }, [isAuthenticated, currentUser, router, isRedirecting])
   
   // Show loading while redirecting
   if (isAuthenticated || isRedirecting) {

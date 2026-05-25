@@ -23,6 +23,7 @@ interface AuthContextType {
   // Auth actions
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   logout: () => void
+  clearSession: () => void // Clear session without redirect (for use after registration)
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -203,8 +204,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setCurrentUser(null)
     localStorage.removeItem('auth_user_id')
+    localStorage.removeItem('auth_user_source')
     router.push('/login')
   }, [router])
+  
+  // Clear session without redirect (for use after registration)
+  const clearSession = useCallback(() => {
+    setCurrentUser(null)
+    localStorage.removeItem('auth_user_id')
+    localStorage.removeItem('auth_user_source')
+  }, [])
   
   return (
     <AuthContext.Provider value={{
@@ -214,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userType,
       login,
       logout,
+      clearSession,
     }}>
       {children}
     </AuthContext.Provider>
