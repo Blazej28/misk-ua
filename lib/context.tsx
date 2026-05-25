@@ -38,32 +38,42 @@ interface AppProviderProps {
 
 export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Get authenticated user from AuthProvider
-  const { user: authUser, userType } = useAuth()
+  const { user: authUser, userType, isLoading: authLoading } = useAuth()
   
-  // Find initial user - prioritize auth user, then initialUserId, then fallback to mock
-  const initialUser = authUser 
-    ? authUser
-    : (initialUserId 
-        ? mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
-        : mockUsers[0])
-  
-  const [currentUser, setCurrentUser] = useState<User>(initialUser)
+  // For database users, ALWAYS use authUser. Only fall back to mock for demo users.
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
-  const [viewMode, setViewMode] = useState<'accountant' | 'client'>(userType === 'accountant' ? 'accountant' : 'client')
+  const [viewMode, setViewMode] = useState<'accountant' | 'client'>('client')
   
-  // Sync currentUser with authUser when it changes
+  // Initialize user from auth when available
   useEffect(() => {
+    if (authLoading) return // Wait for auth to load
+    
     if (authUser) {
+      // Real user from database
       setCurrentUser(authUser)
+      setViewMode(userType === 'accountant' ? 'accountant' : 'client')
+    } else if (initialUserId) {
+      // Mock user for demo
+      const mockUser = mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
+      setCurrentUser(mockUser)
+    } else {
+      // Fallback to first mock user
+      setCurrentUser(mockUsers[0])
     }
-  }, [authUser])
+  }, [authUser, authLoading, userType, initialUserId])
   
-  // Sync viewMode with userType from auth
-  useEffect(() => {
-    if (userType) {
-      setViewMode(userType)
-    }
-  }, [userType])
+  // Show loading while we don't have a user
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
+        </div>
+      </div>
+    )
+  }
   
   // Use store's functions which include DB data
   const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
@@ -94,10 +104,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [userCompanies, activeCompany])
   
-  // Auto-switch view mode for mock users only (auth users get viewMode from userType)
+  // Auto-switch view mode for mock users only (auth users get viewMode from main useEffect)
   useEffect(() => {
     // Skip if we have an authenticated user - their viewMode comes from auth
-    if (authUser) return
+    if (authUser || !currentUser) return
     
     if (userCompanies.length > 0) {
       // Check if user has accountant role in ANY company
@@ -112,17 +122,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
         setViewMode('client')
       }
     }
-  }, [authUser, currentUser.id, userCompanies, getUserRoleInCompany])
-  
-  // Also update when initialUserId changes (for mock users only)
-  useEffect(() => {
-    if (initialUserId) {
-      const user = mockUsers.find(u => u.id === initialUserId)
-      if (user && user.id !== currentUser.id) {
-        setCurrentUser(user)
-      }
-    }
-  }, [initialUserId, currentUser.id])
+  }, [authUser, currentUser, userCompanies, getUserRoleInCompany])
   
   const setActiveCompany = useCallback((company: Company) => {
     setActiveCompanyState(company)
