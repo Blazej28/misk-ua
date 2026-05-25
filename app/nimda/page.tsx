@@ -1409,7 +1409,7 @@ export default function NimdaPage() {
                             {company.status === 'suspended' ? (
                               <>
                                 <Play className="h-4 w-4 mr-2" />
-                                Odwieś firmę
+                                Odwie�� firmę
                               </>
                             ) : (
                               <>
@@ -1571,8 +1571,11 @@ export default function NimdaPage() {
               {/* Toggle auto-assign */}
               <div className="flex items-center justify-between">
                 <div className="flex-1">
-                  <p className="font-medium text-white">Automatyczne przypisywanie księgowych</p>
+                  <p className="font-medium text-white">Włącz automatyczne przypisywanie</p>
                   <p className="text-sm text-zinc-400">
+                    Nowe firmy będą automatycznie przypisywane do domyślnej księgowej.
+                  </p>
+                  <p className="text-xs text-zinc-500 mt-1">
                     Dotyczy tylko nowych firm tworzonych od momentu włączenia.
                   </p>
                   {autoAssignAccountant && autoAssignEnabledAt && (
