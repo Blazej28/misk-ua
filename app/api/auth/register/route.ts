@@ -118,10 +118,13 @@ export async function POST(request: NextRequest) {
     let companyId = null
     console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
     if (companyName || nip) {
-      console.log('[v0] Creating company with name:', companyName || `Firma ${name}`)
+      // Generate unique company ID
+      const generatedCompanyId = `company-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+      console.log('[v0] Creating company with name:', companyName || `Firma ${name}`, 'id:', generatedCompanyId)
       const { data: newCompany, error: companyError } = await supabase
         .from('companies')
         .insert({
+          id: generatedCompanyId,
           name: companyName || `Firma ${name}`,
           nip: nip || null,
           regon: regon || null,

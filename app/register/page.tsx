@@ -112,6 +112,9 @@ function RegisterForm() {
       })
 
       if (response.ok) {
+        // Clear any existing session before redirecting to login
+        localStorage.removeItem('auth_user_id')
+        localStorage.removeItem('auth_user_source')
         toast.success('Konto zostało utworzone!')
         router.push('/login?registered=true')
       } else {
