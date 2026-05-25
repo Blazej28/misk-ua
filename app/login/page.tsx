@@ -94,11 +94,11 @@ export default function LoginPage() {
   
   const handleQuickLogin = async (userEmail: string) => {
     setEmail(userEmail)
-    setPassword('123')
+    setPassword('12345678')
     setError('')
     setIsLoading(true)
     
-    const result = await login(userEmail, '123')
+    const result = await login(userEmail, '12345678')
     
     if (!result.success) {
       setError(result.error || 'Wystąpił błąd podczas logowania')
@@ -201,7 +201,7 @@ export default function LoginPage() {
           
           <CardFooter className="flex flex-col">
             <p className="text-xs text-muted-foreground text-center">
-              Domyślne hasło dla wszystkich użytkowników: <strong>123</strong>
+              Domyślne hasło testowe dla wszystkich użytkowników: <strong>12345678</strong>
             </p>
           </CardFooter>
         </Card>

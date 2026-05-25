@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { User } from './types'
 
 // Default password for demo users only
-const DEFAULT_PASSWORD = '123'
+const DEFAULT_PASSWORD = '12345678'
 
 interface AuthContextType {
   // Auth state
