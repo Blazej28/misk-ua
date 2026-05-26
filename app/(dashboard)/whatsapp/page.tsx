@@ -45,6 +45,7 @@ import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatTime } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
 
 // Typ wiadomości z bazy danych (rozszerzony o pola review)
 interface WhatsAppMessage {
@@ -84,6 +85,8 @@ interface WhatsAppMessage {
   ai_response_reviewed?: boolean
   ai_response_reviewed_by?: string | null
   ai_response_reviewed_at?: string | null
+  ai_feedback_id?: string | null
+  ai_feedback_type?: string | null
 }
 
 // Typ użytkownika z bazy
@@ -1164,6 +1167,31 @@ export default function WhatsAppPage() {
                                     </span>
                                   </label>
                                 )}
+                              </div>
+                            )}
+                            
+                            {/* AI Feedback Panel - for AI messages without feedback yet */}
+                            {viewMode === 'accountant' && isAi && !msg.ai_feedback_id && (
+                              <div className="mt-1">
+                                <AIFeedbackPanel
+                                  messageId={msg.id}
+                                  aiAnswer={msg.body || ''}
+                                  companyId={selectedConv.companyId || undefined}
+                                  conversationId={selectedConv.phone}
+                                  accountantId={user?.id || ''}
+                                  intentKey={msg.detected_intent || undefined}
+                                  detectedIntent={msg.detected_intent || undefined}
+                                  aiConfidence={msg.ai_confidence || undefined}
+                                  compact
+                                  onFeedbackSubmitted={(feedbackType) => {
+                                    // Update local state to hide the panel
+                                    setMessages(prev => prev.map(m => 
+                                      m.id === msg.id 
+                                        ? { ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType, ai_response_reviewed: true }
+                                        : m
+                                    ))
+                                  }}
+                                />
                               </div>
                             )}
                             

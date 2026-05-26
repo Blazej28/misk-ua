@@ -50,6 +50,7 @@ import { AI_DOCUMENT_CLASS_LABELS } from '@/lib/types'
 import { formatDistanceToNow, format } from 'date-fns'
 import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
+import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
 
 export default function ConversationPage() {
   const params = useParams()
@@ -290,6 +291,17 @@ export default function ConversationPage() {
                     key={message.id} 
                     message={message} 
                     onImageClick={setPreviewImage}
+                    accountantId={user?.id}
+                    companyId={conversation.company?.id}
+                    conversationPhone={conversation.contact_phone}
+                    onFeedbackSubmitted={(messageId, feedbackType) => {
+                      // Update local state to hide the panel
+                      setMessages(prev => prev.map(m => 
+                        m.id === messageId 
+                          ? { ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType } as typeof m
+                          : m
+                      ))
+                    }}
                   />
                 ))}
               </div>
@@ -480,12 +492,23 @@ export default function ConversationPage() {
 // Komponent bąbelka wiadomości
 function MessageBubble({ 
   message, 
-  onImageClick 
+  onImageClick,
+  accountantId,
+  companyId,
+  conversationPhone,
+  onFeedbackSubmitted
 }: { 
   message: WhatsAppMessage
-  onImageClick: (url: string) => void 
+  onImageClick: (url: string) => void
+  accountantId?: string
+  companyId?: string
+  conversationPhone?: string
+  onFeedbackSubmitted?: (messageId: string, feedbackType: string) => void
 }) {
   const isOutgoing = message.direction === 'outgoing'
+  const isAiMessage = message.answer_source?.toLowerCase().includes('ai') || 
+                       message.answer_source?.toLowerCase().includes('pattern') ||
+                       (isOutgoing && message.ai_confidence !== undefined && message.ai_confidence !== null)
   
   const formatTime = (dateStr: string) => {
     try {
@@ -554,6 +577,26 @@ function MessageBubble({
         {/* Message body */}
         {message.body && (
           <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>
+        )}
+
+        {/* AI Feedback Panel - for AI messages without feedback yet */}
+        {isAiMessage && accountantId && !(message as unknown as { ai_feedback_id?: string }).ai_feedback_id && (
+          <div className="mt-2 pt-2 border-t border-primary-foreground/20">
+            <AIFeedbackPanel
+              messageId={message.id}
+              aiAnswer={message.body || ''}
+              companyId={companyId}
+              conversationId={conversationPhone}
+              accountantId={accountantId}
+              intentKey={message.detected_intent || undefined}
+              detectedIntent={message.detected_intent || undefined}
+              aiConfidence={message.ai_confidence || undefined}
+              compact
+              onFeedbackSubmitted={(feedbackType) => {
+                onFeedbackSubmitted?.(message.id, feedbackType)
+              }}
+            />
+          </div>
         )}
 
         {/* Time */}
