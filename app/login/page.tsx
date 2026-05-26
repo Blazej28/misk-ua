@@ -111,10 +111,10 @@ export default function LoginPage() {
   const clientUsers = getClientUsers()
   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50 flex items-center justify-center p-4">
       <div className="w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-start">
         {/* Login Form */}
-        <Card className="w-full">
+        <Card className="w-full bg-white border-slate-200 shadow-lg">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
               <div className="relative h-16 w-16 overflow-hidden rounded-xl">
@@ -126,8 +126,8 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-            <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
-            <CardDescription>
+            <CardTitle className="text-2xl text-slate-900">Twoja Super Księgowa</CardTitle>
+            <CardDescription className="text-slate-600">
               Zaloguj się do systemu księgowego
             </CardDescription>
           </CardHeader>
@@ -142,7 +142,7 @@ export default function LoginPage() {
               )}
               
               <div className="space-y-2">
-                <Label htmlFor="email">Adres e-mail</Label>
+                <Label htmlFor="email" className="text-slate-700">Adres e-mail</Label>
                 <Input
                   id="email"
                   type="email"
@@ -151,11 +151,12 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoComplete="email"
+                  className="bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                 />
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="password">Hasło</Label>
+                <Label htmlFor="password" className="text-slate-700">Haslo</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -165,7 +166,7 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     autoComplete="current-password"
-                    className="pr-10"
+                    className="pr-10 bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                   />
                   <Button
                     type="button"
@@ -175,9 +176,9 @@ export default function LoginPage() {
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-muted-foreground" />
+                      <EyeOff className="h-4 w-4 text-slate-500" />
                     ) : (
-                      <Eye className="h-4 w-4 text-muted-foreground" />
+                      <Eye className="h-4 w-4 text-slate-500" />
                     )}
                   </Button>
                 </div>
@@ -192,7 +193,7 @@ export default function LoginPage() {
                 ) : (
                   <span className="flex items-center gap-2">
                     <LogIn className="h-4 w-4" />
-                    Zaloguj się
+                    Zaloguj sie
                   </span>
                 )}
               </Button>
@@ -200,8 +201,8 @@ export default function LoginPage() {
           </CardContent>
           
           <CardFooter className="flex flex-col">
-            <p className="text-xs text-muted-foreground text-center">
-              Domyślne hasło testowe dla wszystkich użytkowników: <strong>12345678</strong>
+            <p className="text-xs text-slate-500 text-center">
+              Domyslne haslo testowe dla wszystkich uzytkownikow: <strong className="text-slate-700">12345678</strong>
             </p>
           </CardFooter>
         </Card>
@@ -209,16 +210,16 @@ export default function LoginPage() {
         {/* Quick Login Panel */}
         <div className="space-y-6">
           {/* Accountant Users */}
-          <Card>
+          <Card className="bg-white border-slate-200 shadow-lg">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <User className="h-4 w-4 text-primary" />
+                <div className="p-2 rounded-lg bg-blue-100">
+                  <User className="h-4 w-4 text-blue-600" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg">Panel Księgowej</CardTitle>
-                  <CardDescription className="text-xs">
-                    Dostęp do wszystkich firm i funkcji administracyjnych
+                  <CardTitle className="text-lg text-slate-900">Panel Ksiegowej</CardTitle>
+                  <CardDescription className="text-xs text-slate-600">
+                    Dostep do wszystkich firm i funkcji administracyjnych
                   </CardDescription>
                 </div>
               </div>
@@ -230,14 +231,14 @@ export default function LoginPage() {
                   <Button
                     key={user.id}
                     variant="outline"
-                    className="w-full justify-start h-auto py-3"
+                    className="w-full justify-start h-auto py-3 bg-white border-slate-200 hover:bg-slate-50 text-slate-900"
                     onClick={() => handleQuickLogin(user.email)}
                     disabled={isLoading}
                   >
                     <div className="flex flex-col items-start text-left">
-                      <span className="font-medium">{user.name}</span>
-                      <span className="text-xs text-muted-foreground">{user.email}</span>
-                      <span className="text-xs text-primary mt-1">
+                      <span className="font-medium text-slate-900">{user.name}</span>
+                      <span className="text-xs text-slate-500">{user.email}</span>
+                      <span className="text-xs text-blue-600 mt-1">
                         {companies.length} {companies.length === 1 ? 'firma' : companies.length < 5 ? 'firmy' : 'firm'}
                       </span>
                     </div>
@@ -248,16 +249,16 @@ export default function LoginPage() {
           </Card>
           
           {/* Client Users */}
-          <Card>
+          <Card className="bg-white border-slate-200 shadow-lg">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-secondary/10">
-                  <Building2 className="h-4 w-4 text-secondary" />
+                <div className="p-2 rounded-lg bg-emerald-100">
+                  <Building2 className="h-4 w-4 text-emerald-600" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg">Panel Klienta</CardTitle>
-                  <CardDescription className="text-xs">
-                    Dostęp do dokumentów i faktur własnych firm
+                  <CardTitle className="text-lg text-slate-900">Panel Klienta</CardTitle>
+                  <CardDescription className="text-xs text-slate-600">
+                    Dostep do dokumentow i faktur wlasnych firm
                   </CardDescription>
                 </div>
               </div>
@@ -271,21 +272,21 @@ export default function LoginPage() {
                   <Button
                     key={user.id}
                     variant="outline"
-                    className="w-full justify-start h-auto py-3"
+                    className="w-full justify-start h-auto py-3 bg-white border-slate-200 hover:bg-slate-50 text-slate-900"
                     onClick={() => handleQuickLogin(user.email)}
                     disabled={isLoading}
                   >
                     <div className="flex flex-col items-start text-left">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium">{user.name}</span>
+                        <span className="font-medium text-slate-900">{user.name}</span>
                         {isAdmin && (
-                          <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded">
                             Admin
                           </span>
                         )}
                       </div>
-                      <span className="text-xs text-muted-foreground">{user.email}</span>
-                      <span className="text-xs text-muted-foreground mt-1">
+                      <span className="text-xs text-slate-500">{user.email}</span>
+                      <span className="text-xs text-slate-500 mt-1">
                         {companies.map(c => c.name).join(', ')}
                       </span>
                     </div>
