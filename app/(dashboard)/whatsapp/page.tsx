@@ -100,6 +100,7 @@ interface Conversation {
   status: ConversationStatus
   lastIncoming: boolean
   hasAttachments: boolean
+  attachmentCount: number
   handledByAi: boolean
   isUnrecognized: boolean
 }
@@ -142,6 +143,9 @@ export default function WhatsAppPage() {
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [activeFilter, setActiveFilter] = useState<StatFilter>('all')
+  
+  // User manually selected a conversation (don't auto-select)
+  const [userManuallySelected, setUserManuallySelected] = useState(false)
   
   // Reply to specific message
   const [replyToMessage, setReplyToMessage] = useState<WhatsAppMessage | null>(null)
@@ -252,10 +256,12 @@ export default function WhatsAppPage() {
     fetchUsers()
   }, [fetchMessages, fetchUsers])
   
+  // Reset state when company changes
   useEffect(() => {
     setSelectedConversation(null)
     setActiveFilter('all')
     setReplyToMessage(null)
+    setUserManuallySelected(false)
   }, [activeCompany?.id])
   
   // Lookup użytkownika po numerze telefonu
@@ -305,6 +311,7 @@ export default function WhatsAppPage() {
           status: 'normal',
           lastIncoming: false,
           hasAttachments: false,
+          attachmentCount: 0,
           handledByAi: false,
           isUnrecognized: false,
         }
@@ -320,8 +327,13 @@ export default function WhatsAppPage() {
         acc[cleanPhone].unreadCount++
       }
       
-      if (msg.num_media > 0 || msg.media_url) {
+      // Count attachments per message
+      if (msg.num_media > 0) {
         acc[cleanPhone].hasAttachments = true
+        acc[cleanPhone].attachmentCount += msg.num_media
+      } else if (msg.media_url) {
+        acc[cleanPhone].hasAttachments = true
+        acc[cleanPhone].attachmentCount += 1
       }
       
       if (msg.answer_source?.includes('ai') || msg.status === 'auto_sent') {
@@ -373,11 +385,9 @@ export default function WhatsAppPage() {
     })
   }, [conversations])
   
-  // Sortuj konwersacje
+  // Sortuj konwersacje - TYLKO po dacie, najnowsze na górze
   const sortedConversations = useMemo(() => {
     return [...conversationsWithStatus].sort((a, b) => {
-      if (a.status === 'action_required' && b.status !== 'action_required') return -1
-      if (b.status === 'action_required' && a.status !== 'action_required') return 1
       return new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
     })
   }, [conversationsWithStatus])
@@ -398,16 +408,52 @@ export default function WhatsAppPage() {
     }
   }, [sortedConversations, activeFilter])
   
-  // Statystyki
+  // Auto-select first conversation
+  useEffect(() => {
+    if (!filteredConversations.length) {
+      setSelectedConversation(null)
+      return
+    }
+    
+    // If user manually selected a conversation, don't auto-select
+    if (userManuallySelected) {
+      // But check if selected conversation still exists in filtered list
+      const stillExists = selectedConversation 
+        ? filteredConversations.some(c => c.phone === selectedConversation)
+        : false
+      
+      if (!stillExists) {
+        // Selected conversation was filtered out, auto-select first
+        setSelectedConversation(filteredConversations[0].phone)
+        setUserManuallySelected(false)
+      }
+      return
+    }
+    
+    // Auto-select first conversation if none selected
+    if (!selectedConversation) {
+      setSelectedConversation(filteredConversations[0].phone)
+    }
+  }, [filteredConversations, selectedConversation, userManuallySelected])
+  
+  // Statystyki - liczba załączników (nie konwersacji)
   const stats = useMemo(() => {
     const all = sortedConversations.length
     const actionRequired = sortedConversations.filter(c => c.status === 'action_required').length
     const handledByAi = sortedConversations.filter(c => c.handledByAi).length
-    const withAttachments = sortedConversations.filter(c => c.hasAttachments).length
+    
+    // Count total attachments across all messages
+    const totalAttachments = messages.reduce((count, msg) => {
+      if (msg.num_media > 0) return count + msg.num_media
+      if (msg.media_url) return count + 1
+      return count
+    }, 0)
+    
+    const conversationsWithAttachments = sortedConversations.filter(c => c.hasAttachments).length
     const unrecognized = sortedConversations.filter(c => c.isUnrecognized).length
     
-    return { all, actionRequired, handledByAi, withAttachments, unrecognized }
-  }, [sortedConversations])
+    return { all, actionRequired, handledByAi, totalAttachments, conversationsWithAttachments, unrecognized }
+  }, [sortedConversations, messages])
   
   // Oznacz wiadomości jako przeczytane
   const markMessagesAsRead = useCallback(async (conv: Conversation) => {
@@ -435,9 +481,10 @@ export default function WhatsAppPage() {
     }
   }, [fetchMessages])
   
-  // Obsłuż wybór konwersacji
+  // Obsłuż wybór konwersacji - manual selection
   const handleSelectConversation = useCallback(async (phone: string) => {
     setSelectedConversation(phone)
+    setUserManuallySelected(true)
     setReplyToMessage(null)
     const conv = conversations[phone]
     if (conv) {
@@ -497,9 +544,6 @@ export default function WhatsAppPage() {
         body: JSON.stringify({
           to: `whatsapp:${selectedConv.phone}`,
           message: replyText,
-          // TODO: Backend currently does not support reply_to_message_id
-          // When backend is ready, uncomment:
-          // replyToMessageId: replyToMessage?.id || null,
         }),
       })
       
@@ -525,7 +569,8 @@ export default function WhatsAppPage() {
     } else {
       setActiveFilter(filter)
     }
-    setSelectedConversation(null)
+    // Reset manual selection when filter changes
+    setUserManuallySelected(false)
     setReplyToMessage(null)
   }
   
@@ -590,7 +635,7 @@ export default function WhatsAppPage() {
         
         <div className="flex gap-2">
           {activeFilter !== 'all' && (
-            <Button variant="ghost" size="sm" onClick={() => setActiveFilter('all')} className="h-8 text-xs">
+            <Button variant="ghost" size="sm" onClick={() => handleStatClick('all')} className="h-8 text-xs">
               <X className="h-3 w-3 mr-1" />
               Wyczyść filtr
             </Button>
@@ -650,9 +695,10 @@ export default function WhatsAppPage() {
               : 'bg-background border-border hover:bg-muted/50'
           }`}
           onClick={() => handleStatClick('attachments')}
+          title="Liczba załączników w wiadomościach WhatsApp"
         >
           <Paperclip className="h-4 w-4" />
-          <span className="font-medium">{stats.withAttachments}</span>
+          <span className="font-medium">{stats.totalAttachments}</span>
           <span className="text-muted-foreground">Załączniki</span>
         </button>
         
@@ -710,13 +756,19 @@ export default function WhatsAppPage() {
                       ? 'bg-emerald-50 border-l-2 border-l-emerald-500' 
                       : conv.status === 'action_required'
                         ? 'bg-amber-50/50 hover:bg-amber-50'
-                        : 'hover:bg-muted/50'
+                        : conv.unreadCount > 0
+                          ? 'bg-blue-50/30 hover:bg-blue-50/50'
+                          : 'hover:bg-muted/50'
                   }`}
                   onClick={() => handleSelectConversation(conv.phone)}
                 >
                   <div className="flex items-start gap-2">
                     <Avatar className="h-8 w-8 flex-shrink-0">
-                      <AvatarFallback className="bg-emerald-100 text-emerald-700 text-xs">
+                      <AvatarFallback className={`text-xs ${
+                        conv.unreadCount > 0 
+                          ? 'bg-emerald-200 text-emerald-800 font-bold' 
+                          : 'bg-emerald-100 text-emerald-700'
+                      }`}>
                         {getInitials(conv.displayName)}
                       </AvatarFallback>
                     </Avatar>
@@ -724,22 +776,26 @@ export default function WhatsAppPage() {
                       {/* Name row */}
                       <div className="flex items-center gap-1 mb-0.5">
                         <span className={`text-sm truncate ${
-                          conv.status === 'action_required' ? 'font-semibold text-amber-900' : 'font-medium'
+                          conv.unreadCount > 0 || conv.status === 'action_required' 
+                            ? 'font-semibold' 
+                            : 'font-medium'
+                        } ${
+                          conv.status === 'action_required' ? 'text-amber-900' : ''
                         }`}>
                           {conv.displayName}
                         </span>
                         {conv.unreadCount > 0 && (
-                          <Badge className="h-4 w-4 p-0 text-[9px] bg-emerald-500 justify-center">
+                          <Badge className="h-4 min-w-[16px] p-0 text-[9px] bg-emerald-500 justify-center">
                             {conv.unreadCount}
                           </Badge>
                         )}
                       </div>
                       
-                      {/* Badges row */}
+                      {/* Badges row - compact */}
                       <div className="flex items-center gap-1 flex-wrap">
                         {conv.status === 'action_required' && (
-                          <Badge variant="outline" className="h-4 px-1 text-[9px] border-amber-300 text-amber-700">
-                            Wymaga odpowiedzi
+                          <Badge variant="outline" className="h-4 px-1 text-[9px] border-amber-300 text-amber-700 bg-amber-50">
+                            Nowa
                           </Badge>
                         )}
                         {conv.userRole && (
@@ -776,36 +832,17 @@ export default function WhatsAppPage() {
         <Card className="lg:col-span-2 flex flex-col min-h-0">
           {selectedConv ? (
             <>
-              {/* Compact Header - 56-72px */}
+              {/* Minimal context bar */}
               <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 flex-shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar className="h-9 w-9 flex-shrink-0">
-                    <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm font-medium">
-                      {getInitials(selectedConv.displayName)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm">{selectedConv.displayName}</span>
-                      {selectedConv.userRole && (
-                        <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                          {roleLabels[selectedConv.userRole] || selectedConv.userRole}
-                        </Badge>
-                      )}
-                      {selectedConv.companyName && (
-                        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                          {selectedConv.companyName}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {formatPhoneNumber(selectedConv.phone)}
-                    </p>
-                  </div>
-                </div>
-                <Badge variant="outline" className="text-[10px] flex-shrink-0">
-                  {selectedConv.messages.length} wiadomości
-                </Badge>
+                <span className="text-sm text-muted-foreground">
+                  Rozmowa WhatsApp · {selectedConv.companyName || 'Brak firmy'} · {selectedConv.messages.length} wiadomości
+                </span>
+                {selectedConv.hasAttachments && (
+                  <Badge variant="outline" className="text-[10px]">
+                    <Paperclip className="h-3 w-3 mr-1" />
+                    {selectedConv.attachmentCount} załączników
+                  </Badge>
+                )}
               </div>
               
               {/* Composer - always at top, visible */}
