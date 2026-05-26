@@ -15,6 +15,7 @@ import {
   FileCheck,
   Building2,
   BanknoteIcon,
+  ListChecks,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -65,6 +66,11 @@ export default function ClientDashboard() {
   const missingDocs = getCompanyMissingDocuments(activeCompany.id, currentMonth)
   const invoices = getCompanyInvoices(activeCompany.id)
   const documents = getCompanyDocuments(activeCompany.id, currentMonth)
+  
+  console.log('[financial-debug] client/page - activeCompany:', activeCompany.id, activeCompany.name)
+  console.log('[financial-debug] client/page - currentMonth:', currentMonth)
+  console.log('[financial-debug] client/page - period from mockMonthlyPeriods:', period)
+  console.log('[financial-debug] client/page - USES MOCK DATA, NOT DATABASE!')
   
   // Calculate progress
   const totalExpectedDocs = (period?.received_documents || 0) + (period?.missing_documents || 0)
@@ -149,7 +155,7 @@ export default function ClientDashboard() {
       </Card>
       
       {/* Quick Actions */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-4">
         <Button size="lg" className="h-auto py-4 flex flex-col gap-2" asChild>
           <Link href="/documents">
             <Upload className="h-6 w-6" />
@@ -160,6 +166,12 @@ export default function ClientDashboard() {
           <Link href="/invoices">
             <FileText className="h-6 w-6" />
             <span className="font-semibold">Wystaw fakturę</span>
+          </Link>
+        </Button>
+        <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2 border-primary/50 hover:bg-primary/5" asChild>
+          <Link href="/client/checklist">
+            <ListChecks className="h-6 w-6" />
+            <span className="font-semibold">Checklista miesiąca</span>
           </Link>
         </Button>
         <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2" asChild>

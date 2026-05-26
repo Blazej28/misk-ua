@@ -1,0 +1,959 @@
+/**
+ * Theme Variants CSS
+ * Testing different color schemes for the application
+ * 
+ * These styles only affect non-NIMDA routes:
+ * - Login screen
+ * - Panel selection
+ * - Accountant panel
+ * - Client panel
+ */
+
+/* ============================================
+   Theme: Current (default - no changes)
+   ============================================ */
+.theme-current {
+  /* Uses existing design tokens from globals.css */
+}
+
+/* ============================================
+   Theme: Premium Navy Gold
+   Granat + złoto + krem
+   ============================================ */
+.theme-premium-navy-gold {
+  --app-bg: #F8F6F1;
+  --app-bg-subtle: #F5F3EE;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FDFCFA;
+  --tv-primary: #0F172A;
+  --tv-primary-hover: #1E293B;
+  --tv-primary-foreground: #FFFFFF;
+  --tv-accent: #D4A94D;
+  --tv-accent-soft: #FFF4D6;
+  --tv-accent-foreground: #5C4813;
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-border: #E5E7EB;
+  --tv-border-strong: #D1D5DB;
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #D1D5DB;
+  --tv-active-bg: #FFF7E6;
+  --tv-active-text: #8A6500;
+  --tv-active-border: #F5DFA8;
+  --tv-sidebar-bg: #0F172A;
+  --tv-sidebar-text: #E2E8F0;
+  --tv-sidebar-muted: #94A3B8;
+  --tv-sidebar-active-bg: #1E293B;
+  --tv-sidebar-active-text: #D4A94D;
+  --tv-topbar-bg: #FFFFFF;
+  --tv-topbar-border: #E5E7EB;
+}
+
+/* ============================================
+   Theme: Modern Blue Teal
+   Niebieski + turkus + biały
+   ============================================ */
+.theme-modern-blue-teal {
+  --app-bg: #F5F9FF;
+  --app-bg-subtle: #EEF4FC;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FAFCFF;
+  --tv-primary: #2563EB;
+  --tv-primary-hover: #1D4ED8;
+  --tv-primary-foreground: #FFFFFF;
+  --tv-accent: #14B8A6;
+  --tv-accent-soft: #E0F2FE;
+  --tv-accent-foreground: #0F766E;
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-border: #DCE7F5;
+  --tv-border-strong: #B8CDE8;
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #B8CDE8;
+  --tv-active-bg: #E0F2FE;
+  --tv-active-text: #075985;
+  --tv-active-border: #7DD3FC;
+  --tv-sidebar-bg: #1E40AF;
+  --tv-sidebar-text: #E0F2FE;
+  --tv-sidebar-muted: #93C5FD;
+  --tv-sidebar-active-bg: #1D4ED8;
+  --tv-sidebar-active-text: #14B8A6;
+  --tv-topbar-bg: #FFFFFF;
+  --tv-topbar-border: #DCE7F5;
+}
+
+/* ============================================
+   Theme: Elegant Green Navy (PREMIUM)
+   Butelkowa zieleń + granat + złamana biel + złoto
+   ============================================ */
+.theme-elegant-green-navy {
+  /* Background colors - warm off-white */
+  --app-bg: #F8FAF7;
+  --app-bg-subtle: #F7F4EE;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FCFDFC;
+  
+  /* Primary - deep forest green */
+  --tv-primary: #064E3B;
+  --tv-primary-hover: #052E2B;
+  --tv-primary-foreground: #FFFFFF;
+  
+  /* Accent - muted gold */
+  --tv-accent: #C6A969;
+  --tv-accent-soft: #ECFDF5;
+  --tv-accent-foreground: #7A6930;
+  
+  /* Text */
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-text-secondary: #475569;
+  
+  /* Borders - soft green-gray */
+  --tv-border: #DDE8E1;
+  --tv-border-strong: #BED0C5;
+  
+  /* Inputs */
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #BED0C5;
+  
+  /* Active states */
+  --tv-active-bg: #ECFDF5;
+  --tv-active-text: #065F46;
+  --tv-active-border: #6EE7B7;
+  
+  /* Sidebar - elegant gradient effect */
+  --tv-sidebar-bg: linear-gradient(180deg, #052E2B 0%, #0F172A 100%);
+  --tv-sidebar-bg-solid: #052E2B;
+  --tv-sidebar-text: rgba(255, 255, 255, 0.9);
+  --tv-sidebar-muted: rgba(255, 255, 255, 0.6);
+  --tv-sidebar-active-bg: rgba(236, 253, 245, 0.10);
+  --tv-sidebar-active-text: #FFFFFF;
+  --tv-sidebar-hover-bg: rgba(236, 253, 245, 0.08);
+  
+  /* Topbar */
+  --tv-topbar-bg: rgba(255, 255, 255, 0.92);
+  --tv-topbar-border: #DDE8E1;
+  
+  /* Status colors - calmer versions */
+  --tv-success: #10B981;
+  --tv-success-bg: #ECFDF5;
+  --tv-warning: #C6A969;
+  --tv-warning-bg: #FFFBEB;
+  --tv-error: #E11D48;
+  --tv-error-bg: #FFF1F2;
+  --tv-info: #0EA5E9;
+  --tv-info-bg: #F0F9FF;
+}
+
+/* ============================================
+   Login Page Theme Overrides
+   ============================================ */
+
+/* Premium Navy Gold - Login */
+.theme-premium-navy-gold .login-container {
+  background: linear-gradient(135deg, #F8F6F1 0%, #FFF8E7 50%, #F5F0E1 100%);
+}
+
+.theme-premium-navy-gold .login-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
+}
+
+.theme-premium-navy-gold .login-btn-primary {
+  background: #0F172A;
+  color: #FFFFFF;
+}
+
+.theme-premium-navy-gold .login-btn-primary:hover {
+  background: #1E293B;
+}
+
+.theme-premium-navy-gold .login-accent {
+  color: #D4A94D;
+}
+
+.theme-premium-navy-gold .login-panel-accountant {
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  color: #FFFFFF;
+}
+
+.theme-premium-navy-gold .login-panel-client {
+  background: linear-gradient(135deg, #F8F6F1 0%, #FFF8E7 100%);
+  border: 1px solid #D4A94D;
+}
+
+/* Modern Blue Teal - Login */
+.theme-modern-blue-teal .login-container {
+  background: linear-gradient(135deg, #F5F9FF 0%, #E0F2FE 50%, #F0F9FF 100%);
+}
+
+.theme-modern-blue-teal .login-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  box-shadow: 0 4px 24px rgba(37, 99, 235, 0.08);
+}
+
+.theme-modern-blue-teal .login-btn-primary {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.theme-modern-blue-teal .login-btn-primary:hover {
+  background: #1D4ED8;
+}
+
+.theme-modern-blue-teal .login-accent {
+  color: #14B8A6;
+}
+
+.theme-modern-blue-teal .login-panel-accountant {
+  background: linear-gradient(135deg, #1E40AF 0%, #2563EB 100%);
+  color: #FFFFFF;
+}
+
+.theme-modern-blue-teal .login-panel-client {
+  background: linear-gradient(135deg, #F0FDFA 0%, #CCFBF1 100%);
+  border: 1px solid #14B8A6;
+}
+
+/* Elegant Green Navy - Login */
+.theme-elegant-green-navy .login-container {
+  background: linear-gradient(135deg, #F8FAF7 0%, #ECFDF5 50%, #F5F9F6 100%);
+}
+
+.theme-elegant-green-navy .login-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  box-shadow: 0 4px 24px rgba(6, 78, 59, 0.08);
+}
+
+.theme-elegant-green-navy .login-btn-primary {
+  background: #064E3B;
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .login-btn-primary:hover {
+  background: #052E2B;
+}
+
+.theme-elegant-green-navy .login-accent {
+  color: #C6A969;
+}
+
+.theme-elegant-green-navy .login-panel-accountant {
+  background: linear-gradient(135deg, #052E2B 0%, #0F172A 100%);
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .login-panel-client {
+  background: linear-gradient(135deg, #F8FAF7 0%, #ECFDF5 100%);
+  border: 1px solid #C6A969;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Dashboard Premium Styling
+   ============================================ */
+
+/* Main content area - warm gradient background */
+.theme-elegant-green-navy .dashboard-main {
+  background: linear-gradient(180deg, #F8FAF7 0%, #F3F7F2 100%);
+}
+
+/* Sidebar - elegant gradient */
+.theme-elegant-green-navy .dashboard-sidebar,
+.theme-elegant-green-navy [data-sidebar="sidebar"] {
+  background: linear-gradient(180deg, #052E2B 0%, #073B35 50%, #0B1F2A 100%) !important;
+}
+
+/* Sidebar header/brand area */
+.theme-elegant-green-navy [data-sidebar="header"] {
+  padding: 1.25rem 1rem 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 0.5rem;
+}
+
+/* Brand name styling */
+.theme-elegant-green-navy .sidebar-brand-text {
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.theme-elegant-green-navy .sidebar-brand-accent {
+  color: #34D399 !important;
+}
+
+/* Sidebar menu items - improved visibility */
+.theme-elegant-green-navy [data-sidebar="menu-button"] {
+  color: rgba(255, 255, 255, 0.76) !important;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+  font-weight: 450;
+}
+
+.theme-elegant-green-navy [data-sidebar="menu-button"]:hover {
+  background: rgba(236, 253, 245, 0.10) !important;
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Active menu item with gold accent */
+.theme-elegant-green-navy [data-sidebar="menu-button"][data-active="true"],
+.theme-elegant-green-navy [data-sidebar="menu-button"].active {
+  background: rgba(236, 253, 245, 0.14) !important;
+  color: #FFFFFF !important;
+  border-left: 3px solid #C6A969;
+  margin-left: -3px;
+  padding-left: calc(0.75rem + 3px);
+  font-weight: 600;
+}
+
+/* Menu item icons */
+.theme-elegant-green-navy [data-sidebar="menu-button"] svg {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.theme-elegant-green-navy [data-sidebar="menu-button"][data-active="true"] svg,
+.theme-elegant-green-navy [data-sidebar="menu-button"].active svg {
+  color: #34D399;
+}
+
+/* Sidebar footer */
+.theme-elegant-green-navy [data-sidebar="footer"] {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 0.75rem;
+}
+
+/* Topbar - premium glass effect */
+.theme-elegant-green-navy header[class*="border-b"] {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: #DDE8E1 !important;
+}
+
+/* Search input in topbar */
+.theme-elegant-green-navy header input[type="search"],
+.theme-elegant-green-navy header input[type="text"] {
+  background: #FFFFFF !important;
+  border: 1px solid #DDE8E1 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border-radius: 0.75rem !important;
+}
+
+.theme-elegant-green-navy header input:focus {
+  border-color: #10B981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1) !important;
+}
+
+/* Topbar icon buttons */
+.theme-elegant-green-navy header button[class*="ghost"] {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+}
+
+.theme-elegant-green-navy header button[class*="ghost"]:hover {
+  background: #ECFDF5;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Cards Premium Styling
+   ============================================ */
+
+/* Base card styling - applies to all cards */
+.theme-elegant-green-navy [class*="rounded-lg"][class*="border"],
+.theme-elegant-green-navy [class*="rounded-xl"][class*="border"] {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1 !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+/* Summary/stat cards with hover effect */
+.theme-elegant-green-navy .stat-card,
+.theme-elegant-green-navy .summary-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  transition: all 0.2s ease;
+}
+
+.theme-elegant-green-navy .stat-card:hover,
+.theme-elegant-green-navy .summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+  border-color: #10B981;
+}
+
+/* Stat number styling */
+.theme-elegant-green-navy .stat-value,
+.theme-elegant-green-navy .stat-number {
+  font-size: 1.875rem !important;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.2;
+}
+
+/* Stat title - ensure no truncation */
+.theme-elegant-green-navy .stat-title,
+.theme-elegant-green-navy .stat-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748B;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - WhatsApp Page Premium
+   ============================================ */
+
+/* WhatsApp page header */
+.theme-elegant-green-navy .whatsapp-header h1 {
+  color: #0F172A;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.theme-elegant-green-navy .whatsapp-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+  border-radius: 0.75rem;
+  color: #065F46;
+}
+
+/* WhatsApp stats cards */
+.theme-elegant-green-navy .whatsapp-stat-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--stat-color, #10B981), var(--stat-color-end, #34D399));
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card .stat-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card.stat-total .stat-icon {
+  background: #ECFDF5;
+  color: #065F46;
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card.stat-conversations .stat-icon {
+  background: #F0FDFA;
+  color: #0D9488;
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card.stat-incoming .stat-icon {
+  background: #F0F9FF;
+  color: #0369A1;
+}
+
+.theme-elegant-green-navy .whatsapp-stat-card.stat-attachments .stat-icon {
+  background: #FFFBEB;
+  color: #B45309;
+}
+
+/* WhatsApp conversations list card */
+.theme-elegant-green-navy .whatsapp-conversations-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.theme-elegant-green-navy .whatsapp-conversations-card [class*="CardHeader"] {
+  background: #F8FAF7;
+  border-bottom: 1px solid #DDE8E1;
+}
+
+.theme-elegant-green-navy .whatsapp-conversations-card [class*="CardTitle"] {
+  color: #0F172A;
+  font-weight: 600;
+}
+
+/* Conversation item */
+.theme-elegant-green-navy .whatsapp-conversation-item {
+  padding: 1rem;
+  border-bottom: 1px solid #F0FDF4;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.theme-elegant-green-navy .whatsapp-conversation-item:hover {
+  background: #F0FDF4;
+}
+
+.theme-elegant-green-navy .whatsapp-conversation-item.active {
+  background: #ECFDF5;
+  border-left: 3px solid #10B981;
+}
+
+.theme-elegant-green-navy .whatsapp-conversation-item .conversation-name {
+  color: #0F172A;
+  font-weight: 500;
+}
+
+.theme-elegant-green-navy .whatsapp-conversation-item .conversation-company {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  background: #F0FDF4;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  color: #065F46;
+}
+
+.theme-elegant-green-navy .whatsapp-conversation-item .conversation-preview {
+  color: #64748B;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* WhatsApp chat panel card */
+.theme-elegant-green-navy .whatsapp-chat-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.theme-elegant-green-navy .whatsapp-chat-card [class*="CardHeader"] {
+  background: linear-gradient(90deg, #F8FAF7, #FFFFFF);
+  border-bottom: 1px solid #DDE8E1;
+}
+
+/* Chat avatar */
+.theme-elegant-green-navy .whatsapp-avatar {
+  background: #D1FAE5;
+  color: #065F46;
+  font-weight: 600;
+}
+
+/* Message count badge */
+.theme-elegant-green-navy .whatsapp-message-count {
+  background: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #BBF7D0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* Message bubbles */
+.theme-elegant-green-navy .whatsapp-message-incoming {
+  background: #F8FAF7 !important;
+  border: 1px solid #DDE8E1;
+  color: #0F172A !important;
+  border-radius: 1rem 1rem 1rem 0.25rem;
+}
+
+.theme-elegant-green-navy .whatsapp-message-outgoing {
+  background: #064E3B !important;
+  color: #FFFFFF !important;
+  border-radius: 1rem 1rem 0.25rem 1rem;
+}
+
+/* Attachment card in messages */
+.theme-elegant-green-navy .whatsapp-attachment {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.theme-elegant-green-navy .whatsapp-attachment-btn {
+  background: #FFFFFF;
+  border: 1px solid #BBF7D0;
+  color: #064E3B;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.theme-elegant-green-navy .whatsapp-attachment-btn:hover {
+  background: #ECFDF5;
+  border-color: #10B981;
+}
+
+/* Empty content placeholder */
+.theme-elegant-green-navy .whatsapp-no-content {
+  color: #64748B;
+  font-style: italic;
+}
+
+/* Reply input area */
+.theme-elegant-green-navy .whatsapp-reply-area {
+  background: #F8FAF7;
+  border-top: 1px solid #DDE8E1;
+  padding: 1rem;
+}
+
+.theme-elegant-green-navy .whatsapp-reply-area input {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 0.75rem;
+}
+
+.theme-elegant-green-navy .whatsapp-reply-area input:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+}
+
+.theme-elegant-green-navy .whatsapp-reply-area button {
+  background: #064E3B;
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .whatsapp-reply-area button:hover {
+  background: #052E2B;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Table Styling
+   ============================================ */
+
+/* Table container card */
+.theme-elegant-green-navy .table-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+/* Table header */
+.theme-elegant-green-navy table thead,
+.theme-elegant-green-navy [class*="TableHeader"] {
+  background: #F0FDF4;
+}
+
+.theme-elegant-green-navy table thead th,
+.theme-elegant-green-navy [class*="TableHead"] {
+  color: #064E3B;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #DDE8E1;
+}
+
+/* Table rows */
+.theme-elegant-green-navy table tbody tr,
+.theme-elegant-green-navy [class*="TableRow"] {
+  border-bottom: 1px solid #F0FDF4;
+  transition: background 0.15s ease;
+}
+
+.theme-elegant-green-navy table tbody tr:hover,
+.theme-elegant-green-navy [class*="TableRow"]:hover {
+  background: #F8FAF7;
+}
+
+/* Table cells */
+.theme-elegant-green-navy table td,
+.theme-elegant-green-navy [class*="TableCell"] {
+  color: #0F172A;
+  font-size: 0.875rem;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Badge/Status Styling
+   ============================================ */
+
+/* Success badges */
+.theme-elegant-green-navy .badge-success,
+.theme-elegant-green-navy [class*="bg-emerald"],
+.theme-elegant-green-navy [class*="bg-green"] {
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border: 1px solid #A7F3D0;
+}
+
+/* Warning badges - gold accent */
+.theme-elegant-green-navy .badge-warning,
+.theme-elegant-green-navy [class*="bg-amber"],
+.theme-elegant-green-navy [class*="bg-yellow"] {
+  background: #FFFBEB !important;
+  color: #92400E !important;
+  border: 1px solid #FDE68A;
+}
+
+/* Error badges */
+.theme-elegant-green-navy .badge-error,
+.theme-elegant-green-navy [class*="bg-red"],
+.theme-elegant-green-navy [class*="bg-rose"] {
+  background: #FFF1F2 !important;
+  color: #BE123C !important;
+  border: 1px solid #FECDD3;
+}
+
+/* Info badges */
+.theme-elegant-green-navy .badge-info,
+.theme-elegant-green-navy [class*="bg-blue"],
+.theme-elegant-green-navy [class*="bg-sky"] {
+  background: #F0F9FF !important;
+  color: #075985 !important;
+  border: 1px solid #BAE6FD;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Button Styling
+   ============================================ */
+
+/* Primary buttons */
+.theme-elegant-green-navy button[class*="bg-primary"],
+.theme-elegant-green-navy [class*="Button"][class*="default"]:not([class*="ghost"]):not([class*="outline"]) {
+  background: #064E3B !important;
+  color: #FFFFFF !important;
+  border: none;
+  font-weight: 500;
+}
+
+.theme-elegant-green-navy button[class*="bg-primary"]:hover {
+  background: #052E2B !important;
+}
+
+/* Outline buttons - premium look */
+.theme-elegant-green-navy button[class*="outline"],
+.theme-elegant-green-navy [class*="Button"][class*="outline"] {
+  background: #FFFFFF !important;
+  border: 1px solid #DDE8E1 !important;
+  color: #064E3B !important;
+  font-weight: 500;
+}
+
+.theme-elegant-green-navy button[class*="outline"]:hover,
+.theme-elegant-green-navy [class*="Button"][class*="outline"]:hover {
+  background: #ECFDF5 !important;
+  border-color: #10B981 !important;
+  color: #065F46 !important;
+}
+
+/* Ghost buttons */
+.theme-elegant-green-navy button[class*="ghost"],
+.theme-elegant-green-navy [class*="Button"][class*="ghost"] {
+  color: #64748B;
+}
+
+.theme-elegant-green-navy button[class*="ghost"]:hover,
+.theme-elegant-green-navy [class*="Button"][class*="ghost"]:hover {
+  background: #F0FDF4 !important;
+  color: #064E3B !important;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Typography
+   ============================================ */
+
+/* Sans-serif font stack for premium look */
+.theme-elegant-green-navy {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Main headings */
+.theme-elegant-green-navy h1,
+.theme-elegant-green-navy h2,
+.theme-elegant-green-navy h3,
+.theme-elegant-green-navy [class*="CardTitle"] {
+  color: #0F172A;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Secondary text */
+.theme-elegant-green-navy [class*="CardDescription"],
+.theme-elegant-green-navy .text-muted,
+.theme-elegant-green-navy p[class*="muted"] {
+  color: #64748B;
+}
+
+/* Links */
+.theme-elegant-green-navy a:not([class*="Button"]):not([class*="btn"]) {
+  color: #064E3B;
+}
+
+.theme-elegant-green-navy a:not([class*="Button"]):not([class*="btn"]):hover {
+  color: #10B981;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Form Elements
+   ============================================ */
+
+/* Inputs */
+.theme-elegant-green-navy input:not([type="checkbox"]):not([type="radio"]),
+.theme-elegant-green-navy select,
+.theme-elegant-green-navy textarea {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 0.5rem;
+  color: #0F172A;
+}
+
+.theme-elegant-green-navy input:focus,
+.theme-elegant-green-navy select:focus,
+.theme-elegant-green-navy textarea:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+  outline: none;
+}
+
+/* Placeholder text */
+.theme-elegant-green-navy input::placeholder,
+.theme-elegant-green-navy textarea::placeholder {
+  color: #94A3B8;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Theme Switcher
+   ============================================ */
+
+.theme-elegant-green-navy .theme-switcher-sidebar {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.5rem;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.theme-elegant-green-navy .theme-switcher-sidebar select {
+  background: transparent;
+  border: none;
+  color: inherit;
+}
+
+.theme-elegant-green-navy .theme-switcher-label {
+  font-size: 0.6875rem;
+  color: rgba(255, 255, 255, 0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Scrollbars
+   ============================================ */
+
+.theme-elegant-green-navy ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-thumb {
+  background: rgba(198, 169, 105, 0.35);
+  border-radius: 3px;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-thumb:hover {
+  background: rgba(198, 169, 105, 0.55);
+}
+
+/* Sidebar scrollbar - lighter */
+.theme-elegant-green-navy [data-sidebar="sidebar"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.theme-elegant-green-navy [data-sidebar="sidebar"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Misc Components
+   ============================================ */
+
+/* Avatars */
+.theme-elegant-green-navy [class*="Avatar"] {
+  border: 2px solid #ECFDF5;
+}
+
+/* Separators */
+.theme-elegant-green-navy [class*="Separator"],
+.theme-elegant-green-navy hr {
+  background: #DDE8E1;
+}
+
+/* ============================================
+   OTHER THEMES - Dashboard Styling
+   ============================================ */
+
+/* Premium Navy Gold - Dashboard */
+.theme-premium-navy-gold .dashboard-sidebar,
+.theme-premium-navy-gold [data-sidebar="sidebar"] {
+  background: #0F172A !important;
+}
+
+.theme-premium-navy-gold [data-sidebar="menu-button"] {
+  color: #E2E8F0;
+}
+
+.theme-premium-navy-gold [data-sidebar="menu-button"]:hover {
+  background: #1E293B;
+}
+
+.theme-premium-navy-gold [data-sidebar="menu-button"][data-active="true"] {
+  background: #1E293B;
+  color: #D4A94D;
+  border-left: 3px solid #D4A94D;
+}
+
+.theme-premium-navy-gold .dashboard-main {
+  background: #F8F6F1;
+}
+
+/* Modern Blue Teal - Dashboard */
+.theme-modern-blue-teal .dashboard-sidebar,
+.theme-modern-blue-teal [data-sidebar="sidebar"] {
+  background: linear-gradient(180deg, #1E40AF 0%, #1D4ED8 100%) !important;
+}
+
+.theme-modern-blue-teal [data-sidebar="menu-button"] {
+  color: #E0F2FE;
+}
+
+.theme-modern-blue-teal [data-sidebar="menu-button"]:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-modern-blue-teal [data-sidebar="menu-button"][data-active="true"] {
+  background: #2563EB;
+  color: #14B8A6;
+  border-left: 3px solid #14B8A6;
+}
+
+.theme-modern-blue-teal .dashboard-main {
+  background: #F5F9FF;
+}

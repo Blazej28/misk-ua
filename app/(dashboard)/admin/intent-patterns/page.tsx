@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import useSWR, { mutate } from 'swr'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,8 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Plus, Trash2, Edit, MessageSquare, Bot, Search, Sparkles, BarChart3, TrendingUp, Calendar } from 'lucide-react'
+import { Plus, Trash2, Edit, MessageSquare, Bot, Search, Sparkles, BarChart3, TrendingUp, Calendar, ShieldAlert, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/lib/auth'
+import { useApp } from '@/lib/context'
 
 const fetcher = (url: string) => fetch(url).then(res => res.json())
 
@@ -57,8 +60,18 @@ const PATTERN_TYPES = [
 ]
 
 export default function IntentPatternsPage() {
-  const { data, error, isLoading } = useSWR('/api/intent-patterns?activeOnly=false', fetcher)
-  const { data: statsData } = useSWR('/api/intent-patterns/stats', fetcher)
+  const router = useRouter()
+  const { currentUser: authUser } = useAuth()
+  const { currentUser } = useApp()
+  
+  // Get the actual user
+  const user = authUser || currentUser
+  
+  // Check if user is super_admin (only super_admin can access this page)
+  const isSuperAdmin = user?.role === 'super_admin'
+  
+  const { data, error, isLoading } = useSWR(isSuperAdmin ? '/api/intent-patterns?activeOnly=false' : null, fetcher)
+  const { data: statsData } = useSWR(isSuperAdmin ? '/api/intent-patterns/stats' : null, fetcher)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [editingPattern, setEditingPattern] = useState<IntentPattern | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -71,6 +84,30 @@ export default function IntentPatternsPage() {
     priority: 50,
     description: ''
   })
+
+  // Redirect if not super_admin
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center h-[calc(100vh-200px)]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+  
+  if (!isSuperAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[calc(100vh-200px)]">
+        <ShieldAlert className="h-12 w-12 text-destructive mb-4" />
+        <h3 className="text-lg font-semibold">Brak dostepu</h3>
+        <p className="text-muted-foreground text-center mt-2 max-w-md">
+          Ta strona jest dostępna tylko dla administratorów systemu (NIMDA).
+        </p>
+        <Button variant="outline" className="mt-4" onClick={() => router.push('/')}>
+          Wróć do panelu
+        </Button>
+      </div>
+    )
+  }
 
   const patterns: IntentPattern[] = data?.patterns || []
   const grouped: Record<string, IntentPattern[]> = data?.grouped || {}

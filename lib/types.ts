@@ -6,11 +6,14 @@ export type UserRole =
   | 'accountant_admin'      // Administrator biura księgowego
   | 'accountant'            // Księgowa
   | 'client'                // Klient (właściciel firmy)
+  | 'company_owner'         // Legacy - właściciel firmy
+  | 'company_admin'         // Legacy - admin firmy
+  | 'company_employee'      // Legacy - pracownik firmy
 
 // Role użytkownika w kontekście firmy (uprawnienia w company_users)
 export type CompanyUserRole = 
-  | 'owner'                 // Właściciel firmy
-  | 'admin'                 // Administrator
+  | 'company_owner'         // Właściciel firmy
+  | 'company_admin'         // Administrator
   | 'accountant'            // Księgowa przypisana do firmy
   | 'invoicer'              // Fakturzysta
   | 'document_uploader'     // Dodający dokumenty
@@ -22,11 +25,14 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   accountant_admin: 'Administrator biura',
   accountant: 'Księgowa',
   client: 'Klient',
+  company_owner: 'Właściciel firmy',
+  company_admin: 'Administrator firmy',
+  company_employee: 'Pracownik firmy',
 }
 
 export const COMPANY_USER_ROLE_LABELS: Record<CompanyUserRole, string> = {
-  owner: 'Właściciel',
-  admin: 'Administrator',
+  company_owner: 'Właściciel',
+  company_admin: 'Administrator',
   accountant: 'Księgowa',
   invoicer: 'Fakturzysta',
   document_uploader: 'Dodający dokumenty',
@@ -726,3 +732,405 @@ export interface IntentPattern {
   created_at: string
   updated_at: string
 }
+
+// ==================== JDG MVP - ACCOUNTING PROFILE ====================
+export type TaxationForm = 'ryczalt' | 'kpir' | 'karta_podatkowa' | 'other' | 'not_set'
+export type VatStatus = 'no_vat' | 'vat_active' | 'vat_exempt'
+export type BusinessType = 'services' | 'trade' | 'mixed' | 'other'
+
+export const TAXATION_FORM_LABELS: Record<TaxationForm, string> = {
+  ryczalt: 'Ryczałt',
+  kpir: 'KPiR (Książka Przychodów i Rozchodów)',
+  karta_podatkowa: 'Karta podatkowa',
+  other: 'Inna forma',
+  not_set: 'Nie ustawiono',
+}
+
+export const VAT_STATUS_LABELS: Record<VatStatus, string> = {
+  no_vat: 'Nie-VATowiec',
+  vat_active: 'Czynny VAT',
+  vat_exempt: 'Zwolniony z VAT',
+}
+
+export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
+  services: 'Usługi',
+  trade: 'Handel',
+  mixed: 'Mieszana',
+  other: 'Inna',
+}
+
+export interface AccountingProfile {
+  id: string
+  company_id: string
+  taxation_form: TaxationForm
+  vat_status: VatStatus
+  business_type: BusinessType
+  has_leasing: boolean
+  has_car: boolean
+  has_company_phone: boolean
+  has_foreign_subscriptions: boolean
+  has_insurance_policies: boolean
+  accountant_notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - MONTHLY CHECKLIST ====================
+export type JDGMonthStatus = 
+  | 'dokumenty_niekompletne'
+  | 'oczekuje_na_klienta'
+  | 'dokumenty_przyjete'
+  | 'gotowe_do_ksiegowania'
+  | 'w_trakcie_ksiegowania'
+  | 'rozliczenie_gotowe'
+  | 'podatki_do_zaplaty'
+  | 'miesiac_zamkniety'
+
+export const JDG_MONTH_STATUS_LABELS: Record<JDGMonthStatus, string> = {
+  dokumenty_niekompletne: 'Dokumenty niekompletne',
+  oczekuje_na_klienta: 'Oczekuje na klienta',
+  dokumenty_przyjete: 'Dokumenty przyjęte',
+  gotowe_do_ksiegowania: 'Gotowe do księgowania',
+  w_trakcie_ksiegowania: 'W trakcie księgowania',
+  rozliczenie_gotowe: 'Rozliczenie gotowe',
+  podatki_do_zaplaty: 'Podatki do zapłaty',
+  miesiac_zamkniety: 'Miesiąc zamknięty',
+}
+
+export interface MonthlyChecklist {
+  id: string
+  company_id: string
+  month: string // Format: YYYY-MM
+  month_status: JDGMonthStatus
+  client_confirmed_complete: boolean
+  client_confirmed_at?: string
+  client_confirmed_by?: string
+  detected_missing_items: string[] // JSON array of missing item descriptions
+  accountant_notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - CHECKLIST ITEMS ====================
+export type ChecklistItemStatus = 
+  | 'expected'
+  | 'added'
+  | 'missing'
+  | 'not_applicable'
+  | 'to_clarify'
+  | 'approved'
+
+export type ChecklistCategory = 
+  | 'sales_invoices'
+  | 'cost_invoices'
+  | 'bank_documents'
+  | 'zus'
+  | 'taxes'
+  | 'leasing'
+  | 'phone'
+  | 'car'
+  | 'subscriptions'
+  | 'insurance'
+  | 'other'
+
+export const CHECKLIST_ITEM_STATUS_LABELS: Record<ChecklistItemStatus, string> = {
+  expected: 'Oczekiwane',
+  added: 'Dodane',
+  missing: 'Brakuje',
+  not_applicable: 'Nie dotyczy',
+  to_clarify: 'Do wyjaśnienia',
+  approved: 'Zatwierdzone',
+}
+
+export const CHECKLIST_CATEGORY_LABELS: Record<ChecklistCategory, string> = {
+  sales_invoices: 'Faktury sprzedaży',
+  cost_invoices: 'Faktury kosztowe',
+  bank_documents: 'Dokumenty bankowe',
+  zus: 'ZUS',
+  taxes: 'Podatki',
+  leasing: 'Leasing',
+  phone: 'Telefon firmowy',
+  car: 'Samochód firmowy',
+  subscriptions: 'Subskrypcje zagraniczne',
+  insurance: 'Ubezpieczenia',
+  other: 'Inne',
+}
+
+export interface ChecklistItem {
+  id: string
+  checklist_id: string
+  category: ChecklistCategory
+  name: string
+  status: ChecklistItemStatus
+  auto_generated: boolean
+  document_id?: string
+  notes?: string
+  created_at: string
+  updated_at: string
+}
+
+// ==================== JDG MVP - FAQ PATTERNS ====================
+export type FAQCategory = 'zus' | 'taxes' | 'costs' | 'leasing' | 'vat' | 'general'
+
+export const FAQ_CATEGORY_LABELS: Record<FAQCategory, string> = {
+  zus: 'ZUS',
+  taxes: 'Podatki',
+  costs: 'Koszty',
+  leasing: 'Leasing',
+  vat: 'VAT',
+  general: 'Ogólne',
+}
+
+export interface FAQPattern {
+  id: string
+  intent_key: string
+  display_name: string
+  sample_questions: string[]
+  answer_template?: string
+  requires_accountant_approval: boolean
+  category: FAQCategory
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+// ==================== AI INTERACTIONS & ANALYTICS ====================
+
+// Status odpowiedzi AI
+export type AIResponseStatus = 
+  | 'draft_generated'           // AI przygotowało projekt odpowiedzi
+  | 'pending_accountant_approval' // AI nie było wystarczająco pewne i czeka na księgową
+  | 'approved_by_accountant'    // księgowa zaakceptowała odpowiedź bez zmian
+  | 'edited_by_accountant'      // księgowa zmieniła odpowiedź przed wysłaniem
+  | 'rejected_by_accountant'    // księgowa odrzuciła odpowiedź AI
+  | 'marked_good_by_accountant' // księgowa oznaczyła jako dobre (do nauki AI)
+  | 'marked_wrong_by_accountant' // księgowa oznaczyła jako błędne (do nauki AI)
+  | 'auto_sent'                 // AI odpowiedziało automatycznie, bo confidence było powyżej progu
+  | 'sent_to_client'            // wysłano do klienta
+  | 'client_confirmed'          // klient potwierdził, że odpowiedź jest pomocna
+  | 'client_questioned'         // klient zakwestionował odpowiedź
+  | 'unresolved'                // sprawa nie została zakończona
+
+// Źródło odpowiedzi
+export type AIAnswerSource = 
+  | 'ai_auto'                   // AI odpowiedziało automatycznie
+  | 'accountant_approved'       // księgowa zatwierdziła bez zmian
+  | 'accountant_edited'         // księgowa poprawiła odpowiedź
+  | 'accountant_manual'         // księgowa napisała własną odpowiedź
+
+// Feedback księgowej
+export type AccountantFeedbackType = 
+  | 'approved'                  // zatwierdzono
+  | 'edited'                    // poprawiono
+  | 'rejected'                  // odrzucono
+  | 'marked_wrong'              // oznaczono jako błędne
+  | 'marked_good'               // oznaczono jako dobre
+
+// Feedback klienta (automatyczna heurystyka)
+export type ClientFeedbackType = 
+  | 'confirmed'                 // dziękuję, ok, rozumiem, super, jasne
+  | 'questioned'                // nie rozumiem, to się nie zgadza, dlaczego, ale, chyba źle
+
+export const AI_RESPONSE_STATUS_LABELS: Record<AIResponseStatus, string> = {
+  draft_generated: 'Wersja robocza',
+  pending_accountant_approval: 'Czeka na księgową',
+  approved_by_accountant: 'Zatwierdzone przez księgową',
+  edited_by_accountant: 'Poprawione przez księgową',
+  rejected_by_accountant: 'Odrzucone przez księgową',
+  marked_good_by_accountant: 'Oznaczone jako dobre',
+  marked_wrong_by_accountant: 'Oznaczone jako błędne',
+  auto_sent: 'Wysłane automatycznie',
+  sent_to_client: 'Wysłane do klienta',
+  client_confirmed: 'Potwierdzone przez klienta',
+  client_questioned: 'Zakwestionowane przez klienta',
+  unresolved: 'Nierozwiązane',
+}
+
+export const AI_ANSWER_SOURCE_LABELS: Record<AIAnswerSource, string> = {
+  ai_auto: 'AI automatycznie',
+  accountant_approved: 'Księgowa zatwierdziła',
+  accountant_edited: 'Księgowa poprawiła',
+  accountant_manual: 'Księgowa ręcznie',
+}
+
+export const ACCOUNTANT_FEEDBACK_LABELS: Record<AccountantFeedbackType, string> = {
+  approved: 'Zatwierdzone',
+  edited: 'Poprawione',
+  rejected: 'Odrzucone',
+  marked_wrong: 'Oznaczone jako błędne',
+  marked_good: 'Oznaczone jako dobre',
+}
+
+// Interakcja AI - główna tabela do zbierania statystyk
+export interface AIInteraction {
+  id: string
+  company_id?: string
+  customer_user_id?: string
+  accountant_user_id?: string
+  conversation_id?: string
+  message_id?: string
+  
+  // Wiadomość klienta
+  customer_message: string
+  
+  // Rozpoznanie intencji
+  detected_intent?: string
+  confidence: number
+  
+  // Odpowiedzi
+  ai_draft_answer?: string
+  final_answer_sent?: string
+  
+  // Źródło i status
+  answer_source?: AIAnswerSource
+  status: AIResponseStatus
+  
+  // Feedback
+  accountant_feedback?: AccountantFeedbackType
+  accountant_feedback_note?: string
+  client_feedback?: ClientFeedbackType
+  
+  // Czas odpowiedzi
+  response_time_ms?: number
+  
+  created_at: string
+  updated_at?: string
+}
+
+// Statystyki fraz/słów klientów
+export interface AIPhraseStats {
+  id: string
+  phrase: string
+  normalized_phrase: string
+  count: number
+  company_count: number
+  user_count: number
+  related_intents: string[] // JSON array
+  trend: 'rising' | 'falling' | 'stable'
+  last_used_at: string
+  created_at: string
+  updated_at?: string
+}
+
+// Rozszerzone wzorce intencji AI
+export interface AIIntentPattern {
+  id: string
+  intent_key: string
+  name: string
+  description?: string
+  keywords: string[] // JSON array
+  example_phrases: string[] // JSON array
+  action_key?: string
+  priority: number
+  is_active: boolean
+  
+  // Statystyki
+  usage_count: number
+  avg_confidence: number
+  success_rate: number
+  wrong_classification_count: number
+  last_used_at?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// Ustawienia AI
+export interface AISettings {
+  id: string
+  key: string
+  value: string
+  description?: string
+  updated_at: string
+  updated_by?: string
+}
+
+// Stałe kluczy ustawień AI
+export const AI_SETTINGS_KEYS = {
+  AUTO_REPLY_CONFIDENCE_THRESHOLD: 'ai_auto_reply_confidence_threshold',
+  MAX_RESPONSE_TIME_MS: 'ai_max_response_time_ms',
+  ENABLE_AUTO_REPLY: 'ai_enable_auto_reply',
+  DEFAULT_INTENT: 'ai_default_intent',
+} as const
+
+// Domyślne wartości ustawień AI
+export const AI_SETTINGS_DEFAULTS = {
+  [AI_SETTINGS_KEYS.AUTO_REPLY_CONFIDENCE_THRESHOLD]: '70',
+  [AI_SETTINGS_KEYS.MAX_RESPONSE_TIME_MS]: '5000',
+  [AI_SETTINGS_KEYS.ENABLE_AUTO_REPLY]: 'true',
+  [AI_SETTINGS_KEYS.DEFAULT_INTENT]: 'unknown_intent',
+} as const
+
+// Słowa do ignorowania w analizie fraz
+export const AI_STOP_WORDS = [
+  'i', 'że', 'czy', 'mam', 'jest', 'do', 'na', 'w', 'się', 'mi',
+  'ale', 'to', 'nie', 'co', 'jak', 'tak', 'jeszcze', 'już', 'tylko',
+  'bo', 'z', 'za', 'od', 'po', 'przy', 'bez', 'dla', 'przez', 'o',
+  'a', 'ten', 'ta', 'te', 'ten', 'tej', 'tego', 'tym', 'tych',
+] as const
+
+// Słowa kluczowe do śledzenia w analizie fraz
+export const AI_TRACKED_KEYWORDS = [
+  'ZUS', 'VAT', 'PIT', 'CIT', 'podatek', 'do zapłaty', 'faktura', 'koszt',
+  'leasing', 'samochód', 'paliwo', 'polisa', 'ubezpieczenie', 'ChatGPT',
+  'subskrypcja', 'dokumenty', 'brakuje', 'termin', 'przelew', 'potwierdzenie',
+  'ryczałt', 'KPiR', 'amortyzacja', 'rata', 'kredyt', 'konto', 'bank',
+] as const
+
+// Typy statystyk AI Dashboard
+export interface AIDashboardStats {
+  totalMessages: number
+  aiResponses: number
+  accountantResponses: number
+  autoSentResponses: number
+  pendingApproval: number
+  editedByAccountant: number
+  avgConfidence: number
+  aiSuccessRate: number
+  topIntent: string
+  unknownIntentCount: number
+  
+  // Trendy (w porównaniu do poprzedniego okresu)
+  trends?: {
+    messages: number // procent zmiany
+    aiSuccessRate: number
+    avgConfidence: number
+  }
+}
+
+// Filtry dla statystyk AI
+export interface AIStatsFilters {
+  dateRange: 'today' | '7days' | '30days' | '90days' | 'all'
+  companyId?: string
+  accountantId?: string
+  intentType?: string
+  status?: AIResponseStatus
+  channel?: 'whatsapp' | 'panel' | 'email'
+}
+
+// Najczęstsze pytanie klienta
+export interface AIFrequentQuestion {
+  question: string
+  count: number
+  relatedIntent?: string
+  avgConfidence: number
+  autoSentCount: number
+  accountantRequiredCount: number
+  editedCount: number
+  lastOccurrence: string
+}
+
+// Odpowiedź wymagająca poprawy
+export interface AIResponseToImprove {
+  id: string
+  date: string
+  companyName?: string
+  customerMessage: string
+  detectedIntent?: string
+  confidence: number
+  aiDraftAnswer?: string
+  finalAnswer?: string
+  status: AIResponseStatus
+  accountantFeedback?: AccountantFeedbackType
+}
+

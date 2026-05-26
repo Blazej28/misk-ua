@@ -94,6 +94,11 @@ export default function MonthlySettlementPage() {
   const invoices = getCompanyInvoices(activeCompany.id)
   const documents = getCompanyDocuments(activeCompany.id, selectedMonth)
   
+  console.log('[financial-debug] monthly-settlement - activeCompany:', activeCompany.id, activeCompany.name)
+  console.log('[financial-debug] monthly-settlement - selectedMonth:', selectedMonth)
+  console.log('[financial-debug] monthly-settlement - period from mockMonthlyPeriods:', period)
+  console.log('[financial-debug] monthly-settlement - USES MOCK DATA, NOT DATABASE!')
+  
   // Calculate progress
   const totalExpectedDocs = (period?.received_documents || 0) + (period?.missing_documents || 0)
   const progress = totalExpectedDocs > 0 

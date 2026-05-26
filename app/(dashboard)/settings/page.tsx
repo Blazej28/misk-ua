@@ -8,6 +8,8 @@ import {
   Upload,
   Trash2,
   AlertTriangle,
+  Calculator,
+  ArrowRight,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,6 +31,7 @@ import {
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { toast } from 'sonner'
+import Link from 'next/link'
 
 export default function SettingsPage() {
   const { activeCompany } = useApp()
@@ -148,6 +151,32 @@ export default function SettingsPage() {
             <Button onClick={handleSave} disabled={isSaving}>
               <Save className="h-4 w-4 mr-2" />
               {isSaving ? 'Zapisywanie...' : 'Zapisz zmiany'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+      
+      {/* Accounting Profile (JDG) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Calculator className="h-5 w-5" />
+            Profil księgowy (JDG)
+          </CardTitle>
+          <CardDescription>
+            Forma opodatkowania, VAT i cechy firmy dla automatycznej checklisty
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Skonfiguruj profil księgowy firmy - określa automatycznie generowane pozycje na miesięcznej checkliście.
+            </p>
+            <Button variant="outline" asChild>
+              <Link href="/settings/accounting-profile">
+                Konfiguruj profil
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Link>
             </Button>
           </div>
         </CardContent>

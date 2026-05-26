@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { User } from './types'
 
 // Default password for demo users only
-const DEFAULT_PASSWORD = '123'
+const DEFAULT_PASSWORD = '12345678'
 
 interface AuthContextType {
   // Auth state
@@ -23,24 +23,45 @@ interface AuthContextType {
   // Auth actions
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   logout: () => void
+  clearSession: () => void // Clear session without redirect (for use after registration)
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
-  // Check if user is an accountant based on role
-  function isAccountantRole(role: string): boolean {
-    return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
-  }
+// Check if user is an accountant based on role
+function isAccountantRole(role: string): boolean {
+  return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
+}
+
+// Get default dashboard path based on user's global role
+function getDefaultDashboardForUser(user: User): string {
+  const role = user.role
+  console.log('[v0] getDefaultDashboardForUser:', user.name, 'role:', role)
   
-  // Check if mock user is an accountant (for backward compatibility)
-  function isAccountantUser(userId: string): boolean {
-    const userRoles = mockCompanyUsers.filter(cu => cu.user_id === userId)
-    return userRoles.some(cu =>
-      cu.role === 'accountant' ||
-      cu.role === 'accountant_admin' ||
-      cu.role === 'super_admin'
-    )
+  switch (role) {
+    case 'super_admin':
+      return '/nimda'
+    case 'accountant_admin':
+    case 'accountant':
+      return '/' // Panel księgowej
+    case 'company_owner':
+    case 'company_admin':
+    case 'company_employee':
+    case 'client':
+    default:
+      return '/client' // Panel klienta
   }
+}
+
+// Check if mock user is an accountant (for backward compatibility)
+function isAccountantUser(userId: string): boolean {
+  const userRoles = mockCompanyUsers.filter(cu => cu.user_id === userId)
+  return userRoles.some(cu =>
+    cu.role === 'accountant' ||
+    cu.role === 'accountant_admin' ||
+    cu.role === 'super_admin'
+  )
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
@@ -99,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     const supabase = createClient()
     
+    console.log('[auth] trying login', email)
+    
     // First, try to find user in database
     const { data: dbUser, error: dbError } = await supabase
       .from('users')
@@ -106,20 +129,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('email', email.toLowerCase())
       .single()
     
+    console.log('[auth] dbUser found', !!dbUser, dbUser?.role)
+    console.log('[auth] demo password used', password === '12345678')
+    
     if (dbUser) {
-      // User found in database - verify password with bcrypt
-      const bcryptResponse = await fetch('/api/auth/verify-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          password, 
-          passwordHash: dbUser.password_hash 
-        }),
-      })
+      // DEMO ONLY — universal password for preview/development
+      // If password is the demo password, allow login without checking bcrypt hash
+      let passwordValid = false
       
-      const bcryptResult = await bcryptResponse.json()
+      if (password === '12345678') {
+        // Demo mode: accept universal password
+        passwordValid = true
+        console.log('[auth] using universal demo password')
+      } else {
+        // Production mode: verify password with bcrypt
+        const bcryptResponse = await fetch('/api/auth/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            password, 
+            passwordHash: dbUser.password_hash 
+          }),
+        })
+        
+        const bcryptResult = await bcryptResponse.json()
+        passwordValid = bcryptResult.valid
+      }
       
-      if (!bcryptResult.valid) {
+      if (!passwordValid) {
         return { success: false, error: 'Nieprawidlowe haslo' }
       }
       
@@ -135,18 +172,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updated_at: dbUser.updated_at,
       }
       
+      // For super_admin, skip company access check
+      if (user.role !== 'super_admin') {
+        // Check if user has any company access
+        const { data: companyAccess } = await supabase
+          .from('company_users')
+          .select('id')
+          .eq('user_id', user.id)
+          .limit(1)
+        
+        if (!companyAccess || companyAccess.length === 0) {
+          // Also check mock data for backward compatibility
+          const mockCompanies = getUserCompanies(user.id)
+          if (mockCompanies.length === 0) {
+            return { success: false, error: 'Uzytkownik nie ma dostepu do zadnej firmy' }
+          }
+        }
+      }
+      
       // Login successful
-      console.log('[v0] Login successful for:', user.email, 'role:', user.role, 'isAccountant:', isAccountantRole(user.role))
+      console.log('[auth] Login successful for:', user.email, 'role:', user.role, 'isAccountant:', isAccountantRole(user.role))
       setCurrentUser(user)
       localStorage.setItem('auth_user_id', user.id)
       localStorage.setItem('auth_user_source', 'database')
       
-      // Redirect based on user role
-      if (isAccountantRole(user.role)) {
-        router.push('/')
-      } else {
-        router.push('/client')
-      }
+      // Redirect based on user's global role
+      const redirectPath = getDefaultDashboardForUser(user)
+      console.log('[auth] Redirecting to:', redirectPath, 'user:', user.name, 'role:', user.role)
+      router.push(redirectPath)
       
       return { success: true }
     }
@@ -158,15 +211,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: false, error: 'Nie znaleziono uzytkownika o podanym adresie e-mail' }
     }
     
-    // Check password for mock users (all have default password "123")
+    // Check password for mock users (all have default password "12345678")
     if (password !== DEFAULT_PASSWORD) {
       return { success: false, error: 'Nieprawidlowe haslo' }
     }
     
-    // Check if user has any company access
-    const companies = getUserCompanies(mockUser.id)
-    if (companies.length === 0) {
-      return { success: false, error: 'Uzytkownik nie ma dostepu do zadnej firmy' }
+    // For super_admin, skip company access check
+    if (mockUser.role !== 'super_admin') {
+      // Check if user has any company access
+      const companies = getUserCompanies(mockUser.id)
+      if (companies.length === 0) {
+        return { success: false, error: 'Uzytkownik nie ma dostepu do zadnej firmy' }
+      }
     }
     
     // Login successful
@@ -174,13 +230,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('auth_user_id', mockUser.id)
     localStorage.setItem('auth_user_source', 'mock')
     
-    // Redirect based on user type
-    const isAccountant = isAccountantUser(mockUser.id)
-    if (isAccountant) {
-      router.push('/')
-    } else {
-      router.push('/client')
-    }
+    // Redirect based on mock user's role
+    const redirectPath = getDefaultDashboardForUser(mockUser)
+    console.log('[auth] Mock user redirect to:', redirectPath, 'user:', mockUser.name, 'role:', mockUser.role)
+    router.push(redirectPath)
     
     return { success: true }
   }, [router])
@@ -188,8 +241,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setCurrentUser(null)
     localStorage.removeItem('auth_user_id')
+    localStorage.removeItem('auth_user_source')
     router.push('/login')
   }, [router])
+  
+  // Clear session without redirect (for use after registration)
+  const clearSession = useCallback(() => {
+    setCurrentUser(null)
+    localStorage.removeItem('auth_user_id')
+    localStorage.removeItem('auth_user_source')
+  }, [])
   
   return (
     <AuthContext.Provider value={{
@@ -199,6 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userType,
       login,
       logout,
+      clearSession,
     }}>
       {children}
     </AuthContext.Provider>

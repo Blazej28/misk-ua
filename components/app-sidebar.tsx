@@ -43,6 +43,7 @@ import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { CompanySwitcher } from '@/components/company-switcher'
+import { ThemeVariantSwitcher } from '@/components/theme-variant-switcher'
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -120,6 +121,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: companiesMenuTitle, 
+      icon: Building2, 
+      href: '/client/my-companies',
+      badge: null,
+    },
+    { 
       title: 'Powiadomienia', 
       icon: Bell, 
       href: '/client/notifications',
@@ -144,19 +151,11 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Moje księgowe', 
+      title: 'Dostepy firmy', 
       icon: Users, 
       href: '/client/my-accountants',
       badge: null,
     },
-    ...(isAdmin ? [
-      { 
-        title: companiesMenuTitle, 
-        icon: Building2, 
-        href: '/companies',
-        badge: null,
-      },
-    ] : []),
   ]
 
   const companyNavItems = [
@@ -234,13 +233,6 @@ export function AppSidebar() {
       requiresAccountant: true,
     },
     { 
-      title: 'Wzorce intencji AI', 
-      icon: Bot, 
-      href: '/admin/intent-patterns',
-      badge: null,
-      requiresAccountant: true,
-    },
-    { 
       title: 'Ustawienia firmy', 
       icon: Settings, 
       href: '/settings',
@@ -254,10 +246,10 @@ export function AppSidebar() {
   })
   
   return (
-    <Sidebar className="border-r-0">
-      <SidebarHeader className="p-4">
-        <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3">
-          <div className="relative h-10 w-10 overflow-hidden rounded-lg">
+    <Sidebar className="border-r-0 dashboard-sidebar">
+      <SidebarHeader className="p-4 pb-6">
+        <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
+          <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-2 ring-white/10 group-hover:ring-white/20 transition-all">
             <Image
               src="/images/logo.png"
               alt="Twoja Super Księgowa"
@@ -265,11 +257,11 @@ export function AppSidebar() {
               className="object-cover"
             />
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold text-sidebar-foreground leading-tight">
+          <div className="flex flex-col sidebar-brand-text">
+            <span className="text-sm font-medium text-sidebar-foreground/70 leading-tight">
               Twoja Super
             </span>
-            <span className="text-lg font-bold text-sidebar-primary leading-tight">
+            <span className="text-lg font-bold leading-tight sidebar-brand-accent text-emerald-400">
               Księgowa
             </span>
           </div>
@@ -425,6 +417,11 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        
+        {/* Theme Variant Switcher */}
+        <div className="mt-3 pt-3 border-t border-sidebar-border">
+          <ThemeVariantSwitcher compact />
+        </div>
       </SidebarFooter>
     </Sidebar>
   )

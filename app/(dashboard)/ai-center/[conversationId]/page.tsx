@@ -44,17 +44,23 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
+import { useAuth } from '@/lib/auth'
 import type { Conversation, WhatsAppMessage, AIDocumentClass, MissingDocument } from '@/lib/types'
 import { AI_DOCUMENT_CLASS_LABELS } from '@/lib/types'
 import { formatDistanceToNow, format } from 'date-fns'
 import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
+import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
 
 export default function ConversationPage() {
   const params = useParams()
   const router = useRouter()
   const conversationId = params.conversationId as string
-  const { activeCompany, missingDocuments } = useApp()
+  const { activeCompany, missingDocuments, currentUser } = useApp()
+  const { currentUser: authUser } = useAuth()
+  
+  // Get the actual user
+  const user = authUser || currentUser
   
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<WhatsAppMessage[]>([])
@@ -62,14 +68,15 @@ export default function ConversationPage() {
   const [sending, setSending] = useState(false)
   const [messageText, setMessageText] = useState('')
   const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const [accessDenied, setAccessDenied] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   // Pobierz dane konwersacji
   useEffect(() => {
-    if (conversationId) {
+    if (conversationId && user) {
       fetchConversation()
     }
-  }, [conversationId])
+  }, [conversationId, user])
 
   // Scroll do dołu przy nowych wiadomościach
   useEffect(() => {
@@ -77,10 +84,24 @@ export default function ConversationPage() {
   }, [messages])
 
   const fetchConversation = async () => {
+    if (!user) return
+    
     setLoading(true)
+    setAccessDenied(false)
     try {
-      const response = await fetch(`/api/ai-center/conversations/${conversationId}`)
+      // SECURITY: Pass user_id and user_role for access control
+      const params = new URLSearchParams()
+      params.set('user_id', user.id)
+      params.set('user_role', user.role)
+      
+      const response = await fetch(`/api/ai-center/conversations/${conversationId}?${params.toString()}`)
       const data = await response.json()
+      
+      if (response.status === 403) {
+        setAccessDenied(true)
+        toast.error('Brak dostępu do tej konwersacji')
+        return
+      }
       
       if (data.success) {
         setConversation(data.conversation)
@@ -173,6 +194,21 @@ export default function ConversationPage() {
     )
   }
 
+  if (accessDenied) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full">
+        <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
+        <h3 className="font-medium text-lg">Brak dostępu</h3>
+        <p className="text-muted-foreground text-center mt-2 max-w-md">
+          Nie masz uprawnień do przeglądania tej konwersacji. Możesz widzieć tylko rozmowy firm, do których masz dostęp.
+        </p>
+        <Button variant="outline" className="mt-4" onClick={() => router.push('/ai-center')}>
+          Wróć do listy
+        </Button>
+      </div>
+    )
+  }
+
   if (!conversation) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
@@ -255,6 +291,17 @@ export default function ConversationPage() {
                     key={message.id} 
                     message={message} 
                     onImageClick={setPreviewImage}
+                    accountantId={user?.id}
+                    companyId={conversation.company?.id}
+                    conversationPhone={conversation.contact_phone}
+                    onFeedbackSubmitted={(messageId, feedbackType) => {
+                      // Update local state to hide the panel
+                      setMessages(prev => prev.map(m => 
+                        m.id === messageId 
+                          ? { ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType } as typeof m
+                          : m
+                      ))
+                    }}
                   />
                 ))}
               </div>
@@ -445,12 +492,23 @@ export default function ConversationPage() {
 // Komponent bąbelka wiadomości
 function MessageBubble({ 
   message, 
-  onImageClick 
+  onImageClick,
+  accountantId,
+  companyId,
+  conversationPhone,
+  onFeedbackSubmitted
 }: { 
   message: WhatsAppMessage
-  onImageClick: (url: string) => void 
+  onImageClick: (url: string) => void
+  accountantId?: string
+  companyId?: string
+  conversationPhone?: string
+  onFeedbackSubmitted?: (messageId: string, feedbackType: string) => void
 }) {
   const isOutgoing = message.direction === 'outgoing'
+  const isAiMessage = message.answer_source?.toLowerCase().includes('ai') || 
+                       message.answer_source?.toLowerCase().includes('pattern') ||
+                       (isOutgoing && message.ai_confidence !== undefined && message.ai_confidence !== null)
   
   const formatTime = (dateStr: string) => {
     try {
@@ -519,6 +577,26 @@ function MessageBubble({
         {/* Message body */}
         {message.body && (
           <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>
+        )}
+
+        {/* AI Feedback Panel - for AI messages without feedback yet */}
+        {isAiMessage && accountantId && !(message as unknown as { ai_feedback_id?: string }).ai_feedback_id && (
+          <div className="mt-2 pt-2 border-t border-primary-foreground/20">
+            <AIFeedbackPanel
+              messageId={message.id}
+              aiAnswer={message.body || ''}
+              companyId={companyId}
+              conversationId={conversationPhone}
+              accountantId={accountantId}
+              intentKey={message.detected_intent || undefined}
+              detectedIntent={message.detected_intent || undefined}
+              aiConfidence={message.ai_confidence || undefined}
+              compact
+              onFeedbackSubmitted={(feedbackType) => {
+                onFeedbackSubmitted?.(message.id, feedbackType)
+              }}
+            />
+          </div>
         )}
 
         {/* Time */}

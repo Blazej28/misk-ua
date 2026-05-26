@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Copy, Plus, Link2, Users, Trash2, Check, Building2, UserPlus } from 'lucide-react'
+import { Copy, Plus, Link2, Users, Trash2, Check, Building2, UserPlus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 interface ReferralCode {
@@ -33,10 +33,18 @@ interface Client {
 interface UnassignedCompany {
   id: string
   name: string
-  nip: string
-  owner_name: string
-  owner_email: string
-  created_at: string
+  nip: string | null
+  owner_name?: string | null
+  owner_email?: string | null
+  created_at?: string | null
+}
+
+// Bezpieczna funkcja formatowania daty
+const formatDate = (value?: string | null): string => {
+  if (!value) return 'Brak daty'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Brak daty'
+  return date.toLocaleDateString('pl-PL')
 }
 
 export default function MyLinkPage() {
@@ -48,42 +56,44 @@ export default function MyLinkPage() {
   const [newCodeName, setNewCodeName] = useState('')
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
+  const [assigningCompanyId, setAssigningCompanyId] = useState<string | null>(null)
+
+  // Fetch data function
+  const fetchData = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      // Fetch referral codes
+      const codesRes = await fetch(`/api/referral?accountantUserId=${currentUser.id}`)
+      if (codesRes.ok) {
+        const codesData = await codesRes.json()
+        setReferralCodes(codesData.codes || [])
+      }
+
+      // Fetch clients (users who registered with this accountant's codes)
+      const clientsRes = await fetch(`/api/user-accountants?accountantId=${currentUser.id}`)
+      if (clientsRes.ok) {
+        const clientsData = await clientsRes.json()
+        setClients(clientsData.clients || [])
+      }
+
+      // Fetch unassigned companies
+      const unassignedRes = await fetch('/api/user-accountants?unassigned=true')
+      if (unassignedRes.ok) {
+        const unassignedData = await unassignedRes.json()
+        setUnassignedCompanies(unassignedData.companies || [])
+      }
+    } catch (error) {
+      console.error('[my-link] Error fetching data:', error)
+      toast.error('Nie udalo sie pobrac danych')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [currentUser.id])
 
   // Fetch referral codes and clients
   useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true)
-      try {
-        // Fetch referral codes
-        const codesRes = await fetch(`/api/referral?accountantUserId=${currentUser.id}`)
-        if (codesRes.ok) {
-          const codesData = await codesRes.json()
-          setReferralCodes(codesData.codes || [])
-        }
-
-        // Fetch clients (users who registered with this accountant's codes)
-        const clientsRes = await fetch(`/api/user-accountants?accountantId=${currentUser.id}`)
-        if (clientsRes.ok) {
-          const clientsData = await clientsRes.json()
-          setClients(clientsData.clients || [])
-        }
-
-        // Fetch unassigned companies (for admin accountant)
-        const unassignedRes = await fetch('/api/user-accountants?unassigned=true')
-        if (unassignedRes.ok) {
-          const unassignedData = await unassignedRes.json()
-          setUnassignedCompanies(unassignedData.companies || [])
-        }
-      } catch (error) {
-        console.error('Error fetching data:', error)
-        toast.error('Nie udało się pobrać danych')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
     fetchData()
-  }, [currentUser.id])
+  }, [fetchData])
 
   const handleCreateCode = async () => {
     try {
@@ -92,7 +102,7 @@ export default function MyLinkPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           accountantUserId: currentUser.id,
-          name: newCodeName || 'Link główny',
+          name: newCodeName || 'Link glowny',
         }),
       })
 
@@ -101,13 +111,13 @@ export default function MyLinkPage() {
         setReferralCodes(prev => [...prev, data.code])
         setNewCodeName('')
         setIsCreateDialogOpen(false)
-        toast.success('Kod referral został utworzony')
+        toast.success('Kod referral zostal utworzony')
       } else {
-        toast.error('Nie udało się utworzyć kodu')
+        toast.error('Nie udalo sie utworzyc kodu')
       }
     } catch (error) {
-      console.error('Error creating code:', error)
-      toast.error('Wystąpił błąd')
+      console.error('[my-link] Error creating code:', error)
+      toast.error('Wystapil blad')
     }
   }
 
@@ -119,48 +129,45 @@ export default function MyLinkPage() {
 
       if (response.ok) {
         setReferralCodes(prev => prev.filter(c => c.id !== codeId))
-        toast.success('Kod został usunięty')
+        toast.success('Kod zostal usuniety')
       } else {
-        toast.error('Nie udało się usunąć kodu')
+        toast.error('Nie udalo sie usunac kodu')
       }
     } catch (error) {
-      console.error('Error deleting code:', error)
-      toast.error('Wystąpił błąd')
+      console.error('[my-link] Error deleting code:', error)
+      toast.error('Wystapil blad')
     }
   }
 
-  const handleAssignToMe = async (userId: string) => {
+  const handleAssignToMe = async (companyId: string) => {
+    setAssigningCompanyId(companyId)
     try {
       const response = await fetch('/api/user-accountants', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId,
-          accountantId: currentUser.id,
-          isPrimary: true,
-          isLocked: true,
+          action: 'assign_accountant_to_company',
+          companyId,
+          accountantUserId: currentUser.id,
         }),
       })
 
-      if (response.ok) {
-        toast.success('Klient został przypisany')
-        // Refresh data
-        const unassignedRes = await fetch('/api/user-accountants?unassigned=true')
-        if (unassignedRes.ok) {
-          const unassignedData = await unassignedRes.json()
-          setUnassignedCompanies(unassignedData.companies || [])
-        }
-        const clientsRes = await fetch(`/api/user-accountants?accountantId=${currentUser.id}`)
-        if (clientsRes.ok) {
-          const clientsData = await clientsRes.json()
-          setClients(clientsData.clients || [])
-        }
+      const data = await response.json()
+
+      if (response.ok && data.success) {
+        toast.success(data.message || 'Firma zostala przypisana do Ciebie')
+        // Usuń firmę z listy lokalnie
+        setUnassignedCompanies(prev => prev.filter(company => company.id !== companyId))
+        // Odśwież pozostałe dane
+        await fetchData()
       } else {
-        toast.error('Nie udało się przypisać klienta')
+        toast.error(data.error || 'Nie udalo sie przypisac firmy')
       }
     } catch (error) {
-      console.error('Error assigning client:', error)
-      toast.error('Wystąpił błąd')
+      console.error('[my-link] Error assigning company:', error)
+      toast.error('Wystapil blad podczas przypisywania firmy')
+    } finally {
+      setAssigningCompanyId(null)
     }
   }
 
@@ -190,7 +197,7 @@ export default function MyLinkPage() {
       toast.success('Link skopiowany do schowka')
       setTimeout(() => setCopiedCode(null), 2000)
     } catch (err) {
-      console.error('Failed to copy:', err)
+      console.error('[my-link] Failed to copy:', err)
       // Show link in prompt as last resort
       window.prompt('Skopiuj link:', link)
     }
@@ -203,9 +210,9 @@ export default function MyLinkPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Mój link</h1>
+        <h1 className="text-2xl font-bold text-foreground">Moj link</h1>
         <p className="text-muted-foreground">
-          Udostępnij link klientom - po rejestracji zostaną automatycznie przypisani do Ciebie jako głównej księgowej
+          Udostepnij link klientom - po rejestracji zostana automatycznie przypisani do Ciebie jako glownej ksiegowej
         </p>
       </div>
 
@@ -218,7 +225,7 @@ export default function MyLinkPage() {
               Moje linki referral
             </CardTitle>
             <CardDescription>
-              Klienci którzy zarejestrują się przez te linki będą automatycznie przypisani do Ciebie
+              Klienci ktorzy zarejestruja sie przez te linki beda automatycznie przypisani do Ciebie
             </CardDescription>
           </div>
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -230,9 +237,9 @@ export default function MyLinkPage() {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Utwórz nowy link referral</DialogTitle>
+                <DialogTitle>Utworz nowy link referral</DialogTitle>
                 <DialogDescription>
-                  Nadaj nazwę linkowi żeby łatwo go rozpoznać (np. &quot;Kampania Facebook&quot;, &quot;Strona WWW&quot;)
+                  Nadaj nazwe linkowi zeby latwo go rozpoznac (np. &quot;Kampania Facebook&quot;, &quot;Strona WWW&quot;)
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
@@ -240,7 +247,7 @@ export default function MyLinkPage() {
                   <Label htmlFor="name">Nazwa linku</Label>
                   <Input
                     id="name"
-                    placeholder="np. Link główny, Kampania 2024..."
+                    placeholder="np. Link glowny, Kampania 2024..."
                     value={newCodeName}
                     onChange={(e) => setNewCodeName(e.target.value)}
                   />
@@ -251,7 +258,7 @@ export default function MyLinkPage() {
                   Anuluj
                 </Button>
                 <Button onClick={handleCreateCode} type="button">
-                  Utwórz link
+                  Utworz link
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -259,10 +266,10 @@ export default function MyLinkPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">Ładowanie...</div>
+            <div className="text-center py-8 text-muted-foreground">Ladowanie...</div>
           ) : referralCodes.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              Nie masz jeszcze żadnych linków referral. Kliknij &quot;Nowy link&quot; żeby utworzyć pierwszy.
+              Nie masz jeszcze zadnych linkow referral. Kliknij &quot;Nowy link&quot; zeby utworzyc pierwszy.
             </div>
           ) : (
             <Table>
@@ -270,7 +277,7 @@ export default function MyLinkPage() {
                 <TableRow>
                   <TableHead>Nazwa</TableHead>
                   <TableHead>Link</TableHead>
-                  <TableHead className="text-center">Użycia</TableHead>
+                  <TableHead className="text-center">Uzycia</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
                 </TableRow>
@@ -278,12 +285,12 @@ export default function MyLinkPage() {
               <TableBody>
                 {referralCodes.map((code) => (
                   <TableRow key={code.id}>
-                    <TableCell className="font-medium">{code.name || 'Link główny'}</TableCell>
+                    <TableCell className="font-medium">{code.name || 'Link glowny'}</TableCell>
                     <TableCell>
                       <button
                         onClick={() => copyToClipboard(code.code)}
                         className="text-left cursor-pointer hover:bg-muted/50 rounded transition-colors"
-                        title="Kliknij aby skopiować"
+                        title="Kliknij aby skopiowac"
                       >
                         <code className="text-xs bg-muted px-2 py-1 rounded block max-w-[300px] truncate">
                           {getRegisterLink(code.code)}
@@ -338,13 +345,13 @@ export default function MyLinkPage() {
             Moi klienci ({clients.length})
           </CardTitle>
           <CardDescription>
-            Klienci którzy zarejestrowali się przez Twoje linki referral
+            Klienci ktorzy zarejestrowali sie przez Twoje linki referral
           </CardDescription>
         </CardHeader>
         <CardContent>
           {clients.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              Jeszcze nikt nie zarejestrował się przez Twój link
+              Jeszcze nikt nie zarejestrowal sie przez Twoj link
             </div>
           ) : (
             <Table>
@@ -375,7 +382,7 @@ export default function MyLinkPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      {new Date(client.created_at).toLocaleDateString('pl-PL')}
+                      {formatDate(client.created_at)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -385,16 +392,16 @@ export default function MyLinkPage() {
         </CardContent>
       </Card>
 
-      {/* Unassigned Companies Section (for admin accountant) */}
+      {/* Unassigned Companies Section */}
       {unassignedCompanies.length > 0 && (
         <Card className="border-orange-200 bg-orange-50/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-orange-700">
               <Building2 className="h-5 w-5" />
-              Firmy bez księgowej ({unassignedCompanies.length})
+              Firmy bez ksiegowej ({unassignedCompanies.length})
             </CardTitle>
             <CardDescription>
-              Te firmy nie mają przypisanej głównej księgowej - możesz je przejąć
+              Firmy, ktore nie maja przypisanej ksiegowej w systemie. Mozesz przypisac je do swojego panelu.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -403,7 +410,7 @@ export default function MyLinkPage() {
                 <TableRow>
                   <TableHead>Firma</TableHead>
                   <TableHead>NIP</TableHead>
-                  <TableHead>Właściciel</TableHead>
+                  <TableHead>Wlasciciel</TableHead>
                   <TableHead>Data utworzenia</TableHead>
                   <TableHead className="text-right">Akcja</TableHead>
                 </TableRow>
@@ -412,23 +419,35 @@ export default function MyLinkPage() {
                 {unassignedCompanies.map((company) => (
                   <TableRow key={company.id}>
                     <TableCell className="font-medium">{company.name}</TableCell>
-                    <TableCell>{company.nip}</TableCell>
+                    <TableCell>{company.nip || 'Brak'}</TableCell>
                     <TableCell>
                       <div>
-                        <div>{company.owner_name}</div>
-                        <div className="text-xs text-muted-foreground">{company.owner_email}</div>
+                        <div>{company.owner_name || 'Brak danych'}</div>
+                        {company.owner_email && (
+                          <div className="text-xs text-muted-foreground">{company.owner_email}</div>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
-                      {new Date(company.created_at).toLocaleDateString('pl-PL')}
+                      {formatDate(company.created_at)}
                     </TableCell>
                     <TableCell className="text-right">
                       <Button
                         size="sm"
                         onClick={() => handleAssignToMe(company.id)}
+                        disabled={assigningCompanyId === company.id}
                       >
-                        <UserPlus className="mr-2 h-4 w-4" />
-                        Przypisz do mnie
+                        {assigningCompanyId === company.id ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Przypisywanie...
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="mr-2 h-4 w-4" />
+                            Przypisz do mnie
+                          </>
+                        )}
                       </Button>
                     </TableCell>
                   </TableRow>

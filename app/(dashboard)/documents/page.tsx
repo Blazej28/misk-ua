@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   FolderOpen,
@@ -22,6 +22,9 @@ import {
   Clock,
   AlertTriangle,
   XCircle,
+  Loader2,
+  ExternalLink,
+  File,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -64,6 +67,7 @@ import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { documentStatusLabels, documentTypeLabels } from '@/lib/mock-data'
 import type { Document, DocumentType, DocumentStatus } from '@/lib/types'
+import { toast } from 'sonner'
 
 const statusIcons: Record<DocumentStatus, typeof FileText> = {
   received: Clock,
@@ -87,6 +91,23 @@ const statusColors: Record<DocumentStatus, string> = {
   booked: 'bg-emerald-100 text-emerald-700',
 }
 
+// Max file size: 15MB
+const MAX_FILE_SIZE = 15 * 1024 * 1024
+
+// Allowed file extensions and MIME types
+const ALLOWED_EXTENSIONS = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv'
+const ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/csv',
+  'application/msword',
+  'application/vnd.ms-excel',
+]
+
 export default function DocumentsPage() {
   const router = useRouter()
   const { activeCompany, currentUser } = useApp()
@@ -106,13 +127,48 @@ export default function DocumentsPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false)
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+  
+  // File input ref
+  const fileInputRef = useRef<HTMLInputElement>(null)
   
   // Form state
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
   const [newDocument, setNewDocument] = useState({
     document_type: 'cost_invoice' as DocumentType,
     file_name: '',
     description: '',
   })
+  
+  // Database documents state
+  const [dbDocuments, setDbDocuments] = useState<Document[]>([])
+  const [isLoadingDb, setIsLoadingDb] = useState(false)
+  
+  // Fetch documents from database
+  const fetchDbDocuments = useCallback(async () => {
+    if (!activeCompany?.id) return
+    
+    setIsLoadingDb(true)
+    try {
+      const response = await fetch(`/api/documents/list?companyId=${activeCompany.id}`)
+      if (response.ok) {
+        const data = await response.json()
+        if (data.success && data.documents) {
+          setDbDocuments(data.documents)
+        }
+      }
+    } catch (error) {
+      console.error('[documents] Error fetching from database:', error)
+    } finally {
+      setIsLoadingDb(false)
+    }
+  }, [activeCompany?.id])
+  
+  // Fetch documents on mount and when company changes
+  useEffect(() => {
+    fetchDbDocuments()
+  }, [fetchDbDocuments])
   
   if (!activeCompany) {
     return (
@@ -122,7 +178,9 @@ export default function DocumentsPage() {
     )
   }
   
-  const documents = getCompanyDocuments(activeCompany.id, monthFilter === 'all' ? undefined : monthFilter)
+  // Combine mock documents with database documents
+  const mockDocuments = getCompanyDocuments(activeCompany.id, monthFilter === 'all' ? undefined : monthFilter)
+  const documents = [...dbDocuments, ...mockDocuments]
   
   const filteredDocuments = documents.filter(doc => {
     const matchesSearch = doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -133,42 +191,124 @@ export default function DocumentsPage() {
     return matchesSearch && matchesStatus && matchesType
   })
   
-  const handleAddDocument = () => {
-    if (!newDocument.file_name) return
+  // Handle file selection
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    setFileError(null)
     
-    const doc = addDocument({
-      company_id: activeCompany.id,
-      document_type: newDocument.document_type,
-      status: 'received',
-      file_url: `/documents/${newDocument.file_name}`,
-      file_name: newDocument.file_name,
-      month: monthFilter === 'all' ? '2026-05' : monthFilter,
-      uploaded_by: currentUser.id,
-    })
+    if (!file) {
+      setSelectedFile(null)
+      return
+    }
     
-    addActivityLog({
-      company_id: activeCompany.id,
-      user_id: currentUser.id,
-      action: 'document_uploaded',
-      description: `Dodano dokument: ${newDocument.file_name}`,
-      related_entity_type: 'document',
-      related_entity_id: doc.id,
-    })
+    // Validate file size
+    if (file.size > MAX_FILE_SIZE) {
+      setFileError('Plik jest za duży. Maksymalny rozmiar to 15 MB.')
+      setSelectedFile(null)
+      return
+    }
     
-    setNewDocument({ document_type: 'cost_invoice', file_name: '', description: '' })
-    setIsAddDialogOpen(false)
+    // Validate MIME type
+    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+      setFileError('Ten typ pliku nie jest obsługiwany.')
+      setSelectedFile(null)
+      return
+    }
+    
+    setSelectedFile(file)
+    
+    // Auto-fill document name if empty
+    if (!newDocument.file_name) {
+      setNewDocument(prev => ({ ...prev, file_name: file.name }))
+    }
+  }
+  
+  // Format file size
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+  
+  // Handle document upload
+  const handleAddDocument = async () => {
+    if (!selectedFile) {
+      setFileError('Wybierz plik przed dodaniem dokumentu.')
+      return
+    }
+    
+    if (!activeCompany?.id) {
+      toast.error('Wybierz firmę przed dodaniem dokumentu.')
+      return
+    }
+    
+    setIsUploading(true)
+    
+    try {
+      const formData = new FormData()
+      formData.append('file', selectedFile)
+      formData.append('companyId', activeCompany.id)
+      formData.append('documentName', newDocument.file_name || selectedFile.name)
+      formData.append('documentType', newDocument.document_type)
+      formData.append('description', newDocument.description)
+      formData.append('uploadedBy', currentUser?.id || '')
+      formData.append('month', monthFilter === 'all' ? '2026-05' : monthFilter)
+      
+      const response = await fetch('/api/documents/upload', {
+        method: 'POST',
+        body: formData,
+      })
+      
+      const result = await response.json()
+      
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Nie udało się dodać dokumentu.')
+      }
+      
+      // Success - refresh documents list
+      await fetchDbDocuments()
+      
+      // Also add to mock store for immediate UI update
+      if (result.document) {
+        addActivityLog({
+          company_id: activeCompany.id,
+          user_id: currentUser?.id || '',
+          action: 'document_uploaded',
+          description: `Dodano dokument: ${newDocument.file_name || selectedFile.name}`,
+          related_entity_type: 'document',
+          related_entity_id: result.document.id,
+        })
+      }
+      
+      // Reset form and close dialog
+      setSelectedFile(null)
+      setFileError(null)
+      setNewDocument({ document_type: 'cost_invoice', file_name: '', description: '' })
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+      setIsAddDialogOpen(false)
+      
+      toast.success('Dokument został dodany.')
+      
+    } catch (error) {
+      console.error('[documents] Upload error:', error)
+      toast.error(error instanceof Error ? error.message : 'Nie udało się dodać dokumentu.')
+    } finally {
+      setIsUploading(false)
+    }
   }
   
   const handleApprove = (doc: Document) => {
     updateDocument(doc.id, { 
       status: 'approved', 
-      approved_by: currentUser.id, 
+      approved_by: currentUser?.id || '', 
       approved_at: new Date().toISOString() 
     })
     
     addActivityLog({
       company_id: activeCompany.id,
-      user_id: currentUser.id,
+      user_id: currentUser?.id || '',
       action: 'document_approved',
       description: `Zatwierdzono dokument: ${doc.file_name}`,
       related_entity_type: 'document',
@@ -181,7 +321,7 @@ export default function DocumentsPage() {
     
     addActivityLog({
       company_id: activeCompany.id,
-      user_id: currentUser.id,
+      user_id: currentUser?.id || '',
       action: 'document_rejected',
       description: `Odrzucono dokument: ${doc.file_name}`,
       related_entity_type: 'document',
@@ -198,6 +338,41 @@ export default function DocumentsPage() {
     setIsDetailDialogOpen(true)
   }
   
+  // Open document in new tab
+  const handleOpenDocument = (doc: Document) => {
+    const url = doc.file_url || doc.file_path
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } else {
+      toast.error('Dokument nie ma przypisanego pliku.')
+    }
+  }
+  
+  // Download document
+  const handleDownloadDocument = async (doc: Document) => {
+    const url = doc.file_url || doc.file_path
+    if (!url) {
+      toast.error('Dokument nie ma przypisanego pliku.')
+      return
+    }
+    
+    try {
+      const response = await fetch(url)
+      const blob = await response.blob()
+      const downloadUrl = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = downloadUrl
+      a.download = doc.file_name || 'dokument'
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(downloadUrl)
+    } catch (error) {
+      console.error('[documents] Download error:', error)
+      toast.error('Nie udało się pobrać dokumentu.')
+    }
+  }
+  
   const formatCurrency = (amount?: number) => {
     if (!amount) return '-'
     return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(amount)
@@ -206,6 +381,19 @@ export default function DocumentsPage() {
   const formatDate = (date?: string) => {
     if (!date) return '-'
     return new Date(date).toLocaleDateString('pl-PL')
+  }
+  
+  // Reset form when dialog closes
+  const handleDialogOpenChange = (open: boolean) => {
+    setIsAddDialogOpen(open)
+    if (!open) {
+      setSelectedFile(null)
+      setFileError(null)
+      setNewDocument({ document_type: 'cost_invoice', file_name: '', description: '' })
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
   }
   
   // Stats
@@ -345,13 +533,21 @@ export default function DocumentsPage() {
               {filteredDocuments.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    Brak dokumentów do wyświetlenia
+                    {isLoadingDb ? (
+                      <div className="flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Ładowanie dokumentów...
+                      </div>
+                    ) : (
+                      'Brak dokumentów do wyświetlenia'
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredDocuments.map((doc) => {
                   const StatusIcon = statusIcons[doc.status]
                   const uploader = getUserById(doc.uploaded_by)
+                  const hasFile = !!(doc.file_url || doc.file_path)
                   
                   return (
                     <TableRow 
@@ -361,12 +557,27 @@ export default function DocumentsPage() {
                     >
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
-                          {doc.file_name.endsWith('.pdf') ? (
+                          {doc.file_name.endsWith('.pdf') || doc.mime_type === 'application/pdf' ? (
                             <FileText className="h-4 w-4 text-red-500" />
-                          ) : (
+                          ) : doc.mime_type?.startsWith('image/') ? (
                             <ImageIcon className="h-4 w-4 text-blue-500" />
+                          ) : (
+                            <File className="h-4 w-4 text-gray-500" />
                           )}
                           <span className="truncate max-w-[200px]">{doc.file_name}</span>
+                          {hasFile && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenDocument(doc)
+                              }}
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -380,7 +591,7 @@ export default function DocumentsPage() {
                       </TableCell>
                       <TableCell>
                         <span className="text-sm truncate max-w-[200px] block">
-                          {doc.ai_contractor_name || doc.ai_category || '-'}
+                          {doc.ai_contractor_name || doc.ai_category || doc.description || '-'}
                         </span>
                       </TableCell>
                       <TableCell className="text-right font-medium">
@@ -410,6 +621,18 @@ export default function DocumentsPage() {
                               <Eye className="h-4 w-4 mr-2" />
                               Podgląd
                             </DropdownMenuItem>
+                            {hasFile && (
+                              <>
+                                <DropdownMenuItem onClick={() => handleOpenDocument(doc)}>
+                                  <ExternalLink className="h-4 w-4 mr-2" />
+                                  Otwórz
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleDownloadDocument(doc)}>
+                                  <Download className="h-4 w-4 mr-2" />
+                                  Pobierz
+                                </DropdownMenuItem>
+                              </>
+                            )}
                             {(doc.status === 'needs_approval' || doc.status === 'ai_recognized') && (
                               <>
                                 <DropdownMenuItem onClick={() => handleApprove(doc)}>
@@ -422,10 +645,6 @@ export default function DocumentsPage() {
                                 </DropdownMenuItem>
                               </>
                             )}
-                            <DropdownMenuItem>
-                              <Download className="h-4 w-4 mr-2" />
-                              Pobierz
-                            </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem 
                               className="text-red-600"
@@ -447,8 +666,8 @@ export default function DocumentsPage() {
       </Card>
       
       {/* Add Document Dialog */}
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent>
+      <Dialog open={isAddDialogOpen} onOpenChange={handleDialogOpenChange}>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Dodaj dokument</DialogTitle>
             <DialogDescription>
@@ -456,15 +675,87 @@ export default function DocumentsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            {/* File Input */}
             <div className="space-y-2">
-              <Label htmlFor="file_name">Nazwa pliku</Label>
+              <Label htmlFor="file">Plik</Label>
+              <div 
+                className={`
+                  border-2 border-dashed rounded-lg p-6 text-center cursor-pointer
+                  transition-colors hover:border-primary/50 hover:bg-muted/50
+                  ${selectedFile ? 'border-primary bg-primary/5' : 'border-muted-foreground/25'}
+                  ${fileError ? 'border-red-500 bg-red-50' : ''}
+                `}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  id="file"
+                  className="hidden"
+                  accept={ALLOWED_EXTENSIONS}
+                  onChange={handleFileSelect}
+                />
+                {selectedFile ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-center gap-2 text-primary">
+                      <FileCheck className="h-8 w-8" />
+                    </div>
+                    <p className="font-medium text-sm">{selectedFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatFileSize(selectedFile.size)} • {selectedFile.type || 'Nieznany typ'}
+                    </p>
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setSelectedFile(null)
+                        setFileError(null)
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = ''
+                        }
+                      }}
+                    >
+                      Zmień plik
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Upload className="h-8 w-8 mx-auto text-muted-foreground" />
+                    <p className="text-sm font-medium">Wybierz plik dokumentu</p>
+                    <p className="text-xs text-muted-foreground">
+                      Obsługiwane formaty: PDF, JPG, PNG, DOCX, XLSX, CSV
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Maksymalny rozmiar: 15 MB
+                    </p>
+                  </div>
+                )}
+              </div>
+              {fileError && (
+                <p className="text-sm text-red-600 flex items-center gap-1">
+                  <AlertTriangle className="h-4 w-4" />
+                  {fileError}
+                </p>
+              )}
+            </div>
+            
+            {/* Document Name */}
+            <div className="space-y-2">
+              <Label htmlFor="file_name">Nazwa dokumentu</Label>
               <Input
                 id="file_name"
-                placeholder="np. faktura-kosztowa-001.pdf"
+                placeholder="np. Faktura kosztowa - styczeń 2026"
                 value={newDocument.file_name}
                 onChange={(e) => setNewDocument(prev => ({ ...prev, file_name: e.target.value }))}
               />
+              <p className="text-xs text-muted-foreground">
+                Nazwa wyświetlana na liście. Pozostaw pustą, aby użyć nazwy pliku.
+              </p>
             </div>
+            
+            {/* Document Type */}
             <div className="space-y-2">
               <Label htmlFor="document_type">Typ dokumentu</Label>
               <Select 
@@ -481,6 +772,8 @@ export default function DocumentsPage() {
                 </SelectContent>
               </Select>
             </div>
+            
+            {/* Description */}
             <div className="space-y-2">
               <Label htmlFor="description">Opis (opcjonalnie)</Label>
               <Textarea
@@ -488,16 +781,26 @@ export default function DocumentsPage() {
                 placeholder="Dodatkowy opis dokumentu..."
                 value={newDocument.description}
                 onChange={(e) => setNewDocument(prev => ({ ...prev, description: e.target.value }))}
+                rows={3}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+            <Button variant="outline" onClick={() => handleDialogOpenChange(false)} disabled={isUploading}>
               Anuluj
             </Button>
-            <Button onClick={handleAddDocument}>
-              <Upload className="h-4 w-4 mr-2" />
-              Dodaj dokument
+            <Button onClick={handleAddDocument} disabled={!selectedFile || isUploading}>
+              {isUploading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Dodawanie...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4 mr-2" />
+                  Dodaj dokument
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -530,6 +833,35 @@ export default function DocumentsPage() {
                   <Label className="text-muted-foreground text-xs">Miesiąc</Label>
                   <p className="font-medium">{selectedDocument.month}</p>
                 </div>
+                {selectedDocument.description && (
+                  <div className="col-span-2">
+                    <Label className="text-muted-foreground text-xs">Opis</Label>
+                    <p className="font-medium">{selectedDocument.description}</p>
+                  </div>
+                )}
+                {(selectedDocument.file_url || selectedDocument.file_path) && (
+                  <div className="col-span-2">
+                    <Label className="text-muted-foreground text-xs">Plik</Label>
+                    <div className="flex gap-2 mt-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenDocument(selectedDocument)}
+                      >
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Otwórz
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDownloadDocument(selectedDocument)}
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Pobierz
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
               
               {selectedDocument.ai_confidence && (

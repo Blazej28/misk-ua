@@ -14,18 +14,20 @@ import {
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Separator } from '@/components/ui/separator'
 import { CompanySwitcher } from '@/components/company-switcher'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { Badge } from '@/components/ui/badge'
 import { mockNotifications } from '@/lib/mock-data'
 
+// App Header component for the dashboard
 export function AppHeader() {
   const { currentUser } = useApp()
   const { logout } = useAuth()
   const unreadNotifications = mockNotifications.filter(n => !n.read).length
   
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center gap-4 border-b bg-white px-4 lg:px-6">
+    <header className="sticky top-0 z-40 flex h-16 items-center gap-4 border-b bg-background px-4 lg:px-6">
       <SidebarTrigger className="-ml-1" />
       
       <Separator orientation="vertical" className="h-6" />
@@ -42,6 +44,9 @@ export function AppHeader() {
           className="w-64 pl-9 bg-muted/50"
         />
       </div>
+      
+      {/* Theme Toggle */}
+      <ThemeToggle />
       
       {/* Notifications */}
       <DropdownMenu>

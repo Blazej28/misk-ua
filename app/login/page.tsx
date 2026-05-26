@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Separator } from '@/components/ui/separator'
 import { Eye, EyeOff, LogIn, AlertCircle, User, Building2 } from 'lucide-react'
 import { mockUsers, mockCompanyUsers, getUserCompanies } from '@/lib/mock-data'
+import { ThemeVariantSwitcherFloating } from '@/components/theme-variant-switcher'
 
 // Group users by type for demo login
 function getAccountantUsers() {
@@ -28,8 +29,26 @@ function getClientUsers() {
   })
 }
 
+// Helper function to get redirect path based on user role
+function getRedirectPath(user: { role?: string }): string {
+  const role = user.role || 'client'
+  switch (role) {
+    case 'super_admin':
+      return '/nimda'
+    case 'accountant_admin':
+    case 'accountant':
+      return '/'
+    case 'company_owner':
+    case 'company_admin':
+    case 'company_employee':
+    case 'client':
+    default:
+      return '/client'
+  }
+}
+
 export default function LoginPage() {
-  const { login, isAuthenticated, user } = useAuth()
+  const { login, isAuthenticated, currentUser } = useAuth()
   const router = useRouter()
   
   const [email, setEmail] = useState('')
@@ -41,11 +60,12 @@ export default function LoginPage() {
   
   // Redirect if already authenticated
   useEffect(() => {
-    if (isAuthenticated && user && !isRedirecting) {
+    if (isAuthenticated && currentUser && !isRedirecting) {
       setIsRedirecting(true)
-      router.push('/')
+      const redirectPath = getRedirectPath(currentUser)
+      router.push(redirectPath)
     }
-  }, [isAuthenticated, user, router, isRedirecting])
+  }, [isAuthenticated, currentUser, router, isRedirecting])
   
   // Show loading while redirecting
   if (isAuthenticated || isRedirecting) {
@@ -75,11 +95,11 @@ export default function LoginPage() {
   
   const handleQuickLogin = async (userEmail: string) => {
     setEmail(userEmail)
-    setPassword('123')
+    setPassword('12345678')
     setError('')
     setIsLoading(true)
     
-    const result = await login(userEmail, '123')
+    const result = await login(userEmail, '12345678')
     
     if (!result.success) {
       setError(result.error || 'Wystąpił błąd podczas logowania')
@@ -92,10 +112,13 @@ export default function LoginPage() {
   const clientUsers = getClientUsers()
   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4 login-container">
+      {/* Theme Variant Switcher */}
+      <ThemeVariantSwitcherFloating />
+      
       <div className="w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-start">
         {/* Login Form */}
-        <Card className="w-full">
+        <Card className="w-full login-card">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
               <div className="relative h-16 w-16 overflow-hidden rounded-xl">
@@ -109,7 +132,7 @@ export default function LoginPage() {
             </div>
             <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
             <CardDescription>
-              Zaloguj się do systemu księgowego
+              Zaloguj sie do systemu ksiegowego
             </CardDescription>
           </CardHeader>
           
@@ -136,12 +159,12 @@ export default function LoginPage() {
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="password">Hasło</Label>
+                <Label htmlFor="password">Haslo</Label>
                 <div className="relative">
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Wprowadź hasło"
+                    placeholder="Wprowadz haslo"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -164,7 +187,7 @@ export default function LoginPage() {
                 </div>
               </div>
               
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="w-full login-btn-primary" disabled={isLoading}>
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -173,7 +196,7 @@ export default function LoginPage() {
                 ) : (
                   <span className="flex items-center gap-2">
                     <LogIn className="h-4 w-4" />
-                    Zaloguj się
+                    Zaloguj sie
                   </span>
                 )}
               </Button>
@@ -182,7 +205,7 @@ export default function LoginPage() {
           
           <CardFooter className="flex flex-col">
             <p className="text-xs text-muted-foreground text-center">
-              Domyślne hasło dla wszystkich użytkowników: <strong>123</strong>
+              Domyslne haslo testowe dla wszystkich uzytkownikow: <strong>12345678</strong>
             </p>
           </CardFooter>
         </Card>
@@ -190,16 +213,16 @@ export default function LoginPage() {
         {/* Quick Login Panel */}
         <div className="space-y-6">
           {/* Accountant Users */}
-          <Card>
+          <Card className="login-panel-accountant">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-lg bg-primary/10">
                   <User className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg">Panel Księgowej</CardTitle>
+                  <CardTitle className="text-lg">Panel Ksiegowej</CardTitle>
                   <CardDescription className="text-xs">
-                    Dostęp do wszystkich firm i funkcji administracyjnych
+                    Dostep do wszystkich firm i funkcji administracyjnych
                   </CardDescription>
                 </div>
               </div>
@@ -229,7 +252,7 @@ export default function LoginPage() {
           </Card>
           
           {/* Client Users */}
-          <Card>
+          <Card className="login-panel-client">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-lg bg-secondary/10">
@@ -238,7 +261,7 @@ export default function LoginPage() {
                 <div>
                   <CardTitle className="text-lg">Panel Klienta</CardTitle>
                   <CardDescription className="text-xs">
-                    Dostęp do dokumentów i faktur własnych firm
+                    Dostep do dokumentow i faktur wlasnych firm
                   </CardDescription>
                 </div>
               </div>

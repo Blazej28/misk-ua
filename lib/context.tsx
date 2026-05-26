@@ -38,7 +38,7 @@ interface AppProviderProps {
 
 export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Get authenticated user from AuthProvider
-  const { user: authUser, userType, isLoading: authLoading } = useAuth()
+  const { currentUser: authUser, userType, isLoading: authLoading } = useAuth()
   
   // Use store's functions which include DB data - MUST be before any conditional returns
   const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()

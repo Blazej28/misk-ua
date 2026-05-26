@@ -65,11 +65,14 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useApp } from '@/lib/context'
-import { useDataStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
 import { mockCompanyUsers, mockUsers } from '@/lib/mock-data'
 import { toast } from 'sonner'
-import type { Company, UserRole } from '@/lib/types'
+import type { Company, CompanyUserRole } from '@/lib/types'
+
+interface CompanyWithRole extends Company {
+  user_role: CompanyUserRole
+}
 
 interface NipLookupResult {
   name: string
@@ -85,34 +88,39 @@ interface NipLookupResult {
 }
 
 // Role labels and icons
-const roleLabels: Record<UserRole, string> = {
+const roleLabels: Record<CompanyUserRole, string> = {
   company_owner: 'Właściciel',
   company_admin: 'Administrator',
   accountant: 'Księgowa',
   invoicer: 'Fakturzysta',
+  document_uploader: 'Dodający dokumenty',
   viewer: 'Podgląd',
+  notification_contact: 'Kontakt do powiadomień',
 }
 
-const roleIcons: Record<UserRole, any> = {
+const roleIcons: Record<CompanyUserRole, any> = {
   company_owner: Crown,
   company_admin: UserCog,
   accountant: Shield,
   invoicer: FileText,
+  document_uploader: FileText,
   viewer: Eye,
+  notification_contact: Mail,
 }
 
-const roleColors: Record<UserRole, string> = {
+const roleColors: Record<CompanyUserRole, string> = {
   company_owner: 'bg-amber-100 text-amber-700 border-amber-200',
   company_admin: 'bg-blue-100 text-blue-700 border-blue-200',
   accountant: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   invoicer: 'bg-purple-100 text-purple-700 border-purple-200',
+  document_uploader: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   viewer: 'bg-gray-100 text-gray-700 border-gray-200',
+  notification_contact: 'bg-pink-100 text-pink-700 border-pink-200',
 }
 
 export default function CompaniesPage() {
   const router = useRouter()
-  const { viewMode, setActiveCompany, activeCompany } = useApp()
-  const { companies, addCompany, updateCompany, getCompanyUsers, getUserCompanies, addCompanyUser, deleteCompanyUser, updateCompanyUser, addActivityLog, loadUserCompaniesFromDb } = useDataStore()
+  const { viewMode, setActiveCompany, activeCompany, refreshCompanies } = useApp()
   const { currentUser } = useAuth()
   
   // State
@@ -123,17 +131,19 @@ export default function CompaniesPage() {
   const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isLoadingCompanies, setIsLoadingCompanies] = useState(true)
   const [nipError, setNipError] = useState<string | null>(null)
   const [nipSuccess, setNipSuccess] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [selectedCompanyUser, setSelectedCompanyUser] = useState<string | null>(null)
   const [newRole, setNewRole] = useState<string>('')
+  const [userCompanies, setUserCompanies] = useState<CompanyWithRole[]>([])
   
   // Invite form
   const [inviteForm, setInviteForm] = useState({
     email: '',
     name: '',
-    role: 'viewer' as UserRole,
+    role: 'viewer' as CompanyUserRole,
   })
   
   const [newCompany, setNewCompany] = useState({
@@ -152,13 +162,29 @@ export default function CompaniesPage() {
 
   // Pobierz firmy użytkownika z bazy danych przy ładowaniu
   useEffect(() => {
-    if (currentUser?.id) {
-      loadUserCompaniesFromDb(currentUser.id)
+    const loadCompanies = async () => {
+      if (!currentUser?.id) return
+      
+      setIsLoadingCompanies(true)
+      try {
+        const response = await fetch(`/api/companies?userId=${currentUser.id}`)
+        const data = await response.json()
+        
+        if (data.success) {
+          console.log('[v0] Loaded companies from DB:', data.companies.length)
+          setUserCompanies(data.companies)
+        } else {
+          console.error('[v0] Error loading companies:', data.error)
+        }
+      } catch (error) {
+        console.error('[v0] Error fetching companies:', error)
+      } finally {
+        setIsLoadingCompanies(false)
+      }
     }
-  }, [currentUser?.id, loadUserCompaniesFromDb])
-
-  // Pobierz firmy użytkownika
-  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
+    
+    loadCompanies()
+  }, [currentUser?.id])
   const hasOneCompany = userCompanies.length === 1
   
   // Jeśli jest tylko jedna firma, automatycznie ją wybierz
@@ -168,17 +194,12 @@ export default function CompaniesPage() {
     }
   }, [hasOneCompany, userCompanies, selectedCompany])
 
-  // Sprawdź uprawnienia
-  const userRoles = currentUser 
-    ? mockCompanyUsers.filter(cu => cu.user_id === currentUser.id).map(cu => cu.role)
-    : []
-  
-  const canManageCompanies = userRoles.some(role => 
-    role === 'accountant' || 
-    role === 'company_owner' || 
-    role === 'company_admin' || 
-    role === 'super_admin'
-  )
+  // Sprawdź uprawnienia - na podstawie globalnej roli użytkownika
+  const canManageCompanies = currentUser?.role === 'accountant' || 
+    currentUser?.role === 'accountant_admin' || 
+    currentUser?.role === 'super_admin' ||
+    currentUser?.role === 'company_owner' ||
+    currentUser?.role === 'company_admin'
 
   // Pobierz użytkowników wybranej firmy
   const companyUsers = selectedCompany ? getCompanyUsers(selectedCompany.id) : []
@@ -198,7 +219,7 @@ export default function CompaniesPage() {
   const ownersAndAdminsCount = ownersAndAdmins.length
   
   // Funkcja sprawdzająca czy można zmienić rolę użytkownika
-  const canChangeUserRole = (userId: string, currentRole: UserRole, newRole: UserRole): { allowed: boolean; reason?: string } => {
+  const canChangeUserRole = (userId: string, currentRole: CompanyUserRole, newRole: CompanyUserRole): { allowed: boolean; reason?: string } => {
     // Sprawdź czy aktualny użytkownik ma uprawnienia
     if (!canManageRoles) {
       return { allowed: false, reason: 'Tylko właściciel lub administrator może zmieniać role' }
@@ -224,7 +245,7 @@ export default function CompaniesPage() {
   }
   
   // Funkcja sprawdzająca czy można usunąć użytkownika z firmy
-  const canRemoveUser = (userId: string, userRole: UserRole): { allowed: boolean; reason?: string } => {
+  const canRemoveUser = (userId: string, userRole: CompanyUserRole): { allowed: boolean; reason?: string } => {
     // Sprawdź czy aktualny użytkownik ma uprawnienia
     if (!canManageRoles) {
       return { allowed: false, reason: 'Tylko właściciel lub administrator może usuwać użytkowników' }
@@ -463,19 +484,19 @@ export default function CompaniesPage() {
     if (!cu) return
     
     // Walidacja
-    const validation = canChangeUserRole(cu.user_id, cu.role, newRole as UserRole)
+    const validation = canChangeUserRole(cu.user_id, cu.role, newRole as CompanyUserRole)
     if (!validation.allowed) {
       toast.error(validation.reason)
       return
     }
     
-    updateCompanyUser(selectedCompanyUser, { role: newRole as UserRole })
+    updateCompanyUser(selectedCompanyUser, { role: newRole as CompanyUserRole })
     
     addActivityLog({
       company_id: selectedCompany.id,
       user_id: currentUser.id,
       action: 'permission_changed',
-      description: `Zmieniono rolę użytkownika ${cu.user.name} na ${roleLabels[newRole as UserRole]}`,
+      description: `Zmieniono rolę użytkownika ${cu.user.name} na ${roleLabels[newRole as CompanyUserRole]}`,
     })
     
     toast.success('Zmieniono uprawnienia')
@@ -484,7 +505,7 @@ export default function CompaniesPage() {
     setNewRole('')
   }
 
-  const openEditRoleDialog = (companyUserId: string, currentRole: UserRole) => {
+  const openEditRoleDialog = (companyUserId: string, currentRole: CompanyUserRole) => {
     setSelectedCompanyUser(companyUserId)
     setNewRole(currentRole)
     setIsEditRoleDialogOpen(true)
@@ -716,7 +737,7 @@ export default function CompaniesPage() {
                 <Label htmlFor="invite_role">Rola</Label>
                 <Select
                   value={inviteForm.role}
-                  onValueChange={(value) => setInviteForm({ ...inviteForm, role: value as UserRole })}
+                  onValueChange={(value) => setInviteForm({ ...inviteForm, role: value as CompanyUserRole })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -772,7 +793,7 @@ export default function CompaniesPage() {
                           {Object.entries(roleLabels).map(([value, label]) => {
                             // Jeśli ostatni admin - pozwól tylko na właściciela
                             const isDisabled = isLastAdmin && 
-                              value !== 'company_owner' && 
+                              value !== 'company_owner' &&
                               (cu?.role === 'company_admin' || cu?.role === 'company_owner')
                             
                             return (

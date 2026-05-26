@@ -10,11 +10,48 @@ function getTwilioClient() {
   )
 }
 
+// Helper: Check if user can access conversation's company
+async function canUserAccessConversation(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  userId: string,
+  userRole: string,
+  conversationId: string
+): Promise<boolean> {
+  // Super admin can access everything
+  if (userRole === 'super_admin') {
+    return true
+  }
+  
+  // Get conversation's company_id
+  const { data: conv } = await supabase
+    .from('conversations')
+    .select('company_id')
+    .eq('id', conversationId)
+    .single()
+  
+  if (!conv || !conv.company_id) {
+    return false
+  }
+  
+  // Check if user has access to this company
+  const { data: access } = await supabase
+    .from('company_users')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('company_id', conv.company_id)
+    .limit(1)
+  
+  return (access && access.length > 0) || false
+}
+
 // POST /api/ai-center/messages - wyślij wiadomość WhatsApp
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createServiceRoleClient()
+    const twilioClient = getTwilioClient()
+    
     const body = await request.json()
-    const { conversation_id, to_number, body: messageBody, template_id } = body
+    const { conversation_id, to_number, body: messageBody, template_id, user_id, user_role } = body
 
     if (!to_number) {
       return NextResponse.json({ 
@@ -28,6 +65,17 @@ export async function POST(request: NextRequest) {
         success: false, 
         error: 'body or template_id is required' 
       }, { status: 400 })
+    }
+
+    // SECURITY: Check access if conversation_id provided
+    if (conversation_id && user_id) {
+      const canAccess = await canUserAccessConversation(supabase, user_id, user_role || '', conversation_id)
+      if (!canAccess) {
+        return NextResponse.json({ 
+          success: false, 
+          error: 'Access denied to this conversation' 
+        }, { status: 403 })
+      }
     }
 
     // Pobierz treść z szablonu jeśli podano
@@ -130,8 +178,11 @@ export async function POST(request: NextRequest) {
 // GET /api/ai-center/messages - pobierz wiadomości dla konwersacji
 export async function GET(request: NextRequest) {
   try {
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const conversationId = searchParams.get('conversation_id')
+    const userId = searchParams.get('user_id')
+    const userRole = searchParams.get('user_role') || ''
     const limit = parseInt(searchParams.get('limit') || '100')
     const offset = parseInt(searchParams.get('offset') || '0')
 
@@ -140,6 +191,17 @@ export async function GET(request: NextRequest) {
         success: false, 
         error: 'conversation_id is required' 
       }, { status: 400 })
+    }
+
+    // SECURITY: Check access
+    if (userId) {
+      const canAccess = await canUserAccessConversation(supabase, userId, userRole, conversationId)
+      if (!canAccess) {
+        return NextResponse.json({ 
+          success: false, 
+          error: 'Access denied to this conversation' 
+        }, { status: 403 })
+      }
     }
 
     // Pobierz konwersację żeby uzyskać numer telefonu
