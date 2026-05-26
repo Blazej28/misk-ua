@@ -121,6 +121,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: companiesMenuTitle, 
+      icon: Building2, 
+      href: '/client/my-companies',
+      badge: null,
+    },
+    { 
       title: 'Powiadomienia', 
       icon: Bell, 
       href: '/client/notifications',
@@ -145,19 +151,11 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Moje księgowe', 
+      title: 'Dostepy firmy', 
       icon: Users, 
       href: '/client/my-accountants',
       badge: null,
     },
-    ...(isAdmin ? [
-      { 
-        title: companiesMenuTitle, 
-        icon: Building2, 
-        href: '/companies',
-        badge: null,
-      },
-    ] : []),
   ]
 
   const companyNavItems = [

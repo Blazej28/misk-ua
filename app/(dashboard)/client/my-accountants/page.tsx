@@ -3,315 +3,376 @@
 import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Users, UserPlus, Lock, Trash2, Mail, Phone, Star, Shield } from 'lucide-react'
-import { toast } from 'sonner'
+import { Users, Mail, Phone, Star, Shield, Building2, Bell, MessageSquare, Crown, Briefcase } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { createClient } from '@/lib/supabase/client'
 
-interface Accountant {
+interface CompanyUser {
   id: string
-  name: string
-  email: string
-  phone: string | null
-  is_primary: boolean
-  is_locked: boolean
+  user_id: string
+  company_id: string
+  role: string
   created_at: string
+  user: {
+    id: string
+    name: string
+    email: string
+    phone: string | null
+    avatar_url?: string | null
+  }
+  is_primary_accountant?: boolean
+  receives_whatsapp?: boolean
+  receives_notifications?: boolean
 }
 
-export default function MyAccountantsPage() {
-  const { currentUser } = useApp()
-  const [accountants, setAccountants] = useState<Accountant[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
-  const [addByEmail, setAddByEmail] = useState('')
-  const [isAdding, setIsAdding] = useState(false)
+// Map role to Polish label
+const getRoleLabel = (role: string): string => {
+  const roleMap: Record<string, string> = {
+    'company_owner': 'Wlasciciel firmy',
+    'company_admin': 'Administrator firmy',
+    'company_employee': 'Pracownik',
+    'accountant': 'Ksiegowa',
+    'accountant_admin': 'Glowna ksiegowa',
+    'super_admin': 'Super administrator',
+    'client': 'Klient',
+    'owner': 'Wlasciciel',
+    'admin': 'Administrator',
+    'invoicer': 'Fakturzysta',
+    'viewer': 'Podglad'
+  }
+  return roleMap[role] || 'Uzytkownik'
+}
 
-  // Fetch user's accountants
+// Get role category for grouping
+const getRoleCategory = (role: string): 'management' | 'accounting' | 'employee' => {
+  if (['company_owner', 'company_admin', 'owner', 'admin'].includes(role)) {
+    return 'management'
+  }
+  if (['accountant', 'accountant_admin'].includes(role)) {
+    return 'accounting'
+  }
+  return 'employee'
+}
+
+// Get role badge variant
+const getRoleBadgeVariant = (role: string): 'default' | 'secondary' | 'outline' => {
+  const category = getRoleCategory(role)
+  if (category === 'management') return 'default'
+  if (category === 'accounting') return 'secondary'
+  return 'outline'
+}
+
+export default function CompanyAccessPage() {
+  const { currentUser, activeCompany } = useApp()
+  const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Fetch company users
   useEffect(() => {
-    const fetchAccountants = async () => {
+    const fetchCompanyUsers = async () => {
+      if (!activeCompany?.id) {
+        setCompanyUsers([])
+        setIsLoading(false)
+        return
+      }
+
       setIsLoading(true)
+      setError(null)
+
       try {
-        const response = await fetch(`/api/user-accountants?userId=${currentUser.id}`)
-        if (response.ok) {
-          const data = await response.json()
-          setAccountants(data.accountants || [])
+        const supabase = createClient()
+        
+        console.log('[client-company-access] fetching users for company', {
+          companyId: activeCompany.id
+        })
+
+        // Fetch all users with access to this company
+        const { data, error: fetchError } = await supabase
+          .from('company_users')
+          .select(`
+            id,
+            user_id,
+            company_id,
+            role,
+            created_at,
+            users:user_id (
+              id,
+              name,
+              email,
+              phone,
+              avatar_url
+            )
+          `)
+          .eq('company_id', activeCompany.id)
+          .order('role', { ascending: true })
+
+        if (fetchError) {
+          console.error('[client-company-access] error fetching users:', fetchError)
+          setError('Nie udalo sie pobrac listy uzytkownikow')
+          setCompanyUsers([])
+        } else {
+          // Transform data to match our interface
+          const users: CompanyUser[] = (data || [])
+            .filter((item: { users: unknown }) => item.users) // Filter out items without user data
+            .map((item: { id: string; user_id: string; company_id: string; role: string; created_at: string; users: { id: string; name: string; email: string; phone: string | null; avatar_url?: string | null } }) => ({
+              id: item.id,
+              user_id: item.user_id,
+              company_id: item.company_id,
+              role: item.role,
+              created_at: item.created_at,
+              user: item.users,
+              is_primary_accountant: item.role === 'accountant_admin',
+              receives_whatsapp: ['accountant', 'accountant_admin', 'company_owner'].includes(item.role),
+              receives_notifications: true
+            }))
+
+          console.log('[client-company-access] active company access users', {
+            companyId: activeCompany.id,
+            count: users.length
+          })
+
+          setCompanyUsers(users)
         }
-      } catch (error) {
-        console.error('Error fetching accountants:', error)
-        toast.error('Nie udało się pobrać listy księgowych')
+      } catch (err) {
+        console.error('[client-company-access] unexpected error:', err)
+        setError('Wystapil nieoczekiwany blad')
+        setCompanyUsers([])
       } finally {
         setIsLoading(false)
       }
     }
 
-    fetchAccountants()
-  }, [currentUser.id])
-
-  const handleAddAccountant = async () => {
-    if (!addByEmail.trim()) {
-      toast.error('Podaj adres email księgowej')
-      return
-    }
-
-    setIsAdding(true)
-    try {
-      const response = await fetch('/api/user-accountants', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          accountantEmail: addByEmail,
-          isPrimary: accountants.length === 0, // First accountant is primary
-          isLocked: false, // Manually added can be removed
-        }),
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        setAccountants(prev => [...prev, data.accountant])
-        setAddByEmail('')
-        setIsAddDialogOpen(false)
-        toast.success('Księgowa została dodana')
-      } else {
-        const data = await response.json()
-        toast.error(data.error || 'Nie udało się dodać księgowej')
-      }
-    } catch (error) {
-      console.error('Error adding accountant:', error)
-      toast.error('Wystąpił błąd')
-    } finally {
-      setIsAdding(false)
-    }
-  }
-
-  const handleRemoveAccountant = async (accountantId: string, isLocked: boolean) => {
-    if (isLocked) {
-      toast.error('Nie można usunąć głównej księgowej przypisanej przez link rejestracyjny')
-      return
-    }
-
-    try {
-      const response = await fetch(`/api/user-accountants?userId=${currentUser.id}&accountantId=${accountantId}`, {
-        method: 'DELETE',
-      })
-
-      if (response.ok) {
-        setAccountants(prev => prev.filter(a => a.id !== accountantId))
-        toast.success('Księgowa została usunięta')
-      } else {
-        toast.error('Nie udało się usunąć księgowej')
-      }
-    } catch (error) {
-      console.error('Error removing accountant:', error)
-      toast.error('Wystąpił błąd')
-    }
-  }
+    fetchCompanyUsers()
+  }, [activeCompany?.id])
 
   const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase()
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
   }
 
-  const primaryAccountant = accountants.find(a => a.is_primary)
-  const otherAccountants = accountants.filter(a => !a.is_primary)
+  // Group users by role category
+  const managementUsers = companyUsers.filter(u => getRoleCategory(u.role) === 'management')
+  const accountingUsers = companyUsers.filter(u => getRoleCategory(u.role) === 'accounting')
+  const employeeUsers = companyUsers.filter(u => getRoleCategory(u.role) === 'employee')
+
+  // No active company selected
+  if (!activeCompany) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Dostepy firmy</h1>
+          <p className="text-muted-foreground">
+            Osoby majace dostep do tej firmy i ich role
+          </p>
+        </div>
+
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <Building2 className="h-16 w-16 text-muted-foreground/30 mb-4" />
+            <h3 className="text-lg font-semibold text-foreground mb-2">
+              Wybierz firme
+            </h3>
+            <p className="text-muted-foreground text-center max-w-md">
+              Aby zobaczyc dostepy, wybierz firme w gornym menu.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Dostepy firmy</h1>
+          <p className="text-muted-foreground">
+            Osoby majace dostep do firmy {activeCompany.name}
+          </p>
+        </div>
+        <Card>
+          <CardContent className="py-8">
+            <div className="space-y-4">
+              {[1, 2, 3].map(i => (
+                <div key={i} className="flex items-center gap-4">
+                  <Skeleton className="h-10 w-10 rounded-full" />
+                  <div className="space-y-2 flex-1">
+                    <Skeleton className="h-4 w-[200px]" />
+                    <Skeleton className="h-3 w-[150px]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Dostepy firmy</h1>
+          <p className="text-muted-foreground">
+            Osoby majace dostep do firmy {activeCompany.name}
+          </p>
+        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    )
+  }
+
+  // No users
+  if (companyUsers.length === 0) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Dostepy firmy</h1>
+          <p className="text-muted-foreground">
+            Osoby majace dostep do firmy {activeCompany.name}
+          </p>
+        </div>
+
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <Users className="h-16 w-16 text-muted-foreground/30 mb-4" />
+            <h3 className="text-lg font-semibold text-foreground mb-2">
+              Brak przypisanych uzytkownikow
+            </h3>
+            <p className="text-muted-foreground text-center max-w-md">
+              Ta firma nie ma jeszcze skonfigurowanych dostepow.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Render user card
+  const renderUserCard = (companyUser: CompanyUser) => (
+    <Card key={companyUser.id} className="hover:border-muted-foreground/30 transition-colors">
+      <CardContent className="p-4">
+        <div className="flex items-start gap-4">
+          <Avatar className="h-12 w-12">
+            <AvatarFallback className="bg-muted text-muted-foreground">
+              {getInitials(companyUser.user.name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-semibold text-foreground truncate">
+                {companyUser.user.name}
+              </h3>
+              <Badge variant={getRoleBadgeVariant(companyUser.role)}>
+                {getRoleLabel(companyUser.role)}
+              </Badge>
+              {companyUser.is_primary_accountant && (
+                <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                  <Star className="h-3 w-3 mr-1 fill-amber-500" />
+                  Glowny kontakt
+                </Badge>
+              )}
+            </div>
+            <div className="flex flex-col gap-1 mt-2 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5" />
+                <span className="truncate">{companyUser.user.email}</span>
+              </div>
+              {companyUser.user.phone && (
+                <div className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>{companyUser.user.phone}</span>
+                </div>
+              )}
+            </div>
+            {/* Notification badges */}
+            <div className="flex items-center gap-2 mt-3">
+              {companyUser.receives_whatsapp && (
+                <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200">
+                  <MessageSquare className="h-3 w-3 mr-1" />
+                  WhatsApp
+                </Badge>
+              )}
+              {companyUser.receives_notifications && (
+                <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                  <Bell className="h-3 w-3 mr-1" />
+                  Powiadomienia
+                </Badge>
+              )}
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
 
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Moje księgowe</h1>
+        <h1 className="text-2xl font-bold text-foreground">Dostepy firmy</h1>
         <p className="text-muted-foreground">
-          Zarządzaj osobami które mają dostęp do Twoich dokumentów księgowych
+          Osoby majace dostep do firmy {activeCompany.name} ({companyUsers.length})
         </p>
       </div>
 
-      {/* Primary Accountant */}
-      {primaryAccountant && (
-        <Card className="border-primary/50 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Star className="h-5 w-5 text-primary fill-primary" />
-              Główna księgowa
-            </CardTitle>
-            <CardDescription>
-              {primaryAccountant.is_locked 
-                ? 'Przypisana przez link rejestracyjny - nie można zmienić'
-                : 'Twoja główna księgowa z pełnym dostępem do dokumentów'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16">
-                <AvatarFallback className="bg-primary text-primary-foreground text-xl">
-                  {getInitials(primaryAccountant.name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1">
-                <h3 className="text-lg font-semibold flex items-center gap-2">
-                  {primaryAccountant.name}
-                  {primaryAccountant.is_locked && (
-                    <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-                      <Lock className="h-3 w-3 mr-1" />
-                      Zablokowana
-                    </Badge>
-                  )}
-                </h3>
-                <div className="flex flex-col gap-1 mt-1 text-sm text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    <Mail className="h-4 w-4" />
-                    {primaryAccountant.email}
-                  </div>
-                  {primaryAccountant.phone && (
-                    <div className="flex items-center gap-2">
-                      <Phone className="h-4 w-4" />
-                      {primaryAccountant.phone}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary">
-                  <Shield className="h-3 w-3 mr-1" />
-                  Pełny dostęp
-                </Badge>
-              </div>
-            </div>
-            {primaryAccountant.is_locked && (
-              <Alert className="mt-4 border-amber-200 bg-amber-50">
-                <Lock className="h-4 w-4 text-amber-600" />
-                <AlertDescription className="text-amber-800">
-                  Ta księgowa została przypisana automatycznie podczas rejestracji przez link referral i nie może być usunięta.
-                </AlertDescription>
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Other Accountants */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Dodatkowe osoby z dostępem
-            </CardTitle>
-            <CardDescription>
-              Możesz dodać dodatkowe osoby które będą mieć dostęp do Twoich dokumentów
-            </CardDescription>
+      {/* Management users */}
+      {managementUsers.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Crown className="h-5 w-5 text-primary" />
+            <h2 className="text-lg font-semibold">Zarzadzajacy firma</h2>
+            <Badge variant="secondary" className="ml-auto">{managementUsers.length}</Badge>
           </div>
-          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <UserPlus className="mr-2 h-4 w-4" />
-                Dodaj księgową
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Dodaj księgową</DialogTitle>
-                <DialogDescription>
-                  Podaj adres email księgowej która ma mieć dostęp do Twoich dokumentów
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="email">Email księgowej</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="ksiegowa@example.com"
-                    value={addByEmail}
-                    onChange={(e) => setAddByEmail(e.target.value)}
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
-                  Anuluj
-                </Button>
-                <Button onClick={handleAddAccountant} disabled={isAdding}>
-                  {isAdding ? 'Dodawanie...' : 'Dodaj'}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">Ładowanie...</div>
-          ) : otherAccountants.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <Users className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p>Nie masz dodatkowych księgowych</p>
-              <p className="text-sm mt-1">Kliknij &quot;Dodaj księgową&quot; żeby zaprosić kolejną osobę</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Księgowa</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead>Data dodania</TableHead>
-                  <TableHead className="text-right">Akcje</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {otherAccountants.map((accountant) => (
-                  <TableRow key={accountant.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-8 w-8">
-                          <AvatarFallback className="bg-muted text-muted-foreground text-xs">
-                            {getInitials(accountant.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium">{accountant.name}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>{accountant.email}</TableCell>
-                    <TableCell>{accountant.phone || '-'}</TableCell>
-                    <TableCell>
-                      {new Date(accountant.created_at).toLocaleDateString('pl-PL')}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {accountant.is_locked ? (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-700">
-                          <Lock className="h-3 w-3 mr-1" />
-                          Zablokowana
-                        </Badge>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleRemoveAccountant(accountant.id, accountant.is_locked)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Info */}
-      {!primaryAccountant && accountants.length === 0 && (
-        <Alert>
-          <Users className="h-4 w-4" />
-          <AlertDescription>
-            Nie masz jeszcze przypisanej księgowej. Możesz dodać księgową ręcznie lub poprosić ją o wysłanie Ci linku rejestracyjnego.
-          </AlertDescription>
-        </Alert>
+          <div className="grid gap-3 md:grid-cols-2">
+            {managementUsers.map(renderUserCard)}
+          </div>
+        </div>
       )}
+
+      {/* Accounting users */}
+      {accountingUsers.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-lg font-semibold">Ksiegowosc</h2>
+            <Badge variant="secondary" className="ml-auto">{accountingUsers.length}</Badge>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {accountingUsers.map(renderUserCard)}
+          </div>
+        </div>
+      )}
+
+      {/* Employee users */}
+      {employeeUsers.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Briefcase className="h-5 w-5 text-muted-foreground" />
+            <h2 className="text-lg font-semibold">Pracownicy</h2>
+            <Badge variant="secondary" className="ml-auto">{employeeUsers.length}</Badge>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {employeeUsers.map(renderUserCard)}
+          </div>
+        </div>
+      )}
+
+      {/* Info note */}
+      <Alert className="mt-2">
+        <Users className="h-4 w-4" />
+        <AlertDescription>
+          Lista uzytkownikow jest informacyjna. Aby zmienic uprawnienia, skontaktuj sie z biurem rachunkowym.
+        </AlertDescription>
+      </Alert>
     </div>
   )
 }
