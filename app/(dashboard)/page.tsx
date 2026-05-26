@@ -148,17 +148,17 @@ export default function AccountantDashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {summaryCards.map((card) => (
           <Link key={card.title} href={card.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-4">
-                  <div className={`p-3 rounded-lg ${card.bgColor}`}>
+            <Card className="hover:shadow-md transition-all cursor-pointer h-full stat-card group">
+              <CardContent className="p-5">
+                <div className="flex items-start gap-4">
+                  <div className={`p-3 rounded-xl ${card.bgColor} group-hover:scale-105 transition-transform`}>
                     <card.icon className={`h-5 w-5 ${card.color}`} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-muted-foreground truncate">
+                    <p className="text-sm font-medium text-muted-foreground leading-tight stat-title">
                       {card.title}
                     </p>
-                    <p className="text-2xl font-bold text-foreground">
+                    <p className="text-3xl font-bold text-foreground mt-1 stat-value">
                       {card.value !== null ? card.value : 'Konfiguruj'}
                     </p>
                   </div>
@@ -170,7 +170,7 @@ export default function AccountantDashboard() {
       </div>
       
       {/* Clients Table */}
-      <Card>
+      <Card className="table-card">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div>
@@ -179,7 +179,7 @@ export default function AccountantDashboard() {
                 Status rozliczeń wszystkich firm - Maj 2026
               </CardDescription>
             </div>
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" asChild className="font-medium">
               <Link href="/monthly-settlement">
                 Zobacz szczegóły
                 <ArrowRight className="h-4 w-4 ml-1" />

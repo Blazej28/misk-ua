@@ -83,36 +83,66 @@
 }
 
 /* ============================================
-   Theme: Elegant Green Navy
-   Zieleń + granat + złamana biel
+   Theme: Elegant Green Navy (PREMIUM)
+   Butelkowa zieleń + granat + złamana biel
    ============================================ */
 .theme-elegant-green-navy {
+  /* Background colors - warm off-white */
   --app-bg: #F8FAF7;
-  --app-bg-subtle: #F3F6F2;
+  --app-bg-subtle: #F7F4EE;
   --card-bg: #FFFFFF;
   --card-bg-hover: #FCFDFC;
+  
+  /* Primary - deep forest green */
   --tv-primary: #064E3B;
-  --tv-primary-hover: #04382C;
+  --tv-primary-hover: #052E2B;
   --tv-primary-foreground: #FFFFFF;
+  
+  /* Accent - muted gold */
   --tv-accent: #C6A969;
   --tv-accent-soft: #ECFDF5;
   --tv-accent-foreground: #7A6930;
+  
+  /* Text */
   --tv-text-main: #0F172A;
   --tv-text-muted: #64748B;
+  --tv-text-secondary: #475569;
+  
+  /* Borders - soft green-gray */
   --tv-border: #DDE8E1;
   --tv-border-strong: #BED0C5;
+  
+  /* Inputs */
   --tv-input-bg: #FFFFFF;
   --tv-input-border: #BED0C5;
+  
+  /* Active states */
   --tv-active-bg: #ECFDF5;
   --tv-active-text: #065F46;
   --tv-active-border: #6EE7B7;
-  --tv-sidebar-bg: #064E3B;
-  --tv-sidebar-text: #D1FAE5;
-  --tv-sidebar-muted: #6EE7B7;
-  --tv-sidebar-active-bg: #065F46;
-  --tv-sidebar-active-text: #C6A969;
-  --tv-topbar-bg: #FFFFFF;
+  
+  /* Sidebar - elegant gradient effect */
+  --tv-sidebar-bg: linear-gradient(180deg, #052E2B 0%, #0F172A 100%);
+  --tv-sidebar-bg-solid: #052E2B;
+  --tv-sidebar-text: rgba(255, 255, 255, 0.9);
+  --tv-sidebar-muted: rgba(255, 255, 255, 0.6);
+  --tv-sidebar-active-bg: rgba(236, 253, 245, 0.10);
+  --tv-sidebar-active-text: #FFFFFF;
+  --tv-sidebar-hover-bg: rgba(236, 253, 245, 0.08);
+  
+  /* Topbar */
+  --tv-topbar-bg: rgba(255, 255, 255, 0.92);
   --tv-topbar-border: #DDE8E1;
+  
+  /* Status colors - calmer versions */
+  --tv-success: #10B981;
+  --tv-success-bg: #ECFDF5;
+  --tv-warning: #C6A969;
+  --tv-warning-bg: #FFFBEB;
+  --tv-error: #E11D48;
+  --tv-error-bg: #FFF1F2;
+  --tv-info: #0EA5E9;
+  --tv-info-bg: #F0F9FF;
 }
 
 /* ============================================
@@ -315,7 +345,7 @@
 }
 
 .theme-elegant-green-navy .login-btn-primary:hover {
-  background: #04382C;
+  background: #052E2B;
 }
 
 .theme-elegant-green-navy .login-accent {
@@ -323,7 +353,7 @@
 }
 
 .theme-elegant-green-navy .login-panel-accountant {
-  background: linear-gradient(135deg, #064E3B 0%, #065F46 100%);
+  background: linear-gradient(135deg, #052E2B 0%, #0F172A 100%);
   color: #FFFFFF;
 }
 
@@ -333,23 +363,408 @@
 }
 
 /* ============================================
-   Dashboard/Panel Theme Overrides
+   ELEGANT GREEN NAVY - Dashboard Premium Styling
+   ============================================ */
+
+/* Main content area - warm off-white background */
+.theme-elegant-green-navy .dashboard-main {
+  background: #F8FAF7;
+}
+
+/* Sidebar - elegant gradient */
+.theme-elegant-green-navy .dashboard-sidebar,
+.theme-elegant-green-navy [data-sidebar="sidebar"] {
+  background: linear-gradient(180deg, #052E2B 0%, #063B35 60%, #0F172A 100%) !important;
+}
+
+/* Sidebar header/brand area */
+.theme-elegant-green-navy [data-sidebar="header"] {
+  padding: 1.25rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Brand name styling - "Księgowa" in green */
+.theme-elegant-green-navy .sidebar-brand-text {
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.theme-elegant-green-navy .sidebar-brand-accent {
+  color: #10B981;
+}
+
+/* Sidebar menu items */
+.theme-elegant-green-navy [data-sidebar="menu-button"] {
+  color: rgba(255, 255, 255, 0.75);
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+}
+
+.theme-elegant-green-navy [data-sidebar="menu-button"]:hover {
+  background: rgba(236, 253, 245, 0.08);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+/* Active menu item */
+.theme-elegant-green-navy [data-sidebar="menu-button"][data-active="true"],
+.theme-elegant-green-navy [data-sidebar="menu-button"].active {
+  background: rgba(236, 253, 245, 0.12);
+  color: #FFFFFF;
+  border-left: 3px solid #C6A969;
+  margin-left: -3px;
+  padding-left: calc(0.75rem + 3px);
+}
+
+/* Sidebar footer */
+.theme-elegant-green-navy [data-sidebar="footer"] {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 0.75rem;
+}
+
+/* Topbar - premium glass effect */
+.theme-elegant-green-navy .dashboard-topbar,
+.theme-elegant-green-navy header[class*="border-b"] {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: #DDE8E1;
+}
+
+/* Search input in topbar */
+.theme-elegant-green-navy .dashboard-topbar input,
+.theme-elegant-green-navy header input[type="search"],
+.theme-elegant-green-navy header input[type="text"] {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border-radius: 0.5rem;
+}
+
+.theme-elegant-green-navy .dashboard-topbar input:focus,
+.theme-elegant-green-navy header input:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Cards Premium Styling
+   ============================================ */
+
+/* Base card styling */
+.theme-elegant-green-navy .dashboard-card,
+.theme-elegant-green-navy [class*="Card"],
+.theme-elegant-green-navy .card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: all 0.2s ease;
+}
+
+.theme-elegant-green-navy .dashboard-card:hover,
+.theme-elegant-green-navy [class*="Card"]:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.04);
+  border-color: #BED0C5;
+}
+
+/* Summary/stat cards in dashboard */
+.theme-elegant-green-navy .stat-card,
+.theme-elegant-green-navy .summary-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+}
+
+.theme-elegant-green-navy .stat-card:hover,
+.theme-elegant-green-navy .summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+  border-color: #10B981;
+}
+
+/* Stat number styling */
+.theme-elegant-green-navy .stat-value,
+.theme-elegant-green-navy .stat-number {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.2;
+}
+
+/* Stat title - ensure no truncation */
+.theme-elegant-green-navy .stat-title,
+.theme-elegant-green-navy .stat-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748B;
+  line-height: 1.4;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Table Styling
+   ============================================ */
+
+/* Table container card */
+.theme-elegant-green-navy .table-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+/* Table header */
+.theme-elegant-green-navy table thead,
+.theme-elegant-green-navy [class*="TableHeader"] {
+  background: #F0FDF4;
+}
+
+.theme-elegant-green-navy table thead th,
+.theme-elegant-green-navy [class*="TableHead"] {
+  color: #064E3B;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #DDE8E1;
+}
+
+/* Table rows */
+.theme-elegant-green-navy table tbody tr,
+.theme-elegant-green-navy [class*="TableRow"] {
+  border-bottom: 1px solid #F0FDF4;
+  transition: background 0.15s ease;
+}
+
+.theme-elegant-green-navy table tbody tr:hover,
+.theme-elegant-green-navy [class*="TableRow"]:hover {
+  background: #F8FAF7;
+}
+
+/* Table cells */
+.theme-elegant-green-navy table td,
+.theme-elegant-green-navy [class*="TableCell"] {
+  color: #0F172A;
+  font-size: 0.875rem;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Badge/Status Styling
+   ============================================ */
+
+/* Success badges */
+.theme-elegant-green-navy .badge-success,
+.theme-elegant-green-navy [class*="Badge"][class*="success"],
+.theme-elegant-green-navy [class*="Badge"][class*="green"] {
+  background: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
+}
+
+/* Warning badges - gold accent */
+.theme-elegant-green-navy .badge-warning,
+.theme-elegant-green-navy [class*="Badge"][class*="warning"],
+.theme-elegant-green-navy [class*="Badge"][class*="amber"],
+.theme-elegant-green-navy [class*="Badge"][class*="yellow"] {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+/* Error badges */
+.theme-elegant-green-navy .badge-error,
+.theme-elegant-green-navy [class*="Badge"][class*="error"],
+.theme-elegant-green-navy [class*="Badge"][class*="red"],
+.theme-elegant-green-navy [class*="Badge"][class*="destructive"] {
+  background: #FFF1F2;
+  color: #BE123C;
+  border: 1px solid #FECDD3;
+}
+
+/* Info badges */
+.theme-elegant-green-navy .badge-info,
+.theme-elegant-green-navy [class*="Badge"][class*="info"],
+.theme-elegant-green-navy [class*="Badge"][class*="blue"] {
+  background: #F0F9FF;
+  color: #075985;
+  border: 1px solid #BAE6FD;
+}
+
+/* Neutral/outline badges */
+.theme-elegant-green-navy [class*="Badge"][class*="outline"] {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  color: #64748B;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Button Styling
+   ============================================ */
+
+/* Primary buttons */
+.theme-elegant-green-navy .btn-theme-primary,
+.theme-elegant-green-navy button[class*="primary"],
+.theme-elegant-green-navy [class*="Button"][class*="default"]:not([class*="ghost"]):not([class*="outline"]) {
+  background: #064E3B !important;
+  color: #FFFFFF !important;
+  border: none;
+  font-weight: 500;
+}
+
+.theme-elegant-green-navy .btn-theme-primary:hover,
+.theme-elegant-green-navy button[class*="primary"]:hover {
+  background: #052E2B !important;
+}
+
+/* Outline buttons - premium look */
+.theme-elegant-green-navy button[class*="outline"],
+.theme-elegant-green-navy [class*="Button"][class*="outline"] {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  color: #064E3B;
+  font-weight: 500;
+}
+
+.theme-elegant-green-navy button[class*="outline"]:hover,
+.theme-elegant-green-navy [class*="Button"][class*="outline"]:hover {
+  background: #ECFDF5;
+  border-color: #10B981;
+  color: #065F46;
+}
+
+/* Ghost buttons */
+.theme-elegant-green-navy button[class*="ghost"],
+.theme-elegant-green-navy [class*="Button"][class*="ghost"] {
+  color: #64748B;
+}
+
+.theme-elegant-green-navy button[class*="ghost"]:hover,
+.theme-elegant-green-navy [class*="Button"][class*="ghost"]:hover {
+  background: #F0FDF4;
+  color: #064E3B;
+}
+
+/* Accent button */
+.theme-elegant-green-navy .btn-theme-accent {
+  background: #C6A969 !important;
+  color: #FFFFFF !important;
+}
+
+.theme-elegant-green-navy .btn-theme-accent:hover {
+  background: #B39A5C !important;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Typography
+   ============================================ */
+
+/* Main headings */
+.theme-elegant-green-navy h1,
+.theme-elegant-green-navy h2,
+.theme-elegant-green-navy h3,
+.theme-elegant-green-navy [class*="CardTitle"] {
+  color: #0F172A;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Secondary text */
+.theme-elegant-green-navy [class*="CardDescription"],
+.theme-elegant-green-navy .text-muted,
+.theme-elegant-green-navy p[class*="muted"] {
+  color: #64748B;
+}
+
+/* Links */
+.theme-elegant-green-navy a:not([class*="Button"]):not([class*="btn"]) {
+  color: #064E3B;
+}
+
+.theme-elegant-green-navy a:not([class*="Button"]):not([class*="btn"]):hover {
+  color: #10B981;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Form Elements
+   ============================================ */
+
+/* Inputs */
+.theme-elegant-green-navy input:not([type="checkbox"]):not([type="radio"]),
+.theme-elegant-green-navy select,
+.theme-elegant-green-navy textarea {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  border-radius: 0.5rem;
+  color: #0F172A;
+}
+
+.theme-elegant-green-navy input:focus,
+.theme-elegant-green-navy select:focus,
+.theme-elegant-green-navy textarea:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+  outline: none;
+}
+
+/* Placeholder text */
+.theme-elegant-green-navy input::placeholder,
+.theme-elegant-green-navy textarea::placeholder {
+  color: #94A3B8;
+}
+
+/* ============================================
+   ELEGANT GREEN NAVY - Misc Components
+   ============================================ */
+
+/* Avatars */
+.theme-elegant-green-navy [class*="Avatar"] {
+  border: 2px solid #ECFDF5;
+}
+
+/* Separators */
+.theme-elegant-green-navy [class*="Separator"],
+.theme-elegant-green-navy hr {
+  background: #DDE8E1;
+}
+
+/* Scrollbar styling */
+.theme-elegant-green-navy ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-track {
+  background: #F0FDF4;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-thumb {
+  background: #BED0C5;
+  border-radius: 4px;
+}
+
+.theme-elegant-green-navy ::-webkit-scrollbar-thumb:hover {
+  background: #10B981;
+}
+
+/* ============================================
+   OTHER THEMES - Dashboard Styling
    ============================================ */
 
 /* Premium Navy Gold - Dashboard */
-.theme-premium-navy-gold .dashboard-sidebar {
-  background: #0F172A;
+.theme-premium-navy-gold .dashboard-sidebar,
+.theme-premium-navy-gold [data-sidebar="sidebar"] {
+  background: #0F172A !important;
 }
 
-.theme-premium-navy-gold .dashboard-sidebar-item {
+.theme-premium-navy-gold [data-sidebar="menu-button"] {
   color: #E2E8F0;
 }
 
-.theme-premium-navy-gold .dashboard-sidebar-item:hover {
+.theme-premium-navy-gold [data-sidebar="menu-button"]:hover {
   background: #1E293B;
 }
 
-.theme-premium-navy-gold .dashboard-sidebar-item.active {
+.theme-premium-navy-gold [data-sidebar="menu-button"][data-active="true"] {
   background: #1E293B;
   color: #D4A94D;
   border-left: 3px solid #D4A94D;
@@ -359,29 +774,21 @@
   background: #F8F6F1;
 }
 
-.theme-premium-navy-gold .dashboard-card {
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-}
-
-.theme-premium-navy-gold .dashboard-stat-accent {
-  color: #D4A94D;
-}
-
 /* Modern Blue Teal - Dashboard */
-.theme-modern-blue-teal .dashboard-sidebar {
-  background: #1E40AF;
+.theme-modern-blue-teal .dashboard-sidebar,
+.theme-modern-blue-teal [data-sidebar="sidebar"] {
+  background: #1E40AF !important;
 }
 
-.theme-modern-blue-teal .dashboard-sidebar-item {
+.theme-modern-blue-teal [data-sidebar="menu-button"] {
   color: #E0F2FE;
 }
 
-.theme-modern-blue-teal .dashboard-sidebar-item:hover {
+.theme-modern-blue-teal [data-sidebar="menu-button"]:hover {
   background: #1D4ED8;
 }
 
-.theme-modern-blue-teal .dashboard-sidebar-item.active {
+.theme-modern-blue-teal [data-sidebar="menu-button"][data-active="true"] {
   background: #1D4ED8;
   color: #14B8A6;
   border-left: 3px solid #14B8A6;
@@ -389,47 +796,6 @@
 
 .theme-modern-blue-teal .dashboard-main {
   background: #F5F9FF;
-}
-
-.theme-modern-blue-teal .dashboard-card {
-  background: #FFFFFF;
-  border: 1px solid #DCE7F5;
-}
-
-.theme-modern-blue-teal .dashboard-stat-accent {
-  color: #14B8A6;
-}
-
-/* Elegant Green Navy - Dashboard */
-.theme-elegant-green-navy .dashboard-sidebar {
-  background: #064E3B;
-}
-
-.theme-elegant-green-navy .dashboard-sidebar-item {
-  color: #D1FAE5;
-}
-
-.theme-elegant-green-navy .dashboard-sidebar-item:hover {
-  background: #065F46;
-}
-
-.theme-elegant-green-navy .dashboard-sidebar-item.active {
-  background: #065F46;
-  color: #C6A969;
-  border-left: 3px solid #C6A969;
-}
-
-.theme-elegant-green-navy .dashboard-main {
-  background: #F8FAF7;
-}
-
-.theme-elegant-green-navy .dashboard-card {
-  background: #FFFFFF;
-  border: 1px solid #DDE8E1;
-}
-
-.theme-elegant-green-navy .dashboard-stat-accent {
-  color: #C6A969;
 }
 
 /* ============================================
@@ -461,20 +827,6 @@
 
 .theme-modern-blue-teal .btn-theme-accent {
   background: #14B8A6 !important;
-  color: #FFFFFF !important;
-}
-
-.theme-elegant-green-navy .btn-theme-primary {
-  background: #064E3B !important;
-  color: #FFFFFF !important;
-}
-
-.theme-elegant-green-navy .btn-theme-primary:hover {
-  background: #04382C !important;
-}
-
-.theme-elegant-green-navy .btn-theme-accent {
-  background: #C6A969 !important;
   color: #FFFFFF !important;
 }
 

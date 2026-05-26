@@ -249,9 +249,9 @@ export function AppSidebar() {
   
   return (
     <Sidebar className="border-r-0 dashboard-sidebar">
-      <SidebarHeader className="p-4">
-        <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3">
-          <div className="relative h-10 w-10 overflow-hidden rounded-lg">
+      <SidebarHeader className="p-4 pb-6">
+        <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
+          <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-2 ring-white/10 group-hover:ring-white/20 transition-all">
             <Image
               src="/images/logo.png"
               alt="Twoja Super Księgowa"
@@ -259,12 +259,14 @@ export function AppSidebar() {
               className="object-cover"
             />
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold text-sidebar-foreground leading-tight">
+          <div className="flex flex-col sidebar-brand-text">
+            <span className="text-sm font-medium text-sidebar-foreground/80 leading-tight">
               Twoja Super
             </span>
-            <span className="text-lg font-bold text-sidebar-primary leading-tight">
-              Księgowa
+            <span className="text-lg font-bold leading-tight">
+              <span className="text-sidebar-foreground">Ksi</span>
+              <span className="sidebar-brand-accent text-emerald-400">ę</span>
+              <span className="text-sidebar-foreground">gowa</span>
             </span>
           </div>
         </Link>
