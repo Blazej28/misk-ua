@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { AuthProvider } from '@/lib/auth'
 import { ThemeProvider } from '@/lib/theme-provider'
+import { ThemeVariantProvider } from '@/components/theme-variant-provider'
 import './globals.css'
 
 const inter = Inter({ 
@@ -37,11 +38,13 @@ export default function RootLayout({
   return (
     <html lang="pl" className="bg-background" suppressHydrationWarning>
       <body className={`${inter.variable} font-sans antialiased`}>
-        <AuthProvider>
-          <ThemeProvider>
-            {children}
-          </ThemeProvider>
-        </AuthProvider>
+        <ThemeVariantProvider>
+          <AuthProvider>
+            <ThemeProvider>
+              {children}
+            </ThemeProvider>
+          </AuthProvider>
+        </ThemeVariantProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

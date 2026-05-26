@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Separator } from '@/components/ui/separator'
 import { Eye, EyeOff, LogIn, AlertCircle, User, Building2 } from 'lucide-react'
 import { mockUsers, mockCompanyUsers, getUserCompanies } from '@/lib/mock-data'
+import { ThemeVariantSwitcherFloating } from '@/components/theme-variant-switcher'
 
 // Group users by type for demo login
 function getAccountantUsers() {
@@ -111,10 +112,13 @@ export default function LoginPage() {
   const clientUsers = getClientUsers()
   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4 login-container">
+      {/* Theme Variant Switcher */}
+      <ThemeVariantSwitcherFloating />
+      
       <div className="w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-start">
         {/* Login Form */}
-        <Card className="w-full">
+        <Card className="w-full login-card">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
               <div className="relative h-16 w-16 overflow-hidden rounded-xl">
@@ -183,7 +187,7 @@ export default function LoginPage() {
                 </div>
               </div>
               
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="w-full login-btn-primary" disabled={isLoading}>
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -209,7 +213,7 @@ export default function LoginPage() {
         {/* Quick Login Panel */}
         <div className="space-y-6">
           {/* Accountant Users */}
-          <Card>
+          <Card className="login-panel-accountant">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-lg bg-primary/10">
@@ -248,7 +252,7 @@ export default function LoginPage() {
           </Card>
           
           {/* Client Users */}
-          <Card>
+          <Card className="login-panel-client">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-lg bg-secondary/10">

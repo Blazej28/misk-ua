@@ -1,0 +1,513 @@
+/**
+ * Theme Variants CSS
+ * Testing different color schemes for the application
+ * 
+ * These styles only affect non-NIMDA routes:
+ * - Login screen
+ * - Panel selection
+ * - Accountant panel
+ * - Client panel
+ */
+
+/* ============================================
+   Theme: Current (default - no changes)
+   ============================================ */
+.theme-current {
+  /* Uses existing design tokens from globals.css */
+}
+
+/* ============================================
+   Theme: Premium Navy Gold
+   Granat + złoto + krem
+   ============================================ */
+.theme-premium-navy-gold {
+  --app-bg: #F8F6F1;
+  --app-bg-subtle: #F5F3EE;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FDFCFA;
+  --tv-primary: #0F172A;
+  --tv-primary-hover: #1E293B;
+  --tv-primary-foreground: #FFFFFF;
+  --tv-accent: #D4A94D;
+  --tv-accent-soft: #FFF4D6;
+  --tv-accent-foreground: #5C4813;
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-border: #E5E7EB;
+  --tv-border-strong: #D1D5DB;
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #D1D5DB;
+  --tv-active-bg: #FFF7E6;
+  --tv-active-text: #8A6500;
+  --tv-active-border: #F5DFA8;
+  --tv-sidebar-bg: #0F172A;
+  --tv-sidebar-text: #E2E8F0;
+  --tv-sidebar-muted: #94A3B8;
+  --tv-sidebar-active-bg: #1E293B;
+  --tv-sidebar-active-text: #D4A94D;
+  --tv-topbar-bg: #FFFFFF;
+  --tv-topbar-border: #E5E7EB;
+}
+
+/* ============================================
+   Theme: Modern Blue Teal
+   Niebieski + turkus + biały
+   ============================================ */
+.theme-modern-blue-teal {
+  --app-bg: #F5F9FF;
+  --app-bg-subtle: #EEF4FC;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FAFCFF;
+  --tv-primary: #2563EB;
+  --tv-primary-hover: #1D4ED8;
+  --tv-primary-foreground: #FFFFFF;
+  --tv-accent: #14B8A6;
+  --tv-accent-soft: #E0F2FE;
+  --tv-accent-foreground: #0F766E;
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-border: #DCE7F5;
+  --tv-border-strong: #B8CDE8;
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #B8CDE8;
+  --tv-active-bg: #E0F2FE;
+  --tv-active-text: #075985;
+  --tv-active-border: #7DD3FC;
+  --tv-sidebar-bg: #1E40AF;
+  --tv-sidebar-text: #E0F2FE;
+  --tv-sidebar-muted: #93C5FD;
+  --tv-sidebar-active-bg: #1D4ED8;
+  --tv-sidebar-active-text: #14B8A6;
+  --tv-topbar-bg: #FFFFFF;
+  --tv-topbar-border: #DCE7F5;
+}
+
+/* ============================================
+   Theme: Elegant Green Navy
+   Zieleń + granat + złamana biel
+   ============================================ */
+.theme-elegant-green-navy {
+  --app-bg: #F8FAF7;
+  --app-bg-subtle: #F3F6F2;
+  --card-bg: #FFFFFF;
+  --card-bg-hover: #FCFDFC;
+  --tv-primary: #064E3B;
+  --tv-primary-hover: #04382C;
+  --tv-primary-foreground: #FFFFFF;
+  --tv-accent: #C6A969;
+  --tv-accent-soft: #ECFDF5;
+  --tv-accent-foreground: #7A6930;
+  --tv-text-main: #0F172A;
+  --tv-text-muted: #64748B;
+  --tv-border: #DDE8E1;
+  --tv-border-strong: #BED0C5;
+  --tv-input-bg: #FFFFFF;
+  --tv-input-border: #BED0C5;
+  --tv-active-bg: #ECFDF5;
+  --tv-active-text: #065F46;
+  --tv-active-border: #6EE7B7;
+  --tv-sidebar-bg: #064E3B;
+  --tv-sidebar-text: #D1FAE5;
+  --tv-sidebar-muted: #6EE7B7;
+  --tv-sidebar-active-bg: #065F46;
+  --tv-sidebar-active-text: #C6A969;
+  --tv-topbar-bg: #FFFFFF;
+  --tv-topbar-border: #DDE8E1;
+}
+
+/* ============================================
+   Apply Theme Variables to Components
+   (Only for non-current themes)
+   ============================================ */
+
+/* App Background - applies to main wrapper */
+.theme-premium-navy-gold,
+.theme-modern-blue-teal,
+.theme-elegant-green-navy {
+  /* Main backgrounds */
+  & .tv-app-bg {
+    background-color: var(--app-bg);
+  }
+  
+  & .tv-app-bg-subtle {
+    background-color: var(--app-bg-subtle);
+  }
+  
+  /* Cards */
+  & .tv-card {
+    background-color: var(--card-bg);
+    border-color: var(--tv-border);
+  }
+  
+  & .tv-card:hover {
+    background-color: var(--card-bg-hover);
+  }
+  
+  /* Primary buttons */
+  & .tv-btn-primary {
+    background-color: var(--tv-primary);
+    color: var(--tv-primary-foreground);
+  }
+  
+  & .tv-btn-primary:hover {
+    background-color: var(--tv-primary-hover);
+  }
+  
+  /* Accent elements */
+  & .tv-accent {
+    color: var(--tv-accent);
+  }
+  
+  & .tv-accent-bg {
+    background-color: var(--tv-accent);
+    color: var(--tv-accent-foreground);
+  }
+  
+  & .tv-accent-soft {
+    background-color: var(--tv-accent-soft);
+    color: var(--tv-accent-foreground);
+  }
+  
+  /* Text colors */
+  & .tv-text {
+    color: var(--tv-text-main);
+  }
+  
+  & .tv-text-muted {
+    color: var(--tv-text-muted);
+  }
+  
+  /* Borders */
+  & .tv-border {
+    border-color: var(--tv-border);
+  }
+  
+  & .tv-border-strong {
+    border-color: var(--tv-border-strong);
+  }
+  
+  /* Inputs */
+  & .tv-input {
+    background-color: var(--tv-input-bg);
+    border-color: var(--tv-input-border);
+    color: var(--tv-text-main);
+  }
+  
+  & .tv-input:focus {
+    border-color: var(--tv-primary);
+  }
+  
+  /* Active/Selected states */
+  & .tv-active {
+    background-color: var(--tv-active-bg);
+    color: var(--tv-active-text);
+    border-color: var(--tv-active-border);
+  }
+  
+  /* Sidebar */
+  & .tv-sidebar {
+    background-color: var(--tv-sidebar-bg);
+    color: var(--tv-sidebar-text);
+  }
+  
+  & .tv-sidebar-muted {
+    color: var(--tv-sidebar-muted);
+  }
+  
+  & .tv-sidebar-active {
+    background-color: var(--tv-sidebar-active-bg);
+    color: var(--tv-sidebar-active-text);
+  }
+  
+  /* Topbar */
+  & .tv-topbar {
+    background-color: var(--tv-topbar-bg);
+    border-color: var(--tv-topbar-border);
+  }
+}
+
+/* ============================================
+   Login Page Theme Overrides
+   ============================================ */
+
+/* Premium Navy Gold - Login */
+.theme-premium-navy-gold .login-container {
+  background: linear-gradient(135deg, #F8F6F1 0%, #FFF8E7 50%, #F5F0E1 100%);
+}
+
+.theme-premium-navy-gold .login-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
+}
+
+.theme-premium-navy-gold .login-btn-primary {
+  background: #0F172A;
+  color: #FFFFFF;
+}
+
+.theme-premium-navy-gold .login-btn-primary:hover {
+  background: #1E293B;
+}
+
+.theme-premium-navy-gold .login-accent {
+  color: #D4A94D;
+}
+
+.theme-premium-navy-gold .login-panel-accountant {
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  color: #FFFFFF;
+}
+
+.theme-premium-navy-gold .login-panel-client {
+  background: linear-gradient(135deg, #F8F6F1 0%, #FFF8E7 100%);
+  border: 1px solid #D4A94D;
+}
+
+/* Modern Blue Teal - Login */
+.theme-modern-blue-teal .login-container {
+  background: linear-gradient(135deg, #F5F9FF 0%, #E0F2FE 50%, #F0F9FF 100%);
+}
+
+.theme-modern-blue-teal .login-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+  box-shadow: 0 4px 24px rgba(37, 99, 235, 0.08);
+}
+
+.theme-modern-blue-teal .login-btn-primary {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.theme-modern-blue-teal .login-btn-primary:hover {
+  background: #1D4ED8;
+}
+
+.theme-modern-blue-teal .login-accent {
+  color: #14B8A6;
+}
+
+.theme-modern-blue-teal .login-panel-accountant {
+  background: linear-gradient(135deg, #1E40AF 0%, #2563EB 100%);
+  color: #FFFFFF;
+}
+
+.theme-modern-blue-teal .login-panel-client {
+  background: linear-gradient(135deg, #F0FDFA 0%, #CCFBF1 100%);
+  border: 1px solid #14B8A6;
+}
+
+/* Elegant Green Navy - Login */
+.theme-elegant-green-navy .login-container {
+  background: linear-gradient(135deg, #F8FAF7 0%, #ECFDF5 50%, #F5F9F6 100%);
+}
+
+.theme-elegant-green-navy .login-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+  box-shadow: 0 4px 24px rgba(6, 78, 59, 0.08);
+}
+
+.theme-elegant-green-navy .login-btn-primary {
+  background: #064E3B;
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .login-btn-primary:hover {
+  background: #04382C;
+}
+
+.theme-elegant-green-navy .login-accent {
+  color: #C6A969;
+}
+
+.theme-elegant-green-navy .login-panel-accountant {
+  background: linear-gradient(135deg, #064E3B 0%, #065F46 100%);
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .login-panel-client {
+  background: linear-gradient(135deg, #F8FAF7 0%, #ECFDF5 100%);
+  border: 1px solid #C6A969;
+}
+
+/* ============================================
+   Dashboard/Panel Theme Overrides
+   ============================================ */
+
+/* Premium Navy Gold - Dashboard */
+.theme-premium-navy-gold .dashboard-sidebar {
+  background: #0F172A;
+}
+
+.theme-premium-navy-gold .dashboard-sidebar-item {
+  color: #E2E8F0;
+}
+
+.theme-premium-navy-gold .dashboard-sidebar-item:hover {
+  background: #1E293B;
+}
+
+.theme-premium-navy-gold .dashboard-sidebar-item.active {
+  background: #1E293B;
+  color: #D4A94D;
+  border-left: 3px solid #D4A94D;
+}
+
+.theme-premium-navy-gold .dashboard-main {
+  background: #F8F6F1;
+}
+
+.theme-premium-navy-gold .dashboard-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+}
+
+.theme-premium-navy-gold .dashboard-stat-accent {
+  color: #D4A94D;
+}
+
+/* Modern Blue Teal - Dashboard */
+.theme-modern-blue-teal .dashboard-sidebar {
+  background: #1E40AF;
+}
+
+.theme-modern-blue-teal .dashboard-sidebar-item {
+  color: #E0F2FE;
+}
+
+.theme-modern-blue-teal .dashboard-sidebar-item:hover {
+  background: #1D4ED8;
+}
+
+.theme-modern-blue-teal .dashboard-sidebar-item.active {
+  background: #1D4ED8;
+  color: #14B8A6;
+  border-left: 3px solid #14B8A6;
+}
+
+.theme-modern-blue-teal .dashboard-main {
+  background: #F5F9FF;
+}
+
+.theme-modern-blue-teal .dashboard-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE7F5;
+}
+
+.theme-modern-blue-teal .dashboard-stat-accent {
+  color: #14B8A6;
+}
+
+/* Elegant Green Navy - Dashboard */
+.theme-elegant-green-navy .dashboard-sidebar {
+  background: #064E3B;
+}
+
+.theme-elegant-green-navy .dashboard-sidebar-item {
+  color: #D1FAE5;
+}
+
+.theme-elegant-green-navy .dashboard-sidebar-item:hover {
+  background: #065F46;
+}
+
+.theme-elegant-green-navy .dashboard-sidebar-item.active {
+  background: #065F46;
+  color: #C6A969;
+  border-left: 3px solid #C6A969;
+}
+
+.theme-elegant-green-navy .dashboard-main {
+  background: #F8FAF7;
+}
+
+.theme-elegant-green-navy .dashboard-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE8E1;
+}
+
+.theme-elegant-green-navy .dashboard-stat-accent {
+  color: #C6A969;
+}
+
+/* ============================================
+   Button Variants for Themed Panels
+   ============================================ */
+
+.theme-premium-navy-gold .btn-theme-primary {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+}
+
+.theme-premium-navy-gold .btn-theme-primary:hover {
+  background: #1E293B !important;
+}
+
+.theme-premium-navy-gold .btn-theme-accent {
+  background: #D4A94D !important;
+  color: #FFFFFF !important;
+}
+
+.theme-modern-blue-teal .btn-theme-primary {
+  background: #2563EB !important;
+  color: #FFFFFF !important;
+}
+
+.theme-modern-blue-teal .btn-theme-primary:hover {
+  background: #1D4ED8 !important;
+}
+
+.theme-modern-blue-teal .btn-theme-accent {
+  background: #14B8A6 !important;
+  color: #FFFFFF !important;
+}
+
+.theme-elegant-green-navy .btn-theme-primary {
+  background: #064E3B !important;
+  color: #FFFFFF !important;
+}
+
+.theme-elegant-green-navy .btn-theme-primary:hover {
+  background: #04382C !important;
+}
+
+.theme-elegant-green-navy .btn-theme-accent {
+  background: #C6A969 !important;
+  color: #FFFFFF !important;
+}
+
+/* ============================================
+   Badge/Status Variants
+   ============================================ */
+
+.theme-premium-navy-gold .badge-theme-primary {
+  background: #0F172A;
+  color: #FFFFFF;
+}
+
+.theme-premium-navy-gold .badge-theme-accent {
+  background: #FFF4D6;
+  color: #8A6500;
+}
+
+.theme-modern-blue-teal .badge-theme-primary {
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.theme-modern-blue-teal .badge-theme-accent {
+  background: #CCFBF1;
+  color: #0F766E;
+}
+
+.theme-elegant-green-navy .badge-theme-primary {
+  background: #064E3B;
+  color: #FFFFFF;
+}
+
+.theme-elegant-green-navy .badge-theme-accent {
+  background: #ECFDF5;
+  color: #065F46;
+}

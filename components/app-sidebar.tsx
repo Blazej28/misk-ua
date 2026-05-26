@@ -43,6 +43,7 @@ import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { CompanySwitcher } from '@/components/company-switcher'
+import { ThemeVariantSwitcher } from '@/components/theme-variant-switcher'
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -247,7 +248,7 @@ export function AppSidebar() {
   })
   
   return (
-    <Sidebar className="border-r-0">
+    <Sidebar className="border-r-0 dashboard-sidebar">
       <SidebarHeader className="p-4">
         <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3">
           <div className="relative h-10 w-10 overflow-hidden rounded-lg">
@@ -418,6 +419,11 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        
+        {/* Theme Variant Switcher */}
+        <div className="mt-3 pt-3 border-t border-sidebar-border">
+          <ThemeVariantSwitcher compact />
+        </div>
       </SidebarFooter>
     </Sidebar>
   )
