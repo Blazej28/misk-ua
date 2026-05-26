@@ -19,25 +19,34 @@ import {
   X,
   Reply,
   MoreHorizontal,
+  Check,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatTime } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
-// Typ wiadomości z bazy danych
+// Typ wiadomości z bazy danych (rozszerzony o pola review)
 interface WhatsAppMessage {
   id: string
   message_sid: string | null
@@ -64,6 +73,17 @@ interface WhatsAppMessage {
   answer_source?: string | null
   ai_confidence?: number | null
   detected_intent?: string | null
+  // Review status fields
+  is_read?: boolean
+  is_reviewed?: boolean
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  attachment_reviewed?: boolean
+  attachment_reviewed_by?: string | null
+  attachment_reviewed_at?: string | null
+  ai_response_reviewed?: boolean
+  ai_response_reviewed_by?: string | null
+  ai_response_reviewed_at?: string | null
 }
 
 // Typ użytkownika z bazy
@@ -84,7 +104,7 @@ interface DbCompanyUser {
 }
 
 // Status konwersacji
-type ConversationStatus = 'action_required' | 'handled_by_ai' | 'has_attachments' | 'unrecognized' | 'normal'
+type ConversationStatus = 'action_required' | 'handled_by_ai' | 'has_attachments' | 'normal'
 
 // Typ konwersacji
 interface Conversation {
@@ -96,17 +116,19 @@ interface Conversation {
   companyId: string | null
   messages: WhatsAppMessage[]
   lastMessageTime: string
+  // Computed review counts
   unreadCount: number
+  unviewedAiCount: number
+  unviewedAttachmentCount: number
   status: ConversationStatus
   lastIncoming: boolean
   hasAttachments: boolean
   attachmentCount: number
   handledByAi: boolean
-  isUnrecognized: boolean
 }
 
-// Filtr kafelków
-type StatFilter = 'all' | 'action_required' | 'handled_by_ai' | 'attachments' | 'unrecognized'
+// Filtr kafelków - nowe nazwy
+type StatFilter = 'all' | 'unread' | 'action_required' | 'ai_replied' | 'new_attachments'
 
 // Mapowanie ról na polskie nazwy
 const roleLabels: Record<string, string> = {
@@ -154,6 +176,13 @@ export default function WhatsAppPage() {
   // Cache użytkowników i ich ról
   const [usersCache, setUsersCache] = useState<Record<string, DbUser>>({})
   const [companyUsersCache, setCompanyUsersCache] = useState<DbCompanyUser[]>([])
+  
+  // Local review state (for optimistic updates before DB migration)
+  const [localReviewState, setLocalReviewState] = useState<Record<string, {
+    is_reviewed?: boolean
+    attachment_reviewed?: boolean
+    ai_response_reviewed?: boolean
+  }>>({})
   
   const user = authUser || currentUser
   
@@ -289,6 +318,33 @@ export default function WhatsAppPage() {
     return { user: null, role: null }
   }, [usersCache, companyUsersCache, activeCompany])
   
+  // Get effective review state for a message (local state takes precedence)
+  const getMessageReviewState = useCallback((msg: WhatsAppMessage) => {
+    const local = localReviewState[msg.id]
+    return {
+      is_reviewed: local?.is_reviewed ?? msg.is_reviewed ?? false,
+      attachment_reviewed: local?.attachment_reviewed ?? msg.attachment_reviewed ?? false,
+      ai_response_reviewed: local?.ai_response_reviewed ?? msg.ai_response_reviewed ?? false,
+    }
+  }, [localReviewState])
+  
+  // Check if message is from AI
+  const isAiMessage = (msg: WhatsAppMessage): boolean => {
+    return (
+      msg.direction === 'outgoing' && (
+        msg.answer_source?.includes('ai') ||
+        msg.status === 'auto_sent' ||
+        msg.answer_source === 'pattern_match' ||
+        msg.answer_source === 'ai_generated'
+      )
+    )
+  }
+  
+  // Check if message has attachments
+  const hasAttachment = (msg: WhatsAppMessage): boolean => {
+    return msg.num_media > 0 || !!msg.media_url
+  }
+  
   // Grupuj wiadomości w konwersacje
   const conversations: Record<string, Conversation> = useMemo(() => {
     return messages.reduce((acc, msg) => {
@@ -308,12 +364,13 @@ export default function WhatsAppPage() {
           messages: [],
           lastMessageTime: msg.created_at,
           unreadCount: 0,
+          unviewedAiCount: 0,
+          unviewedAttachmentCount: 0,
           status: 'normal',
           lastIncoming: false,
           hasAttachments: false,
           attachmentCount: 0,
           handledByAi: false,
-          isUnrecognized: false,
         }
       }
       
@@ -323,33 +380,35 @@ export default function WhatsAppPage() {
         acc[cleanPhone].lastMessageTime = msg.created_at
       }
       
-      if (msg.direction === 'incoming' && !msg.processed) {
+      // Get effective review state
+      const reviewState = getMessageReviewState(msg)
+      
+      // Count unread incoming messages (client messages not reviewed)
+      if (msg.direction === 'incoming' && !reviewState.is_reviewed) {
         acc[cleanPhone].unreadCount++
       }
       
-      // Count attachments per message
-      if (msg.num_media > 0) {
-        acc[cleanPhone].hasAttachments = true
-        acc[cleanPhone].attachmentCount += msg.num_media
-      } else if (msg.media_url) {
-        acc[cleanPhone].hasAttachments = true
-        acc[cleanPhone].attachmentCount += 1
+      // Count unreviewed AI responses
+      if (isAiMessage(msg) && !reviewState.ai_response_reviewed) {
+        acc[cleanPhone].unviewedAiCount++
       }
       
-      if (msg.answer_source?.includes('ai') || msg.status === 'auto_sent') {
+      // Count unreviewed attachments
+      if (hasAttachment(msg)) {
+        acc[cleanPhone].hasAttachments = true
+        acc[cleanPhone].attachmentCount += msg.num_media || 1
+        if (!reviewState.attachment_reviewed) {
+          acc[cleanPhone].unviewedAttachmentCount++
+        }
+      }
+      
+      if (isAiMessage(msg)) {
         acc[cleanPhone].handledByAi = true
-      }
-      
-      if (msg.ai_confidence !== null && msg.ai_confidence !== undefined && msg.ai_confidence < 0.5) {
-        acc[cleanPhone].isUnrecognized = true
-      }
-      if (msg.detected_intent === null && msg.direction === 'incoming') {
-        acc[cleanPhone].isUnrecognized = true
       }
       
       return acc
     }, {} as Record<string, Conversation>)
-  }, [messages, lookupUserByPhone])
+  }, [messages, lookupUserByPhone, getMessageReviewState])
   
   // Oblicz statusy konwersacji
   const conversationsWithStatus = useMemo(() => {
@@ -361,6 +420,7 @@ export default function WhatsAppPage() {
       const lastMessage = sortedMessages[0]
       const lastIncoming = lastMessage?.direction === 'incoming'
       
+      // Action required: last message is from client and no later response
       let actionRequired = false
       if (lastIncoming) {
         const lastIncomingTime = new Date(lastMessage.created_at).getTime()
@@ -373,7 +433,6 @@ export default function WhatsAppPage() {
       let status: ConversationStatus = 'normal'
       if (actionRequired) status = 'action_required'
       else if (conv.handledByAi) status = 'handled_by_ai'
-      else if (conv.isUnrecognized) status = 'unrecognized'
       else if (conv.hasAttachments) status = 'has_attachments'
       
       return {
@@ -395,14 +454,14 @@ export default function WhatsAppPage() {
   // Filtruj konwersacje
   const filteredConversations = useMemo(() => {
     switch (activeFilter) {
+      case 'unread':
+        return sortedConversations.filter(c => c.unreadCount > 0)
       case 'action_required':
         return sortedConversations.filter(c => c.status === 'action_required')
-      case 'handled_by_ai':
-        return sortedConversations.filter(c => c.handledByAi)
-      case 'attachments':
-        return sortedConversations.filter(c => c.hasAttachments)
-      case 'unrecognized':
-        return sortedConversations.filter(c => c.isUnrecognized)
+      case 'ai_replied':
+        return sortedConversations.filter(c => c.unviewedAiCount > 0)
+      case 'new_attachments':
+        return sortedConversations.filter(c => c.unviewedAttachmentCount > 0)
       default:
         return sortedConversations
     }
@@ -415,82 +474,149 @@ export default function WhatsAppPage() {
       return
     }
     
-    // If user manually selected a conversation, don't auto-select
     if (userManuallySelected) {
-      // But check if selected conversation still exists in filtered list
       const stillExists = selectedConversation 
         ? filteredConversations.some(c => c.phone === selectedConversation)
         : false
       
       if (!stillExists) {
-        // Selected conversation was filtered out, auto-select first
         setSelectedConversation(filteredConversations[0].phone)
         setUserManuallySelected(false)
       }
       return
     }
     
-    // Auto-select first conversation if none selected
     if (!selectedConversation) {
       setSelectedConversation(filteredConversations[0].phone)
     }
   }, [filteredConversations, selectedConversation, userManuallySelected])
   
-  // Statystyki - liczba załączników (nie konwersacji)
+  // Statystyki - nowe kafelki
   const stats = useMemo(() => {
-    const all = sortedConversations.length
+    // 1. Nieprzeczytane: incoming messages not reviewed
+    const unread = messages.filter(msg => {
+      if (msg.direction !== 'incoming') return false
+      const reviewState = getMessageReviewState(msg)
+      return !reviewState.is_reviewed
+    }).length
+    
+    // 2. Wymagają odpowiedzi: conversations where last is incoming with no later response
     const actionRequired = sortedConversations.filter(c => c.status === 'action_required').length
-    const handledByAi = sortedConversations.filter(c => c.handledByAi).length
     
-    // Count total attachments across all messages
-    const totalAttachments = messages.reduce((count, msg) => {
-      if (msg.num_media > 0) return count + msg.num_media
-      if (msg.media_url) return count + 1
-      return count
-    }, 0)
+    // 3. AI odpowiedziało: AI messages not reviewed
+    const aiReplied = messages.filter(msg => {
+      if (!isAiMessage(msg)) return false
+      const reviewState = getMessageReviewState(msg)
+      return !reviewState.ai_response_reviewed
+    }).length
     
-    const conversationsWithAttachments = sortedConversations.filter(c => c.hasAttachments).length
-    const unrecognized = sortedConversations.filter(c => c.isUnrecognized).length
+    // 4. Nowe załączniki: messages with attachments not reviewed
+    const newAttachments = messages.filter(msg => {
+      if (!hasAttachment(msg)) return false
+      const reviewState = getMessageReviewState(msg)
+      return !reviewState.attachment_reviewed
+    }).length
     
-    return { all, actionRequired, handledByAi, totalAttachments, conversationsWithAttachments, unrecognized }
-  }, [sortedConversations, messages])
+    return { unread, actionRequired, aiReplied, newAttachments }
+  }, [messages, sortedConversations, getMessageReviewState])
   
-  // Oznacz wiadomości jako przeczytane
-  const markMessagesAsRead = useCallback(async (conv: Conversation) => {
-    const unreadMessages = conv.messages.filter(
-      msg => msg.direction === 'incoming' && msg.status !== 'read' && msg.message_sid
-    )
+  // Toggle message reviewed state
+  const handleToggleMessageReviewed = useCallback(async (
+    messageId: string, 
+    reviewType: 'message' | 'attachment' | 'ai_response', 
+    checked: boolean
+  ) => {
+    // Optimistic update
+    setLocalReviewState(prev => {
+      const current = prev[messageId] || {}
+      const key = reviewType === 'message' ? 'is_reviewed' 
+        : reviewType === 'attachment' ? 'attachment_reviewed' 
+        : 'ai_response_reviewed'
+      return {
+        ...prev,
+        [messageId]: {
+          ...current,
+          [key]: checked
+        }
+      }
+    })
     
-    for (const msg of unreadMessages) {
-      try {
-        await fetch('/api/whatsapp/mark-read', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messageId: msg.id,
-            messageSid: msg.message_sid,
-          }),
+    // Send to API
+    try {
+      const response = await fetch('/api/whatsapp/messages/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messageId,
+          reviewType,
+          checked,
+          userId: user?.id
         })
-      } catch (err) {
-        console.error('[whatsapp] Error marking message as read:', err)
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to update review status')
+      }
+    } catch (err) {
+      console.error('[whatsapp] Error updating review status:', err)
+      // Revert optimistic update on error
+      setLocalReviewState(prev => {
+        const current = prev[messageId] || {}
+        const key = reviewType === 'message' ? 'is_reviewed' 
+          : reviewType === 'attachment' ? 'attachment_reviewed' 
+          : 'ai_response_reviewed'
+        return {
+          ...prev,
+          [messageId]: {
+            ...current,
+            [key]: !checked
+          }
+        }
+      })
+    }
+  }, [user?.id])
+  
+  // Mark all messages in conversation as reviewed
+  const handleMarkAllReviewed = useCallback(async (conv: Conversation) => {
+    const messagesToUpdate = conv.messages.filter(msg => {
+      const reviewState = getMessageReviewState(msg)
+      if (msg.direction === 'incoming' && !reviewState.is_reviewed) return true
+      if (isAiMessage(msg) && !reviewState.ai_response_reviewed) return true
+      if (hasAttachment(msg) && !reviewState.attachment_reviewed) return true
+      return false
+    })
+    
+    // Optimistic update all
+    const updates: Record<string, {is_reviewed?: boolean, attachment_reviewed?: boolean, ai_response_reviewed?: boolean}> = {}
+    messagesToUpdate.forEach(msg => {
+      updates[msg.id] = {
+        is_reviewed: msg.direction === 'incoming' ? true : undefined,
+        ai_response_reviewed: isAiMessage(msg) ? true : undefined,
+        attachment_reviewed: hasAttachment(msg) ? true : undefined,
+      }
+    })
+    setLocalReviewState(prev => ({ ...prev, ...updates }))
+    
+    // Send bulk update
+    for (const msg of messagesToUpdate) {
+      if (msg.direction === 'incoming') {
+        await handleToggleMessageReviewed(msg.id, 'message', true)
+      }
+      if (isAiMessage(msg)) {
+        await handleToggleMessageReviewed(msg.id, 'ai_response', true)
+      }
+      if (hasAttachment(msg)) {
+        await handleToggleMessageReviewed(msg.id, 'attachment', true)
       }
     }
-    
-    if (unreadMessages.length > 0) {
-      await fetchMessages()
-    }
-  }, [fetchMessages])
+  }, [getMessageReviewState, handleToggleMessageReviewed])
   
   // Obsłuż wybór konwersacji - manual selection
   const handleSelectConversation = useCallback(async (phone: string) => {
     setSelectedConversation(phone)
     setUserManuallySelected(true)
     setReplyToMessage(null)
-    const conv = conversations[phone]
-    if (conv) {
-      await markMessagesAsRead(conv)
-    }
-  }, [conversations, markMessagesAsRead])
+  }, [])
   
   const selectedConv = selectedConversation 
     ? filteredConversations.find(c => c.phone === selectedConversation) || conversationsWithStatus.find(c => c.phone === selectedConversation)
@@ -569,7 +695,6 @@ export default function WhatsAppPage() {
     } else {
       setActiveFilter(filter)
     }
-    // Reset manual selection when filter changes
     setUserManuallySelected(false)
     setReplyToMessage(null)
   }
@@ -623,383 +748,462 @@ export default function WhatsAppPage() {
   }
   
   return (
-    <div className="flex flex-col h-[calc(100vh-100px)]">
-      {/* Compact Header */}
-      <div className="flex items-center justify-between gap-4 mb-3 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-lg bg-emerald-50">
-            <MessageSquare className="h-4 w-4 text-emerald-600" />
+    <TooltipProvider>
+      <div className="flex flex-col h-[calc(100vh-100px)]">
+        {/* Compact Header */}
+        <div className="flex items-center justify-between gap-4 mb-3 flex-shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-emerald-50">
+              <MessageSquare className="h-4 w-4 text-emerald-600" />
+            </div>
+            <h1 className="text-lg font-semibold text-foreground">Wiadomości WhatsApp</h1>
           </div>
-          <h1 className="text-lg font-semibold text-foreground">Wiadomości WhatsApp</h1>
-        </div>
-        
-        <div className="flex gap-2">
-          {activeFilter !== 'all' && (
-            <Button variant="ghost" size="sm" onClick={() => handleStatClick('all')} className="h-8 text-xs">
-              <X className="h-3 w-3 mr-1" />
-              Wyczyść filtr
+          
+          <div className="flex gap-2">
+            {activeFilter !== 'all' && (
+              <Button variant="ghost" size="sm" onClick={() => handleStatClick('all')} className="h-8 text-xs">
+                <X className="h-3 w-3 mr-1" />
+                Wyczyść filtr
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={fetchMessages} className="h-8 text-xs">
+              <RefreshCw className="h-3 w-3 mr-1" />
+              Odśwież
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={fetchMessages} className="h-8 text-xs">
-            <RefreshCw className="h-3 w-3 mr-1" />
-            Odśwież
-          </Button>
+          </div>
         </div>
-      </div>
-      
-      {/* Compact Filter Tiles */}
-      <div className="flex gap-2 mb-3 flex-shrink-0 flex-wrap">
-        <button
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-            activeFilter === 'all' 
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-700' 
-              : 'bg-background border-border hover:bg-muted/50'
-          }`}
-          onClick={() => handleStatClick('all')}
-        >
-          <MessageSquare className="h-4 w-4" />
-          <span className="font-medium">{stats.all}</span>
-          <span className="text-muted-foreground">Wszystkie</span>
-        </button>
         
-        <button
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-            activeFilter === 'action_required' 
-              ? 'bg-amber-50 border-amber-300 text-amber-700' 
-              : 'bg-background border-border hover:bg-muted/50'
-          }`}
-          onClick={() => handleStatClick('action_required')}
-        >
-          <AlertTriangle className="h-4 w-4" />
-          <span className="font-medium">{stats.actionRequired}</span>
-          <span className="text-muted-foreground">Wymagają odpowiedzi</span>
-        </button>
-        
-        <button
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-            activeFilter === 'handled_by_ai' 
-              ? 'bg-blue-50 border-blue-300 text-blue-700' 
-              : 'bg-background border-border hover:bg-muted/50'
-          }`}
-          onClick={() => handleStatClick('handled_by_ai')}
-        >
-          <Bot className="h-4 w-4" />
-          <span className="font-medium">{stats.handledByAi}</span>
-          <span className="text-muted-foreground">AI</span>
-        </button>
-        
-        <button
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-            activeFilter === 'attachments' 
-              ? 'bg-purple-50 border-purple-300 text-purple-700' 
-              : 'bg-background border-border hover:bg-muted/50'
-          }`}
-          onClick={() => handleStatClick('attachments')}
-          title="Liczba załączników w wiadomościach WhatsApp"
-        >
-          <Paperclip className="h-4 w-4" />
-          <span className="font-medium">{stats.totalAttachments}</span>
-          <span className="text-muted-foreground">Załączniki</span>
-        </button>
-        
-        {stats.unrecognized > 0 && (
+        {/* New Filter Tiles - Accountant Work Queue */}
+        <div className="flex gap-2 mb-3 flex-shrink-0 flex-wrap">
+          {/* Nieprzeczytane */}
           <button
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-              activeFilter === 'unrecognized' 
-                ? 'bg-red-50 border-red-300 text-red-700' 
-                : 'bg-background border-border hover:bg-muted/50'
+              activeFilter === 'unread' 
+                ? 'bg-blue-50 border-blue-300 text-blue-700' 
+                : stats.unread > 0 
+                  ? 'bg-blue-50/50 border-blue-200 hover:bg-blue-50'
+                  : 'bg-background border-border hover:bg-muted/50'
             }`}
-            onClick={() => handleStatClick('unrecognized')}
+            onClick={() => handleStatClick('unread')}
           >
-            <AlertCircle className="h-4 w-4" />
-            <span className="font-medium">{stats.unrecognized}</span>
-            <span className="text-muted-foreground">Nierozpoznane</span>
+            <Eye className="h-4 w-4" />
+            <span className="font-medium">{stats.unread}</span>
+            <span className="text-muted-foreground">Nieprzeczytane</span>
           </button>
-        )}
-      </div>
-      
-      {/* Main Content */}
-      <div className="grid lg:grid-cols-3 gap-3 flex-1 min-h-0">
-        {/* Conversations List */}
-        <Card className="lg:col-span-1 flex flex-col min-h-0">
-          <CardHeader className="py-2 px-3 border-b flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-medium">
-                Konwersacje ({filteredConversations.length})
-              </CardTitle>
-              {activeFilter !== 'all' && (
-                <Badge variant="secondary" className="text-[10px] h-5">
-                  {activeFilter === 'action_required' && 'Wymagające'}
-                  {activeFilter === 'handled_by_ai' && 'AI'}
-                  {activeFilter === 'attachments' && 'Załączniki'}
-                  {activeFilter === 'unrecognized' && 'Nierozpoznane'}
-                </Badge>
-              )}
-            </div>
-          </CardHeader>
-          <div className="flex-1 overflow-y-auto min-h-0">
-            {filteredConversations.length === 0 ? (
-              <div className="p-6 text-center text-muted-foreground">
-                <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                <p className="text-sm">
-                  {activeFilter === 'all' 
-                    ? 'Brak konwersacji' 
-                    : 'Brak konwersacji dla wybranego filtra'}
-                </p>
-              </div>
-            ) : (
-              filteredConversations.map((conv) => (
-                <div
-                  key={conv.phone}
-                  className={`px-3 py-2.5 border-b cursor-pointer transition-all ${
-                    selectedConversation === conv.phone 
-                      ? 'bg-emerald-50 border-l-2 border-l-emerald-500' 
-                      : conv.status === 'action_required'
-                        ? 'bg-amber-50/50 hover:bg-amber-50'
-                        : conv.unreadCount > 0
-                          ? 'bg-blue-50/30 hover:bg-blue-50/50'
-                          : 'hover:bg-muted/50'
-                  }`}
-                  onClick={() => handleSelectConversation(conv.phone)}
-                >
-                  <div className="flex items-start gap-2">
-                    <Avatar className="h-8 w-8 flex-shrink-0">
-                      <AvatarFallback className={`text-xs ${
-                        conv.unreadCount > 0 
-                          ? 'bg-emerald-200 text-emerald-800 font-bold' 
-                          : 'bg-emerald-100 text-emerald-700'
-                      }`}>
-                        {getInitials(conv.displayName)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      {/* Name row */}
-                      <div className="flex items-center gap-1 mb-0.5">
-                        <span className={`text-sm truncate ${
-                          conv.unreadCount > 0 || conv.status === 'action_required' 
-                            ? 'font-semibold' 
-                            : 'font-medium'
-                        } ${
-                          conv.status === 'action_required' ? 'text-amber-900' : ''
-                        }`}>
-                          {conv.displayName}
-                        </span>
-                        {conv.unreadCount > 0 && (
-                          <Badge className="h-4 min-w-[16px] p-0 text-[9px] bg-emerald-500 justify-center">
-                            {conv.unreadCount}
-                          </Badge>
-                        )}
-                      </div>
-                      
-                      {/* Badges row - compact */}
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {conv.status === 'action_required' && (
-                          <Badge variant="outline" className="h-4 px-1 text-[9px] border-amber-300 text-amber-700 bg-amber-50">
-                            Nowa
-                          </Badge>
-                        )}
-                        {conv.userRole && (
-                          <Badge variant="secondary" className="h-4 px-1 text-[9px]">
-                            {roleLabels[conv.userRole] || conv.userRole}
-                          </Badge>
-                        )}
-                        {conv.companyName && (
-                          <Badge variant="outline" className="h-4 px-1 text-[9px]">
-                            {conv.companyName}
-                          </Badge>
-                        )}
-                        {conv.hasAttachments && (
-                          <Paperclip className="h-3 w-3 text-muted-foreground" />
-                        )}
-                        {conv.handledByAi && (
-                          <Bot className="h-3 w-3 text-blue-500" />
-                        )}
-                      </div>
-                      
-                      {/* Time */}
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {formatDateTime(conv.lastMessageTime)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
+          
+          {/* Wymagają odpowiedzi */}
+          <button
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
+              activeFilter === 'action_required' 
+                ? 'bg-amber-50 border-amber-300 text-amber-700' 
+                : stats.actionRequired > 0 
+                  ? 'bg-amber-50/50 border-amber-200 hover:bg-amber-50'
+                  : 'bg-background border-border hover:bg-muted/50'
+            }`}
+            onClick={() => handleStatClick('action_required')}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            <span className="font-medium">{stats.actionRequired}</span>
+            <span className="text-muted-foreground">Wymagają odpowiedzi</span>
+          </button>
+          
+          {/* AI odpowiedziało */}
+          <button
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
+              activeFilter === 'ai_replied' 
+                ? 'bg-purple-50 border-purple-300 text-purple-700' 
+                : stats.aiReplied > 0 
+                  ? 'bg-purple-50/50 border-purple-200 hover:bg-purple-50'
+                  : 'bg-background border-border hover:bg-muted/50'
+            }`}
+            onClick={() => handleStatClick('ai_replied')}
+          >
+            <Bot className="h-4 w-4" />
+            <span className="font-medium">{stats.aiReplied}</span>
+            <span className="text-muted-foreground">AI odpowiedziało</span>
+          </button>
+          
+          {/* Nowe załączniki */}
+          <button
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
+              activeFilter === 'new_attachments' 
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700' 
+                : stats.newAttachments > 0 
+                  ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-50'
+                  : 'bg-background border-border hover:bg-muted/50'
+            }`}
+            onClick={() => handleStatClick('new_attachments')}
+          >
+            <Paperclip className="h-4 w-4" />
+            <span className="font-medium">{stats.newAttachments}</span>
+            <span className="text-muted-foreground">Nowe załączniki</span>
+          </button>
+        </div>
         
-        {/* Conversation Detail */}
-        <Card className="lg:col-span-2 flex flex-col min-h-0">
-          {selectedConv ? (
-            <>
-              {/* Minimal context bar */}
-              <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 flex-shrink-0">
-                <span className="text-sm text-muted-foreground">
-                  Rozmowa WhatsApp · {selectedConv.companyName || 'Brak firmy'} · {selectedConv.messages.length} wiadomości
-                </span>
-                {selectedConv.hasAttachments && (
-                  <Badge variant="outline" className="text-[10px]">
-                    <Paperclip className="h-3 w-3 mr-1" />
-                    {selectedConv.attachmentCount} załączników
+        {/* Main Content */}
+        <div className="grid lg:grid-cols-3 gap-3 flex-1 min-h-0">
+          {/* Conversations List */}
+          <Card className="lg:col-span-1 flex flex-col min-h-0">
+            <CardHeader className="py-2 px-3 border-b flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-medium">
+                  Konwersacje ({filteredConversations.length})
+                </CardTitle>
+                {activeFilter !== 'all' && (
+                  <Badge variant="secondary" className="text-[10px] h-5">
+                    {activeFilter === 'unread' && 'Nieprzeczytane'}
+                    {activeFilter === 'action_required' && 'Wymagające'}
+                    {activeFilter === 'ai_replied' && 'AI'}
+                    {activeFilter === 'new_attachments' && 'Załączniki'}
                   </Badge>
                 )}
               </div>
-              
-              {/* Composer - always at top, visible */}
-              {viewMode === 'accountant' && (
-                <div className="px-4 py-3 border-b bg-background flex-shrink-0">
-                  {/* Reply indicator */}
-                  {replyToMessage && (
-                    <div className="flex items-center gap-2 mb-2 p-2 bg-muted/50 rounded-lg border-l-2 border-emerald-500">
-                      <Reply className="h-4 w-4 text-emerald-600 flex-shrink-0" />
-                      <span className="text-xs text-muted-foreground flex-1 truncate">
-                        Odpowiadasz na: {getReplyPreview(replyToMessage)}
-                      </span>
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="h-6 w-6 p-0"
-                        onClick={handleCancelReply}
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  )}
-                  
-                  <div className="flex gap-2">
-                    <Textarea
-                      ref={textareaRef}
-                      placeholder="Napisz odpowiedź..."
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          handleSendReply()
-                        }
-                      }}
-                      className="flex-1 min-h-[50px] max-h-[100px] resize-none text-sm"
-                      disabled={sending}
-                    />
-                    <Button 
-                      onClick={handleSendReply} 
-                      disabled={!replyText.trim() || sending} 
-                      className="bg-emerald-600 hover:bg-emerald-700 self-end h-10"
-                    >
-                      {sending ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Send className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
-                    Enter = wyślij, Shift+Enter = nowa linia
+            </CardHeader>
+            <div className="flex-1 overflow-y-auto min-h-0">
+              {filteredConversations.length === 0 ? (
+                <div className="p-6 text-center text-muted-foreground">
+                  <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">
+                    Brak konwersacji dla tego filtra
                   </p>
                 </div>
-              )}
-              
-              {/* Messages - scrollable, newest first */}
-              <div className="flex-1 overflow-y-auto min-h-0 p-4">
-                <div className="space-y-2">
-                  {selectedConv.messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex group ${msg.direction === 'outgoing' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      <div className="relative max-w-[80%]">
-                        {/* Message bubble */}
-                        <div
-                          className={`p-2.5 transition-all ${
-                            replyToMessage?.id === msg.id 
-                              ? 'ring-2 ring-emerald-400 ring-offset-1' 
-                              : ''
-                          } ${
-                            msg.direction === 'outgoing'
-                              ? 'bg-emerald-700 text-white rounded-xl rounded-br-sm'
-                              : 'bg-muted/60 border text-foreground rounded-xl rounded-bl-sm'
-                          }`}
-                        >
-                          {/* Media indicator */}
-                          {msg.num_media > 0 && (
-                            <div className={`flex items-center gap-2 mb-1.5 p-1.5 rounded text-xs ${
-                              msg.direction === 'outgoing' ? 'bg-white/10' : 'bg-muted'
-                            }`}>
-                              {getMessageTypeIcon(msg)}
-                              <span>{msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}</span>
-                              {msg.media_url && (
-                                <a 
-                                  href={msg.media_url} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  className={`ml-auto px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                    msg.direction === 'outgoing' 
-                                      ? 'bg-white/20 hover:bg-white/30' 
-                                      : 'bg-primary/10 hover:bg-primary/20 text-primary'
-                                  }`}
-                                >
-                                  Otwórz
-                                </a>
-                              )}
-                            </div>
-                          )}
-                          
-                          {/* Content */}
-                          <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                            {msg.body || <span className="italic opacity-60">[Brak treści]</span>}
-                          </p>
-                          
-                          {/* Footer */}
-                          <div className={`flex items-center gap-1.5 text-[10px] mt-1 ${
-                            msg.direction === 'outgoing' ? 'text-white/60' : 'text-muted-foreground'
+              ) : (
+                filteredConversations.map((conv) => (
+                  <div
+                    key={conv.phone}
+                    className={`px-3 py-2.5 border-b cursor-pointer transition-all ${
+                      selectedConversation === conv.phone 
+                        ? 'bg-emerald-50 border-l-2 border-l-emerald-500' 
+                        : conv.unreadCount > 0
+                          ? 'bg-blue-50/30 hover:bg-blue-50/50'
+                          : conv.status === 'action_required'
+                            ? 'bg-amber-50/50 hover:bg-amber-50'
+                            : 'hover:bg-muted/50'
+                    }`}
+                    onClick={() => handleSelectConversation(conv.phone)}
+                  >
+                    <div className="flex items-start gap-2">
+                      <Avatar className="h-8 w-8 flex-shrink-0">
+                        <AvatarFallback className={`text-xs ${
+                          conv.unreadCount > 0 
+                            ? 'bg-blue-200 text-blue-800 font-bold' 
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {getInitials(conv.displayName)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        {/* Name row */}
+                        <div className="flex items-center gap-1 mb-0.5">
+                          <span className={`text-sm truncate ${
+                            conv.unreadCount > 0 || conv.status === 'action_required' 
+                              ? 'font-semibold' 
+                              : 'font-medium'
                           }`}>
-                            <span>{formatTime(msg.created_at)}</span>
-                            {msg.direction === 'outgoing' && (
-                              <CheckCircle2 className="h-3 w-3" />
+                            {conv.displayName}
+                          </span>
+                        </div>
+                        
+                        {/* Badges row - compact with counts */}
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {conv.unreadCount > 0 && (
+                            <Badge className="h-4 min-w-[16px] p-0 px-1 text-[9px] bg-blue-500 justify-center">
+                              {conv.unreadCount} nowe
+                            </Badge>
+                          )}
+                          {conv.status === 'action_required' && (
+                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-amber-300 text-amber-700 bg-amber-50">
+                              Wymaga odpowiedzi
+                            </Badge>
+                          )}
+                          {conv.unviewedAiCount > 0 && (
+                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-purple-300 text-purple-700 bg-purple-50">
+                              <Bot className="h-2.5 w-2.5 mr-0.5" />
+                              {conv.unviewedAiCount}
+                            </Badge>
+                          )}
+                          {conv.unviewedAttachmentCount > 0 && (
+                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-emerald-300 text-emerald-700 bg-emerald-50">
+                              <Paperclip className="h-2.5 w-2.5 mr-0.5" />
+                              {conv.unviewedAttachmentCount}
+                            </Badge>
+                          )}
+                          {conv.userRole && (
+                            <Badge variant="secondary" className="h-4 px-1 text-[9px]">
+                              {roleLabels[conv.userRole] || conv.userRole}
+                            </Badge>
+                          )}
+                        </div>
+                        
+                        {/* Time */}
+                        <p className="text-[10px] text-muted-foreground mt-0.5">
+                          {formatDateTime(conv.lastMessageTime)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+          
+          {/* Conversation Detail */}
+          <Card className="lg:col-span-2 flex flex-col min-h-0">
+            {selectedConv ? (
+              <>
+                {/* Minimal context bar with Mark All Reviewed button */}
+                <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 flex-shrink-0">
+                  <span className="text-sm text-muted-foreground">
+                    Rozmowa WhatsApp · {selectedConv.companyName || 'Brak firmy'} · {selectedConv.messages.length} wiadomości
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {(selectedConv.unreadCount > 0 || selectedConv.unviewedAiCount > 0 || selectedConv.unviewedAttachmentCount > 0) && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="h-7 text-xs"
+                            onClick={() => handleMarkAllReviewed(selectedConv)}
+                          >
+                            <CheckCircle2 className="h-3 w-3 mr-1" />
+                            Oznacz wszystko
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          Oznacz wszystkie wiadomości jako sprawdzone
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
+                
+                {/* Composer - always at top, visible */}
+                {viewMode === 'accountant' && (
+                  <div className="px-4 py-3 border-b bg-background flex-shrink-0">
+                    {/* Reply indicator */}
+                    {replyToMessage && (
+                      <div className="flex items-center gap-2 mb-2 p-2 bg-muted/50 rounded-lg border-l-2 border-emerald-500">
+                        <Reply className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+                        <span className="text-xs text-muted-foreground flex-1 truncate">
+                          Odpowiadasz na: {getReplyPreview(replyToMessage)}
+                        </span>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-6 w-6 p-0"
+                          onClick={handleCancelReply}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                    
+                    <div className="flex gap-2">
+                      <Textarea
+                        ref={textareaRef}
+                        placeholder="Napisz odpowiedź..."
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            handleSendReply()
+                          }
+                        }}
+                        className="flex-1 min-h-[50px] max-h-[100px] resize-none text-sm"
+                        disabled={sending}
+                      />
+                      <Button 
+                        onClick={handleSendReply} 
+                        disabled={!replyText.trim() || sending} 
+                        className="bg-emerald-600 hover:bg-emerald-700 self-end h-10"
+                      >
+                        {sending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Enter = wyślij, Shift+Enter = nowa linia
+                    </p>
+                  </div>
+                )}
+                
+                {/* Messages - scrollable, newest first */}
+                <div className="flex-1 overflow-y-auto min-h-0 p-4">
+                  <div className="space-y-2">
+                    {selectedConv.messages.map((msg) => {
+                      const reviewState = getMessageReviewState(msg)
+                      const isIncoming = msg.direction === 'incoming'
+                      const isAi = isAiMessage(msg)
+                      const hasAttach = hasAttachment(msg)
+                      
+                      // Determine what checkboxes to show
+                      const showMessageCheck = isIncoming
+                      const showAiCheck = isAi
+                      const showAttachmentCheck = hasAttach
+                      
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex group ${msg.direction === 'outgoing' ? 'justify-end' : 'justify-start'}`}
+                        >
+                          <div className="relative max-w-[80%]">
+                            {/* Message bubble */}
+                            <div
+                              className={`p-2.5 transition-all ${
+                                replyToMessage?.id === msg.id 
+                                  ? 'ring-2 ring-emerald-400 ring-offset-1' 
+                                  : ''
+                              } ${
+                                msg.direction === 'outgoing'
+                                  ? 'bg-emerald-700 text-white rounded-xl rounded-br-sm'
+                                  : 'bg-muted/60 border text-foreground rounded-xl rounded-bl-sm'
+                              } ${
+                                isIncoming && !reviewState.is_reviewed 
+                                  ? 'border-l-2 border-l-blue-400' 
+                                  : ''
+                              }`}
+                            >
+                              {/* Media indicator */}
+                              {msg.num_media > 0 && (
+                                <div className={`flex items-center gap-2 mb-1.5 p-1.5 rounded text-xs ${
+                                  msg.direction === 'outgoing' ? 'bg-white/10' : 'bg-muted'
+                                }`}>
+                                  {getMessageTypeIcon(msg)}
+                                  <span>{msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}</span>
+                                  {msg.media_url && (
+                                    <a 
+                                      href={msg.media_url} 
+                                      target="_blank" 
+                                      rel="noopener noreferrer"
+                                      className={`ml-auto px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                                        msg.direction === 'outgoing' 
+                                          ? 'bg-white/20 hover:bg-white/30' 
+                                          : 'bg-primary/10 hover:bg-primary/20 text-primary'
+                                      }`}
+                                    >
+                                      Otwórz
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+                              
+                              {/* Content */}
+                              <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                                {msg.body || <span className="italic opacity-60">[Brak treści]</span>}
+                              </p>
+                              
+                              {/* Footer */}
+                              <div className={`flex items-center gap-1.5 text-[10px] mt-1 ${
+                                msg.direction === 'outgoing' ? 'text-white/60' : 'text-muted-foreground'
+                              }`}>
+                                <span>{formatTime(msg.created_at)}</span>
+                                {msg.direction === 'outgoing' && (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                )}
+                                {isAi && (
+                                  <Badge variant="secondary" className="h-3.5 text-[8px] px-1">
+                                    AI
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                            
+                            {/* Review checkboxes - visible on hover or if not reviewed */}
+                            {viewMode === 'accountant' && (showMessageCheck || showAiCheck || showAttachmentCheck) && (
+                              <div className={`absolute -bottom-5 ${msg.direction === 'outgoing' ? 'right-0' : 'left-0'} flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 rounded px-2 py-0.5 shadow-sm border ${
+                                (!reviewState.is_reviewed && isIncoming) || 
+                                (!reviewState.ai_response_reviewed && isAi) || 
+                                (!reviewState.attachment_reviewed && hasAttach) 
+                                  ? 'opacity-100' 
+                                  : ''
+                              }`}>
+                                {showMessageCheck && (
+                                  <label className="flex items-center gap-1 text-[10px] cursor-pointer">
+                                    <Checkbox 
+                                      checked={reviewState.is_reviewed}
+                                      onCheckedChange={(checked) => 
+                                        handleToggleMessageReviewed(msg.id, 'message', checked as boolean)
+                                      }
+                                      className="h-3 w-3"
+                                    />
+                                    <span className={reviewState.is_reviewed ? 'text-muted-foreground' : 'text-blue-600 font-medium'}>
+                                      Sprawdzone
+                                    </span>
+                                  </label>
+                                )}
+                                {showAiCheck && (
+                                  <label className="flex items-center gap-1 text-[10px] cursor-pointer">
+                                    <Checkbox 
+                                      checked={reviewState.ai_response_reviewed}
+                                      onCheckedChange={(checked) => 
+                                        handleToggleMessageReviewed(msg.id, 'ai_response', checked as boolean)
+                                      }
+                                      className="h-3 w-3"
+                                    />
+                                    <span className={reviewState.ai_response_reviewed ? 'text-muted-foreground' : 'text-purple-600 font-medium'}>
+                                      Sprawdzone AI
+                                    </span>
+                                  </label>
+                                )}
+                                {showAttachmentCheck && (
+                                  <label className="flex items-center gap-1 text-[10px] cursor-pointer">
+                                    <Checkbox 
+                                      checked={reviewState.attachment_reviewed}
+                                      onCheckedChange={(checked) => 
+                                        handleToggleMessageReviewed(msg.id, 'attachment', checked as boolean)
+                                      }
+                                      className="h-3 w-3"
+                                    />
+                                    <span className={reviewState.attachment_reviewed ? 'text-muted-foreground' : 'text-emerald-600 font-medium'}>
+                                      Załącznik sprawdzony
+                                    </span>
+                                  </label>
+                                )}
+                              </div>
                             )}
-                            {msg.answer_source?.includes('ai') && (
-                              <Badge variant="secondary" className="h-3.5 text-[8px] px-1">
-                                AI
-                              </Badge>
+                            
+                            {/* Reply action - visible on hover */}
+                            {viewMode === 'accountant' && isIncoming && (
+                              <div className={`absolute top-1 ${msg.direction === 'outgoing' ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
+                                      <MoreHorizontal className="h-3 w-3" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align={msg.direction === 'outgoing' ? 'start' : 'end'}>
+                                    <DropdownMenuItem onClick={() => handleReplyToMessage(msg)}>
+                                      <Reply className="h-3 w-3 mr-2" />
+                                      Odpowiedz
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
                             )}
                           </div>
                         </div>
-                        
-                        {/* Reply action - visible on hover */}
-                        {viewMode === 'accountant' && msg.direction === 'incoming' && (
-                          <div className={`absolute top-1 ${msg.direction === 'outgoing' ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
-                                  <MoreHorizontal className="h-3 w-3" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align={msg.direction === 'outgoing' ? 'start' : 'end'}>
-                                <DropdownMenuItem onClick={() => handleReplyToMessage(msg)}>
-                                  <Reply className="h-3 w-3 mr-2" />
-                                  Odpowiedz
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                      )
+                    })}
+                  </div>
                 </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+                <MessageSquare className="h-12 w-12 text-muted-foreground/30 mb-3" />
+                <h3 className="text-base font-medium mb-1">Wybierz konwersację</h3>
+                <p className="text-muted-foreground text-sm">
+                  Kliknij konwersację po lewej stronie
+                </p>
               </div>
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-              <MessageSquare className="h-12 w-12 text-muted-foreground/30 mb-3" />
-              <h3 className="text-base font-medium mb-1">Wybierz konwersację</h3>
-              <p className="text-muted-foreground text-sm">
-                Kliknij konwersację po lewej stronie
-              </p>
-            </div>
-          )}
-        </Card>
+            )}
+          </Card>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   )
 }
