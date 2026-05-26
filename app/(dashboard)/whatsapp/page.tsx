@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { 
   MessageSquare,
   Send,
@@ -81,8 +81,10 @@ export default function WhatsAppPage() {
   // Get the actual user (prefer authUser, fallback to currentUser from context)
   const user = authUser || currentUser
   
-  // Get user's accessible company IDs
-  const accessibleCompanyIds = userCompanies.map(c => c.id)
+  // Get user's accessible company IDs - memoized to prevent infinite re-renders
+  const accessibleCompanyIds = useMemo(() => {
+    return userCompanies.map(c => c.id)
+  }, [userCompanies])
   
   // Pobierz wiadomości z bazy
   const fetchMessages = useCallback(async () => {
@@ -157,7 +159,7 @@ export default function WhatsAppPage() {
     } finally {
       setLoading(false)
     }
-  }, [user, activeCompany, accessibleCompanyIds])
+  }, [user?.id, user?.role, activeCompany?.id, accessibleCompanyIds])
   
   // Pobierz wiadomości przy montowaniu i zmianie firmy
   useEffect(() => {
