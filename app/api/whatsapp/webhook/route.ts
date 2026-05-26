@@ -18,9 +18,6 @@ import {
 } from '@/lib/intent-matcher'
 import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
 
-// Initialize Supabase client
-const supabase = createServiceRoleClient()
-
 // Types
 interface UserWithCompanies {
   id: string
@@ -55,6 +52,7 @@ function getFileExtension(contentType: string | null): string {
 // Twilio webhook - receives incoming WhatsApp messages
 export async function POST(request: NextRequest) {
   const startTime = Date.now()
+  const supabase = createServiceRoleClient()
   
   try {
     const formData = await request.formData()
@@ -186,7 +184,7 @@ export async function POST(request: NextRequest) {
     let intentResult: IntentMatchResult | null = null
     
     try {
-      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany)
+      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
       responseMessage = result.response
       intentResult = result.intentResult
     } catch (responseError) {
@@ -279,7 +277,8 @@ async function createAIResponse(
   body: string,
   hasMedia: boolean,
   user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null
+  matchedCompany: { id: string; name: string } | null,
+  supabase: ReturnType<typeof createServiceRoleClient>
 ): Promise<AIResponseResult> {
   const normalizedMessage = normalizeText(body)
   const userName = user?.name?.split(' ')[0] || ''

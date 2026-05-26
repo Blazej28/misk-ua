@@ -20,8 +20,13 @@ const ThemeVariantContext = createContext<ThemeVariantContextValue | null>(null)
 
 export function useThemeVariant() {
   const context = useContext(ThemeVariantContext)
+  // Return default values if not in provider (e.g., during static generation)
   if (!context) {
-    throw new Error('useThemeVariant must be used within ThemeVariantProvider')
+    return {
+      variant: 'current' as ThemeVariant,
+      setVariant: () => {},
+      isNimda: false
+    }
   }
   return context
 }
