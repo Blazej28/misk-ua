@@ -234,13 +234,6 @@ export function AppSidebar() {
       requiresAccountant: true,
     },
     { 
-      title: 'Wzorce intencji AI', 
-      icon: Bot, 
-      href: '/admin/intent-patterns',
-      badge: null,
-      requiresAccountant: true,
-    },
-    { 
       title: 'Ustawienia firmy', 
       icon: Settings, 
       href: '/settings',
