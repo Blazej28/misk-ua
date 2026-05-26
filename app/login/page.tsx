@@ -111,13 +111,13 @@ export default function LoginPage() {
   const clientUsers = getClientUsers()
   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-sky-100 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
       <div className="w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-start">
         {/* Login Form */}
-        <Card className="w-full bg-white/95 backdrop-blur border-blue-100 shadow-xl shadow-blue-100/50">
+        <Card className="w-full">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
-              <div className="relative h-16 w-16 overflow-hidden rounded-xl ring-2 ring-blue-100">
+              <div className="relative h-16 w-16 overflow-hidden rounded-xl">
                 <Image
                   src="/images/logo.png"
                   alt="Twoja Super Księgowa"
@@ -126,8 +126,8 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-            <CardTitle className="text-2xl text-blue-900">Twoja Super Księgowa</CardTitle>
-            <CardDescription className="text-blue-600/70">
+            <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
+            <CardDescription>
               Zaloguj sie do systemu ksiegowego
             </CardDescription>
           </CardHeader>
@@ -142,7 +142,7 @@ export default function LoginPage() {
               )}
               
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-blue-800">Adres e-mail</Label>
+                <Label htmlFor="email">Adres e-mail</Label>
                 <Input
                   id="email"
                   type="email"
@@ -151,12 +151,11 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  className="bg-white border-blue-200 text-blue-900 placeholder:text-blue-300 focus:border-blue-400 focus:ring-blue-400"
                 />
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="password" className="text-blue-800">Haslo</Label>
+                <Label htmlFor="password">Haslo</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -166,7 +165,7 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     autoComplete="current-password"
-                    className="pr-10 bg-white border-blue-200 text-blue-900 placeholder:text-blue-300 focus:border-blue-400 focus:ring-blue-400"
+                    className="pr-10"
                   />
                   <Button
                     type="button"
@@ -176,15 +175,15 @@ export default function LoginPage() {
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-blue-400" />
+                      <EyeOff className="h-4 w-4 text-muted-foreground" />
                     ) : (
-                      <Eye className="h-4 w-4 text-blue-400" />
+                      <Eye className="h-4 w-4 text-muted-foreground" />
                     )}
                   </Button>
                 </div>
               </div>
               
-              <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white" disabled={isLoading}>
+              <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -201,8 +200,8 @@ export default function LoginPage() {
           </CardContent>
           
           <CardFooter className="flex flex-col">
-            <p className="text-xs text-blue-500 text-center">
-              Domyslne haslo testowe dla wszystkich uzytkownikow: <strong className="text-blue-700">12345678</strong>
+            <p className="text-xs text-muted-foreground text-center">
+              Domyslne haslo testowe dla wszystkich uzytkownikow: <strong>12345678</strong>
             </p>
           </CardFooter>
         </Card>
@@ -210,15 +209,15 @@ export default function LoginPage() {
         {/* Quick Login Panel */}
         <div className="space-y-6">
           {/* Accountant Users */}
-          <Card className="bg-white/95 backdrop-blur border-blue-100 shadow-xl shadow-blue-100/50">
+          <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-blue-500 text-white">
-                  <User className="h-4 w-4" />
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <User className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg text-blue-900">Panel Ksiegowej</CardTitle>
-                  <CardDescription className="text-xs text-blue-600/70">
+                  <CardTitle className="text-lg">Panel Ksiegowej</CardTitle>
+                  <CardDescription className="text-xs">
                     Dostep do wszystkich firm i funkcji administracyjnych
                   </CardDescription>
                 </div>
@@ -231,14 +230,14 @@ export default function LoginPage() {
                   <Button
                     key={user.id}
                     variant="outline"
-                    className="w-full justify-start h-auto py-3 bg-blue-50/50 border-blue-200 hover:bg-blue-100 hover:border-blue-300 text-blue-900"
+                    className="w-full justify-start h-auto py-3"
                     onClick={() => handleQuickLogin(user.email)}
                     disabled={isLoading}
                   >
                     <div className="flex flex-col items-start text-left">
-                      <span className="font-medium text-blue-900">{user.name}</span>
-                      <span className="text-xs text-blue-500">{user.email}</span>
-                      <span className="text-xs text-blue-600 font-medium mt-1">
+                      <span className="font-medium">{user.name}</span>
+                      <span className="text-xs text-muted-foreground">{user.email}</span>
+                      <span className="text-xs text-primary mt-1">
                         {companies.length} {companies.length === 1 ? 'firma' : companies.length < 5 ? 'firmy' : 'firm'}
                       </span>
                     </div>
@@ -249,15 +248,15 @@ export default function LoginPage() {
           </Card>
           
           {/* Client Users */}
-          <Card className="bg-white/95 backdrop-blur border-sky-100 shadow-xl shadow-sky-100/50">
+          <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-sky-500 text-white">
-                  <Building2 className="h-4 w-4" />
+                <div className="p-2 rounded-lg bg-secondary/10">
+                  <Building2 className="h-4 w-4 text-secondary" />
                 </div>
                 <div>
-                  <CardTitle className="text-lg text-sky-900">Panel Klienta</CardTitle>
-                  <CardDescription className="text-xs text-sky-600/70">
+                  <CardTitle className="text-lg">Panel Klienta</CardTitle>
+                  <CardDescription className="text-xs">
                     Dostep do dokumentow i faktur wlasnych firm
                   </CardDescription>
                 </div>
@@ -272,21 +271,21 @@ export default function LoginPage() {
                   <Button
                     key={user.id}
                     variant="outline"
-                    className="w-full justify-start h-auto py-3 bg-sky-50/50 border-sky-200 hover:bg-sky-100 hover:border-sky-300 text-sky-900"
+                    className="w-full justify-start h-auto py-3"
                     onClick={() => handleQuickLogin(user.email)}
                     disabled={isLoading}
                   >
                     <div className="flex flex-col items-start text-left">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-sky-900">{user.name}</span>
+                        <span className="font-medium">{user.name}</span>
                         {isAdmin && (
-                          <span className="text-[10px] bg-sky-500 text-white px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">
                             Admin
                           </span>
                         )}
                       </div>
-                      <span className="text-xs text-sky-500">{user.email}</span>
-                      <span className="text-xs text-sky-600 mt-1">
+                      <span className="text-xs text-muted-foreground">{user.email}</span>
+                      <span className="text-xs text-muted-foreground mt-1">
                         {companies.map(c => c.name).join(', ')}
                       </span>
                     </div>
