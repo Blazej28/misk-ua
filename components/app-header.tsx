@@ -20,6 +20,7 @@ import { useAuth } from '@/lib/auth'
 import { Badge } from '@/components/ui/badge'
 import { mockNotifications } from '@/lib/mock-data'
 
+// App Header component for the dashboard
 export function AppHeader() {
   const { currentUser } = useApp()
   const { logout } = useAuth()
