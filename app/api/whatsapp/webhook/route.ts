@@ -224,7 +224,9 @@ export async function POST(request: NextRequest) {
         company_id: matchedCompany?.id || null,
         company_name: matchedCompany?.name || null
       })
-      .catch(err => console.error('[v0] Error saving outgoing message:', err))
+      .then(({ error }) => {
+        if (error) console.error('[v0] Error saving outgoing message:', error)
+      })
     
     // Sanitize response for Twilio
     const sanitizedResponse = sanitizeForTwilio(responseMessage)
