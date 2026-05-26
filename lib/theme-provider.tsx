@@ -117,8 +117,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
 export function useTheme() {
   const context = useContext(ThemeContext)
+  // Return default values if not in provider (e.g., during static generation)
   if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider')
+    return {
+      theme: 'system' as Theme,
+      resolvedTheme: 'light' as 'light' | 'dark',
+      setTheme: async () => {},
+      isLoading: false
+    }
   }
   return context
 }
