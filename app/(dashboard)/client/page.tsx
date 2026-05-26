@@ -67,6 +67,11 @@ export default function ClientDashboard() {
   const invoices = getCompanyInvoices(activeCompany.id)
   const documents = getCompanyDocuments(activeCompany.id, currentMonth)
   
+  console.log('[financial-debug] client/page - activeCompany:', activeCompany.id, activeCompany.name)
+  console.log('[financial-debug] client/page - currentMonth:', currentMonth)
+  console.log('[financial-debug] client/page - period from mockMonthlyPeriods:', period)
+  console.log('[financial-debug] client/page - USES MOCK DATA, NOT DATABASE!')
+  
   // Calculate progress
   const totalExpectedDocs = (period?.received_documents || 0) + (period?.missing_documents || 0)
   const progress = totalExpectedDocs > 0 
