@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
         .eq('accountant_user_id', accountantId)
       
       if (codesError) {
-        console.error('[v0] Error fetching codes:', codesError)
+        console.error('[my-link] Error fetching codes:', codesError)
         return NextResponse.json({ success: true, clients: [] })
       }
       
@@ -37,47 +37,78 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: false })
       
       if (error) {
-        console.error('[v0] Error fetching clients:', error)
+        console.error('[my-link] Error fetching clients:', error)
         return NextResponse.json({ success: false, error: 'Failed to fetch clients' }, { status: 500 })
       }
 
       return NextResponse.json({ success: true, clients: clients || [] })
     } catch (error) {
-      console.error('[v0] Error in GET /api/user-accountants (accountantId):', error)
+      console.error('[my-link] Error in GET /api/user-accountants (accountantId):', error)
       return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
     }
   }
 
-  // Pobierz nieprzypisane firmy (dla admina) - firmy bez księgowej w company_users
+  // Pobierz nieprzypisane firmy - firmy bez księgowej w company_users
   if (unassigned === 'true') {
     try {
-      // Pobierz firmy które nie mają żadnego użytkownika z rolą accountant
-      const { data: companies, error } = await supabase
-        .from('companies')
-        .select(`
-          id, 
-          name, 
-          nip, 
-          status,
-          company_users!inner(role)
-        `)
-        .eq('status', 'active')
-        .not('company_users.role', 'eq', 'accountant')
+      console.log('[my-link] fetching unassigned companies')
       
-      if (error) {
-        console.error('[v0] Error fetching unassigned companies:', error)
-        // Fallback - pobierz wszystkie aktywne firmy
-        const { data: allCompanies } = await supabase
-          .from('companies')
-          .select('id, name, nip, status')
-          .eq('status', 'active')
-        
-        return NextResponse.json({ success: true, companies: allCompanies || [] })
+      // Krok 1: Pobierz company_id firm, które mają księgową
+      const { data: assignedRows, error: assignedError } = await supabase
+        .from('company_users')
+        .select('company_id')
+        .eq('role', 'accountant')
+      
+      if (assignedError) {
+        console.error('[my-link] Error fetching assigned companies:', assignedError)
       }
       
-      return NextResponse.json({ success: true, companies: companies || [] })
+      const assignedCompanyIds = [...new Set((assignedRows || []).map(r => r.company_id))]
+      console.log('[my-link] assigned company ids:', assignedCompanyIds)
+      
+      // Krok 2: Pobierz aktywne firmy, które nie mają księgowej
+      let query = supabase
+        .from('companies')
+        .select('id, name, nip, status, created_at')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+      
+      // Filtruj firmy z przypisaną księgową
+      if (assignedCompanyIds.length > 0) {
+        query = query.not('id', 'in', `(${assignedCompanyIds.join(',')})`)
+      }
+      
+      const { data: companies, error } = await query
+      
+      if (error) {
+        console.error('[my-link] Error fetching unassigned companies:', error)
+        return NextResponse.json({ success: true, companies: [] })
+      }
+      
+      // Krok 3: Pobierz właścicieli firm (opcjonalnie)
+      const companiesWithOwner = await Promise.all((companies || []).map(async (company) => {
+        // Spróbuj znaleźć właściciela lub admina firmy
+        const { data: owners } = await supabase
+          .from('company_users')
+          .select('user_id, role, users!inner(name, email)')
+          .eq('company_id', company.id)
+          .in('role', ['company_owner', 'company_admin'])
+          .limit(1)
+        
+        const owner = owners?.[0]
+        const userData = owner?.users as { name?: string; email?: string } | undefined
+        
+        return {
+          ...company,
+          owner_name: userData?.name || 'Brak danych',
+          owner_email: userData?.email || '',
+        }
+      }))
+      
+      console.log('[my-link] unassigned companies count:', companiesWithOwner.length)
+      return NextResponse.json({ success: true, companies: companiesWithOwner })
     } catch (error) {
-      console.error('[v0] Error in GET /api/user-accountants (unassigned):', error)
+      console.error('[my-link] Error in GET /api/user-accountants (unassigned):', error)
       return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
     }
   }
@@ -109,7 +140,7 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: true })
 
     if (error) {
-      console.error('[v0] Error fetching user accountants:', error)
+      console.error('[my-link] Error fetching user accountants:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to fetch accountants' },
         { status: 500 }
@@ -118,7 +149,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, accountants })
   } catch (error) {
-    console.error('[v0] Error in GET /api/user-accountants:', error)
+    console.error('[my-link] Error in GET /api/user-accountants:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -126,12 +157,72 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - dodaj księgową do użytkownika (używane przy rejestracji przez link)
+// POST - dodaj księgową do użytkownika lub przypisz księgową do firmy
 export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   try {
     const body = await request.json()
+    
+    // Nowa akcja: przypisanie księgowej do firmy
+    if (body.action === 'assign_accountant_to_company') {
+      const { companyId, accountantUserId } = body
+      
+      console.log('[my-link] assigning accountant to company', { companyId, accountantUserId })
+      
+      if (!companyId || !accountantUserId) {
+        return NextResponse.json(
+          { success: false, error: 'companyId and accountantUserId are required' },
+          { status: 400 }
+        )
+      }
+      
+      // Sprawdź czy taki wpis już istnieje
+      const { data: existing } = await supabase
+        .from('company_users')
+        .select('id')
+        .eq('user_id', accountantUserId)
+        .eq('company_id', companyId)
+        .eq('role', 'accountant')
+        .single()
+      
+      if (existing) {
+        return NextResponse.json({
+          success: true,
+          message: 'Księgowa jest już przypisana do tej firmy',
+        })
+      }
+      
+      // Utwórz nowy wpis w company_users
+      const { data: companyUser, error } = await supabase
+        .from('company_users')
+        .insert({
+          user_id: accountantUserId,
+          company_id: companyId,
+          role: 'accountant',
+          receives_whatsapp_notifications: true,
+          receives_panel_notifications: true,
+          is_primary_contact: false,
+        })
+        .select()
+        .single()
+      
+      if (error) {
+        console.error('[my-link] Error assigning accountant to company:', error)
+        return NextResponse.json(
+          { success: false, error: 'Nie udało się przypisać księgowej do firmy' },
+          { status: 500 }
+        )
+      }
+      
+      return NextResponse.json({
+        success: true,
+        companyUser,
+        message: 'Firma została przypisana do Ciebie',
+      })
+    }
+    
+    // Standardowa logika: dodaj księgową do użytkownika (rejestracja przez link)
     const { userId, accountantUserId, referralCodeId, isPrimary, isLocked } = body
 
     if (!userId || !accountantUserId) {
@@ -170,7 +261,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error creating user-accountant relation:', error)
+      console.error('[my-link] Error creating user-accountant relation:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to assign accountant' },
         { status: 500 }
@@ -184,7 +275,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, userAccountant })
   } catch (error) {
-    console.error('[v0] Error in POST /api/user-accountants:', error)
+    console.error('[my-link] Error in POST /api/user-accountants:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -226,7 +317,7 @@ export async function DELETE(request: NextRequest) {
       .eq('id', id)
 
     if (error) {
-      console.error('[v0] Error deleting user-accountant relation:', error)
+      console.error('[my-link] Error deleting user-accountant relation:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to remove accountant' },
         { status: 500 }
@@ -235,7 +326,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('[v0] Error in DELETE /api/user-accountants:', error)
+    console.error('[my-link] Error in DELETE /api/user-accountants:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
