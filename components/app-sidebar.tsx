@@ -260,13 +260,11 @@ export function AppSidebar() {
             />
           </div>
           <div className="flex flex-col sidebar-brand-text">
-            <span className="text-sm font-medium text-sidebar-foreground/80 leading-tight">
+            <span className="text-sm font-medium text-sidebar-foreground/70 leading-tight">
               Twoja Super
             </span>
-            <span className="text-lg font-bold leading-tight">
-              <span className="text-sidebar-foreground">Ksi</span>
-              <span className="sidebar-brand-accent text-emerald-400">ę</span>
-              <span className="text-sidebar-foreground">gowa</span>
+            <span className="text-lg font-bold leading-tight sidebar-brand-accent text-emerald-400">
+              Księgowa
             </span>
           </div>
         </Link>

@@ -337,25 +337,27 @@ export default function WhatsAppPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 whatsapp-header">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <MessageSquare className="h-5 w-5 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="whatsapp-header-icon p-2 rounded-xl bg-emerald-50">
+              <MessageSquare className="h-5 w-5 text-emerald-600" />
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               WhatsApp AI
             </h1>
           </div>
-          <p className="text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             Komunikacja z klientami przez WhatsApp z asystentem AI
           </p>
         </div>
         
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" className="font-medium">
             <Filter className="h-4 w-4 mr-2" />
             Filtruj
           </Button>
-          <Button variant="outline" size="sm" onClick={fetchMessages}>
+          <Button variant="outline" size="sm" onClick={fetchMessages} className="font-medium">
             <RefreshCw className="h-4 w-4 mr-2" />
             Odśwież
           </Button>
@@ -364,28 +366,56 @@ export default function WhatsAppPage() {
       
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-bold">{messages.length}</div>
-            <p className="text-sm text-muted-foreground">Wszystkie wiadomości</p>
+        <Card className="stat-card whatsapp-stat-card stat-total" style={{ '--stat-color': '#10B981', '--stat-color-end': '#34D399' } as React.CSSProperties}>
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="stat-icon bg-emerald-50">
+                <MessageSquare className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div>
+                <div className="text-3xl font-bold stat-value">{messages.length}</div>
+                <p className="text-sm text-muted-foreground stat-title">Wszystkie wiadomości</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-bold">{conversationList.length}</div>
-            <p className="text-sm text-muted-foreground">Konwersacje</p>
+        <Card className="stat-card whatsapp-stat-card stat-conversations" style={{ '--stat-color': '#14B8A6', '--stat-color-end': '#2DD4BF' } as React.CSSProperties}>
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="stat-icon bg-teal-50">
+                <User className="h-5 w-5 text-teal-600" />
+              </div>
+              <div>
+                <div className="text-3xl font-bold stat-value">{conversationList.length}</div>
+                <p className="text-sm text-muted-foreground stat-title">Konwersacje</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-bold">{messages.filter(m => m.direction === 'incoming').length}</div>
-            <p className="text-sm text-muted-foreground">Przychodzące</p>
+        <Card className="stat-card whatsapp-stat-card stat-incoming" style={{ '--stat-color': '#0EA5E9', '--stat-color-end': '#38BDF8' } as React.CSSProperties}>
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="stat-icon bg-sky-50">
+                <ArrowRight className="h-5 w-5 text-sky-600 rotate-180" />
+              </div>
+              <div>
+                <div className="text-3xl font-bold stat-value">{messages.filter(m => m.direction === 'incoming').length}</div>
+                <p className="text-sm text-muted-foreground stat-title">Przychodzące</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-bold">{messages.filter(m => m.num_media > 0).length}</div>
-            <p className="text-sm text-muted-foreground">Z załącznikami</p>
+        <Card className="stat-card whatsapp-stat-card stat-attachments" style={{ '--stat-color': '#F59E0B', '--stat-color-end': '#FBBF24' } as React.CSSProperties}>
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="stat-icon bg-amber-50">
+                <FileText className="h-5 w-5 text-amber-600" />
+              </div>
+              <div>
+                <div className="text-3xl font-bold stat-value">{messages.filter(m => m.num_media > 0).length}</div>
+                <p className="text-sm text-muted-foreground stat-title">Z załącznikami</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -393,9 +423,9 @@ export default function WhatsAppPage() {
       {/* Main Content */}
       <div className="grid lg:grid-cols-3 gap-4 h-[calc(100vh-380px)]">
         {/* Conversations List */}
-        <Card className="lg:col-span-1">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg">Konwersacje ({conversationList.length})</CardTitle>
+        <Card className="lg:col-span-1 whatsapp-conversations-card">
+          <CardHeader className="pb-3 bg-muted/30">
+            <CardTitle className="text-lg font-semibold">Konwersacje ({conversationList.length})</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <ScrollArea className="h-[calc(100vh-500px)]">
@@ -409,38 +439,40 @@ export default function WhatsAppPage() {
                 conversationList.map((conv) => (
                   <div
                     key={conv.phone}
-                    className={`p-4 border-b cursor-pointer hover:bg-muted/50 transition-colors ${
-                      selectedConversation === conv.phone ? 'bg-muted' : ''
+                    className={`whatsapp-conversation-item p-4 border-b border-muted/30 cursor-pointer transition-all ${
+                      selectedConversation === conv.phone 
+                        ? 'active bg-emerald-50/50 border-l-[3px] border-l-emerald-500' 
+                        : 'hover:bg-muted/30'
                     }`}
                     onClick={() => handleSelectConversation(conv.phone)}
                   >
                     <div className="flex items-start gap-3">
-                      <Avatar className="h-10 w-10">
-                        <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm">
+                      <Avatar className="h-10 w-10 whatsapp-avatar">
+                        <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm font-medium">
                           {getInitials(conv.displayName)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="font-medium text-sm truncate">
+                          <span className="conversation-name font-medium text-sm truncate text-foreground">
                             {conv.displayName}
                           </span>
                           {conv.unreadCount > 0 && (
-                            <Badge className="ml-2">
+                            <Badge className="ml-2 bg-emerald-500 text-white">
                               {conv.unreadCount}
                             </Badge>
                           )}
                         </div>
                         {conv.companyName && (
-                          <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                          <span className="conversation-company inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full mb-1">
                             <Building2 className="h-3 w-3" />
                             {conv.companyName}
-                          </div>
+                          </span>
                         )}
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="conversation-preview text-xs text-muted-foreground truncate leading-relaxed mt-1">
                           {conv.messages[conv.messages.length - 1]?.body || '[Media]'}
                         </p>
-                        <p className="text-xs text-muted-foreground mt-1">
+                        <p className="text-xs text-muted-foreground/70 mt-1">
                           {formatDateTime(conv.lastMessageTime)}
                         </p>
                       </div>
@@ -453,19 +485,19 @@ export default function WhatsAppPage() {
         </Card>
         
         {/* Conversation Detail */}
-        <Card className="lg:col-span-2 flex flex-col">
+        <Card className="lg:col-span-2 flex flex-col whatsapp-chat-card">
           {selectedConv ? (
             <>
-              <CardHeader className="pb-3 border-b">
+              <CardHeader className="pb-3 border-b bg-gradient-to-r from-muted/30 to-transparent">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback className="bg-emerald-100 text-emerald-700">
+                    <Avatar className="h-11 w-11 whatsapp-avatar">
+                      <AvatarFallback className="bg-emerald-100 text-emerald-700 font-semibold">
                         {getInitials(selectedConv.displayName)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <h3 className="font-semibold">{selectedConv.displayName}</h3>
+                      <h3 className="font-semibold text-foreground">{selectedConv.displayName}</h3>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Phone className="h-3 w-3" />
                         {selectedConv.phone}
@@ -479,9 +511,9 @@ export default function WhatsAppPage() {
                       </div>
                     </div>
                   </div>
-                  <Badge variant="outline">
+                  <span className="whatsapp-message-count text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
                     {selectedConv.messages.length} wiadomości
-                  </Badge>
+                  </span>
                 </div>
               </CardHeader>
               
@@ -493,36 +525,38 @@ export default function WhatsAppPage() {
                       className={`flex ${msg.direction === 'outgoing' ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[80%] rounded-lg p-3 ${
+                        className={`max-w-[80%] p-3 ${
                           msg.direction === 'outgoing'
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted'
+                            ? 'whatsapp-message-outgoing bg-emerald-800 text-white rounded-2xl rounded-br-sm'
+                            : 'whatsapp-message-incoming bg-muted/50 border border-border text-foreground rounded-2xl rounded-bl-sm'
                         }`}
                       >
                         {/* Media indicator */}
                         {msg.num_media > 0 && (
-                          <div className="flex items-center gap-2 mb-2 text-xs opacity-70">
+                          <div className="whatsapp-attachment flex items-center gap-2 mb-2 p-2 bg-white/10 rounded-lg text-xs">
                             {getMessageTypeIcon(msg)}
-                            {msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}
+                            <span>{msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}</span>
                             {msg.media_url && (
                               <a 
                                 href={msg.media_url} 
                                 target="_blank" 
                                 rel="noopener noreferrer"
-                                className="underline"
+                                className="whatsapp-attachment-btn ml-auto px-2 py-0.5 bg-white/20 hover:bg-white/30 rounded text-xs font-medium transition-colors"
                               >
-                                [Otwórz]
+                                Otwórz
                               </a>
                             )}
                           </div>
                         )}
                         
                         {/* Content */}
-                        <p className="text-sm whitespace-pre-wrap">{msg.body || '[Brak treści]'}</p>
+                        <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                          {msg.body || <span className="whatsapp-no-content italic opacity-60">[Brak treści]</span>}
+                        </p>
                         
                         {/* Timestamp and status */}
                         <div className={`flex items-center gap-2 text-xs mt-2 ${
-                          msg.direction === 'outgoing' ? 'text-primary-foreground/70' : 'text-muted-foreground'
+                          msg.direction === 'outgoing' ? 'text-white/60' : 'text-muted-foreground'
                         }`}>
                           <span>{formatTime(msg.created_at)}</span>
                           {msg.direction === 'outgoing' && (
@@ -537,17 +571,17 @@ export default function WhatsAppPage() {
               
               {/* Reply Input */}
               {viewMode === 'accountant' && (
-                <div className="p-4 border-t">
+                <div className="whatsapp-reply-area p-4 border-t bg-muted/20">
                   <div className="flex gap-2">
                     <Input
                       placeholder="Napisz odpowiedź..."
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendReply()}
-                      className="flex-1"
+                      className="flex-1 bg-background"
                       disabled={sending}
                     />
-                    <Button onClick={handleSendReply} disabled={!replyText.trim() || sending}>
+                    <Button onClick={handleSendReply} disabled={!replyText.trim() || sending} className="bg-emerald-600 hover:bg-emerald-700">
                       {sending ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (

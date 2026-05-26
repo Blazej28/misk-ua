@@ -28,10 +28,12 @@ export function ThemeVariantSwitcher({ compact = false, showLabel = true }: Them
   
   if (compact) {
     return (
-      <div className="flex items-center gap-2">
-        <Palette className="h-4 w-4 text-muted-foreground" />
+      <div className="theme-switcher-sidebar flex flex-col gap-1.5 p-2 rounded-lg bg-white/5 border border-white/10">
+        <span className="theme-switcher-label text-[10px] uppercase tracking-wider text-sidebar-foreground/50 font-medium">
+          Motyw testowy
+        </span>
         <Select value={variant} onValueChange={(v) => setVariant(v as ThemeVariant)}>
-          <SelectTrigger className="h-8 w-[130px] text-xs">
+          <SelectTrigger className="h-8 w-full text-xs bg-transparent border-white/10 text-sidebar-foreground">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
