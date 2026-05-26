@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { 
   MessageSquare,
   Send,
@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Filter,
   Loader2,
-  Database,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -100,8 +99,16 @@ export default function WhatsAppPage() {
       return
     }
     
+    console.log('[whatsapp] fetch start', { userId: user.id, role: user.role, activeCompanyId: activeCompany?.id })
+    
     setLoading(true)
     setError(null)
+    
+    // Timeout bezpieczeństwa - 10 sekund
+    const timeoutId = setTimeout(() => {
+      setLoading(false)
+      setError('Nie udało się pobrać wiadomości WhatsApp. Sprawdź połączenie lub konfigurację.')
+    }, 10000)
     
     try {
       const supabase = createClient()
@@ -123,6 +130,7 @@ export default function WhatsAppPage() {
         query = query.in('company_id', accessibleCompanyIds)
       } else {
         // No companies = no messages
+        clearTimeout(timeoutId)
         setMessages([])
         setLoading(false)
         return
@@ -130,14 +138,22 @@ export default function WhatsAppPage() {
       
       const { data, error: fetchError } = await query
       
+      clearTimeout(timeoutId)
+      
       if (fetchError) {
+        console.error('[whatsapp] fetch error', fetchError)
         throw fetchError
       }
       
+      console.log('[whatsapp] fetch success', { count: data?.length ?? 0 })
+      
+      // Pusta tabela to nie błąd - po prostu brak wiadomości
       setMessages(data || [])
+      setError(null)
     } catch (err) {
-      console.error('[v0] Error fetching messages:', err)
-      setError('Nie udalo sie pobrac wiadomosci z bazy danych')
+      clearTimeout(timeoutId)
+      console.error('[whatsapp] fetch error', err)
+      setError('Nie udało się pobrać wiadomości WhatsApp.')
     } finally {
       setLoading(false)
     }
@@ -203,7 +219,7 @@ export default function WhatsAppPage() {
           }),
         })
       } catch (err) {
-        console.error('[v0] Error marking message as read:', err)
+        console.error('[whatsapp] Error marking message as read:', err)
       }
     }
     
@@ -254,15 +270,15 @@ export default function WhatsAppPage() {
       })
       
       if (!response.ok) {
-        throw new Error('Nie udalo sie wyslac wiadomosci')
+        throw new Error('Nie udało się wysłać wiadomości')
       }
       
       setReplyText('')
       // Odśwież wiadomości
       await fetchMessages()
     } catch (err) {
-      console.error('[v0] Error sending message:', err)
-      alert('Nie udalo sie wyslac wiadomosci')
+      console.error('[whatsapp] Error sending message:', err)
+      alert('Nie udało się wysłać wiadomości')
     } finally {
       setSending(false)
     }
@@ -291,7 +307,7 @@ export default function WhatsAppPage() {
       <div className="flex items-center justify-center h-[calc(100vh-200px)]">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
-          <p className="text-muted-foreground">Ladowanie wiadomosci z TSK-Database...</p>
+          <p className="text-muted-foreground">Ładowanie wiadomości WhatsApp...</p>
         </div>
       </div>
     )
@@ -304,11 +320,11 @@ export default function WhatsAppPage() {
         <Card className="max-w-md">
           <CardContent className="pt-6 text-center">
             <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Blad polaczenia</h3>
+            <h3 className="text-lg font-semibold mb-2">Błąd połączenia</h3>
             <p className="text-muted-foreground mb-4">{error}</p>
             <Button onClick={fetchMessages}>
               <RefreshCw className="h-4 w-4 mr-2" />
-              Sprobuj ponownie
+              Spróbuj ponownie
             </Button>
           </CardContent>
         </Card>
@@ -326,10 +342,6 @@ export default function WhatsAppPage() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               WhatsApp AI
             </h1>
-            <Badge variant="outline" className="ml-2">
-              <Database className="h-3 w-3 mr-1" />
-              TSK-Database
-            </Badge>
           </div>
           <p className="text-muted-foreground">
             Komunikacja z klientami przez WhatsApp z asystentem AI
@@ -343,7 +355,7 @@ export default function WhatsAppPage() {
           </Button>
           <Button variant="outline" size="sm" onClick={fetchMessages}>
             <RefreshCw className="h-4 w-4 mr-2" />
-            Odswiez
+            Odśwież
           </Button>
         </div>
       </div>
@@ -353,7 +365,7 @@ export default function WhatsAppPage() {
         <Card>
           <CardContent className="pt-4">
             <div className="text-2xl font-bold">{messages.length}</div>
-            <p className="text-sm text-muted-foreground">Wszystkie wiadomosci</p>
+            <p className="text-sm text-muted-foreground">Wszystkie wiadomości</p>
           </CardContent>
         </Card>
         <Card>
@@ -365,13 +377,13 @@ export default function WhatsAppPage() {
         <Card>
           <CardContent className="pt-4">
             <div className="text-2xl font-bold">{messages.filter(m => m.direction === 'incoming').length}</div>
-            <p className="text-sm text-muted-foreground">Przychodzace</p>
+            <p className="text-sm text-muted-foreground">Przychodzące</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4">
             <div className="text-2xl font-bold">{messages.filter(m => m.num_media > 0).length}</div>
-            <p className="text-sm text-muted-foreground">Z zalacznikami</p>
+            <p className="text-sm text-muted-foreground">Z załącznikami</p>
           </CardContent>
         </Card>
       </div>
@@ -388,8 +400,8 @@ export default function WhatsAppPage() {
               {conversationList.length === 0 ? (
                 <div className="p-8 text-center text-muted-foreground">
                   <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-30" />
-                  <p>Brak wiadomosci</p>
-                  <p className="text-sm mt-2">Wyslij wiadomosc na numer WhatsApp, aby rozpoczac</p>
+                  <p className="font-medium">Brak wiadomości</p>
+                  <p className="text-sm mt-2">Gdy klient napisze na WhatsApp, rozmowa pojawi się tutaj.</p>
                 </div>
               ) : (
                 conversationList.map((conv) => (
@@ -466,7 +478,7 @@ export default function WhatsAppPage() {
                     </div>
                   </div>
                   <Badge variant="outline">
-                    {selectedConv.messages.length} wiadomosci
+                    {selectedConv.messages.length} wiadomości
                   </Badge>
                 </div>
               </CardHeader>
@@ -489,7 +501,7 @@ export default function WhatsAppPage() {
                         {msg.num_media > 0 && (
                           <div className="flex items-center gap-2 mb-2 text-xs opacity-70">
                             {getMessageTypeIcon(msg)}
-                            {msg.media_content_type?.startsWith('image') ? 'Zdjecie' : 'Zalacznik'}
+                            {msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}
                             {msg.media_url && (
                               <a 
                                 href={msg.media_url} 
@@ -497,14 +509,14 @@ export default function WhatsAppPage() {
                                 rel="noopener noreferrer"
                                 className="underline"
                               >
-                                [Otworz]
+                                [Otwórz]
                               </a>
                             )}
                           </div>
                         )}
                         
                         {/* Content */}
-                        <p className="text-sm whitespace-pre-wrap">{msg.body || '[Brak tresci]'}</p>
+                        <p className="text-sm whitespace-pre-wrap">{msg.body || '[Brak treści]'}</p>
                         
                         {/* Timestamp and status */}
                         <div className={`flex items-center gap-2 text-xs mt-2 ${
@@ -526,7 +538,7 @@ export default function WhatsAppPage() {
                 <div className="p-4 border-t">
                   <div className="flex gap-2">
                     <Input
-                      placeholder="Napisz odpowiedz..."
+                      placeholder="Napisz odpowiedź..."
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendReply()}
@@ -539,13 +551,13 @@ export default function WhatsAppPage() {
                       ) : (
                         <>
                           <Send className="h-4 w-4 mr-2" />
-                          Wyslij
+                          Wyślij
                         </>
                       )}
                     </Button>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">
-                    Odpowiedz zostanie wyslana przez WhatsApp
+                    Odpowiedź zostanie wysłana przez WhatsApp
                   </p>
                 </div>
               )}
@@ -553,9 +565,9 @@ export default function WhatsAppPage() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
               <MessageSquare className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium mb-2">Wybierz konwersacje</h3>
+              <h3 className="text-lg font-medium mb-2">Wybierz konwersację</h3>
               <p className="text-muted-foreground text-sm">
-                Kliknij na konwersacje po lewej stronie, aby wyswietlic szczegoly
+                Kliknij konwersację po lewej stronie, aby wyświetlić szczegóły
               </p>
             </div>
           )}
