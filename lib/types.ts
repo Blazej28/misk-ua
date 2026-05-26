@@ -903,6 +903,8 @@ export type AIResponseStatus =
   | 'approved_by_accountant'    // księgowa zaakceptowała odpowiedź bez zmian
   | 'edited_by_accountant'      // księgowa zmieniła odpowiedź przed wysłaniem
   | 'rejected_by_accountant'    // księgowa odrzuciła odpowiedź AI
+  | 'marked_good_by_accountant' // księgowa oznaczyła jako dobre (do nauki AI)
+  | 'marked_wrong_by_accountant' // księgowa oznaczyła jako błędne (do nauki AI)
   | 'auto_sent'                 // AI odpowiedziało automatycznie, bo confidence było powyżej progu
   | 'sent_to_client'            // wysłano do klienta
   | 'client_confirmed'          // klient potwierdził, że odpowiedź jest pomocna
@@ -935,6 +937,8 @@ export const AI_RESPONSE_STATUS_LABELS: Record<AIResponseStatus, string> = {
   approved_by_accountant: 'Zatwierdzone przez księgową',
   edited_by_accountant: 'Poprawione przez księgową',
   rejected_by_accountant: 'Odrzucone przez księgową',
+  marked_good_by_accountant: 'Oznaczone jako dobre',
+  marked_wrong_by_accountant: 'Oznaczone jako błędne',
   auto_sent: 'Wysłane automatycznie',
   sent_to_client: 'Wysłane do klienta',
   client_confirmed: 'Potwierdzone przez klienta',

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { updateInteractionFeedback } from '@/lib/ai-helper'
+import { updateInteractionFeedback, learnFromAccountantFeedback } from '@/lib/ai-helper'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(
@@ -166,14 +166,14 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/ai-approval-queue
- * Handle accountant actions: approve, edit, reject
+ * Handle accountant actions: approve, edit, reject, mark_good, mark_wrong
  */
 export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
   
   try {
     const body = await request.json()
-    const { action, interactionId, editedAnswer, sendToClient } = body
+    const { action, interactionId, editedAnswer, sendToClient, accountantUserId, feedbackNote } = body
     
     if (!action || !interactionId) {
       return NextResponse.json({
@@ -197,22 +197,27 @@ export async function POST(request: NextRequest) {
     }
     
     let result
+    let finalAnswer: string | undefined
+    let feedbackType: 'approved' | 'edited' | 'rejected' | 'marked_good' | 'marked_wrong'
     
     switch (action) {
       case 'approve':
-        // Approve without changes
+        finalAnswer = interaction.ai_draft_answer
+        feedbackType = 'approved'
+        
         result = await updateInteractionFeedback(supabase, interactionId, 'approved', {
-          finalAnswerSent: interaction.ai_draft_answer,
+          finalAnswerSent: finalAnswer,
+          accountantUserId,
+          feedbackNote,
         })
         
         // Send to client via WhatsApp if requested
-        if (sendToClient && interaction.ai_draft_answer) {
+        if (sendToClient && finalAnswer) {
           await sendWhatsAppResponse(supabase, interaction)
         }
         break
         
       case 'edit':
-        // Approve with edits
         if (!editedAnswer) {
           return NextResponse.json({
             success: false,
@@ -220,25 +225,55 @@ export async function POST(request: NextRequest) {
           }, { status: 400 })
         }
         
+        finalAnswer = editedAnswer
+        feedbackType = 'edited'
+        
         result = await updateInteractionFeedback(supabase, interactionId, 'edited', {
-          finalAnswerSent: editedAnswer,
+          finalAnswerSent: finalAnswer,
+          accountantUserId,
+          feedbackNote,
         })
         
         // Send to client via WhatsApp if requested
         if (sendToClient) {
-          await sendWhatsAppResponse(supabase, { ...interaction, ai_draft_answer: editedAnswer })
+          await sendWhatsAppResponse(supabase, { ...interaction, ai_draft_answer: finalAnswer })
         }
         break
         
       case 'reject':
-        // Reject the AI response
-        result = await updateInteractionFeedback(supabase, interactionId, 'rejected')
+        finalAnswer = undefined
+        feedbackType = 'rejected'
+        
+        result = await updateInteractionFeedback(supabase, interactionId, 'rejected', {
+          accountantUserId,
+          feedbackNote,
+        })
+        break
+        
+      case 'mark_good':
+        finalAnswer = interaction.ai_draft_answer
+        feedbackType = 'marked_good'
+        
+        result = await updateInteractionFeedback(supabase, interactionId, 'marked_good', {
+          accountantUserId,
+          feedbackNote,
+        })
+        break
+        
+      case 'mark_wrong':
+        finalAnswer = undefined
+        feedbackType = 'marked_wrong'
+        
+        result = await updateInteractionFeedback(supabase, interactionId, 'marked_wrong', {
+          accountantUserId,
+          feedbackNote,
+        })
         break
         
       default:
         return NextResponse.json({
           success: false,
-          error: 'Invalid action',
+          error: 'Invalid action. Valid actions: approve, edit, reject, mark_good, mark_wrong',
         }, { status: 400 })
     }
     
@@ -249,9 +284,27 @@ export async function POST(request: NextRequest) {
       }, { status: 500 })
     }
     
+    console.log('[ai-approval-queue] accountant feedback saved:', { action, interactionId, accountantUserId })
+    
+    // Learn from accountant feedback
+    // Only create template if we have content (for approve/edit/mark_good)
+    const learningResult = await learnFromAccountantFeedback(
+      supabase,
+      interactionId,
+      feedbackType,
+      finalAnswer // Will be undefined for reject/mark_wrong, which is correct
+    )
+    
+    if (learningResult.success) {
+      console.log('[ai-approval-queue] learning completed:', { action, interactionId })
+    } else {
+      console.warn('[ai-approval-queue] learning failed:', learningResult.error)
+    }
+    
     return NextResponse.json({
       success: true,
       message: `Action ${action} completed successfully`,
+      learned: learningResult.success,
     })
     
   } catch (error) {

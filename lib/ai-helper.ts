@@ -199,8 +199,11 @@ export async function updateInteractionFeedback(
         answerSource = 'accountant_manual'
         break
       case 'marked_good':
+        status = 'marked_good_by_accountant'
+        answerSource = 'accountant_approved'
+        break
       case 'marked_wrong':
-        // These don't change status, just record feedback
+        status = 'marked_wrong_by_accountant'
         break
     }
     
