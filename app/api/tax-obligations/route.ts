@@ -32,11 +32,6 @@ export async function GET(request: NextRequest) {
     
     const { data: obligations, error } = await query
     
-    console.log('[financial-debug] /api/tax-obligations - params:', { company_id, month, tax_type, aggregate })
-    console.log('[financial-debug] /api/tax-obligations - results count:', obligations?.length || 0)
-    console.log('[financial-debug] /api/tax-obligations - sample data:', obligations?.slice(0, 3))
-    console.log('[financial-debug] /api/tax-obligations - error:', error?.message)
-    
     if (error) {
       console.error('[v0] Tax obligations fetch error:', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
