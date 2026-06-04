@@ -66,6 +66,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     updateInvoice,
     deleteInvoice,
     addActivityLog,
+    getInvoicePayments,
+    addInvoicePayment,
   } = useDataStore()
   
   const [showApproveDialog, setShowApproveDialog] = useState(false)

@@ -7,6 +7,8 @@ import type {
   CompanyUser,
   Invoice,
   InvoiceItem,
+  InvoicePayment,
+  PaymentStatus,
   Contractor,
   Document,
   MonthlyAccountingPeriod,
@@ -45,6 +47,7 @@ interface DataStore {
   companies: Company[]
   companyUsers: CompanyUser[]
   invoices: Invoice[]
+  invoicePayments: InvoicePayment[]
   contractors: Contractor[]
   documents: Document[]
   monthlyPeriods: MonthlyAccountingPeriod[]
@@ -83,6 +86,13 @@ interface DataStore {
   getCorrectionInvoices: (sourceInvoiceId: string) => Invoice[]
   getAdvanceInvoices: (companyId: string) => Invoice[]
   getLinkedAdvances: (finalInvoiceId: string) => Invoice[]
+  
+  // Invoice Payments CRUD
+  addInvoicePayment: (payment: Omit<InvoicePayment, 'id' | 'created_at' | 'updated_at'>) => InvoicePayment
+  updateInvoicePayment: (id: string, updates: Partial<InvoicePayment>) => void
+  deleteInvoicePayment: (id: string) => void
+  getInvoicePayments: (invoiceId: string) => InvoicePayment[]
+  getCompanyInvoicePayments: (companyId: string) => InvoicePayment[]
 
   // Contractor CRUD
   addContractor: (contractor: Omit<Contractor, 'id' | 'created_at'>) => Contractor
@@ -155,6 +165,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>(mockCompanies)
   const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>(mockCompanyUsers)
   const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices)
+  const [invoicePayments, setInvoicePayments] = useState<InvoicePayment[]>([])
   const [contractors, setContractors] = useState<Contractor[]>(mockContractors)
   const [documents, setDocuments] = useState<Document[]>(mockDocuments)
   const [monthlyPeriods, setMonthlyPeriods] = useState<MonthlyAccountingPeriod[]>(mockMonthlyPeriods)
@@ -379,6 +390,81 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
       finalInvoice.advance_invoice_ids_linked!.includes(i.id)
     )
   }, [invoices])
+  
+  // Invoice Payments CRUD
+  const addInvoicePayment = useCallback((payment: Omit<InvoicePayment, 'id' | 'created_at' | 'updated_at'>): InvoicePayment => {
+    const newPayment: InvoicePayment = {
+      ...payment,
+      id: generateId('payment'),
+      created_at: now(),
+    }
+    setInvoicePayments(prev => [...prev, newPayment])
+    
+    // Update invoice payment status and amounts
+    updateInvoicePaymentStatus(payment.invoice_id)
+    
+    return newPayment
+  }, [invoices])
+  
+  const updateInvoicePayment = useCallback((id: string, updates: Partial<InvoicePayment>) => {
+    setInvoicePayments(prev => prev.map(p => 
+      p.id === id ? { ...p, ...updates, updated_at: now() } : p
+    ))
+    
+    // Find the invoice and update its status
+    const payment = invoicePayments.find(p => p.id === id)
+    if (payment) {
+      updateInvoicePaymentStatus(payment.invoice_id)
+    }
+  }, [invoicePayments, invoices])
+  
+  const deleteInvoicePayment = useCallback((id: string) => {
+    const payment = invoicePayments.find(p => p.id === id)
+    setInvoicePayments(prev => prev.filter(p => p.id !== id))
+    
+    // Update invoice payment status after removal
+    if (payment) {
+      updateInvoicePaymentStatus(payment.invoice_id)
+    }
+  }, [invoicePayments, invoices])
+  
+  const getInvoicePayments = useCallback((invoiceId: string): InvoicePayment[] => {
+    return invoicePayments.filter(p => p.invoice_id === invoiceId)
+  }, [invoicePayments])
+  
+  const getCompanyInvoicePayments = useCallback((companyId: string): InvoicePayment[] => {
+    return invoicePayments.filter(p => p.company_id === companyId)
+  }, [invoicePayments])
+  
+  // Helper function to update invoice payment status and amounts
+  const updateInvoicePaymentStatus = useCallback((invoiceId: string) => {
+    const invoice = invoices.find(i => i.id === invoiceId)
+    if (!invoice) return
+    
+    const payments = invoicePayments.filter(p => p.invoice_id === invoiceId)
+    const paid_amount = payments.reduce((sum, p) => sum + p.amount, 0)
+    const remaining_amount = invoice.gross_amount - paid_amount
+    
+    // Determine payment status
+    let payment_status: PaymentStatus = 'unpaid'
+    
+    if (invoice.status === 'cancelled') {
+      payment_status = 'cancelled'
+    } else if (paid_amount >= invoice.gross_amount) {
+      payment_status = 'paid'
+    } else if (paid_amount > 0) {
+      payment_status = 'partially_paid'
+    } else if (new Date(invoice.due_date) < new Date()) {
+      payment_status = 'overdue'
+    }
+    
+    updateInvoice(invoiceId, {
+      paid_amount,
+      remaining_amount,
+      payment_status,
+      paid_at: payment_status === 'paid' ? now() : undefined,
+    })
+  }, [invoices, invoicePayments])
 
   // Contractor CRUD
   const addContractor = useCallback((contractor: Omit<Contractor, 'id' | 'created_at'>): Contractor => {
@@ -684,6 +770,12 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     getCorrectionInvoices,
     getAdvanceInvoices,
     getLinkedAdvances,
+    invoicePayments,
+    addInvoicePayment,
+    updateInvoicePayment,
+    deleteInvoicePayment,
+    getInvoicePayments,
+    getCompanyInvoicePayments,
     addContractor,
     updateContractor,
     deleteContractor,

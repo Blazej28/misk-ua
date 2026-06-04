@@ -119,6 +119,8 @@ export default function InvoicesPage() {
     updateInvoice,
     deleteInvoice,
     addActivityLog,
+    getInvoicePayments,
+    addInvoicePayment,
   } = useDataStore()
   
   // Dialog states

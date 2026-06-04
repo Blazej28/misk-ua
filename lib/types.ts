@@ -434,6 +434,21 @@ export interface Contractor {
   updated_at?: string
 }
 
+// ==================== INVOICE PAYMENTS ====================
+export interface InvoicePayment {
+  id: string
+  invoice_id: string
+  company_id: string
+  amount: number
+  payment_date: string
+  payment_method: 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other'
+  note?: string
+  attachment_url?: string // URL to payment proof/receipt
+  created_by: string
+  created_at: string
+  updated_at?: string
+}
+
 // ==================== DOCUMENTS ====================
 export type DocumentStatus = 
   | 'received'              // odebrany (z WhatsApp lub upload)
