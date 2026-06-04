@@ -60,13 +60,13 @@ WITH CHECK (true);
 CREATE POLICY "Users can view their own notifications"
 ON public.client_notifications FOR SELECT
 TO authenticated
-USING (user_id = auth.uid());
+USING (user_id::text = auth.uid()::text);
 
 CREATE POLICY "Users can update their own notifications"
 ON public.client_notifications FOR UPDATE
 TO authenticated
-USING (user_id = auth.uid())
-WITH CHECK (user_id = auth.uid());
+USING (user_id::text = auth.uid()::text)
+WITH CHECK (user_id::text = auth.uid()::text);
 
 -- ============================================================================
 -- AI DOCUMENT ANALYSIS
@@ -186,23 +186,23 @@ CREATE POLICY "Users can view their accountant profiles"
 ON public.accounting_profiles FOR SELECT
 TO authenticated
 USING (
-  user_id IN (
-    SELECT cu.user_id FROM public.company_users cu
+  user_id::text IN (
+    SELECT cu.user_id::text FROM public.company_users cu
     WHERE cu.company_id IN (
       SELECT company_id FROM public.company_users 
-      WHERE user_id = auth.uid()
+      WHERE user_id::text = auth.uid()::text
     )
     AND cu.role = 'accountant'
   )
-  OR user_id = auth.uid()
+  OR user_id::text = auth.uid()::text
 );
 
 -- Accountants can manage their own profile
 CREATE POLICY "Accountants can manage their own profile"
 ON public.accounting_profiles FOR ALL
 TO authenticated
-USING (user_id = auth.uid())
-WITH CHECK (user_id = auth.uid());
+USING (user_id::text = auth.uid()::text)
+WITH CHECK (user_id::text = auth.uid()::text);
 
 -- ============================================================================
 -- MONTHLY CHECKLISTS
