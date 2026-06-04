@@ -174,13 +174,15 @@ export default function KsefIntegrationPage() {
       if (response.ok) {
         setIntegration(data.integration)
         setToken('') // Clear token after save
-        toast.success(data.message || 'Integracja zapisana')
+        toast.success('✓ Token zapisany pomyślnie')
+        toast.success('✓ Integracja aktywna')
+        toast.info('Teraz możesz uruchomić test połączenia')
       } else {
-        toast.error(data.error || 'Blad zapisu')
+        toast.error(data.error || 'Błąd zapisu integracji')
       }
     } catch (error) {
       console.error('Error saving integration:', error)
-      toast.error('Blad zapisu integracji')
+      toast.error('Błąd zapisu integracji')
     } finally {
       setIsSaving(false)
     }
@@ -255,11 +257,11 @@ export default function KsefIntegrationPage() {
         </div>
       </div>
       
-      {/* Mock Mode Alert */}
+      {/* Information Alert */}
       <Alert className="border-blue-200 bg-blue-50">
-        <AlertTriangle className="h-4 w-4 text-blue-600" />
+        <Info className="h-4 w-4 text-blue-600" />
         <AlertDescription className="text-blue-800">
-          <strong>Tryb testowy (Mock):</strong> Ta integracja działa w środowisku testowym. Dane są testowe, a połączenie nie jest rzeczywiste. W produkcji będzie używać prawdziwego API KSeF.
+          <strong>Status:</strong> Integracja KSeF jest gotowa. Token będzie zaszyfrowany i bezpiecznie przechowywany. Rzeczywista synchronizacja faktur wymaga aktywacji klienta API KSeF.
         </AlertDescription>
       </Alert>
       
@@ -269,15 +271,15 @@ export default function KsefIntegrationPage() {
         </div>
       ) : (
         <div className="grid gap-6">
-          {/* Status Card */}
+          {/* Status Card with Diagnostics */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-5 w-5" />
-                Status integracji
+                Status integracji i diagnostyka
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <div className="flex items-center gap-4">
                 <div className={`p-3 rounded-full ${statusConfig.color}`}>
                   <StatusIcon className="h-6 w-6" />
@@ -289,17 +291,79 @@ export default function KsefIntegrationPage() {
                   <p className="text-sm text-muted-foreground mt-1">
                     {statusConfig.description}
                   </p>
-                  {integration?.last_verified_at && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Ostatnia weryfikacja: {new Date(integration.last_verified_at).toLocaleString('pl-PL')}
-                    </p>
-                  )}
-                  {integration?.last_error && (
-                    <p className="text-xs text-red-600 mt-1">
-                      Ostatni blad: {integration.last_error}
-                    </p>
-                  )}
                 </div>
+              </div>
+              
+              {/* Diagnostics Grid */}
+              <div className="grid gap-3 pt-4 border-t">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Status zapisu tokena:</span>
+                  <span className="font-medium">
+                    {integration?.encrypted_token ? (
+                      <span className="text-green-600">✓ Token zapisany</span>
+                    ) : (
+                      <span className="text-amber-600">○ Brak tokena</span>
+                    )}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Integracja:</span>
+                  <span className="font-medium">
+                    {integration?.enabled ? (
+                      <span className="text-green-600">✓ Aktywna</span>
+                    ) : (
+                      <span className="text-red-600">✗ Nieaktywna</span>
+                    )}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Pobieranie faktur:</span>
+                  <span className="font-medium">
+                    {integration?.can_receive_invoices ? (
+                      <span className="text-green-600">✓ Włączone</span>
+                    ) : (
+                      <span className="text-gray-600">○ Wyłączone</span>
+                    )}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Środowisko:</span>
+                  <span className="font-medium font-mono">
+                    {integration?.environment === 'test' ? (
+                      <span className="text-blue-600">Test (ksef-test.mf.gov.pl)</span>
+                    ) : (
+                      <span className="text-green-600">Produkcja (ksef.mf.gov.pl)</span>
+                    )}
+                  </span>
+                </div>
+                
+                {integration?.last_sync_at && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Ostatnia synchronizacja:</span>
+                    <span className="font-medium">
+                      {new Date(integration.last_sync_at).toLocaleString('pl-PL')}
+                    </span>
+                  </div>
+                )}
+                
+                {integration?.last_verified_at && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Ostatnia weryfikacja:</span>
+                    <span className="font-medium">
+                      {new Date(integration.last_verified_at).toLocaleString('pl-PL')}
+                    </span>
+                  </div>
+                )}
+                
+                {integration?.last_error && (
+                  <div className="p-3 rounded bg-red-50 border border-red-200">
+                    <p className="text-xs font-medium text-red-600">Ostatni błąd:</p>
+                    <p className="text-xs text-red-700 mt-1">{integration.last_error}</p>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

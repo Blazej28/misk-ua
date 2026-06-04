@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { encryptToken, decryptToken } from '@/lib/security/encryption'
 
 // GET - Fetch KSeF integration for a company
 export async function GET(request: NextRequest) {
@@ -67,13 +68,22 @@ export async function POST(request: NextRequest) {
       can_receive_invoices: can_receive_invoices ?? true,
       can_send_invoices: can_send_invoices ?? false,
       enabled: true,
+      connection_status: 'not_connected',
+      last_error: null,
     }
     
     // Only update token if provided (allows partial updates)
     if (token) {
-      // In production, this should be encrypted before storing
-      // For now, we'll store a marker that token was set
-      integrationData.encrypted_token = `[ENCRYPTED:${token.substring(0, 8)}...]`
+      try {
+        // Encrypt token before storing
+        integrationData.encrypted_token = encryptToken(token)
+      } catch (encryptError) {
+        console.error('Encryption error:', encryptError)
+        return NextResponse.json(
+          { error: encryptError instanceof Error ? encryptError.message : 'Błąd szyfrowania tokena' },
+          { status: 500 }
+        )
+      }
     }
     
     let result
@@ -139,42 +149,30 @@ export async function PUT(request: NextRequest) {
         }, { status: 404 })
       }
       
-      // Mock connection test - in production, this would call KSeF API
-      // For now, we simulate based on environment
-      const isTestEnv = integration.environment === 'test'
-      const hasToken = !!integration.encrypted_token
-      
-      let newStatus: string
-      let message: string
-      
-      if (!hasToken) {
-        newStatus = 'auth_error'
-        message = 'Brak tokena autoryzacji'
-      } else if (isTestEnv) {
-        newStatus = 'test_mode'
-        message = 'Polaczenie w trybie testowym - gotowe do synchronizacji'
-      } else {
-        // Production mode - not connected (no real API)
-        newStatus = 'not_connected'
-        message = 'Tryb testowy / symulacja. Prawdziwa integracja z KSeF wymaga powiazania z API KSeF.'
+      // Check if token exists
+      if (!integration.encrypted_token) {
+        return NextResponse.json({
+          success: false,
+          message: 'Brak tokena autoryzacji. Najpierw zapisz token.',
+        }, { status: 400 })
       }
       
-      // Update status
-      const { error: updateError } = await supabase
-        .from('ksef_integrations')
-        .update({
-          connection_status: newStatus,
-          last_verified_at: new Date().toISOString(),
-          last_error: newStatus !== 'connected' && newStatus !== 'test_mode' ? message : null,
-        })
-        .eq('company_id', company_id)
+      // Decrypt token to verify it's valid
+      try {
+        decryptToken(integration.encrypted_token)
+      } catch (error) {
+        return NextResponse.json({
+          success: false,
+          message: `Błąd dekryptacji tokena: ${error instanceof Error ? error.message : 'Nieznany błąd'}`,
+        }, { status: 400 })
+      }
       
-      if (updateError) throw updateError
-      
+      // Token is valid. Real KSeF API test would happen here if client is implemented
+      // For now, return that token is saved and awaiting API activation
       return NextResponse.json({
-        success: newStatus === 'connected' || newStatus === 'test_mode',
-        status: newStatus,
-        message,
+        success: true,
+        message: 'Token zapisany poprawnie. Realne połączenie z KSeF wymaga aktywacji klienta API.',
+        status: 'not_connected',
       })
     }
     

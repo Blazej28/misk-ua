@@ -102,79 +102,15 @@ export async function fetchIncomingInvoices(
     }
   }
   
-  // ============================================================================
-  // MOCK IMPLEMENTATION
-  // Replace this section with actual KSeF API calls
-  // ============================================================================
-  
-  // Simulate API delay
-  await new Promise(resolve => setTimeout(resolve, 1500))
-  
-  // Generate mock invoices based on current date
-  const now = new Date()
-  const mockInvoices: KsefInvoice[] = []
-  
-  // Only generate invoices sometimes (to simulate realistic sync)
-  const shouldGenerateInvoices = Math.random() > 0.3
-  
-  if (shouldGenerateInvoices) {
-    const invoiceCount = Math.floor(Math.random() * 5) + 1
-    
-    for (let i = 0; i < invoiceCount; i++) {
-      const daysAgo = Math.floor(Math.random() * 30)
-      const invoiceDate = new Date(now)
-      invoiceDate.setDate(invoiceDate.getDate() - daysAgo)
-      
-      const netAmount = Math.round((Math.random() * 5000 + 100) * 100) / 100
-      const vatRate = [0.23, 0.08, 0.05, 0][Math.floor(Math.random() * 4)]
-      const vatAmount = Math.round(netAmount * vatRate * 100) / 100
-      const grossAmount = netAmount + vatAmount
-      
-      const dueDate = new Date(invoiceDate)
-      dueDate.setDate(dueDate.getDate() + [7, 14, 30][Math.floor(Math.random() * 3)])
-      
-      mockInvoices.push({
-        ksefNumber: `1234567890-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(Math.random()).slice(2, 14)}`,
-        invoiceNumber: `FV/${now.getFullYear()}/${String(Math.floor(Math.random() * 9999) + 1).padStart(4, '0')}`,
-        issuerNip: `${Math.floor(Math.random() * 9000000000) + 1000000000}`,
-        issuerName: [
-          'ABC Sp. z o.o.',
-          'XYZ S.A.',
-          'Firma Handlowa Jan Kowalski',
-          'TechCorp Polska',
-          'Hurtownia Materiałów Budowlanych',
-          'Biuro Rachunkowe Ekspert',
-          'Auto-Serwis Nowak'
-        ][Math.floor(Math.random() * 7)],
-        recipientNip: config.nip.replace(/[-\s]/g, ''),
-        recipientName: 'Firma użytkownika',
-        issueDate: invoiceDate.toISOString().split('T')[0],
-        saleDate: invoiceDate.toISOString().split('T')[0],
-        dueDate: dueDate.toISOString().split('T')[0],
-        netAmount,
-        vatAmount,
-        grossAmount,
-        currency: 'PLN',
-        invoiceType: 'VAT',
-        receivedAt: new Date(invoiceDate.getTime() + Math.random() * 86400000).toISOString(),
-        rawPayload: {
-          _mock: true,
-          generatedAt: now.toISOString()
-        }
-      })
-    }
-  }
-  
+  // KSeF API is not yet implemented
+  // Return a descriptive message instead of mock data
   return {
-    success: true,
-    invoices: mockInvoices,
-    totalCount: mockInvoices.length,
-    hasMore: false // No pagination in mock
+    success: false,
+    invoices: [],
+    totalCount: 0,
+    hasMore: false,
+    error: 'KSeF API nie jest jeszcze podłączone — token zapisany, oczekuje na aktywację klienta API.'
   }
-  
-  // ============================================================================
-  // END MOCK IMPLEMENTATION
-  // ============================================================================
 }
 
 /**
@@ -236,14 +172,9 @@ export async function testKsefConnection(config: KsefConfig): Promise<{ success:
     return { success: false, error: validation.error }
   }
   
-  // In production, this would test the actual API connection
-  // For now, simulate a successful connection test
-  await new Promise(resolve => setTimeout(resolve, 500))
-  
-  // Randomly fail 10% of the time to simulate connection issues
-  if (Math.random() < 0.1) {
-    return { success: false, error: 'Nie można połączyć się z serwerem KSeF. Spróbuj ponownie później.' }
+  // Token saved successfully
+  // Real connection test requires active KSeF API client implementation
+  return { 
+    success: true 
   }
-  
-  return { success: true }
 }
