@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { fetchIncomingInvoices, mapKsefInvoiceToDocument, type KsefConfig } from '@/lib/ksef/ksef-client'
+import { createKsefClient, mapKsefInvoiceToDocument, type KsefConfig } from '@/lib/ksef/ksef-client'
 import { decryptToken } from '@/lib/security/encryption'
 
 // POST /api/ksef/sync
@@ -121,29 +121,35 @@ export async function POST(request: NextRequest) {
     }
     
     // Prepare KSeF config
-    let decryptedToken: string
-    try {
-      decryptedToken = decryptToken(integration.encrypted_token || '')
-    } catch (error) {
-      return NextResponse.json(
-        { 
-          error: `Błąd dekryptacji tokena: ${error instanceof Error ? error.message : 'Nieznany błąd'}`,
-          code: 'KSEF_DECRYPT_ERROR'
-        },
-        { status: 400 }
-      )
+    let decryptedToken: string | undefined
+    if (integration.encrypted_token) {
+      try {
+        decryptedToken = decryptToken(integration.encrypted_token)
+      } catch (error) {
+        return NextResponse.json(
+          { 
+            error: `Błąd dekryptacji tokena: ${error instanceof Error ? error.message : 'Nieznany błąd'}`,
+            code: 'KSEF_DECRYPT_ERROR'
+          },
+          { status: 400 }
+        )
+      }
     }
     
     const ksefConfig: KsefConfig = {
-      token: decryptedToken,
-      environment: integration.environment || 'test',
+      companyId: companyId,
+      environment: (integration.environment as 'test' | 'demo' | 'production') || 'test',
       nip: company.nip || '',
+      authMethod: integration.auth_method || 'token',
+      tokenRef: decryptedToken ? 'stored_token' : undefined, // Reference, not the actual token
+      certificateRef: integration.encrypted_certificate_reference ? 'stored_cert' : undefined,
       canReceiveInvoices: integration.can_receive_invoices,
       canSendInvoices: integration.can_send_invoices
     }
     
-    // Fetch invoices from KSeF
-    const syncResult = await fetchIncomingInvoices(ksefConfig)
+    // Create KSeF client and fetch invoices
+    const ksefClient = createKsefClient(ksefConfig)
+    const syncResult = await ksefClient.fetchIncomingInvoices()
     
     if (!syncResult.success) {
       // Update log with failure
