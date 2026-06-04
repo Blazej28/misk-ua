@@ -21,7 +21,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -42,7 +42,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -85,7 +85,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -108,7 +108,7 @@ USING (
   company_id IS NULL 
   OR company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -148,7 +148,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -221,7 +221,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -231,23 +231,23 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -270,7 +270,7 @@ USING (
     SELECT id FROM public.monthly_checklists
     WHERE company_id IN (
       SELECT company_id FROM public.company_users 
-      WHERE user_id = auth.uid()
+      WHERE user_id::text = auth.uid()::text
     )
   )
 );
@@ -281,14 +281,14 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
 );
@@ -317,14 +317,14 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
 );
@@ -346,7 +346,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -356,23 +356,23 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -393,7 +393,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -403,23 +403,23 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role IN ('accountant', 'admin')
   )
   AND company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -440,7 +440,7 @@ TO authenticated
 USING (
   company_id IN (
     SELECT company_id FROM public.company_users 
-    WHERE user_id = auth.uid()
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
@@ -468,14 +468,14 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role = 'admin'
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role = 'admin'
   )
 );
@@ -504,14 +504,14 @@ TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role = 'admin'
   )
 )
 WITH CHECK (
   EXISTS (
     SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
+    WHERE id::text = auth.uid()::text
     AND role = 'admin'
   )
 );
