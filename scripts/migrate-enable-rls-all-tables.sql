@@ -8,7 +8,7 @@
 -- ============================================================================
 ALTER TABLE IF EXISTS public.intent_usage_logs ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on intent_usage_logs"
+CREATE POLICY "Service role full access on intent_usage_logs"
 ON public.intent_usage_logs FOR ALL
 TO service_role
 USING (true)
@@ -19,7 +19,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.notification_history ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on notification_history"
+CREATE POLICY "Service role full access on notification_history"
 ON public.notification_history FOR ALL
 TO service_role
 USING (true)
@@ -30,7 +30,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.client_notifications ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on client_notifications"
+CREATE POLICY "Service role full access on client_notifications"
 ON public.client_notifications FOR ALL
 TO service_role
 USING (true)
@@ -41,7 +41,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.ai_document_analysis ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on ai_document_analysis"
+CREATE POLICY "Service role full access on ai_document_analysis"
 ON public.ai_document_analysis FOR ALL
 TO service_role
 USING (true)
@@ -52,7 +52,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.message_templates ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on message_templates"
+CREATE POLICY "Service role full access on message_templates"
 ON public.message_templates FOR ALL
 TO service_role
 USING (true)
@@ -63,7 +63,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.conversations ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on conversations"
+CREATE POLICY "Service role full access on conversations"
 ON public.conversations FOR ALL
 TO service_role
 USING (true)
@@ -74,7 +74,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.accounting_profiles ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on accounting_profiles"
+CREATE POLICY "Service role full access on accounting_profiles"
 ON public.accounting_profiles FOR ALL
 TO service_role
 USING (true)
@@ -85,7 +85,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.monthly_checklists ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on monthly_checklists"
+CREATE POLICY "Service role full access on monthly_checklists"
 ON public.monthly_checklists FOR ALL
 TO service_role
 USING (true)
@@ -96,7 +96,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.checklist_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on checklist_items"
+CREATE POLICY "Service role full access on checklist_items"
 ON public.checklist_items FOR ALL
 TO service_role
 USING (true)
@@ -107,7 +107,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.faq_patterns ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on faq_patterns"
+CREATE POLICY "Service role full access on faq_patterns"
 ON public.faq_patterns FOR ALL
 TO service_role
 USING (true)
@@ -118,7 +118,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.company_phones ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on company_phones"
+CREATE POLICY "Service role full access on company_phones"
 ON public.company_phones FOR ALL
 TO service_role
 USING (true)
@@ -129,7 +129,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.tax_obligations ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on tax_obligations"
+CREATE POLICY "Service role full access on tax_obligations"
 ON public.tax_obligations FOR ALL
 TO service_role
 USING (true)
@@ -140,7 +140,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.tax_obligations_summary ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on tax_obligations_summary"
+CREATE POLICY "Service role full access on tax_obligations_summary"
 ON public.tax_obligations_summary FOR ALL
 TO service_role
 USING (true)
@@ -151,7 +151,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.intent_responses ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on intent_responses"
+CREATE POLICY "Service role full access on intent_responses"
 ON public.intent_responses FOR ALL
 TO service_role
 USING (true)
@@ -162,7 +162,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.intent_patterns ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on intent_patterns"
+CREATE POLICY "Service role full access on intent_patterns"
 ON public.intent_patterns FOR ALL
 TO service_role
 USING (true)
@@ -173,7 +173,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.ai_phrase_stats ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on ai_phrase_stats"
+CREATE POLICY "Service role full access on ai_phrase_stats"
 ON public.ai_phrase_stats FOR ALL
 TO service_role
 USING (true)
@@ -184,7 +184,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.ai_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on ai_settings"
+CREATE POLICY "Service role full access on ai_settings"
 ON public.ai_settings FOR ALL
 TO service_role
 USING (true)
@@ -195,7 +195,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.ai_interactions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on ai_interactions"
+CREATE POLICY "Service role full access on ai_interactions"
 ON public.ai_interactions FOR ALL
 TO service_role
 USING (true)
@@ -206,7 +206,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on users"
+CREATE POLICY "Service role full access on users"
 ON public.users FOR ALL
 TO service_role
 USING (true)
@@ -217,7 +217,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.companies ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on companies"
+CREATE POLICY "Service role full access on companies"
 ON public.companies FOR ALL
 TO service_role
 USING (true)
@@ -228,7 +228,7 @@ WITH CHECK (true);
 -- ============================================================================
 ALTER TABLE IF EXISTS public.company_users ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS "Service role full access on company_users"
+CREATE POLICY "Service role full access on company_users"
 ON public.company_users FOR ALL
 TO service_role
 USING (true)
