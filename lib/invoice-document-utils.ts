@@ -1,31 +1,35 @@
 /**
  * Generuje numer dla korekty faktury
- * Format: KOR/2024/001 lub KOR/{original_invoice_number}
+ * Format: KOR/2024/001
  */
-export function generateCorrectionNumber(originalNumber: string, year: number = new Date().getFullYear()): string {
-  return `KOR/${year}/${Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, '0')}`
+export function generateCorrectionNumber(
+  originalNumber: string,
+  year: number = new Date().getFullYear(),
+  count: number = 1
+): string {
+  return `KOR/${year}/${String(count).padStart(3, '0')}`
 }
 
 /**
  * Generuje numer dla faktury zaliczkowej
  * Format: ZAL/2024/001
  */
-export function generateAdvanceNumber(year: number = new Date().getFullYear()): string {
-  return `ZAL/${year}/${Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, '0')}`
+export function generateAdvanceNumber(
+  year: number = new Date().getFullYear(),
+  count: number = 1
+): string {
+  return `ZAL/${year}/${String(count).padStart(3, '0')}`
 }
 
 /**
  * Generuje numer dla faktury końcowej
  * Format: FIN/2024/001
  */
-export function generateFinalNumber(year: number = new Date().getFullYear()): string {
-  return `FIN/${year}/${Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, '0')}`
+export function generateFinalNumber(
+  year: number = new Date().getFullYear(),
+  count: number = 1
+): string {
+  return `FIN/${year}/${String(count).padStart(3, '0')}`
 }
 
 'use client'

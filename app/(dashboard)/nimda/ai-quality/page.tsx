@@ -47,16 +47,34 @@ export default function AIQualityDashboard() {
   const [loading, setLoading] = useState(true)
   const [dateRange, setDateRange] = useState('30days')
   const [refreshing, setRefreshing] = useState(false)
+  const [threshold, setThreshold] = useState(70)
+  const [thresholdSaved, setThresholdSaved] = useState(false)
 
   useEffect(() => {
     fetchMetrics()
   }, [dateRange])
 
+  const handleSaveThreshold = async () => {
+    setThresholdSaved(false)
+    try {
+      await fetch('/api/ai-suggestions/stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ setting: 'automation_threshold', value: threshold }),
+      })
+      setThresholdSaved(true)
+      // toast.success('Próg automatyzacji zapisany')
+      setTimeout(() => setThresholdSaved(false), 3000)
+    } catch {
+      // toast.error('Błąd zapisu ustawienia')
+    }
+  }
+
   const fetchMetrics = async () => {
     setLoading(true)
     try {
       const [metricsRes, intentsRes, responsesRes] = await Promise.all([
-        fetch(`/api/ai-stats?type=dashboard-stats&dateRange=${dateRange}`),
+        fetch(`/api/ai-suggestions/stats?company_id=all&date_range=${dateRange}`),
         fetch(`/api/ai-stats?type=intent-patterns`),
         fetch(`/api/ai-stats?type=responses-to-improve&limit=20`),
       ])
@@ -339,8 +357,15 @@ export default function AIQualityDashboard() {
           <div>
             <label className="text-sm font-medium">Próg pewności do automatycznej odpowiedzi</label>
             <div className="flex gap-2 mt-2">
-              <Input type="number" min="0" max="100" defaultValue="70" className="max-w-[120px]" />
-              <Button variant="outline">Zapisz</Button>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                value={threshold}
+                onChange={(e) => setThreshold(Number(e.target.value))}
+                className="max-w-[120px]"
+              />
+              <Button variant="outline" onClick={handleSaveThreshold}>Zapisz</Button>
             </div>
             <p className="text-xs text-muted-foreground mt-1">Tylko odpowiedzi z pewością powyżej tego progu będą wysyłane automatycznie</p>
           </div>

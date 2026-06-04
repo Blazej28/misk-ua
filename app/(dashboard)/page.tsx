@@ -332,7 +332,7 @@ export default function AccountantDashboard() {
                     size="sm"
                     asChild
                   >
-                    <Link href={`/approvals/${approval.id}`}>
+                    <Link href={`/approvals?approvalId=${approval.id}`}>
                       Otwórz
                     </Link>
                   </Button>

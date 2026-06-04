@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { InvoicePaymentsSection } from '@/components/invoice-payments-section'
@@ -110,6 +111,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const [showApproveDialog, setShowApproveDialog] = useState(false)
   const [showRejectDialog, setShowRejectDialog] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false)
+  const [paymentAmount, setPaymentAmount] = useState('')
   
   const invoice = getInvoiceById(resolvedParams.id)
   
@@ -250,6 +253,74 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     router.push('/invoices')
   }
   
+  const handleDownloadPdf = () => {
+    if (invoice.pdf_url) {
+      window.open(invoice.pdf_url, '_blank')
+    } else {
+      toast.info('PDF nie jest jeszcze wygenerowany dla tej faktury')
+    }
+  }
+
+  const handleDownloadXml = () => {
+    if (invoice.xml_url) {
+      window.open(invoice.xml_url, '_blank')
+    } else {
+      toast.info('XML nie jest jeszcze dostępny dla tej faktury')
+    }
+  }
+
+  const handleSendEmail = () => {
+    toast.info('Wysyłka e-mail będzie dostępna wkrótce')
+  }
+
+  const handleAddPayment = () => {
+    setPaymentAmount('')
+    setIsPaymentDialogOpen(true)
+  }
+
+  const handleSubmitPayment = () => {
+    const amount = parseFloat(paymentAmount)
+    if (isNaN(amount) || amount <= 0) {
+      toast.error('Podaj prawidłową kwotę')
+      return
+    }
+    const currentPaid = invoice.paid_amount || 0
+    const newPaid = currentPaid + amount
+    const remaining = invoice.gross_amount - newPaid
+    const isPaid = remaining <= 0
+    updateInvoice(invoice.id, {
+      paid_amount: Math.min(newPaid, invoice.gross_amount),
+      remaining_amount: Math.max(0, remaining),
+      payment_status: isPaid ? 'paid' : 'partially_paid',
+      status: isPaid ? 'paid' : invoice.status,
+      paid_at: isPaid ? new Date().toISOString() : undefined,
+    })
+    toast.success(`Dodano wpłatę ${amount.toFixed(2)} PLN`)
+    setIsPaymentDialogOpen(false)
+  }
+
+  const handleCreateCorrection = () => {
+    router.push(`/invoices?correctionFor=${invoice.id}`)
+  }
+
+  const handleCancelInvoice = () => {
+    updateInvoice(invoice.id, {
+      status: 'cancelled',
+      payment_status: 'cancelled',
+      cancelled_at: new Date().toISOString(),
+    })
+    addActivityLog({
+      company_id: invoice.company_id,
+      user_id: currentUser?.id || '',
+      action: 'invoice_cancelled',
+      description: `Anulowano fakturę ${invoice.invoice_number}`,
+      related_entity_type: 'invoice',
+      related_entity_id: invoice.id,
+    })
+    toast.success(`Anulowano fakturę ${invoice.invoice_number}`)
+    router.push('/invoices')
+  }
+
   const handleMarkPaid = () => {
     updateInvoice(invoice.id, { status: 'paid' })
     toast.success('Oznaczono jako opłaconą')
@@ -361,23 +432,23 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                       Duplikuj
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleDownloadPdf}>
                       <Download className="h-4 w-4 mr-2" />
                       Pobierz PDF
                     </DropdownMenuItem>
-                    <DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleDownloadXml}>
                       <FileJson className="h-4 w-4 mr-2" />
                       Pobierz XML
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleSendEmail}>
                       <Mail className="h-4 w-4 mr-2" />
                       Wyślij e-mail
                     </DropdownMenuItem>
                     {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleAddPayment}>
                           <DollarSign className="h-4 w-4 mr-2" />
                           Dodaj płatność
                         </DropdownMenuItem>
@@ -390,7 +461,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                     {invoice.invoice_type === 'vat' && invoice.status !== 'cancelled' && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleCreateCorrection}>
                           <FileText className="h-4 w-4 mr-2" />
                           Wystaw korektę
                         </DropdownMenuItem>
@@ -399,7 +470,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                     {invoice.status !== 'cancelled' && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive">
+                        <DropdownMenuItem className="text-destructive" onClick={handleCancelInvoice}>
                           <Trash2 className="h-4 w-4 mr-2" />
                           Anuluj
                         </DropdownMenuItem>
@@ -407,11 +478,11 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button variant="outline">
+                <Button variant="outline" onClick={handleDownloadPdf}>
                   <Download className="h-4 w-4 mr-2" />
                   Pobierz PDF
                 </Button>
-                <Button variant="outline">
+                <Button variant="outline" onClick={handleSendEmail}>
                   <Send className="h-4 w-4 mr-2" />
                   Wyślij e-mail
                 </Button>
@@ -1037,6 +1108,40 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             <Button variant="destructive" onClick={handleReject}>
               <XCircle className="h-4 w-4 mr-2" />
               Odrzuć fakturę
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isPaymentDialogOpen} onOpenChange={setIsPaymentDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dodaj wpłatę</DialogTitle>
+            <DialogDescription>
+              Faktura {invoice.invoice_number} — pozostało do zapłaty:{' '}
+              {(invoice.remaining_amount ?? invoice.gross_amount).toLocaleString('pl-PL', {
+                style: 'currency', currency: 'PLN'
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Kwota wpłaty (PLN)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                placeholder="0.00"
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPaymentDialogOpen(false)}>
+              Anuluj
+            </Button>
+            <Button onClick={handleSubmitPayment}>
+              Dodaj wpłatę
             </Button>
           </DialogFooter>
         </DialogContent>
