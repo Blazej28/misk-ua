@@ -12,9 +12,12 @@ interface SyncInvoicesRequest {
 
 interface SyncInvoicesResponse {
   success: boolean
-  invoicesCount?: number
-  documentsCreated?: number
+  invoicesFetched?: number
+  documentsSaved?: number
+  duplicatesSkipped?: number
+  errors?: string[]
   error?: string
+  message?: string
   code?: string
 }
 
@@ -30,8 +33,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: 'Brakują wymagane parametry: company_id, date_from, date_to, direction',
-          code: 'MISSING_PARAMS'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: 'Brakują wymagane parametry: company_id, date_from, date_to, direction',
+          errors: ['Brakują parametry']
         },
         { status: 400 }
       )
@@ -51,8 +57,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: 'Integracja KSeF nie została skonfigurowana dla tej firmy',
-          code: 'KSEF_NOT_CONFIGURED'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: 'Integracja KSeF nie została skonfigurowana dla tej firmy',
+          errors: ['Integracja KSeF nie skonfigurowana']
         },
         { status: 400 }
       )
@@ -63,8 +72,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: 'Synchronizacja wymaga autoryzacji przez certyfikat. Token jest obsługiwany jedynie dla testów.',
-          code: 'AUTH_METHOD_NOT_SUPPORTED'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: 'Synchronizacja wymaga autoryzacji przez certyfikat',
+          errors: ['Nieobsługiwana metoda autoryzacji']
         },
         { status: 400 }
       )
@@ -75,8 +87,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: `Certyfikat nie jest aktywny. Status: ${integration.certificate_status}`,
-          code: 'CERTIFICATE_NOT_ACTIVE'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: `Certyfikat nie jest aktywny. Status: ${integration.certificate_status}`,
+          errors: ['Certyfikat nieaktywny']
         },
         { status: 400 }
       )
@@ -93,8 +108,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: 'Nie znaleziono danych firmy',
-          code: 'COMPANY_NOT_FOUND'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: 'Nie znaleziono danych firmy',
+          errors: ['Firma nie znaleziona']
         },
         { status: 400 }
       )
@@ -110,8 +128,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
         return NextResponse.json(
           {
             success: false,
-            error: 'Błąd przy dekryptacji tokena autoryzacyjnego',
-            code: 'DECRYPTION_FAILED'
+            invoicesFetched: 0,
+            documentsSaved: 0,
+            duplicatesSkipped: 0,
+            message: 'Błąd przy dekryptacji tokena autoryzacyjnego',
+            errors: ['Błąd dekryptacji']
           },
           { status: 500 }
         )
@@ -151,8 +172,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: `Nie można połączyć się z KSeF: ${connectionTest.error}`,
-          code: 'CONNECTION_FAILED'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: `Nie można połączyć się z KSeF: ${connectionTest.error}`,
+          errors: [connectionTest.error || 'Błąd połączenia']
         },
         { status: 503 }
       )
@@ -176,8 +200,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: `Nie można otworzyć sesji KSeF: ${sessionResult.error}`,
-          code: 'SESSION_OPEN_FAILED'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: `Nie można otworzyć sesji KSeF: ${sessionResult.error}`,
+          errors: [sessionResult.error || 'Błąd sesji']
         },
         { status: 500 }
       )
@@ -205,8 +232,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: `Nie można pobrać faktur z KSeF: ${invoicesResult.error}`,
-          code: 'FETCH_FAILED'
+          invoicesFetched: 0,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: `Nie można pobrać faktur z KSeF: ${invoicesResult.error}`,
+          errors: [invoicesResult.error || 'Błąd pobierania']
         },
         { status: 500 }
       )
@@ -304,8 +334,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
     if (invoices.length === 0) {
       return NextResponse.json({
         success: true,
-        invoicesCount: 0,
-        documentsCreated: 0
+        invoicesFetched: 0,
+        documentsSaved: 0,
+        duplicatesSkipped: 0,
+        errors: []
       })
     }
 
@@ -313,8 +345,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       return NextResponse.json(
         {
           success: false,
-          error: `Nie udało się utworzyć dokumentów. Błędy: ${errors.join('; ')}`,
-          code: 'NO_DOCUMENTS_CREATED'
+          invoicesFetched: invoices.length,
+          documentsSaved: 0,
+          duplicatesSkipped: 0,
+          message: `Nie udało się utworzyć dokumentów. Błędy: ${errors.join('; ')}`,
+          errors
         },
         { status: 500 }
       )
@@ -322,8 +357,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
 
     return NextResponse.json({
       success: true,
-      invoicesCount: invoices.length,
-      documentsCreated
+      invoicesFetched: invoices.length,
+      documentsSaved: documentsCreated,
+      duplicatesSkipped: Math.max(0, invoices.length - documentsCreated),
+      errors: errors.length > 0 ? errors : []
     })
 
   } catch (error) {
@@ -332,8 +369,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
     return NextResponse.json(
       {
         success: false,
-        error: 'Wewnętrzny błąd serwera',
-        code: 'INTERNAL_ERROR'
+        invoicesFetched: 0,
+        documentsSaved: 0,
+        duplicatesSkipped: 0,
+        message: 'Wewnętrzny błąd serwera',
+        errors: ['Wewnętrzny błąd']
       },
       { status: 500 }
     )
