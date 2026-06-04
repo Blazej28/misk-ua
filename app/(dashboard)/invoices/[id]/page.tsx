@@ -72,23 +72,36 @@ import {
   ACCOUNTING_STATUS_LABELS,
   KSEF_STATUS_LABELS 
 } from '@/lib/types'
+import { 
+  canGeneratePDF,
+  canGenerateXML,
+  canDownloadPDF,
+  canDownloadXML,
+  canPrepareForKsef,
+  canSendToKsef,
+  isLockedForEditing,
+  generateInvoiceXML,
+  generateInvoicePDFContent,
+} from '@/lib/invoice-export-utils'
 import { toast } from 'sonner'
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const router = useRouter()
   const { currentUser } = useApp()
-  const { 
-    getInvoiceById, 
-    getContractorById, 
+  const {
+    getInvoiceById,
+    getContractorById,
     getCompanyById,
     getUserById,
-    whatsappMessages,
     updateInvoice,
     deleteInvoice,
     addActivityLog,
     getInvoicePayments,
     addInvoicePayment,
+    setInvoicePdfUrl,
+    setInvoiceXmlUrl,
+    prepareInvoiceForKsef,
   } = useDataStore()
   
   const [showApproveDialog, setShowApproveDialog] = useState(false)
@@ -562,6 +575,92 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-4">
+                {/* PDF/XML Section */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-3 rounded-lg border">
+                    <div className="flex items-center gap-2 mb-2">
+                      <FileText className="h-4 w-4 text-blue-600" />
+                      <p className="text-sm font-medium">PDF</p>
+                    </div>
+                    <div className="flex gap-2">
+                      {canDownloadPDF(invoice) ? (
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => window.open(invoice.pdf_url, '_blank')}
+                        >
+                          <Download className="h-4 w-4 mr-2" />
+                          Pobierz
+                        </Button>
+                      ) : canGeneratePDF(invoice) ? (
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => {
+                            // MVP: Generowanie placeholder PDF
+                            const content = generateInvoicePDFContent(invoice, company)
+                            const blob = new Blob([content], { type: 'text/html' })
+                            const url = URL.createObjectURL(blob)
+                            setInvoicePdfUrl(invoice.id, url)
+                            toast.success('PDF wygenerowany')
+                          }}
+                        >
+                          <FileJson className="h-4 w-4 mr-2" />
+                          Generuj
+                        </Button>
+                      ) : (
+                        <Button variant="outline" size="sm" disabled>
+                          <FileText className="h-4 w-4 mr-2" />
+                          Niedostępny
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-lg border">
+                    <div className="flex items-center gap-2 mb-2">
+                      <FileJson className="h-4 w-4 text-amber-600" />
+                      <p className="text-sm font-medium">XML</p>
+                    </div>
+                    <div className="flex gap-2">
+                      {canDownloadXML(invoice) ? (
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => window.open(invoice.xml_url, '_blank')}
+                        >
+                          <Download className="h-4 w-4 mr-2" />
+                          Pobierz
+                        </Button>
+                      ) : canGenerateXML(invoice) ? (
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => {
+                            // MVP: Generowanie placeholder XML
+                            const xml = generateInvoiceXML(invoice, company)
+                            const blob = new Blob([xml], { type: 'application/xml' })
+                            const url = URL.createObjectURL(blob)
+                            setInvoiceXmlUrl(invoice.id, url)
+                            toast.success('XML wygenerowany')
+                          }}
+                        >
+                          <FileJson className="h-4 w-4 mr-2" />
+                          Generuj
+                        </Button>
+                      ) : (
+                        <Button variant="outline" size="sm" disabled>
+                          <FileJson className="h-4 w-4 mr-2" />
+                          Niedostępny
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <Separator />
+
+                {/* KSeF Status */}
                 <div className="flex items-center justify-between p-3 rounded-lg border">
                   <div>
                     <p className="text-sm font-medium">Status KSeF</p>
@@ -570,10 +669,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   {getKsefStatusBadge(invoice.ksef_status)}
                 </div>
 
-                {invoice.ksef_number && (
+                {invoice.ksef_reference_number && (
                   <div className="p-3 rounded-lg bg-muted/50">
-                    <p className="text-xs text-muted-foreground">Numer KSeF</p>
-                    <p className="text-sm font-mono font-medium">{invoice.ksef_number}</p>
+                    <p className="text-xs text-muted-foreground">Numer referencyjny KSeF</p>
+                    <p className="text-sm font-mono font-medium">{invoice.ksef_reference_number}</p>
                   </div>
                 )}
 
@@ -584,22 +683,37 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 )}
 
+                {/* KSeF Actions */}
                 <div className="flex gap-2 flex-wrap">
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4 mr-2" />
-                    Pobierz XML
-                  </Button>
-                  {invoice.ksef_status !== 'sent' && invoice.ksef_status !== 'accepted' && (
-                    <Button variant="outline" size="sm">
+                  {canPrepareForKsef(invoice) && (
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => {
+                        prepareInvoiceForKsef(invoice.id)
+                        toast.success('Faktura przygotowana do wysłania do KSeF')
+                      }}
+                    >
                       <FileJson className="h-4 w-4 mr-2" />
-                      Przygotuj XML
+                      Przygotuj do KSeF
                     </Button>
                   )}
-                  {invoice.ksef_status === 'ready_to_send' && (
-                    <Button size="sm" disabled>
+                  
+                  {canSendToKsef(invoice) && (
+                    <Button 
+                      size="sm"
+                      disabled
+                      title="Wysyłanie do KSeF nie jest jeszcze zaimplementowane (MVP)"
+                    >
                       <Send className="h-4 w-4 mr-2" />
                       Wyślij do KSeF
                     </Button>
+                  )}
+
+                  {invoice.status !== 'draft' && invoice.ksef_status === 'not_sent' && (
+                    <p className="text-xs text-muted-foreground self-center">
+                      Faktura musi być wysłana (issued status) aby przygotować do KSeF
+                    </p>
                   )}
                 </div>
 
@@ -608,6 +722,16 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>Błąd KSeF</AlertTitle>
                     <AlertDescription>{invoice.ksef_error}</AlertDescription>
+                  </Alert>
+                )}
+
+                {isLockedForEditing(invoice) && (
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Faktura zablokowana</AlertTitle>
+                    <AlertDescription>
+                      Ta faktura została wysłana do KSeF i nie można edytować jej głównych danych (numer, daty, pozycje, kwoty).
+                    </AlertDescription>
                   </Alert>
                 )}
               </div>

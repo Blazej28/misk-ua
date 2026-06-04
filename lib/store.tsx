@@ -130,6 +130,12 @@ interface DataStore {
   getCompanyStockMovements: (companyId: string) => StockMovement[]
   getWarehouseProductStock: (warehouseId: string, productId: string) => number
 
+  // Invoice Export/KSeF
+  setInvoicePdfUrl: (invoiceId: string, url: string) => void
+  setInvoiceXmlUrl: (invoiceId: string, url: string) => void
+  setInvoiceKsefStatus: (invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => void
+  prepareInvoiceForKsef: (invoiceId: string) => void
+
   // Document CRUD
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
   updateDocument: (id: string, updates: Partial<Document>) => void
@@ -628,6 +634,34 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     return Math.max(0, totalMovement)
   }, [stockMovements])
 
+  // Invoice Export/KSeF
+  const setInvoicePdfUrl = useCallback((invoiceId: string, url: string) => {
+    updateInvoice(invoiceId, { pdf_url: url })
+  }, [invoices])
+
+  const setInvoiceXmlUrl = useCallback((invoiceId: string, url: string) => {
+    updateInvoice(invoiceId, { xml_url: url })
+  }, [invoices])
+
+  const setInvoiceKsefStatus = useCallback((invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => {
+    const updates: any = { ksef_status: status }
+    if (upo) updates.ksef_upo = upo
+    if (reference) updates.ksef_reference_number = reference
+    if (error) updates.ksef_error = error
+    updateInvoice(invoiceId, updates)
+  }, [invoices])
+
+  const prepareInvoiceForKsef = useCallback((invoiceId: string) => {
+    const invoice = invoices.find(i => i.id === invoiceId)
+    if (!invoice || invoice.status !== 'issued') {
+      console.error('[v0] Cannot prepare invoice for KSeF: not issued')
+      return
+    }
+    
+    // Ustaw status na ready_to_send
+    setInvoiceKsefStatus(invoiceId, 'ready_to_send')
+  }, [invoices])
+
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
     const newDocument: Document = {
@@ -933,6 +967,10 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     getProductStockMovements,
     getCompanyStockMovements,
     getWarehouseProductStock,
+    setInvoicePdfUrl,
+    setInvoiceXmlUrl,
+    setInvoiceKsefStatus,
+    prepareInvoiceForKsef,
     addDocument,
     updateDocument,
     deleteDocument,

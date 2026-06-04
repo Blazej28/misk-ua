@@ -340,7 +340,9 @@ export interface Invoice {
   // KSeF integration
   ksef_status?: KsefStatus
   ksef_reference_number?: string
+  ksef_upo?: string
   ksef_upo_url?: string
+  ksef_error?: string
   xml_url?: string
   
   // Timestamps
