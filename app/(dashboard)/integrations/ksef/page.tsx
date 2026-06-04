@@ -367,17 +367,6 @@ export default function KsefIntegrationPage() {
                   </span>
                 </div>
                 
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Środowisko:</span>
-                  <span className="font-medium font-mono">
-                    {integration?.environment === 'test' ? (
-                      <span className="text-blue-600">Test (ksef-test.mf.gov.pl)</span>
-                    ) : (
-                      <span className="text-green-600">Produkcja (ksef.mf.gov.pl)</span>
-                    )}
-                  </span>
-                </div>
-                
                 {integration?.last_sync_at && (
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-muted-foreground">Ostatnia synchronizacja:</span>
@@ -603,15 +592,6 @@ export default function KsefIntegrationPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
-                <p className="text-sm font-medium text-blue-900">
-                  Środowisko: <span className="font-bold text-green-700">Produkcja (ksef.mf.gov.pl)</span>
-                </p>
-                <p className="text-xs text-blue-700 mt-1">
-                  Integracja pracuje w środowisku produkcyjnym KSeF. Token będzie wysyłany do oficjalnego systemu podatkowego.
-                </p>
-              </div>
-              
               <div className="space-y-2">
                 <Label htmlFor="token">Token KSeF</Label>
                 <Input
