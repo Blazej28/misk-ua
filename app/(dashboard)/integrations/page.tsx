@@ -4,9 +4,10 @@ import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock } from 'lucide-react'
+import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
+import { IntegrationRequestModal } from '@/components/integration-request-modal'
 
 type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon'
 
@@ -47,6 +48,9 @@ export default function IntegrationsPage() {
   const { activeCompany, viewMode } = useApp()
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
+  const [requestModalOpen, setRequestModalOpen] = useState(false)
+  const [userEmail, setUserEmail] = useState('')
+  const [userName, setUserName] = useState('')
   
   useEffect(() => {
     if (!activeCompany) {
@@ -75,6 +79,14 @@ export default function IntegrationsPage() {
     
     fetchKsefStatus()
   }, [activeCompany])
+  
+  // Pobierz dane użytkownika z localStorage (jeśli dostępne)
+  useEffect(() => {
+    const userEmailFromStorage = localStorage.getItem('userEmail')
+    const userNameFromStorage = localStorage.getItem('userName')
+    if (userEmailFromStorage) setUserEmail(userEmailFromStorage)
+    if (userNameFromStorage) setUserName(userNameFromStorage)
+  }, [])
   
   // W przyszlosci status bedzie pobierany z bazy danych
   let integrations: Integration[] = [
@@ -171,12 +183,27 @@ export default function IntegrationsPage() {
           <CardTitle className="text-base">Potrzebujesz innej integracji?</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Pracujemy nad nowymi integracjami. Jesli potrzebujesz polaczenia z innym systemem,
-            skontaktuj sie z nami - chetnie poznamy Twoje potrzeby.
+          <p className="text-sm text-muted-foreground mb-4">
+            Pracujemy nad nowymi integracjami. Jeśli potrzebujesz połączenia z innym systemem,
+            powiedz nam o tym - chętnie poznamy Twoje potrzeby i będziemy pracować nad wdrożeniem.
           </p>
+          <Button onClick={() => setRequestModalOpen(true)} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4 mr-2" />
+            Zgłoś potrzebę integracji
+          </Button>
         </CardContent>
       </Card>
+
+      {/* Integration Request Modal */}
+      {activeCompany && (
+        <IntegrationRequestModal
+          open={requestModalOpen}
+          onOpenChange={setRequestModalOpen}
+          companyId={activeCompany.id}
+          userEmail={userEmail}
+          userName={userName}
+        />
+      )}
     </div>
   )
 }
