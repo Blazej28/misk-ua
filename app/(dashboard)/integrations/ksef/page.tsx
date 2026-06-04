@@ -23,25 +23,37 @@ export default function KsefIntegrationPage() {
   const [showGuide, setShowGuide] = useState(false)
 
   useEffect(() => {
+    console.log('[v0] KSeF page mount, activeCompany:', activeCompany?.id)
     if (!activeCompany?.id) {
+      console.log('[v0] No activeCompany, setting loading to false')
       setIsLoading(false)
       return
     }
+    console.log('[v0] Fetching integration for company:', activeCompany.id)
     fetchIntegration()
   }, [activeCompany?.id])
 
   const fetchIntegration = async () => {
-    if (!activeCompany?.id) return
+    console.log('[v0] fetchIntegration called')
+    if (!activeCompany?.id) {
+      console.log('[v0] No activeCompany in fetch, returning')
+      return
+    }
     setIsLoading(true)
     try {
+      console.log('[v0] Fetching from API:', `/api/integrations/ksef?company_id=${activeCompany.id}`)
       const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+      console.log('[v0] API response status:', response.status)
       const data = await response.json()
+      console.log('[v0] API response data:', data)
       if (data.integration) {
+        console.log('[v0] Setting integration:', data.integration)
         setIntegration(data.integration)
       }
     } catch (error) {
-      console.error('Error fetching integration:', error)
+      console.error('[v0] Error fetching integration:', error)
     } finally {
+      console.log('[v0] Setting loading to false')
       setIsLoading(false)
     }
   }
