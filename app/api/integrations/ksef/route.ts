@@ -49,21 +49,30 @@ export async function POST(request: NextRequest) {
       can_send_invoices,
     } = body
     
+    console.log('[v0] KSeF POST - Received request for company_id:', company_id)
+    console.log('[v0] KSeF POST - Has token:', !!token)
+    
     if (!company_id || !nip) {
+      console.log('[v0] KSeF POST - Missing required fields')
       return NextResponse.json({ error: 'company_id and nip are required' }, { status: 400 })
     }
     
     // Check if integration already exists
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from('ksef_integrations')
       .select('id')
       .eq('company_id', company_id)
       .single()
     
+    console.log('[v0] KSeF POST - Existing integration:', existing ? 'YES (will UPDATE)' : 'NO (will INSERT)')
+    if (existingError && existingError.code !== 'PGRST116') {
+      console.error('[v0] KSeF POST - Error checking existing:', existingError)
+    }
+    
     const integrationData: Record<string, unknown> = {
       company_id,
       nip,
-      environment: environment || 'test',
+      environment: environment || 'production',
       auth_method: auth_method || 'token',
       can_receive_invoices: can_receive_invoices ?? true,
       can_send_invoices: can_send_invoices ?? false,
@@ -72,23 +81,33 @@ export async function POST(request: NextRequest) {
       last_error: null,
     }
     
+    console.log('[v0] KSeF POST - Integration data to save:', {
+      ...integrationData,
+      token_provided: !!token,
+    })
+    
     // Only update token if provided (allows partial updates)
     if (token) {
       try {
         // Encrypt token before storing
+        console.log('[v0] KSeF POST - Encrypting token...')
         integrationData.encrypted_token = encryptToken(token)
+        console.log('[v0] KSeF POST - Token encrypted successfully')
       } catch (encryptError) {
-        console.error('Encryption error:', encryptError)
+        console.error('[v0] KSeF POST - Encryption error:', encryptError)
         return NextResponse.json(
           { error: encryptError instanceof Error ? encryptError.message : 'Błąd szyfrowania tokena' },
           { status: 500 }
         )
       }
+    } else {
+      console.log('[v0] KSeF POST - No token provided, skipping encryption')
     }
     
     let result
     if (existing) {
       // Update existing
+      console.log('[v0] KSeF POST - Updating existing integration...')
       const { data, error } = await supabase
         .from('ksef_integrations')
         .update(integrationData)
@@ -96,20 +115,30 @@ export async function POST(request: NextRequest) {
         .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, created_at, updated_at')
         .single()
       
-      if (error) throw error
+      if (error) {
+        console.error('[v0] KSeF POST - Update error:', error)
+        throw error
+      }
+      console.log('[v0] KSeF POST - Update successful, result id:', data?.id)
       result = data
     } else {
       // Insert new
+      console.log('[v0] KSeF POST - Inserting new integration...')
       const { data, error } = await supabase
         .from('ksef_integrations')
         .insert(integrationData)
         .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, created_at, updated_at')
         .single()
       
-      if (error) throw error
+      if (error) {
+        console.error('[v0] KSeF POST - Insert error:', error)
+        throw error
+      }
+      console.log('[v0] KSeF POST - Insert successful, result id:', data?.id)
       result = data
     }
     
+    console.log('[v0] KSeF POST - Returning success response')
     return NextResponse.json({ 
       success: true, 
       integration: result,
@@ -117,7 +146,7 @@ export async function POST(request: NextRequest) {
     })
     
   } catch (error) {
-    console.error('Error saving KSeF integration:', error)
+    console.error('[v0] KSeF POST - Unexpected error:', error)
     return NextResponse.json({ error: 'Failed to save integration' }, { status: 500 })
   }
 }

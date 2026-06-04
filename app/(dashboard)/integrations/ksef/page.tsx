@@ -118,7 +118,6 @@ export default function KsefIntegrationPage() {
   
   // Form state
   const [authMethod, setAuthMethod] = useState<AuthMethod>('token')
-  const [environment, setEnvironment] = useState<'test' | 'production'>('test')
   const [token, setToken] = useState('')
   const [canReceiveInvoices, setCanReceiveInvoices] = useState(true)
   const [canSendInvoices, setCanSendInvoices] = useState(false)
@@ -136,7 +135,6 @@ export default function KsefIntegrationPage() {
         if (data.integration) {
           setIntegration(data.integration)
           setAuthMethod(data.integration.auth_method)
-          setEnvironment(data.integration.environment)
           setCanReceiveInvoices(data.integration.can_receive_invoices)
           setCanSendInvoices(data.integration.can_send_invoices)
         }
@@ -155,21 +153,28 @@ export default function KsefIntegrationPage() {
     
     setIsSaving(true)
     try {
+      const payload = {
+        company_id: activeCompany.id,
+        nip: activeCompany.nip,
+        environment: 'production',
+        auth_method: authMethod,
+        token: token || undefined,
+        can_receive_invoices: canReceiveInvoices,
+        can_send_invoices: canSendInvoices,
+      }
+      
+      console.log('[v0] KSeF Save - Sending payload:', { ...payload, token: payload.token ? '***HIDDEN***' : undefined })
+      
       const response = await fetch('/api/integrations/ksef', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          company_id: activeCompany.id,
-          nip: activeCompany.nip,
-          environment,
-          auth_method: authMethod,
-          token: token || undefined,
-          can_receive_invoices: canReceiveInvoices,
-          can_send_invoices: canSendInvoices,
-        }),
+        body: JSON.stringify(payload),
       })
       
       const data = await response.json()
+      
+      console.log('[v0] KSeF Save - Response status:', response.status)
+      console.log('[v0] KSeF Save - Response data:', data)
       
       if (response.ok) {
         setIntegration(data.integration)
@@ -181,7 +186,7 @@ export default function KsefIntegrationPage() {
         toast.error(data.error || 'Błąd zapisu integracji')
       }
     } catch (error) {
-      console.error('Error saving integration:', error)
+      console.error('[v0] Error saving integration:', error)
       toast.error('Błąd zapisu integracji')
     } finally {
       setIsSaving(false)
@@ -565,29 +570,12 @@ export default function KsefIntegrationPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="environment">Srodowisko KSeF</Label>
-                <Select value={environment} onValueChange={(v) => setEnvironment(v as 'test' | 'production')}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="test">
-                      <div className="flex items-center gap-2">
-                        <Shield className="h-4 w-4 text-blue-500" />
-                        Testowe (ksef-test.mf.gov.pl)
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="production">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-green-500" />
-                        Produkcyjne (ksef.mf.gov.pl)
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Zalecamy rozpoczecie od srodowiska testowego
+              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                <p className="text-sm font-medium text-blue-900">
+                  Środowisko: <span className="font-bold text-green-700">Produkcja (ksef.mf.gov.pl)</span>
+                </p>
+                <p className="text-xs text-blue-700 mt-1">
+                  Integracja pracuje w środowisku produkcyjnym KSeF. Token będzie wysyłany do oficjalnego systemu podatkowego.
                 </p>
               </div>
               
