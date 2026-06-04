@@ -96,8 +96,37 @@ export default function KsefConfigurePage() {
 
   const handleCopyFirmData = () => {
     const text = `${ACCOUNTING_FIRM.name}\nNIP: ${ACCOUNTING_FIRM.nip}`
-    navigator.clipboard.writeText(text)
-    toast.success('Dane biura skopiowane')
+    
+    // Try using Clipboard API first
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text)
+        .then(() => {
+          toast.success('Dane biura skopiowane')
+        })
+        .catch(() => {
+          // Fallback: use old method
+          copyToClipboardFallback(text)
+        })
+    } else {
+      // Fallback for non-secure context or no clipboard support
+      copyToClipboardFallback(text)
+    }
+  }
+  
+  const copyToClipboardFallback = (text: string) => {
+    try {
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+      toast.success('Dane biura skopiowane')
+    } catch (error) {
+      toast.error('Nie można skopiować danych. Spróbuj ręcznie.')
+    }
   }
 
   const handlePermissionsGranted = async () => {
