@@ -187,6 +187,11 @@ export default function KsefIntegrationPage() {
 
       const data = await response.json()
 
+      console.log('[KSeF Save] Response status:', response.status)
+      console.log('[KSeF Save] Response data:', data)
+      console.log('[KSeF Save] Integration from response:', data.integration)
+      console.log('[KSeF Save] Has encrypted_token:', !!data.integration?.encrypted_token)
+
       if (response.ok) {
         setIntegration(data.integration)
         setToken('')

@@ -163,7 +163,17 @@ export async function POST(request: NextRequest) {
     console.error('[v0] KSeF POST - Unexpected error:', error)
     
     // Obsłuż typowy błąd Supabase z nieprawidłowym UUID
-    const errorMessage = error instanceof Error ? error.message : String(error)
+    let errorMessage = 'Nieznany błąd'
+    
+    if (error instanceof Error) {
+      errorMessage = error.message
+    } else if (typeof error === 'object' && error !== null && 'message' in error) {
+      const errObj = error as Record<string, any>
+      errorMessage = typeof errObj.message === 'string' ? errObj.message : JSON.stringify(errObj)
+    } else {
+      errorMessage = String(error)
+    }
+    
     if (errorMessage.includes('invalid input syntax for type uuid')) {
       return NextResponse.json(
         { error: 'Identyfikator firmy ma nieprawidłowy format. Firma musi być zapisana w bazie danych przed konfiguracją KSeF.' },
