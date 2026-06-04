@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { 
   FileText,
@@ -21,6 +21,9 @@ import {
   Bot,
   Trash2,
   UserPlus,
+  RefreshCw,
+  CloudDownload,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -121,6 +124,107 @@ export default function InvoicesPage() {
     postal_code: '',
     email: '',
   })
+  
+  // KSeF sync state
+  const [ksefStatus, setKsefStatus] = useState<{
+    configured: boolean
+    active: boolean
+    canReceive: boolean
+    lastSyncAt: string | null
+    syncNeeded: boolean
+  } | null>(null)
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [syncResult, setSyncResult] = useState<{
+    message: string
+    importedCount: number
+    type: 'success' | 'info' | 'error'
+  } | null>(null)
+  
+  // Check KSeF status on mount
+  const checkKsefStatus = useCallback(async () => {
+    if (!activeCompany) return
+    
+    try {
+      const response = await fetch(`/api/ksef/sync?companyId=${activeCompany.id}`)
+      const data = await response.json()
+      setKsefStatus(data)
+      
+      // Auto-sync if needed (only once per page load)
+      if (data.configured && data.active && data.canReceive && data.syncNeeded) {
+        handleKsefSync(false) // Non-forced sync
+      }
+    } catch (error) {
+      console.error('Failed to check KSeF status:', error)
+    }
+  }, [activeCompany])
+  
+  useEffect(() => {
+    checkKsefStatus()
+  }, [checkKsefStatus])
+  
+  // Handle KSeF sync
+  const handleKsefSync = async (force: boolean = true) => {
+    if (!activeCompany || isSyncing) return
+    
+    setIsSyncing(true)
+    setSyncResult(null)
+    
+    try {
+      const response = await fetch('/api/ksef/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+        },
+        body: JSON.stringify({
+          companyId: activeCompany.id,
+          force
+        })
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        setSyncResult({
+          message: data.error || 'Błąd synchronizacji',
+          importedCount: 0,
+          type: 'error'
+        })
+        toast.error(data.error || 'Błąd synchronizacji z KSeF')
+      } else if (data.skipped) {
+        setSyncResult({
+          message: data.message,
+          importedCount: 0,
+          type: 'info'
+        })
+      } else {
+        setSyncResult({
+          message: data.message,
+          importedCount: data.importedCount,
+          type: 'success'
+        })
+        
+        if (data.importedCount > 0) {
+          toast.success(`Zaimportowano ${data.importedCount} faktur z KSeF`)
+        } else {
+          toast.info('Brak nowych faktur w KSeF')
+        }
+        
+        // Refresh KSeF status
+        checkKsefStatus()
+      }
+    } catch (error) {
+      console.error('KSeF sync error:', error)
+      setSyncResult({
+        message: 'Wystąpił błąd podczas synchronizacji',
+        importedCount: 0,
+        type: 'error'
+      })
+      toast.error('Wystąpił błąd podczas synchronizacji z KSeF')
+    } finally {
+      setIsSyncing(false)
+    }
+  }
   
   if (!activeCompany) {
     return (
@@ -442,11 +546,54 @@ export default function InvoicesPage() {
           </p>
         </div>
         
-        <Button onClick={() => setIsAddInvoiceOpen(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          Nowa faktura
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* KSeF Sync Button - only show if configured */}
+          {ksefStatus?.configured && ksefStatus.active && ksefStatus.canReceive && (
+            <Button 
+              variant="outline"
+              className="bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-800"
+              onClick={() => handleKsefSync(true)}
+              disabled={isSyncing}
+            >
+              {isSyncing ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <CloudDownload className="h-4 w-4 mr-2" />
+              )}
+              Pobierz faktury z KSeF
+            </Button>
+          )}
+          
+          <Button onClick={() => setIsAddInvoiceOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            Nowa faktura
+          </Button>
+        </div>
       </div>
+      
+      {/* KSeF Sync Result Banner */}
+      {syncResult && (
+        <div className={`rounded-lg p-3 flex items-center justify-between ${
+          syncResult.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+          syncResult.type === 'error' ? 'bg-red-50 text-red-700 border border-red-200' :
+          'bg-blue-50 text-blue-700 border border-blue-200'
+        }`}>
+          <div className="flex items-center gap-2">
+            {syncResult.type === 'success' && <CheckCircle2 className="h-4 w-4" />}
+            {syncResult.type === 'error' && <AlertTriangle className="h-4 w-4" />}
+            {syncResult.type === 'info' && <Clock className="h-4 w-4" />}
+            <span className="text-sm">{syncResult.message}</span>
+          </div>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="h-6 px-2"
+            onClick={() => setSyncResult(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
       
       {/* Search and Filter */}
       <div className="flex flex-col sm:flex-row gap-4">
