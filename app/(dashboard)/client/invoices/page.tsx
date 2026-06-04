@@ -54,8 +54,6 @@ export default function ClientInvoicesPage() {
     const params = new URLSearchParams(window.location.search)
     if (params.get('new') === '1') {
       setShowNewInvoiceInfo(true)
-      // Clean URL
-      window.history.replaceState({}, '', '/client/invoices')
     }
   }, [])
 

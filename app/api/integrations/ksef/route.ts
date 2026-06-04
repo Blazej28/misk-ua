@@ -154,18 +154,9 @@ export async function PUT(request: NextRequest) {
         newStatus = 'test_mode'
         message = 'Polaczenie w trybie testowym - gotowe do synchronizacji'
       } else {
-        // Simulate random success/failure for production
-        const random = Math.random()
-        if (random > 0.3) {
-          newStatus = 'connected'
-          message = 'Polaczenie aktywne - autoryzacja poprawna'
-        } else if (random > 0.1) {
-          newStatus = 'auth_error'
-          message = 'Blad autoryzacji - sprawdz token lub certyfikat'
-        } else {
-          newStatus = 'no_permission'
-          message = 'Brak uprawnien do pobierania faktur dla tego NIP'
-        }
+        // Production mode - not connected (no real API)
+        newStatus = 'not_connected'
+        message = 'Tryb testowy / symulacja. Prawdziwa integracja z KSeF wymaga powiazania z API KSeF.'
       }
       
       // Update status

@@ -23,31 +23,14 @@ export default function ClientHelpPage() {
     setLoading(true)
     
     try {
-      // TODO: Connect to actual AI endpoint
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: userMessage,
-          company_id: activeCompany?.id,
-          context: 'client'
-        })
-      }).catch(() => null)
-      
-      if (response?.ok) {
-        const data = await response.json()
-        setMessages(prev => [...prev, { role: 'assistant', content: data.response }])
-      } else {
-        setMessages(prev => [...prev, { 
-          role: 'assistant', 
-          content: 'Przepraszam, AI asystent jest tymczasowo niedostępny. Skontaktuj się z księgową.'
-        }])
-      }
-    } catch (error) {
+      // AI endpoint is not ready yet
+      await new Promise(resolve => setTimeout(resolve, 500))
       setMessages(prev => [...prev, { 
         role: 'assistant', 
-        content: 'Błąd połączenia. Spróbuj ponownie lub skontaktuj się z księgową.'
+        content: 'Asystent AI jest w przygotowaniu. Ta funkcjonalność będzie dostępna wkrótce. W tym czasie skontaktuj się z księgową.'
       }])
+    } catch (error) {
+      console.error('Error:', error)
     } finally {
       setLoading(false)
     }

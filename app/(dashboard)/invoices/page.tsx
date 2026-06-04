@@ -143,6 +143,15 @@ export default function InvoicesPage() {
   const [filterDateTo, setFilterDateTo] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   
+  // Handle ?new=1 parameter
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search)
+    if (searchParams.get('new') === '1') {
+      setIsAddInvoiceOpen(true)
+      router.replace('/invoices')
+    }
+  }, [router])
+  
   // Sorting
   const [sortField, setSortField] = useState<string>('issue_date')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
@@ -298,18 +307,10 @@ export default function InvoicesPage() {
     }
   }
   
-  if (!activeCompany) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <h1 className="text-2xl font-semibold">Brak aktywnej firmy</h1>
-        <p className="text-muted-foreground">Wybierz firme z gornego paska</p>
-      </div>
-    )
-  }
-  
-  // Get data
-  const invoices = getCompanyInvoices(activeCompany.id)
-  const contractors = getCompanyContractors(activeCompany.id)
+  // Get data - safe version
+  const companyId = activeCompany?.id
+  const invoices = companyId ? getCompanyInvoices(companyId) : []
+  const contractors = companyId ? getCompanyContractors(companyId) : []
   
   // Role-based access control
   const userRole = currentUser?.role || 'viewer'
@@ -1285,6 +1286,16 @@ export default function InvoicesPage() {
   }
   
   const totals = calculateTotals()
+  
+  // Check if company is selected - render error UI if not
+  if (!activeCompany) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+        <h1 className="text-2xl font-semibold">Brak aktywnej firmy</h1>
+        <p className="text-muted-foreground">Wybierz firme z gornego paska</p>
+      </div>
+    )
+  }
   
   return (
     <div className="space-y-6">
