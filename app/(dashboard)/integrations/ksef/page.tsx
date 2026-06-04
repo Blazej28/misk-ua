@@ -290,9 +290,9 @@ export default function KsefIntegrationPage() {
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="grid gap-6">
-          {/* Status Card with Diagnostics - Sticky below header */}
-          <Card className="sticky top-[80px] z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border shadow-md">
+        <div className="grid gap-6 pt-[320px]">
+          {/* Status Card with Diagnostics - Fixed positioning */}
+          <Card className="fixed top-[100px] left-6 right-6 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border shadow-md max-w-[calc(4xl-48px)]">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-5 w-5" />
