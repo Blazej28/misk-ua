@@ -467,29 +467,20 @@ export default function KsefIntegrationPage() {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">
-                  <Checkbox 
-                    id="receive-invoices" 
-                    checked={canReceiveInvoices}
-                    onCheckedChange={(checked) => setCanReceiveInvoices(checked as boolean)}
-                  />
-                  <Label htmlFor="receive-invoices" className="cursor-pointer flex-1">
-                    <p className="font-medium text-sm">Pobieranie faktur zakupowych</p>
-                    <p className="text-xs text-muted-foreground">Automatyczne pobieranie faktur kosztowych przypisanych do NIP</p>
-                  </Label>
+                <div className="flex items-start gap-3 p-3 rounded-lg border border-green-200 bg-green-50">
+                  <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="font-medium text-sm text-green-900">Pobieranie faktur zakupowych</p>
+                    <p className="text-xs text-green-700">Automatyczne pobieranie faktur kosztowych przypisanych do NIP</p>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer opacity-50">
-                  <Checkbox 
-                    id="send-invoices" 
-                    checked={canSendInvoices}
-                    onCheckedChange={(checked) => setCanSendInvoices(checked as boolean)}
-                    disabled
-                  />
-                  <Label htmlFor="send-invoices" className="cursor-pointer flex-1">
-                    <p className="font-medium text-sm">Wysyłanie faktur sprzedażowych</p>
-                    <p className="text-xs text-muted-foreground">Dostępne wkrótce</p>
-                  </Label>
+                <div className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 bg-gray-50">
+                  <Clock className="h-5 w-5 text-gray-400 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="font-medium text-sm text-gray-600">Wysyłanie faktur sprzedażowych</p>
+                    <p className="text-xs text-gray-500">Dostępne wkrótce</p>
+                  </div>
                 </div>
               </div>
               
