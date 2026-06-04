@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { 
   FileText, 
   Upload,
@@ -16,12 +17,21 @@ import {
   Building2,
   BanknoteIcon,
   ListChecks,
+  Copy,
+  Check,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
 import { 
   mockMonthlyPeriods, 
@@ -35,9 +45,12 @@ import {
   getCompanyMissingDocuments,
 } from '@/lib/mock-data'
 import Link from 'next/link'
+import { toast } from 'sonner'
 
 export default function ClientDashboard() {
   const { activeCompany, viewMode, setViewMode } = useApp()
+  const [openPaymentModal, setOpenPaymentModal] = useState<string | null>(null)
+  const [copiedField, setCopiedField] = useState<string | null>(null)
   
   // If accountant view, show redirect
   if (viewMode === 'accountant') {
@@ -152,27 +165,27 @@ export default function ClientDashboard() {
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">
         <Button size="lg" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/documents">
+          <Link href="/client/documents?upload=1">
             <Upload className="h-6 w-6" />
             <span className="font-semibold">Dodaj dokument</span>
           </Link>
         </Button>
         <Button size="lg" variant="secondary" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/invoices">
+          <Link href="/client/invoices?new=1">
             <FileText className="h-6 w-6" />
             <span className="font-semibold">Wystaw fakturę</span>
           </Link>
         </Button>
         <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2 border-primary/50 hover:bg-primary/5" asChild>
-          <Link href="/client/checklist">
-            <ListChecks className="h-6 w-6" />
-            <span className="font-semibold">Checklista miesiąca</span>
+          <Link href="/client/help">
+            <Bot className="h-6 w-6" />
+            <span className="font-semibold">Zapytaj AI</span>
           </Link>
         </Button>
         <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/whatsapp">
-            <Bot className="h-6 w-6" />
-            <span className="font-semibold">Zapytaj AI</span>
+          <Link href="/client/integrations">
+            <MessageSquare className="h-6 w-6" />
+            <span className="font-semibold">Integracje</span>
           </Link>
         </Button>
       </div>
@@ -216,7 +229,7 @@ export default function ClientDashboard() {
                   {period.zus_paid ? (
                     <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
                   ) : (
-                    <Button size="sm" className="mt-3 w-full">
+                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('zus')}>
                       <BanknoteIcon className="h-4 w-4 mr-2" />
                       Zapłać
                     </Button>
@@ -255,7 +268,7 @@ export default function ClientDashboard() {
                   {period.vat_paid ? (
                     <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
                   ) : (
-                    <Button size="sm" className="mt-3 w-full">
+                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('vat')}>
                       <BanknoteIcon className="h-4 w-4 mr-2" />
                       Zapłać
                     </Button>
@@ -294,7 +307,7 @@ export default function ClientDashboard() {
                   {period.pit_paid ? (
                     <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
                   ) : (
-                    <Button size="sm" className="mt-3 w-full">
+                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('pit')}>
                       <BanknoteIcon className="h-4 w-4 mr-2" />
                       Zapłać
                     </Button>
@@ -463,6 +476,135 @@ export default function ClientDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Payment Modal */}
+      <Dialog open={!!openPaymentModal} onOpenChange={(open) => !open && setOpenPaymentModal(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {openPaymentModal === 'zus' && 'Płatność ZUS'}
+              {openPaymentModal === 'vat' && 'Płatność VAT'}
+              {openPaymentModal === 'pit' && 'Płatność PIT'}
+            </DialogTitle>
+            <DialogDescription>
+              Dane do przelew dla wybranego podatku
+            </DialogDescription>
+          </DialogHeader>
+
+          {period && (
+            <div className="space-y-4">
+              {/* Amount */}
+              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                <p className="text-sm text-muted-foreground mb-1">Kwota do zapłaty</p>
+                <p className="text-2xl font-bold">
+                  {(
+                    openPaymentModal === 'zus' ? period.zus_amount :
+                    openPaymentModal === 'vat' ? period.vat_amount :
+                    period.pit_amount
+                  )?.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
+                </p>
+              </div>
+
+              {/* Due Date */}
+              <div>
+                <p className="text-sm text-muted-foreground mb-1">Termin płatności</p>
+                <p className="font-semibold">
+                  {new Date(
+                    openPaymentModal === 'zus' ? period.zus_due_date :
+                    openPaymentModal === 'vat' ? period.vat_due_date :
+                    period.pit_due_date
+                  ).toLocaleDateString('pl-PL')}
+                </p>
+              </div>
+
+              {/* Bank Account Info */}
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">Dane do przelew:</p>
+                <div className="p-3 rounded-lg bg-gray-50 border font-mono text-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span>Rachunek: PL61109010140000</span>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      className="h-6 w-6"
+                      onClick={() => {
+                        navigator.clipboard.writeText('PL61109010140000')
+                        setCopiedField('account')
+                        setTimeout(() => setCopiedField(null), 2000)
+                      }}
+                    >
+                      {copiedField === 'account' ? (
+                        <Check className="h-3 w-3 text-green-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </Button>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Bank: PKO BP</span>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      className="h-6 w-6"
+                      onClick={() => {
+                        navigator.clipboard.writeText('PKO BP')
+                        setCopiedField('bank')
+                        setTimeout(() => setCopiedField(null), 2000)
+                      }}
+                    >
+                      {copiedField === 'bank' ? (
+                        <Check className="h-3 w-3 text-green-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </Button>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Tytuł: {openPaymentModal?.toUpperCase()} {new Date().getFullYear()}</span>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      className="h-6 w-6"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`${openPaymentModal?.toUpperCase()} ${new Date().getFullYear()}`)
+                        setCopiedField('title')
+                        setTimeout(() => setCopiedField(null), 2000)
+                      }}
+                    >
+                      {copiedField === 'title' ? (
+                        <Check className="h-3 w-3 text-green-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-2">
+                <Button 
+                  className="flex-1"
+                  onClick={() => {
+                    toast.success('Wyślijmy potwierdzenie do księgowej')
+                    setOpenPaymentModal(null)
+                  }}
+                >
+                  <Check className="h-4 w-4 mr-2" />
+                  Potwierdzam płatność
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="flex-1"
+                  onClick={() => setOpenPaymentModal(null)}
+                >
+                  Anuluj
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

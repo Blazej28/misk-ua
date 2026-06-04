@@ -76,6 +76,12 @@ export default function ClientDocumentsPage() {
   const [imageRotation, setImageRotation] = useState(0)
   const [imageError, setImageError] = useState(false)
   const [migrating, setMigrating] = useState(false)
+  const [filterStatus, setFilterStatus] = useState<string>('')
+  const [filterCategory, setFilterCategory] = useState<string>('')
+  const [filterSource, setFilterSource] = useState<string>('')
+  const [filterDateFrom, setFilterDateFrom] = useState<string>('')
+  const [filterDateTo, setFilterDateTo] = useState<string>('')
+  const fileInputRef = useState<HTMLInputElement | null>(null)[0]
 
   // Pobierz dokumenty z bazy danych
   useEffect(() => {
@@ -157,12 +163,33 @@ export default function ClientDocumentsPage() {
     )
   }
 
-  // Filter by search query
-  const filteredDocuments = documents.filter(doc =>
-    doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
-  )
+  // Filter by search query and filters
+  const filteredDocuments = documents.filter(doc => {
+    const matchesSearch = 
+      doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
+    
+    const matchesStatus = !filterStatus || doc.status === filterStatus
+    const matchesCategory = !filterCategory || doc.category === filterCategory
+    const matchesSource = !filterSource || doc.source === filterSource
+    
+    let matchesDate = true
+    if (filterDateFrom || filterDateTo) {
+      const docDate = new Date(doc.created_at)
+      if (filterDateFrom) {
+        const fromDate = new Date(filterDateFrom)
+        matchesDate = matchesDate && docDate >= fromDate
+      }
+      if (filterDateTo) {
+        const toDate = new Date(filterDateTo)
+        toDate.setHours(23, 59, 59, 999)
+        matchesDate = matchesDate && docDate <= toDate
+      }
+    }
+    
+    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesDate
+  })
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -237,9 +264,11 @@ export default function ClientDocumentsPage() {
           </p>
         </div>
         
-        <Button>
-          <Upload className="h-4 w-4 mr-2" />
-          Dodaj dokument
+        <Button asChild>
+          <a href="/client/documents?upload=1">
+            <Upload className="h-4 w-4 mr-2" />
+            Dodaj dokument
+          </a>
         </Button>
       </div>
 
@@ -281,24 +310,87 @@ export default function ClientDocumentsPage() {
       {/* Filters & Search */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Szukaj dokumentów..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col md:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Szukaj dokumentów..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
             </div>
-            <Button variant="outline">
-              <Filter className="h-4 w-4 mr-2" />
-              Filtry
-            </Button>
-            <Button variant="outline">
-              <Calendar className="h-4 w-4 mr-2" />
-              Data
-            </Button>
+            
+            {/* Active Filters */}
+            <div className="flex flex-col md:flex-row gap-3 flex-wrap">
+              <select 
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie statusy</option>
+                <option value="processed">Przetworzony</option>
+                <option value="pending">Oczekuje</option>
+                <option value="identified">Rozpoznany</option>
+                <option value="rejected">Odrzucony</option>
+              </select>
+
+              <select 
+                value={filterCategory}
+                onChange={(e) => setFilterCategory(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie kategorie</option>
+                <option value="invoice">Faktura</option>
+                <option value="receipt">Paragon</option>
+                <option value="contract">Umowa</option>
+                <option value="other">Inne</option>
+              </select>
+
+              <select 
+                value={filterSource}
+                onChange={(e) => setFilterSource(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie źródła</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="upload">Upload</option>
+              </select>
+
+              <input 
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Od"
+              />
+
+              <input 
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Do"
+              />
+
+              {(filterStatus || filterCategory || filterSource || filterDateFrom || filterDateTo) && (
+                <Button 
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFilterStatus('')
+                    setFilterCategory('')
+                    setFilterSource('')
+                    setFilterDateFrom('')
+                    setFilterDateTo('')
+                  }}
+                >
+                  Wyczyść filtry
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -313,9 +405,11 @@ export default function ClientDocumentsPage() {
               <p className="text-muted-foreground mb-4">
                 Nie znaleziono dokumentów dla tej firmy
               </p>
-              <Button>
-                <Upload className="h-4 w-4 mr-2" />
-                Dodaj pierwszy dokument
+              <Button asChild>
+                <a href="/client/documents?upload=1">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Dodaj pierwszy dokument
+                </a>
               </Button>
             </div>
           ) : (
@@ -372,7 +466,16 @@ export default function ClientDocumentsPage() {
                             </DropdownMenuItem>
                           )}
                           {doc.file_url && (
-                            <DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => {
+                                const a = document.createElement('a')
+                                a.href = doc.file_url
+                                a.download = doc.file_name
+                                document.body.appendChild(a)
+                                a.click()
+                                document.body.removeChild(a)
+                              }}
+                            >
                               <Download className="h-4 w-4 mr-2" />
                               Pobierz
                             </DropdownMenuItem>

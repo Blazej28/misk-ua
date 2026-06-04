@@ -43,6 +43,10 @@ export default function ClientInvoicesPage() {
   const { activeCompany } = useApp()
   const { getCompanyInvoices, getContractorById } = useDataStore()
   const [searchQuery, setSearchQuery] = useState('')
+  const [filterStatus, setFilterStatus] = useState<string>('')
+  const [filterPayment, setFilterPayment] = useState<string>('')
+  const [filterDateFrom, setFilterDateFrom] = useState<string>('')
+  const [filterDateTo, setFilterDateTo] = useState<string>('')
 
   if (!activeCompany) {
     return (
@@ -66,11 +70,31 @@ export default function ClientInvoicesPage() {
     return contractor?.name || 'Nieznany kontrahent'
   }
   
-  // Filter by search query - using correct field names
+  // Filter by search query and filters - using correct field names
   const filteredInvoices = companyInvoices.filter(inv => {
     const contractorName = getContractorName(inv)
-    return inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           contractorName.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesSearch = 
+      inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      contractorName.toLowerCase().includes(searchQuery.toLowerCase())
+    
+    const matchesStatus = !filterStatus || inv.status === filterStatus
+    const matchesPayment = !filterPayment || inv.payment_status === filterPayment
+    
+    let matchesDate = true
+    if (filterDateFrom || filterDateTo) {
+      const invDate = new Date(inv.issue_date)
+      if (filterDateFrom) {
+        const fromDate = new Date(filterDateFrom)
+        matchesDate = matchesDate && invDate >= fromDate
+      }
+      if (filterDateTo) {
+        const toDate = new Date(filterDateTo)
+        toDate.setHours(23, 59, 59, 999)
+        matchesDate = matchesDate && invDate <= toDate
+      }
+    }
+    
+    return matchesSearch && matchesStatus && matchesPayment && matchesDate
   })
 
   // Calculate totals - using correct field name: gross_amount (not total_gross)
@@ -147,9 +171,11 @@ export default function ClientInvoicesPage() {
           </p>
         </div>
         
-        <Button>
-          <Plus className="h-4 w-4 mr-2" />
-          Wystaw fakture
+        <Button asChild>
+          <Link href="/client/invoices?new=1">
+            <Plus className="h-4 w-4 mr-2" />
+            Wystaw fakturę
+          </Link>
         </Button>
       </div>
 
@@ -193,23 +219,81 @@ export default function ClientInvoicesPage() {
         </Card>
       </div>
 
-      {/* Search */}
+      {/* Search & Filters */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Szukaj faktur..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col md:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Szukaj faktur..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
             </div>
-            <Button variant="outline">
-              <Filter className="h-4 w-4 mr-2" />
-              Filtry
-            </Button>
+            
+            {/* Filters */}
+            <div className="flex flex-col md:flex-row gap-3 flex-wrap">
+              <select 
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie statusy</option>
+                <option value="draft">Szkic</option>
+                <option value="issued">Wystawiona</option>
+                <option value="sent">Wysłana</option>
+                <option value="paid">Opłacona</option>
+                <option value="overdue">Przeterminowana</option>
+                <option value="cancelled">Anulowana</option>
+              </select>
+
+              <select 
+                value={filterPayment}
+                onChange={(e) => setFilterPayment(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie płatności</option>
+                <option value="paid">Opłacona</option>
+                <option value="partially_paid">Część opłacona</option>
+                <option value="unpaid">Nieopłacona</option>
+                <option value="overdue">Po terminie</option>
+              </select>
+
+              <input 
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Od"
+              />
+
+              <input 
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Do"
+              />
+
+              {(filterStatus || filterPayment || filterDateFrom || filterDateTo) && (
+                <Button 
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFilterStatus('')
+                    setFilterPayment('')
+                    setFilterDateFrom('')
+                    setFilterDateTo('')
+                  }}
+                >
+                  Wyczyść filtry
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -224,9 +308,11 @@ export default function ClientInvoicesPage() {
               <p className="text-muted-foreground mb-4">
                 Nie znaleziono faktur dla tej firmy
               </p>
-              <Button>
-                <Plus className="h-4 w-4 mr-2" />
-                Wystaw pierwsza fakture
+              <Button asChild>
+                <Link href="/client/invoices?new=1">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Wystaw pierwszą fakturę
+                </Link>
               </Button>
             </div>
           ) : (

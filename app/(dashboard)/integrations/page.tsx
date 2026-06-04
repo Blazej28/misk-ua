@@ -1,5 +1,6 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -44,9 +45,39 @@ const statusConfig: Record<IntegrationStatus, { label: string; variant: 'default
 
 export default function IntegrationsPage() {
   const { activeCompany, viewMode } = useApp()
+  const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
+  const [loading, setLoading] = useState(true)
+  
+  useEffect(() => {
+    if (!activeCompany) {
+      setLoading(false)
+      return
+    }
+    
+    // Fetch KSeF integration status
+    async function fetchKsefStatus() {
+      try {
+        const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+        const data = await response.json()
+        
+        if (data.integration) {
+          setKsefStatus('connected')
+        } else {
+          setKsefStatus('disconnected')
+        }
+      } catch (error) {
+        console.error('Failed to fetch KSeF status:', error)
+        setKsefStatus('disconnected')
+      } finally {
+        setLoading(false)
+      }
+    }
+    
+    fetchKsefStatus()
+  }, [activeCompany])
   
   // W przyszlosci status bedzie pobierany z bazy danych
-  const integrations: Integration[] = [
+  let integrations: Integration[] = [
     {
       id: 'whatsapp',
       name: 'WhatsApp Business',
@@ -59,9 +90,9 @@ export default function IntegrationsPage() {
     {
       id: 'ksef',
       name: 'KSeF',
-      description: 'Integracja z Krajowym Systemem e-Faktur. Umozliwia pobieranie faktur kosztowych i w przyszlosci wysylanie faktur sprzedazowych.',
+      description: 'Integracja z Krajowym Systemem e-Faktur. Umozliwia pobieranie faktur kosztowych i wysylanie faktur sprzedazowych.',
       icon: <FileText className="h-8 w-8 text-blue-600" />,
-      status: 'coming_soon',
+      status: ksefStatus,
       configUrl: '/integrations/ksef',
     },
   ]

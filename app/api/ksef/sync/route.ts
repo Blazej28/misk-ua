@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    if (!integration.is_active) {
+    if (!integration.enabled) {
       return NextResponse.json(
         { 
           error: 'Integracja KSeF jest nieaktywna. Włącz ją w ustawieniach.',
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
     
     // Prepare KSeF config
     const ksefConfig: KsefConfig = {
-      token: integration.auth_token || '',
+      token: integration.encrypted_token || '',
       environment: integration.environment || 'test',
       nip: company.nip || '',
       canReceiveInvoices: integration.can_receive_invoices,
@@ -272,7 +272,7 @@ export async function GET(request: NextRequest) {
     // Get KSeF integration status
     const { data: integration, error: integrationError } = await supabase
       .from('ksef_integrations')
-      .select('id, is_active, can_receive_invoices, last_sync_at, sync_status, environment')
+      .select('id, enabled, can_receive_invoices, last_sync_at, sync_status, environment')
       .eq('company_id', companyId)
       .single()
     
@@ -285,7 +285,7 @@ export async function GET(request: NextRequest) {
     
     // Check if sync is needed
     let syncNeeded = false
-    if (integration.is_active && integration.can_receive_invoices) {
+    if (integration.enabled && integration.can_receive_invoices) {
       if (!integration.last_sync_at) {
         syncNeeded = true
       } else {
@@ -305,7 +305,7 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json({
       configured: true,
-      active: integration.is_active,
+      active: integration.enabled,
       canReceive: integration.can_receive_invoices,
       lastSyncAt: integration.last_sync_at,
       syncStatus: integration.sync_status,
