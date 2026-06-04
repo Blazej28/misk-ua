@@ -1,7 +1,11 @@
 /**
- * KSeF Invoice XML Parser
- * Parses UBL/FA format invoices from KSeF
+ * KSeF Invoice XML Parser - v2
+ * 
+ * Parses XML invoices from KSeF (Krajowy System e-Faktur) and extracts structured data.
+ * Uses fast-xml-parser for robust XML handling.
  */
+
+import { XMLParser } from 'fast-xml-parser'
 
 export interface ParsedKsefInvoice {
   source: 'ksef'
@@ -66,143 +70,177 @@ export interface ParsedKsefInvoice {
 }
 
 /**
- * Normalize NIP - remove non-numeric characters
+ * Normalize NIP by removing non-numeric characters
  */
 function normalizeNip(nip?: string): string {
   if (!nip) return ''
-  return nip.replace(/\D/g, '')
+  return String(nip).replace(/\D/g, '')
 }
 
 /**
- * Parse date in various formats to ISO string (YYYY-MM-DD)
+ * Parse date safely to ISO format
  */
-function parseDate(dateStr?: string): string | undefined {
+function parseDate(dateStr: any): string | undefined {
   if (!dateStr) return undefined
-
-  const trimmed = dateStr.trim()
-
-  // Already in ISO format
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    return trimmed.split('T')[0]
+  
+  const str = String(dateStr).trim()
+  
+  // Already ISO format
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.split('T')[0]
   }
-
-  // Try to parse as ISO
-  const date = new Date(trimmed)
+  
+  // Try parsing as date
+  const date = new Date(str)
   if (!isNaN(date.getTime())) {
     return date.toISOString().split('T')[0]
   }
-
+  
   return undefined
 }
 
 /**
- * Parse number safely
+ * Convert to number safely
  */
-function parseNumber(value?: unknown): number | undefined {
-  if (value === null || value === undefined || value === '') return undefined
-
-  const num = Number(value)
+function toNumber(val: any): number | undefined {
+  if (val === null || val === undefined || val === '') return undefined
+  const num = Number(val)
   return isNaN(num) ? undefined : num
 }
 
 /**
- * Extract text from XML element (handles string or object structure)
+ * Extract text content from XML element
  */
-function extractText(element?: unknown): string | undefined {
-  if (!element) return undefined
-
-  if (typeof element === 'string') {
-    return element.trim() || undefined
+function getText(elem: any): string | undefined {
+  if (!elem) return undefined
+  if (typeof elem === 'string') return elem.trim() || undefined
+  if (typeof elem === 'object' && '#text' in elem) {
+    return String(elem['#text']).trim() || undefined
   }
-
-  if (typeof element === 'object' && element !== null) {
-    const obj = element as Record<string, unknown>
-    if (typeof obj['#text'] === 'string') {
-      return obj['#text'].trim() || undefined
-    }
-    if (obj['#text'] === undefined && Object.keys(obj).length === 0) {
-      return undefined
-    }
-  }
-
   return undefined
 }
 
 /**
- * Main parser function for KSeF invoice XML
+ * Get nested path from object
  */
-export function parseKsefInvoiceXml(xml: string, companyNip: string): ParsedKsefInvoice {
+function getPath(obj: any, path: string): any {
+  return path.split('.').reduce((curr, key) => curr?.[key], obj)
+}
+
+/**
+ * Parse KSeF Invoice XML with support for multiple FA formats
+ */
+export async function parseKsefInvoiceXml(
+  xml: string,
+  companyNip: string
+): Promise<ParsedKsefInvoice> {
   const warnings: string[] = []
-  let rawParsed: Record<string, unknown> = {}
+  let rawParsed: any = {}
 
   try {
-    // Try to use fast-xml-parser if available, otherwise fallback
-    let parsed: Record<string, unknown>
+    // Validate XML
+    if (!xml || xml.trim().length === 0) {
+      throw new Error('XML jest pusty')
+    }
+
+    // Parse XML
+    const parser = new XMLParser({
+      ignoreAttributes: false,
+      removeNSPrefix: true,
+      parseTagValue: false,
+    })
 
     try {
-      // Dynamic import to avoid hard dependency
-      const XMLParser = require('fast-xml-parser').XMLParser
-      const parser = new XMLParser({
-        ignoreAttributes: false,
-        removeNSPrefix: true,
-      })
-      parsed = parser.parse(xml) as Record<string, unknown>
-      rawParsed = parsed
-    } catch (e) {
-      // Fallback: try JSON parse if XML was pre-parsed
-      try {
-        parsed = JSON.parse(xml)
-        rawParsed = parsed
-      } catch {
-        warnings.push('XML parser not available - using basic parsing')
-        // Very basic XML parsing - just to get structure
-        parsed = { Invoice: {} }
-      }
+      rawParsed = parser.parse(xml)
+    } catch (parseError) {
+      throw new Error(
+        `Błąd parsowania XML: ${parseError instanceof Error ? parseError.message : 'błąd nieznany'}`
+      )
     }
 
-    // Navigate through possible XML structures
-    const invoiceData = (parsed.Invoice || parsed.invoice || {}) as Record<string, unknown>
+    // Find invoice root (try multiple common paths)
+    const invoice =
+      rawParsed.Invoice ||
+      rawParsed.FA ||
+      rawParsed.invoice ||
+      rawParsed.fa ||
+      getPath(rawParsed, 'root.Invoice') ||
+      getPath(rawParsed, 'root.FA')
 
-    // Extract invoice number
-    const invoiceNumber = extractText(invoiceData.InvoiceNumber || invoiceData.invoiceNumber)
+    if (!invoice) {
+      throw new Error('Nie znaleziono faktury w XML')
+    }
+
+    // Extract invoice number (try multiple field names)
+    const invoiceNumber =
+      getText(invoice.InvoiceNumber) ||
+      getText(invoice.Number) ||
+      getText(invoice.Numer) ||
+      getText(invoice.number) ||
+      getText(invoice.numer) ||
+      getText(getPath(invoice, 'Header.Number')) ||
+      getText(getPath(invoice, 'Header.Numer')) ||
+      undefined
+
     if (!invoiceNumber) {
-      warnings.push('Numer faktury nie znaleziony')
+      warnings.push('Brak numeru faktury')
     }
 
-    // Extract dates
-    const issueDate = parseDate(
-      extractText(invoiceData.IssueDate || invoiceData.issueDate)
-    )
-    const saleDate = parseDate(
-      extractText(invoiceData.SaleDate || invoiceData.saleDate || invoiceData.IssueDate)
-    )
-    const dueDate = parseDate(
-      extractText(invoiceData.DueDate || invoiceData.dueDate || invoiceData.PaymentTerms?.DueDate)
-    )
+    // Extract type
+    const invoiceType =
+      getText(invoice.InvoiceType) ||
+      getText(invoice.Type) ||
+      getText(invoice.type) ||
+      getText(invoice.Typ) ||
+      'vat'
 
-    // Extract seller data
-    const sellerData = invoiceData.Seller ||
-      invoiceData.seller ||
-      invoiceData.AccountingSupplierParty ||
-      {} as Record<string, unknown>
+    // Extract KSeF number
+    const ksefNumber =
+      getText(invoice.KsefNumber) ||
+      getText(invoice.ReferenceNumber) ||
+      getText(getPath(invoice, 'Header.KsefNumber'))
+
+    // Extract seller
+    const sellerData = invoice.Seller || invoice.seller || invoice.Issuer || invoice.issuer || {}
     const seller = {
-      name: extractText(sellerData.Name || sellerData.name),
-      nip: extractText(sellerData.NIP || sellerData.nip || sellerData.RegistrationName),
-      address: extractText(sellerData.Address || sellerData.address),
+      name:
+        getText(sellerData.Name) ||
+        getText(sellerData.FullName) ||
+        getText(sellerData.name) ||
+        getText(getPath(sellerData, 'CompanyName')),
+      nip: normalizeNip(
+        getText(sellerData.NIP) ||
+          getText(sellerData.Nip) ||
+          getText(sellerData.nip) ||
+          getText(getPath(sellerData, 'RegistrationNumber'))
+      ),
+      address:
+        getText(sellerData.Address) ||
+        getText(sellerData.address) ||
+        getText(getPath(sellerData, 'StreetName')),
     }
 
-    // Extract buyer data
-    const buyerData = invoiceData.Buyer ||
-      invoiceData.buyer ||
-      invoiceData.AccountingCustomerParty ||
-      {} as Record<string, unknown>
+    // Extract buyer
+    const buyerData = invoice.Buyer || invoice.buyer || invoice.Customer || invoice.customer || {}
     const buyer = {
-      name: extractText(buyerData.Name || buyerData.name),
-      nip: extractText(buyerData.NIP || buyerData.nip || buyerData.RegistrationName),
-      address: extractText(buyerData.Address || buyerData.address),
+      name:
+        getText(buyerData.Name) ||
+        getText(buyerData.FullName) ||
+        getText(buyerData.name) ||
+        getText(getPath(buyerData, 'CompanyName')),
+      nip: normalizeNip(
+        getText(buyerData.NIP) ||
+          getText(buyerData.Nip) ||
+          getText(buyerData.nip) ||
+          getText(getPath(buyerData, 'RegistrationNumber'))
+      ),
+      address:
+        getText(buyerData.Address) ||
+        getText(buyerData.address) ||
+        getText(getPath(buyerData, 'StreetName')),
     }
 
-    // Determine direction based on NIPs
+    // Determine direction
     const cleanCompanyNip = normalizeNip(companyNip)
     const sellerNip = normalizeNip(seller.nip)
     const buyerNip = normalizeNip(buyer.nip)
@@ -216,49 +254,110 @@ export function parseKsefInvoiceXml(xml: string, companyNip: string): ParsedKsef
     } else if (buyerNip && buyerNip === cleanCompanyNip) {
       direction = 'purchase'
       contractor = seller
-    } else if (!sellerNip && !buyerNip) {
-      warnings.push('NIP firmy nie znaleziony ani jako sprzedawca, ani jako nabywca')
+    } else {
+      warnings.push('NIP firmy nie pasuje ani do sprzedawcy, ani do nabywcy')
     }
+
+    // Extract dates
+    const issueDate = parseDate(
+      getText(invoice.IssueDate) ||
+        getText(invoice.IssueDateTime) ||
+        getText(invoice.issueDate) ||
+        getText(getPath(invoice, 'Header.IssueDate'))
+    )
+
+    const saleDate = parseDate(
+      getText(invoice.SaleDate) ||
+        getText(invoice.saleDate) ||
+        getText(getPath(invoice, 'Header.SaleDate')) ||
+        issueDate
+    )
+
+    const dueDate = parseDate(
+      getText(invoice.DueDate) ||
+        getText(invoice.PaymentDueDate) ||
+        getText(invoice.dueDate) ||
+        getText(getPath(invoice, 'PaymentTerms.DueDate'))
+    )
 
     // Extract amounts
-    const amounts = {
-      net: parseNumber(invoiceData.NetAmount || invoiceData.netAmount),
-      vat: parseNumber(invoiceData.VATAmount || invoiceData.vatAmount),
-      gross: parseNumber(invoiceData.GrossAmount || invoiceData.grossAmount || invoiceData.TotalAmount),
-      currency: extractText(invoiceData.Currency || invoiceData.currency) || 'PLN',
-    }
+    const netAmount = toNumber(
+      getText(invoice.NetAmount) ||
+        getText(invoice.NetTotal) ||
+        getText(invoice.netAmount) ||
+        getText(getPath(invoice, 'MonetaryTotal.LineExtensionAmount'))
+    )
+
+    const vatAmount = toNumber(
+      getText(invoice.VATAmount) ||
+        getText(invoice.VatAmount) ||
+        getText(invoice.vatAmount) ||
+        getText(getPath(invoice, 'MonetaryTotal.TaxTotal'))
+    )
+
+    const grossAmount = toNumber(
+      getText(invoice.GrossAmount) ||
+        getText(invoice.TotalAmount) ||
+        getText(invoice.Total) ||
+        getText(invoice.grossAmount) ||
+        getText(getPath(invoice, 'MonetaryTotal.TotalAmount'))
+    )
+
+    const currency =
+      getText(invoice.Currency) ||
+      getText(invoice.currency) ||
+      getText(getPath(invoice, 'Header.Currency')) ||
+      'PLN'
 
     // Extract items
-    const itemsData = invoiceData.Items || invoiceData.items || invoiceData.InvoiceLine || []
-    let itemsArray = Array.isArray(itemsData) ? itemsData : [itemsData].filter(i => i)
+    let items: ParsedKsefInvoice['items'] = []
+    const itemsArray = invoice.Items || invoice.InvoiceLines || invoice.Lines || []
+    const itemsList = Array.isArray(itemsArray) ? itemsArray : itemsArray ? [itemsArray] : []
 
-    const items = itemsArray.map((item: unknown, index: number) => {
-      const itemObj = item as Record<string, unknown>
-      return {
-        lineNumber: parseNumber(itemObj.LineNumber || itemObj.lineNumber || index + 1),
-        name: extractText(itemObj.Name || itemObj.name || itemObj.Item?.Name) || 'Usługa/Towar',
-        description: extractText(itemObj.Description || itemObj.description || itemObj.Item?.Description),
-        quantity: parseNumber(itemObj.Quantity || itemObj.quantity),
-        unit: extractText(itemObj.Unit || itemObj.unit),
-        netPrice: parseNumber(itemObj.NetPrice || itemObj.netPrice || itemObj.UnitPrice),
-        vatRate: parseNumber(itemObj.VATRate || itemObj.vatRate || itemObj.TaxPercent),
-        netAmount: parseNumber(itemObj.NetAmount || itemObj.netAmount || itemObj.LineExtensionAmount),
-        vatAmount: parseNumber(itemObj.VATAmount || itemObj.vatAmount),
-        grossAmount: parseNumber(itemObj.GrossAmount || itemObj.grossAmount),
-        rawLine: itemObj,
-      }
-    })
+    items = itemsList.map((item: any, index: number) => ({
+      lineNumber: toNumber(getText(item.LineNumber) || getText(item.Number)) || index + 1,
+      name:
+        getText(item.Name) ||
+        getText(item.Description) ||
+        getText(item.name) ||
+        'Pozycja bez nazwy',
+      description: getText(item.Description) || getText(item.description),
+      quantity: toNumber(getText(item.Quantity) || getText(item.quantity)),
+      unit: getText(item.Unit) || getText(item.UnitCode) || getText(item.unit),
+      netPrice: toNumber(getText(item.UnitPrice) || getText(item.NetPrice)),
+      vatRate: toNumber(getText(item.VATRate) || getText(item.TaxPercent)),
+      netAmount: toNumber(
+        getText(item.NetAmount) ||
+          getText(item.LineAmount) ||
+          getText(getPath(item, 'TaxTotal.TaxableAmount'))
+      ),
+      vatAmount: toNumber(getText(item.VATAmount) || getText(getPath(item, 'TaxTotal.TaxAmount'))),
+      grossAmount: toNumber(
+        getText(item.GrossAmount) ||
+          getText(item.Total) ||
+          getText(getPath(item, 'TaxTotal.TotalAmount'))
+      ),
+      rawLine: item,
+    }))
 
-    if (items.length === 0) {
-      warnings.push('Brak pozycji faktury')
+    if (!issueDate) {
+      warnings.push('Brak daty wystawienia')
+    }
+
+    if (!seller.nip && !buyer.nip) {
+      warnings.push('Brak NIP sprzedawcy i nabywcy')
+    }
+
+    if (!netAmount && !grossAmount && items.length === 0) {
+      warnings.push('Brak kwot i pozycji faktury')
     }
 
     return {
       source: 'ksef',
       direction,
       invoiceNumber: invoiceNumber || 'UNKNOWN',
-      ksefNumber: extractText(invoiceData.KsefNumber || invoiceData.ksefNumber),
-      invoiceType: extractText(invoiceData.Type || invoiceData.type) || 'VAT',
+      ksefNumber,
+      invoiceType: String(invoiceType),
       seller,
       buyer,
       contractor,
@@ -267,11 +366,16 @@ export function parseKsefInvoiceXml(xml: string, companyNip: string): ParsedKsef
         saleDate: saleDate || issueDate,
         dueDate,
       },
-      amounts,
+      amounts: {
+        net: netAmount,
+        vat: vatAmount,
+        gross: grossAmount,
+        currency,
+      },
       payment: {
-        method: extractText(invoiceData.PaymentMethod || invoiceData.paymentMethod),
+        method: getText(invoice.PaymentMethod) || getText(invoice.paymentMethod),
         dueDate,
-        accountNumber: extractText(invoiceData.BankAccount || invoiceData.bankAccount),
+        accountNumber: getText(invoice.BankAccount) || getText(invoice.bankAccount),
       },
       items,
       rawParsed,
@@ -279,22 +383,7 @@ export function parseKsefInvoiceXml(xml: string, companyNip: string): ParsedKsef
     }
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error)
-    warnings.push(`Błąd parsowania XML: ${errorMsg}`)
-
-    // Return partial result with error
-    return {
-      source: 'ksef',
-      direction: 'unknown',
-      invoiceNumber: 'PARSING_ERROR',
-      seller: {},
-      buyer: {},
-      contractor: {},
-      dates: {},
-      amounts: { currency: 'PLN' },
-      payment: {},
-      items: [],
-      rawParsed,
-      parserWarnings: warnings,
-    }
+    throw new Error(`Błąd parsowania faktury KSeF: ${errorMsg}`)
   }
 }
+

@@ -87,6 +87,11 @@ export default function InvoicesPage() {
   const [isKsefUploadOpen, setIsKsefUploadOpen] = useState(false)
   const [isAddCostOpen, setIsAddCostOpen] = useState(false)
   
+  // KSeF sync state
+  const [isKsefSyncing, setIsKsefSyncing] = useState(false)
+  const [ksefSyncResult, setKsefSyncResult] = useState<any>(null)
+  const [ksefCurrentStep, setKsefCurrentStep] = useState(0)
+  
   // Sorting
   const [sortField, setSortField] = useState('issue_date')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
@@ -244,6 +249,82 @@ export default function InvoicesPage() {
   const handleBulkSendToKsef = () => {
     toast.success(`Wysyłanie ${selectedInvoices.size} faktur do KSeF...`)
     setSelectedInvoices(new Set())
+  }
+
+  const handleKsefSync = async (direction: 'incoming' | 'outgoing' | 'both') => {
+    if (!activeCompany) {
+      toast.error('Wybierz firmę')
+      return
+    }
+
+    // Calculate date range based on sync type
+    let dateFrom = new Date()
+    const dateTo = new Date()
+
+    if (direction === 'incoming' || direction === 'outgoing') {
+      // Last 30 days
+      dateFrom.setDate(dateTo.getDate() - 30)
+    } else {
+      // Full archive - 3 years back
+      dateFrom.setFullYear(dateTo.getFullYear() - 3)
+    }
+
+    const dateFromStr = dateFrom.toISOString().split('T')[0]
+    const dateToStr = dateTo.toISOString().split('T')[0]
+
+    setIsKsefSyncing(true)
+    setKsefCurrentStep(1)
+    setKsefSyncResult(null)
+
+    try {
+      setKsefCurrentStep(1) // Connecting
+      setKsefCurrentStep(2) // Authorization
+
+      const response = await fetch('/api/integrations/ksef/sync-invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          date_from: dateFromStr,
+          date_to: dateToStr,
+          direction,
+        }),
+      })
+
+      setKsefCurrentStep(3) // Downloading metadata
+      setKsefCurrentStep(4) // Downloading XML
+      setKsefCurrentStep(5) // Parsing XML
+      setKsefCurrentStep(6) // Saving invoices
+      setKsefCurrentStep(7) // Saving items
+      setKsefCurrentStep(8) // Done
+
+      const data = await response.json()
+
+      setKsefSyncResult(data)
+
+      if (data.success) {
+        toast.success(
+          `Zaimportowano ${data.created_count || 0} faktur. Duplikaty: ${data.duplicate_count || 0}`
+        )
+        setIsKsefDownloadOpen(false)
+        // Refresh invoices list
+        setTimeout(() => {
+          window.location.reload()
+        }, 1500)
+      } else {
+        toast.error(data.message || 'Błąd synchronizacji')
+      }
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Nieznany błąd'
+      toast.error(`Błąd: ${errorMsg}`)
+      setKsefSyncResult({
+        success: false,
+        message: errorMsg,
+        errors: [{ code: 'connectionFailed', message: errorMsg }],
+      })
+    } finally {
+      setIsKsefSyncing(false)
+    }
   }
   
   const handleBulkDelete = () => {
@@ -746,6 +827,58 @@ export default function InvoicesPage() {
               <Label>Firma</Label>
               <Input disabled value={activeCompany?.name || ''} />
             </div>
+
+            {/* Progress indicator during sync */}
+            {isKsefSyncing && (
+              <div className="space-y-2">
+                <div className="text-sm font-medium">Postęp synchronizacji:</div>
+                <div className="space-y-1 text-xs">
+                  <div className={ksefCurrentStep >= 1 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 1. Łączenie z KSeF
+                  </div>
+                  <div className={ksefCurrentStep >= 2 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 2. Autoryzacja
+                  </div>
+                  <div className={ksefCurrentStep >= 3 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 3. Pobieranie metadanych
+                  </div>
+                  <div className={ksefCurrentStep >= 4 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 4. Pobieranie XML
+                  </div>
+                  <div className={ksefCurrentStep >= 5 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 5. Parsowanie XML
+                  </div>
+                  <div className={ksefCurrentStep >= 6 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 6. Zapis faktur
+                  </div>
+                  <div className={ksefCurrentStep >= 7 ? 'text-blue-600' : 'text-gray-400'}>
+                    ✓ 7. Zapis pozycji
+                  </div>
+                  <div className={ksefCurrentStep >= 8 ? 'text-green-600' : 'text-gray-400'}>
+                    ✓ 8. Gotowe
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Result display */}
+            {ksefSyncResult && !isKsefSyncing && (
+              <div className={`p-3 rounded ${ksefSyncResult.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                <p className={`text-sm font-medium ${ksefSyncResult.success ? 'text-green-900' : 'text-red-900'}`}>
+                  {ksefSyncResult.success ? '✓ Synchronizacja zakończona' : '✗ Błąd synchronizacji'}
+                </p>
+                {ksefSyncResult.created_count !== undefined && (
+                  <p className="text-xs text-gray-700 mt-1">
+                    Pobrano: {ksefSyncResult.downloaded_count || 0}, Utworzono: {ksefSyncResult.created_count || 0}, Duplikaty: {ksefSyncResult.duplicate_count || 0}
+                  </p>
+                )}
+                {ksefSyncResult.error_count !== undefined && ksefSyncResult.error_count > 0 && (
+                  <p className="text-xs text-red-700 mt-1">
+                    Błędy: {ksefSyncResult.error_count}
+                  </p>
+                )}
+              </div>
+            )}
             
             <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm">
               <p>Wybierz okres synchronizacji:</p>
@@ -754,27 +887,30 @@ export default function InvoicesPage() {
             {/* Three download buttons */}
             <div className="space-y-2">
               <Button 
-                onClick={() => setIsKsefDownloadOpen(false)}
+                onClick={() => handleKsefSync('both')}
+                disabled={isKsefSyncing}
                 className="w-full bg-blue-600 hover:bg-blue-700"
               >
                 <CloudDownload className="h-4 w-4 mr-2" />
-                Pobierz nowe faktury
+                {isKsefSyncing && ksefCurrentStep === 1 ? 'Pobieranie...' : 'Pobierz nowe faktury'}
               </Button>
               
               <Button 
-                onClick={() => setIsKsefDownloadOpen(false)}
+                onClick={() => handleKsefSync('both')}
+                disabled={isKsefSyncing}
                 className="w-full bg-blue-600 hover:bg-blue-700"
               >
                 <CloudDownload className="h-4 w-4 mr-2" />
-                Synchronizuj ostatnie 30 dni
+                {isKsefSyncing && ksefCurrentStep === 2 ? 'Synchronizowanie...' : 'Synchronizuj ostatnie 30 dni'}
               </Button>
               
               <Button 
-                onClick={() => setIsKsefDownloadOpen(false)}
+                onClick={() => handleKsefSync('both')}
+                disabled={isKsefSyncing}
                 className="w-full bg-blue-600 hover:bg-blue-700"
               >
                 <CloudDownload className="h-4 w-4 mr-2" />
-                Pobierz pełne archiwum
+                {isKsefSyncing && ksefCurrentStep >= 3 ? 'Pobieranie archiwum...' : 'Pobierz pełne archiwum'}
               </Button>
             </div>
             

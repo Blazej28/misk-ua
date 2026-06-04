@@ -211,21 +211,43 @@ export type PaymentStatus =
 
 // Accounting/booking status
 export type AccountingStatus = 
-  | 'not_booked'    // niezaksięgowana
-  | 'needs_review'  // wymaga przeglądu
-  | 'approved'      // zatwierdzona
-  | 'booked'        // zaksięgowana
-  | 'rejected'      // odrzucona
+  | 'new'                      // nowa, czeka na przetworzenie
+  | 'ai_processing'            // przetwarzana przez AI
+  | 'ai_recognized'            // rozpoznana przez AI
+  | 'needs_review'             // wymaga przeglądu przez księgową
+  | 'approved_by_accountant'   // zatwierdzona przez księgową
+  | 'booked'                   // zaksięgowana
+  | 'rejected'                 // odrzucona
+  | 'requires_correction'      // wymaga korekty
+  | 'not_booked'               // niezaksięgowana (legacy)
 
 // KSeF integration status
 export type KsefStatus = 
-  | 'not_sent'       // niewysłana
-  | 'ready_to_send'  // gotowa do wysłania
-  | 'sent'           // wysłana
-  | 'accepted'       // zaakceptowana
-  | 'rejected'       // odrzucona
-  | 'imported'       // zaimportowana
-  | 'error'          // błąd
+  | 'not_applicable'           // nie dotyczy
+  | 'draft'                    // robocza
+  | 'ready_to_send'            // gotowa do wysłania
+  | 'sending'                  // w trakcie wysyłania
+  | 'sent_pending'             // wysłana, oczekiwanie na status
+  | 'accepted'                 // zaakceptowana przez KSeF
+  | 'rejected'                 // odrzucona przez KSeF
+  | 'downloaded_from_ksef'     // pobrana z KSeF
+  | 'duplicate'                // duplikat
+  | 'error'                    // błąd
+  | 'offline'                  // wysyłka offline
+
+// Invoice direction (perspective)
+export type InvoiceDirection = 'sales' | 'purchase' | 'unknown'
+
+// Invoice source/origin
+export type InvoiceSource = 
+  | 'manual'                   // ręcznie dodana
+  | 'ai'                       // rozpoznana przez AI z pliku
+  | 'ocr'                      // z OCR z pliku (PDF/JPG/PNG)
+  | 'whatsapp'                 // z WhatsAppa
+  | 'ksef'                     // pobrana z KSeF
+  | 'upload'                   // z uploadu pliku
+  | 'import'                   // z importu XML/CSV
+  | 'email'                    // z emaila
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Robocza',
@@ -260,21 +282,46 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
 }
 
 export const ACCOUNTING_STATUS_LABELS: Record<AccountingStatus, string> = {
-  not_booked: 'Niezaksięgowana',
+  new: 'Nowa',
+  ai_processing: 'Przetwarzana przez AI',
+  ai_recognized: 'Rozpoznana przez AI',
   needs_review: 'Do przeglądu',
-  approved: 'Zatwierdzona',
+  approved_by_accountant: 'Zatwierdzona',
   booked: 'Zaksięgowana',
   rejected: 'Odrzucona',
+  requires_correction: 'Wymaga korekty',
+  not_booked: 'Niezaksięgowana',
 }
 
 export const KSEF_STATUS_LABELS: Record<KsefStatus, string> = {
-  not_sent: 'Niewysłana',
+  not_applicable: 'Nie dotyczy',
+  draft: 'Robocza',
   ready_to_send: 'Do wysłania',
-  sent: 'Wysłana',
+  sending: 'W trakcie wysyłania',
+  sent_pending: 'Wysłana (oczekiwanie)',
   accepted: 'Zaakceptowana',
   rejected: 'Odrzucona',
-  imported: 'Zaimportowana',
+  downloaded_from_ksef: 'Pobrana z KSeF',
+  duplicate: 'Duplikat',
   error: 'Błąd',
+  offline: 'Offline',
+}
+
+export const INVOICE_DIRECTION_LABELS: Record<InvoiceDirection, string> = {
+  sales: 'Sprzedażowa',
+  purchase: 'Zakupowa',
+  unknown: 'Nieznana',
+}
+
+export const INVOICE_SOURCE_LABELS: Record<InvoiceSource, string> = {
+  manual: 'Ręczna',
+  ai: 'AI (OCR)',
+  ocr: 'OCR',
+  whatsapp: 'WhatsApp',
+  ksef: 'KSeF',
+  upload: 'Upload',
+  import: 'Import',
+  email: 'Email',
 }
 
 // Invoice document relationships validation
