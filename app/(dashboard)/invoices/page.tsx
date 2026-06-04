@@ -747,29 +747,35 @@ export default function InvoicesPage() {
               <Input disabled value={activeCompany?.name || ''} />
             </div>
             
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="ksef-from">Od daty</Label>
-                <Input id="ksef-from" type="date" />
-              </div>
-              <div>
-                <Label htmlFor="ksef-to">Do daty</Label>
-                <Input id="ksef-to" type="date" />
-              </div>
+            <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm">
+              <p>Wybierz okres synchronizacji:</p>
             </div>
-            
-            <div>
-              <Label>Typ faktur</Label>
-              <Select defaultValue="all">
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Wszystkie</SelectItem>
-                  <SelectItem value="sales">Sprzedażowe</SelectItem>
-                  <SelectItem value="purchase">Zakupowe</SelectItem>
-                </SelectContent>
-              </Select>
+
+            {/* Three download buttons */}
+            <div className="space-y-2">
+              <Button 
+                onClick={() => setIsKsefDownloadOpen(false)}
+                className="w-full bg-blue-600 hover:bg-blue-700"
+              >
+                <CloudDownload className="h-4 w-4 mr-2" />
+                Pobierz nowe faktury
+              </Button>
+              
+              <Button 
+                onClick={() => setIsKsefDownloadOpen(false)}
+                className="w-full bg-blue-600 hover:bg-blue-700"
+              >
+                <CloudDownload className="h-4 w-4 mr-2" />
+                Synchronizuj ostatnie 30 dni
+              </Button>
+              
+              <Button 
+                onClick={() => setIsKsefDownloadOpen(false)}
+                className="w-full bg-blue-600 hover:bg-blue-700"
+              >
+                <CloudDownload className="h-4 w-4 mr-2" />
+                Pobierz pełne archiwum
+              </Button>
             </div>
             
             <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm">
@@ -780,10 +786,6 @@ export default function InvoicesPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsKsefDownloadOpen(false)}>
               Anuluj
-            </Button>
-            <Button className="bg-blue-600 hover:bg-blue-700">
-              <CloudDownload className="h-4 w-4 mr-2" />
-              Pobierz faktury
             </Button>
           </DialogFooter>
         </DialogContent>
