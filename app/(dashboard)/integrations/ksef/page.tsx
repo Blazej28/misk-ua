@@ -1,260 +1,135 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  ArrowLeft,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Clock,
-  Loader2,
-  Download,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  RefreshCw,
-  ExternalLink,
-  Upload,
-} from 'lucide-react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import Image from 'next/image'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { useToast } from '@/hooks/use-toast'
+import { ArrowLeft, CheckCircle2, AlertCircle, Loader2, Download, RefreshCw } from 'lucide-react'
+import { Database } from '@/types/supabase'
 import { useApp } from '@/lib/context'
-import { toast } from 'sonner'
 
-type CertificateStatus = 'not_provided' | 'active' | 'expired' | 'error'
-type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'error'
-
-interface KSeFIntegration {
-  id: string
-  company_id: string
-  nip: string
-  enabled: boolean
-  auth_method: string
-  connection_status: ConnectionStatus
-  certificate_status: CertificateStatus
-  certificate_name: string | null
-  certificate_valid_from: string | null
-  certificate_valid_to: string | null
-  last_verified_at: string | null
-  last_connection_test_at: string | null
-  last_sync_at: string | null
-  last_error: string | null
-}
-
-interface SyncHistoryRecord {
-  id: string
-  company_id: string
-  direction: string
-  date_from: string
-  date_to: string
-  downloaded_count: number
-  created_count: number
-  duplicate_count: number
-  status: 'success' | 'error'
-  error_message: string | null
-  synced_at: string
-}
-
-const CERTIFICATE_STATUS_LABELS: Record<CertificateStatus, { label: string; color: string; icon: any }> = {
-  not_provided: { label: 'Brak certyfikatu', color: 'text-gray-600', icon: AlertTriangle },
-  active: { label: 'Certyfikat aktywny', color: 'text-green-600', icon: CheckCircle2 },
-  expired: { label: 'Certyfikat wygasł', color: 'text-orange-600', icon: Clock },
-  error: { label: 'Błąd certyfikatu', color: 'text-red-600', icon: XCircle },
-}
+type KsefIntegration = Database['public']['Tables']['ksef_integrations']['Row']
 
 export default function KsefIntegrationPage() {
-  const { activeCompany } = useApp()
+  const router = useRouter()
+  const { toast } = useToast()
+  const { activeCompany } = useCompanyStore()
 
-  const [integration, setIntegration] = useState<KSeFIntegration | null>(null)
+  const [integration, setIntegration] = useState<KsefIntegration | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [isVerifying, setIsVerifying] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
+  const [isTesting, setIsTesting] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
-  const [certificateFile, setCertificateFile] = useState<File | null>(null)
-  const [privateKeyFile, setPrivateKeyFile] = useState<File | null>(null)
-  const [certificateName, setCertificateName] = useState('')
-  const [syncHistory, setSyncHistory] = useState<SyncHistoryRecord[]>([])
-  const [showHowTo, setShowHowTo] = useState(false)
-  const [userRole, setUserRole] = useState<string | null>(null)
+  const [showTokenModal, setShowTokenModal] = useState(false)
+  const [tokenValue, setTokenValue] = useState('')
 
-  // Fetch user role
+  // Fetch integration on mount
   useEffect(() => {
-    async function fetchUserRole() {
-      try {
-        const response = await fetch('/api/auth/me')
-        if (response.ok) {
-          const data = await response.json()
-          setUserRole(data.user?.role || 'accountant')
-        }
-      } catch (error) {
-        console.error('Error fetching user role:', error)
-      }
-    }
-    fetchUserRole()
-  }, [])
-
-  // Fetch integration data
-  useEffect(() => {
-    async function fetchIntegration() {
-      if (!activeCompany) return
-
-      setIsLoading(true)
-      try {
-        const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
-        const data = await response.json()
-
-        if (data.integration) {
-          setIntegration(data.integration)
-          setCertificateName(data.integration.certificate_name || '')
-        }
-      } catch (error) {
-        console.error('Error fetching integration:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
+    if (!activeCompany?.id) return
     fetchIntegration()
-  }, [activeCompany])
+  }, [activeCompany?.id])
 
-  // Auto-test connection after loading integration
-  useEffect(() => {
-    if (integration && integration.certificate_status === 'active' && integration.connection_status !== 'connected') {
-      const timer = setTimeout(() => {
-        handleTestConnection()
-      }, 1000)
-      return () => clearTimeout(timer)
+  const fetchIntegration = async () => {
+    if (!activeCompany?.id) return
+    setIsLoading(true)
+    try {
+      const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+      const data = await response.json()
+      if (data.integration) {
+        setIntegration(data.integration)
+      }
+    } catch (error) {
+      console.error('[v0] Error fetching integration:', error)
+    } finally {
+      setIsLoading(false)
     }
-  }, [integration?.id])
+  }
 
-  const handleTestConnection = async () => {
-    if (!activeCompany) return
-
-    setIsVerifying(true)
+  const testConnection = async () => {
+    if (!activeCompany?.id) return
+    setIsTesting(true)
     try {
       const response = await fetch('/api/integrations/ksef/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ company_id: activeCompany.id }),
       })
-
       const data = await response.json()
-
-      if (response.ok && data.success) {
-        toast.success('Połączenie z KSeF udane')
-        // Refresh integration data
-        const refreshResponse = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
-        const refreshData = await refreshResponse.json()
-        if (refreshData.integration) {
-          setIntegration(refreshData.integration)
-        }
+      if (data.success) {
+        toast.success('Połączenie z KSeF udane!')
+        await fetchIntegration()
       } else {
         toast.error(data.message || 'Błąd połączenia z KSeF')
       }
     } catch (error) {
-      console.error('Error testing connection:', error)
-      toast.error('Błąd komunikacji z serwerem')
+      console.error('[v0] Error testing connection:', error)
+      toast.error('Błąd testowania połączenia')
     } finally {
-      setIsVerifying(false)
+      setIsTesting(false)
     }
   }
 
-  const handleSaveCertificate = async () => {
-    if (!activeCompany || !certificateFile) {
-      toast.error('Wybierz certyfikat')
+  const saveToken = async () => {
+    if (!tokenValue.trim()) {
+      toast.error('Wpisz token')
       return
     }
+    if (!activeCompany?.id) return
 
-    if (!certificateName.trim()) {
-      toast.error('Podaj nazwę certyfikatu')
-      return
-    }
-
-    setIsSaving(true)
     try {
-      const formData = new FormData()
-      formData.append('company_id', activeCompany.id)
-      formData.append('certificate_file', certificateFile)
-      if (privateKeyFile) {
-        formData.append('private_key_file', privateKeyFile)
-      }
-      formData.append('certificate_name', certificateName)
-
-      const response = await fetch('/api/integrations/ksef/certificate', {
+      const response = await fetch('/api/integrations/ksef/token', {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          token: tokenValue,
+        }),
       })
-
       const data = await response.json()
-
-      if (response.ok && data.success) {
-        toast.success('Certyfikat zapisany i połączenie testowane')
-        setCertificateFile(null)
-        setPrivateKeyFile(null)
-
-        // Refresh integration data
-        const refreshResponse = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
-        const refreshData = await refreshResponse.json()
-        if (refreshData.integration) {
-          setIntegration(refreshData.integration)
-        }
+      if (data.success) {
+        toast.success('Token zapisany!')
+        setTokenValue('')
+        setShowTokenModal(false)
+        await fetchIntegration()
       } else {
-        toast.error(data.message || 'Błąd przy zapisywaniu certyfikatu')
+        toast.error(data.message || 'Błąd zapisu tokenu')
       }
     } catch (error) {
-      console.error('Error saving certificate:', error)
-      toast.error('Błąd komunikacji z serwerem')
-    } finally {
-      setIsSaving(false)
+      console.error('[v0] Error saving token:', error)
+      toast.error('Błąd zapisu tokenu')
     }
   }
 
-  const handleDeleteCertificate = async () => {
-    if (!activeCompany || !confirm('Na pewno usunąć certyfikat?')) return
+  const deleteToken = async () => {
+    if (!activeCompany?.id) return
+    if (!confirm('Usunąć token? Będziesz musiał wygenerować nowy.')) return
 
-    setIsSaving(true)
     try {
-      const response = await fetch('/api/integrations/ksef/certificate', {
+      const response = await fetch('/api/integrations/ksef/token', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ company_id: activeCompany.id }),
       })
-
       const data = await response.json()
-
-      if (response.ok && data.success) {
-        toast.success('Certyfikat usunięty')
-        setCertificateFile(null)
-        setPrivateKeyFile(null)
-        setCertificateName('')
-
-        // Refresh integration data
-        const refreshResponse = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
-        const refreshData = await refreshResponse.json()
-        if (refreshData.integration) {
-          setIntegration(refreshData.integration)
-        }
+      if (data.success) {
+        toast.success('Token usunięty')
+        await fetchIntegration()
       } else {
-        toast.error(data.message || 'Błąd przy usuwaniu certyfikatu')
+        toast.error(data.message || 'Błąd usunięcia tokenu')
       }
     } catch (error) {
-      console.error('Error deleting certificate:', error)
-      toast.error('Błąd komunikacji z serwerem')
-    } finally {
-      setIsSaving(false)
+      console.error('[v0] Error deleting token:', error)
+      toast.error('Błąd usunięcia tokenu')
     }
   }
 
   const handleQuickSync = async (mode: 'new' | '30days' | 'full') => {
-    if (!activeCompany) {
-      toast.error('Wybierz firmę')
-      return
-    }
-
+    if (!activeCompany?.id) return
     setIsSyncing(true)
     try {
       const today = new Date()
@@ -291,15 +166,15 @@ export default function KsefIntegrationPage() {
       })
 
       const data = await response.json()
-
       if (response.ok && data.success) {
-        toast.success(`Pobrano ${data.downloaded_count} faktur, zapisano ${data.created_count}`)
+        toast.success(`Pobrano ${data.downloaded_count} faktur, zapisano ${data.created_count} dokumentów`)
+        await fetchIntegration()
       } else {
         toast.error(data.message || 'Błąd synchronizacji')
       }
     } catch (error) {
-      console.error('Error syncing:', error)
-      toast.error('Błąd komunikacji z serwerem')
+      console.error('[v0] Error syncing:', error)
+      toast.error('Błąd synchronizacji')
     } finally {
       setIsSyncing(false)
     }
@@ -307,337 +182,233 @@ export default function KsefIntegrationPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="h-8 w-8 animate-spin" />
       </div>
     )
   }
 
-  if (!activeCompany) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 mb-6">
-          <Link href="/integrations" className="text-sm text-muted-foreground hover:text-foreground">
-            Integracje
-          </Link>
-        </div>
-        <Alert className="bg-blue-50 border-blue-200">
-          <AlertTriangle className="h-4 w-4 text-blue-600" />
-          <AlertDescription>Wybierz firmę aby skonfigurować KSeF</AlertDescription>
-        </Alert>
-      </div>
-    )
-  }
-
-  const certificateStatusInfo = CERTIFICATE_STATUS_LABELS[integration?.certificate_status || 'not_provided']
-  const isCertificateActive = integration?.certificate_status === 'active'
-  const canSync = isCertificateActive && integration?.connection_status === 'connected'
+  const isConnected = integration?.permission_status === 'granted'
+  const hasToken = !!integration?.encrypted_token_reference
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-6">
-        <Link href="/integrations" className="hover:underline">
-          <ArrowLeft className="h-4 w-4 inline mr-2" />
-          Integracje
-        </Link>
-      </div>
-
-      {/* 1. Status Połączenia */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-blue-600" />
-            Status Połączenia z KSeF
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Firma</p>
-              <p className="font-medium">{activeCompany.name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">NIP</p>
-              <p className="font-medium">{activeCompany.nip}</p>
-            </div>
+    <div className="min-h-screen bg-background p-6">
+      <div className="max-w-4xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex items-center gap-4">
+          <Button variant="outline" size="icon" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-3xl font-bold">Integracja KSeF</h1>
+            <p className="text-muted-foreground">{activeCompany?.name}</p>
           </div>
+        </div>
 
-          <div className="border-t pt-3 space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Status certyfikatu:</span>
-              <Badge variant={isCertificateActive ? 'default' : 'secondary'}>
-                <certificateStatusInfo.icon className="h-3 w-3 mr-1" />
-                {certificateStatusInfo.label}
-              </Badge>
-            </div>
-
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Status połączenia:</span>
-              <Badge variant={integration?.connection_status === 'connected' ? 'default' : 'secondary'}>
-                {integration?.connection_status === 'connected' ? 'Połączono' : 'Niepołączono'}
-              </Badge>
-            </div>
-
-            {integration?.certificate_valid_to && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Ważny do:</span>
-                <span className="text-sm font-medium">
-                  {new Date(integration.certificate_valid_to).toLocaleDateString('pl-PL')}
-                </span>
-              </div>
-            )}
-
-            {integration?.last_verified_at && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Ostatnia weryfikacja:</span>
-                <span className="text-sm font-medium">
-                  {new Date(integration.last_verified_at).toLocaleString('pl-PL')}
-                </span>
-              </div>
-            )}
-
-            {integration?.last_sync_at && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground">Ostatnia synchronizacja:</span>
-                <span className="text-sm font-medium">
-                  {new Date(integration.last_sync_at).toLocaleString('pl-PL')}
-                </span>
-              </div>
-            )}
-
-            {integration?.last_error && (
-              <div className="flex justify-between items-start gap-2">
-                <span className="text-sm text-muted-foreground">Ostatni błąd:</span>
-                <span className="text-sm text-red-600 text-right">{integration.last_error}</span>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 2. Jak Uzyskać Certyfikat */}
-      <Card>
-        <CardHeader>
-          <button
-            onClick={() => setShowHowTo(!showHowTo)}
-            className="flex items-center justify-between w-full hover:opacity-80"
-          >
+        {/* 1. Status Connection */}
+        <Card>
+          <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-600" />
-              Jak Uzyskać Certyfikat KSeF
+              {isConnected ? (
+                <>
+                  <CheckCircle2 className="h-5 w-5 text-green-600" />
+                  Uprawnienia przyznane
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="h-5 w-5 text-orange-600" />
+                  Brak uprawnień
+                </>
+              )}
             </CardTitle>
-            {showHowTo ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-          </button>
-        </CardHeader>
-
-        {showHowTo && (
-          <CardContent className="space-y-4 border-t pt-4">
-            <div className="text-sm space-y-3">
-              <p>
-                Aby SuperKsięgowa mogła pobierać i wysyłać faktury z KSeF, właściciel firmy musi wygenerować certyfikat KSeF
-                w Aplikacji Podatnika KSeF.
-              </p>
-
-              <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
-                <li>Zaloguj się do Aplikacji Podatnika KSeF</li>
-                <li>Wybierz właściwą firmę / NIP</li>
-                <li>Przejdź do sekcji certyfikatów</li>
-                <li>Wygeneruj certyfikat wewnętrzny KSeF</li>
-                <li>Pobierz certyfikat oraz wymagane dane</li>
-                <li>Wróć do SuperKsięgowej i dodaj certyfikat w sekcji poniżej</li>
-                <li>Kliknij „Zapisz i testuj połączenie"</li>
-              </ol>
-
-              <Button variant="outline" className="w-full mt-4" asChild>
-                <a href="https://ap.ksef.mf.gov.pl/web/certyfikatyw/generate-internal-certyfikat" target="_blank">
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  Otwórz stronę generowania certyfikatu
-                </a>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-sm text-muted-foreground">NIP</p>
+                <p className="font-medium">{activeCompany?.nip}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Status uprawnień</p>
+                <p className="font-medium">{isConnected ? 'Przyznane' : 'Brak'}</p>
+              </div>
+              {integration?.permission_verified_at && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Zweryfikowano</p>
+                  <p className="font-medium">{new Date(integration.permission_verified_at).toLocaleDateString('pl-PL')}</p>
+                </div>
+              )}
+              {integration?.last_sync_at && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Ostatnia synchronizacja</p>
+                  <p className="font-medium">{new Date(integration.last_sync_at).toLocaleDateString('pl-PL')}</p>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={testConnection} disabled={isTesting} variant="outline">
+                {isTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                Testuj połączenie
               </Button>
             </div>
           </CardContent>
-        )}
-      </Card>
+        </Card>
 
-      {/* 3. Certyfikat KSeF */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="h-5 w-5 text-blue-600" />
-            Certyfikat KSeF
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {integration?.certificate_name && (
-            <Alert className="bg-blue-50 border-blue-200">
-              <CheckCircle2 className="h-4 w-4 text-blue-600" />
-              <AlertDescription>
-                Certyfikat <strong>{integration.certificate_name}</strong> jest zapisany
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <div className="space-y-3">
-            <div>
-              <label className="text-sm font-medium">Nazwa certyfikatu</label>
-              <Input
-                placeholder="np. Certyfikat KSeF - 2026"
-                value={certificateName}
-                onChange={(e) => setCertificateName(e.target.value)}
-                disabled={isSaving}
-              />
+        {/* 2. How to Grant Permissions */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Jak przyznać uprawnienia?</CardTitle>
+            <CardDescription>Instrukcja krok po kroku w serwisie KSeF</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="bg-blue-50 p-4 rounded-lg space-y-3">
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">1.</div>
+                <div className="text-sm">Zaloguj się na <strong>https://ksef.mf.gov.pl</strong> jako właściciel firmy</div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">2.</div>
+                <div className="text-sm">Przejdź do sekcji <strong>Uprawnienia</strong> w lewym menu</div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">3.</div>
+                <div className="text-sm">Kliknij <strong>Nadaj uprawnienie</strong></div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">4.</div>
+                <div className="text-sm">Wybierz <strong>"Podmiotowi do wystawiania i przeglądania faktur"</strong></div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">5.</div>
+                <div className="text-sm">Wpisz NIP: <strong>{activeCompany?.nip}</strong></div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">6.</div>
+                <div className="text-sm">Wpisz nazwę: <strong>{activeCompany?.name}</strong></div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">7.</div>
+                <div className="text-sm">Zaznacz obydwa uprawnienia i kliknij <strong>"Nadaj uprawnienia"</strong></div>
+              </div>
+              <div className="flex gap-3">
+                <div className="font-bold text-blue-600 min-w-6">8.</div>
+                <div className="text-sm">Skopiuj wygenerowany token i wklej go poniżej</div>
+              </div>
             </div>
 
-            <div>
-              <label className="text-sm font-medium">Plik certyfikatu (.p12, .pfx, .pem)</label>
-              <Input
-                type="file"
-                accept=".p12,.pfx,.pem"
-                onChange={(e) => setCertificateFile(e.target.files?.[0] || null)}
-                disabled={isSaving}
-              />
+            {/* Image Guide */}
+            <div className="border rounded-lg overflow-hidden bg-gray-100">
+              <div className="relative w-full h-64">
+                <Image
+                  src="/ksef-permissions-guide.png"
+                  alt="KSeF Permissions Guide"
+                  fill
+                  className="object-contain"
+                />
+              </div>
             </div>
+          </CardContent>
+        </Card>
 
-            <div>
-              <label className="text-sm font-medium">Plik klucza prywatnego (jeśli wymagany)</label>
-              <Input
-                type="file"
-                accept=".key,.pem"
-                onChange={(e) => setPrivateKeyFile(e.target.files?.[0] || null)}
-                disabled={isSaving}
-              />
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <Button onClick={handleSaveCertificate} disabled={isSaving || !certificateFile} className="flex-1">
-                {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
-                Zapisz i Testuj Połączenie
-              </Button>
-
-              {integration?.certificate_name && (
-                <Button
-                  onClick={handleTestConnection}
-                  disabled={isVerifying}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  {isVerifying ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  Testuj Ponownie
-                </Button>
-              )}
-
-              {integration?.certificate_name && (
-                <Button onClick={handleDeleteCertificate} disabled={isSaving} variant="destructive">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              )}
-            </div>
-
-            {!integration?.certificate_name && (
-              <p className="text-sm text-muted-foreground">Brak aktywnego certyfikatu KSeF. Dodaj certyfikat aby kontynuować.</p>
+        {/* 3. Token Management */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Token dostępu KSeF</CardTitle>
+            <CardDescription>Zarządzaj tokenem autoryzacyjnym</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {hasToken ? (
+              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                <p className="text-sm text-green-700 font-medium">✓ Token jest zapisany i aktywny</p>
+                {integration?.token_verified_at && (
+                  <p className="text-xs text-green-600 mt-1">Zweryfikowany: {new Date(integration.token_verified_at).toLocaleDateString('pl-PL')}</p>
+                )}
+              </div>
+            ) : (
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                <p className="text-sm text-yellow-700">Brak tokenu - aplikacja nie może pobierać faktur z KSeF</p>
+              </div>
             )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 4. Pobieranie Faktur */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Download className="h-5 w-5 text-green-600" />
-            Pobieranie Faktur
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {!isCertificateActive && (
-            <Alert className="bg-amber-50 border-amber-200">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-              <AlertDescription>Dodaj aktywny certyfikat aby móc pobierać faktury</AlertDescription>
-            </Alert>
-          )}
-
-          <div className="flex gap-2 flex-wrap">
-            <Button
-              onClick={() => handleQuickSync('new')}
-              disabled={isSyncing || !canSync}
-              variant="default"
-            >
-              {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-              Pobierz Nowe
-            </Button>
-
-            <Button
-              onClick={() => handleQuickSync('30days')}
-              disabled={isSyncing || !canSync}
-              variant="outline"
-            >
-              {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-              Ostatnie 30 Dni
-            </Button>
-
-            {userRole === 'accountant_admin' || userRole === 'super_admin' ? (
-              <Button
-                onClick={() => handleQuickSync('full')}
-                disabled={isSyncing || !canSync}
-                variant="outline"
-              >
-                {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-                Pełne Archiwum
+            <div className="flex gap-2">
+              <Button onClick={() => setShowTokenModal(true)}>
+                {hasToken ? 'Zaktualizuj token' : 'Dodaj token'}
               </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 5. Historia Synchronizacji */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Historia Synchronizacji</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {syncHistory.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Brak historii synchronizacji</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-2 px-2">Data</th>
-                    <th className="text-left py-2 px-2">Pobrane</th>
-                    <th className="text-left py-2 px-2">Nowe</th>
-                    <th className="text-left py-2 px-2">Duplikaty</th>
-                    <th className="text-left py-2 px-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {syncHistory.map((record) => (
-                    <tr key={record.id} className="border-b hover:bg-muted/50">
-                      <td className="py-2 px-2 text-muted-foreground">
-                        {new Date(record.synced_at).toLocaleString('pl-PL')}
-                      </td>
-                      <td className="py-2 px-2 font-medium">{record.downloaded_count}</td>
-                      <td className="py-2 px-2 font-medium text-green-600">{record.created_count}</td>
-                      <td className="py-2 px-2 font-medium text-blue-600">{record.duplicate_count}</td>
-                      <td className="py-2 px-2">
-                        {record.status === 'success' ? (
-                          <Badge variant="default">Sukces</Badge>
-                        ) : (
-                          <Badge variant="destructive">Błąd</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {hasToken && (
+                <Button onClick={deleteToken} variant="destructive">
+                  Usuń token
+                </Button>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+
+        {/* 4. Invoice Download */}
+        {isConnected && hasToken && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Pobieranie faktur</CardTitle>
+              <CardDescription>Synchronizuj faktury z KSeF</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <Button
+                  onClick={() => handleQuickSync('new')}
+                  disabled={isSyncing}
+                  className="w-full justify-start"
+                  variant="outline"
+                >
+                  {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                  Pobierz nowe faktury
+                  {integration?.last_sync_at && (
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      od: {new Date(integration.last_sync_at).toLocaleDateString('pl-PL')}
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  onClick={() => handleQuickSync('30days')}
+                  disabled={isSyncing}
+                  className="w-full justify-start"
+                  variant="outline"
+                >
+                  {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                  Ostatnie 30 dni
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Token Modal */}
+        <Dialog open={showTokenModal} onOpenChange={setShowTokenModal}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Dodaj token KSeF</DialogTitle>
+              <DialogDescription>Skopiuj token z aplikacji KSeF i wklej poniżej</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="token">Token</Label>
+                <Input
+                  id="token"
+                  placeholder="Wklej token z KSeF..."
+                  value={tokenValue}
+                  onChange={(e) => setTokenValue(e.target.value)}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={saveToken} className="flex-1">
+                  Zapisz token
+                </Button>
+                <Button onClick={() => setShowTokenModal(false)} variant="outline" className="flex-1">
+                  Anuluj
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
   )
 }
