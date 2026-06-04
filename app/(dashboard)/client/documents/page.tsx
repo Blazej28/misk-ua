@@ -274,17 +274,29 @@ export default function ClientDocumentsPage() {
           body: formData,
         })
         
-        if (!response.ok) throw new Error('Upload failed')
+        const data = await response.json()
+        
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Nie udało się przesłać dokumentu')
+        }
+        
+        console.log('[v0] Document uploaded successfully:', data.document?.id)
       }
+      
+      // Success - show toast and reload
+      toast.success(`Przesłano ${uploadedFiles.length} dokument(y)`)
       
       // Reset state
       setShowUploadModal(false)
       setUploadedFiles([])
       
-      // Reload documents
-      window.location.reload()
+      // Reload documents after short delay
+      setTimeout(() => {
+        window.location.reload()
+      }, 500)
     } catch (error) {
-      console.error('Upload error:', error)
+      console.error('[v0] Upload error:', error)
+      toast.error(error instanceof Error ? error.message : 'Nie udało się przesłać dokumentu')
     } finally {
       setUploading(false)
     }
