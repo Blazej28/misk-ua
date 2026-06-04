@@ -72,10 +72,6 @@ export default function TaxObligationsPage() {
       const response = await fetch(`/api/tax-obligations?month=${selectedMonth}&aggregate=true`)
       const data = await response.json()
       
-      console.log('[financial-debug] tax-obligations page - selectedMonth:', selectedMonth)
-      console.log('[financial-debug] tax-obligations page - API response:', data)
-      console.log('[financial-debug] tax-obligations page - aggregations count:', data.aggregations?.length || 0)
-      
       if (response.ok) {
         setAggregations(data.aggregations || [])
         setTotalPending(data.total_pending || 0)

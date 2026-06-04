@@ -1,7 +1,6 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { mockUsers, mockCompanyUsers, getUserCompanies } from './mock-data'
 import { createClient } from '@/lib/supabase/client'
 import type { User } from './types'
@@ -66,7 +65,6 @@ function isAccountantUser(userId: string): boolean {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const router = useRouter()
   
   // Check for existing session on mount
   useEffect(() => {
@@ -195,12 +193,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCurrentUser(user)
       localStorage.setItem('auth_user_id', user.id)
       localStorage.setItem('auth_user_source', 'database')
-      
-      // Redirect based on user's global role
-      const redirectPath = getDefaultDashboardForUser(user)
-      console.log('[auth] Redirecting to:', redirectPath, 'user:', user.name, 'role:', user.role)
-      router.push(redirectPath)
-      
       return { success: true }
     }
     
@@ -230,20 +222,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('auth_user_id', mockUser.id)
     localStorage.setItem('auth_user_source', 'mock')
     
-    // Redirect based on mock user's role
-    const redirectPath = getDefaultDashboardForUser(mockUser)
-    console.log('[auth] Mock user redirect to:', redirectPath, 'user:', mockUser.name, 'role:', mockUser.role)
-    router.push(redirectPath)
-    
     return { success: true }
-  }, [router])
+  }, [])
   
   const logout = useCallback(() => {
     setCurrentUser(null)
     localStorage.removeItem('auth_user_id')
     localStorage.removeItem('auth_user_source')
-    router.push('/login')
-  }, [router])
+  }, [])
   
   // Clear session without redirect (for use after registration)
   const clearSession = useCallback(() => {

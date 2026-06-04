@@ -24,6 +24,9 @@ import {
   Bot,
   Phone,
   Calculator,
+  Plug,
+  Package,
+  Shield,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -63,10 +66,6 @@ export function AppSidebar() {
   const isAccountant = activeRole === 'accountant' || activeRole === 'accountant_admin' || activeRole === 'super_admin'
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
-  
-  // Dynamiczna nazwa menu w zależności od liczby firm
-  const hasOneCompany = userCompanies.length === 1
-  const companiesMenuTitle = hasOneCompany ? 'Moja firma' : 'Moje firmy'
   
   const accountantNavItems = [
     { 
@@ -121,12 +120,6 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: companiesMenuTitle, 
-      icon: Building2, 
-      href: '/client/my-companies',
-      badge: null,
-    },
-    { 
       title: 'Powiadomienia', 
       icon: Bell, 
       href: '/client/notifications',
@@ -151,9 +144,21 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Dostepy firmy', 
+      title: 'Moje polisy', 
+      icon: Shield, 
+      href: '/client/insurance',
+      badge: null,
+    },
+    { 
+      title: 'Dostępy firmy', 
       icon: Users, 
       href: '/client/my-accountants',
+      badge: null,
+    },
+    { 
+      title: 'Integracje', 
+      icon: Plug, 
+      href: '/integrations',
       badge: null,
     },
   ]
@@ -169,6 +174,24 @@ export function AppSidebar() {
       title: 'Faktury', 
       icon: FileText, 
       href: '/invoices',
+      badge: null,
+    },
+    { 
+      title: 'Kontrahenci', 
+      icon: Users, 
+      href: '/invoices/contractors',
+      badge: null,
+    },
+    { 
+      title: 'Produkty i usługi', 
+      icon: Receipt, 
+      href: '/invoices/products',
+      badge: null,
+    },
+    { 
+      title: 'Magazyn', 
+      icon: Package, 
+      href: '/invoices/warehouse',
       badge: null,
     },
     { 
@@ -189,11 +212,17 @@ export function AppSidebar() {
       href: '/taxes',
       badge: null,
     },
+    { 
+      title: 'Polisy ubezpieczeniowe', 
+      icon: Shield, 
+      href: '/insurance',
+      badge: null,
+    },
   ]
 
   const managementNavItems = [
     { 
-      title: 'Użytkownicy i uprawnienia', 
+      title: 'Użytk. i uprawnienia', 
       icon: Users, 
       href: '/users',
       badge: null,
@@ -211,7 +240,14 @@ export function AppSidebar() {
       icon: Building2, 
       href: '/companies',
       badge: null,
-      requiresAdmin: true, // Dostępne dla adminów i właścicieli firm
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Integracje', 
+      icon: Plug, 
+      href: '/integrations',
+      badge: null,
+      requiresAdmin: true,
     },
     { 
       title: 'Archiwum', 

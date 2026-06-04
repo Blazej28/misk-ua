@@ -11,6 +11,9 @@ import type {
   Notification,
   ActivityLog,
   MissingDocument,
+  Product,
+  Warehouse,
+  StockMovement,
 } from './types'
 
 // ==================== USERS ====================
@@ -986,3 +989,119 @@ export const priorityColors: Record<string, string> = {
   high: 'bg-orange-100 text-orange-700',
   urgent: 'bg-red-100 text-red-700',
 }
+
+// ==================== PRODUCTS ====================
+export const mockProducts: Product[] = [
+  {
+    id: 'prod-1',
+    company_id: 'company-1',
+    name: 'Konsultacja prawna',
+    description: 'Konsultacja z doradcą prawnym',
+    type: 'service',
+    unit: 'h',
+    net_price: 200,
+    vat_rate: 23,
+    currency: 'PLN',
+    sku: 'CONS-001',
+    is_stock_tracked: false,
+    stock_quantity: 0,
+    min_stock_quantity: 0,
+    purchase_price: 0,
+    is_active: true,
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 'prod-2',
+    company_id: 'company-1',
+    name: 'Prowadzenie ksiąg rachunkowych',
+    description: 'Miesięczne prowadzenie ksiąg rachunkowych',
+    type: 'service',
+    unit: 'miesiąc',
+    net_price: 500,
+    vat_rate: 23,
+    currency: 'PLN',
+    sku: 'KSIEGI-001',
+    is_stock_tracked: false,
+    stock_quantity: 0,
+    min_stock_quantity: 0,
+    purchase_price: 0,
+    is_active: true,
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 'prod-3',
+    company_id: 'company-1',
+    name: 'Oprogramowanie biurowe',
+    description: 'Licencja na oprogramowanie biurowe',
+    type: 'service',
+    unit: 'lic.',
+    net_price: 99.99,
+    vat_rate: 23,
+    currency: 'PLN',
+    sku: 'SOFT-001',
+    is_stock_tracked: false,
+    stock_quantity: 0,
+    min_stock_quantity: 0,
+    purchase_price: 50,
+    is_active: true,
+    created_at: '2024-01-15T10:00:00Z',
+  },
+]
+
+// ==================== WAREHOUSES ====================
+export const mockWarehouses: Warehouse[] = [
+  {
+    id: 'warehouse-1',
+    company_id: 'company-1',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'warehouse-2',
+    company_id: 'company-2',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'warehouse-3',
+    company_id: 'company-3',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+]
+
+// ==================== STOCK MOVEMENTS ====================
+export const mockStockMovements: StockMovement[] = [
+  {
+    id: 'sm-1',
+    company_id: 'company-1',
+    warehouse_id: 'warehouse-1',
+    product_id: 'prod-1',
+    source_document_type: 'manual',
+    movement_type: 'in',
+    quantity_change: 100,
+    quantity_before: 0,
+    quantity_after: 100,
+    note: 'Przyjęcie początkowe',
+    created_by: 'user-1',
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 'sm-2',
+    company_id: 'company-1',
+    warehouse_id: 'warehouse-1',
+    product_id: 'prod-1',
+    source_document_type: 'invoice',
+    source_document_id: 'inv-1',
+    movement_type: 'out',
+    quantity_change: -10,
+    quantity_before: 100,
+    quantity_after: 90,
+    note: 'Sprzedaż - faktura FV/2026/05/001',
+    created_by: 'user-3',
+    created_at: '2026-05-05T10:05:00Z',
+  },
+]

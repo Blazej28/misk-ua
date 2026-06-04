@@ -231,7 +231,27 @@ INSERT INTO ai_intent_patterns (intent_key, name, description, keywords, example
  '["Pomoc", "Help", "Jak to działa?", "Co mogę zrobić?"]'::jsonb,
  'send_help',
  'Twoja Super Księgowa - Pomoc\n\nMożesz:\n- Zapytać "ile ZUS?" lub "ile VAT?"\n- Zapytać "ile mam do zapłaty?"\n- Wysłać zdjęcie faktury lub paragonu\n- Zapytać o status rozliczenia\n\nJak mogę Ci pomóc?',
- 2, 80, true)
+ 2, 80, true),
+
+-- 23. Insurance policy query
+('insurance_query',
+ 'Zapytanie o polisę ubezpieczeniową',
+ 'Klient pyta o swoją polisę, numer polisy, kiedy wygasa, ile kosztuje',
+ '["polisa", "ubezpieczenie", "OC", "AC", "autocasco", "wygasa", "składka", "numer polisy", "agent", "towarzystwo"]'::jsonb,
+ '["Kiedy wygasa moje OC?", "Jaki jest numer mojej polisy?", "Polisa nr 123456", "Ile wynosi moja składka?", "Dane agenta ubezpieczeniowego"]'::jsonb,
+ 'insurance_query',
+ 'Sprawdzam Twoje polisy ubezpieczeniowe...',
+ 80, 55, true),
+
+-- 24. Monthly payments query (including insurance)
+('monthly_payments_query',
+ 'Co mam zapłacić w tym miesiącu',
+ 'Klient pyta co ma zapłacić w bieżącym miesiącu — podatki i polisy',
+ '["co zapłacić", "ile zapłacić", "płatności", "termin płatności", "ten miesiąc", "bieżący miesiąc", "do zapłaty", "co muszę zapłacić"]'::jsonb,
+ '["Co mam zapłacić w tym miesiącu?", "Jakie mam płatności?", "Ile muszę zapłacić?", "Terminy płatności", "Co jest do zapłaty?"]'::jsonb,
+ 'monthly_payments_query',
+ 'Sprawdzam Twoje płatności na ten miesiąc...',
+ 90, 60, true)
 
 ON CONFLICT (intent_key) DO UPDATE SET
   name = EXCLUDED.name,

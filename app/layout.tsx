@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import { AuthProvider } from '@/lib/auth'
 import { ThemeProvider } from '@/lib/theme-provider'
 import { ThemeVariantProvider } from '@/components/theme-variant-provider'
+import { Toaster } from '@/components/ui/sonner'
 import './globals.css'
 
 const inter = Inter({ 
@@ -42,6 +43,7 @@ export default function RootLayout({
           <AuthProvider>
             <ThemeProvider>
               {children}
+              <Toaster richColors position="top-right" />
             </ThemeProvider>
           </AuthProvider>
         </ThemeVariantProvider>

@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { 
   CheckSquare,
   FileCheck,
@@ -83,10 +83,19 @@ const approvalTypeIcons: Record<string, typeof FileCheck> = {
 
 export default function ApprovalsPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { viewMode } = useApp()
   const { approvals, companies, users, updateApproval } = useDataStore()
   const [selectedApproval, setSelectedApproval] = useState<Approval | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+
+  useEffect(() => {
+    const approvalId = searchParams.get('approvalId')
+    if (approvalId) {
+      const found = approvals.find(a => a.id === approvalId)
+      if (found) setSelectedApproval(found)
+    }
+  }, [searchParams, approvals])
   const [note, setNote] = useState('')
   
   const getCompanyById = (id: string) => companies.find(c => c.id === id)

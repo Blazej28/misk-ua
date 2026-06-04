@@ -180,27 +180,182 @@ export interface TaxAggregation {
 
 // ==================== INVOICES ====================
 export type InvoiceStatus = 
-  | 'draft'       // robocza
-  | 'issued'      // wystawiona
-  | 'sent'        // wysłana
-  | 'paid'        // opłacona
-  | 'overdue'     // po terminie
-  | 'cancelled'   // anulowana
+  | 'draft'           // robocza
+  | 'issued'          // wystawiona
+  | 'sent'            // wysłana
+  | 'paid'            // opłacona
+  | 'partially_paid'  // częściowo opłacona
+  | 'unpaid'          // nieopłacona
+  | 'overdue'         // po terminie
+  | 'cancelled'       // anulowana
+  | 'refunded'        // zwrócona
 
 export type InvoiceType = 
   | 'vat'         // Faktura VAT
   | 'non_vat'     // Faktura bez VAT
   | 'proforma'    // Faktura pro forma
   | 'correction'  // Faktura korekta
+  | 'advance'     // Faktura zaliczkowa
+  | 'final'       // Faktura końcowa
+  | 'receipt'     // Paragon
+  | 'other'       // Inny dokument
+
+// Payment status - separate from invoice status
+export type PaymentStatus = 
+  | 'unpaid'          // nieopłacona
+  | 'partially_paid'  // częściowo opłacona
+  | 'paid'            // opłacona
+  | 'overdue'         // po terminie
+  | 'cancelled'       // anulowana
+  | 'refunded'        // zwrócona
+
+// Accounting/booking status
+export type AccountingStatus = 
+  | 'new'                      // nowa, czeka na przetworzenie
+  | 'ai_processing'            // przetwarzana przez AI
+  | 'ai_recognized'            // rozpoznana przez AI
+  | 'needs_review'             // wymaga przeglądu przez księgową
+  | 'approved_by_accountant'   // zatwierdzona przez księgową
+  | 'booked'                   // zaksięgowana
+  | 'rejected'                 // odrzucona
+  | 'requires_correction'      // wymaga korekty
+  | 'not_booked'               // niezaksięgowana (legacy)
+
+// KSeF integration status
+export type KsefStatus = 
+  | 'not_applicable'           // nie dotyczy
+  | 'draft'                    // robocza
+  | 'ready_to_send'            // gotowa do wysłania
+  | 'sending'                  // w trakcie wysyłania
+  | 'sent_pending'             // wysłana, oczekiwanie na status
+  | 'accepted'                 // zaakceptowana przez KSeF
+  | 'rejected'                 // odrzucona przez KSeF
+  | 'downloaded_from_ksef'     // pobrana z KSeF
+  | 'duplicate'                // duplikat
+  | 'error'                    // błąd
+  | 'offline'                  // wysyłka offline
+
+// Invoice direction (perspective)
+export type InvoiceDirection = 'sales' | 'purchase' | 'unknown'
+
+// Invoice source/origin
+export type InvoiceSource = 
+  | 'manual'                   // ręcznie dodana
+  | 'ai'                       // rozpoznana przez AI z pliku
+  | 'ocr'                      // z OCR z pliku (PDF/JPG/PNG)
+  | 'whatsapp'                 // z WhatsAppa
+  | 'ksef'                     // pobrana z KSeF
+  | 'upload'                   // z uploadu pliku
+  | 'import'                   // z importu XML/CSV
+  | 'email'                    // z emaila
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Robocza',
   issued: 'Wystawiona',
   sent: 'Wysłana',
   paid: 'Opłacona',
+  partially_paid: 'Częściowo opłacona',
+  unpaid: 'Nieopłacona',
   overdue: 'Po terminie',
   cancelled: 'Anulowana',
+  refunded: 'Zwrócona',
 }
+
+export const INVOICE_TYPE_LABELS: Record<InvoiceType, string> = {
+  vat: 'Faktura VAT',
+  non_vat: 'Faktura bez VAT',
+  proforma: 'Faktura pro forma',
+  correction: 'Korekta',
+  advance: 'Faktura zaliczkowa',
+  final: 'Faktura końcowa',
+  receipt: 'Paragon',
+  other: 'Inny dokument',
+}
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: 'Nieopłacona',
+  partially_paid: 'Częściowo opłacona',
+  paid: 'Opłacona',
+  overdue: 'Po terminie',
+  cancelled: 'Anulowana',
+  refunded: 'Zwrócona',
+}
+
+export const ACCOUNTING_STATUS_LABELS: Record<AccountingStatus, string> = {
+  new: 'Nowa',
+  ai_processing: 'Przetwarzana przez AI',
+  ai_recognized: 'Rozpoznana przez AI',
+  needs_review: 'Do przeglądu',
+  approved_by_accountant: 'Zatwierdzona',
+  booked: 'Zaksięgowana',
+  rejected: 'Odrzucona',
+  requires_correction: 'Wymaga korekty',
+  not_booked: 'Niezaksięgowana',
+}
+
+export const KSEF_STATUS_LABELS: Record<KsefStatus, string> = {
+  not_applicable: 'Nie dotyczy',
+  draft: 'Robocza',
+  ready_to_send: 'Do wysłania',
+  sending: 'W trakcie wysyłania',
+  sent_pending: 'Wysłana (oczekiwanie)',
+  accepted: 'Zaakceptowana',
+  rejected: 'Odrzucona',
+  downloaded_from_ksef: 'Pobrana z KSeF',
+  duplicate: 'Duplikat',
+  error: 'Błąd',
+  offline: 'Offline',
+}
+
+export const INVOICE_DIRECTION_LABELS: Record<InvoiceDirection, string> = {
+  sales: 'Sprzedażowa',
+  purchase: 'Zakupowa',
+  unknown: 'Nieznana',
+}
+
+export const INVOICE_SOURCE_LABELS: Record<InvoiceSource, string> = {
+  manual: 'Ręczna',
+  ai: 'AI (OCR)',
+  ocr: 'OCR',
+  whatsapp: 'WhatsApp',
+  ksef: 'KSeF',
+  upload: 'Upload',
+  import: 'Import',
+  email: 'Email',
+}
+
+// Invoice document relationships validation
+export interface InvoiceValidation {
+  canCreateCorrection: boolean // Can create correction for this invoice
+  canCreateFinal: boolean       // Can create final invoice
+  canBeCorrected: boolean       // This invoice can be corrected
+  canBeUsedAsAdvance: boolean   // Can be used in final invoice
+  allowedStatuses: InvoiceStatus[] // Allowed statuses for certain operations
+}
+
+export const INVOICE_DOCUMENT_RULES = {
+  // Correction: can only be created for issued/sent/paid invoices
+  correction: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: ['issued', 'sent', 'paid'] as InvoiceStatus[],
+    requiresSourceInvoice: true,
+    requiresReason: true,
+  },
+  // Advance: can be standalone or linked to final
+  advance: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: [],
+    requiresSourceInvoice: false,
+    requiresReason: false,
+  },
+  // Final: can link multiple advances, should reference them
+  final: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: [],
+    requiresSourceInvoice: false,
+    requiresReason: false,
+  },
+} as const
 
 export interface Invoice {
   id: string
@@ -213,13 +368,95 @@ export interface Invoice {
   issue_date: string
   sale_date: string
   due_date: string
+  
+  // Amounts - keep original field names
   net_amount: number
   vat_amount: number
   gross_amount: number
   currency: string
-  description?: string
-  items: InvoiceItem[]
+  
+  // Payment tracking
+  payment_status?: PaymentStatus
+  payment_method?: 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other'
+  paid_amount?: number
+  remaining_amount?: number
+  
+  // Accounting
+  accounting_status?: AccountingStatus
+  
+  // KSeF integration - expanded fields
+  ksef_status?: KsefStatus
+  ksef_number?: string
+  ksef_reference_number?: string
+  ksef_session_id?: string
+  ksef_received_at?: string
+  ksef_downloaded_at?: string
+  ksef_sent_at?: string
+  ksef_upo?: string
+  ksef_upo_url?: string
+  ksef_error?: string
+  
+  // Direction (sprzedażowa/kosztowa)
+  direction?: 'sales' | 'purchase' | 'unknown'
+  
+  // External ID for duplicate detection
+  external_id?: string
+  
+  // Seller/Buyer/Contractor details for KSeF
+  seller_name?: string
+  seller_nip?: string
+  seller_address?: string
+  
+  buyer_name?: string
+  buyer_nip?: string
+  buyer_address?: string
+  
+  contractor_name?: string
+  contractor_nip?: string
+  
+  // File storage
+  xml_url?: string
+  original_file_url?: string
   pdf_url?: string
+  
+  // Raw data for KSeF
+  raw_ksef_payload?: Record<string, unknown>
+  raw_xml?: string
+  parser_version?: string
+  parser_warnings?: string[]
+  
+  // Timestamps
+  issued_at?: string
+  sent_at?: string
+  paid_at?: string
+  cancelled_at?: string
+  
+  // Content
+  description?: string
+  notes?: string
+  internal_notes?: string
+  items: InvoiceItem[]
+  
+  // Relations
+  related_document_id?: string
+  related_whatsapp_message_id?: string
+  
+  // Correction invoice (korekta) specific
+  correction_reason?: string
+  corrected_fields?: string[] // List of fields that were corrected
+  corrected_values?: Record<string, { before: unknown, after: unknown }>
+  
+  // Advance invoice (zaliczka) specific
+  advance_invoice_ids?: string[] // Invoice IDs that use this advance
+  total_advance_amount?: number // Sum of all advance invoices
+  
+  // Final invoice (faktura końcowa) specific
+  advance_invoice_ids_linked?: string[] // Advance invoices included in this final
+  
+  // Source tracking - expanded to include ksef
+  source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'ocr' | 'email' | 'import' | 'upload'
+  
+  // Audit
   created_by: string
   created_at: string
   updated_at: string
@@ -228,6 +465,7 @@ export interface Invoice {
 export interface InvoiceItem {
   id: string
   name: string
+  description?: string
   quantity: number
   unit: string
   net_price: number
@@ -235,6 +473,17 @@ export interface InvoiceItem {
   net_amount: number
   vat_amount: number
   gross_amount: number
+  
+  // Product reference
+  product_id?: string
+  sku?: string
+  
+  // Warehouse
+  warehouse_affects_stock?: boolean
+  
+  // Tax codes
+  gtu_code?: string   // GTU_01 - GTU_13
+  pkwiu_code?: string // PKWiU classification
 }
 
 export interface Contractor {
@@ -242,12 +491,44 @@ export interface Contractor {
   company_id: string
   name: string
   nip?: string
+  regon?: string
   address?: string
   city?: string
   postal_code?: string
+  country?: string
   email?: string
   phone?: string
+  contact_person?: string
+  
+  // Defaults
+  default_payment_days?: number
+  default_currency?: string
+  
+  // Type flags
+  is_customer?: boolean
+  is_supplier?: boolean
+  
+  // Notes
+  notes?: string
+  
+  // Audit
   created_at: string
+  updated_at?: string
+}
+
+// ==================== INVOICE PAYMENTS ====================
+export interface InvoicePayment {
+  id: string
+  invoice_id: string
+  company_id: string
+  amount: number
+  payment_date: string
+  payment_method: 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other'
+  note?: string
+  attachment_url?: string // URL to payment proof/receipt
+  created_by: string
+  created_at: string
+  updated_at?: string
 }
 
 // ==================== DOCUMENTS ====================
@@ -309,6 +590,9 @@ export interface Document {
   file_url: string
   file_name: string
   month: string // format: "2026-05"
+  
+  // Relationships
+  related_invoice_id?: string // Reference to Invoice if this is a sales_invoice
   
   // AI extracted data
   ai_invoice_number?: string
@@ -1133,4 +1417,136 @@ export interface AIResponseToImprove {
   status: AIResponseStatus
   accountantFeedback?: AccountantFeedbackType
 }
+
+// ==================== PRODUCTS & SERVICES ====================
+export type ProductType = 'product' | 'service'
+
+export interface Product {
+  id: string
+  company_id: string
+  name: string
+  description?: string
+  type: ProductType
+  unit: string
+  net_price: number
+  vat_rate: number
+  currency: string
+  sku?: string
+  ean?: string
+  gtu_code?: string
+  pkwiu_code?: string
+  is_stock_tracked: boolean
+  stock_quantity: number
+  min_stock_quantity: number
+  purchase_price: number
+  is_active: boolean
+  created_at: string
+  updated_at?: string
+}
+
+export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
+  product: 'Produkt',
+  service: 'Usługa',
+}
+
+// ==================== WAREHOUSE & STOCK ====================
+export type StockMovementType = 'in' | 'out' | 'correction' | 'inventory'
+export type SourceDocumentType = 'invoice' | 'purchase_order' | 'manual'
+
+export interface Warehouse {
+  id: string
+  company_id: string
+  name: string
+  is_default: boolean
+  created_at: string
+  updated_at?: string
+}
+
+export interface StockMovement {
+  id: string
+  company_id: string
+  warehouse_id: string
+  product_id: string
+  source_document_type: SourceDocumentType
+  source_document_id?: string
+  movement_type: StockMovementType
+  quantity_change: number
+  quantity_before: number
+  quantity_after: number
+  note?: string
+  created_by: string
+  created_at: string
+}
+
+export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
+  in: 'Przyjęcie',
+  out: 'Wydanie',
+  correction: 'Korekta',
+  inventory: 'Inwentaryzacja',
+}
+
+export const SOURCE_DOCUMENT_TYPE_LABELS: Record<SourceDocumentType, string> = {
+  invoice: 'Faktura sprzedaży',
+  purchase_order: 'Zamówienie',
+  manual: 'Ręcznie',
+}
+
+// ==================== INSURANCE POLICIES ====================
+export type InsurancePolicyType =
+  | 'oc_auto'           // OC samochód
+  | 'ac_auto'           // AC/Autocasco
+  | 'oc_firm'           // OC firmy / działalności
+  | 'life'              // Na życie
+  | 'property'          // Majątkowe / nieruchomość
+  | 'health'            // Zdrowotne
+  | 'other'             // Inne
+
+export type InsurancePolicyStatus =
+  | 'active'            // Aktywna
+  | 'expiring_soon'     // Wygasa w ciągu 30 dni
+  | 'expired'           // Wygasła
+  | 'cancelled'         // Anulowana
+
+export const INSURANCE_POLICY_TYPE_LABELS: Record<InsurancePolicyType, string> = {
+  oc_auto: 'OC Samochód',
+  ac_auto: 'AC/Autocasco',
+  oc_firm: 'OC Firmy',
+  life: 'Na życie',
+  property: 'Majątkowe',
+  health: 'Zdrowotne',
+  other: 'Inne',
+}
+
+export const INSURANCE_POLICY_STATUS_LABELS: Record<InsurancePolicyStatus, string> = {
+  active: 'Aktywna',
+  expiring_soon: 'Wygasa wkrótce',
+  expired: 'Wygasła',
+  cancelled: 'Anulowana',
+}
+
+export interface InsurancePolicy {
+  id: string
+  company_id: string
+  policy_number: string           // Numer polisy
+  policy_type: InsurancePolicyType
+  status: InsurancePolicyStatus
+  insurer_name: string            // Nazwa towarzystwa ubezpieczeniowego (np. PZU, ERGO Hestia)
+  insured_object?: string         // Przedmiot ubezpieczenia (np. nr rejestracyjny auta, adres nieruchomości)
+  start_date: string              // Data początku polisy (YYYY-MM-DD)
+  end_date: string                // Data końca polisy / wygaśnięcia (YYYY-MM-DD)
+  premium_amount: number          // Składka roczna (brutto)
+  premium_frequency: 'monthly' | 'quarterly' | 'annual' | 'one_time'  // Częstotliwość płatności
+  next_payment_date?: string      // Data następnej płatności (YYYY-MM-DD)
+  next_payment_amount?: number    // Kwota następnej raty
+  agent_name?: string             // Imię i nazwisko agenta
+  agent_phone?: string            // Telefon do agenta
+  agent_email?: string            // Email do agenta
+  document_url?: string           // URL do pliku polisy (PDF)
+  notes?: string                  // Notatki
+  source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
 

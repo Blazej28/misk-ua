@@ -76,6 +76,24 @@ export default function ClientDocumentsPage() {
   const [imageRotation, setImageRotation] = useState(0)
   const [imageError, setImageError] = useState(false)
   const [migrating, setMigrating] = useState(false)
+  const [filterStatus, setFilterStatus] = useState<string>('')
+  const [filterCategory, setFilterCategory] = useState<string>('')
+  const [filterSource, setFilterSource] = useState<string>('')
+  const [filterDateFrom, setFilterDateFrom] = useState<string>('')
+  const [filterDateTo, setFilterDateTo] = useState<string>('')
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
+  const [uploading, setUploading] = useState(false)
+
+  // Handle ?upload=1 parameter
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upload') === '1') {
+      setShowUploadModal(true)
+      // Clean URL
+      window.history.replaceState({}, '', '/client/documents')
+    }
+  }, [])
 
   // Pobierz dokumenty z bazy danych
   useEffect(() => {
@@ -157,12 +175,33 @@ export default function ClientDocumentsPage() {
     )
   }
 
-  // Filter by search query
-  const filteredDocuments = documents.filter(doc =>
-    doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
-  )
+  // Filter by search query and filters
+  const filteredDocuments = documents.filter(doc => {
+    const matchesSearch = 
+      doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
+    
+    const matchesStatus = !filterStatus || doc.status === filterStatus
+    const matchesCategory = !filterCategory || doc.category === filterCategory
+    const matchesSource = !filterSource || doc.source === filterSource
+    
+    let matchesDate = true
+    if (filterDateFrom || filterDateTo) {
+      const docDate = new Date(doc.created_at)
+      if (filterDateFrom) {
+        const fromDate = new Date(filterDateFrom)
+        matchesDate = matchesDate && docDate >= fromDate
+      }
+      if (filterDateTo) {
+        const toDate = new Date(filterDateTo)
+        toDate.setHours(23, 59, 59, 999)
+        matchesDate = matchesDate && docDate <= toDate
+      }
+    }
+    
+    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesDate
+  })
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -213,6 +252,56 @@ export default function ClientDocumentsPage() {
     setImageError(false)
   }
 
+  const handleFileSelect = (files: FileList | null) => {
+    if (!files) return
+    setUploadedFiles(Array.from(files))
+  }
+
+  const handleUpload = async () => {
+    if (uploadedFiles.length === 0) return
+    if (!activeCompany) return
+
+    setUploading(true)
+    try {
+      for (const file of uploadedFiles) {
+        const formData = new FormData()
+        formData.append('file', file)
+        formData.append('companyId', activeCompany.id)
+        formData.append('companyName', activeCompany.name)
+        
+        const response = await fetch('/api/documents/upload', {
+          method: 'POST',
+          body: formData,
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Nie udało się przesłać dokumentu')
+        }
+        
+        console.log('[v0] Document uploaded successfully:', data.document?.id)
+      }
+      
+      // Success - show toast and reload
+      toast.success(`Przesłano ${uploadedFiles.length} dokument(y)`)
+      
+      // Reset state
+      setShowUploadModal(false)
+      setUploadedFiles([])
+      
+      // Reload documents after short delay
+      setTimeout(() => {
+        window.location.reload()
+      }, 500)
+    } catch (error) {
+      console.error('[v0] Upload error:', error)
+      toast.error(error instanceof Error ? error.message : 'Nie udało się przesłać dokumentu')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
@@ -237,7 +326,7 @@ export default function ClientDocumentsPage() {
           </p>
         </div>
         
-        <Button>
+        <Button onClick={() => setShowUploadModal(true)}>
           <Upload className="h-4 w-4 mr-2" />
           Dodaj dokument
         </Button>
@@ -281,24 +370,87 @@ export default function ClientDocumentsPage() {
       {/* Filters & Search */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Szukaj dokumentów..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col md:flex-row gap-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Szukaj dokumentów..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
             </div>
-            <Button variant="outline">
-              <Filter className="h-4 w-4 mr-2" />
-              Filtry
-            </Button>
-            <Button variant="outline">
-              <Calendar className="h-4 w-4 mr-2" />
-              Data
-            </Button>
+            
+            {/* Active Filters */}
+            <div className="flex flex-col md:flex-row gap-3 flex-wrap">
+              <select 
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie statusy</option>
+                <option value="processed">Przetworzony</option>
+                <option value="pending">Oczekuje</option>
+                <option value="identified">Rozpoznany</option>
+                <option value="rejected">Odrzucony</option>
+              </select>
+
+              <select 
+                value={filterCategory}
+                onChange={(e) => setFilterCategory(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie kategorie</option>
+                <option value="invoice">Faktura</option>
+                <option value="receipt">Paragon</option>
+                <option value="contract">Umowa</option>
+                <option value="other">Inne</option>
+              </select>
+
+              <select 
+                value={filterSource}
+                onChange={(e) => setFilterSource(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+              >
+                <option value="">Wszystkie źródła</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="upload">Upload</option>
+              </select>
+
+              <input 
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Od"
+              />
+
+              <input 
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                placeholder="Do"
+              />
+
+              {(filterStatus || filterCategory || filterSource || filterDateFrom || filterDateTo) && (
+                <Button 
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFilterStatus('')
+                    setFilterCategory('')
+                    setFilterSource('')
+                    setFilterDateFrom('')
+                    setFilterDateTo('')
+                  }}
+                >
+                  Wyczyść filtry
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -313,9 +465,11 @@ export default function ClientDocumentsPage() {
               <p className="text-muted-foreground mb-4">
                 Nie znaleziono dokumentów dla tej firmy
               </p>
-              <Button>
-                <Upload className="h-4 w-4 mr-2" />
-                Dodaj pierwszy dokument
+              <Button asChild>
+                <a href="/client/documents?upload=1">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Dodaj pierwszy dokument
+                </a>
               </Button>
             </div>
           ) : (
@@ -372,7 +526,16 @@ export default function ClientDocumentsPage() {
                             </DropdownMenuItem>
                           )}
                           {doc.file_url && (
-                            <DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => {
+                                const a = document.createElement('a')
+                                a.href = doc.file_url
+                                a.download = doc.file_name
+                                document.body.appendChild(a)
+                                a.click()
+                                document.body.removeChild(a)
+                              }}
+                            >
                               <Download className="h-4 w-4 mr-2" />
                               Pobierz
                             </DropdownMenuItem>
@@ -560,6 +723,78 @@ export default function ClientDocumentsPage() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Upload Modal */}
+      <Dialog open={showUploadModal} onOpenChange={setShowUploadModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dodaj dokument</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {/* File Input */}
+            <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-8 text-center cursor-pointer hover:border-muted-foreground/50 transition"
+              onClick={() => document.getElementById('fileInput')?.click()}
+            >
+              <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+              <p className="font-medium">Kliknij aby wybrać pliki</p>
+              <p className="text-sm text-muted-foreground">Lub przeciągnij pliki tutaj</p>
+              <input
+                id="fileInput"
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => handleFileSelect(e.target.files)}
+                accept="image/*,.pdf,.doc,.docx"
+              />
+            </div>
+
+            {/* Selected Files */}
+            {uploadedFiles.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Wybrane pliki:</p>
+                <div className="space-y-1">
+                  {uploadedFiles.map((file) => (
+                    <div key={file.name} className="text-sm text-muted-foreground flex items-center gap-2">
+                      <FileText className="h-4 w-4" />
+                      {file.name}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex gap-2">
+              <Button 
+                className="flex-1"
+                onClick={handleUpload}
+                disabled={uploadedFiles.length === 0 || uploading}
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Wysyłanie...
+                  </>
+                ) : (
+                  'Wyślij dokumenty'
+                )}
+              </Button>
+              <Button 
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  setShowUploadModal(false)
+                  setUploadedFiles([])
+                }}
+                disabled={uploading}
+              >
+                Anuluj
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

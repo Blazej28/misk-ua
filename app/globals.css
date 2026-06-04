@@ -123,4 +123,20 @@
   body {
     @apply bg-background text-foreground;
   }
+
+  /* Ensure visible caret in input fields */
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    caret-color: hsl(var(--foreground));
+  }
+
+  /* Dark mode caret styling */
+  .dark input,
+  .dark textarea,
+  .dark select,
+  .dark [contenteditable="true"] {
+    caret-color: hsl(var(--foreground));
+  }
 }

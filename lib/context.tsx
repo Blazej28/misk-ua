@@ -5,6 +5,8 @@ import { mockUsers } from './mock-data'
 import { useDataStore } from './store'
 import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
+import { Button } from '@/components/ui/button'
+import { AlertCircle, RefreshCw, Bug } from 'lucide-react'
 
 interface AppContextType {
   // Current user
@@ -36,9 +38,139 @@ interface AppProviderProps {
   initialUserId?: string
 }
 
+// Loading timeout in milliseconds (10 seconds)
+const LOADING_TIMEOUT = 10000
+
+// Diagnostic Loading Screen Component
+function DiagnosticLoadingScreen({ 
+  authUser, 
+  authLoading, 
+  userType,
+  currentUser,
+  userCompanies,
+  loadingTime,
+  onRetry,
+  onLogout
+}: {
+  authUser: User | null
+  authLoading: boolean
+  userType: 'accountant' | 'client' | null
+  currentUser: User | null
+  userCompanies: Company[]
+  loadingTime: number
+  onRetry: () => void
+  onLogout: () => void
+}) {
+  const showDiagnostics = loadingTime >= LOADING_TIMEOUT
+  
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="flex flex-col items-center gap-4 max-w-md w-full">
+        {!showDiagnostics ? (
+          <>
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+            <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
+            <p className="text-xs text-muted-foreground/60">
+              {Math.floor(loadingTime / 1000)}s...
+            </p>
+          </>
+        ) : (
+          <div className="w-full space-y-4">
+            <div className="flex items-center gap-2 text-amber-600">
+              <AlertCircle className="h-5 w-5" />
+              <span className="font-medium">Ladowanie trwa dluzej niz zwykle</span>
+            </div>
+            
+            <div className="bg-muted/50 rounded-lg p-4 space-y-3 text-sm">
+              <h3 className="font-semibold flex items-center gap-2">
+                <Bug className="h-4 w-4" />
+                Panel diagnostyczny
+              </h3>
+              
+              <div className="space-y-2 text-xs font-mono">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Auth loading:</span>
+                  <span className={authLoading ? 'text-amber-600' : 'text-green-600'}>
+                    {authLoading ? 'TAK' : 'NIE'}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Auth user:</span>
+                  <span className={authUser ? 'text-green-600' : 'text-red-600'}>
+                    {authUser ? authUser.email : 'BRAK'}
+                  </span>
+                </div>
+                
+                {authUser && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">User ID:</span>
+                      <span className="text-foreground truncate max-w-[150px]">{authUser.id}</span>
+                    </div>
+                    
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Rola globalna:</span>
+                      <span className="text-foreground">{authUser.role}</span>
+                    </div>
+                    
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Typ uzytkownika:</span>
+                      <span className="text-foreground">{userType || 'BRAK'}</span>
+                    </div>
+                  </>
+                )}
+                
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Current user:</span>
+                  <span className={currentUser ? 'text-green-600' : 'text-red-600'}>
+                    {currentUser ? currentUser.email : 'BRAK'}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Firmy:</span>
+                  <span className="text-foreground">{userCompanies.length}</span>
+                </div>
+                
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Czas ladowania:</span>
+                  <span className="text-amber-600">{Math.floor(loadingTime / 1000)}s</span>
+                </div>
+              </div>
+              
+              {!authUser && !authLoading && (
+                <p className="text-xs text-red-600 mt-2">
+                  Brak zalogowanego uzytkownika. Sprawdz sesje lub zaloguj sie ponownie.
+                </p>
+              )}
+              
+              {authUser && !currentUser && (
+                <p className="text-xs text-amber-600 mt-2">
+                  Uzytkownik zalogowany, ale nie udalo sie zaladowac danych. Moze brak profilu w bazie?
+                </p>
+              )}
+            </div>
+            
+            <div className="flex gap-2">
+              <Button onClick={onRetry} variant="outline" className="flex-1">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Sprobuj ponownie
+              </Button>
+              <Button onClick={onLogout} variant="destructive" className="flex-1">
+                Wyloguj
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Get authenticated user from AuthProvider
-  const { currentUser: authUser, userType, isLoading: authLoading } = useAuth()
+  const { currentUser: authUser, userType, isLoading: authLoading, logout } = useAuth()
   
   // Use store's functions which include DB data - MUST be before any conditional returns
   const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
@@ -47,6 +179,21 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
   const [viewMode, setViewMode] = useState<'accountant' | 'client'>('client')
+  
+  // Loading timeout tracking
+  const [loadingStartTime] = useState(() => Date.now())
+  const [loadingTime, setLoadingTime] = useState(0)
+  
+  // Update loading time every second
+  useEffect(() => {
+    if (currentUser) return // Stop timer when user is loaded
+    
+    const interval = setInterval(() => {
+      setLoadingTime(Date.now() - loadingStartTime)
+    }, 1000)
+    
+    return () => clearInterval(interval)
+  }, [currentUser, loadingStartTime])
   
   // Initialize user from auth when available
   useEffect(() => {
@@ -136,13 +283,21 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   
   // Show loading while we don't have a user
   if (!currentUser) {
+    const handleRetry = () => {
+      window.location.reload()
+    }
+    
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
-        </div>
-      </div>
+      <DiagnosticLoadingScreen
+        authUser={authUser}
+        authLoading={authLoading}
+        userType={userType}
+        currentUser={currentUser}
+        userCompanies={userCompanies}
+        loadingTime={loadingTime}
+        onRetry={handleRetry}
+        onLogout={logout}
+      />
     )
   }
   

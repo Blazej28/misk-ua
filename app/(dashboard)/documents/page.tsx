@@ -232,16 +232,21 @@ export default function DocumentsPage() {
   
   // Handle document upload
   const handleAddDocument = async () => {
+    console.log('[v0] handleAddDocument called')
+    
     if (!selectedFile) {
+      console.log('[v0] No file selected')
       setFileError('Wybierz plik przed dodaniem dokumentu.')
       return
     }
     
     if (!activeCompany?.id) {
+      console.log('[v0] No active company')
       toast.error('Wybierz firmę przed dodaniem dokumentu.')
       return
     }
     
+    console.log('[v0] Starting upload for file:', selectedFile.name)
     setIsUploading(true)
     
     try {
@@ -292,7 +297,7 @@ export default function DocumentsPage() {
       toast.success('Dokument został dodany.')
       
     } catch (error) {
-      console.error('[documents] Upload error:', error)
+      console.error('[v0] Upload error:', error)
       toast.error(error instanceof Error ? error.message : 'Nie udało się dodać dokumentu.')
     } finally {
       setIsUploading(false)

@@ -1,4 +1,3 @@
-'use server'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -398,6 +397,12 @@ async function handleIntent(
     
     case 'get_payment_deadlines':
       return await handlePaymentDeadlines(user, matchedCompany, userName, pattern)
+    
+    case 'insurance_query':
+      return await handleInsuranceQuery(user, matchedCompany, userName, pattern)
+    
+    case 'monthly_payments_query':
+      return await handleMonthlyPaymentsQuery(user, matchedCompany, userName, pattern)
     
     default:
       // Unknown action - use template if available
@@ -821,4 +826,137 @@ function sanitizeForTwilio(text: string): string {
 function getCurrentMonth(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * Handle insurance policy queries
+ */
+async function handleInsuranceQuery(
+  user: UserWithCompanies | null,
+  matchedCompany: { id: string; name: string } | null,
+  userName: string,
+  pattern?: AIIntentPattern | null
+): Promise<string> {
+  if (!user || user.companies.length === 0) {
+    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
+  }
+
+  if (!matchedCompany && user.companies.length === 1) {
+    matchedCompany = { id: user.companies[0].id, name: user.companies[0].name }
+  }
+
+  if (!matchedCompany) {
+    return 'Nie moglem okreslic, ktorej firmy dotyczy pytanie o polise. Sprobuj podac nazwe firmy.'
+  }
+
+  try {
+    const supabase = createServiceRoleClient()
+    
+    // Extract policy number from message if present (handled by parent)
+    const policies = await supabase
+      .from('insurance_policies')
+      .select('*')
+      .eq('company_id', matchedCompany.id)
+      .neq('status', 'cancelled')
+      .order('end_date', { ascending: true })
+      .limit(5)
+
+    if (!policies.data || policies.data.length === 0) {
+      return 'Nie masz jeszcze zapisanych polis ubezpieczeniowych w systemie. Mozesz je dodac w panelu lub przeslac dokument polisy.'
+    }
+
+    const lines = policies.data.map((p: any) => {
+      const endDate = new Date(p.end_date).toLocaleDateString('pl-PL')
+      const daysLeft = Math.ceil((new Date(p.end_date).getTime() - Date.now()) / 86400000)
+      const status = daysLeft < 0 ? '🔴 WYGASŁA' : daysLeft <= 30 ? `🟡 wygasa za ${daysLeft} dni` : `🟢 aktywna`
+      const agent = p.agent_name ? `\nAgent: ${p.agent_name}${p.agent_phone ? ` (${p.agent_phone})` : ''}` : ''
+      return `📋 ${p.policy_number}\n   Typ: ${p.policy_type}\n   Ubezpieczyciel: ${p.insurer_name}\n   Wygasa: ${endDate} (${status})${p.insured_object ? `\n   Dotyczy: ${p.insured_object}` : ''}${agent}`
+    })
+
+    return `Twoje polisy ubezpieczeniowe:\n\n${lines.join('\n\n')}`
+  } catch (error) {
+    console.error('[v0] Insurance query error:', error)
+    return 'Przepraszam, nie moglem pobrać informacji o polisach. Sprobuj ponownie za chwile.'
+  }
+}
+
+/**
+ * Handle monthly payments query (taxes + insurance)
+ */
+async function handleMonthlyPaymentsQuery(
+  user: UserWithCompanies | null,
+  matchedCompany: { id: string; name: string } | null,
+  userName: string,
+  pattern?: AIIntentPattern | null
+): Promise<string> {
+  if (!user || user.companies.length === 0) {
+    return 'Nie znalazlem Twoich firm w systemie.'
+  }
+
+  if (!matchedCompany && user.companies.length === 1) {
+    matchedCompany = { id: user.companies[0].id, name: user.companies[0].name }
+  }
+
+  if (!matchedCompany) {
+    return 'Nie moglem okreslic, ktorej firmy dotyczy pytanie. Sprobuj podac nazwe firmy.'
+  }
+
+  try {
+    const supabase = createServiceRoleClient()
+    const now = new Date()
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const monthStart = `${currentMonth}-01`
+    const monthEnd = `${currentMonth}-31`
+
+    // Get tax obligations
+    const taxObligations = await supabase
+      .from('tax_obligations')
+      .select('*')
+      .eq('company_id', matchedCompany.id)
+      .eq('month', currentMonth)
+      .neq('status', 'paid')
+
+    // Get insurance policies with payments or expiring this month
+    const policies = await supabase
+      .from('insurance_policies')
+      .select('*')
+      .eq('company_id', matchedCompany.id)
+      .neq('status', 'cancelled')
+      .or(`end_date.gte.${monthStart},end_date.lte.${monthEnd},next_payment_date.gte.${monthStart},next_payment_date.lte.${monthEnd}`)
+
+    const parts: string[] = [`📅 Płatności na ${new Date(monthStart).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })}:\n`]
+
+    if (taxObligations.data && taxObligations.data.length > 0) {
+      parts.push('💰 PODATKI I ZUS:')
+      taxObligations.data.forEach((t: any) => {
+        const dueDate = new Date(t.due_date).toLocaleDateString('pl-PL')
+        const amount = t.amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+        parts.push(`  • ${t.tax_type}: ${amount} (termin: ${dueDate})`)
+      })
+    }
+
+    if (policies.data && policies.data.length > 0) {
+      parts.push('\n🛡️ POLISY UBEZPIECZENIOWE:')
+      policies.data.forEach((p: any) => {
+        const endDate = new Date(p.end_date).toLocaleDateString('pl-PL')
+        const isEndingThisMonth = p.end_date >= monthStart && p.end_date <= monthEnd
+        if (p.next_payment_amount && p.next_payment_date) {
+          const amount = p.next_payment_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+          const date = new Date(p.next_payment_date).toLocaleDateString('pl-PL')
+          parts.push(`  • ${p.policy_type} (${p.insurer_name}): ${amount} — płatność ${date}`)
+        } else if (isEndingThisMonth) {
+          parts.push(`  • ${p.policy_type} (${p.insurer_name}): wygasa ${endDate} — wymaga odnowienia`)
+        }
+      })
+    }
+
+    if (parts.length === 1) {
+      return 'Brak zaplanowanych płatności ani wygasających polis w bieżącym miesiącu. 👍'
+    }
+
+    return parts.join('\n')
+  } catch (error) {
+    console.error('[v0] Monthly payments query error:', error)
+    return 'Przepraszam, nie moglem pobrać informacji o płatnościach. Sprobuj ponownie za chwile.'
+  }
 }

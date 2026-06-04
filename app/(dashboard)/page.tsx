@@ -327,8 +327,14 @@ export default function AccountantDashboard() {
                       {company?.name} - {approval.description}
                     </p>
                   </div>
-                  <Button variant="ghost" size="sm">
-                    Otwórz
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    asChild
+                  >
+                    <Link href={`/approvals?approvalId=${approval.id}`}>
+                      Otwórz
+                    </Link>
                   </Button>
                 </div>
               )
@@ -379,8 +385,14 @@ export default function AccountantDashboard() {
                       {formatDateTime(message.created_at)}
                     </p>
                   </div>
-                  <Button variant="ghost" size="sm">
-                    Odpowiedz
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    asChild
+                  >
+                    <Link href={`/whatsapp?messageId=${message.id}`}>
+                      Odpowiedz
+                    </Link>
                   </Button>
                 </div>
               )
