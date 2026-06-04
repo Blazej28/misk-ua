@@ -1412,4 +1412,62 @@ export const SOURCE_DOCUMENT_TYPE_LABELS: Record<SourceDocumentType, string> = {
   manual: 'Ręcznie',
 }
 
+// ==================== INSURANCE POLICIES ====================
+export type InsurancePolicyType =
+  | 'oc_auto'           // OC samochód
+  | 'ac_auto'           // AC/Autocasco
+  | 'oc_firm'           // OC firmy / działalności
+  | 'life'              // Na życie
+  | 'property'          // Majątkowe / nieruchomość
+  | 'health'            // Zdrowotne
+  | 'other'             // Inne
+
+export type InsurancePolicyStatus =
+  | 'active'            // Aktywna
+  | 'expiring_soon'     // Wygasa w ciągu 30 dni
+  | 'expired'           // Wygasła
+  | 'cancelled'         // Anulowana
+
+export const INSURANCE_POLICY_TYPE_LABELS: Record<InsurancePolicyType, string> = {
+  oc_auto: 'OC Samochód',
+  ac_auto: 'AC/Autocasco',
+  oc_firm: 'OC Firmy',
+  life: 'Na życie',
+  property: 'Majątkowe',
+  health: 'Zdrowotne',
+  other: 'Inne',
+}
+
+export const INSURANCE_POLICY_STATUS_LABELS: Record<InsurancePolicyStatus, string> = {
+  active: 'Aktywna',
+  expiring_soon: 'Wygasa wkrótce',
+  expired: 'Wygasła',
+  cancelled: 'Anulowana',
+}
+
+export interface InsurancePolicy {
+  id: string
+  company_id: string
+  policy_number: string           // Numer polisy
+  policy_type: InsurancePolicyType
+  status: InsurancePolicyStatus
+  insurer_name: string            // Nazwa towarzystwa ubezpieczeniowego (np. PZU, ERGO Hestia)
+  insured_object?: string         // Przedmiot ubezpieczenia (np. nr rejestracyjny auta, adres nieruchomości)
+  start_date: string              // Data początku polisy (YYYY-MM-DD)
+  end_date: string                // Data końca polisy / wygaśnięcia (YYYY-MM-DD)
+  premium_amount: number          // Składka roczna (brutto)
+  premium_frequency: 'monthly' | 'quarterly' | 'annual' | 'one_time'  // Częstotliwość płatności
+  next_payment_date?: string      // Data następnej płatności (YYYY-MM-DD)
+  next_payment_amount?: number    // Kwota następnej raty
+  agent_name?: string             // Imię i nazwisko agenta
+  agent_phone?: string            // Telefon do agenta
+  agent_email?: string            // Email do agenta
+  document_url?: string           // URL do pliku polisy (PDF)
+  notes?: string                  // Notatki
+  source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
 

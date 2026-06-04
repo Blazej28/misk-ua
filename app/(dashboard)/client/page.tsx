@@ -19,6 +19,7 @@ import {
   ListChecks,
   Copy,
   Check,
+  Shield,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -314,6 +315,24 @@ export default function ClientDashboard() {
               )}
             </div>
           </div>
+        </CardContent>
+      </Card>
+      
+      {/* Insurance Policies */}
+      <Card className="border-blue-100">
+        <CardContent className="p-4">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 rounded-lg bg-blue-50">
+              <Shield className="h-5 w-5 text-blue-600" />
+            </div>
+            <div>
+              <p className="font-medium text-sm">Polisy ubezpieczeniowe</p>
+              <p className="text-xs text-muted-foreground">OC, AC, firma, życie</p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" className="w-full" asChild>
+            <Link href="/client/insurance">Zobacz polisy</Link>
+          </Button>
         </CardContent>
       </Card>
       

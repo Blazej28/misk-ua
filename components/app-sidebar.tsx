@@ -26,6 +26,7 @@ import {
   Calculator,
   Plug,
   Package,
+  Shield,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -153,6 +154,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: 'Moje polisy', 
+      icon: Shield, 
+      href: '/client/insurance',
+      badge: null,
+    },
+    { 
       title: 'Dostępy firmy', 
       icon: Users, 
       href: '/client/my-accountants',
@@ -213,6 +220,12 @@ export function AppSidebar() {
       title: 'Podatki i płatności', 
       icon: Receipt, 
       href: '/taxes',
+      badge: null,
+    },
+    { 
+      title: 'Polisy ubezpieczeniowe', 
+      icon: Shield, 
+      href: '/insurance',
       badge: null,
     },
   ]
