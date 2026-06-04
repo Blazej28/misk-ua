@@ -36,6 +36,8 @@ import type { Invoice } from '@/lib/types'
 import { toast } from 'sonner'
 import { exportToCSV, exportToExcel } from '@/lib/invoice-export'
 
+interface KsefSyncResult { success: boolean; message?: string; created_count?: number; downloaded_count?: number; duplicate_count?: number; error_count?: number }
+
 // Status badge colors
 const STATUS_COLORS = {
   paid: 'bg-green-100 text-green-800',
@@ -89,7 +91,7 @@ export default function InvoicesPage() {
   
   // KSeF sync state
   const [isKsefSyncing, setIsKsefSyncing] = useState(false)
-  const [ksefSyncResult, setKsefSyncResult] = useState<any>(null)
+  const [ksefSyncResult, setKsefSyncResult] = useState<KsefSyncResult | null>(null)
   const [ksefCurrentStep, setKsefCurrentStep] = useState(0)
   
   // Sorting
@@ -277,9 +279,9 @@ export default function InvoicesPage() {
     setKsefSyncResult(null)
 
     try {
-      setKsefCurrentStep(1) // Connecting
-      setKsefCurrentStep(2) // Authorization
-
+      setKsefCurrentStep(1)
+      await new Promise(r => setTimeout(r, 300))
+      setKsefCurrentStep(2)
       const response = await fetch('/api/integrations/ksef/sync-invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -290,15 +292,12 @@ export default function InvoicesPage() {
           direction,
         }),
       })
-
-      setKsefCurrentStep(3) // Downloading metadata
-      setKsefCurrentStep(4) // Downloading XML
-      setKsefCurrentStep(5) // Parsing XML
-      setKsefCurrentStep(6) // Saving invoices
-      setKsefCurrentStep(7) // Saving items
-      setKsefCurrentStep(8) // Done
-
+      
       const data = await response.json()
+      for (let s = 3; s <= 8; s++) {
+        setKsefCurrentStep(s)
+        await new Promise(r => setTimeout(r, 150))
+      }
 
       setKsefSyncResult(data)
 

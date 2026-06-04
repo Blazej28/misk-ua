@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export async function GET() {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Debug endpoint disabled in production' }, { status: 403 })
+  }
+
   const supabase = createServiceRoleClient()
   
   try {

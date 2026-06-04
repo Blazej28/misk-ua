@@ -2,52 +2,12 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, MessageCircle, Mail } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { useState } from 'react'
-import { useToast } from '@/hooks/use-toast'
 
 export default function KsefIntegrationPage() {
   const router = useRouter()
-  const { toast } = useToast()
-  
-  // Form state
-  const [permissionType, setPermissionType] = useState('both')
-  const [nip, setNip] = useState('7712928529')
-  const [fullName, setFullName] = useState('Twoja Super Księgowa')
-  const [canIssueInvoices, setCanIssueInvoices] = useState(true)
-  const [canReviewInvoices, setCanReviewInvoices] = useState(true)
-  
-  const handleGrantPermissions = async () => {
-    if (!nip.trim()) {
-      toast.error('Wpisz NIP')
-      return
-    }
-    if (!fullName.trim()) {
-      toast.error('Wpisz pełną nazwę')
-      return
-    }
-    if (!canIssueInvoices && !canReviewInvoices) {
-      toast.error('Wybierz co najmniej jedno uprawnienie')
-      return
-    }
-    
-    toast.success('Uprawnienia zostały zapamiętane. Teraz wykonaj kroki na portalu KSeF.')
-    
-    // Here you would save to database or API
-    console.log({
-      permissionType,
-      nip: nip.replace(/\D/g, ''),
-      fullName,
-      canIssueInvoices,
-      canReviewInvoices,
-    })
-  }
 
   return (
     <div className="space-y-6">
@@ -65,133 +25,6 @@ export default function KsefIntegrationPage() {
           <p className="text-muted-foreground">Krajowy System e-Faktur - Podręcznik konfiguracji</p>
         </div>
       </div>
-
-      {/* Info Card */}
-      <Card className="border-blue-200 bg-blue-50">
-        <CardContent className="pt-6">
-          <p className="text-sm text-blue-900">
-            <strong>ℹ️ Informacja:</strong> Pobieranie faktur z KSeF dostępne jest w sekcji "Moje faktury". Aby korzystać z tej funkcji, należy uprzednio skonfigurować uprawnienia w systemie KSeF.
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* Section 0: Permissions Form */}
-      <Card className="border-green-200 bg-green-50">
-        <CardHeader className="bg-white border-b">
-          <CardTitle>Konfiguracja uprawnień KSeF</CardTitle>
-          <CardDescription>Uzupełnij poniższe dane, a następnie potwierdź na portalu KSeF</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6 space-y-4">
-          {/* Dropdown: Permission Type */}
-          <div>
-            <Label className="text-sm font-medium">Rodzaj uprawnień *</Label>
-            <Select value={permissionType} onValueChange={setPermissionType}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="both">Podmiotowi do wystawiania i przeglądania faktur</SelectItem>
-                <SelectItem value="issue_only">Tylko do wystawiania faktur</SelectItem>
-                <SelectItem value="review_only">Tylko do przeglądania faktur</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Field: NIP */}
-          <div>
-            <Label htmlFor="nip" className="text-sm font-medium">
-              NIP podmiotu uprawnianego *
-            </Label>
-            <p className="text-xs text-muted-foreground mb-2">
-              Wpisz NIP Twojej firmy (bez spacji i myślników, np. 7712928529)
-            </p>
-            <Input
-              id="nip"
-              placeholder="7712928529"
-              value={nip}
-              onChange={(e) => setNip(e.target.value.replace(/\D/g, ''))}
-              maxLength={10}
-              className="font-mono"
-            />
-          </div>
-
-          {/* Field: Company Name */}
-          <div>
-            <Label htmlFor="fullName" className="text-sm font-medium">
-              Pełna nazwa podmiotu *
-            </Label>
-            <p className="text-xs text-muted-foreground mb-2">
-              Wpisz pełną nazwę Twojej firmy (taka sama jak w KRS/CEIDG)
-            </p>
-            <Input
-              id="fullName"
-              placeholder="Twoja Super Księgowa"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </div>
-
-          {/* Checkboxes: Permissions */}
-          <div>
-            <p className="text-sm font-medium mb-3">Zakres uprawnień *</p>
-            <div className="space-y-2">
-              <div className="flex items-center gap-3 p-3 bg-white rounded border">
-                <Checkbox
-                  id="issueInvoices"
-                  checked={canIssueInvoices}
-                  onCheckedChange={setCanIssueInvoices}
-                />
-                <Label
-                  htmlFor="issueInvoices"
-                  className="cursor-pointer font-medium text-sm"
-                >
-                  ☑ wystawiania faktur
-                </Label>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-white rounded border">
-                <Checkbox
-                  id="reviewInvoices"
-                  checked={canReviewInvoices}
-                  onCheckedChange={setCanReviewInvoices}
-                />
-                <Label
-                  htmlFor="reviewInvoices"
-                  className="cursor-pointer font-medium text-sm"
-                >
-                  ☑ przeglądania faktur
-                </Label>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-2 pt-4">
-            <Button
-              onClick={handleGrantPermissions}
-              className="flex-1 bg-green-600 hover:bg-green-700"
-            >
-              Zapamiętaj i przejdź do KSeF
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={() => {
-                setNip('7712928529')
-                setFullName('Twoja Super Księgowa')
-                setCanIssueInvoices(true)
-                setCanReviewInvoices(true)
-                setPermissionType('both')
-              }}
-            >
-              Resetuj
-            </Button>
-          </div>
-
-          <p className="text-xs text-muted-foreground text-center">
-            Dane będą używane do automatycznej weryfikacji uprawnień na portalu KSeF
-          </p>
-        </CardContent>
-      </Card>
 
       {/* Section 1: How to Grant Permissions */}
       <Card>
@@ -219,7 +52,7 @@ export default function KsefIntegrationPage() {
             <p className="text-sm font-medium text-gray-700 mb-3">Gdzie wpisać dane - Visual Guide:</p>
             <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
               <Image
-                src="/ksef-permissions-guide.png"
+                src="/images/ksef-nadaj-uprawnienia-guide.jpg"
                 alt="Przewodnik: Gdzie wpisać dane uprawnień KSeF"
                 width={1000}
                 height={700}
@@ -237,11 +70,11 @@ export default function KsefIntegrationPage() {
             </div>
             <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-green-900">Pole 2: NIP podmiotu uprawnianego</h5>
-              <p className="text-sm text-green-800">Wpisz NIP Twojej firmy (bez spacji i myślników, np. <strong>7712928529</strong>)</p>
+              <p className="text-sm text-green-800">Wpisz NIP (bez spacji i myślników): <strong>7712928529</strong></p>
             </div>
             <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-purple-900">Pole 3: Pełna nazwa podmiotu</h5>
-              <p className="text-sm text-purple-800">Wpisz pełną nazwę Twojej firmy (taka sama jak w KRS/CEIDG)</p>
+              <p className="text-sm text-purple-800">Wpisz pełną nazwę: <strong>Twoja Super Księgowa</strong></p>
             </div>
             <div className="border-l-4 border-orange-500 bg-orange-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-orange-900">Pole 4: Zakres uprawnień</h5>
@@ -297,49 +130,37 @@ export default function KsefIntegrationPage() {
         </CardContent>
       </Card>
 
-      {/* Section 3: Troubleshooting */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Rozwiązywanie problemów</CardTitle>
-          <CardDescription>Częste problemy i jak je rozwiązać</CardDescription>
+      {/* Section 3: Help & Support */}
+      <Card className="border-amber-200 bg-amber-50">
+        <CardHeader className="bg-white border-b">
+          <CardTitle>Potrzebujesz pomocy?</CardTitle>
+          <CardDescription>Masz pytania dotyczące integracji KSeF?</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-2">
-            <p className="font-medium text-sm">Sprawdź następujące punkty:</p>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              <li>✓ Czy jesteś zalogowany do portalu KSeF właściwym kontem?</li>
-              <li>✓ Czy NIP jest wpisany poprawnie (10 cyfr, bez spacji)?</li>
-              <li>✓ Czy nazwa firmy zgadza się z wpisem w KRS lub CEIDG?</li>
-              <li>✓ Czy wybrałeś obydwa uprawnienia (wystawiania i przeglądania)?</li>
-              <li>✓ Czy masz uprawnienia administratora w systemie KSeF?</li>
-              <li>✓ Czy uprawnienia zostały aktywowane na portalu KSeF?</li>
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
+        <CardContent className="pt-6">
+          <div className="text-center space-y-6">
+            <p className="text-sm text-gray-700">
+              Skontaktuj się bezpośrednio ze swoją księgową. Odpowie na wszystkie Twoje pytania i pomoże w konfiguracji integracji KSeF.
+            </p>
+            
+            <div className="flex flex-col gap-3">
+              <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
+                <a href="https://wa.me/" target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="h-4 w-4 mr-2" />
+                  Napisz na WhatsApp
+                </a>
+              </Button>
+              <Button asChild className="w-full bg-green-600 hover:bg-green-700">
+                <a href="/client/messages" className="flex items-center justify-center">
+                  <Mail className="h-4 w-4 mr-2" />
+                  Otwórz chat
+                </a>
+              </Button>
+            </div>
 
-      {/* Section 4: Help Links */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Potrzebna pomoc?</CardTitle>
-          <CardDescription>Przydatne zasoby i dokumentacja</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Button asChild className="w-full" variant="outline">
-            <a href="https://www.podatki.gov.pl/ksef/" target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-4 w-4 mr-2" />
-              Oficjalny portal KSeF
-            </a>
-          </Button>
-          <Button asChild className="w-full" variant="outline">
-            <a href="https://www.podatki.gov.pl/ksef/api-ksef/" target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-4 w-4 mr-2" />
-              Dokumentacja API KSeF
-            </a>
-          </Button>
-          <p className="text-xs text-muted-foreground text-center mt-4">
-            Jeśli problem persystuje, skontaktuj się z zespołem wsparcia
-          </p>
+            <p className="text-xs text-gray-600">
+              Średni czas odpowiedzi: poniżej 2 godzin
+            </p>
+          </div>
         </CardContent>
       </Card>
     </div>

@@ -181,7 +181,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     switch (status) {
       case 'booked':
         return <Badge className="bg-green-100 text-green-800">Zaksięgowana</Badge>
-      case 'approved':
+      case 'approved_by_accountant':
         return <Badge className="bg-blue-100 text-blue-800">Zatwierdzona</Badge>
       case 'needs_review':
         return <Badge className="bg-yellow-100 text-yellow-800">Do przeglądu</Badge>

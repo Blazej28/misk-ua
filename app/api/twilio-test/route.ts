@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 
 // GET /api/twilio-test - testuje połączenie z Twilio
 export async function GET(request: NextRequest) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Disabled in production' }, { status: 403 })
+  }
+
   const accountSid = process.env.TWILIO_ACCOUNT_SID
   const authToken = process.env.TWILIO_AUTH_TOKEN
 
