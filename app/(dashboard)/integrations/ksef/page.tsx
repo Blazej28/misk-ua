@@ -23,7 +23,10 @@ export default function KsefIntegrationPage() {
   const [showGuide, setShowGuide] = useState(false)
 
   useEffect(() => {
-    if (!activeCompany?.id) return
+    if (!activeCompany?.id) {
+      setIsLoading(false)
+      return
+    }
     fetchIntegration()
   }, [activeCompany?.id])
 
@@ -55,6 +58,28 @@ export default function KsefIntegrationPage() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (!activeCompany?.id) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => router.back()}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h1 className="text-3xl font-bold">Integracja KSeF</h1>
+        </div>
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-muted-foreground">Wybierz firmę aby przejść do integracji KSeF</p>
+          </CardContent>
+        </Card>
       </div>
     )
   }
