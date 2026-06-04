@@ -177,7 +177,6 @@ interface DataStore {
   // Helper functions
   getUserById: (id: string) => User | undefined
   getCompanyById: (id: string) => Company | undefined
-  getContractorById: (id: string) => Contractor | undefined
   getInvoiceById: (id: string) => Invoice | undefined
   getDocumentById: (id: string) => Document | undefined
   getApprovalById: (id: string) => Approval | undefined
