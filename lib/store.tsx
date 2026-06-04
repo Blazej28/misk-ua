@@ -140,6 +140,10 @@ interface DataStore {
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
   updateDocument: (id: string, updates: Partial<Document>) => void
   deleteDocument: (id: string) => void
+  createSalesInvoiceDocument: (invoice: Invoice) => Document
+  linkInvoiceToDocument: (invoiceId: string, documentId: string) => void
+  getInvoiceDocument: (invoiceId: string) => Document | undefined
+  getInvoicesByDocument: (documentId: string) => Invoice[]
 
   // MonthlyPeriod CRUD
   addMonthlyPeriod: (period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>) => MonthlyAccountingPeriod
@@ -682,6 +686,50 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     setDocuments(prev => prev.filter(d => d.id !== id))
   }, [])
 
+  const createSalesInvoiceDocument = useCallback((invoice: Invoice): Document => {
+    const doc = addDocument({
+      company_id: invoice.company_id,
+      document_type: 'sales_invoice',
+      status: 'pending', // TODO: Map from invoice status
+      file_url: invoice.pdf_url || '',
+      file_name: `${invoice.invoice_number}.pdf`,
+      month: invoice.issue_date.substring(0, 7),
+      related_invoice_id: invoice.id,
+      ai_invoice_number: invoice.invoice_number,
+      ai_issue_date: invoice.issue_date,
+      ai_sale_date: invoice.sale_date,
+      ai_net_amount: invoice.net_amount,
+      ai_vat_amount: invoice.vat_amount,
+      ai_gross_amount: invoice.gross_amount,
+      ai_currency: invoice.currency,
+      uploaded_by: invoice.created_by,
+    })
+    
+    // Update invoice with document reference
+    updateInvoice(invoice.id, { related_document_id: doc.id })
+    
+    return doc
+  }, [addDocument, updateInvoice])
+
+  const linkInvoiceToDocument = useCallback((invoiceId: string, documentId: string) => {
+    updateInvoice(invoiceId, { related_document_id: documentId })
+    
+    const invoice = invoices.find(i => i.id === invoiceId)
+    if (invoice) {
+      updateDocument(documentId, { related_invoice_id: invoiceId })
+    }
+  }, [updateInvoice, updateDocument, invoices])
+
+  const getInvoiceDocument = useCallback((invoiceId: string): Document | undefined => {
+    const invoice = invoices.find(i => i.id === invoiceId)
+    if (!invoice?.related_document_id) return undefined
+    return documents.find(d => d.id === invoice.related_document_id)
+  }, [invoices, documents])
+
+  const getInvoicesByDocument = useCallback((documentId: string): Invoice[] => {
+    return invoices.filter(i => i.related_document_id === documentId)
+  }, [invoices])
+
   // MonthlyPeriod CRUD
   const addMonthlyPeriod = useCallback((period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>): MonthlyAccountingPeriod => {
     const newPeriod: MonthlyAccountingPeriod = {
@@ -974,6 +1022,10 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     addDocument,
     updateDocument,
     deleteDocument,
+    createSalesInvoiceDocument,
+    linkInvoiceToDocument,
+    getInvoiceDocument,
+    getInvoicesByDocument,
     addMonthlyPeriod,
     updateMonthlyPeriod,
     addApproval,

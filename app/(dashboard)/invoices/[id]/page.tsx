@@ -102,6 +102,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     setInvoicePdfUrl,
     setInvoiceXmlUrl,
     prepareInvoiceForKsef,
+    createSalesInvoiceDocument,
+    getInvoiceDocument,
   } = useDataStore()
   
   const [showApproveDialog, setShowApproveDialog] = useState(false)
@@ -567,6 +569,58 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             }}
             onMarkAsPaid={() => handleMarkPaid()}
           />
+
+          {/* Document Linking Section */}
+          {invoice.invoice_type === 'vat' || invoice.invoice_type === 'non_vat' ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Dokument księgowy</CardTitle>
+                <CardDescription>Powiązanie z procesem księgowym</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {invoice.related_document_id ? (
+                  <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-emerald-900">Powiązany dokument</p>
+                        <p className="text-xs text-emerald-700 mt-1">
+                          Faktura jest widoczna w procesie księgowym
+                        </p>
+                      </div>
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/documents/${invoice.related_document_id}`}>
+                          Otwórz dokument
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <Alert>
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertTitle>Dokument nie został utworzony</AlertTitle>
+                      <AlertDescription>
+                        Ta faktura nie ma jeszcze powiązanego dokumentu w systemie księgowym.
+                      </AlertDescription>
+                    </Alert>
+                    
+                    {invoice.status === 'issued' && (
+                      <Button 
+                        onClick={() => {
+                          const doc = createSalesInvoiceDocument(invoice)
+                          toast.success('Dokument utworzony')
+                        }}
+                        className="w-full"
+                      >
+                        <FileText className="h-4 w-4 mr-2" />
+                        Utwórz dokument
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* KSeF/XML Section */}
           <Card>

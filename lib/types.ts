@@ -511,6 +511,9 @@ export interface Document {
   file_name: string
   month: string // format: "2026-05"
   
+  // Relationships
+  related_invoice_id?: string // Reference to Invoice if this is a sales_invoice
+  
   // AI extracted data
   ai_invoice_number?: string
   ai_issue_date?: string
