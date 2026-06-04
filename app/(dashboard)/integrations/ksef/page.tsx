@@ -149,45 +149,60 @@ export default function KsefIntegrationPage() {
   }, [activeCompany])
   
   const handleSave = async () => {
-    if (!activeCompany) return
-    
+    if (!activeCompany) {
+      toast.error('Brak aktywnej firmy')
+      return
+    }
+
+    // Walidacja NIP - może być null dla firm z Supabase
+    const companyNip = activeCompany.nip
+    if (!companyNip || companyNip.trim() === '') {
+      toast.error('Firma nie ma uzupełnionego NIP. Uzupełnij NIP firmy w ustawieniach przed konfiguracją KSeF.')
+      return
+    }
+
+    // Ostrzeżenie gdy brak tokena i nie ma jeszcze integracji
+    if (!token && !integration) {
+      toast.error('Wpisz token KSeF przed zapisem')
+      return
+    }
+
     setIsSaving(true)
     try {
       const payload = {
         company_id: activeCompany.id,
-        nip: activeCompany.nip,
+        nip: companyNip,
         environment: 'production',
         auth_method: authMethod,
         token: token || undefined,
         can_receive_invoices: canReceiveInvoices,
         can_send_invoices: canSendInvoices,
       }
-      
-      console.log('[v0] KSeF Save - Sending payload:', { ...payload, token: payload.token ? '***HIDDEN***' : undefined })
-      
+
       const response = await fetch('/api/integrations/ksef', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      
+
       const data = await response.json()
-      
-      console.log('[v0] KSeF Save - Response status:', response.status)
-      console.log('[v0] KSeF Save - Response data:', data)
-      
+
       if (response.ok) {
         setIntegration(data.integration)
-        setToken('') // Clear token after save
-        toast.success('✓ Token zapisany pomyślnie')
-        toast.success('✓ Integracja aktywna')
-        toast.info('Teraz możesz uruchomić test połączenia')
+        setToken('')
+        toast.success('Integracja KSeF zapisana pomyślnie')
+        if (token) {
+          toast.success('Token zaszyfrowany i zapisany')
+        }
       } else {
-        toast.error(data.error || 'Błąd zapisu integracji')
+        // Pokaż konkretny błąd z serwera
+        const errorMsg = data.error || `Błąd serwera (${response.status})`
+        toast.error(`Błąd zapisu: ${errorMsg}`)
+        console.error('[KSeF Save] Server error:', response.status, data)
       }
     } catch (error) {
-      console.error('[v0] Error saving integration:', error)
-      toast.error('Błąd zapisu integracji')
+      console.error('[KSeF Save] Network error:', error)
+      toast.error('Błąd sieci — sprawdź połączenie i spróbuj ponownie')
     } finally {
       setIsSaving(false)
     }
@@ -309,6 +324,24 @@ export default function KsefIntegrationPage() {
                     ) : (
                       <span className="text-amber-600">○ Brak tokena</span>
                     )}
+                  </span>
+                </div>
+                
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">NIP firmy:</span>
+                  <span className="font-medium font-mono">
+                    {activeCompany.nip ? (
+                      <span className="text-green-600">✓ {activeCompany.nip}</span>
+                    ) : (
+                      <span className="text-red-600">✗ Brak NIP — zapis niemożliwy</span>
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Szyfrowanie tokenów:</span>
+                  <span className="font-medium">
+                    <span className="text-muted-foreground italic text-xs">Weryfikowane przy zapisie</span>
                   </span>
                 </div>
                 
@@ -592,6 +625,14 @@ export default function KsefIntegrationPage() {
                   <p className="text-xs text-muted-foreground">
                     Token jest juz zapisany. Pozostaw puste aby zachowac istniejacy token.
                   </p>
+                )}
+                {(!activeCompany.nip || activeCompany.nip.trim() === '') && (
+                  <Alert className="border-red-200 bg-red-50 mt-2">
+                    <AlertTriangle className="h-4 w-4 text-red-600" />
+                    <AlertDescription className="text-red-800">
+                      Firma nie ma uzupełnionego NIP. Uzupełnij NIP w <Link href="/companies" className="underline">ustawieniach firmy</Link> przed konfiguracją KSeF.
+                    </AlertDescription>
+                  </Alert>
                 )}
               </div>
             </CardContent>

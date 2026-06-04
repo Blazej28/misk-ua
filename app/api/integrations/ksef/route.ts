@@ -52,9 +52,18 @@ export async function POST(request: NextRequest) {
     console.log('[v0] KSeF POST - Received request for company_id:', company_id)
     console.log('[v0] KSeF POST - Has token:', !!token)
     
-    if (!company_id || !nip) {
-      console.log('[v0] KSeF POST - Missing required fields')
-      return NextResponse.json({ error: 'company_id and nip are required' }, { status: 400 })
+    if (!company_id) {
+      return NextResponse.json(
+        { error: 'Brak identyfikatora firmy (company_id). Upewnij się, że firma jest wybrana.' },
+        { status: 400 }
+      )
+    }
+
+    if (!nip || nip.trim() === '') {
+      return NextResponse.json(
+        { error: 'Firma nie ma uzupełnionego NIP. Uzupełnij NIP firmy w ustawieniach zanim skonfigurujesz KSeF.' },
+        { status: 400 }
+      )
     }
     
     // Check if integration already exists
@@ -88,20 +97,25 @@ export async function POST(request: NextRequest) {
     
     // Only update token if provided (allows partial updates)
     if (token) {
-      try {
-        // Encrypt token before storing
-        console.log('[v0] KSeF POST - Encrypting token...')
-        integrationData.encrypted_token = encryptToken(token)
-        console.log('[v0] KSeF POST - Token encrypted successfully')
-      } catch (encryptError) {
-        console.error('[v0] KSeF POST - Encryption error:', encryptError)
+      // Sprawdź czy klucz szyfrowania jest skonfigurowany
+      if (!process.env.KSEF_ENCRYPTION_KEY) {
         return NextResponse.json(
-          { error: encryptError instanceof Error ? encryptError.message : 'Błąd szyfrowania tokena' },
+          { 
+            error: 'Szyfrowanie tokenów KSeF nie jest skonfigurowane na serwerze. Skontaktuj się z administratorem — brak zmiennej KSEF_ENCRYPTION_KEY w konfiguracji środowiska.' 
+          },
           { status: 500 }
         )
       }
-    } else {
-      console.log('[v0] KSeF POST - No token provided, skipping encryption')
+      
+      try {
+        integrationData.encrypted_token = encryptToken(token)
+      } catch (encryptError) {
+        console.error('[KSeF POST] Encryption error:', encryptError)
+        return NextResponse.json(
+          { error: `Błąd szyfrowania tokena: ${encryptError instanceof Error ? encryptError.message : 'Nieznany błąd'}` },
+          { status: 500 }
+        )
+      }
     }
     
     let result
@@ -147,7 +161,26 @@ export async function POST(request: NextRequest) {
     
   } catch (error) {
     console.error('[v0] KSeF POST - Unexpected error:', error)
-    return NextResponse.json({ error: 'Failed to save integration' }, { status: 500 })
+    
+    // Obsłuż typowy błąd Supabase z nieprawidłowym UUID
+    const errorMessage = error instanceof Error ? error.message : String(error)
+    if (errorMessage.includes('invalid input syntax for type uuid')) {
+      return NextResponse.json(
+        { error: 'Identyfikator firmy ma nieprawidłowy format. Firma musi być zapisana w bazie danych przed konfiguracją KSeF.' },
+        { status: 400 }
+      )
+    }
+    if (errorMessage.includes('violates foreign key constraint')) {
+      return NextResponse.json(
+        { error: 'Firma nie istnieje w bazie danych. Upewnij się, że firma jest poprawnie zarejestrowana.' },
+        { status: 400 }
+      )
+    }
+    
+    return NextResponse.json(
+      { error: `Błąd zapisu: ${errorMessage}` },
+      { status: 500 }
+    )
   }
 }
 
