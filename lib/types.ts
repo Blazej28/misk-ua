@@ -180,26 +180,101 @@ export interface TaxAggregation {
 
 // ==================== INVOICES ====================
 export type InvoiceStatus = 
-  | 'draft'       // robocza
-  | 'issued'      // wystawiona
-  | 'sent'        // wysłana
-  | 'paid'        // opłacona
-  | 'overdue'     // po terminie
-  | 'cancelled'   // anulowana
+  | 'draft'           // robocza
+  | 'issued'          // wystawiona
+  | 'sent'            // wysłana
+  | 'paid'            // opłacona
+  | 'partially_paid'  // częściowo opłacona
+  | 'unpaid'          // nieopłacona
+  | 'overdue'         // po terminie
+  | 'cancelled'       // anulowana
+  | 'refunded'        // zwrócona
 
 export type InvoiceType = 
   | 'vat'         // Faktura VAT
   | 'non_vat'     // Faktura bez VAT
   | 'proforma'    // Faktura pro forma
   | 'correction'  // Faktura korekta
+  | 'advance'     // Faktura zaliczkowa
+  | 'final'       // Faktura końcowa
+  | 'receipt'     // Paragon
+  | 'other'       // Inny dokument
+
+// Payment status - separate from invoice status
+export type PaymentStatus = 
+  | 'unpaid'          // nieopłacona
+  | 'partially_paid'  // częściowo opłacona
+  | 'paid'            // opłacona
+  | 'overdue'         // po terminie
+  | 'cancelled'       // anulowana
+  | 'refunded'        // zwrócona
+
+// Accounting/booking status
+export type AccountingStatus = 
+  | 'not_booked'    // niezaksięgowana
+  | 'needs_review'  // wymaga przeglądu
+  | 'approved'      // zatwierdzona
+  | 'booked'        // zaksięgowana
+  | 'rejected'      // odrzucona
+
+// KSeF integration status
+export type KsefStatus = 
+  | 'not_sent'       // niewysłana
+  | 'ready_to_send'  // gotowa do wysłania
+  | 'sent'           // wysłana
+  | 'accepted'       // zaakceptowana
+  | 'rejected'       // odrzucona
+  | 'imported'       // zaimportowana
+  | 'error'          // błąd
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Robocza',
   issued: 'Wystawiona',
   sent: 'Wysłana',
   paid: 'Opłacona',
+  partially_paid: 'Częściowo opłacona',
+  unpaid: 'Nieopłacona',
   overdue: 'Po terminie',
   cancelled: 'Anulowana',
+  refunded: 'Zwrócona',
+}
+
+export const INVOICE_TYPE_LABELS: Record<InvoiceType, string> = {
+  vat: 'Faktura VAT',
+  non_vat: 'Faktura bez VAT',
+  proforma: 'Faktura pro forma',
+  correction: 'Korekta',
+  advance: 'Faktura zaliczkowa',
+  final: 'Faktura końcowa',
+  receipt: 'Paragon',
+  other: 'Inny dokument',
+}
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: 'Nieopłacona',
+  partially_paid: 'Częściowo opłacona',
+  paid: 'Opłacona',
+  overdue: 'Po terminie',
+  cancelled: 'Anulowana',
+  refunded: 'Zwrócona',
+}
+
+export const ACCOUNTING_STATUS_LABELS: Record<AccountingStatus, string> = {
+  not_booked: 'Niezaksięgowana',
+  needs_review: 'Do przeglądu',
+  approved: 'Zatwierdzona',
+  booked: 'Zaksięgowana',
+  rejected: 'Odrzucona',
+}
+
+export const KSEF_STATUS_LABELS: Record<KsefStatus, string> = {
+  not_sent: 'Niewysłana',
+  ready_to_send: 'Do wysłania',
+  sent: 'Wysłana',
+  accepted: 'Zaakceptowana',
+  rejected: 'Odrzucona',
+  imported: 'Zaimportowana',
+  error: 'Błąd',
 }
 
 export interface Invoice {
@@ -213,13 +288,48 @@ export interface Invoice {
   issue_date: string
   sale_date: string
   due_date: string
+  
+  // Amounts - keep original field names
   net_amount: number
   vat_amount: number
   gross_amount: number
   currency: string
+  
+  // Payment tracking
+  payment_status?: PaymentStatus
+  payment_method?: 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other'
+  paid_amount?: number
+  remaining_amount?: number
+  
+  // Accounting
+  accounting_status?: AccountingStatus
+  
+  // KSeF integration
+  ksef_status?: KsefStatus
+  ksef_reference_number?: string
+  ksef_upo_url?: string
+  xml_url?: string
+  
+  // Timestamps
+  issued_at?: string
+  sent_at?: string
+  paid_at?: string
+  cancelled_at?: string
+  
+  // Content
   description?: string
+  notes?: string
+  internal_notes?: string
   items: InvoiceItem[]
   pdf_url?: string
+  
+  // Relations
+  related_document_id?: string
+  
+  // Source tracking
+  source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'import'
+  
+  // Audit
   created_by: string
   created_at: string
   updated_at: string
@@ -228,6 +338,7 @@ export interface Invoice {
 export interface InvoiceItem {
   id: string
   name: string
+  description?: string
   quantity: number
   unit: string
   net_price: number
@@ -235,6 +346,17 @@ export interface InvoiceItem {
   net_amount: number
   vat_amount: number
   gross_amount: number
+  
+  // Product reference
+  product_id?: string
+  sku?: string
+  
+  // Warehouse
+  warehouse_affects_stock?: boolean
+  
+  // Tax codes
+  gtu_code?: string   // GTU_01 - GTU_13
+  pkwiu_code?: string // PKWiU classification
 }
 
 export interface Contractor {
@@ -242,12 +364,29 @@ export interface Contractor {
   company_id: string
   name: string
   nip?: string
+  regon?: string
   address?: string
   city?: string
   postal_code?: string
+  country?: string
   email?: string
   phone?: string
+  contact_person?: string
+  
+  // Defaults
+  default_payment_days?: number
+  default_currency?: string
+  
+  // Type flags
+  is_customer?: boolean
+  is_supplier?: boolean
+  
+  // Notes
+  notes?: string
+  
+  // Audit
   created_at: string
+  updated_at?: string
 }
 
 // ==================== DOCUMENTS ====================
