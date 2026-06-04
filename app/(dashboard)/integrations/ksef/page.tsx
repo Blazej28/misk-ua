@@ -27,7 +27,6 @@ import {
   Calendar,
   Link2,
   Copy,
-  ChevronRight,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
@@ -454,14 +453,49 @@ export default function KsefIntegrationPage() {
             </CardContent>
           </Card>
 
-          {/* Quick Action: Configuration Wizard */}
+          {/* Quick Action: Configuration Wizard - Only show if not configured */}
           {(!integration || integration.connection_status === 'not_connected') && (
-            <Link href="/integrations/ksef/wizard">
-              <Button className="w-full bg-blue-600 hover:bg-blue-700 h-12">
-                <ChevronRight className="h-5 w-5 mr-2" />
-                Kreator konfiguracji KSeF
-              </Button>
-            </Link>
+            <Card className="border-2 border-blue-100 bg-blue-50/50">
+              <CardContent className="p-6 space-y-4">
+                <div>
+                  <p className="text-sm font-semibold text-blue-900 mb-2">KROK 1: Dane firmy klienta</p>
+                  <div className="space-y-2">
+                    <div className="p-2 rounded bg-white/50">
+                      <p className="text-xs text-muted-foreground mb-0.5">Nazwa firmy</p>
+                      <p className="text-sm font-medium">{activeCompany?.name}</p>
+                    </div>
+                    <div className="p-2 rounded bg-white/50">
+                      <p className="text-xs text-muted-foreground mb-0.5">NIP</p>
+                      <p className="text-sm font-medium font-mono">{activeCompany?.nip || 'Nie podano'}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t">
+                  <p className="text-sm font-semibold text-blue-900 mb-3">KROK 2: Dane biura do nadania uprawnień</p>
+                  <p className="text-xs text-muted-foreground mb-2">Przekaż poniższe dane do swojego klienta:</p>
+                  <div className="p-3 rounded-lg border border-blue-300 bg-white">
+                    <p className="font-medium text-sm">Twoja Super Księgowa</p>
+                    <p className="font-mono text-sm mt-1">NIP: 7712928529</p>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={() => {
+                    const text = 'Twoja Super Księgowa\nNIP: 7712928529'
+                    if (navigator.clipboard) navigator.clipboard.writeText(text)
+                    toast.success('Skopiowano dane biura')
+                  }}>
+                    <Copy className="h-4 w-4 mr-2" />
+                    Skopiuj dane biura
+                  </Button>
+                  <Button onClick={() => setIsAuthLinkModalOpen(true)} className="flex-1">
+                    <Link2 className="h-4 w-4 mr-2" />
+                    Wyślij link klientowi
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {/* Integration Scope Card */}
