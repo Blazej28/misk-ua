@@ -312,62 +312,6 @@ export default function KsefIntegrationPage() {
             </CardContent>
           </Card>
 
-          {/* Token Card - Main Action */}
-          <Card>
-            <CardContent className="p-6 space-y-4">
-              <div className="flex items-center gap-3 mb-1">
-                <div className="p-2 rounded-lg bg-amber-50 border border-amber-100">
-                  <Key className="h-5 w-5 text-amber-600" />
-                </div>
-                <div>
-                  <p className="font-medium text-sm">Token autoryzacyjny</p>
-                  <p className="text-xs text-muted-foreground">Wklej token z Aplikacji Podatnika KSeF</p>
-                </div>
-              </div>
-
-              {(!activeCompany.nip || activeCompany.nip.trim() === '') && (
-                <Alert className="border-red-200 bg-red-50">
-                  <AlertTriangle className="h-4 w-4 text-red-600" />
-                  <AlertDescription className="text-red-800 text-sm">
-                    Firma nie ma uzupełnionego NIP. <Link href="/companies" className="underline font-medium">Uzupełnij NIP firmy</Link> przed konfiguracją KSeF.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              <div className="space-y-1.5">
-                <Input
-                  id="token"
-                  type="password"
-                  placeholder={integration?.encrypted_token ? '••••••••••••••••' : 'Wklej token autoryzacyjny KSeF'}
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  className="font-mono"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {integration?.encrypted_token
-                    ? 'Token jest zapisany. Wklej nowy aby go zaktualizować, lub pozostaw puste.'
-                    : 'Token zostanie zaszyfrowany i bezpiecznie przechowany. Nie będzie widoczny po zapisaniu.'
-                  }
-                </p>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <Button onClick={handleSave} disabled={isSaving} className="flex-1 sm:flex-none">
-                  {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                  Zapisz token
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={handleTestConnection}
-                  disabled={isTesting || (!integration?.encrypted_token && !token)}
-                >
-                  {isTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                  Sprawdź połączenie
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
           {/* Authentication Method Card */}
           <Card>
             <CardContent className="p-6 space-y-4">
@@ -382,41 +326,114 @@ export default function KsefIntegrationPage() {
               </div>
 
               <RadioGroup value={authMethod} onValueChange={(v) => setAuthMethod(v as AuthMethod)}>
-                <div className="space-y-3">
+                <div className="space-y-4">
+                  {/* Token KSeF Option */}
                   <div className="flex items-start gap-3">
                     <RadioGroupItem value="token" id="auth-token" className="mt-1" />
-                    <Label htmlFor="auth-token" className="cursor-pointer">
-                      <div className="flex items-center gap-2">
-                        <Key className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">Token KSeF</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">Token autoryzacyjny wygenerowany w Aplikacji Podatnika</p>
-                    </Label>
+                    <div className="flex-1">
+                      <Label htmlFor="auth-token" className="cursor-pointer">
+                        <div className="flex items-center gap-2">
+                          <Key className="h-4 w-4 text-muted-foreground" />
+                          <span className="font-medium">Token KSeF</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">Token autoryzacyjny wygenerowany w Aplikacji Podatnika</p>
+                      </Label>
+                      
+                      {/* Token Input - appears only when Token is selected */}
+                      {authMethod === 'token' && (
+                        <div className="mt-3 ml-6 space-y-2 pb-3 border-l-2 border-blue-200 pl-4">
+                          <Input
+                            id="token"
+                            type="password"
+                            placeholder={integration?.encrypted_token ? '••••••••••••••••' : 'Wklej token autoryzacyjny KSeF'}
+                            value={token}
+                            onChange={(e) => setToken(e.target.value)}
+                            className="font-mono text-sm"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            {integration?.encrypted_token
+                              ? 'Token jest zapisany. Wklej nowy aby go zaktualizować, lub pozostaw puste.'
+                              : 'Token zostanie zaszyfrowany i bezpiecznie przechowany.'
+                            }
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                   
+                  {/* Certyfikat Option */}
                   <div className="flex items-start gap-3">
                     <RadioGroupItem value="certificate" id="auth-certificate" className="mt-1" />
-                    <Label htmlFor="auth-certificate" className="cursor-pointer">
-                      <div className="flex items-center gap-2">
-                        <FileKey className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">Certyfikat KSeF</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">Certyfikat kwalifikowany lub piecz elektroniczna</p>
-                    </Label>
+                    <div className="flex-1">
+                      <Label htmlFor="auth-certificate" className="cursor-pointer">
+                        <div className="flex items-center gap-2">
+                          <FileKey className="h-4 w-4 text-muted-foreground" />
+                          <span className="font-medium">Certyfikat KSeF</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">Certyfikat kwalifikowany lub piecz elektroniczna</p>
+                      </Label>
+                      
+                      {/* Certificate Input - appears only when Certificate is selected */}
+                      {authMethod === 'certificate' && (
+                        <div className="mt-3 ml-6 space-y-2 pb-3 border-l-2 border-blue-200 pl-4">
+                          <p className="text-xs text-muted-foreground p-2 bg-blue-50 rounded">
+                            Funkcja certyfikatu będzie dostępna wkrótce
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                   
+                  {/* Uprawnienie Biura Option */}
                   <div className="flex items-start gap-3">
                     <RadioGroupItem value="accountant_authorization" id="auth-accountant" className="mt-1" />
-                    <Label htmlFor="auth-accountant" className="cursor-pointer">
-                      <div className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">Uprawnienie biura rachunkowego</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">Autoryzacja na podstawie pełnomocnictwa</p>
-                    </Label>
+                    <div className="flex-1">
+                      <Label htmlFor="auth-accountant" className="cursor-pointer">
+                        <div className="flex items-center gap-2">
+                          <Users className="h-4 w-4 text-muted-foreground" />
+                          <span className="font-medium">Uprawnienie biura rachunkowego</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">Autoryzacja na podstawie pełnomocnictwa</p>
+                      </Label>
+                      
+                      {/* Accountant Authorization Input - appears only when selected */}
+                      {authMethod === 'accountant_authorization' && (
+                        <div className="mt-3 ml-6 space-y-2 pb-3 border-l-2 border-blue-200 pl-4">
+                          <p className="text-xs text-muted-foreground p-2 bg-blue-50 rounded">
+                            Funkcja uprawnienia biura będzie dostępna wkrótce
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </RadioGroup>
+              
+              {/* Validation Alert */}
+              {(!activeCompany.nip || activeCompany.nip.trim() === '') && (
+                <Alert className="border-red-200 bg-red-50 mt-4">
+                  <AlertTriangle className="h-4 w-4 text-red-600" />
+                  <AlertDescription className="text-red-800 text-sm">
+                    Firma nie ma uzupełnionego NIP. <Link href="/companies" className="underline font-medium">Uzupełnij NIP firmy</Link> przed konfiguracją KSeF.
+                  </AlertDescription>
+                </Alert>
+              )}
+              
+              {/* Action Buttons */}
+              <div className="flex gap-2 pt-2 border-t">
+                <Button onClick={handleSave} disabled={isSaving || authMethod !== 'token'} className="flex-1 sm:flex-none">
+                  {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+                  Zapisz token
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleTestConnection}
+                  disabled={isTesting || (!integration?.encrypted_token && !token) || authMethod !== 'token'}
+                >
+                  {isTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                  Sprawdź połączenie
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
