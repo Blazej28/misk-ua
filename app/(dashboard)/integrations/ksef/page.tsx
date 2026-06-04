@@ -255,6 +255,14 @@ export default function KsefIntegrationPage() {
         </div>
       </div>
       
+      {/* Mock Mode Alert */}
+      <Alert className="border-blue-200 bg-blue-50">
+        <AlertTriangle className="h-4 w-4 text-blue-600" />
+        <AlertDescription className="text-blue-800">
+          <strong>Tryb testowy (Mock):</strong> Ta integracja działa w środowisku testowym. Dane są testowe, a połączenie nie jest rzeczywiste. W produkcji będzie używać prawdziwego API KSeF.
+        </AlertDescription>
+      </Alert>
+      
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

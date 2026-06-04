@@ -163,17 +163,11 @@ export default function ClientDashboard() {
       </Card>
       
       {/* Quick Actions */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-3">
         <Button size="lg" className="h-auto py-4 flex flex-col gap-2" asChild>
           <Link href="/client/documents?upload=1">
             <Upload className="h-6 w-6" />
             <span className="font-semibold">Dodaj dokument</span>
-          </Link>
-        </Button>
-        <Button size="lg" variant="secondary" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/client/invoices?new=1">
-            <FileText className="h-6 w-6" />
-            <span className="font-semibold">Wystaw fakturę</span>
           </Link>
         </Button>
         <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2 border-primary/50 hover:bg-primary/5" asChild>
@@ -183,7 +177,7 @@ export default function ClientDashboard() {
           </Link>
         </Button>
         <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/client/integrations">
+          <Link href="/integrations">
             <MessageSquare className="h-6 w-6" />
             <span className="font-semibold">Integracje</span>
           </Link>
