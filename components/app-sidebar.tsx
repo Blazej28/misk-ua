@@ -173,6 +173,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: 'Kontrahenci', 
+      icon: Users, 
+      href: '/invoices/contractors',
+      badge: null,
+    },
+    { 
       title: 'Dokumenty', 
       icon: FolderOpen, 
       href: '/documents',

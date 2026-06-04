@@ -98,6 +98,8 @@ interface DataStore {
   addContractor: (contractor: Omit<Contractor, 'id' | 'created_at'>) => Contractor
   updateContractor: (id: string, updates: Partial<Contractor>) => void
   deleteContractor: (id: string) => void
+  getCompanyContractors: (companyId: string) => Contractor[]
+  getContractorById: (id: string) => Contractor | undefined
 
   // Document CRUD
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
@@ -484,6 +486,14 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const deleteContractor = useCallback((id: string) => {
     setContractors(prev => prev.filter(c => c.id !== id))
   }, [])
+  
+  const getCompanyContractors = useCallback((companyId: string): Contractor[] => {
+    return contractors.filter(c => c.company_id === companyId)
+  }, [contractors])
+  
+  const getContractorById = useCallback((id: string): Contractor | undefined => {
+    return contractors.find(c => c.id === id)
+  }, [contractors])
 
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
@@ -604,7 +614,6 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   // Helper functions
   const getUserById = useCallback((id: string) => users.find(u => u.id === id), [users])
   const getCompanyById = useCallback((id: string) => companies.find(c => c.id === id), [companies])
-  const getContractorById = useCallback((id: string) => contractors.find(c => c.id === id), [contractors])
   const getInvoiceById = useCallback((id: string) => invoices.find(i => i.id === id), [invoices])
   const getDocumentById = useCallback((id: string) => documents.find(d => d.id === id), [documents])
   const getApprovalById = useCallback((id: string) => approvals.find(a => a.id === id), [approvals])
@@ -641,10 +650,6 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const getCompanyInvoices = useCallback((companyId: string): Invoice[] => {
     return invoices.filter(i => i.company_id === companyId)
   }, [invoices])
-
-  const getCompanyContractors = useCallback((companyId: string): Contractor[] => {
-    return contractors.filter(c => c.company_id === companyId)
-  }, [contractors])
 
   const getCompanyPeriod = useCallback((companyId: string, month: string): MonthlyAccountingPeriod | undefined => {
     return monthlyPeriods.find(p => p.company_id === companyId && p.month === month)
@@ -779,6 +784,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     addContractor,
     updateContractor,
     deleteContractor,
+    getCompanyContractors,
+    getContractorById,
     addDocument,
     updateDocument,
     deleteDocument,
