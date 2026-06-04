@@ -195,10 +195,17 @@ export default function KsefIntegrationPage() {
       if (response.ok) {
         setIntegration(data.integration)
         setToken('')
-        toast.success('Integracja KSeF zapisana pomyślnie')
-        if (token) {
-          toast.success('Token zaszyfrowany i zapisany')
+        
+        // Pokaż szczegółowe informacje o zapisie
+        if (data.tokenSaved) {
+          toast.success('Token zaszyfrowany i zapisany pomyślnie')
+        } else if (token) {
+          toast.warning('Integracja zapisana, ale token nie został zmieniony')
+        } else {
+          toast.success('Integracja KSeF zaktualizowana pomyślnie')
         }
+        
+        console.log('[KSeF Save] Success - tokenSaved:', data.tokenSaved)
       } else {
         // Pokaż konkretny błąd z serwera
         const errorMsg = data.error || `Błąd serwera (${response.status})`

@@ -156,7 +156,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ 
       success: true, 
       integration: result,
-      message: existing ? 'Integracja zaktualizowana' : 'Integracja utworzona'
+      message: existing ? 'Integracja zaktualizowana' : 'Integracja utworzona',
+      tokenSaved: !!result?.encrypted_token,
     })
     
   } catch (error) {
