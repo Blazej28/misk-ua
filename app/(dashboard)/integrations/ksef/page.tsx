@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Label } from '@/components/ui/label'
 import { 
   ArrowLeft, 
   CheckCircle2, 
@@ -20,6 +23,8 @@ import {
   Info,
   ExternalLink,
   Loader2,
+  FileKey,
+  Users,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
@@ -359,6 +364,100 @@ export default function KsefIntegrationPage() {
                   {isTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
                   Sprawdź połączenie
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Authentication Method Card */}
+          <Card>
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 rounded-lg bg-blue-50 border border-blue-100">
+                  <Key className="h-5 w-5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="font-medium text-sm">Metoda uwierzytelnienia</p>
+                  <p className="text-xs text-muted-foreground">Wybierz sposób autoryzacji z KSeF</p>
+                </div>
+              </div>
+
+              <RadioGroup value={authMethod} onValueChange={(v) => setAuthMethod(v as AuthMethod)}>
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <RadioGroupItem value="token" id="auth-token" className="mt-1" />
+                    <Label htmlFor="auth-token" className="cursor-pointer">
+                      <div className="flex items-center gap-2">
+                        <Key className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">Token KSeF</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">Token autoryzacyjny wygenerowany w Aplikacji Podatnika</p>
+                    </Label>
+                  </div>
+                  
+                  <div className="flex items-start gap-3">
+                    <RadioGroupItem value="certificate" id="auth-certificate" className="mt-1" />
+                    <Label htmlFor="auth-certificate" className="cursor-pointer">
+                      <div className="flex items-center gap-2">
+                        <FileKey className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">Certyfikat KSeF</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">Certyfikat kwalifikowany lub piecz elektroniczna</p>
+                    </Label>
+                  </div>
+                  
+                  <div className="flex items-start gap-3">
+                    <RadioGroupItem value="accountant_authorization" id="auth-accountant" className="mt-1" />
+                    <Label htmlFor="auth-accountant" className="cursor-pointer">
+                      <div className="flex items-center gap-2">
+                        <Users className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">Uprawnienie biura rachunkowego</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">Autoryzacja na podstawie pełnomocnictwa</p>
+                    </Label>
+                  </div>
+                </div>
+              </RadioGroup>
+            </CardContent>
+          </Card>
+
+          {/* Integration Scope Card */}
+          <Card>
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 rounded-lg bg-green-50 border border-green-100">
+                  <FileText className="h-5 w-5 text-green-600" />
+                </div>
+                <div>
+                  <p className="font-medium text-sm">Zakres integracji</p>
+                  <p className="text-xs text-muted-foreground">Wybierz funkcje do aktywowania</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">
+                  <Checkbox 
+                    id="receive-invoices" 
+                    checked={canReceiveInvoices}
+                    onCheckedChange={(checked) => setCanReceiveInvoices(checked as boolean)}
+                  />
+                  <Label htmlFor="receive-invoices" className="cursor-pointer flex-1">
+                    <p className="font-medium text-sm">Pobieranie faktur zakupowych</p>
+                    <p className="text-xs text-muted-foreground">Automatyczne pobieranie faktur kosztowych przypisanych do NIP</p>
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer opacity-50">
+                  <Checkbox 
+                    id="send-invoices" 
+                    checked={canSendInvoices}
+                    onCheckedChange={(checked) => setCanSendInvoices(checked as boolean)}
+                    disabled
+                  />
+                  <Label htmlFor="send-invoices" className="cursor-pointer flex-1">
+                    <p className="font-medium text-sm">Wysyłanie faktur sprzedażowych</p>
+                    <p className="text-xs text-muted-foreground">Dostępne wkrótce</p>
+                  </Label>
+                </div>
               </div>
             </CardContent>
           </Card>
