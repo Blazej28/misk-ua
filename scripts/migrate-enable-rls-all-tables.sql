@@ -424,6 +424,99 @@ WITH CHECK (
 );
 
 -- ============================================================================
+-- TAX OBLIGATIONS SUMMARY (view or materialized view - if table)
+-- ============================================================================
+ALTER TABLE IF EXISTS public.tax_obligations_summary ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on tax_obligations_summary"
+ON public.tax_obligations_summary FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Users can view their company tax summary"
+ON public.tax_obligations_summary FOR SELECT
+TO authenticated
+USING (
+  company_id IN (
+    SELECT company_id FROM public.company_users 
+    WHERE user_id = auth.uid()
+  )
+);
+
+-- ============================================================================
+-- INTENT RESPONSES
+-- ============================================================================
+ALTER TABLE IF EXISTS public.intent_responses ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on intent_responses"
+ON public.intent_responses FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+-- Intent responses are typically global config - authenticated users can read
+CREATE POLICY "Authenticated users can read intent responses"
+ON public.intent_responses FOR SELECT
+TO authenticated
+USING (true);
+
+-- Only admins can modify intent responses
+CREATE POLICY "Admins can manage intent responses"
+ON public.intent_responses FOR ALL
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.users 
+    WHERE id = auth.uid() 
+    AND role = 'admin'
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.users 
+    WHERE id = auth.uid() 
+    AND role = 'admin'
+  )
+);
+
+-- ============================================================================
+-- INTENT PATTERNS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.intent_patterns ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on intent_patterns"
+ON public.intent_patterns FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+-- Intent patterns are typically global config - authenticated users can read
+CREATE POLICY "Authenticated users can read intent patterns"
+ON public.intent_patterns FOR SELECT
+TO authenticated
+USING (true);
+
+-- Only admins can modify intent patterns
+CREATE POLICY "Admins can manage intent patterns"
+ON public.intent_patterns FOR ALL
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.users 
+    WHERE id = auth.uid() 
+    AND role = 'admin'
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.users 
+    WHERE id = auth.uid() 
+    AND role = 'admin'
+  )
+);
+
+-- ============================================================================
 -- VERIFY RLS IS ENABLED
 -- ============================================================================
 -- Run this query to verify all tables have RLS enabled:
@@ -431,3 +524,4 @@ WITH CHECK (
 -- FROM pg_tables 
 -- WHERE schemaname = 'public' 
 -- ORDER BY tablename;
+
