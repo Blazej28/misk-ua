@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,9 +30,13 @@ import {
   Eye, 
   Download,
   Filter,
-  Building2
+  Building2,
+  Copy,
+  FileJson,
+  DollarSign,
 } from 'lucide-react'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { toast } from 'sonner'
 import type { Invoice } from '@/lib/types'
 
 export default function ClientInvoicesPage() {
@@ -71,7 +76,13 @@ export default function ClientInvoicesPage() {
   // Calculate totals - using correct field name: gross_amount (not total_gross)
   const totalAmount = companyInvoices.reduce((sum, inv) => sum + inv.gross_amount, 0)
   const paidAmount = companyInvoices
-    .filter(inv => inv.status === 'paid')
+    .filter(inv => inv.payment_status === 'paid')
+    .reduce((sum, inv) => sum + inv.gross_amount, 0)
+  const unpaidAmount = companyInvoices
+    .filter(inv => inv.payment_status !== 'paid' && inv.status !== 'cancelled')
+    .reduce((sum, inv) => sum + inv.gross_amount, 0)
+  const overdueAmount = companyInvoices
+    .filter(inv => inv.status === 'overdue')
     .reduce((sum, inv) => sum + inv.gross_amount, 0)
 
   const getStatusBadge = (status: string) => {
@@ -90,6 +101,36 @@ export default function ClientInvoicesPage() {
         return <Badge variant="destructive">Anulowana</Badge>
       default:
         return <Badge variant="outline">{status}</Badge>
+    }
+  }
+
+  const getPaymentStatusBadge = (status?: string) => {
+    switch (status) {
+      case 'paid':
+        return <Badge className="bg-emerald-100 text-emerald-800">Oplacona</Badge>
+      case 'partially_paid':
+        return <Badge className="bg-amber-100 text-amber-800">Czesc.oplacona</Badge>
+      case 'overdue':
+        return <Badge className="bg-red-100 text-red-800">Po terminie</Badge>
+      case 'unpaid':
+        return <Badge className="bg-gray-100 text-gray-800">Nieoplacona</Badge>
+      default:
+        return null
+    }
+  }
+
+  const getKsefStatusBadge = (status?: string) => {
+    switch (status) {
+      case 'accepted':
+        return <Badge className="bg-green-100 text-green-800">KSeF OK</Badge>
+      case 'sent':
+        return <Badge className="bg-blue-100 text-blue-800">Wyslana</Badge>
+      case 'ready_to_send':
+        return <Badge className="bg-amber-100 text-amber-800">Do wysyłki</Badge>
+      case 'error':
+        return <Badge className="bg-red-100 text-red-800">Blad KSeF</Badge>
+      default:
+        return null
     }
   }
 
@@ -113,7 +154,7 @@ export default function ClientInvoicesPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Wszystkie faktury</CardTitle>
@@ -139,6 +180,15 @@ export default function ClientInvoicesPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(paidAmount)}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Niezaplacone</CardTitle>
+            <DollarSign className="h-4 w-4 text-red-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(unpaidAmount)}</div>
           </CardContent>
         </Card>
       </div>
@@ -188,7 +238,9 @@ export default function ClientInvoicesPage() {
                   <TableHead>Data wystawienia</TableHead>
                   <TableHead>Termin platnosci</TableHead>
                   <TableHead className="text-right">Kwota brutto</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Status dokumentu</TableHead>
+                  <TableHead>Status platnosci</TableHead>
+                  <TableHead>KSeF</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
                 </TableRow>
               </TableHeader>
@@ -203,6 +255,12 @@ export default function ClientInvoicesPage() {
                       {formatCurrency(invoice.gross_amount)}
                     </TableCell>
                     <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+                    <TableCell>
+                      {getPaymentStatusBadge(invoice.payment_status)}
+                    </TableCell>
+                    <TableCell>
+                      {getKsefStatusBadge(invoice.ksef_status)}
+                    </TableCell>
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -210,15 +268,40 @@ export default function ClientInvoicesPage() {
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem>
-                            <Eye className="h-4 w-4 mr-2" />
-                            Podglad
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem asChild>
+                            <Link href={`/invoices/${invoice.id}`}>
+                              <Eye className="h-4 w-4 mr-2" />
+                              Podglad
+                            </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem>
                             <Download className="h-4 w-4 mr-2" />
                             Pobierz PDF
                           </DropdownMenuItem>
+                          <DropdownMenuItem>
+                            <FileJson className="h-4 w-4 mr-2" />
+                            Pobierz XML
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => {
+                            navigator.clipboard.writeText(invoice.id)
+                            toast.success('ID skopiowane')
+                          }}>
+                            <Copy className="h-4 w-4 mr-2" />
+                            Duplikuj
+                          </DropdownMenuItem>
+                          {invoice.payment_status !== 'paid' && (
+                            <DropdownMenuItem>
+                              <DollarSign className="h-4 w-4 mr-2" />
+                              Dodaj platnosc
+                            </DropdownMenuItem>
+                          )}
+                          {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
+                            <DropdownMenuItem>
+                              <FileText className="h-4 w-4 mr-2" />
+                              Oznacz jako zaplacona
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
