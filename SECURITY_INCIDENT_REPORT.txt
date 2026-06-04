@@ -1,0 +1,208 @@
+================================================================================
+SECURITY INCIDENT REPORT - SuperKsięgowa
+================================================================================
+
+INCIDENT:       Missing Row Level Security (RLS) on intent_usage_logs
+SEVERITY:       🔴 CRITICAL
+REPORTED:       2026-06-04
+STATUS:         ⏳ AWAITING IMPLEMENTATION
+
+================================================================================
+EXECUTIVE SUMMARY
+================================================================================
+
+Audyt bezpieczeństwa bazy danych Supabase wykazał brakujące Row Level Security
+(RLS) na tabeli `public.intent_usage_logs` i 15 innych tabelach zawierających
+wrażliwe dane użytkownika.
+
+ZAGROŻENIE: 
+  Brak RLS pozwala zalogowanym użytkownikom zobaczyć dane z innych firm.
+  Np. użytkownik Firmy A może zobaczyć logi interakcji użytkowników Firmy B.
+
+RYZYKO:
+  - Wyciek danych konkurencji
+  - Narażenie wzoców biznesowych
+  - Narażenie prywatności użytkownika
+  - Potencjalny non-compliance (GDPR, local regulations)
+
+ROZWIĄZANIE:
+  Migracja SQL już przygotowana. DEV musi wykonać:
+  `scripts/migrate-enable-rls-all-tables.sql` w Supabase.
+
+WYSIŁEK:
+  - Implementation: 30 minut
+  - Testing: 15 minut
+  - Total: ~45 minut
+
+================================================================================
+PROBLEM DETAILS
+================================================================================
+
+Table:           public.intent_usage_logs
+Type:            Application Logs (sensitive data)
+Rows Affected:   All historical and future records
+Security Issue:  RLS not enabled
+
+Currently Stored Data:
+  - user_id (which user)
+  - company_id (which company)
+  - intent_key (what query/intent)
+  - confidence_score (ML confidence)
+  - response_key (what answer given)
+  - timestamp
+  - metadata
+
+Current Access:
+  WITHOUT RLS:
+    - Service role: ✅ Full access (correct)
+    - Authenticated: ✅ SELECTs all records (WRONG - no company isolation)
+    - Anon: ❌ No access (correct)
+
+  WITH RLS (after fix):
+    - Service role: ✅ Full access (correct)
+    - Authenticated: ✅ SELECTs only company records (FIXED)
+    - Anon: ❌ No access (correct)
+
+================================================================================
+SOLUTION IMPLEMENTATION
+================================================================================
+
+Migration: scripts/migrate-enable-rls-all-tables.sql
+
+Actions Performed by Migration:
+  1. ALTER TABLE public.intent_usage_logs ENABLE ROW LEVEL SECURITY
+  2. CREATE POLICY for service_role (full access)
+  3. CREATE POLICY for authenticated (company-filtered access)
+  4. + same for 15 other tables
+
+Implementation Steps:
+  1. Open Supabase Dashboard
+  2. SQL Editor > New Query
+  3. Copy scripts/migrate-enable-rls-all-tables.sql
+  4. Paste into SQL Editor
+  5. Ctrl+Enter (Execute)
+  6. Verify: SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname='public'
+
+Expected Result:
+  All tables should have rowsecurity = true
+
+Estimated Downtime:  0 minutes (RLS doesn't block reads)
+Rollback Needed:     No (RLS can be enabled/disabled safely)
+
+================================================================================
+VERIFICATION & TESTING
+================================================================================
+
+Documentation Provided:
+  ✅ RLS_QUICK_FIX.md - 5 minute quick start
+  ✅ RLS_IMPLEMENTATION_RUNBOOK.md - Step-by-step for DEV
+  ✅ RLS_VERIFICATION_TESTS.sql - 8 SQL tests to verify
+  ✅ SECURITY_RLS_AUDIT.md - Full technical analysis
+  ✅ SECURITY_CHECKLIST.md - Quarterly audit template
+
+Tests to Run (before production):
+  1. Verify RLS is enabled
+  2. Verify policies are installed
+  3. Service role full access test
+  4. Company-1 isolation test
+  5. Company-2 isolation test
+  6. Anonymous user blocked test
+  7. Authenticated user INSERT blocked test
+  8. Multi-company access test
+
+All tests included in: docs/RLS_VERIFICATION_TESTS.sql
+
+================================================================================
+IMPLEMENTATION CHECKLIST
+================================================================================
+
+PHASE 1: Preparation
+  [ ] Backup production database
+  [ ] Review migration code
+  [ ] Notify team
+
+PHASE 2: Implementation
+  [ ] Execute migration in Supabase
+  [ ] Monitor logs for errors
+  [ ] Quick verification query
+
+PHASE 3: Testing
+  [ ] Run RLS verification tests
+  [ ] Test frontend flows
+  [ ] Test API endpoints
+
+PHASE 4: Deployment
+  [ ] Deploy application
+  [ ] Verify production environment
+  [ ] Monitor logs
+
+PHASE 5: Post-Deployment
+  [ ] QA regression testing
+  [ ] Monitor database performance
+  [ ] Gather user feedback
+
+================================================================================
+DOCUMENTATION LOCATION
+================================================================================
+
+/vercel/share/v0-project/docs/
+
+  SECURITY_INDEX.md                    ← START HERE (overview)
+  RLS_QUICK_FIX.md                     ← For quick implementation
+  RLS_IMPLEMENTATION_RUNBOOK.md        ← For DEV team
+  RLS_VERIFICATION_TESTS.sql           ← SQL tests
+  SECURITY_RLS_AUDIT.md                ← Full analysis
+  SECURITY_CHECKLIST.md                ← Ongoing security review
+
+Migration Script:
+  /vercel/share/v0-project/scripts/migrate-enable-rls-all-tables.sql
+
+================================================================================
+TIMELINE & MILESTONES
+================================================================================
+
+2026-06-04 (TODAY):
+  ✅ Security audit completed
+  ✅ Documentation created
+  ✅ Migration prepared
+
+2026-06-05 (ASAP):
+  ⏳ DEV implements RLS (30 min)
+  ⏳ QA verifies with tests (15 min)
+
+2026-06-06:
+  ⏳ Production deployment
+
+2026-06-07:
+  ⏳ Monitoring & incident response review
+  ⏳ Team knowledge share
+
+================================================================================
+ESCALATION PATH
+================================================================================
+
+If implementation fails or takes longer:
+  → Inform Security Lead (CTO)
+  → Escalate to: security@company.com
+  → Open incident in Sentry/Monitoring
+
+If production issue occurs:
+  → Rollback: DISABLE ROW LEVEL SECURITY (emergency only)
+  → Restore backup (if needed)
+  → Contact security team
+
+================================================================================
+SIGN-OFF
+================================================================================
+
+Security Audit Completed:  ✅ 2026-06-04
+Migration Prepared:        ✅ 2026-06-04
+Documentation Created:     ✅ 2026-06-04
+Tests Prepared:            ✅ 2026-06-04
+
+Status:                    🟠 AWAITING DEV IMPLEMENTATION
+
+DEV Lead Approval:         __________________ (signature)
+Date:                      __________________
+
+================================================================================
