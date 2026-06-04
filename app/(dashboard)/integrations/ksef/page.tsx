@@ -291,10 +291,6 @@ export default function KsefIntegrationPage() {
                     <p className="font-medium text-amber-600">○ Brak</p>
                   )}
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-0.5">Środowisko</p>
-                  <p className="font-medium">Produkcja</p>
-                </div>
                 {integration?.last_sync_at && (
                   <div>
                     <p className="text-xs text-muted-foreground uppercase tracking-wide mb-0.5">Ostatnia sync</p>
