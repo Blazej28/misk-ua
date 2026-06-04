@@ -291,8 +291,8 @@ export default function KsefIntegrationPage() {
         </div>
       ) : (
         <div className="grid gap-6">
-          {/* Status Card with Diagnostics */}
-          <Card>
+          {/* Status Card with Diagnostics - Sticky */}
+          <Card className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-5 w-5" />
