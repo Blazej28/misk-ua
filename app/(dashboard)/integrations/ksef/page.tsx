@@ -26,15 +26,6 @@ export default function KsefIntegrationPage() {
         </div>
       </div>
 
-      {/* Info Card */}
-      <Card className="border-blue-200 bg-blue-50">
-        <CardContent className="pt-6">
-          <p className="text-sm text-blue-900">
-            <strong>ℹ️ Informacja:</strong> Pobieranie faktur z KSeF dostępne jest w sekcji "Moje faktury". Aby korzystać z tej funkcji, należy uprzednio skonfigurować uprawnienia w systemie KSeF.
-          </p>
-        </CardContent>
-      </Card>
-
       {/* Section 1: How to Grant Permissions */}
       <Card>
         <CardHeader>
@@ -61,7 +52,7 @@ export default function KsefIntegrationPage() {
             <p className="text-sm font-medium text-gray-700 mb-3">Gdzie wpisać dane - Visual Guide:</p>
             <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
               <Image
-                src="/ksef-permissions-guide.png"
+                src="/images/ksef-nadaj-uprawnienia-guide.jpg"
                 alt="Przewodnik: Gdzie wpisać dane uprawnień KSeF"
                 width={1000}
                 height={700}
