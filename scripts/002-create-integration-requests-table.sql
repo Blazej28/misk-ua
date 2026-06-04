@@ -3,8 +3,8 @@
 
 CREATE TABLE IF NOT EXISTS public.integration_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  company_id TEXT NOT NULL,
+  user_id UUID NOT NULL,
   system_name TEXT NOT NULL,
   description TEXT NOT NULL,
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
