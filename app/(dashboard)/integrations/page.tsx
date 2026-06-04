@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
-import { IntegrationRequestModal } from '@/components/integration-request-modal'
+import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
 
 type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon'
 
@@ -48,7 +48,6 @@ export default function IntegrationsPage() {
   const { activeCompany, viewMode, currentUser } = useApp()
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
-  const [requestModalOpen, setRequestModalOpen] = useState(false)
   
   useEffect(() => {
     if (!activeCompany) {
@@ -177,23 +176,17 @@ export default function IntegrationsPage() {
             Pracujemy nad nowymi integracjami. Jeśli potrzebujesz połączenia z innym systemem,
             powiedz nam o tym - chętnie poznamy Twoje potrzeby i będziemy pracować nad wdrożeniem.
           </p>
-          <Button onClick={() => setRequestModalOpen(true)} className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            Zgłoś potrzebę integracji
-          </Button>
+          <IntegrationRequestModal 
+            companyId={activeCompany.id}
+            trigger={
+              <Button className="w-full sm:w-auto">
+                <Plus className="h-4 w-4 mr-2" />
+                Zgłoś potrzebę integracji
+              </Button>
+            }
+          />
         </CardContent>
       </Card>
-
-      {/* Integration Request Modal */}
-      {activeCompany && (
-        <IntegrationRequestModal
-          open={requestModalOpen}
-          onOpenChange={setRequestModalOpen}
-          companyId={activeCompany.id}
-          userEmail={currentUser?.email || ''}
-          userName={currentUser?.name || ''}
-        />
-      )}
     </div>
   )
 }
