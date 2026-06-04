@@ -568,13 +568,6 @@ export default function InvoicesPage() {
           </CardContent>
         </Card>
       )}
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
       
       {/* Invoice Table */}
       <Card className="overflow-hidden">
