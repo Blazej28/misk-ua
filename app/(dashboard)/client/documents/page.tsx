@@ -81,7 +81,19 @@ export default function ClientDocumentsPage() {
   const [filterSource, setFilterSource] = useState<string>('')
   const [filterDateFrom, setFilterDateFrom] = useState<string>('')
   const [filterDateTo, setFilterDateTo] = useState<string>('')
-  const fileInputRef = useState<HTMLInputElement | null>(null)[0]
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
+  const [uploading, setUploading] = useState(false)
+
+  // Handle ?upload=1 parameter
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('upload') === '1') {
+      setShowUploadModal(true)
+      // Clean URL
+      window.history.replaceState({}, '', '/client/documents')
+    }
+  }, [])
 
   // Pobierz dokumenty z bazy danych
   useEffect(() => {
@@ -240,6 +252,44 @@ export default function ClientDocumentsPage() {
     setImageError(false)
   }
 
+  const handleFileSelect = (files: FileList | null) => {
+    if (!files) return
+    setUploadedFiles(Array.from(files))
+  }
+
+  const handleUpload = async () => {
+    if (uploadedFiles.length === 0) return
+    if (!activeCompany) return
+
+    setUploading(true)
+    try {
+      for (const file of uploadedFiles) {
+        const formData = new FormData()
+        formData.append('file', file)
+        formData.append('companyId', activeCompany.id)
+        formData.append('companyName', activeCompany.name)
+        
+        const response = await fetch('/api/documents/upload', {
+          method: 'POST',
+          body: formData,
+        })
+        
+        if (!response.ok) throw new Error('Upload failed')
+      }
+      
+      // Reset state
+      setShowUploadModal(false)
+      setUploadedFiles([])
+      
+      // Reload documents
+      window.location.reload()
+    } catch (error) {
+      console.error('Upload error:', error)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
@@ -264,11 +314,9 @@ export default function ClientDocumentsPage() {
           </p>
         </div>
         
-        <Button asChild>
-          <a href="/client/documents?upload=1">
-            <Upload className="h-4 w-4 mr-2" />
-            Dodaj dokument
-          </a>
+        <Button onClick={() => setShowUploadModal(true)}>
+          <Upload className="h-4 w-4 mr-2" />
+          Dodaj dokument
         </Button>
       </div>
 
@@ -663,6 +711,78 @@ export default function ClientDocumentsPage() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Upload Modal */}
+      <Dialog open={showUploadModal} onOpenChange={setShowUploadModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dodaj dokument</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {/* File Input */}
+            <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-8 text-center cursor-pointer hover:border-muted-foreground/50 transition"
+              onClick={() => document.getElementById('fileInput')?.click()}
+            >
+              <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+              <p className="font-medium">Kliknij aby wybrać pliki</p>
+              <p className="text-sm text-muted-foreground">Lub przeciągnij pliki tutaj</p>
+              <input
+                id="fileInput"
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => handleFileSelect(e.target.files)}
+                accept="image/*,.pdf,.doc,.docx"
+              />
+            </div>
+
+            {/* Selected Files */}
+            {uploadedFiles.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Wybrane pliki:</p>
+                <div className="space-y-1">
+                  {uploadedFiles.map((file) => (
+                    <div key={file.name} className="text-sm text-muted-foreground flex items-center gap-2">
+                      <FileText className="h-4 w-4" />
+                      {file.name}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex gap-2">
+              <Button 
+                className="flex-1"
+                onClick={handleUpload}
+                disabled={uploadedFiles.length === 0 || uploading}
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Wysyłanie...
+                  </>
+                ) : (
+                  'Wyślij dokumenty'
+                )}
+              </Button>
+              <Button 
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  setShowUploadModal(false)
+                  setUploadedFiles([])
+                }}
+                disabled={uploading}
+              >
+                Anuluj
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

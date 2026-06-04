@@ -83,8 +83,18 @@ export default function ClientHelpPage() {
         </div>
       </div>
       
-      {/* Chat Container */}
-      <Card className="flex flex-col h-[600px]">
+      {/* Coming Soon Alert */}
+      <Card className="border-amber-200 bg-amber-50">
+        <CardContent className="pt-6">
+          <p className="text-sm text-amber-900">
+            <strong>Asystent AI jest w przygotowaniu.</strong> Ta funkcjonalność będzie dostępna wkrótce. 
+            W tym czasie skontaktuj się z księgową poprzez formularz kontaktowy lub e-mail.
+          </p>
+        </CardContent>
+      </Card>
+      
+      {/* Chat Container - Disabled */}
+      <Card className="flex flex-col h-[600px] opacity-50 pointer-events-none">
         <CardHeader className="border-b">
           <CardTitle className="text-lg">Rozmowa z AI</CardTitle>
           <CardDescription>

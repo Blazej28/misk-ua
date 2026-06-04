@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
       .from('ksef_integrations')
       .update({
         last_sync_at: new Date().toISOString(),
-        sync_status: errors.length > 0 ? 'partial' : 'success'
+        connection_status: errors.length > 0 ? 'auth_error' : 'connected'
       })
       .eq('id', integration.id)
     
@@ -272,7 +272,7 @@ export async function GET(request: NextRequest) {
     // Get KSeF integration status
     const { data: integration, error: integrationError } = await supabase
       .from('ksef_integrations')
-      .select('id, enabled, can_receive_invoices, last_sync_at, sync_status, environment')
+      .select('id, enabled, can_receive_invoices, last_sync_at, connection_status, environment')
       .eq('company_id', companyId)
       .single()
     
@@ -308,7 +308,7 @@ export async function GET(request: NextRequest) {
       active: integration.enabled,
       canReceive: integration.can_receive_invoices,
       lastSyncAt: integration.last_sync_at,
-      syncStatus: integration.sync_status,
+      connectionStatus: integration.connection_status,
       environment: integration.environment,
       syncNeeded,
       recentLogs: recentLogs || []

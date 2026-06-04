@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
@@ -47,6 +47,17 @@ export default function ClientInvoicesPage() {
   const [filterPayment, setFilterPayment] = useState<string>('')
   const [filterDateFrom, setFilterDateFrom] = useState<string>('')
   const [filterDateTo, setFilterDateTo] = useState<string>('')
+  const [showNewInvoiceInfo, setShowNewInvoiceInfo] = useState(false)
+
+  // Handle ?new=1 parameter
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('new') === '1') {
+      setShowNewInvoiceInfo(true)
+      // Clean URL
+      window.history.replaceState({}, '', '/client/invoices')
+    }
+  }, [])
 
   if (!activeCompany) {
     return (
@@ -160,6 +171,18 @@ export default function ClientInvoicesPage() {
 
   return (
     <div className="space-y-6">
+      {/* Info Alert */}
+      {showNewInvoiceInfo && (
+        <Card className="border-blue-200 bg-blue-50">
+          <CardContent className="pt-6">
+            <p className="text-sm text-blue-800">
+              <strong>Dodawanie faktur ręcznie jest funkcją pomocniczą.</strong> Głównym źródłem faktur powinna być integracja KSeF. 
+              Wykształcie faktury ręczne mogą być używane do wyznaczenia wyjątków, dokumentów spoza KSeF, korekt lub not.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -172,9 +195,9 @@ export default function ClientInvoicesPage() {
         </div>
         
         <Button asChild>
-          <Link href="/client/invoices?new=1">
+          <Link href="/invoices?new=1" onClick={() => setShowNewInvoiceInfo(true)}>
             <Plus className="h-4 w-4 mr-2" />
-            Wystaw fakturę
+            Dodaj/Wystaw fakturę ręcznie
           </Link>
         </Button>
       </div>
@@ -309,9 +332,9 @@ export default function ClientInvoicesPage() {
                 Nie znaleziono faktur dla tej firmy
               </p>
               <Button asChild>
-                <Link href="/client/invoices?new=1">
+                <Link href="/invoices?new=1" onClick={() => setShowNewInvoiceInfo(true)}>
                   <Plus className="h-4 w-4 mr-2" />
-                  Wystaw pierwszą fakturę
+                  Dodaj/Wystaw fakturę ręcznie
                 </Link>
               </Button>
             </div>
@@ -361,14 +384,6 @@ export default function ClientInvoicesPage() {
                               Podglad
                             </Link>
                           </DropdownMenuItem>
-                          <DropdownMenuItem>
-                            <Download className="h-4 w-4 mr-2" />
-                            Pobierz PDF
-                          </DropdownMenuItem>
-                          <DropdownMenuItem>
-                            <FileJson className="h-4 w-4 mr-2" />
-                            Pobierz XML
-                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => {
                             navigator.clipboard.writeText(invoice.id)
                             toast.success('ID skopiowane')
@@ -376,18 +391,6 @@ export default function ClientInvoicesPage() {
                             <Copy className="h-4 w-4 mr-2" />
                             Duplikuj
                           </DropdownMenuItem>
-                          {invoice.payment_status !== 'paid' && (
-                            <DropdownMenuItem>
-                              <DollarSign className="h-4 w-4 mr-2" />
-                              Dodaj platnosc
-                            </DropdownMenuItem>
-                          )}
-                          {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
-                            <DropdownMenuItem>
-                              <FileText className="h-4 w-4 mr-2" />
-                              Oznacz jako zaplacona
-                            </DropdownMenuItem>
-                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

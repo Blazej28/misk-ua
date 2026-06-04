@@ -85,7 +85,7 @@ export default function IntegrationsPage() {
       icon: <MessageSquare className="h-8 w-8 text-green-600" />,
       status: 'disconnected', // W przyszlosci pobierane z bazy
       configUrl: '/settings/whatsapp',
-      docsUrl: '/help/whatsapp',
+      docsUrl: '/settings/whatsapp',
     },
     {
       id: 'ksef',
