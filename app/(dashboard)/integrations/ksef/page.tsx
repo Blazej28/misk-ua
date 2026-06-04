@@ -581,7 +581,7 @@ export default function KsefIntegrationPage() {
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">6</span>
-                  <p>Wróć tutaj, wklej token ponizej i wybierz srodowisko</p>
+                  <p>Wróć tutaj i wklej token ponizej</p>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">7</span>
