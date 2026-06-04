@@ -25,6 +25,7 @@ import {
   Phone,
   Calculator,
   Plug,
+  Package,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -182,6 +183,12 @@ export function AppSidebar() {
       title: 'Produkty i usługi', 
       icon: Receipt, 
       href: '/invoices/products',
+      badge: null,
+    },
+    { 
+      title: 'Magazyn', 
+      icon: Package, 
+      href: '/invoices/warehouse',
       badge: null,
     },
     { 

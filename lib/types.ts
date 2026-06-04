@@ -1364,4 +1364,46 @@ export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   service: 'Usługa',
 }
 
+// ==================== WAREHOUSE & STOCK ====================
+export type StockMovementType = 'in' | 'out' | 'correction' | 'inventory'
+export type SourceDocumentType = 'invoice' | 'purchase_order' | 'manual'
+
+export interface Warehouse {
+  id: string
+  company_id: string
+  name: string
+  is_default: boolean
+  created_at: string
+  updated_at?: string
+}
+
+export interface StockMovement {
+  id: string
+  company_id: string
+  warehouse_id: string
+  product_id: string
+  source_document_type: SourceDocumentType
+  source_document_id?: string
+  movement_type: StockMovementType
+  quantity_change: number
+  quantity_before: number
+  quantity_after: number
+  note?: string
+  created_by: string
+  created_at: string
+}
+
+export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
+  in: 'Przyjęcie',
+  out: 'Wydanie',
+  correction: 'Korekta',
+  inventory: 'Inwentaryzacja',
+}
+
+export const SOURCE_DOCUMENT_TYPE_LABELS: Record<SourceDocumentType, string> = {
+  invoice: 'Faktura sprzedaży',
+  purchase_order: 'Zamówienie',
+  manual: 'Ręcznie',
+}
+
 

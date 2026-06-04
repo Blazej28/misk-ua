@@ -11,6 +11,8 @@ import type {
   PaymentStatus,
   Contractor,
   Product,
+  Warehouse,
+  StockMovement,
   Document,
   MonthlyAccountingPeriod,
   Approval,
@@ -38,6 +40,8 @@ import {
   mockActivityLogs,
   mockMissingDocuments,
   mockProducts,
+  mockWarehouses,
+  mockStockMovements,
 } from './mock-data'
 
 // Generate unique IDs
@@ -52,6 +56,8 @@ interface DataStore {
   invoicePayments: InvoicePayment[]
   contractors: Contractor[]
   products: Product[]
+  warehouses: Warehouse[]
+  stockMovements: StockMovement[]
   documents: Document[]
   monthlyPeriods: MonthlyAccountingPeriod[]
   approvals: Approval[]
@@ -110,6 +116,19 @@ interface DataStore {
   deleteProduct: (id: string) => void
   getCompanyProducts: (companyId: string) => Product[]
   getProductById: (id: string) => Product | undefined
+
+  // Warehouse CRUD
+  addWarehouse: (warehouse: Omit<Warehouse, 'id' | 'created_at' | 'updated_at'>) => Warehouse
+  updateWarehouse: (id: string, updates: Partial<Warehouse>) => void
+  getCompanyWarehouses: (companyId: string) => Warehouse[]
+  getDefaultWarehouse: (companyId: string) => Warehouse | undefined
+  ensureDefaultWarehouse: (companyId: string) => Warehouse
+
+  // Stock Movement CRUD
+  addStockMovement: (movement: Omit<StockMovement, 'id' | 'created_at'>) => StockMovement
+  getProductStockMovements: (productId: string) => StockMovement[]
+  getCompanyStockMovements: (companyId: string) => StockMovement[]
+  getWarehouseProductStock: (warehouseId: string, productId: string) => number
 
   // Document CRUD
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
@@ -180,6 +199,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const [invoicePayments, setInvoicePayments] = useState<InvoicePayment[]>([])
   const [contractors, setContractors] = useState<Contractor[]>(mockContractors)
   const [products, setProducts] = useState<Product[]>(mockProducts)
+  const [warehouses, setWarehouses] = useState<Warehouse[]>(mockWarehouses)
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>(mockStockMovements)
   const [documents, setDocuments] = useState<Document[]>(mockDocuments)
   const [monthlyPeriods, setMonthlyPeriods] = useState<MonthlyAccountingPeriod[]>(mockMonthlyPeriods)
   const [approvals, setApprovals] = useState<Approval[]>(mockApprovals)
@@ -200,6 +221,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         if (data.invoices) setInvoices(data.invoices)
         if (data.contractors) setContractors(data.contractors)
         if (data.products) setProducts(data.products)
+        if (data.warehouses) setWarehouses(data.warehouses)
+        if (data.stockMovements) setStockMovements(data.stockMovements)
         if (data.documents) setDocuments(data.documents)
         if (data.monthlyPeriods) setMonthlyPeriods(data.monthlyPeriods)
         if (data.approvals) setApprovals(data.approvals)
@@ -223,6 +246,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         invoices,
         contractors,
         products,
+        warehouses,
+        stockMovements,
         documents,
         monthlyPeriods,
         approvals,
@@ -235,7 +260,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.error('[v0] Failed to save data to localStorage:', e)
     }
-  }, [users, companies, companyUsers, invoices, contractors, products, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
+  }, [users, companies, companyUsers, invoices, contractors, products, warehouses, stockMovements, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
 
   const now = () => new Date().toISOString()
 
@@ -543,6 +568,66 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     return products.find(p => p.id === id)
   }, [products])
 
+  // Warehouse CRUD
+  const addWarehouse = useCallback((warehouse: Omit<Warehouse, 'id' | 'created_at' | 'updated_at'>): Warehouse => {
+    const newWarehouse: Warehouse = {
+      ...warehouse,
+      id: generateId('warehouse'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setWarehouses(prev => [...prev, newWarehouse])
+    return newWarehouse
+  }, [])
+
+  const updateWarehouse = useCallback((id: string, updates: Partial<Warehouse>) => {
+    setWarehouses(prev => prev.map(w => w.id === id ? { ...w, ...updates, updated_at: now() } : w))
+  }, [])
+
+  const getCompanyWarehouses = useCallback((companyId: string): Warehouse[] => {
+    return warehouses.filter(w => w.company_id === companyId)
+  }, [warehouses])
+
+  const getDefaultWarehouse = useCallback((companyId: string): Warehouse | undefined => {
+    return warehouses.find(w => w.company_id === companyId && w.is_default)
+  }, [warehouses])
+
+  const ensureDefaultWarehouse = useCallback((companyId: string): Warehouse => {
+    const existing = getDefaultWarehouse(companyId)
+    if (existing) return existing
+    
+    return addWarehouse({
+      company_id: companyId,
+      name: 'Magazyn główny',
+      is_default: true,
+    })
+  }, [warehouses])
+
+  // Stock Movement CRUD
+  const addStockMovement = useCallback((movement: Omit<StockMovement, 'id' | 'created_at'>): StockMovement => {
+    const newMovement: StockMovement = {
+      ...movement,
+      id: generateId('sm'),
+      created_at: now(),
+    }
+    setStockMovements(prev => [...prev, newMovement])
+    return newMovement
+  }, [])
+
+  const getProductStockMovements = useCallback((productId: string): StockMovement[] => {
+    return stockMovements.filter(m => m.product_id === productId)
+  }, [stockMovements])
+
+  const getCompanyStockMovements = useCallback((companyId: string): StockMovement[] => {
+    return stockMovements.filter(m => m.company_id === companyId)
+  }, [stockMovements])
+
+  const getWarehouseProductStock = useCallback((warehouseId: string, productId: string): number => {
+    const movements = stockMovements.filter(m => m.warehouse_id === warehouseId && m.product_id === productId)
+    const totalMovement = movements.reduce((sum, m) => sum + m.quantity_change, 0)
+    return Math.max(0, totalMovement)
+  }, [stockMovements])
+
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
     const newDocument: Document = {
@@ -839,6 +924,15 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     deleteProduct,
     getCompanyProducts,
     getProductById,
+    addWarehouse,
+    updateWarehouse,
+    getCompanyWarehouses,
+    getDefaultWarehouse,
+    ensureDefaultWarehouse,
+    addStockMovement,
+    getProductStockMovements,
+    getCompanyStockMovements,
+    getWarehouseProductStock,
     addDocument,
     updateDocument,
     deleteDocument,

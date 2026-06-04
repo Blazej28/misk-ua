@@ -12,6 +12,8 @@ import type {
   ActivityLog,
   MissingDocument,
   Product,
+  Warehouse,
+  StockMovement,
 } from './types'
 
 // ==================== USERS ====================
@@ -1043,5 +1045,63 @@ export const mockProducts: Product[] = [
     purchase_price: 50,
     is_active: true,
     created_at: '2024-01-15T10:00:00Z',
+  },
+]
+
+// ==================== WAREHOUSES ====================
+export const mockWarehouses: Warehouse[] = [
+  {
+    id: 'warehouse-1',
+    company_id: 'company-1',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'warehouse-2',
+    company_id: 'company-2',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'warehouse-3',
+    company_id: 'company-3',
+    name: 'Magazyn główny',
+    is_default: true,
+    created_at: '2024-01-01T00:00:00Z',
+  },
+]
+
+// ==================== STOCK MOVEMENTS ====================
+export const mockStockMovements: StockMovement[] = [
+  {
+    id: 'sm-1',
+    company_id: 'company-1',
+    warehouse_id: 'warehouse-1',
+    product_id: 'prod-1',
+    source_document_type: 'manual',
+    movement_type: 'in',
+    quantity_change: 100,
+    quantity_before: 0,
+    quantity_after: 100,
+    note: 'Przyjęcie początkowe',
+    created_by: 'user-1',
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 'sm-2',
+    company_id: 'company-1',
+    warehouse_id: 'warehouse-1',
+    product_id: 'prod-1',
+    source_document_type: 'invoice',
+    source_document_id: 'inv-1',
+    movement_type: 'out',
+    quantity_change: -10,
+    quantity_before: 100,
+    quantity_after: 90,
+    note: 'Sprzedaż - faktura FV/2026/05/001',
+    created_by: 'user-3',
+    created_at: '2026-05-05T10:05:00Z',
   },
 ]
