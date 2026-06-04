@@ -21,26 +21,26 @@ interface Integration {
   docsUrl?: string
 }
 
-const statusConfig: Record<IntegrationStatus, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; icon: React.ReactNode }> = {
+const statusConfig: Record<IntegrationStatus, { label: string; badgeClass: string; icon: React.ReactNode }> = {
   connected: { 
     label: 'Polaczono', 
-    variant: 'default',
-    icon: <CheckCircle2 className="h-3 w-3" />
+    badgeClass: 'bg-green-100 text-green-700',
+    icon: <CheckCircle2 className="h-3 w-3 text-green-700" />
   },
   disconnected: { 
     label: 'Niepolaczono', 
-    variant: 'secondary',
-    icon: <XCircle className="h-3 w-3" />
+    badgeClass: 'bg-red-100 text-red-700',
+    icon: <XCircle className="h-3 w-3 text-red-700" />
   },
   error: { 
     label: 'Blad', 
-    variant: 'destructive',
-    icon: <AlertCircle className="h-3 w-3" />
+    badgeClass: 'bg-red-100 text-red-700',
+    icon: <AlertCircle className="h-3 w-3 text-red-700" />
   },
   coming_soon: { 
     label: 'W przygotowaniu', 
-    variant: 'outline',
-    icon: <Clock className="h-3 w-3" />
+    badgeClass: 'bg-amber-100 text-amber-700',
+    icon: <Clock className="h-3 w-3 text-amber-700" />
   },
 }
 
@@ -136,7 +136,7 @@ export default function IntegrationsPage() {
                       <CardTitle className="text-lg">{integration.name}</CardTitle>
                     </div>
                   </div>
-                  <Badge variant={statusInfo.variant} className="flex items-center gap-1">
+                  <Badge className={`flex items-center gap-1 ${statusInfo.badgeClass}`}>
                     {statusInfo.icon}
                     {statusInfo.label}
                   </Badge>
