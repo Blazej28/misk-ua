@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-// API do pobierania danych firmy po NIP
-// Źródła: DataPort.pl (GUS BIR1.1), CEIDG API, Biała Lista VAT, KRS
-// 
-// WAŻNE: Biała Lista VAT zwraca tylko imię i nazwisko dla JDG (nie pełną nazwę firmy)
-// Aby uzyskać pełne dane, ustaw DATAPORT_API_KEY (darmowe 10 zapytań/dzień na dataport.pl)
+const BIR_URL = 'https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc'
+const BIR_NS = 'http://CIS/BIR/PUBL/2014/07'
 
 interface CompanyData {
   name: string
@@ -20,109 +17,190 @@ interface CompanyData {
   status?: string
 }
 
-// Klucze API (opcjonalne - użytkownik może dodać w env)
-const DATAPORT_API_KEY = process.env.DATAPORT_API_KEY || ''
-const CEIDG_API_KEY = process.env.CEIDG_API_KEY || ''
-
-// Formatowanie daty do YYYY-MM-DD
-function getFormattedDate(): string {
-  const now = new Date()
-  return now.toISOString().split('T')[0]
+function soapEnvelope(action: string, body: string, sid?: string): string {
+  const header = sid
+    ? `<soap:Header><${action}Header xmlns="${BIR_NS}"><sid>${sid}</sid></${action}Header></soap:Header>`
+    : '<soap:Header/>'
+  return `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ns="${BIR_NS}">
+  ${header}
+  <soap:Body>${body}</soap:Body>
+</soap:Envelope>`
 }
 
-// Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane firm JDG i spółek)
-// Darmowy plan: 10 zapytań/dzień - zarejestruj się na https://dataport.pl/api
-async function fetchFromDataPort(nip: string): Promise<CompanyData | null> {
-  if (!DATAPORT_API_KEY) {
-    console.log('[v0] No DataPort API key - add DATAPORT_API_KEY env var for full company names')
-    return null
+async function soapCall(envelope: string, soapAction: string): Promise<string> {
+  const response = await fetch(BIR_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/soap+xml;charset=UTF-8',
+      'SOAPAction': soapAction,
+    },
+    body: envelope,
+  })
+
+  if (!response.ok) {
+    throw new Error(`SOAP call failed: ${response.status} ${response.statusText}`)
   }
-  
+
+  return await response.text()
+}
+
+function extractSid(soapResponse: string): string | null {
+  const match = soapResponse.match(/<ns:ZalogujResult>([^<]+)<\/ns:ZalogujResult>/)
+  return match ? match[1] : null
+}
+
+function parseDaneSzukajResponse(xmlText: string): CompanyData | null {
   try {
-    console.log('[v0] Trying DataPort.pl API...')
-    const response = await fetch(
-      `https://dataport.pl/api/v1/company/${nip}`,
-      {
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': `Bearer ${DATAPORT_API_KEY}`,
-        },
-      }
-    )
+    // Szukamy danych w odpowiedzi SOAP
+    const dataMatch = xmlText.match(/<ns:Dane>([\s\S]*?)<\/ns:Dane>/)
+    if (!dataMatch) return null
+
+    const dataXml = dataMatch[1]
     
-    if (!response.ok) {
-      console.log('[v0] DataPort API error:', response.status)
-      return null
+    // Funkcja do ekstrakcji wartości z XML
+    const getValue = (tag: string): string => {
+      const match = dataXml.match(new RegExp(`<${tag}>([^<]*)<\/${tag}>`))
+      return match ? match[1] : ''
     }
-    
-    const data = await response.json()
-    console.log('[v0] DataPort response:', JSON.stringify(data, null, 2))
-    
-    if (data?.nazwa) {
-      let street = data.ulica || ''
-      if (data.numer_budynku) street += ' ' + data.numer_budynku
-      if (data.numer_lokalu) street += '/' + data.numer_lokalu
-      
-      return {
-        name: data.nazwa || '',
-        nip: nip,
-        regon: data.regon || '',
-        street: street.trim(),
-        city: data.miasto || '',
-        postalCode: data.kod_pocztowy || '',
-        status: data.data_zakonczenia_dzialalnosci ? 'inactive' : 'active',
-      }
+
+    const name = getValue('Nazwa')
+    const regon = getValue('Regon')
+    const nip = getValue('Nip')
+    const krs = getValue('Krs')
+    const street = getValue('UlicaNumerNieruchomosci')
+    const city = getValue('Miejscowosc')
+    const postalCode = getValue('KodPocztowy')
+    const voivodeship = getValue('Wojewodztwo')
+    const legalForm = getValue('FormaPrawna')
+
+    if (!name || !nip) return null
+
+    return {
+      name: name.trim(),
+      nip: nip.trim(),
+      regon: regon || undefined,
+      krs: krs || undefined,
+      street: street || undefined,
+      city: city || undefined,
+      postalCode: postalCode || undefined,
+      voivodeship: voivodeship || undefined,
+      legalForm: legalForm || undefined,
+      status: 'active',
     }
-    
-    return null
   } catch (error) {
-    console.error('[v0] DataPort fetch error:', error)
+    console.error('[v0] Error parsing SOAP response:', error)
     return null
   }
 }
 
-// Źródło 2: Oficjalne API CEIDG (wymaga klucza JWT z dane.biznes.gov.pl)
-async function fetchFromCeidg(nip: string): Promise<CompanyData | null> {
-  if (!CEIDG_API_KEY) {
+// Logowanie do GUS BIR API
+async function loginToBir(): Promise<string | null> {
+  const apiKey = process.env.GUS_BIR_API_KEY
+  if (!apiKey) {
+    console.error('[v0] GUS_BIR_API_KEY not configured')
     return null
   }
-  
+
   try {
-    const response = await fetch(
-      `https://dane.biznes.gov.pl/api/ceidg/v1/firma?nip=${nip}`,
-      {
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': `Bearer ${CEIDG_API_KEY}`,
-        },
-      }
-    )
+    const body = `<ns:ZalogujAction xmlns:ns="${BIR_NS}"><ns:pKluczUzytkownika>${apiKey}</ns:pKluczUzytkownika></ns:ZalogujAction>`
+    const envelope = soapEnvelope('Zaloguj', body)
     
-    if (!response.ok) {
+    const response = await soapCall(envelope, `${BIR_NS}/Zaloguj`)
+    const sid = extractSid(response)
+    
+    if (!sid) {
+      console.error('[v0] GUS login failed - invalid response')
       return null
     }
+
+    console.log('[v0] GUS login successful')
+    return sid
+  } catch (error) {
+    console.error('[v0] GUS login error:', error)
+    return null
+  }
+}
+
+// Wyszukanie danych firmy po NIP
+async function searchCompanyInBir(nip: string, sid: string): Promise<CompanyData | null> {
+  try {
+    const body = `<ns:DaneSzukajPodmiotyAction xmlns:ns="${BIR_NS}">
+      <ns:pNip>${nip}</ns:pNip>
+    </ns:DaneSzukajPodmiotyAction>`
     
+    const envelope = soapEnvelope('DaneSzukajPodmioty', body, sid)
+    const response = await soapCall(envelope, `${BIR_NS}/DaneSzukajPodmioty`)
+    
+    return parseDaneSzukajResponse(response)
+  } catch (error) {
+    console.error('[v0] GUS search error:', error)
+    return null
+  }
+}
+
+// Wylogowanie z GUS BIR API (opcjonalne ale dobre praktyki)
+async function logoutFromBir(sid: string): Promise<void> {
+  try {
+    const body = `<ns:WylogujAction xmlns:ns="${BIR_NS}"/>`
+    const envelope = soapEnvelope('Wyloguj', body, sid)
+    
+    await soapCall(envelope, `${BIR_NS}/Wyloguj`)
+    console.log('[v0] GUS logout successful')
+  } catch (error) {
+    console.error('[v0] GUS logout error:', error)
+    // Nie blokujemy jeśli wylogowanie się nie uda
+  }
+}
+
+// Fallback: Biała Lista VAT
+async function fetchFromWhiteListVat(nip: string): Promise<CompanyData | null> {
+  try {
+    const today = new Date().toISOString().split('T')[0]
+    const response = await fetch(
+      `https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`,
+      { headers: { 'Accept': 'application/json' } }
+    )
+
+    if (!response.ok) return null
+
     const data = await response.json()
+    const subject = data?.result?.subject || data?.result?.subjects?.[0]
     
-    if (data?.firma) {
-      const firma = data.firma
-      const adres = firma.adresDzialalnosci || {}
-      
-      return {
-        name: firma.nazwa || '',
-        nip: nip,
-        regon: firma.regon || '',
-        krs: '',
-        street: adres.ulica ? `${adres.ulica} ${adres.budynek || ''}${adres.lokal ? '/' + adres.lokal : ''}`.trim() : '',
-        city: adres.miasto || '',
-        postalCode: adres.kodPocztowy || '',
-        voivodeship: adres.wojewodztwo || '',
-        status: firma.status === 'AKTYWNY' ? 'active' : 'inactive',
+    if (!subject) return null
+
+    const address = subject.workingAddress || subject.residenceAddress || ''
+    let street = '', city = '', postalCode = ''
+    
+    if (address) {
+      const parts = address.split(',')
+      if (parts.length >= 2) {
+        street = parts[0].trim()
+        const cityPart = parts[parts.length - 1].trim()
+        const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
+        if (postalMatch) {
+          postalCode = postalMatch[1]
+          city = postalMatch[2].trim()
+        } else {
+          city = cityPart
+        }
+      } else {
+        street = address
       }
     }
-    
-    return null
-  } catch {
+
+    return {
+      name: subject.name || '',
+      nip: nip,
+      regon: subject.regon || undefined,
+      krs: subject.krs || undefined,
+      street: street || undefined,
+      city: city || undefined,
+      postalCode: postalCode || undefined,
+      status: subject.statusVat === 'A' ? 'active' : 'inactive',
+    }
+  } catch (error) {
+    console.error('[v0] White list VAT fetch error:', error)
     return null
   }
 }
@@ -141,115 +219,62 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Nieprawidłowy format NIP (wymagane 10 cyfr)' }, { status: 400 })
   }
 
+  let sid: string | null = null
+
   try {
-    // Źródło 1: DataPort.pl - GUS BIR 1.1 (pełne dane z rejestru REGON)
-    const dataportData = await fetchFromDataPort(cleanNip)
-    if (dataportData) {
-      console.log('[v0] Found in DataPort/GUS:', dataportData.name)
-      return NextResponse.json(dataportData)
-    }
-
-    // Źródło 2: Oficjalne API CEIDG (wymaga klucza JWT)
-    const ceidgData = await fetchFromCeidg(cleanNip)
-    if (ceidgData) {
-      console.log('[v0] Found in CEIDG:', ceidgData.name)
-      return NextResponse.json(ceidgData)
-    }
-
-    // Źródło 3: Biała Lista VAT - Ministerstwo Finansów
-    // UWAGA: Dla JDG zwraca tylko imię i nazwisko, nie pełną nazwę firmy
-    const today = getFormattedDate()
-    const wlResponse = await fetch(
-      `https://wl-api.mf.gov.pl/api/search/nip/${cleanNip}?date=${today}`,
-      {
-        headers: { 'Accept': 'application/json' },
-      }
-    )
-
-    if (wlResponse.ok) {
-      const wlData = await wlResponse.json()
-      const subject = wlData?.result?.subject || wlData?.result?.subjects?.[0] || null
+    // Źródło 1: Oficjalne API GUS REGON/BIR1.1 SOAP
+    console.log('[v0] Checking GUS REGON/BIR1.1 for NIP:', cleanNip)
+    
+    sid = await loginToBir()
+    if (sid) {
+      const companyData = await searchCompanyInBir(cleanNip, sid)
       
-      if (subject) {
-        const residenceAddress = subject.residenceAddress || ''
-        const workingAddress = subject.workingAddress || ''
-        const address = workingAddress || residenceAddress
-        
-        let street = ''
-        let city = ''
-        let postalCode = ''
-        
-        if (address) {
-          const parts = address.split(',')
-          if (parts.length >= 2) {
-            street = parts[0].trim()
-            const cityPart = parts[parts.length - 1].trim()
-            const postalMatch = cityPart.match(/(\d{2}-\d{3})\s*(.*)/)
-            if (postalMatch) {
-              postalCode = postalMatch[1]
-              city = postalMatch[2].trim()
-            } else {
-              city = cityPart
-            }
-          } else {
-            street = address
-          }
-        }
-        
-        return NextResponse.json({
-          name: subject.name || '',
-          nip: cleanNip,
-          regon: subject.regon || '',
-          krs: subject.krs || '',
-          address: address,
-          street: street,
-          city: city,
-          postalCode: postalCode,
-          status: subject.statusVat || 'active',
-        })
+      if (companyData) {
+        console.log('[v0] Found in GUS REGON:', companyData.name)
+        await logoutFromBir(sid)
+        return NextResponse.json(companyData)
       }
+      
+      await logoutFromBir(sid)
+    } else {
+      console.log('[v0] GUS login failed - trying fallback')
     }
 
-    // Źródło 4: KRS Online API (dla spółek)
-    const krsResponse = await fetch(
-      `https://api-krs.ms.gov.pl/api/krs/OdsijaczRejestrowPubliczny/${cleanNip}?rejestr=P&format=json`,
-      { headers: { 'Accept': 'application/json' } }
-    ).catch(() => null)
-
-    if (krsResponse?.ok) {
-      const krsData = await krsResponse.json()
-      if (krsData?.odpis) {
-        const dane = krsData.odpis.dane
-        const adres = dane?.siedzibaIAdres?.adres || {}
-        
-        return NextResponse.json({
-          name: dane?.nazwa || '',
-          nip: cleanNip,
-          regon: dane?.regon || '',
-          krs: dane?.numerKRS || '',
-          street: [adres.ulica, adres.nrDomu, adres.nrLokalu].filter(Boolean).join(' '),
-          city: adres.miejscowosc || '',
-          postalCode: adres.kodPocztowy || '',
-          voivodeship: adres.wojewodztwo || '',
-          legalForm: dane?.formaPrawna || '',
-          status: 'active',
-        })
-      }
+    // Fallback: Biała Lista VAT
+    console.log('[v0] Checking White List VAT for NIP:', cleanNip)
+    const wlData = await fetchFromWhiteListVat(cleanNip)
+    
+    if (wlData) {
+      console.log('[v0] Found in White List VAT:', wlData.name)
+      return NextResponse.json(wlData)
     }
 
-    // Żadne źródło nie znalazło firmy
-    return NextResponse.json({ 
-      error: 'Nie znaleziono firmy w rejestrze VAT. Firma może korzystać ze zwolnienia z VAT.',
-      suggestion: 'Wyszukaj firmę ręcznie na stronie CEIDG i wprowadź dane.',
-      ceidgUrl: 'https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx',
-      nip: cleanNip 
-    }, { status: 404 })
-
+    // Nie znaleziono firmy
+    return NextResponse.json(
+      {
+        error: 'Nie znaleziono firmy w rejestrach. Firma może korzystać ze zwolnienia z VAT lub nie być zarejestrowana.',
+        suggestion: 'Wyszukaj firmę ręcznie w CEIDG lub wprowadź dane ręcznie.',
+        ceidgUrl: 'https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx',
+        nip: cleanNip,
+      },
+      { status: 404 }
+    )
   } catch (error) {
     console.error('[v0] Error fetching company data:', error)
-    return NextResponse.json({ 
-      error: 'Błąd podczas pobierania danych. Spróbuj ponownie lub wprowadź dane ręcznie.',
-      nip: cleanNip
-    }, { status: 500 })
+    
+    // Zawsze wyloguj się jeśli mamy SID
+    if (sid) {
+      try {
+        await logoutFromBir(sid)
+      } catch {}
+    }
+
+    return NextResponse.json(
+      {
+        error: 'Błąd podczas pobierania danych z rejestrów. Sprawdź połączenie i spróbuj ponownie.',
+        nip: cleanNip,
+      },
+      { status: 500 }
+    )
   }
 }
