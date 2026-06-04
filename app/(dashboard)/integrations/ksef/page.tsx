@@ -343,10 +343,19 @@ export default function KsefIntegrationPage() {
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-100">
                   <FileText className="h-6 w-6 text-blue-600" />
                 </div>
-                <Badge className={statusConfig.color}>
-                  <StatusIcon className="h-3 w-3 mr-1" />
-                  {statusConfig.label}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge className={statusConfig.color}>
+                    <StatusIcon className="h-3 w-3 mr-1" />
+                    {statusConfig.label}
+                  </Badge>
+                  {(!integration || integration.connection_status === 'not_connected') && (
+                    <Link href="/integrations/ksef/configure">
+                      <Button size="sm" variant="outline">
+                        Konfiguruj
+                      </Button>
+                    </Link>
+                  )}
+                </div>
               </div>
               <h2 className="text-lg font-semibold mb-1">Krajowy System e-Faktur</h2>
               <p className="text-sm text-muted-foreground mb-5">
