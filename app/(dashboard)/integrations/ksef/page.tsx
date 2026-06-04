@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { 
   ArrowLeft, 
   CheckCircle2, 
@@ -27,6 +28,8 @@ import {
   FileKey,
   Users,
   HelpCircle,
+  Download,
+  Calendar,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
@@ -99,6 +102,20 @@ export default function KsefIntegrationPage() {
   const [canReceiveInvoices, setCanReceiveInvoices] = useState(true)
   const [canSendInvoices, setCanSendInvoices] = useState(false)
   
+  // Sync modal state
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false)
+  const [syncDateFrom, setSyncDateFrom] = useState('')
+  const [syncDateTo, setSyncDateTo] = useState('')
+  const [syncDirection, setSyncDirection] = useState<'incoming' | 'outgoing' | 'both'>('incoming')
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [syncResult, setSyncResult] = useState<{
+    success: boolean
+    invoicesFetched: number
+    documentsSaved: number
+    duplicatesSkipped: number
+    errors: string[]
+    message?: string
+  } | null>(null)
   // Fetch existing integration
   useEffect(() => {
     async function fetchIntegration() {
@@ -224,6 +241,60 @@ export default function KsefIntegrationPage() {
       toast.error('Blad testu polaczenia')
     } finally {
       setIsTesting(false)
+    }
+  }
+  
+  const handleSync = async () => {
+    if (!activeCompany) {
+      toast.error('Brak aktywnej firmy')
+      return
+    }
+    
+    if (!syncDateFrom || !syncDateTo) {
+      toast.error('Podaj zakres dat')
+      return
+    }
+    
+    if (new Date(syncDateFrom) > new Date(syncDateTo)) {
+      toast.error('Data "od" nie może być większa niż data "do"')
+      return
+    }
+    
+    setIsSyncing(true)
+    setSyncResult(null)
+    
+    try {
+      const response = await fetch('/api/integrations/ksef/sync-invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          date_from: syncDateFrom,
+          date_to: syncDateTo,
+          direction: syncDirection,
+        }),
+      })
+      
+      const data = await response.json()
+      setSyncResult(data)
+      
+      if (response.ok && data.success) {
+        toast.success(`Pobrano ${data.invoicesFetched} faktur, zapisano ${data.documentsSaved} dokumentów`)
+      } else if (!response.ok) {
+        toast.error(data.error || 'Błąd synchronizacji')
+      }
+    } catch (error) {
+      console.error('Error syncing invoices:', error)
+      toast.error('Błąd komunikacji z serwerem')
+      setSyncResult({
+        success: false,
+        invoicesFetched: 0,
+        documentsSaved: 0,
+        duplicatesSkipped: 0,
+        errors: ['Błąd sieci - sprawdź połączenie'],
+      })
+    } finally {
+      setIsSyncing(false)
     }
   }
   
@@ -538,8 +609,146 @@ export default function KsefIntegrationPage() {
                   </Label>
                 </div>
               </div>
+              
+              {/* Sync Button */}
+              <div className="pt-4 border-t mt-4">
+                <Button
+                  onClick={() => setIsSyncModalOpen(true)}
+                  disabled={!integration?.encrypted_token || integration.connection_status !== 'connected'}
+                  className="w-full"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Pobierz faktury z KSeF
+                </Button>
+              </div>
             </CardContent>
           </Card>
+
+          {/* Sync Modal */}
+          <Dialog open={isSyncModalOpen} onOpenChange={setIsSyncModalOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Pobierz faktury z KSeF</DialogTitle>
+                <DialogDescription>Wybierz zakres dat i kierunek synchronizacji</DialogDescription>
+              </DialogHeader>
+              
+              <div className="space-y-4">
+                {/* Company Info */}
+                <div className="p-3 rounded-lg bg-muted">
+                  <p className="text-xs text-muted-foreground mb-1">Firma</p>
+                  <p className="font-medium text-sm">{activeCompany?.name}</p>
+                  <p className="text-xs text-muted-foreground">NIP: {activeCompany?.nip}</p>
+                </div>
+                
+                {/* Date From */}
+                <div>
+                  <Label htmlFor="date-from" className="text-sm mb-1">Od daty</Label>
+                  <Input
+                    id="date-from"
+                    type="date"
+                    value={syncDateFrom}
+                    onChange={(e) => setSyncDateFrom(e.target.value)}
+                  />
+                </div>
+                
+                {/* Date To */}
+                <div>
+                  <Label htmlFor="date-to" className="text-sm mb-1">Do daty</Label>
+                  <Input
+                    id="date-to"
+                    type="date"
+                    value={syncDateTo}
+                    onChange={(e) => setSyncDateTo(e.target.value)}
+                  />
+                </div>
+                
+                {/* Direction */}
+                <div>
+                  <Label className="text-sm mb-2">Kierunek</Label>
+                  <RadioGroup value={syncDirection} onValueChange={(v) => setSyncDirection(v as 'incoming' | 'outgoing' | 'both')}>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="incoming" id="dir-incoming" />
+                      <Label htmlFor="dir-incoming" className="cursor-pointer text-sm">Przychodzące (zakupowe)</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="outgoing" id="dir-outgoing" />
+                      <Label htmlFor="dir-outgoing" className="cursor-pointer text-sm">Wychodzące (sprzedażowe)</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="both" id="dir-both" />
+                      <Label htmlFor="dir-both" className="cursor-pointer text-sm">Oba kierunki</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                
+                {/* Sync Results */}
+                {syncResult && (
+                  <div className={`p-3 rounded-lg space-y-2 ${syncResult.success ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                    {syncResult.success ? (
+                      <>
+                        <div className="flex gap-2 text-green-700">
+                          <CheckCircle2 className="h-5 w-5 flex-shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium text-sm">Synchronizacja udana</p>
+                            <p className="text-xs mt-1">Pobrano: {syncResult.invoicesFetched} faktur</p>
+                            <p className="text-xs">Zapisano: {syncResult.documentsSaved} dokumentów</p>
+                            {syncResult.duplicatesSkipped > 0 && (
+                              <p className="text-xs">Pominięto duplikaty: {syncResult.duplicatesSkipped}</p>
+                            )}
+                          </div>
+                        </div>
+                        <Link href="/invoices?source=ksef" className="inline-block">
+                          <Button variant="outline" size="sm" className="w-full text-blue-600">
+                            <ExternalLink className="h-3 w-3 mr-1" />
+                            Zobacz dokumenty z KSeF
+                          </Button>
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex gap-2 text-red-700">
+                          <XCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium text-sm">{syncResult.message || 'Błąd synchronizacji'}</p>
+                            {syncResult.errors && syncResult.errors.length > 0 && (
+                              <ul className="text-xs mt-1 space-y-1">
+                                {syncResult.errors.map((err, i) => (
+                                  <li key={i}>• {err}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                
+                {/* Buttons */}
+                <div className="flex gap-2 pt-2">
+                  <Button
+                    onClick={handleSync}
+                    disabled={isSyncing || !syncDateFrom || !syncDateTo}
+                    className="flex-1"
+                  >
+                    {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                    {isSyncing ? 'Pobieranie...' : 'Pobierz'}
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setIsSyncModalOpen(false)
+                      setSyncResult(null)
+                    }}
+                    variant="outline"
+                    disabled={isSyncing}
+                    className="flex-1"
+                  >
+                    Zamknij
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           {/* Instructions Card */}
           <Card>

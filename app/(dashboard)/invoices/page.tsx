@@ -143,11 +143,18 @@ export default function InvoicesPage() {
   const [filterDateTo, setFilterDateTo] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   
-  // Handle ?new=1 parameter
+  // Handle ?new=1 parameter and ?source=ksef
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search)
     if (searchParams.get('new') === '1') {
       setIsAddInvoiceOpen(true)
+      router.replace('/invoices')
+    }
+    
+    // Handle source filter from URL (e.g., from KSeF sync modal)
+    const source = searchParams.get('source')
+    if (source) {
+      setFilterSource(source)
       router.replace('/invoices')
     }
   }, [router])
