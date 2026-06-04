@@ -428,40 +428,53 @@ export default function KsefIntegrationPage() {
                 Wykonaj ponizsze kroki aby skonfigurowac integracje
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
+              {/* Action Button */}
+              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
+                <Button 
+                  className="w-full mb-3"
+                  size="lg"
+                  onClick={() => window.open('https://ksef.podatki.gov.pl/aplikacja-podatnika-ksef-20/', '_blank')}
+                >
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Otwórz Aplikacje Podatnika KSeF
+                </Button>
+                <p className="text-sm text-gray-700">
+                  Zaloguj się w oficjalnej Aplikacji Podatnika KSeF, wybierz firme, wygeneruj token albo certyfikat, a następnie wróć tutaj i wklej dane autoryzacji.
+                </p>
+              </div>
+
+              {/* Instructions Steps */}
               <ol className="space-y-3 text-sm">
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">1</span>
                   <div>
-                    <p className="font-medium">Zaloguj sie do Aplikacji Podatnika KSeF 2.0</p>
-                    <a 
-                      href="https://ksef.mf.gov.pl" 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline inline-flex items-center gap-1 text-xs"
-                    >
-                      ksef.mf.gov.pl <ExternalLink className="h-3 w-3" />
-                    </a>
+                    <p className="font-medium">Kliknij przycisk aby otworzyc Aplikacje Podatnika KSeF 2.0</p>
+                    <p className="text-xs text-muted-foreground">Otworzy się nowa karta z serwisem podatki.gov.pl</p>
                   </div>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">2</span>
-                  <p>Wybierz firme (NIP: {activeCompany.nip})</p>
+                  <p>Zaloguj sie swoimi danymi (login i haslo z podatki.gov.pl)</p>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">3</span>
-                  <p>Wygeneruj token autoryzacyjny lub przygotuj certyfikat</p>
+                  <p>Wybierz firme (NIP: {activeCompany.nip})</p>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">4</span>
-                  <p>Upewnij sie, ze masz uprawnienie do przegladania/odbierania faktur</p>
+                  <p>Wygeneruj token autoryzacyjny lub przygotuj certyfikat</p>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">5</span>
-                  <p>Wklej token ponizej i wybierz srodowisko</p>
+                  <p>Upewnij sie, ze masz uprawnienie do przegladania/odbierania faktur</p>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">6</span>
+                  <p>Wróć tutaj, wklej token ponizej i wybierz srodowisko</p>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">7</span>
                   <p>Kliknij &quot;Zapisz integracje&quot; a nastepnie &quot;Sprawdz polaczenie&quot;</p>
                 </li>
               </ol>

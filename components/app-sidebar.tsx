@@ -153,9 +153,15 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Dostepy firmy', 
+      title: 'Dostępy firmy', 
       icon: Users, 
       href: '/client/my-accountants',
+      badge: null,
+    },
+    { 
+      title: 'Integracje', 
+      icon: Plug, 
+      href: '/integrations',
       badge: null,
     },
   ]
@@ -213,14 +219,14 @@ export function AppSidebar() {
 
   const managementNavItems = [
     { 
-      title: 'Uzytk. i uprawnienia', 
+      title: 'Użytk. i uprawnienia', 
       icon: Users, 
       href: '/users',
       badge: null,
       requiresAdmin: true,
     },
     { 
-      title: 'Numery telefonow', 
+      title: 'Numery telefonów', 
       icon: Phone, 
       href: '/settings/phones',
       badge: null,
@@ -247,7 +253,7 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Historia dzialan', 
+      title: 'Historia działań', 
       icon: History, 
       href: '/activity',
       badge: null,
