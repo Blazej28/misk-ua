@@ -146,9 +146,6 @@ export default function KsefIntegrationPage() {
         
         if (data.integration) {
           setIntegration(data.integration)
-          setAuthMethod(data.integration.auth_method)
-          setCanReceiveInvoices(data.integration.can_receive_invoices)
-          setCanSendInvoices(data.integration.can_send_invoices)
         }
       } catch (error) {
         console.error('Error fetching integration:', error)
