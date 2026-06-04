@@ -179,6 +179,12 @@ export function AppSidebar() {
       badge: null,
     },
     { 
+      title: 'Produkty i usługi', 
+      icon: Receipt, 
+      href: '/invoices/products',
+      badge: null,
+    },
+    { 
       title: 'Dokumenty', 
       icon: FolderOpen, 
       href: '/documents',

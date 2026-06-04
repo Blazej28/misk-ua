@@ -1333,3 +1333,35 @@ export interface AIResponseToImprove {
   accountantFeedback?: AccountantFeedbackType
 }
 
+// ==================== PRODUCTS & SERVICES ====================
+export type ProductType = 'product' | 'service'
+
+export interface Product {
+  id: string
+  company_id: string
+  name: string
+  description?: string
+  type: ProductType
+  unit: string
+  net_price: number
+  vat_rate: number
+  currency: string
+  sku?: string
+  ean?: string
+  gtu_code?: string
+  pkwiu_code?: string
+  is_stock_tracked: boolean
+  stock_quantity: number
+  min_stock_quantity: number
+  purchase_price: number
+  is_active: boolean
+  created_at: string
+  updated_at?: string
+}
+
+export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
+  product: 'Produkt',
+  service: 'Usługa',
+}
+
+

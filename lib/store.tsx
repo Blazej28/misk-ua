@@ -10,6 +10,7 @@ import type {
   InvoicePayment,
   PaymentStatus,
   Contractor,
+  Product,
   Document,
   MonthlyAccountingPeriod,
   Approval,
@@ -36,6 +37,7 @@ import {
   mockNotifications,
   mockActivityLogs,
   mockMissingDocuments,
+  mockProducts,
 } from './mock-data'
 
 // Generate unique IDs
@@ -49,6 +51,7 @@ interface DataStore {
   invoices: Invoice[]
   invoicePayments: InvoicePayment[]
   contractors: Contractor[]
+  products: Product[]
   documents: Document[]
   monthlyPeriods: MonthlyAccountingPeriod[]
   approvals: Approval[]
@@ -100,6 +103,13 @@ interface DataStore {
   deleteContractor: (id: string) => void
   getCompanyContractors: (companyId: string) => Contractor[]
   getContractorById: (id: string) => Contractor | undefined
+
+  // Product CRUD
+  addProduct: (product: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => Product
+  updateProduct: (id: string, updates: Partial<Product>) => void
+  deleteProduct: (id: string) => void
+  getCompanyProducts: (companyId: string) => Product[]
+  getProductById: (id: string) => Product | undefined
 
   // Document CRUD
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
@@ -169,6 +179,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices)
   const [invoicePayments, setInvoicePayments] = useState<InvoicePayment[]>([])
   const [contractors, setContractors] = useState<Contractor[]>(mockContractors)
+  const [products, setProducts] = useState<Product[]>(mockProducts)
   const [documents, setDocuments] = useState<Document[]>(mockDocuments)
   const [monthlyPeriods, setMonthlyPeriods] = useState<MonthlyAccountingPeriod[]>(mockMonthlyPeriods)
   const [approvals, setApprovals] = useState<Approval[]>(mockApprovals)
@@ -188,6 +199,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         if (data.companyUsers) setCompanyUsers(data.companyUsers)
         if (data.invoices) setInvoices(data.invoices)
         if (data.contractors) setContractors(data.contractors)
+        if (data.products) setProducts(data.products)
         if (data.documents) setDocuments(data.documents)
         if (data.monthlyPeriods) setMonthlyPeriods(data.monthlyPeriods)
         if (data.approvals) setApprovals(data.approvals)
@@ -210,6 +222,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         companyUsers,
         invoices,
         contractors,
+        products,
         documents,
         monthlyPeriods,
         approvals,
@@ -222,7 +235,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.error('[v0] Failed to save data to localStorage:', e)
     }
-  }, [users, companies, companyUsers, invoices, contractors, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
+  }, [users, companies, companyUsers, invoices, contractors, products, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
 
   const now = () => new Date().toISOString()
 
@@ -494,6 +507,41 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const getContractorById = useCallback((id: string): Contractor | undefined => {
     return contractors.find(c => c.id === id)
   }, [contractors])
+
+  // Product CRUD
+  const addProduct = useCallback((product: Omit<Product, 'id' | 'created_at' | 'updated_at'>): Product => {
+    const newProduct: Product = {
+      ...product,
+      id: generateId('prod'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setProducts(prev => [...prev, newProduct])
+    return newProduct
+  }, [])
+
+  const updateProduct = useCallback((id: string, updates: Partial<Product>) => {
+    setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updates, updated_at: now() } : p))
+  }, [])
+
+  const deleteProduct = useCallback((id: string) => {
+    // Check if product is used in any invoice items
+    const isUsed = invoices.some(i => i.items.some(item => item.product_id === id))
+    if (isUsed) {
+      // Instead of deleting, deactivate the product
+      updateProduct(id, { is_active: false })
+      return
+    }
+    setProducts(prev => prev.filter(p => p.id !== id))
+  }, [invoices])
+
+  const getCompanyProducts = useCallback((companyId: string): Product[] => {
+    return products.filter(p => p.company_id === companyId)
+  }, [products])
+
+  const getProductById = useCallback((id: string): Product | undefined => {
+    return products.find(p => p.id === id)
+  }, [products])
 
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
@@ -786,6 +834,11 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     deleteContractor,
     getCompanyContractors,
     getContractorById,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    getCompanyProducts,
+    getProductById,
     addDocument,
     updateDocument,
     deleteDocument,
