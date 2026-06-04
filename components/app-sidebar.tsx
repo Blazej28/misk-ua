@@ -24,6 +24,7 @@ import {
   Bot,
   Phone,
   Calculator,
+  Plug,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -193,14 +194,14 @@ export function AppSidebar() {
 
   const managementNavItems = [
     { 
-      title: 'Użytkownicy i uprawnienia', 
+      title: 'Uzytk. i uprawnienia', 
       icon: Users, 
       href: '/users',
       badge: null,
       requiresAdmin: true,
     },
     { 
-      title: 'Numery telefonów', 
+      title: 'Numery telefonow', 
       icon: Phone, 
       href: '/settings/phones',
       badge: null,
@@ -211,7 +212,14 @@ export function AppSidebar() {
       icon: Building2, 
       href: '/companies',
       badge: null,
-      requiresAdmin: true, // Dostępne dla adminów i właścicieli firm
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Integracje', 
+      icon: Plug, 
+      href: '/integrations',
+      badge: null,
+      requiresAdmin: true,
     },
     { 
       title: 'Archiwum', 
@@ -220,7 +228,7 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Historia działań', 
+      title: 'Historia dzialan', 
       icon: History, 
       href: '/activity',
       badge: null,
