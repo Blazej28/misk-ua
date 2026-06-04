@@ -2,7 +2,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, MessageCircle, Mail } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 
@@ -130,49 +130,37 @@ export default function KsefIntegrationPage() {
         </CardContent>
       </Card>
 
-      {/* Section 3: Troubleshooting */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Rozwiązywanie problemów</CardTitle>
-          <CardDescription>Częste problemy i jak je rozwiązać</CardDescription>
+      {/* Section 3: Help & Support */}
+      <Card className="border-amber-200 bg-amber-50">
+        <CardHeader className="bg-white border-b">
+          <CardTitle>Potrzebujesz pomocy?</CardTitle>
+          <CardDescription>Masz pytania dotyczące integracji KSeF?</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-2">
-            <p className="font-medium text-sm">Sprawdź następujące punkty:</p>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              <li>✓ Czy jesteś zalogowany do portalu KSeF właściwym kontem?</li>
-              <li>✓ Czy NIP jest wpisany poprawnie (10 cyfr, bez spacji)?</li>
-              <li>✓ Czy nazwa firmy zgadza się z wpisem w KRS lub CEIDG?</li>
-              <li>✓ Czy wybrałeś obydwa uprawnienia (wystawiania i przeglądania)?</li>
-              <li>✓ Czy masz uprawnienia administratora w systemie KSeF?</li>
-              <li>✓ Czy uprawnienia zostały aktywowane na portalu KSeF?</li>
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
+        <CardContent className="pt-6">
+          <div className="text-center space-y-6">
+            <p className="text-sm text-gray-700">
+              Skontaktuj się bezpośrednio ze swoją księgową. Odpowie na wszystkie Twoje pytania i pomoże w konfiguracji integracji KSeF.
+            </p>
+            
+            <div className="flex flex-col gap-3">
+              <Button asChild className="w-full bg-blue-600 hover:bg-blue-700">
+                <a href="https://wa.me/" target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="h-4 w-4 mr-2" />
+                  Napisz na WhatsApp
+                </a>
+              </Button>
+              <Button asChild className="w-full bg-green-600 hover:bg-green-700">
+                <a href="/client/messages" className="flex items-center justify-center">
+                  <Mail className="h-4 w-4 mr-2" />
+                  Otwórz chat
+                </a>
+              </Button>
+            </div>
 
-      {/* Section 4: Help Links */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Potrzebna pomoc?</CardTitle>
-          <CardDescription>Przydatne zasoby i dokumentacja</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Button asChild className="w-full" variant="outline">
-            <a href="https://www.podatki.gov.pl/ksef/" target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-4 w-4 mr-2" />
-              Oficjalny portal KSeF
-            </a>
-          </Button>
-          <Button asChild className="w-full" variant="outline">
-            <a href="https://www.podatki.gov.pl/ksef/api-ksef/" target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-4 w-4 mr-2" />
-              Dokumentacja API KSeF
-            </a>
-          </Button>
-          <p className="text-xs text-muted-foreground text-center mt-4">
-            Jeśli problem persystuje, skontaktuj się z zespołem wsparcia
-          </p>
+            <p className="text-xs text-gray-600">
+              Średni czas odpowiedzi: poniżej 2 godzin
+            </p>
+          </div>
         </CardContent>
       </Card>
     </div>
