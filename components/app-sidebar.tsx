@@ -67,10 +67,6 @@ export function AppSidebar() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
-  // Dynamiczna nazwa menu w zależności od liczby firm
-  const hasOneCompany = userCompanies.length === 1
-  const companiesMenuTitle = hasOneCompany ? 'Moja firma' : 'Moje firmy'
-  
   const accountantNavItems = [
     { 
       title: 'Panel księgowej', 
@@ -121,12 +117,6 @@ export function AppSidebar() {
       title: 'Panel klienta', 
       icon: LayoutDashboard, 
       href: '/client',
-      badge: null,
-    },
-    { 
-      title: companiesMenuTitle, 
-      icon: Building2, 
-      href: '/client/my-companies',
       badge: null,
     },
     { 
