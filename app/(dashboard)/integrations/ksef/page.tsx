@@ -276,9 +276,11 @@ export default function KsefIntegrationPage() {
       setSyncResult(data)
       
       if (response.ok && data.success) {
-        toast.success(`Pobrano ${data.invoicesFetched} faktur, zapisano ${data.documentsSaved} dokumentów`)
+        toast.success(`Pobrano ${data.downloaded_count} faktur, zapisano ${data.created_count} dokumentów`)
       } else if (!response.ok) {
-        toast.error(data.error || 'Błąd synchronizacji')
+        toast.error(data.message || data.error || 'Błąd synchronizacji')
+      } else {
+        toast.error(data.message || 'Błąd synchronizacji')
       }
     } catch (error) {
       console.error('Error syncing invoices:', error)
@@ -288,6 +290,7 @@ export default function KsefIntegrationPage() {
         invoicesFetched: 0,
         documentsSaved: 0,
         duplicatesSkipped: 0,
+        message: 'Błąd sieci - sprawdź połączenie',
         errors: ['Błąd sieci - sprawdź połączenie'],
       })
     } finally {
@@ -702,10 +705,10 @@ export default function KsefIntegrationPage() {
                           <CheckCircle2 className="h-5 w-5 flex-shrink-0 mt-0.5" />
                           <div>
                             <p className="font-medium text-sm">Synchronizacja udana</p>
-                            <p className="text-xs mt-1">Pobrano: {syncResult.invoicesFetched} faktur</p>
-                            <p className="text-xs">Zapisano: {syncResult.documentsSaved} dokumentów</p>
-                            {syncResult.duplicatesSkipped > 0 && (
-                              <p className="text-xs">Pominięto duplikaty: {syncResult.duplicatesSkipped}</p>
+                            <p className="text-xs mt-1">Pobrano: {syncResult.invoicesFetched || syncResult.downloaded_count || 0} faktur</p>
+                            <p className="text-xs">Zapisano: {syncResult.documentsSaved || syncResult.created_count || 0} dokumentów</p>
+                            {(syncResult.duplicatesSkipped || syncResult.duplicate_count || 0) > 0 && (
+                              <p className="text-xs">Pominięto duplikaty: {syncResult.duplicatesSkipped || syncResult.duplicate_count || 0}</p>
                             )}
                           </div>
                         </div>
