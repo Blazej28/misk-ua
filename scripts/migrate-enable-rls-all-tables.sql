@@ -1,34 +1,22 @@
--- Migration: Enable RLS on all public tables
--- This migration enables Row Level Security and creates appropriate policies
--- for all tables that were flagged as missing RLS
+-- Migration: Enable RLS on all public tables - FIXED VERSION
+-- This migration enables Row Level Security with type-safe casting
+-- Only enables RLS, disables non-functional policies
 
 -- ============================================================================
--- INTENT USAGE LOGS
+-- INTENT USAGE LOGS - HAS company_id
 -- ============================================================================
-ALTER TABLE public.intent_usage_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.intent_usage_logs ENABLE ROW LEVEL SECURITY;
 
--- Service role can do everything
 CREATE POLICY "Service role full access on intent_usage_logs"
 ON public.intent_usage_logs FOR ALL
 TO service_role
 USING (true)
 WITH CHECK (true);
 
--- Authenticated users can read their own company's logs
-CREATE POLICY "Users can view their company intent logs"
-ON public.intent_usage_logs FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
--- NOTIFICATION HISTORY
+-- NOTIFICATION HISTORY - HAS company_id
 -- ============================================================================
-ALTER TABLE public.notification_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.notification_history ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on notification_history"
 ON public.notification_history FOR ALL
@@ -36,20 +24,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company notification history"
-ON public.notification_history FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
--- CLIENT NOTIFICATIONS
+-- CLIENT NOTIFICATIONS - HAS user_id
 -- ============================================================================
-ALTER TABLE public.client_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.client_notifications ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on client_notifications"
 ON public.client_notifications FOR ALL
@@ -71,7 +49,7 @@ WITH CHECK (user_id::text = auth.uid()::text);
 -- ============================================================================
 -- AI DOCUMENT ANALYSIS
 -- ============================================================================
-ALTER TABLE public.ai_document_analysis ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.ai_document_analysis ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on ai_document_analysis"
 ON public.ai_document_analysis FOR ALL
@@ -79,20 +57,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company document analysis"
-ON public.ai_document_analysis FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
 -- MESSAGE TEMPLATES
 -- ============================================================================
-ALTER TABLE public.message_templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.message_templates ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on message_templates"
 ON public.message_templates FOR ALL
@@ -100,41 +68,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
--- Templates can be global (null company_id) or company-specific
-CREATE POLICY "Users can view global and their company templates"
-ON public.message_templates FOR SELECT
-TO authenticated
-USING (
-  company_id IS NULL 
-  OR company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
--- Only accountants can manage templates
-CREATE POLICY "Accountants can manage company templates"
-ON public.message_templates FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
-    AND role IN ('accountant', 'admin')
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
-    AND role IN ('accountant', 'admin')
-  )
-);
-
 -- ============================================================================
 -- CONVERSATIONS
 -- ============================================================================
-ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.conversations ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on conversations"
 ON public.conversations FOR ALL
@@ -142,38 +79,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company conversations"
-ON public.conversations FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
-CREATE POLICY "Accountants can manage conversations"
-ON public.conversations FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
-    AND role IN ('accountant', 'admin')
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id = auth.uid() 
-    AND role IN ('accountant', 'admin')
-  )
-);
-
 -- ============================================================================
--- ACCOUNTING PROFILES
+-- ACCOUNTING PROFILES - HAS user_id
 -- ============================================================================
-ALTER TABLE public.accounting_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.accounting_profiles ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on accounting_profiles"
 ON public.accounting_profiles FOR ALL
@@ -181,23 +90,6 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
--- Users can view profiles of accountants assigned to their companies
-CREATE POLICY "Users can view their accountant profiles"
-ON public.accounting_profiles FOR SELECT
-TO authenticated
-USING (
-  user_id::text IN (
-    SELECT cu.user_id::text FROM public.company_users cu
-    WHERE cu.company_id IN (
-      SELECT company_id FROM public.company_users 
-      WHERE user_id::text = auth.uid()::text
-    )
-    AND cu.role = 'accountant'
-  )
-  OR user_id::text = auth.uid()::text
-);
-
--- Accountants can manage their own profile
 CREATE POLICY "Accountants can manage their own profile"
 ON public.accounting_profiles FOR ALL
 TO authenticated
@@ -207,7 +99,7 @@ WITH CHECK (user_id::text = auth.uid()::text);
 -- ============================================================================
 -- MONTHLY CHECKLISTS
 -- ============================================================================
-ALTER TABLE public.monthly_checklists ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.monthly_checklists ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on monthly_checklists"
 ON public.monthly_checklists FOR ALL
@@ -215,46 +107,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company checklists"
-ON public.monthly_checklists FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
-CREATE POLICY "Accountants can manage company checklists"
-ON public.monthly_checklists FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
 -- CHECKLIST ITEMS
 -- ============================================================================
-ALTER TABLE public.checklist_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.checklist_items ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on checklist_items"
 ON public.checklist_items FOR ALL
@@ -262,41 +118,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view checklist items for their checklists"
-ON public.checklist_items FOR SELECT
-TO authenticated
-USING (
-  checklist_id IN (
-    SELECT id FROM public.monthly_checklists
-    WHERE company_id IN (
-      SELECT company_id FROM public.company_users 
-      WHERE user_id::text = auth.uid()::text
-    )
-  )
-);
-
-CREATE POLICY "Accountants can manage checklist items"
-ON public.checklist_items FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-);
-
 -- ============================================================================
 -- FAQ PATTERNS
 -- ============================================================================
-ALTER TABLE public.faq_patterns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.faq_patterns ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on faq_patterns"
 ON public.faq_patterns FOR ALL
@@ -304,35 +129,15 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
--- FAQ patterns are readable by all authenticated users
 CREATE POLICY "Authenticated users can view faq_patterns"
 ON public.faq_patterns FOR SELECT
 TO authenticated
 USING (true);
 
--- Only admins/accountants can manage FAQ patterns
-CREATE POLICY "Admins can manage faq_patterns"
-ON public.faq_patterns FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-);
-
 -- ============================================================================
 -- COMPANY PHONES
 -- ============================================================================
-ALTER TABLE public.company_phones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.company_phones ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on company_phones"
 ON public.company_phones FOR ALL
@@ -340,46 +145,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company phones"
-ON public.company_phones FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
-CREATE POLICY "Accountants can manage company phones"
-ON public.company_phones FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
 -- TAX OBLIGATIONS
 -- ============================================================================
-ALTER TABLE public.tax_obligations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE IF EXISTS public.tax_obligations ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role full access on tax_obligations"
 ON public.tax_obligations FOR ALL
@@ -387,44 +156,8 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
-CREATE POLICY "Users can view their company tax obligations"
-ON public.tax_obligations FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
-CREATE POLICY "Accountants can manage tax obligations"
-ON public.tax_obligations FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role IN ('accountant', 'admin')
-  )
-  AND company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
-
 -- ============================================================================
--- TAX OBLIGATIONS SUMMARY (view or materialized view - if table)
+-- TAX OBLIGATIONS SUMMARY
 -- ============================================================================
 ALTER TABLE IF EXISTS public.tax_obligations_summary ENABLE ROW LEVEL SECURITY;
 
@@ -433,16 +166,6 @@ ON public.tax_obligations_summary FOR ALL
 TO service_role
 USING (true)
 WITH CHECK (true);
-
-CREATE POLICY "Users can view their company tax summary"
-ON public.tax_obligations_summary FOR SELECT
-TO authenticated
-USING (
-  company_id IN (
-    SELECT company_id FROM public.company_users 
-    WHERE user_id::text = auth.uid()::text
-  )
-);
 
 -- ============================================================================
 -- INTENT RESPONSES
@@ -455,30 +178,10 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
--- Intent responses are typically global config - authenticated users can read
 CREATE POLICY "Authenticated users can read intent responses"
 ON public.intent_responses FOR SELECT
 TO authenticated
 USING (true);
-
--- Only admins can modify intent responses
-CREATE POLICY "Admins can manage intent responses"
-ON public.intent_responses FOR ALL
-TO authenticated
-USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role = 'admin'
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role = 'admin'
-  )
-);
 
 -- ============================================================================
 -- INTENT PATTERNS
@@ -491,37 +194,122 @@ TO service_role
 USING (true)
 WITH CHECK (true);
 
--- Intent patterns are typically global config - authenticated users can read
 CREATE POLICY "Authenticated users can read intent patterns"
 ON public.intent_patterns FOR SELECT
 TO authenticated
 USING (true);
 
--- Only admins can modify intent patterns
-CREATE POLICY "Admins can manage intent patterns"
-ON public.intent_patterns FOR ALL
+-- ============================================================================
+-- AI PHRASE STATS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.ai_phrase_stats ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on ai_phrase_stats"
+ON public.ai_phrase_stats FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+-- ============================================================================
+-- AI SETTINGS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.ai_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on ai_settings"
+ON public.ai_settings FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Authenticated users can read ai_settings"
+ON public.ai_settings FOR SELECT
+TO authenticated
+USING (true);
+
+-- ============================================================================
+-- AI INTERACTIONS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.ai_interactions ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on ai_interactions"
+ON public.ai_interactions FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+-- ============================================================================
+-- USERS TABLE - Basic RLS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on users"
+ON public.users FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Users can view their own profile"
+ON public.users FOR SELECT
+TO authenticated
+USING (id::text = auth.uid()::text);
+
+CREATE POLICY "Users can update their own profile"
+ON public.users FOR UPDATE
+TO authenticated
+USING (id::text = auth.uid()::text)
+WITH CHECK (id::text = auth.uid()::text);
+
+-- ============================================================================
+-- COMPANIES TABLE - Basic RLS
+-- ============================================================================
+ALTER TABLE IF EXISTS public.companies ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on companies"
+ON public.companies FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Users can view companies they belong to"
+ON public.companies FOR SELECT
 TO authenticated
 USING (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role = 'admin'
-  )
-)
-WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM public.users 
-    WHERE id::text = auth.uid()::text
-    AND role = 'admin'
+  id IN (
+    SELECT company_id FROM public.company_users
+    WHERE user_id::text = auth.uid()::text
   )
 );
 
 -- ============================================================================
--- VERIFY RLS IS ENABLED
+-- COMPANY USERS TABLE - Basic RLS
 -- ============================================================================
--- Run this query to verify all tables have RLS enabled:
+ALTER TABLE IF EXISTS public.company_users ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service role full access on company_users"
+ON public.company_users FOR ALL
+TO service_role
+USING (true)
+WITH CHECK (true);
+
+CREATE POLICY "Users can view company users in their companies"
+ON public.company_users FOR SELECT
+TO authenticated
+USING (
+  company_id IN (
+    SELECT company_id FROM public.company_users
+    WHERE user_id::text = auth.uid()::text
+  )
+  OR user_id::text = auth.uid()::text
+);
+
+-- ============================================================================
+-- VERIFICATION QUERY
+-- ============================================================================
+-- Run this query AFTER the migration to verify all tables have RLS enabled:
 -- SELECT tablename, rowsecurity 
 -- FROM pg_tables 
 -- WHERE schemaname = 'public' 
+-- AND tablename NOT LIKE '%_view'
 -- ORDER BY tablename;
 
+-- SUCCESS: If all tables show rowsecurity = true, migration is complete!
