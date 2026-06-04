@@ -607,7 +607,7 @@ export default function KsefIntegrationPage() {
               <Button 
                 variant="outline" 
                 onClick={handleTestConnection}
-                disabled={isTesting || !integration}
+                disabled={isTesting || (!integration?.encrypted_token && !token)}
               >
                 {isTesting ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
