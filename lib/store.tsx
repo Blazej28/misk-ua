@@ -73,6 +73,16 @@ interface DataStore {
   addInvoice: (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
   updateInvoice: (id: string, updates: Partial<Invoice>) => void
   deleteInvoice: (id: string) => void
+  
+  // Invoice document operations (correction, advance, final)
+  createCorrectionInvoice: (sourceInvoiceId: string, correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>) => Invoice | null
+  createAdvanceInvoice: (advance: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
+  createFinalInvoice: (finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>, advanceInvoiceIds: string[]) => Invoice | null
+  
+  // Get related invoices
+  getCorrectionInvoices: (sourceInvoiceId: string) => Invoice[]
+  getAdvanceInvoices: (companyId: string) => Invoice[]
+  getLinkedAdvances: (finalInvoiceId: string) => Invoice[]
 
   // Contractor CRUD
   addContractor: (contractor: Omit<Contractor, 'id' | 'created_at'>) => Contractor
@@ -285,6 +295,90 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const deleteInvoice = useCallback((id: string) => {
     setInvoices(prev => prev.filter(i => i.id !== id))
   }, [])
+  
+  // Invoice document operations
+  const createCorrectionInvoice = useCallback((sourceInvoiceId: string, correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>): Invoice | null => {
+    const sourceInvoice = invoices.find(i => i.id === sourceInvoiceId)
+    if (!sourceInvoice) return null
+    
+    // Validate source invoice
+    if (!['issued', 'sent', 'paid'].includes(sourceInvoice.status)) return null
+    if (!['vat', 'non_vat'].includes(sourceInvoice.invoice_type)) return null
+    
+    const correctionInvoice: Invoice = {
+      ...correction,
+      id: generateId('inv'),
+      invoice_type: 'correction',
+      related_document_id: sourceInvoiceId,
+      created_at: now(),
+      updated_at: now(),
+    }
+    setInvoices(prev => [...prev, correctionInvoice])
+    return correctionInvoice
+  }, [invoices])
+  
+  const createAdvanceInvoice = useCallback((advance: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
+    const advanceInvoice: Invoice = {
+      ...advance,
+      id: generateId('inv'),
+      invoice_type: 'advance',
+      created_at: now(),
+      updated_at: now(),
+    }
+    setInvoices(prev => [...prev, advanceInvoice])
+    return advanceInvoice
+  }, [])
+  
+  const createFinalInvoice = useCallback((finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>, advanceInvoiceIds: string[]): Invoice | null => {
+    // Validate all advance invoices exist and are valid
+    const advances = invoices.filter(i => advanceInvoiceIds.includes(i.id))
+    if (advances.length !== advanceInvoiceIds.length) return null
+    if (!advances.every(a => a.invoice_type === 'advance')) return null
+    
+    // All advances must be from same contractor
+    const contractors = new Set(advances.map(a => a.contractor_id))
+    if (contractors.size > 1) return null
+    if ([...contractors][0] !== finalInvoice.contractor_id) return null
+    
+    // Total advance amount cannot exceed final amount
+    const totalAdvance = advances.reduce((sum, a) => sum + a.gross_amount, 0)
+    if (totalAdvance > finalInvoice.gross_amount) return null
+    
+    const finalInv: Invoice = {
+      ...finalInvoice,
+      id: generateId('inv'),
+      invoice_type: 'final',
+      advance_invoice_ids_linked: advanceInvoiceIds,
+      total_advance_amount: totalAdvance,
+      created_at: now(),
+      updated_at: now(),
+    }
+    setInvoices(prev => [...prev, finalInv])
+    return finalInv
+  }, [invoices])
+  
+  const getCorrectionInvoices = useCallback((sourceInvoiceId: string): Invoice[] => {
+    return invoices.filter(i => 
+      i.invoice_type === 'correction' && 
+      i.related_document_id === sourceInvoiceId
+    )
+  }, [invoices])
+  
+  const getAdvanceInvoices = useCallback((companyId: string): Invoice[] => {
+    return invoices.filter(i => 
+      i.company_id === companyId && 
+      i.invoice_type === 'advance'
+    )
+  }, [invoices])
+  
+  const getLinkedAdvances = useCallback((finalInvoiceId: string): Invoice[] => {
+    const finalInvoice = invoices.find(i => i.id === finalInvoiceId)
+    if (!finalInvoice?.advance_invoice_ids_linked) return []
+    
+    return invoices.filter(i => 
+      finalInvoice.advance_invoice_ids_linked!.includes(i.id)
+    )
+  }, [invoices])
 
   // Contractor CRUD
   const addContractor = useCallback((contractor: Omit<Contractor, 'id' | 'created_at'>): Contractor => {
@@ -584,6 +678,12 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     addInvoice,
     updateInvoice,
     deleteInvoice,
+    createCorrectionInvoice,
+    createAdvanceInvoice,
+    createFinalInvoice,
+    getCorrectionInvoices,
+    getAdvanceInvoices,
+    getLinkedAdvances,
     addContractor,
     updateContractor,
     deleteContractor,

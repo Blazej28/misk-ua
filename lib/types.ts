@@ -277,6 +277,39 @@ export const KSEF_STATUS_LABELS: Record<KsefStatus, string> = {
   error: 'Błąd',
 }
 
+// Invoice document relationships validation
+export interface InvoiceValidation {
+  canCreateCorrection: boolean // Can create correction for this invoice
+  canCreateFinal: boolean       // Can create final invoice
+  canBeCorrected: boolean       // This invoice can be corrected
+  canBeUsedAsAdvance: boolean   // Can be used in final invoice
+  allowedStatuses: InvoiceStatus[] // Allowed statuses for certain operations
+}
+
+export const INVOICE_DOCUMENT_RULES = {
+  // Correction: can only be created for issued/sent/paid invoices
+  correction: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: ['issued', 'sent', 'paid'] as InvoiceStatus[],
+    requiresSourceInvoice: true,
+    requiresReason: true,
+  },
+  // Advance: can be standalone or linked to final
+  advance: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: [],
+    requiresSourceInvoice: false,
+    requiresReason: false,
+  },
+  // Final: can link multiple advances, should reference them
+  final: {
+    baseTypes: ['vat', 'non_vat'] as InvoiceType[],
+    allowedSourceStatuses: [],
+    requiresSourceInvoice: false,
+    requiresReason: false,
+  },
+} as const
+
 export interface Invoice {
   id: string
   company_id: string
@@ -325,6 +358,18 @@ export interface Invoice {
   
   // Relations
   related_document_id?: string
+  
+  // Correction invoice (korekta) specific
+  correction_reason?: string
+  corrected_fields?: string[] // List of fields that were corrected
+  corrected_values?: Record<string, { before: unknown, after: unknown }>
+  
+  // Advance invoice (zaliczka) specific
+  advance_invoice_ids?: string[] // Invoice IDs that use this advance
+  total_advance_amount?: number // Sum of all advance invoices
+  
+  // Final invoice (faktura końcowa) specific
+  advance_invoice_ids_linked?: string[] // Advance invoices included in this final
   
   // Source tracking
   source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'import'
