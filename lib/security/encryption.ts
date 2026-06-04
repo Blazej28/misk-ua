@@ -94,3 +94,13 @@ export function decryptToken(encryptedData: string): string {
 export function isEncrypted(value: string): boolean {
   return value.startsWith('encrypted:')
 }
+
+/**
+ * Generate a random string for session IDs, tokens, etc.
+ * @param length Length of the random string in characters
+ * @returns Random hex string
+ */
+export function generateRandomString(length: number = 32): string {
+  const bytes = Math.ceil(length / 2)
+  return crypto.randomBytes(bytes).toString('hex').substring(0, length)
+}

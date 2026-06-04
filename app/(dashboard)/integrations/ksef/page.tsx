@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { 
@@ -24,6 +25,8 @@ import {
   Loader2,
   Download,
   Calendar,
+  Link2,
+  Copy,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
@@ -104,6 +107,12 @@ export default function KsefIntegrationPage() {
     errors: string[]
     message?: string
   } | null>(null)
+  
+  // Auth link modal state
+  const [isAuthLinkModalOpen, setIsAuthLinkModalOpen] = useState(false)
+  const [authLink, setAuthLink] = useState<string | null>(null)
+  const [isGeneratingAuthLink, setIsGeneratingAuthLink] = useState(false)
+  const [authLinkError, setAuthLinkError] = useState('')
   // Fetch existing integration
   useEffect(() => {
     async function fetchIntegration() {
@@ -286,6 +295,75 @@ export default function KsefIntegrationPage() {
     }
   }
   
+  const handleGenerateAuthLink = async () => {
+    if (!activeCompany) {
+      toast.error('Brak aktywnej firmy')
+      return
+    }
+    
+    setIsGeneratingAuthLink(true)
+    setAuthLinkError('')
+    setAuthLink(null)
+    
+    try {
+      const response = await fetch('/api/ksef/auth/generate-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+        }),
+      })
+      
+      const data = await response.json()
+      
+      if (response.ok && data.authUrl) {
+        setAuthLink(data.authUrl)
+        toast.success('Link wygenerowany pomyślnie')
+      } else {
+        setAuthLinkError(data.error || 'Błąd generowania linku')
+        toast.error(data.error || 'Błąd generowania linku')
+      }
+    } catch (error) {
+      console.error('Error generating auth link:', error)
+      setAuthLinkError('Błąd komunikacji z serwerem')
+      toast.error('Błąd komunikacji z serwerem')
+    } finally {
+      setIsGeneratingAuthLink(false)
+    }
+  }
+  
+  const handleCopyAuthLink = () => {
+    if (!authLink) return
+    
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(authLink)
+        .then(() => {
+          toast.success('Link skopiowany do schowka')
+        })
+        .catch(() => {
+          copyLinkFallback()
+        })
+    } else {
+      copyLinkFallback()
+    }
+  }
+  
+  const copyLinkFallback = () => {
+    try {
+      const textarea = document.createElement('textarea')
+      textarea.value = authLink!
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+      toast.success('Link skopiowany do schowka')
+    } catch (error) {
+      toast.error('Nie można skopiować linku')
+    }
+  }
+  
   if (!activeCompany) {
     return (
       <div className="p-6">
@@ -416,18 +494,111 @@ export default function KsefIntegrationPage() {
               </div>
               
               {/* Sync Button */}
-              <div className="pt-4 border-t mt-4">
+              <div className="pt-4 border-t mt-4 flex gap-2">
                 <Button
                   onClick={() => setIsSyncModalOpen(true)}
                   disabled={!integration?.encrypted_token || integration.connection_status !== 'connected'}
-                  className="w-full"
+                  className="flex-1"
                 >
                   <Download className="h-4 w-4 mr-2" />
                   Pobierz faktury z KSeF
                 </Button>
+                <Button
+                  onClick={() => setIsAuthLinkModalOpen(true)}
+                  variant="outline"
+                  className="flex-1"
+                >
+                  <Link2 className="h-4 w-4 mr-2" />
+                  Link dla klienta
+                </Button>
               </div>
             </CardContent>
           </Card>
+
+          {/* Auth Link Modal */}
+          <Dialog open={isAuthLinkModalOpen} onOpenChange={setIsAuthLinkModalOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Link do autoryzacji KSeF dla klienta</DialogTitle>
+                <DialogDescription>Wyślij ten link do Twojego klienta aby autoryzował dostęp do KSeF</DialogDescription>
+              </DialogHeader>
+              
+              <div className="space-y-4">
+                {/* Company Info */}
+                <div className="p-3 rounded-lg bg-muted">
+                  <p className="text-xs text-muted-foreground mb-1">Firma</p>
+                  <p className="font-medium text-sm">{activeCompany?.name}</p>
+                  <p className="text-xs text-muted-foreground">NIP: {activeCompany?.nip}</p>
+                </div>
+                
+                {/* Error */}
+                {authLinkError && (
+                  <Alert className="border-red-200 bg-red-50">
+                    <AlertTriangle className="h-4 w-4 text-red-600" />
+                    <AlertDescription className="text-red-800 text-sm">
+                      {authLinkError}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                
+                {/* Auth Link */}
+                {authLink && (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Link autoryzacji:</p>
+                    <div className="p-3 bg-gray-50 rounded border border-gray-200 break-all">
+                      <code className="text-xs font-mono text-gray-700">{authLink}</code>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Link wygasa za 24 godziny
+                    </p>
+                  </div>
+                )}
+                
+                {/* Buttons */}
+                <div className="flex gap-2 pt-2">
+                  {!authLink ? (
+                    <Button
+                      onClick={handleGenerateAuthLink}
+                      disabled={isGeneratingAuthLink}
+                      className="flex-1"
+                    >
+                      {isGeneratingAuthLink ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Generowanie...
+                        </>
+                      ) : (
+                        <>
+                          <Link2 className="h-4 w-4 mr-2" />
+                          Wygeneruj link
+                        </>
+                      )}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        onClick={handleCopyAuthLink}
+                        className="flex-1"
+                      >
+                        <Copy className="h-4 w-4 mr-2" />
+                        Skopiuj link
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setAuthLink(null)
+                          setAuthLinkError('')
+                        }}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        Nowy link
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           {/* Sync Modal */}
           <Dialog open={isSyncModalOpen} onOpenChange={setIsSyncModalOpen}>
