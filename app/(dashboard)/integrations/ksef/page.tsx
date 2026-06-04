@@ -79,11 +79,11 @@ export default function KsefIntegrationPage() {
             </div>
             <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-green-900">Pole 2: NIP podmiotu uprawnianego</h5>
-              <p className="text-sm text-green-800">Wpisz NIP Twojej firmy (bez spacji i myślników): <strong>7712928529</strong></p>
+              <p className="text-sm text-green-800">Wpisz NIP (bez spacji i myślników): <strong>7712928529</strong></p>
             </div>
             <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-purple-900">Pole 3: Pełna nazwa podmiotu</h5>
-              <p className="text-sm text-purple-800">Wpisz pełną nazwę Twojej firmy: <strong>Twoja Super Księgowa</strong></p>
+              <p className="text-sm text-purple-800">Wpisz pełną nazwę: <strong>Twoja Super Księgowa</strong></p>
             </div>
             <div className="border-l-4 border-orange-500 bg-orange-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-orange-900">Pole 4: Zakres uprawnień</h5>
