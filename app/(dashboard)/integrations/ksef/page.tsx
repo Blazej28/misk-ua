@@ -27,6 +27,7 @@ import {
   Calendar,
   Link2,
   Copy,
+  ChevronRight,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
@@ -452,6 +453,16 @@ export default function KsefIntegrationPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Quick Action: Configuration Wizard */}
+          {(!integration || integration.connection_status === 'not_connected') && (
+            <Link href="/integrations/ksef/wizard">
+              <Button className="w-full bg-blue-600 hover:bg-blue-700 h-12">
+                <ChevronRight className="h-5 w-5 mr-2" />
+                Kreator konfiguracji KSeF
+              </Button>
+            </Link>
+          )}
 
           {/* Integration Scope Card */}
           <Card>
