@@ -113,6 +113,27 @@ export default function KsefIntegrationPage() {
   const [authLink, setAuthLink] = useState<string | null>(null)
   const [isGeneratingAuthLink, setIsGeneratingAuthLink] = useState(false)
   const [authLinkError, setAuthLinkError] = useState('')
+  
+  // User role for admin-only features
+  const [userRole, setUserRole] = useState<'admin' | 'accountant_admin' | 'super_admin' | 'accountant' | null>(null)
+  
+  // Fetch user role for admin-only features
+  useEffect(() => {
+    async function fetchUserRole() {
+      try {
+        const response = await fetch('/api/auth/me')
+        if (response.ok) {
+          const data = await response.json()
+          setUserRole(data.user?.role || 'accountant')
+        }
+      } catch (error) {
+        console.error('Error fetching user role:', error)
+      }
+    }
+    
+    fetchUserRole()
+  }, [])
+  
   // Fetch existing integration
   useEffect(() => {
     async function fetchIntegration() {
@@ -277,6 +298,89 @@ export default function KsefIntegrationPage() {
       
       if (response.ok && data.success) {
         toast.success(`Pobrano ${data.downloaded_count} faktur, zapisano ${data.created_count} dokumentów`)
+      } else if (!response.ok) {
+        toast.error(data.message || data.error || 'Błąd synchronizacji')
+      } else {
+        toast.error(data.message || 'Błąd synchronizacji')
+      }
+    } catch (error) {
+      console.error('Error syncing invoices:', error)
+      toast.error('Błąd komunikacji z serwerem')
+      setSyncResult({
+        success: false,
+        invoicesFetched: 0,
+        documentsSaved: 0,
+        duplicatesSkipped: 0,
+        message: 'Błąd sieci - sprawdź połączenie',
+        errors: ['Błąd sieci - sprawdź połączenie'],
+      })
+    } finally {
+      setIsSyncing(false)
+    }
+  }
+  
+  const handleQuickSync = async (mode: 'new' | '30days' | 'full') => {
+    if (!activeCompany) {
+      toast.error('Brak aktywnej firmy')
+      return
+    }
+    
+    setIsSyncing(true)
+    setSyncResult(null)
+    
+    let dateFrom: string
+    let dateTo: string
+    
+    const today = new Date()
+    dateTo = today.toISOString().split('T')[0]
+    
+    // Calculate date_from based on mode
+    if (mode === 'new') {
+      // Use last_sync_at or default to 7 days if no last sync
+      if (integration?.last_sync_at) {
+        dateFrom = integration.last_sync_at.split('T')[0]
+      } else {
+        const sevenDaysAgo = new Date(today)
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
+        dateFrom = sevenDaysAgo.toISOString().split('T')[0]
+      }
+    } else if (mode === '30days') {
+      const thirtyDaysAgo = new Date(today)
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+      dateFrom = thirtyDaysAgo.toISOString().split('T')[0]
+    } else {
+      // mode === 'full' - get from 5 years ago
+      const fiveYearsAgo = new Date(today)
+      fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5)
+      dateFrom = fiveYearsAgo.toISOString().split('T')[0]
+    }
+    
+    try {
+      const response = await fetch('/api/integrations/ksef/sync-invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          date_from: dateFrom,
+          date_to: dateTo,
+          direction: 'incoming',
+        }),
+      })
+      
+      const data = await response.json()
+      setSyncResult(data)
+      
+      if (response.ok && data.success) {
+        toast.success(`Pobrano ${data.downloaded_count} faktur, zapisano ${data.created_count} dokumentów`)
+        
+        // Refresh integration data to update last_sync_at
+        if (integration?.id) {
+          const refreshResponse = await fetch(`/api/integrations/ksef/${integration.id}`)
+          if (refreshResponse.ok) {
+            const refreshedIntegration = await refreshResponse.json()
+            setIntegration(refreshedIntegration)
+          }
+        }
       } else if (!response.ok) {
         toast.error(data.message || data.error || 'Błąd synchronizacji')
       } else {
@@ -655,45 +759,68 @@ export default function KsefIntegrationPage() {
                   <p className="text-xs text-muted-foreground">NIP: {activeCompany?.nip}</p>
                 </div>
                 
-                {/* Date From */}
-                <div>
-                  <Label htmlFor="date-from" className="text-sm mb-1">Od daty</Label>
-                  <Input
-                    id="date-from"
-                    type="date"
-                    value={syncDateFrom}
-                    onChange={(e) => setSyncDateFrom(e.target.value)}
-                  />
-                </div>
+                {/* Last Sync Info */}
+                {integration?.last_sync_at && (
+                  <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
+                    <p className="text-xs text-muted-foreground mb-1">Ostatnia synchronizacja</p>
+                    <p className="font-medium text-sm">{new Date(integration.last_sync_at).toLocaleString('pl-PL')}</p>
+                  </div>
+                )}
                 
-                {/* Date To */}
-                <div>
-                  <Label htmlFor="date-to" className="text-sm mb-1">Do daty</Label>
-                  <Input
-                    id="date-to"
-                    type="date"
-                    value={syncDateTo}
-                    onChange={(e) => setSyncDateTo(e.target.value)}
-                  />
-                </div>
-                
-                {/* Direction */}
-                <div>
-                  <Label className="text-sm mb-2">Kierunek</Label>
-                  <RadioGroup value={syncDirection} onValueChange={(v) => setSyncDirection(v as 'incoming' | 'outgoing' | 'both')}>
-                    <div className="flex items-center gap-2">
-                      <RadioGroupItem value="incoming" id="dir-incoming" />
-                      <Label htmlFor="dir-incoming" className="cursor-pointer text-sm">Przychodzące (zakupowe)</Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RadioGroupItem value="outgoing" id="dir-outgoing" />
-                      <Label htmlFor="dir-outgoing" className="cursor-pointer text-sm">Wychodzące (sprzedażowe)</Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RadioGroupItem value="both" id="dir-both" />
-                      <Label htmlFor="dir-both" className="cursor-pointer text-sm">Oba kierunki</Label>
-                    </div>
-                  </RadioGroup>
+                {/* Sync Mode Buttons */}
+                <div className="space-y-2">
+                  {/* Button 1: Pobierz nowe faktury */}
+                  <Button
+                    onClick={() => handleQuickSync('new')}
+                    disabled={isSyncing}
+                    className="w-full justify-start"
+                    variant="outline"
+                  >
+                    {isSyncing ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4 mr-2" />
+                    )}
+                    Pobierz nowe faktury
+                    {integration?.last_sync_at && (
+                      <span className="text-xs text-muted-foreground ml-auto">
+                        od: {new Date(integration.last_sync_at).toLocaleDateString('pl-PL')}
+                      </span>
+                    )}
+                  </Button>
+                  
+                  {/* Button 2: Synchronizuj ostatnie 30 dni */}
+                  <Button
+                    onClick={() => handleQuickSync('30days')}
+                    disabled={isSyncing}
+                    className="w-full justify-start"
+                    variant="outline"
+                  >
+                    {isSyncing ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4 mr-2" />
+                    )}
+                    Synchronizuj ostatnie 30 dni
+                  </Button>
+                  
+                  {/* Button 3: Pobierz pełne archiwum - only for admins */}
+                  {(userRole === 'accountant_admin' || userRole === 'super_admin') && (
+                    <Button
+                      onClick={() => handleQuickSync('full')}
+                      disabled={isSyncing}
+                      className="w-full justify-start"
+                      variant="outline"
+                    >
+                      {isSyncing ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4 mr-2" />
+                      )}
+                      Pobierz pełne archiwum
+                      <span className="text-xs text-muted-foreground ml-auto">tylko dla admins</span>
+                    </Button>
+                  )}
                 </div>
                 
                 {/* Sync Results */}
@@ -741,14 +868,6 @@ export default function KsefIntegrationPage() {
                 
                 {/* Buttons */}
                 <div className="flex gap-2 pt-2">
-                  <Button
-                    onClick={handleSync}
-                    disabled={isSyncing || !syncDateFrom || !syncDateTo}
-                    className="flex-1"
-                  >
-                    {isSyncing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-                    {isSyncing ? 'Pobieranie...' : 'Pobierz'}
-                  </Button>
                   <Button
                     onClick={() => {
                       setIsSyncModalOpen(false)

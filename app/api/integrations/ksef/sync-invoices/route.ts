@@ -273,7 +273,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       console.error('[ksef/sync-invoices] Failed to save history:', error)
     }
 
-    // 12. Return response
+    // 12. Update last_sync_at in ksef_integrations table
+    try {
+      await adminSupabase
+        .from('ksef_integrations')
+        .update({ last_sync_at: new Date().toISOString() })
+        .eq('company_id', company_id)
+    } catch (error) {
+      console.error('[ksef/sync-invoices] Failed to update last_sync_at:', error)
+    }
+
+    // 13. Return response
     return NextResponse.json({
       success: true,
       downloaded_count: allInvoices.length,
