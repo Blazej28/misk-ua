@@ -337,13 +337,46 @@ export interface Invoice {
   // Accounting
   accounting_status?: AccountingStatus
   
-  // KSeF integration
+  // KSeF integration - expanded fields
   ksef_status?: KsefStatus
+  ksef_number?: string
   ksef_reference_number?: string
+  ksef_session_id?: string
+  ksef_received_at?: string
+  ksef_downloaded_at?: string
+  ksef_sent_at?: string
   ksef_upo?: string
   ksef_upo_url?: string
   ksef_error?: string
+  
+  // Direction (sprzedażowa/kosztowa)
+  direction?: 'sales' | 'purchase' | 'unknown'
+  
+  // External ID for duplicate detection
+  external_id?: string
+  
+  // Seller/Buyer/Contractor details for KSeF
+  seller_name?: string
+  seller_nip?: string
+  seller_address?: string
+  
+  buyer_name?: string
+  buyer_nip?: string
+  buyer_address?: string
+  
+  contractor_name?: string
+  contractor_nip?: string
+  
+  // File storage
   xml_url?: string
+  original_file_url?: string
+  pdf_url?: string
+  
+  // Raw data for KSeF
+  raw_ksef_payload?: Record<string, unknown>
+  raw_xml?: string
+  parser_version?: string
+  parser_warnings?: string[]
   
   // Timestamps
   issued_at?: string
@@ -356,7 +389,6 @@ export interface Invoice {
   notes?: string
   internal_notes?: string
   items: InvoiceItem[]
-  pdf_url?: string
   
   // Relations
   related_document_id?: string
@@ -374,8 +406,8 @@ export interface Invoice {
   // Final invoice (faktura końcowa) specific
   advance_invoice_ids_linked?: string[] // Advance invoices included in this final
   
-  // Source tracking
-  source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'import'
+  // Source tracking - expanded to include ksef
+  source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'ocr' | 'email' | 'import' | 'upload'
   
   // Audit
   created_by: string

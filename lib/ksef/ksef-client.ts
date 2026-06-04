@@ -508,6 +508,33 @@ export class KsefClient {
   }
 
   /**
+   * Fetch invoice XML from KSeF by KSeF number
+   * TODO: Implement actual XML download from /online/api/invoice/{ksefNumber}
+   */
+  async fetchInvoiceXml(ksefNumber: string): Promise<{
+    success: boolean
+    xml?: string
+    contentType?: string
+    error?: {
+      code: KsefErrorCode
+      message: string
+    }
+  }> {
+    this.logDebug('Fetching invoice XML', { ksefNumber })
+
+    // TODO: GET /online/api/invoice/{ksefNumber}
+    // Return XML content with proper content type
+
+    return {
+      success: false,
+      error: {
+        code: 'KSEF_API_NOT_CONFIGURED',
+        message: 'Pobieranie XML faktury wymaga podłączenia API KSeF',
+      },
+    }
+  }
+
+  /**
    * Create a KSeF error object
    */
   private createKsefError(code: KsefErrorCode, message: string, details?: string): KsefError {
