@@ -109,7 +109,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export default function InvoicesPage() {
   const router = useRouter()
-  const { activeCompany, currentUser, viewMode } = useApp()
+  const { activeCompany, currentUser, viewMode, userCompanies } = useApp()
   const { 
     getCompanyInvoices, 
     getCompanyContractors,
@@ -145,40 +145,55 @@ export default function InvoicesPage() {
   const [sortField, setSortField] = useState<string>('issue_date')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   
-  // Invoice form state
+  // Invoice form state - extended
   const [invoiceForm, setInvoiceForm] = useState({
+    company_id: '',
     contractor_id: '',
     invoice_type: 'vat' as InvoiceType,
     issue_date: new Date().toISOString().split('T')[0],
     sale_date: new Date().toISOString().split('T')[0],
     payment_days: '14',
+    payment_days_custom: '',
+    payment_method: 'transfer' as 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other',
     description: '',
+    notes: '',
+    internal_notes: '',
+    paid_amount: '0',
   })
   
-  // Invoice items
+  // Invoice items - extended
   const [invoiceItems, setInvoiceItems] = useState<{
     name: string
+    description: string
     quantity: string
     unit: string
     net_price: string
     vat_rate: string
   }[]>([{
     name: '',
+    description: '',
     quantity: '1',
     unit: 'usl.',
     net_price: '',
     vat_rate: '23',
   }])
   
-  // Contractor form
+  // Contractor form - extended
   const [contractorForm, setContractorForm] = useState({
     name: '',
     nip: '',
+    regon: '',
     address: '',
     city: '',
     postal_code: '',
+    country: 'Polska',
     email: '',
+    phone: '',
+    contact_person: '',
+    default_payment_days: '14',
   })
+  const [isFetchingGUS, setIsFetchingGUS] = useState(false)
+  const [gusSource, setGusSource] = useState<string | null>(null)
   
   // KSeF sync state
   const [ksefStatus, setKsefStatus] = useState<{
@@ -567,6 +582,7 @@ export default function InvoicesPage() {
   const handleAddItem = () => {
     setInvoiceItems([...invoiceItems, {
       name: '',
+      description: '',
       quantity: '1',
       unit: 'usl.',
       net_price: '',
@@ -586,31 +602,125 @@ export default function InvoicesPage() {
     ))
   }
   
-  const handleCreateInvoice = () => {
+  // Fetch contractor data from GUS
+  const fetchContractorFromGUS = async () => {
+    const cleanNip = contractorForm.nip.replace(/[\s-]/g, '')
+    if (cleanNip.length !== 10) {
+      toast.error('Wprowadz poprawny NIP (10 cyfr)')
+      return
+    }
+    
+    setIsFetchingGUS(true)
+    setGusSource(null)
+    
+    try {
+      const response = await fetch(`/api/company/lookup-nip?nip=${cleanNip}`)
+      const data = await response.json()
+      
+      if (response.ok && data) {
+        setContractorForm(prev => ({
+          ...prev,
+          name: data.name || prev.name,
+          address: data.address || prev.address,
+          city: data.city || prev.city,
+          postal_code: data.postalCode || prev.postal_code,
+          regon: data.regon || prev.regon,
+        }))
+        
+        const sourceLabels: Record<string, string> = {
+          'CEIDG': 'CEIDG',
+          'GUS': 'GUS REGON',
+          'VAT_WHITELIST': 'Biala Lista VAT',
+        }
+        setGusSource(sourceLabels[data.source] || data.source)
+        toast.success('Pobrano dane z rejestru')
+      } else {
+        toast.error(data.error || 'Nie znaleziono danych dla podanego NIP')
+      }
+    } catch (error) {
+      console.error('Error fetching GUS:', error)
+      toast.error('Blad podczas pobierania danych')
+    } finally {
+      setIsFetchingGUS(false)
+    }
+  }
+  
+  // Validate NIP checksum
+  const validateNip = (nip: string): boolean => {
+    const cleanNip = nip.replace(/[\s-]/g, '')
+    if (cleanNip.length !== 10 || !/^\d{10}$/.test(cleanNip)) return false
+    
+    const weights = [6, 5, 7, 2, 3, 4, 5, 6, 7]
+    const checksum = weights.reduce((sum, weight, i) => sum + weight * parseInt(cleanNip[i]), 0) % 11
+    return checksum === parseInt(cleanNip[9])
+  }
+  
+  // Calculate due date based on payment days
+  const calculateDueDate = (issueDate: string, paymentDays: string, customDays?: string): string => {
+    const date = new Date(issueDate)
+    const days = paymentDays === 'custom' ? parseInt(customDays || '0') : parseInt(paymentDays)
+    date.setDate(date.getDate() + days)
+    return date.toISOString().split('T')[0]
+  }
+  
+  const handleCreateInvoice = (saveAsDraft: boolean = true) => {
+    // Validation
     if (!invoiceForm.contractor_id) {
       toast.error('Wybierz kontrahenta')
       return
     }
     
-    if (invoiceItems.some(item => !item.name || !item.net_price)) {
-      toast.error('Wypelnij wszystkie pozycje faktury')
+    if (invoiceItems.length === 0 || invoiceItems.some(item => !item.name.trim())) {
+      toast.error('Dodaj minimum jedna pozycje z nazwa')
       return
     }
     
+    if (invoiceItems.some(item => parseFloat(item.quantity) <= 0)) {
+      toast.error('Ilosc musi byc wieksza od 0')
+      return
+    }
+    
+    if (invoiceItems.some(item => parseFloat(item.net_price) < 0)) {
+      toast.error('Cena netto nie moze byc ujemna')
+      return
+    }
+    
+    if (!invoiceForm.issue_date) {
+      toast.error('Data wystawienia jest wymagana')
+      return
+    }
+    
+    const paymentDays = invoiceForm.payment_days === 'custom' 
+      ? invoiceForm.payment_days_custom 
+      : invoiceForm.payment_days
+    const dueDate = calculateDueDate(invoiceForm.issue_date, invoiceForm.payment_days, invoiceForm.payment_days_custom)
+    
+    if (new Date(dueDate) < new Date(invoiceForm.issue_date)) {
+      toast.error('Termin platnosci nie moze byc wczesniejszy niz data wystawienia')
+      return
+    }
+    
+    // Validate NIP if provided on selected contractor
+    const selectedContractor = contractors.find(c => c.id === invoiceForm.contractor_id)
+    if (selectedContractor?.nip && !validateNip(selectedContractor.nip)) {
+      toast.warning('Uwaga: NIP kontrahenta moze byc nieprawidlowy')
+    }
+    
     const totals = calculateTotals()
-    const dueDate = new Date(invoiceForm.issue_date)
-    dueDate.setDate(dueDate.getDate() + parseInt(invoiceForm.payment_days))
+    const paidAmount = parseFloat(invoiceForm.paid_amount) || 0
     
     const items: InvoiceItem[] = invoiceItems.map((item, i) => {
-      const netPrice = parseFloat(item.net_price)
-      const quantity = parseFloat(item.quantity)
-      const vatRate = parseFloat(item.vat_rate)
+      const netPrice = parseFloat(item.net_price) || 0
+      const quantity = parseFloat(item.quantity) || 0
+      const vatRateStr = item.vat_rate
+      const vatRate = ['zw', 'np', 'oo'].includes(vatRateStr) ? 0 : parseFloat(vatRateStr)
       const netAmount = netPrice * quantity
       const vatAmount = netAmount * (vatRate / 100)
       
       return {
         id: `item-${Date.now()}-${i}`,
         name: item.name,
+        description: item.description || undefined,
         quantity,
         unit: item.unit,
         net_price: netPrice,
@@ -621,78 +731,135 @@ export default function InvoicesPage() {
       }
     })
     
+    // Generate invoice number only when issuing (not for drafts)
+    const invoiceNumber = saveAsDraft 
+      ? `SZKIC-${Date.now()}` 
+      : generateInvoiceNumber()
+    
     const invoice = addInvoice({
-      company_id: activeCompany.id,
-      invoice_number: generateInvoiceNumber(),
+      company_id: invoiceForm.company_id || activeCompany.id,
+      invoice_number: invoiceNumber,
       invoice_type: invoiceForm.invoice_type,
-      status: 'draft',
-      payment_status: 'unpaid',
+      status: saveAsDraft ? 'draft' : 'issued',
+      payment_status: paidAmount >= totals.grossTotal ? 'paid' : paidAmount > 0 ? 'partially_paid' : 'unpaid',
       accounting_status: 'not_booked',
+      ksef_status: 'not_sent',
       contractor_id: invoiceForm.contractor_id,
       issue_date: invoiceForm.issue_date,
       sale_date: invoiceForm.sale_date,
-      due_date: dueDate.toISOString().split('T')[0],
+      due_date: dueDate,
       net_amount: totals.netTotal,
       vat_amount: totals.vatTotal,
       gross_amount: totals.grossTotal,
-      remaining_amount: totals.grossTotal,
+      paid_amount: paidAmount,
+      remaining_amount: totals.grossTotal - paidAmount,
+      payment_method: invoiceForm.payment_method,
       currency: 'PLN',
       description: invoiceForm.description || undefined,
+      notes: invoiceForm.notes || undefined,
+      internal_notes: invoiceForm.internal_notes || undefined,
       items,
       source: 'manual',
       created_by: currentUser.id,
+      issued_at: saveAsDraft ? undefined : new Date().toISOString(),
     })
     
     addActivityLog({
       company_id: activeCompany.id,
       user_id: currentUser.id,
-      action: 'invoice_created',
-      description: `Utworzono fakture ${invoice.invoice_number}`,
+      action: saveAsDraft ? 'invoice_created' : 'invoice_issued',
+      description: saveAsDraft 
+        ? `Utworzono szkic faktury ${invoice.invoice_number}`
+        : `Wystawiono fakture ${invoice.invoice_number}`,
       related_entity_type: 'invoice',
       related_entity_id: invoice.id,
     })
     
-    toast.success(`Utworzono fakture ${invoice.invoice_number}`)
+    toast.success(saveAsDraft 
+      ? `Zapisano szkic faktury` 
+      : `Wystawiono fakture ${invoice.invoice_number}`)
     
     // Reset form
+    resetInvoiceForm()
+    setIsAddInvoiceOpen(false)
+  }
+  
+  const resetInvoiceForm = () => {
     setInvoiceForm({
+      company_id: activeCompany?.id || '',
       contractor_id: '',
       invoice_type: 'vat',
       issue_date: new Date().toISOString().split('T')[0],
       sale_date: new Date().toISOString().split('T')[0],
       payment_days: '14',
+      payment_days_custom: '',
+      payment_method: 'transfer',
       description: '',
+      notes: '',
+      internal_notes: '',
+      paid_amount: '0',
     })
     setInvoiceItems([{
       name: '',
+      description: '',
       quantity: '1',
       unit: 'usl.',
       net_price: '',
       vat_rate: '23',
     }])
-    setIsAddInvoiceOpen(false)
   }
   
   const handleAddContractor = () => {
-    if (!contractorForm.name || !contractorForm.nip) {
-      toast.error('Podaj nazwe i NIP kontrahenta')
+    if (!contractorForm.name.trim()) {
+      toast.error('Podaj nazwe kontrahenta')
       return
+    }
+    
+    // Validate NIP if provided
+    if (contractorForm.nip) {
+      const cleanNip = contractorForm.nip.replace(/[\s-]/g, '')
+      if (cleanNip.length > 0 && !validateNip(cleanNip)) {
+        toast.error('Nieprawidlowy format NIP')
+        return
+      }
     }
     
     const contractor = addContractor({
       company_id: activeCompany.id,
       name: contractorForm.name,
-      nip: contractorForm.nip,
+      nip: contractorForm.nip || undefined,
+      regon: contractorForm.regon || undefined,
       address: contractorForm.address || undefined,
       city: contractorForm.city || undefined,
       postal_code: contractorForm.postal_code || undefined,
+      country: contractorForm.country || 'Polska',
       email: contractorForm.email || undefined,
+      phone: contractorForm.phone || undefined,
+      contact_person: contractorForm.contact_person || undefined,
+      default_payment_days: parseInt(contractorForm.default_payment_days) || 14,
     })
     
     toast.success(`Dodano kontrahenta ${contractor.name}`)
-    setContractorForm({ name: '', nip: '', address: '', city: '', postal_code: '', email: '' })
+    resetContractorForm()
     setIsAddContractorOpen(false)
     setInvoiceForm(prev => ({ ...prev, contractor_id: contractor.id }))
+  }
+  
+  const resetContractorForm = () => {
+    setContractorForm({
+      name: '',
+      nip: '',
+      regon: '',
+      address: '',
+      city: '',
+      postal_code: '',
+      country: 'Polska',
+      email: '',
+      phone: '',
+      contact_person: '',
+      default_payment_days: '14',
+    })
+    setGusSource(null)
   }
   
   const handleIssueInvoice = (invoice: Invoice) => {
@@ -1526,235 +1693,442 @@ export default function InvoicesPage() {
         )}
       </div>
       
-      {/* Add Invoice Dialog */}
-      <Dialog open={isAddInvoiceOpen} onOpenChange={setIsAddInvoiceOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      {/* Add Invoice Dialog - Extended */}
+      <Dialog open={isAddInvoiceOpen} onOpenChange={(open) => {
+        if (!open) resetInvoiceForm()
+        setIsAddInvoiceOpen(open)
+      }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Wystaw nowa fakture</DialogTitle>
             <DialogDescription>
-              Utworz nowa fakture sprzedazy dla firmy {activeCompany.name}
+              Utworz nowa fakture sprzedazy
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-6 py-4">
-            {/* Contractor Selection */}
-            <div className="space-y-2">
-              <Label>Kontrahent *</Label>
-              <div className="flex gap-2">
-                <Select 
-                  value={invoiceForm.contractor_id} 
-                  onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, contractor_id: value }))}
-                >
-                  <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="Wybierz kontrahenta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {contractors.map(c => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} (NIP: {c.nip})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" onClick={() => setIsAddContractorOpen(true)}>
-                  <UserPlus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
+          <Tabs defaultValue="basic" className="w-full">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="basic">Dane podstawowe</TabsTrigger>
+              <TabsTrigger value="items">Pozycje faktury</TabsTrigger>
+              <TabsTrigger value="notes">Uwagi i notatki</TabsTrigger>
+            </TabsList>
             
-            {/* Invoice Details */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Typ faktury</Label>
-                <Select 
-                  value={invoiceForm.invoice_type} 
-                  onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, invoice_type: value as InvoiceType }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="vat">Faktura VAT</SelectItem>
-                    <SelectItem value="non_vat">Faktura bez VAT</SelectItem>
-                    <SelectItem value="proforma">Faktura pro forma</SelectItem>
-                    <SelectItem value="advance">Faktura zaliczkowa</SelectItem>
-                    <SelectItem value="correction">Korekta</SelectItem>
-                  </SelectContent>
-                </Select>
+            {/* Tab 1: Dane podstawowe */}
+            <TabsContent value="basic" className="space-y-6 mt-4">
+              {/* Company Selection - if user has multiple companies */}
+              {userCompanies && userCompanies.length > 1 && (
+                <div className="space-y-2">
+                  <Label>Firma wystawiajaca *</Label>
+                  <Select 
+                    value={invoiceForm.company_id || activeCompany.id}
+                    onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, company_id: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Wybierz firme" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {userCompanies.map(company => (
+                        <SelectItem key={company.id} value={company.id}>
+                          {company.name} (NIP: {company.nip})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              
+              {/* Invoice Type */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Typ dokumentu *</Label>
+                  <Select 
+                    value={invoiceForm.invoice_type} 
+                    onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, invoice_type: value as InvoiceType }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="vat">Faktura VAT</SelectItem>
+                      <SelectItem value="non_vat">Faktura bez VAT</SelectItem>
+                      <SelectItem value="proforma">Faktura pro forma</SelectItem>
+                      <SelectItem value="advance">Faktura zaliczkowa</SelectItem>
+                      <SelectItem value="final">Faktura koncowa</SelectItem>
+                      <SelectItem value="correction">Faktura korekta</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Metoda platnosci</Label>
+                  <Select 
+                    value={invoiceForm.payment_method} 
+                    onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, payment_method: value as typeof invoiceForm.payment_method }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="transfer">Przelew</SelectItem>
+                      <SelectItem value="cash">Gotowka</SelectItem>
+                      <SelectItem value="card">Karta</SelectItem>
+                      <SelectItem value="blik">BLIK</SelectItem>
+                      <SelectItem value="online">Platnosc online</SelectItem>
+                      <SelectItem value="other">Inna</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+              
+              {/* Contractor Selection */}
               <div className="space-y-2">
-                <Label>Termin platnosci (dni)</Label>
-                <Select 
-                  value={invoiceForm.payment_days} 
-                  onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, payment_days: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="7">7 dni</SelectItem>
-                    <SelectItem value="14">14 dni</SelectItem>
-                    <SelectItem value="21">21 dni</SelectItem>
-                    <SelectItem value="30">30 dni</SelectItem>
-                    <SelectItem value="60">60 dni</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>Kontrahent *</Label>
+                <div className="flex gap-2">
+                  <Select 
+                    value={invoiceForm.contractor_id} 
+                    onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, contractor_id: value }))}
+                  >
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Wybierz kontrahenta" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {contractors.map(c => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} {c.nip && `(NIP: ${c.nip})`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button variant="outline" onClick={() => setIsAddContractorOpen(true)}>
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Nowy
+                  </Button>
+                </div>
               </div>
-            </div>
+              
+              {/* Dates */}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>Data wystawienia *</Label>
+                  <Input 
+                    type="date" 
+                    value={invoiceForm.issue_date}
+                    onChange={(e) => setInvoiceForm(prev => ({ ...prev, issue_date: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Data sprzedazy</Label>
+                  <Input 
+                    type="date" 
+                    value={invoiceForm.sale_date}
+                    onChange={(e) => setInvoiceForm(prev => ({ ...prev, sale_date: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Termin platnosci</Label>
+                  <Input 
+                    type="date" 
+                    value={calculateDueDate(invoiceForm.issue_date, invoiceForm.payment_days, invoiceForm.payment_days_custom)}
+                    disabled
+                    className="bg-muted"
+                  />
+                </div>
+              </div>
+              
+              {/* Payment Days */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Dni platnosci</Label>
+                  <Select 
+                    value={invoiceForm.payment_days} 
+                    onValueChange={(value) => setInvoiceForm(prev => ({ ...prev, payment_days: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Platne natychmiast</SelectItem>
+                      <SelectItem value="7">7 dni</SelectItem>
+                      <SelectItem value="14">14 dni</SelectItem>
+                      <SelectItem value="21">21 dni</SelectItem>
+                      <SelectItem value="30">30 dni</SelectItem>
+                      <SelectItem value="45">45 dni</SelectItem>
+                      <SelectItem value="60">60 dni</SelectItem>
+                      <SelectItem value="custom">Wlasna wartosc</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {invoiceForm.payment_days === 'custom' && (
+                  <div className="space-y-2">
+                    <Label>Liczba dni</Label>
+                    <Input 
+                      type="number" 
+                      min="0"
+                      placeholder="Wpisz liczbe dni"
+                      value={invoiceForm.payment_days_custom}
+                      onChange={(e) => setInvoiceForm(prev => ({ ...prev, payment_days_custom: e.target.value }))}
+                    />
+                  </div>
+                )}
+              </div>
+            </TabsContent>
             
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Data wystawienia</Label>
-                <Input 
-                  type="date" 
-                  value={invoiceForm.issue_date}
-                  onChange={(e) => setInvoiceForm(prev => ({ ...prev, issue_date: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Data sprzedazy</Label>
-                <Input 
-                  type="date" 
-                  value={invoiceForm.sale_date}
-                  onChange={(e) => setInvoiceForm(prev => ({ ...prev, sale_date: e.target.value }))}
-                />
-              </div>
-            </div>
-            
-            <Separator />
-            
-            {/* Invoice Items */}
-            <div className="space-y-4">
+            {/* Tab 2: Pozycje faktury */}
+            <TabsContent value="items" className="space-y-6 mt-4">
               <div className="flex items-center justify-between">
-                <Label>Pozycje faktury</Label>
+                <Label className="text-base font-semibold">Pozycje faktury</Label>
                 <Button variant="outline" size="sm" onClick={handleAddItem}>
                   <Plus className="h-4 w-4 mr-1" />
                   Dodaj pozycje
                 </Button>
               </div>
               
-              {invoiceItems.map((item, index) => (
-                <div key={index} className="grid grid-cols-12 gap-2 items-end">
-                  <div className="col-span-4 space-y-1">
-                    {index === 0 && <Label className="text-xs">Nazwa</Label>}
-                    <Input 
-                      placeholder="Nazwa uslugi/produktu"
-                      value={item.name}
-                      onChange={(e) => handleItemChange(index, 'name', e.target.value)}
-                    />
+              {/* Items Table Header */}
+              <div className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground border-b pb-2">
+                <div className="col-span-3">Nazwa / Opis</div>
+                <div className="col-span-1 text-center">Ilosc</div>
+                <div className="col-span-1 text-center">J.m.</div>
+                <div className="col-span-2 text-right">Cena netto</div>
+                <div className="col-span-1 text-center">VAT</div>
+                <div className="col-span-1 text-right">Netto</div>
+                <div className="col-span-1 text-right">VAT</div>
+                <div className="col-span-1 text-right">Brutto</div>
+                <div className="col-span-1"></div>
+              </div>
+              
+              {invoiceItems.map((item, index) => {
+                const netPrice = parseFloat(item.net_price) || 0
+                const quantity = parseFloat(item.quantity) || 0
+                const vatRateStr = item.vat_rate
+                const vatRate = ['zw', 'np', 'oo'].includes(vatRateStr) ? 0 : parseFloat(vatRateStr)
+                const netAmount = netPrice * quantity
+                const vatAmount = netAmount * (vatRate / 100)
+                const grossAmount = netAmount + vatAmount
+                
+                return (
+                  <div key={index} className="space-y-2 border-b pb-4">
+                    <div className="grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-3">
+                        <Input 
+                          placeholder="Nazwa uslugi/produktu"
+                          value={item.name}
+                          onChange={(e) => handleItemChange(index, 'name', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <Input 
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="1"
+                          className="text-center"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <Input 
+                          placeholder="szt."
+                          className="text-center"
+                          value={item.unit}
+                          onChange={(e) => handleItemChange(index, 'unit', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Input 
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          className="text-right"
+                          value={item.net_price}
+                          onChange={(e) => handleItemChange(index, 'net_price', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <Select 
+                          value={item.vat_rate}
+                          onValueChange={(value) => handleItemChange(index, 'vat_rate', value)}
+                        >
+                          <SelectTrigger className="h-9">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="23">23%</SelectItem>
+                            <SelectItem value="8">8%</SelectItem>
+                            <SelectItem value="5">5%</SelectItem>
+                            <SelectItem value="0">0%</SelectItem>
+                            <SelectItem value="zw">zw.</SelectItem>
+                            <SelectItem value="np">np.</SelectItem>
+                            <SelectItem value="oo">o.o.</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="col-span-1 text-right text-sm">
+                        {formatCurrency(netAmount)}
+                      </div>
+                      <div className="col-span-1 text-right text-sm text-muted-foreground">
+                        {formatCurrency(vatAmount)}
+                      </div>
+                      <div className="col-span-1 text-right text-sm font-medium">
+                        {formatCurrency(grossAmount)}
+                      </div>
+                      <div className="col-span-1 text-right">
+                        {invoiceItems.length > 1 && (
+                          <Button 
+                            variant="ghost" 
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => handleRemoveItem(index)}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {/* Item Description */}
+                    <div className="col-span-12 pl-0">
+                      <Input 
+                        placeholder="Opis dodatkowy (opcjonalnie)"
+                        className="text-sm"
+                        value={item.description}
+                        onChange={(e) => handleItemChange(index, 'description', e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="col-span-2 space-y-1">
-                    {index === 0 && <Label className="text-xs">Ilosc</Label>}
+                )
+              })}
+              
+              <Separator />
+              
+              {/* Totals */}
+              <div className="flex justify-end">
+                <div className="w-80 space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Razem netto:</span>
+                    <span className="font-medium">{formatCurrency(totals.netTotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">VAT:</span>
+                    <span className="font-medium">{formatCurrency(totals.vatTotal)}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex justify-between text-lg font-bold">
+                    <span>Razem brutto:</span>
+                    <span>{formatCurrency(totals.grossTotal)}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Zaplacono:</span>
                     <Input 
                       type="number"
-                      placeholder="1"
-                      value={item.quantity}
-                      onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-1 space-y-1">
-                    {index === 0 && <Label className="text-xs">J.m.</Label>}
-                    <Input 
-                      placeholder="szt."
-                      value={item.unit}
-                      onChange={(e) => handleItemChange(index, 'unit', e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-2 space-y-1">
-                    {index === 0 && <Label className="text-xs">Cena netto</Label>}
-                    <Input 
-                      type="number"
+                      min="0"
+                      step="0.01"
                       placeholder="0.00"
-                      value={item.net_price}
-                      onChange={(e) => handleItemChange(index, 'net_price', e.target.value)}
+                      className="w-32 text-right"
+                      value={invoiceForm.paid_amount}
+                      onChange={(e) => setInvoiceForm(prev => ({ ...prev, paid_amount: e.target.value }))}
                     />
                   </div>
-                  <div className="col-span-2 space-y-1">
-                    {index === 0 && <Label className="text-xs">VAT %</Label>}
-                    <Select 
-                      value={item.vat_rate}
-                      onValueChange={(value) => handleItemChange(index, 'vat_rate', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="23">23%</SelectItem>
-                        <SelectItem value="8">8%</SelectItem>
-                        <SelectItem value="5">5%</SelectItem>
-                        <SelectItem value="0">0%</SelectItem>
-                        <SelectItem value="zw">zw.</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <div className="flex justify-between font-semibold">
+                    <span>Pozostalo do zaplaty:</span>
+                    <span className={totals.grossTotal - (parseFloat(invoiceForm.paid_amount) || 0) > 0 ? 'text-amber-600' : 'text-green-600'}>
+                      {formatCurrency(totals.grossTotal - (parseFloat(invoiceForm.paid_amount) || 0))}
+                    </span>
                   </div>
-                  <div className="col-span-1">
-                    {invoiceItems.length > 1 && (
-                      <Button 
-                        variant="ghost" 
-                        size="icon"
-                        onClick={() => handleRemoveItem(index)}
-                      >
-                        <Trash2 className="h-4 w-4 text-red-500" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-            
-            <Separator />
-            
-            {/* Totals */}
-            <div className="flex justify-end">
-              <div className="w-64 space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Razem netto:</span>
-                  <span className="font-medium">{formatCurrency(totals.netTotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">VAT:</span>
-                  <span className="font-medium">{formatCurrency(totals.vatTotal)}</span>
-                </div>
-                <Separator />
-                <div className="flex justify-between text-lg font-bold">
-                  <span>Razem brutto:</span>
-                  <span>{formatCurrency(totals.grossTotal)}</span>
                 </div>
               </div>
-            </div>
+            </TabsContent>
             
-            {/* Description */}
-            <div className="space-y-2">
-              <Label>Uwagi (opcjonalnie)</Label>
-              <Textarea 
-                placeholder="Dodatkowe informacje na fakturze..."
-                value={invoiceForm.description}
-                onChange={(e) => setInvoiceForm(prev => ({ ...prev, description: e.target.value }))}
-              />
-            </div>
-          </div>
+            {/* Tab 3: Uwagi i notatki */}
+            <TabsContent value="notes" className="space-y-6 mt-4">
+              <div className="space-y-2">
+                <Label>Uwagi widoczne na fakturze</Label>
+                <Textarea 
+                  placeholder="Dodatkowe informacje widoczne na wydruku faktury..."
+                  rows={3}
+                  value={invoiceForm.description}
+                  onChange={(e) => setInvoiceForm(prev => ({ ...prev, description: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">Te uwagi beda widoczne na wydruku faktury dla klienta.</p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Notatki wewnetrzne</Label>
+                <Textarea 
+                  placeholder="Notatki wewnetrzne (niewidoczne dla klienta)..."
+                  rows={3}
+                  value={invoiceForm.internal_notes}
+                  onChange={(e) => setInvoiceForm(prev => ({ ...prev, internal_notes: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">Te notatki sa tylko dla Ciebie i nie beda widoczne na fakturze.</p>
+              </div>
+            </TabsContent>
+          </Tabs>
           
-          <DialogFooter>
+          <DialogFooter className="flex-col sm:flex-row gap-2 mt-6">
             <Button variant="outline" onClick={() => setIsAddInvoiceOpen(false)}>
               Anuluj
             </Button>
-            <Button onClick={handleCreateInvoice}>
-              Utworz fakture robocza
+            <Button variant="secondary" onClick={() => handleCreateInvoice(true)}>
+              <FileText className="h-4 w-4 mr-2" />
+              Zapisz jako szkic
+            </Button>
+            <Button onClick={() => handleCreateInvoice(false)}>
+              <CheckCircle2 className="h-4 w-4 mr-2" />
+              Wystaw fakture
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       
       {/* Add Contractor Dialog */}
-      <Dialog open={isAddContractorOpen} onOpenChange={setIsAddContractorOpen}>
-        <DialogContent>
+      <Dialog open={isAddContractorOpen} onOpenChange={(open) => {
+        if (!open) resetContractorForm()
+        setIsAddContractorOpen(open)
+      }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj kontrahenta</DialogTitle>
             <DialogDescription>
-              Dodaj nowego kontrahenta do bazy
+              Dodaj nowego kontrahenta do bazy firmy {activeCompany.name}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
+            {/* NIP with GUS lookup */}
+            <div className="space-y-2">
+              <Label>NIP</Label>
+              <div className="flex gap-2">
+                <Input 
+                  placeholder="1234567890"
+                  value={contractorForm.nip}
+                  onChange={(e) => {
+                    setContractorForm(prev => ({ ...prev, nip: e.target.value }))
+                    setGusSource(null)
+                  }}
+                />
+                <Button 
+                  variant="outline" 
+                  onClick={fetchContractorFromGUS}
+                  disabled={isFetchingGUS || !contractorForm.nip}
+                >
+                  {isFetchingGUS ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Wpisz NIP i kliknij przycisk, aby pobrac dane z rejestru
+              </p>
+              {gusSource && (
+                <div className="flex items-center gap-2 text-xs text-green-600">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Dane pobrane z rejestru: <Badge variant="secondary" className="text-xs">{gusSource}</Badge>
+                </div>
+              )}
+            </div>
+            
             <div className="space-y-2">
               <Label>Nazwa firmy *</Label>
               <Input 
@@ -1763,14 +2137,18 @@ export default function InvoicesPage() {
                 onChange={(e) => setContractorForm(prev => ({ ...prev, name: e.target.value }))}
               />
             </div>
+            
             <div className="space-y-2">
-              <Label>NIP *</Label>
+              <Label>REGON</Label>
               <Input 
-                placeholder="1234567890"
-                value={contractorForm.nip}
-                onChange={(e) => setContractorForm(prev => ({ ...prev, nip: e.target.value }))}
+                placeholder="123456789"
+                value={contractorForm.regon}
+                onChange={(e) => setContractorForm(prev => ({ ...prev, regon: e.target.value }))}
               />
             </div>
+            
+            <Separator />
+            
             <div className="space-y-2">
               <Label>Adres</Label>
               <Input 
@@ -1779,7 +2157,8 @@ export default function InvoicesPage() {
                 onChange={(e) => setContractorForm(prev => ({ ...prev, address: e.target.value }))}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            
+            <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label>Kod pocztowy</Label>
                 <Input 
@@ -1796,15 +2175,67 @@ export default function InvoicesPage() {
                   onChange={(e) => setContractorForm(prev => ({ ...prev, city: e.target.value }))}
                 />
               </div>
+              <div className="space-y-2">
+                <Label>Kraj</Label>
+                <Input 
+                  placeholder="Polska"
+                  value={contractorForm.country}
+                  onChange={(e) => setContractorForm(prev => ({ ...prev, country: e.target.value }))}
+                />
+              </div>
             </div>
+            
+            <Separator />
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>E-mail</Label>
+                <Input 
+                  type="email"
+                  placeholder="kontakt@firma.pl"
+                  value={contractorForm.email}
+                  onChange={(e) => setContractorForm(prev => ({ ...prev, email: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Telefon</Label>
+                <Input 
+                  type="tel"
+                  placeholder="+48 123 456 789"
+                  value={contractorForm.phone}
+                  onChange={(e) => setContractorForm(prev => ({ ...prev, phone: e.target.value }))}
+                />
+              </div>
+            </div>
+            
             <div className="space-y-2">
-              <Label>E-mail</Label>
+              <Label>Osoba kontaktowa</Label>
               <Input 
-                type="email"
-                placeholder="kontakt@firma.pl"
-                value={contractorForm.email}
-                onChange={(e) => setContractorForm(prev => ({ ...prev, email: e.target.value }))}
+                placeholder="Jan Kowalski"
+                value={contractorForm.contact_person}
+                onChange={(e) => setContractorForm(prev => ({ ...prev, contact_person: e.target.value }))}
               />
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Domyslny termin platnosci (dni)</Label>
+              <Select 
+                value={contractorForm.default_payment_days}
+                onValueChange={(value) => setContractorForm(prev => ({ ...prev, default_payment_days: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Platne natychmiast</SelectItem>
+                  <SelectItem value="7">7 dni</SelectItem>
+                  <SelectItem value="14">14 dni</SelectItem>
+                  <SelectItem value="21">21 dni</SelectItem>
+                  <SelectItem value="30">30 dni</SelectItem>
+                  <SelectItem value="45">45 dni</SelectItem>
+                  <SelectItem value="60">60 dni</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <DialogFooter>
@@ -1812,6 +2243,7 @@ export default function InvoicesPage() {
               Anuluj
             </Button>
             <Button onClick={handleAddContractor}>
+              <UserPlus className="h-4 w-4 mr-2" />
               Dodaj kontrahenta
             </Button>
           </DialogFooter>
