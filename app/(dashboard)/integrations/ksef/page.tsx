@@ -160,6 +160,35 @@ export default function KsefIntegrationPage() {
     fetchIntegration()
   }, [activeCompany])
   
+  // Handle auth_code from KSeF redirect - refresh integration status after auth
+  useEffect(() => {
+    // Check if page was redirected from KSeF with auth_code
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      const authCode = params.get('auth_code')
+      
+      if (authCode && activeCompany) {
+        console.log('[v0] Auth code detected in URL, refreshing integration...')
+        
+        // Small delay to ensure KSeF backend has updated
+        const timer = setTimeout(() => {
+          // Fetch integration again to get updated connection_status
+          fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+            .then(res => res.json())
+            .then(data => {
+              if (data.integration) {
+                setIntegration(data.integration)
+                console.log('[v0] Integration refreshed after auth:', data.integration.connection_status)
+              }
+            })
+            .catch(err => console.error('[v0] Error refreshing integration:', err))
+        }, 1000)
+        
+        return () => clearTimeout(timer)
+      }
+    }
+  }, [activeCompany])
+  
   const handleSave = async () => {
     if (!activeCompany) {
       toast.error('Brak aktywnej firmy')
