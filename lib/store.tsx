@@ -135,6 +135,10 @@ interface DataStore {
   setInvoiceXmlUrl: (invoiceId: string, url: string) => void
   setInvoiceKsefStatus: (invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => void
   prepareInvoiceForKsef: (invoiceId: string) => void
+  
+  // WhatsApp/AI Invoice Creation
+  createInvoiceDraftFromWhatsApp: (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
+  getInvoicesBySource: (companyId: string, source: string) => Invoice[]
 
   // Document CRUD
   addDocument: (document: Omit<Document, 'id' | 'created_at' | 'updated_at'>) => Document
@@ -666,6 +670,33 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     setInvoiceKsefStatus(invoiceId, 'ready_to_send')
   }, [invoices])
 
+  // WhatsApp/AI Invoice Creation
+  const createInvoiceDraftFromWhatsApp = useCallback((invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
+    const newInvoice: Invoice = {
+      ...invoice,
+      id: generateId('inv'),
+      created_at: now(),
+      updated_at: now(),
+    }
+    setInvoices(prev => [...prev, newInvoice])
+    
+    // Add activity log
+    addActivityLog({
+      company_id: invoice.company_id,
+      user_id: invoice.created_by,
+      action: 'create_invoice_draft_from_whatsapp',
+      entity_type: 'invoice',
+      entity_id: newInvoice.id,
+      details: `Draft invoice created from WhatsApp: ${invoice.description}`,
+    })
+    
+    return newInvoice
+  }, [])
+
+  const getInvoicesBySource = useCallback((companyId: string, source: string): Invoice[] => {
+    return invoices.filter(i => i.company_id === companyId && i.source === source)
+  }, [invoices])
+
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
     const newDocument: Document = {
@@ -1019,6 +1050,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     setInvoiceXmlUrl,
     setInvoiceKsefStatus,
     prepareInvoiceForKsef,
+    createInvoiceDraftFromWhatsApp,
+    getInvoicesBySource,
     addDocument,
     updateDocument,
     deleteDocument,

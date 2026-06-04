@@ -360,6 +360,7 @@ export interface Invoice {
   
   // Relations
   related_document_id?: string
+  related_whatsapp_message_id?: string
   
   // Correction invoice (korekta) specific
   correction_reason?: string

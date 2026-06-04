@@ -104,6 +104,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     prepareInvoiceForKsef,
     createSalesInvoiceDocument,
     getInvoiceDocument,
+    whatsappMessages,
   } = useDataStore()
   
   const [showApproveDialog, setShowApproveDialog] = useState(false)
@@ -283,12 +284,46 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </div>
 
             {/* Source Badge */}
-            {isAICreated && (
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary/10 text-primary border-primary/20">
-                  <Sparkles className="h-3 w-3 mr-1" />
-                  Przygotowana przez AI
-                </Badge>
+            {invoice.source && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {invoice.source === 'whatsapp' && (
+                  <>
+                    <Badge className="bg-green-100 text-green-800 border-green-200">
+                      <MessageSquare className="h-3 w-3 mr-1" />
+                      Przygotowana z WhatsApp
+                    </Badge>
+                    {invoice.related_whatsapp_message_id && (
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        asChild
+                      >
+                        <Link href={`/whatsapp?messageId=${invoice.related_whatsapp_message_id}`}>
+                          <MessageSquare className="h-4 w-4 mr-2" />
+                          Otwórz rozmowę
+                        </Link>
+                      </Button>
+                    )}
+                  </>
+                )}
+                {invoice.source === 'ai' && (
+                  <Badge className="bg-primary/10 text-primary border-primary/20">
+                    <Sparkles className="h-3 w-3 mr-1" />
+                    Przygotowana przez AI
+                  </Badge>
+                )}
+                {invoice.source === 'ksef' && (
+                  <Badge className="bg-blue-100 text-blue-800 border-blue-200">
+                    <FileJson className="h-3 w-3 mr-1" />
+                    Zaimportowana z KSeF
+                  </Badge>
+                )}
+                {invoice.source === 'import' && (
+                  <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">
+                    <Download className="h-3 w-3 mr-1" />
+                    Zaimportowana
+                  </Badge>
+                )}
               </div>
             )}
           </div>
