@@ -45,13 +45,26 @@ export function IntegrationRequestModal({
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState('medium')
   const [contactEmail, setContactEmail] = useState(userEmail)
+  const [emailError, setEmailError] = useState('')
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>('idle')
   const [errorMessage, setErrorMessage] = useState('')
 
+  // Email validation regex
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+  // Validate email format
+  const validateEmail = (email: string): boolean => {
+    if (!email.trim()) return false
+    return emailRegex.test(email)
+  }
+
   // Automatycznie uzupełnij email
   useEffect(() => {
-    setContactEmail(userEmail)
-  }, [userEmail])
+    if (userEmail) {
+      setContactEmail(userEmail)
+      setEmailError('')
+    }
+  }, [userEmail, open])
 
   // Reset formularza gdy modal się zamyka
   useEffect(() => {
@@ -60,6 +73,7 @@ export function IntegrationRequestModal({
       setDescription('')
       setPriority('medium')
       setContactEmail(userEmail)
+      setEmailError('')
       setSubmitStatus('idle')
       setErrorMessage('')
     }
@@ -80,7 +94,14 @@ export function IntegrationRequestModal({
     }
 
     if (!contactEmail.trim()) {
+      setEmailError('Email kontaktowy jest wymagany')
       toast.error('Email kontaktowy jest wymagany')
+      return
+    }
+
+    if (!validateEmail(contactEmail)) {
+      setEmailError('Wpisz poprawny adres e-mail (np. test@example.com)')
+      toast.error('Wpisz poprawny adres e-mail')
       return
     }
 
@@ -91,10 +112,9 @@ export function IntegrationRequestModal({
 
     setSubmitStatus('loading')
     setErrorMessage('')
+    setEmailError('')
 
     try {
-      console.log('[v0] Submitting integration request with company_id:', companyId)
-      
       const response = await fetch('/api/integrations/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -108,8 +128,6 @@ export function IntegrationRequestModal({
       })
 
       const data = await response.json()
-      
-      console.log('[v0] Response status:', response.status, 'data:', data)
 
       if (response.ok && data.success) {
         setSubmitStatus('success')
@@ -124,7 +142,6 @@ export function IntegrationRequestModal({
         setSubmitStatus('error')
         const errMsg = data.error || 'Nie udało się wysłać zgłoszenia'
         setErrorMessage(errMsg)
-        console.error('[v0] Error:', errMsg)
         toast.error(errMsg)
       }
     } catch (error) {
@@ -132,6 +149,15 @@ export function IntegrationRequestModal({
       setSubmitStatus('error')
       setErrorMessage('Błąd połączenia. Sprawdź swoje połączenie internetowe.')
       toast.error('Błąd podczas wysyłania zgłoszenia')
+    }
+  }
+
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newEmail = e.target.value
+    setContactEmail(newEmail)
+    // Wyczyść błąd gdy użytkownik zaczyna pisać
+    if (emailError && newEmail.trim()) {
+      setEmailError('')
     }
   }
 
@@ -220,14 +246,18 @@ export function IntegrationRequestModal({
               <Input
                 id="email"
                 type="email"
-                placeholder="twoj@email.com"
+                placeholder={userEmail || 'twoj@email.com'}
                 value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
+                onChange={handleEmailChange}
                 disabled={submitStatus === 'loading'}
+                className={emailError ? 'border-red-500 focus-visible:ring-red-500' : ''}
               />
               <p className="text-xs text-muted-foreground">
-                {userName && `Wiadomość będzie wysłana do ${userName}`}
+                Podpowiedzieliśmy email z Twojego konta. Możesz wpisać inny adres do kontaktu.
               </p>
+              {emailError && (
+                <p className="text-xs text-red-500 font-medium">{emailError}</p>
+              )}
             </div>
 
             <DialogFooter className="pt-4">

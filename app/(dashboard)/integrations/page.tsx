@@ -45,12 +45,10 @@ const statusConfig: Record<IntegrationStatus, { label: string; variant: 'default
 }
 
 export default function IntegrationsPage() {
-  const { activeCompany, viewMode } = useApp()
+  const { activeCompany, viewMode, currentUser } = useApp()
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
   const [requestModalOpen, setRequestModalOpen] = useState(false)
-  const [userEmail, setUserEmail] = useState('')
-  const [userName, setUserName] = useState('')
   
   useEffect(() => {
     if (!activeCompany) {
@@ -79,14 +77,6 @@ export default function IntegrationsPage() {
     
     fetchKsefStatus()
   }, [activeCompany])
-  
-  // Pobierz dane użytkownika z localStorage (jeśli dostępne)
-  useEffect(() => {
-    const userEmailFromStorage = localStorage.getItem('userEmail')
-    const userNameFromStorage = localStorage.getItem('userName')
-    if (userEmailFromStorage) setUserEmail(userEmailFromStorage)
-    if (userNameFromStorage) setUserName(userNameFromStorage)
-  }, [])
   
   // W przyszlosci status bedzie pobierany z bazy danych
   let integrations: Integration[] = [
@@ -200,8 +190,8 @@ export default function IntegrationsPage() {
           open={requestModalOpen}
           onOpenChange={setRequestModalOpen}
           companyId={activeCompany.id}
-          userEmail={userEmail}
-          userName={userName}
+          userEmail={currentUser?.email || ''}
+          userName={currentUser?.name || ''}
         />
       )}
     </div>
