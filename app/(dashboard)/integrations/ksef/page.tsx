@@ -462,6 +462,75 @@ export default function KsefIntegrationPage() {
                   })}
                 </div>
               </RadioGroup>
+              
+              {/* Authorization data section - appears below selected method */}
+              {authMethod === 'token' && (
+                <div className="mt-6 pt-6 border-t space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="token">Token KSeF</Label>
+                    <Input
+                      id="token"
+                      type="password"
+                      placeholder={integration ? '****************' : 'Wklej token autoryzacyjny'}
+                      value={token}
+                      onChange={(e) => setToken(e.target.value)}
+                    />
+                    {integration && (
+                      <p className="text-xs text-muted-foreground">
+                        Token jest juz zapisany. Pozostaw puste aby zachowac istniejacy token.
+                      </p>
+                    )}
+                    {(!activeCompany.nip || activeCompany.nip.trim() === '') && (
+                      <Alert className="border-red-200 bg-red-50 mt-2">
+                        <AlertTriangle className="h-4 w-4 text-red-600" />
+                        <AlertDescription className="text-red-800">
+                          Firma nie ma uzupełnionego NIP. Uzupełnij NIP w <Link href="/companies" className="underline">ustawieniach firmy</Link> przed konfiguracją KSeF.
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </div>
+                  <div className="flex gap-3 pt-2">
+                    <Button onClick={handleSave} disabled={isSaving}>
+                      {isSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Save className="h-4 w-4 mr-2" />
+                      )}
+                      Zapisz integracje
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      onClick={handleTestConnection}
+                      disabled={isTesting || (!integration?.encrypted_token && !token)}
+                    >
+                      {isTesting ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                      )}
+                      Sprawdz polaczenie
+                    </Button>
+                  </div>
+                </div>
+              )}
+              
+              {authMethod === 'certificate' && (
+                <div className="mt-6 pt-6 border-t space-y-4">
+                  <div className="text-sm text-muted-foreground p-4 bg-muted rounded">
+                    <p className="font-medium mb-2">Certyfikat KSeF</p>
+                    <p>Funkcja certyfikatu KSeF będzie dostępna wkrótce.</p>
+                  </div>
+                </div>
+              )}
+              
+              {authMethod === 'office_approval' && (
+                <div className="mt-6 pt-6 border-t space-y-4">
+                  <div className="text-sm text-muted-foreground p-4 bg-muted rounded">
+                    <p className="font-medium mb-2">Zatwierdzenie Biura Rachunkowego</p>
+                    <p>Funkcja zatwierdzenia biura rachunkowego będzie dostępna wkrótce.</p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
           
@@ -584,68 +653,6 @@ export default function KsefIntegrationPage() {
               </ol>
             </CardContent>
           </Card>
-          
-          {/* Configuration Form Card - Only show for token auth method */}
-          {authMethod === 'token' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Lock className="h-5 w-5" />
-                  Dane autoryzacji
-                </CardTitle>
-                <CardDescription>
-                  Wprowadz dane uwierzytelniajace - nie beda widoczne po zapisaniu
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="token">Token KSeF</Label>
-                  <Input
-                    id="token"
-                    type="password"
-                    placeholder={integration ? '****************' : 'Wklej token autoryzacyjny'}
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                  />
-                  {integration && (
-                    <p className="text-xs text-muted-foreground">
-                      Token jest juz zapisany. Pozostaw puste aby zachowac istniejacy token.
-                    </p>
-                  )}
-                  {(!activeCompany.nip || activeCompany.nip.trim() === '') && (
-                    <Alert className="border-red-200 bg-red-50 mt-2">
-                      <AlertTriangle className="h-4 w-4 text-red-600" />
-                      <AlertDescription className="text-red-800">
-                        Firma nie ma uzupełnionego NIP. Uzupełnij NIP w <Link href="/companies" className="underline">ustawieniach firmy</Link> przed konfiguracją KSeF.
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </div>
-              </CardContent>
-              <CardFooter className="flex gap-3">
-                <Button onClick={handleSave} disabled={isSaving}>
-                  {isSaving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4 mr-2" />
-                  )}
-                  Zapisz integracje
-                </Button>
-                <Button 
-                  variant="outline" 
-                  onClick={handleTestConnection}
-                  disabled={isTesting || (!integration?.encrypted_token && !token)}
-                >
-                  {isTesting ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  Sprawdz polaczenie
-                </Button>
-              </CardFooter>
-            </Card>
-          )}
         </div>
       )}
     </div>
