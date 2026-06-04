@@ -107,8 +107,6 @@ interface DataStore {
   addContractor: (contractor: Omit<Contractor, 'id' | 'created_at'>) => Contractor
   updateContractor: (id: string, updates: Partial<Contractor>) => void
   deleteContractor: (id: string) => void
-  getCompanyContractors: (companyId: string) => Contractor[]
-  getContractorById: (id: string) => Contractor | undefined
 
   // Product CRUD
   addProduct: (product: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => Product
@@ -249,30 +247,33 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Save to localStorage on change
+  // Save to localStorage on change (debounced 2s)
   useEffect(() => {
-    try {
-      const data = {
-        users,
-        companies,
-        companyUsers,
-        invoices,
-        contractors,
-        products,
-        warehouses,
-        stockMovements,
-        documents,
-        monthlyPeriods,
-        approvals,
-        whatsappMessages,
-        notifications,
-        activityLogs,
-        missingDocuments,
+    const t = setTimeout(() => {
+      try {
+        const data = {
+          users,
+          companies,
+          companyUsers,
+          invoices,
+          contractors,
+          products,
+          warehouses,
+          stockMovements,
+          documents,
+          monthlyPeriods,
+          approvals,
+          whatsappMessages,
+          notifications,
+          activityLogs,
+          missingDocuments,
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+      } catch (e) {
+        console.error('[store] localStorage error:', e)
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch (e) {
-      console.error('[v0] Failed to save data to localStorage:', e)
-    }
+    }, 2000)
+    return () => clearTimeout(t)
   }, [users, companies, companyUsers, invoices, contractors, products, warehouses, stockMovements, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
 
   const now = () => new Date().toISOString()
@@ -1033,8 +1034,6 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     addContractor,
     updateContractor,
     deleteContractor,
-    getCompanyContractors,
-    getContractorById,
     addProduct,
     updateProduct,
     deleteProduct,

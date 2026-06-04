@@ -56,7 +56,12 @@ const DEMO_COMPANY_USERS = [
   { user_id: 'user-7', company_id: 'company-3', role: 'company_admin' },
 ]
 
-export async function POST() {
+export async function POST(request: Request) {
+  const secret = request.headers.get('x-seed-secret')
+  if (secret !== process.env.SEED_SECRET_KEY) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   try {
     const supabase = createServiceRoleClient()
     // All demo users have the same password: 12345678
