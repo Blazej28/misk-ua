@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { cleanAccount, isValidAccount } from '@/lib/invoicing/validators'
+
+export const dynamic = 'force-dynamic'
+
+async function load(id: string) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('company_bank_accounts').select('id, company_id').eq('id', id).maybeSingle()
+  return data as { id: string; company_id: string } | null
+}
+
+/** PATCH /api/invoicing/bank-accounts/[id] — zmiana konta (także ustawienie jako domyślne). */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const row = await load(id)
+  if (!row) return NextResponse.json({ error: 'Nie znaleziono konta' }, { status: 404 })
+  const g = await guardCompany(row.company_id)
+  if (g.error) return g.error
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const upd: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  if ('account_number' in body) {
+    const acc = cleanAccount(body.account_number as string)
+    if (!isValidAccount(acc)) return NextResponse.json({ error: 'Numer rachunku jest nieprawidłowy.' }, { status: 400 })
+    upd.account_number = acc
+  }
+  if ('name' in body) upd.name = str(body.name)
+  if ('bank_name' in body) upd.bank_name = str(body.bank_name)
+  if ('swift' in body) upd.swift = str(body.swift)?.toUpperCase() ?? null
+  if ('currency' in body) upd.currency = (str(body.currency) ?? 'PLN').toUpperCase()
+
+  const supabase = createServiceRoleClient()
+  if (body.is_default === true) {
+    await supabase.from('company_bank_accounts').update({ is_default: false }).eq('company_id', row.company_id)
+    upd.is_default = true
+  }
+  const { data, error } = await supabase.from('company_bank_accounts').update(upd).eq('id', id).select().single()
+  if (error) return dbError(error.message)
+  return NextResponse.json({ account: data })
+}
+
+/** DELETE /api/invoicing/bank-accounts/[id] */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const row = await load(id)
+  if (!row) return NextResponse.json({ error: 'Nie znaleziono konta' }, { status: 404 })
+  const g = await guardCompany(row.company_id)
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const { error } = await supabase.from('company_bank_accounts').delete().eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
+}
