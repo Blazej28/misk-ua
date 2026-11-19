@@ -1,0 +1,291 @@
+import { getVatRate } from './vat'
+import { cleanNip, cleanAccount } from './validators'
+
+/**
+ * Generowanie e-faktury w strukturze FA(3) (schemat 1-0E, przestrzeń nazw
+ * http://crd.gov.pl/wzor/2025/06/25/13775/) z faktury zapisanej w sales_invoices.
+ * Kolejność elementów zgodna z XSD (sprawdzana testowo przez xmllint).
+ */
+
+export const FA3_NAMESPACE = 'http://crd.gov.pl/wzor/2025/06/25/13775/'
+export const FA3_SYSTEM_CODE = 'FA (3)'
+export const FA3_SCHEMA_VERSION = '1-0E'
+
+export interface Fa3Seller {
+  name?: string
+  nip?: string
+  address?: string
+  postal_code?: string
+  city?: string
+  country?: string
+  email?: string | null
+  phone?: string | null
+}
+
+export interface Fa3Item {
+  is_before?: boolean
+  name: string
+  pkwiu?: string | null
+  gtu?: string | null
+  unit?: string | null
+  quantity: number | string
+  unit_price: number | string
+  discount_pct?: number | string
+  vat_rate: string
+  net: number | string
+  vat: number | string
+  gross: number | string
+}
+
+export interface Fa3Invoice {
+  kind: string
+  number: string | null
+  issue_date: string
+  sale_date?: string | null
+  place_of_issue?: string | null
+  due_date?: string | null
+  payment_method: string
+  payment_status?: string
+  bank_account?: string | null
+  currency: string
+  exchange_rate?: number | string | null
+  calc_from: 'net' | 'gross'
+  seller: Fa3Seller
+  buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
+  buyer_nip?: string | null
+  buyer_eu_code?: string | null
+  buyer_tax_id?: string | null
+  buyer_name?: string | null
+  buyer_address?: string | null
+  buyer_postal_code?: string | null
+  buyer_city?: string | null
+  buyer_country?: string | null
+  buyer_email?: string | null
+  gross_total: number | string
+  vat_breakdown: { rate: string; net: number; vat: number; gross: number; vat_pln?: number }[]
+  exemption_type?: string | null
+  exemption_basis?: string | null
+  split_payment?: boolean
+  reverse_charge?: boolean
+  cash_method?: boolean
+  notes?: string | null
+  corrected_number?: string | null
+  corrected_issue_date?: string | null
+  corrected_ksef_number?: string | null
+  correction_reason?: string | null
+}
+
+const esc = (v: unknown) =>
+  String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+
+/** Kwota z 2 miejscami po przecinku (TKwotowy: bez wiodących zer, z minusem). */
+export function amt(v: number | string | null | undefined): string {
+  const n = Math.round(Number(v ?? 0) * 100) / 100
+  const s = (Object.is(n, -0) ? 0 : n).toFixed(2)
+  return s === '-0.00' ? '0.00' : s
+}
+
+/** Liczba z maks. `digits` miejscami, bez zbędnych zer (TIlosci 6, TKwotowy2 8). */
+export function dec(v: number | string | null | undefined, digits: number): string {
+  const n = Number(v ?? 0)
+  let s = n.toFixed(digits)
+  if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '')
+  return s === '-0' ? '0' : s
+}
+
+function el(name: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return ''
+  return `<${name}>${esc(value)}</${name}>`
+}
+
+const PAYMENT_FORM: Record<string, string> = { cash: '1', card: '2', transfer: '6' }
+const PAYMENT_OTHER: Record<string, string> = { compensation: 'Kompensata', other: 'Inna' }
+
+/** Grupy podsumowania z rozbicia VAT. */
+function summary(inv: Fa3Invoice): string {
+  const g = new Map<string, { net: number; vat: number; vatPln: number }>()
+  for (const r of inv.vat_breakdown ?? []) {
+    const grp = getVatRate(r.rate).group
+    const cur = g.get(grp) ?? { net: 0, vat: 0, vatPln: 0 }
+    cur.net += Number(r.net)
+    cur.vat += Number(r.vat)
+    cur.vatPln += Number(r.vat_pln ?? 0)
+    g.set(grp, cur)
+  }
+  const foreign = inv.currency !== 'PLN'
+  let out = ''
+  // Stawki z podatkiem: P_13_x + P_14_x (+ P_14_xW w walucie obcej)
+  for (const grp of ['1', '2', '3', '4']) {
+    const v = g.get(grp)
+    if (!v) continue
+    out += el(`P_13_${grp}`, amt(v.net)) + el(`P_14_${grp}`, amt(v.vat))
+    if (foreign) out += el(`P_14_${grp}W`, amt(v.vatPln))
+  }
+  for (const grp of ['6_1', '6_2', '6_3', '7', '8', '9', '10']) {
+    const v = g.get(grp)
+    if (v) out += el(`P_13_${grp}`, amt(v.net))
+  }
+  return out
+}
+
+function address(country: string | null | undefined, l1: string | null | undefined, postal?: string | null, city?: string | null) {
+  const line1 = (l1 ?? '').trim() || [postal, city].filter(Boolean).join(' ').trim()
+  const line2 = (l1 ?? '').trim() ? [postal, city].filter(Boolean).join(' ').trim() : ''
+  if (!line1) return ''
+  return `<Adres>${el('KodKraju', (country || 'PL').toUpperCase())}${el('AdresL1', line1)}${el('AdresL2', line2)}</Adres>`
+}
+
+function contacts(email?: string | null, phone?: string | null) {
+  if (!email && !phone) return ''
+  return `<DaneKontaktowe>${el('Email', email)}${el('Telefon', phone)}</DaneKontaktowe>`
+}
+
+function buyerIdentification(inv: Fa3Invoice): string {
+  let id = ''
+  if (inv.buyer_id_type === 'NIP') id = el('NIP', cleanNip(inv.buyer_nip))
+  else if (inv.buyer_id_type === 'UE') id = el('KodUE', inv.buyer_eu_code?.toUpperCase()) + el('NrVatUE', inv.buyer_tax_id?.replace(/\s/g, ''))
+  else if (inv.buyer_id_type === 'OTHER') {
+    const cc = (inv.buyer_country || '').toUpperCase()
+    id = (cc && cc !== 'PL' ? el('KodKraju', cc) : '') + el('NrID', inv.buyer_tax_id)
+  } else id = el('BrakID', '1')
+  return `<DaneIdentyfikacyjne>${id}${el('Nazwa', inv.buyer_name)}</DaneIdentyfikacyjne>`
+}
+
+function line(it: Fa3Item, no: number, gross: boolean): string {
+  const qty = Number(it.quantity)
+  const price = Number(it.unit_price)
+  const disc = Number(it.discount_pct ?? 0)
+  const discountAmount = disc ? Math.round(qty * price * (disc / 100) * 100) / 100 : 0
+  return (
+    '<FaWiersz>' +
+    el('NrWierszaFa', no) +
+    el('P_7', it.name) +
+    el('PKWiU', it.pkwiu) +
+    el('P_8A', it.unit || 'szt.') +
+    el('P_8B', dec(qty, 6)) +
+    (gross ? el('P_9B', dec(price, 8)) : el('P_9A', dec(price, 8))) +
+    (discountAmount ? el('P_10', dec(discountAmount, 2)) : '') +
+    (gross ? el('P_11A', amt(it.gross)) : el('P_11', amt(it.net))) +
+    el('P_12', getVatRate(it.vat_rate).code) +
+    el('GTU', it.gtu) +
+    (it.is_before ? el('StanPrzed', '1') : '') +
+    '</FaWiersz>'
+  )
+}
+
+export interface Fa3Options {
+  /** Czas wytworzenia (ISO); domyślnie teraz */
+  createdAt?: string
+  systemInfo?: string
+}
+
+export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options = {}): string {
+  const isKor = inv.kind === 'KOR'
+  const created = (opts.createdAt ?? new Date().toISOString()).replace(/\.\d{3}Z$/, 'Z')
+  const s = inv.seller ?? {}
+  const paid = inv.payment_status === 'paid'
+  const anyZw = items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw')
+  const reverse = !!inv.reverse_charge || items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'oo')
+  const sale = inv.sale_date && inv.sale_date !== inv.issue_date ? inv.sale_date : null
+  const ordered = [...items.filter(i => i.is_before), ...items.filter(i => !i.is_before)]
+
+  const exemption = anyZw && inv.exemption_basis
+    ? `<P_19>1</P_19>${el(inv.exemption_type === 'dyrektywa' ? 'P_19B' : inv.exemption_type === 'inna' ? 'P_19C' : 'P_19A', inv.exemption_basis)}`
+    : '<P_19N>1</P_19N>'
+
+  const correction = isKor
+    ? el('PrzyczynaKorekty', inv.correction_reason) +
+      '<DaneFaKorygowanej>' +
+      el('DataWystFaKorygowanej', inv.corrected_issue_date) +
+      el('NrFaKorygowanej', inv.corrected_number) +
+      (inv.corrected_ksef_number
+        ? `<NrKSeF>1</NrKSeF>${el('NrKSeFFaKorygowanej', inv.corrected_ksef_number)}`
+        : '<NrKSeFN>1</NrKSeFN>') +
+      '</DaneFaKorygowanej>'
+    : ''
+
+  let payment = ''
+  {
+    let p = ''
+    if (paid) p += `<Zaplacono>1</Zaplacono>${el('DataZaplaty', inv.issue_date)}`
+    if (inv.due_date && !paid) p += `<TerminPlatnosci>${el('Termin', inv.due_date)}</TerminPlatnosci>`
+    if (PAYMENT_FORM[inv.payment_method]) p += el('FormaPlatnosci', PAYMENT_FORM[inv.payment_method])
+    else if (PAYMENT_OTHER[inv.payment_method]) p += `<PlatnoscInna>1</PlatnoscInna>${el('OpisPlatnosci', PAYMENT_OTHER[inv.payment_method])}`
+    const acc = cleanAccount(inv.bank_account)
+    if (acc && inv.payment_method === 'transfer') p += `<RachunekBankowy>${el('NrRB', acc)}</RachunekBankowy>`
+    if (p) payment = `<Platnosc>${p}</Platnosc>`
+  }
+
+  const notes = (inv.notes ?? '').trim()
+  const footer = notes ? `<Stopka><Informacje>${el('StopkaFaktury', notes.slice(0, 3500))}</Informacje></Stopka>` : ''
+
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    `<Faktura xmlns="${FA3_NAMESPACE}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+    '<Naglowek>' +
+    `<KodFormularza kodSystemowy="${FA3_SYSTEM_CODE}" wersjaSchemy="${FA3_SCHEMA_VERSION}">FA</KodFormularza>` +
+    '<WariantFormularza>3</WariantFormularza>' +
+    el('DataWytworzeniaFa', created) +
+    el('SystemInfo', opts.systemInfo ?? 'SuperKsiegowa') +
+    '</Naglowek>' +
+    '<Podmiot1>' +
+    `<DaneIdentyfikacyjne>${el('NIP', cleanNip(s.nip))}${el('Nazwa', s.name)}</DaneIdentyfikacyjne>` +
+    address(s.country, s.address, s.postal_code, s.city) +
+    contacts(s.email, s.phone) +
+    '</Podmiot1>' +
+    '<Podmiot2>' +
+    buyerIdentification(inv) +
+    address(inv.buyer_country, inv.buyer_address, inv.buyer_postal_code, inv.buyer_city) +
+    contacts(inv.buyer_email, null) +
+    '<JST>2</JST><GV>2</GV>' +
+    '</Podmiot2>' +
+    '<Fa>' +
+    el('KodWaluty', inv.currency) +
+    el('P_1', inv.issue_date) +
+    el('P_1M', inv.place_of_issue) +
+    el('P_2', inv.number) +
+    el('P_6', sale) +
+    summary(inv) +
+    el('P_15', amt(inv.gross_total)) +
+    '<Adnotacje>' +
+    el('P_16', inv.cash_method ? '1' : '2') +
+    el('P_17', '2') +
+    el('P_18', reverse ? '1' : '2') +
+    el('P_18A', inv.split_payment ? '1' : '2') +
+    `<Zwolnienie>${exemption}</Zwolnienie>` +
+    '<NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu>' +
+    el('P_23', '2') +
+    '<PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy>' +
+    '</Adnotacje>' +
+    el('RodzajFaktury', isKor ? 'KOR' : 'VAT') +
+    correction +
+    ordered.map((it, i) => line(it, i + 1, inv.calc_from === 'gross')).join('') +
+    payment +
+    '</Fa>' +
+    footer +
+    '</Faktura>'
+  )
+}
+
+/** Kontrole, których XSD nie wyrazi, a KSeF odrzuci albo które są wymagane ustawą. */
+export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
+  const errors: string[] = []
+  if (!inv.number) errors.push('Faktura nie ma numeru (najpierw ją wystaw)')
+  if (!cleanNip(inv.seller?.nip)) errors.push('Brak NIP sprzedawcy')
+  if (!inv.seller?.name) errors.push('Brak nazwy sprzedawcy')
+  if (!(inv.seller?.address || inv.seller?.city)) errors.push('Brak adresu sprzedawcy (uzupełnij kartę klienta)')
+  if (inv.buyer_id_type === 'NIP' && cleanNip(inv.buyer_nip).length !== 10) errors.push('Nieprawidłowy NIP nabywcy')
+  if (!inv.buyer_name) errors.push('Brak nazwy nabywcy')
+  if (inv.currency !== 'PLN' && !Number(inv.exchange_rate)) errors.push('Brak kursu waluty')
+  if (inv.kind !== 'KOR' && !items.some(i => !i.is_before)) errors.push('Brak pozycji')
+  if (inv.kind === 'KOR' && (!inv.corrected_number || !inv.corrected_issue_date)) errors.push('Brak danych faktury korygowanej')
+  if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw') && !inv.exemption_basis)
+    errors.push('Brak podstawy zwolnienia z VAT')
+  const acc = cleanAccount(inv.bank_account)
+  if (acc && (acc.length < 10 || acc.length > 34)) errors.push('Nieprawidłowy numer rachunku')
+  return errors
+}
