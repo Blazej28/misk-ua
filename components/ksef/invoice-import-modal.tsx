@@ -157,7 +157,7 @@ export function InvoiceImportModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+      <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>Importuj faktury z KSeF</DialogTitle>
           <DialogDescription>
@@ -165,7 +165,7 @@ export function InvoiceImportModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Filter Section */}
           <div className="space-y-4 rounded-lg border border-border p-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -231,16 +231,16 @@ export function InvoiceImportModal({
                 />
               </div>
 
-              <div className="rounded-lg border border-border overflow-hidden max-h-96 overflow-y-auto">
-                <Table>
+              <div className="max-h-[50vh] overflow-y-auto overflow-x-hidden rounded-lg border border-border">
+                <Table className="table-fixed">
                   <TableHeader className="sticky top-0">
                     <TableRow className="bg-muted/50">
-                      <TableHead className="w-12"></TableHead>
-                      <TableHead>Nr faktury</TableHead>
-                      <TableHead>Data</TableHead>
+                      <TableHead className="w-10"></TableHead>
+                      <TableHead className="w-[26%]">Nr faktury</TableHead>
+                      <TableHead className="w-28">Data</TableHead>
                       <TableHead>Sprzedawca</TableHead>
-                      <TableHead className="text-right">Brutto</TableHead>
-                      <TableHead>Typ</TableHead>
+                      <TableHead className="w-32 text-right">Brutto</TableHead>
+                      <TableHead className="w-24">Typ</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -258,7 +258,7 @@ export function InvoiceImportModal({
                             disabled={invoice.isAlreadyImported}
                           />
                         </TableCell>
-                        <TableCell className="font-medium">
+                        <TableCell className="truncate font-medium" title={invoice.invoiceNumber}>
                           {invoice.invoiceNumber}
                           {invoice.isAlreadyImported && (
                             <Badge variant="secondary" className="ml-2 text-xs">
@@ -270,9 +270,9 @@ export function InvoiceImportModal({
                           {new Date(invoice.issueDate).toLocaleDateString('pl-PL')}
                         </TableCell>
                         <TableCell className="text-sm">
-                          <div>{invoice.sellerName}</div>
+                          <div className="truncate" title={invoice.sellerName}>{invoice.sellerName}</div>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">
                           {formatCurrency(invoice.grossAmount)} zł
                         </TableCell>
                         <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>
