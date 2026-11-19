@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { from, to } = monthRange(month)
 
-  const [checklistRes, taxesRes, salesRes, purchasesRes] = await Promise.all([
+  const [checklistRes, taxesRes, salesRes, purchasesRes, ksefSalesRes] = await Promise.all([
     supabase
       .from('monthly_checklists')
       .select('id, month, month_status, client_confirmed_complete, client_confirmed_at')
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       .order('due_date', { ascending: true }),
     supabase
       .from('sales_invoices')
-      .select('id, number, status, issue_date, buyer_name, gross_total, currency, ksef_status')
+      .select('id, number, status, issue_date, buyer_name, gross_total, currency, ksef_status, ksef_number')
       .eq('company_id', companyId!)
       .gte('issue_date', from)
       .lte('issue_date', to)
@@ -54,6 +54,17 @@ export async function GET(request: NextRequest) {
       .lte('issue_date', to)
       .order('issue_date', { ascending: false })
       .limit(200),
+    // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id, ksef_number, invoice_number, issue_date, buyer_name, gross_amount, currency')
+      .eq('company_id', companyId!)
+      .eq('subject_type', 'Subject1')
+      .neq('review_status', 'hidden')
+      .gte('issue_date', from)
+      .lte('issue_date', to)
+      .order('issue_date', { ascending: false })
+      .limit(500),
   ])
 
   let items: { id: string; name: string; category: string; status: string }[] = []
@@ -67,7 +78,14 @@ export async function GET(request: NextRequest) {
     items = data ?? []
   }
 
-  const sales = salesRes.data ?? []
+  const own = salesRes.data ?? []
+  const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
+  const sales = [
+    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, gross_total: Number(r.gross_total) || 0, currency: r.currency, source: 'app' as const })),
+    ...(ksefSalesRes.data ?? [])
+      .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
+      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, gross_total: Number(r.gross_amount) || 0, currency: r.currency || 'PLN', source: 'ksef' as const })),
+  ].sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
   const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
 

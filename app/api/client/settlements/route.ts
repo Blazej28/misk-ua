@@ -23,12 +23,21 @@ export async function GET(request: NextRequest) {
   const to = monthRange(now).to
   const supabase = createServiceRoleClient()
 
-  const [checklists, taxes, sales, purchases] = await Promise.all([
+  const [checklists, taxes, salesOwn, purchases, salesKsef] = await Promise.all([
     supabase.from('monthly_checklists').select('month, month_status, client_confirmed_complete').eq('company_id', companyId!).gte('month', oldest).lte('month', now),
     supabase.from('tax_obligations').select('month, tax_type, amount, status, due_date').eq('company_id', companyId!).gte('month', oldest).lte('month', now),
-    supabase.from('sales_invoices').select('issue_date, gross_total, status').eq('company_id', companyId!).gte('issue_date', from).lte('issue_date', to).neq('status', 'cancelled'),
+    supabase.from('sales_invoices').select('issue_date, gross_total, status, ksef_number').eq('company_id', companyId!).gte('issue_date', from).lte('issue_date', to).neq('status', 'cancelled'),
     supabase.from('ksef_imported_invoices').select('issue_date, gross_amount').eq('company_id', companyId!).eq('subject_type', 'Subject2').gte('issue_date', from).lte('issue_date', to),
+    supabase.from('ksef_imported_invoices').select('issue_date, ksef_number').eq('company_id', companyId!).eq('subject_type', 'Subject1').neq('review_status', 'hidden').gte('issue_date', from).lte('issue_date', to),
   ])
+
+  const ownKsef = new Set((salesOwn.data ?? []).map(r => r.ksef_number).filter(Boolean))
+  const sales = {
+    data: [
+      ...(salesOwn.data ?? []),
+      ...(salesKsef.data ?? []).filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number)),
+    ],
+  }
 
   const months = Array.from({ length: count }, (_, i) => shiftMonth(now, -i)).map(month => {
     const cl = (checklists.data ?? []).find(c => c.month === month)

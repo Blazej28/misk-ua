@@ -61,7 +61,7 @@ type MonthSummary = {
   sales: {
     count: number
     gross: number
-    recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string }[]
+    recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
   }
   purchases: {
     count: number
@@ -294,7 +294,7 @@ export default function ClientDashboard() {
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.gross ?? 0)}</p>
-                <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur wystawionych</p>
+                <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur (aplikacja i KSeF)</p>
               </div>
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy z KSeF</p>
@@ -448,7 +448,7 @@ export default function ClientDashboard() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-lg">Sprzedaż</CardTitle>
-                <CardDescription>Faktury wystawione: {monthLabelLower(month)}</CardDescription>
+                <CardDescription>Faktury sprzedaży (aplikacja i KSeF): {monthLabelLower(month)}</CardDescription>
               </div>
               <Button variant="outline" size="sm" asChild>
                 <Link href="/invoices">
@@ -461,8 +461,8 @@ export default function ClientDashboard() {
           <CardContent className="space-y-3">
             {(data?.sales.recent ?? []).map(inv => (
               <Link
-                key={inv.id}
-                href={`/invoices/sales/${inv.id}`}
+                key={`${inv.source}-${inv.id}`}
+                href={inv.source === 'ksef' ? `/ksef/${inv.id}` : `/invoices/sales/${inv.id}`}
                 className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50"
               >
                 <div className="flex min-w-0 items-center gap-3">
