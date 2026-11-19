@@ -30,7 +30,7 @@ Uwierzytelnianie KSeF bez zmian: certyfikat XAdES z env, kontekst = NIP firmy. �
 
 ## Do zrobienia przed/po wdrożeniu (kolejność)
 
-1. Supabase → SQL Editor: `scripts/005-ksef-constraints-scalone.sql` (jeśli jeszcze nie), potem `scripts/006-etap1-ksef-pobieranie.sql`.
+1. Supabase → SQL Editor: `scripts/007-etap1-jeden-skrypt.sql` (tworzy `ksef_imported_invoices` i `ksef_sync_runs`, dodaje kolumny etapu 1; typ `company_id` dobiera do `companies.id`). Dla produkcyjnej bazy TSK to jedyny potrzebny skrypt: CHECK-i z 005 już tam są. `005` i `006` zostają dla baz, w których `ksef_imported_invoices` już istnieje.
 2. Vercel → Settings → Environment Variables: dodać zmienne z tabeli niżej i zrobić redeploy.
 3. Ustawić hasła (bcrypt) kontom, które logowały się hasłem 12345678. Bez `NEXT_PUBLIC_DEMO_MODE=true` to hasło przestaje działać.
 4. Po sprawdzeniu: odebrać rolom anon/authenticated odczyt `users.password_hash` (instrukcja na końcu pliku 006).
