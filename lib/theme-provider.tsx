@@ -33,14 +33,14 @@ function applyTheme(theme: Theme) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { currentUser } = useAuth()
-  const [theme, setThemeState] = useState<Theme>('system')
+  const [theme, setThemeState] = useState<Theme>('light')
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light')
   const [isLoading, setIsLoading] = useState(true)
   
   // Load theme from user preferences or localStorage
   useEffect(() => {
     const loadTheme = async () => {
-      let savedTheme: Theme = 'system'
+      let savedTheme: Theme = 'light'
       
       // First check localStorage for immediate apply
       const localTheme = localStorage.getItem('theme') as Theme | null

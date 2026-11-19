@@ -1,0 +1,372 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { useApp } from '@/lib/context'
+import { Button } from '@/components/ui/button'
+import { Plus, Download, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { KsefImportedInvoice } from '@/lib/types'
+import { InvoiceSummaryCards } from './invoice-summary-cards'
+import { InvoiceFilters } from './invoice-filters'
+import { InvoiceTable } from './invoice-table'
+import { InvoiceImportModal } from './invoice-import-modal'
+import { InvoiceDetailPanel } from './invoice-detail-panel'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
+
+interface PaginationData {
+  page: number
+  pageSize: number
+  totalCount: number
+  pageCount: number
+}
+
+interface SummaryData {
+  totalCount: number
+  totalNet: number
+  totalVat: number
+  totalGross: number
+  totalSales: number
+  totalPurchases: number
+}
+
+export function InvoiceListView() {
+  const { activeCompany } = useApp()
+  const [invoices, setInvoices] = useState<KsefImportedInvoice[]>([])
+  const [selectedInvoices, setSelectedInvoices] = useState<Set<string>>(new Set())
+  const [pagination, setPagination] = useState<PaginationData>({
+    page: 1,
+    pageSize: 25,
+    totalCount: 0,
+    pageCount: 0,
+  })
+  const [summary, setSummary] = useState<SummaryData>({
+    totalCount: 0,
+    totalNet: 0,
+    totalVat: 0,
+    totalGross: 0,
+    totalSales: 0,
+    totalPurchases: 0,
+  })
+  const [loading, setLoading] = useState(true)
+  const [importModalOpen, setImportModalOpen] = useState(false)
+  const [selectedInvoice, setSelectedInvoice] = useState<KsefImportedInvoice | null>(null)
+  const [detailPanelOpen, setDetailPanelOpen] = useState(false)
+
+  // Filters
+  const [search, setSearch] = useState('')
+  const [subjectType, setSubjectType] = useState('')
+  const [status, setStatus] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  // Fetch invoices
+  const fetchInvoices = async (page: number = 1) => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({
+        page: page.toString(),
+        pageSize: pagination.pageSize.toString(),
+        ...(activeCompany?.id && { companyId: activeCompany.id }),
+        ...(search && { search }),
+        ...(subjectType && { subjectType }),
+        ...(status && { status }),
+        ...(dateFrom && { dateFrom }),
+        ...(dateTo && { dateTo }),
+      })
+
+      const response = await fetch(`/api/ksef/invoices?${params}`)
+      if (!response.ok) {
+        throw new Error('Failed to fetch invoices')
+      }
+
+      const data = await response.json()
+      setInvoices(data.invoices || [])
+      setPagination(data.pagination || {
+        page: 1,
+        pageSize: 25,
+        totalCount: 0,
+        pageCount: 0,
+      })
+      setSummary(data.summary || {
+        totalCount: 0,
+        totalNet: 0,
+        totalVat: 0,
+        totalGross: 0,
+        totalSales: 0,
+        totalPurchases: 0,
+      })
+    } catch (error) {
+      console.error('[v0] Fetch invoices error:', error)
+      toast.error('Błąd pobierania faktur')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Initial fetch and refetch on filter changes
+  useEffect(() => {
+    fetchInvoices(1)
+  }, [search, subjectType, status, dateFrom, dateTo, activeCompany?.id])
+
+  const handleImport = async (invoices: any[]) => {
+    try {
+      const response = await fetch('/api/ksef/invoices/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyId: activeCompany?.id,
+          selectedInvoices: invoices.map(inv => ({
+            ksefNumber: inv.ksefNumber,
+            invoiceNumber: inv.invoiceNumber,
+            sellerNip: inv.sellerNip,
+            sellerName: inv.sellerName,
+            buyerNip: inv.buyerNip,
+            buyerName: inv.buyerName,
+            netAmount: inv.netAmount,
+            vatAmount: inv.vatAmount,
+            grossAmount: inv.grossAmount,
+            currency: inv.currency,
+            invoiceType: inv.invoiceType,
+            subjectType: inv.subject_type,
+            issueDate: inv.issueDate,
+            invoicingDate: inv.invoicingDate,
+          })),
+        }),
+      })
+      if (!response.ok) throw new Error('Import failed')
+      await fetchInvoices(1)
+    } catch (error) {
+      console.error('[v0] Import error:', error)
+      throw error
+    }
+  }
+
+  const handleInvoiceDelete = async (id: string) => {
+    try {
+      const response = await fetch(`/api/ksef/invoices/${id}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        throw new Error('Delete failed')
+      }
+
+      await fetchInvoices(pagination.page)
+      toast.success('Faktura usunięta')
+    } catch (error) {
+      console.error('[v0] Delete error:', error)
+      toast.error('Błąd usuwania faktury')
+    }
+  }
+
+  const handleInvoiceUpdate = async (
+    id: string,
+    updates: Partial<KsefImportedInvoice>
+  ) => {
+    try {
+      const response = await fetch(`/api/ksef/invoices/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      })
+
+      if (!response.ok) {
+        throw new Error('Update failed')
+      }
+
+      // Update local invoice
+      const updated = await response.json()
+      setSelectedInvoice(updated)
+      await fetchInvoices(pagination.page)
+    } catch (error) {
+      console.error('[v0] Update error:', error)
+      throw error
+    }
+  }
+
+  const handleExport = async () => {
+    try {
+      const filters: any = {}
+      if (search) filters.search = search
+      if (subjectType) filters.subjectType = subjectType
+      if (status) filters.status = status
+      if (dateFrom) filters.dateFrom = dateFrom
+      if (dateTo) filters.dateTo = dateTo
+
+      const response = await fetch('/api/ksef/invoices/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceIds: selectedInvoices.size > 0 ? Array.from(selectedInvoices) : undefined,
+          filters,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Export failed')
+      }
+
+      // Download file
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `faktury-${new Date().toISOString().split('T')[0]}.csv`
+      document.body.appendChild(a)
+      a.click()
+      window.URL.revokeObjectURL(url)
+      document.body.removeChild(a)
+
+      toast.success('Faktury wyeksportowane')
+    } catch (error) {
+      console.error('[v0] Export error:', error)
+      toast.error('Błąd eksportu faktur')
+    }
+  }
+
+  const hasActiveFilters = !!(search || subjectType || status || dateFrom || dateTo)
+
+  const handleReset = () => {
+    setSearch('')
+    setSubjectType('')
+    setStatus('')
+    setDateFrom('')
+    setDateTo('')
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header with Actions */}
+      <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Faktury z KSeF</h1>
+          <p className="text-muted-foreground">Zarządzaj importowanymi fakturami</p>
+        </div>
+        <div className="flex gap-2 w-full md:w-auto">
+          <Button onClick={() => setImportModalOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Importuj z KSeF
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleExport}
+            disabled={invoices.length === 0 && selectedInvoices.size === 0}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Eksportuj CSV
+          </Button>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <InvoiceSummaryCards
+        totalCount={summary.totalCount}
+        totalSales={summary.totalSales}
+        totalPurchases={summary.totalPurchases}
+        totalVat={summary.totalVat}
+      />
+
+      {/* Filters */}
+      <InvoiceFilters
+        onSearchChange={setSearch}
+        onSubjectTypeChange={setSubjectType}
+        onStatusChange={setStatus}
+        onDateFromChange={setDateFrom}
+        onDateToChange={setDateTo}
+        onReset={handleReset}
+        hasActiveFilters={hasActiveFilters}
+      />
+
+      {/* Table */}
+      <InvoiceTable
+        invoices={invoices}
+        selectedIds={selectedInvoices}
+        onSelectionChange={setSelectedInvoices}
+        onRowClick={(invoice) => {
+          setSelectedInvoice(invoice)
+          setDetailPanelOpen(true)
+        }}
+        onDelete={handleInvoiceDelete}
+        isLoading={loading}
+      />
+
+      {/* Pagination */}
+      {pagination.pageCount > 1 && (
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (pagination.page > 1) {
+                    fetchInvoices(pagination.page - 1)
+                  }
+                }}
+              />
+            </PaginationItem>
+
+            {Array.from({ length: pagination.pageCount }, (_, i) => i + 1)
+              .filter(p => {
+                const diff = Math.abs(p - pagination.page)
+                return diff === 0 || diff === 1 || p === 1 || p === pagination.pageCount
+              })
+              .map((p, idx, arr) => (
+                <div key={p}>
+                  {idx > 0 && arr[idx - 1] !== p - 1 && (
+                    <span className="px-2 text-muted-foreground">...</span>
+                  )}
+                  <PaginationItem>
+                    <PaginationLink
+                      href="#"
+                      isActive={p === pagination.page}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        fetchInvoices(p)
+                      }}
+                    >
+                      {p}
+                    </PaginationLink>
+                  </PaginationItem>
+                </div>
+              ))}
+
+            <PaginationItem>
+              <PaginationNext
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (pagination.page < pagination.pageCount) {
+                    fetchInvoices(pagination.page + 1)
+                  }
+                }}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
+
+      {/* Modals */}
+      <InvoiceImportModal
+        open={importModalOpen}
+        onOpenChange={setImportModalOpen}
+        onImport={handleImport}
+        companyId={activeCompany?.id}
+      />
+
+      <InvoiceDetailPanel
+        invoice={selectedInvoice}
+        open={detailPanelOpen}
+        onOpenChange={setDetailPanelOpen}
+        onUpdate={handleInvoiceUpdate}
+      />
+    </div>
+  )
+}

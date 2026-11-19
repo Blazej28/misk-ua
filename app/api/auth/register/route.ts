@@ -85,8 +85,22 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await bcrypt.hash(password, 12)
 
-    // Generate user ID
-    const userId = `user-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+    // Generate user ID - get next sequence number
+    const { data: lastUser } = await supabase
+      .from('users')
+      .select('id')
+      .order('created_at', { ascending: false })
+      .limit(1)
+
+    let nextNumber = 1
+    if (lastUser && lastUser.length > 0) {
+      const lastId = lastUser[0].id
+      const match = lastId.match(/user-(\d+)$/)
+      if (match) {
+        nextNumber = parseInt(match[1]) + 1
+      }
+    }
+    const userId = `user-${nextNumber}`
 
     // Create user
     const userRole = role === 'owner' ? 'company_owner' : 'company_admin'
@@ -118,8 +132,22 @@ export async function POST(request: NextRequest) {
     let companyId = null
     console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
     if (companyName || nip) {
-      // Generate unique company ID
-      const generatedCompanyId = `company-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+      // Generate sequential company ID
+      const { data: lastCompany } = await supabase
+        .from('companies')
+        .select('id')
+        .order('created_at', { ascending: false })
+        .limit(1)
+
+      let companyNumber = 1
+      if (lastCompany && lastCompany.length > 0) {
+        const lastId = lastCompany[0].id
+        const match = lastId.match(/company-(\d+)$/)
+        if (match) {
+          companyNumber = parseInt(match[1]) + 1
+        }
+      }
+      const generatedCompanyId = `company-${companyNumber}`
       console.log('[v0] Creating company with name:', companyName || `Firma ${name}`, 'id:', generatedCompanyId)
       const { data: newCompany, error: companyError } = await supabase
         .from('companies')
@@ -147,7 +175,21 @@ export async function POST(request: NextRequest) {
         companyId = newCompany.id
 
         // Link user to company with selected role (owner/admin)
-        const cuId = `cu-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+        const { data: lastCU } = await supabase
+          .from('company_users')
+          .select('id')
+          .order('created_at', { ascending: false })
+          .limit(1)
+
+        let cuNumber = 1
+        if (lastCU && lastCU.length > 0) {
+          const lastId = lastCU[0].id
+          const match = lastId.match(/cu-(\d+)$/)
+          if (match) {
+            cuNumber = parseInt(match[1]) + 1
+          }
+        }
+        const cuId = `cu-${cuNumber}`
         const { error: cuError } = await supabase
           .from('company_users')
           .insert({
@@ -165,7 +207,21 @@ export async function POST(request: NextRequest) {
 
         // If referral code was used, also add accountant to this company
         if (accountantId) {
-          const accCuId = `cu-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+          const { data: lastCU } = await supabase
+            .from('company_users')
+            .select('id')
+            .order('created_at', { ascending: false })
+            .limit(1)
+
+          let cuNumber = 1
+          if (lastCU && lastCU.length > 0) {
+            const lastId = lastCU[0].id
+            const match = lastId.match(/cu-(\d+)$/)
+            if (match) {
+              cuNumber = parseInt(match[1]) + 1
+            }
+          }
+          const accCuId = `cu-${cuNumber}`
           const { error: accError } = await supabase
             .from('company_users')
             .insert({

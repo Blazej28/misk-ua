@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, type KsefConfig } from '@/lib/ksef/ksef-client'
-import { decryptToken } from '@/lib/security/encryption'
 import { createServerClient } from '@/lib/supabase/server'
 
 interface SyncInvoicesRequest {
@@ -67,7 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
     // 3. Get KSeF integration config
     const { data: integration, error: integrationError } = await adminSupabase
       .from('ksef_integrations')
-      .select('*')
+      .select('id, company_id, nip, environment, auth_method, connection_status, certificate_status, certificate_ref, token_ref, can_receive_invoices, can_send_invoices')
       .eq('company_id', company_id)
       .single()
 
@@ -86,8 +85,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
       )
     }
 
-    // 4. Check permission_status
-    if (integration.permission_status !== 'granted' && integration.permission_status !== 'connected') {
+    // 4. Check connection_status
+    if (integration.connection_status !== 'connected') {
       return NextResponse.json(
         {
           success: false,
@@ -95,15 +94,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
           created_count: 0,
           duplicate_count: 0,
           error_code: 'KSEF_PERMISSION_NOT_GRANTED',
-          message: `Uprawnienia nie zostały nadane. Status: ${integration.permission_status}`,
-          errors: ['Permissions not granted']
+          message: `Brak aktywnego połączenia KSeF. Status: ${integration.connection_status}. Kliknij "Sprawdź połączenie" na stronie Integracja KSeF.`,
+          errors: ['Connection not active']
         },
         { status: 403 }
       )
     }
 
     // 5. Check certificate_status
-    if (integration.certificate_status !== 'active') {
+    if (integration.certificate_status !== 'aktywny') {
       return NextResponse.json(
         {
           success: false,

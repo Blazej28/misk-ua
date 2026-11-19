@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
-// Pobiera powiadomienia dla użytkownika/firmy
+// Pobiera powiadomienia dla użytkownika/firmy (z filtrowaniem czy powiadomienie jest dla niego)
 export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
@@ -24,8 +24,16 @@ export async function GET(request: NextRequest) {
       .eq('company_id', company_id)
       .order('created_at', { ascending: false })
 
+    // Filtruj powiadomienia:
+    // 1. Powiadomienia bez assigned_to (dla wszystkich)
+    // 2. Powiadomienia przypisane do bieżącego użytkownika
+    // 3. Powiadomienia przesłane do bieżącego użytkownika
     if (user_id) {
-      query = query.or(`user_id.eq.${user_id},user_id.is.null`)
+      query = query.or(
+        `assigned_to.is.null,` +
+        `assigned_to.eq.${user_id},` +
+        `forwarded_to.eq.${user_id}`
+      )
     }
 
     if (status && status !== 'all') {
@@ -39,11 +47,21 @@ export async function GET(request: NextRequest) {
     }
 
     // Policz nieprzeczytane
-    const { count: unreadCount } = await supabase
+    let unreadQuery = supabase
       .from('client_notifications')
       .select('*', { count: 'exact', head: true })
       .eq('company_id', company_id)
       .eq('status', 'unread')
+
+    if (user_id) {
+      unreadQuery = unreadQuery.or(
+        `assigned_to.is.null,` +
+        `assigned_to.eq.${user_id},` +
+        `forwarded_to.eq.${user_id}`
+      )
+    }
+
+    const { count: unreadCount } = await unreadQuery
 
     return NextResponse.json({
       notifications,
@@ -60,8 +78,10 @@ export async function GET(request: NextRequest) {
 }
 
 // PATCH /api/notifications
-// Oznacza powiadomienia jako przeczytane
+// Oznacza powiadomienia jako przeczytane lub zmienia status
 export async function PATCH(request: NextRequest) {
+  const supabase = createServiceRoleClient()
+  
   try {
     const { notification_ids, status = 'read' } = await request.json()
 

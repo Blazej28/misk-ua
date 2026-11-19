@@ -127,6 +127,7 @@ export default function CompaniesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  const [isEditCompanyDialogOpen, setIsEditCompanyDialogOpen] = useState(false)
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
@@ -159,6 +160,26 @@ export default function CompaniesPage() {
     tax_form: 'vat' as 'vat' | 'ryczalt' | 'kpir',
     vat_payer: true,
   })
+  
+  // State dla edycji firmy
+  const [editingCompany, setEditingCompany] = useState({
+    name: '',
+    regon: '',
+    krs: '',
+    address: '',
+    street: '',
+    city: '',
+    postal_code: '',
+    voivodeship: '',
+    tax_form: 'vat' as 'vat' | 'ryczalt' | 'kpir',
+    vat_payer: true,
+  })
+
+  // Helper function to get company users
+  const getCompanyUsers = (companyId: string): CompanyUser[] => {
+    if (!selectedCompany || selectedCompany.id !== companyId) return []
+    return selectedCompany.users ?? []
+  }
 
   // Pobierz firmy użytkownika z bazy danych przy ładowaniu
   useEffect(() => {
@@ -199,7 +220,8 @@ export default function CompaniesPage() {
     currentUser?.role === 'accountant_admin' || 
     currentUser?.role === 'super_admin' ||
     currentUser?.role === 'company_owner' ||
-    currentUser?.role === 'company_admin'
+    currentUser?.role === 'company_admin' ||
+    currentUser?.role === 'client'
 
   // Pobierz użytkowników wybranej firmy
   const companyUsers = selectedCompany ? getCompanyUsers(selectedCompany.id) : []
@@ -391,11 +413,17 @@ export default function CompaniesPage() {
       const data = await response.json()
 
       if (response.ok && data.success) {
-        addCompany({
-          ...newCompany,
-          id: data.company.id,
-          status: 'active',
-        })
+        // Dodaj nową firmę do listy
+        setUserCompanies([
+          ...userCompanies,
+          {
+            ...newCompany,
+            id: data.company.id,
+            status: 'active',
+            user_role: 'company_owner',
+            users: [],
+          } as typeof userCompanies[0]
+        ])
 
         setNewCompany({
           name: '', nip: '', regon: '', krs: '', address: '', street: '',
@@ -407,6 +435,7 @@ export default function CompaniesPage() {
         setSaveError(data.error || 'Błąd podczas dodawania firmy')
       }
     } catch (error) {
+      console.error('[v0] Error adding company:', error)
       setSaveError('Wystąpił błąd podczas dodawania firmy')
     } finally {
       setIsSaving(false)
@@ -505,10 +534,94 @@ export default function CompaniesPage() {
     setNewRole('')
   }
 
-  const openEditRoleDialog = (companyUserId: string, currentRole: CompanyUserRole) => {
-    setSelectedCompanyUser(companyUserId)
-    setNewRole(currentRole)
-    setIsEditRoleDialogOpen(true)
+  const openEditCompanyDialog = (company?: typeof selectedCompany) => {
+    const companyToEdit = company || selectedCompany
+    if (!companyToEdit) return
+    
+    setSelectedCompany(companyToEdit)
+    setEditingCompany({
+      name: companyToEdit.name,
+      regon: companyToEdit.regon || '',
+      krs: companyToEdit.krs || '',
+      address: companyToEdit.address || '',
+      street: companyToEdit.street || '',
+      city: companyToEdit.city || '',
+      postal_code: companyToEdit.postal_code || '',
+      voivodeship: companyToEdit.voivodeship || '',
+      tax_form: (companyToEdit.tax_form as 'vat' | 'ryczalt' | 'kpir') || 'vat',
+      vat_payer: companyToEdit.vat_payer ?? true,
+    })
+    setIsEditCompanyDialogOpen(true)
+    setSaveError(null)
+  }
+  
+  const handleUpdateLookupNip = async () => {
+    if (!selectedCompany?.nip || selectedCompany.nip.replace(/[-\s]/g, '').length < 10) {
+      setSaveError('Brak numeru NIP do pobrania danych')
+      return
+    }
+
+    setIsLoadingNip(true)
+    setSaveError(null)
+
+    try {
+      const response = await fetch(`/api/company-by-nip?nip=${selectedCompany.nip}`)
+      const data = await response.json()
+
+      if (response.ok && data.name) {
+        setEditingCompany(prev => ({
+          ...prev,
+          name: data.name || prev.name,
+          regon: data.regon || '',
+          krs: data.krs || '',
+          address: data.address || '',
+          street: data.street || '',
+          city: data.city || '',
+          postal_code: data.postalCode || '',
+          voivodeship: data.voivodeship || '',
+          vat_payer: data.isVatPayer ?? false,
+        }))
+        toast.success('Dane zostały pobrane z rejestru')
+      } else {
+        setSaveError('Nie udało się pobrać danych dla tego NIP')
+      }
+    } catch (error) {
+      setSaveError('Błąd podczas pobierania danych')
+    } finally {
+      setIsLoadingNip(false)
+    }
+  }
+
+  const handleSaveCompanyUpdate = async () => {
+    if (!selectedCompany || !editingCompany.name) return
+    
+    setIsSaving(true)
+    setSaveError(null)
+    
+    try {
+      const response = await fetch(`/api/company/${selectedCompany.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingCompany),
+      })
+      
+      const data = await response.json()
+      
+      if (response.ok && data.success) {
+        // Aktualizuj lokalny stan
+        setSelectedCompany({ ...selectedCompany, ...editingCompany })
+        setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, ...editingCompany } : c))
+        
+        setIsEditCompanyDialogOpen(false)
+        toast.success('Dane firmy zostały zaktualizowane')
+      } else {
+        setSaveError(data.error || 'Błąd podczas aktualizacji danych')
+      }
+    } catch (error) {
+      setSaveError('Wystąpił błąd podczas aktualizacji danych')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleNipChange = (value: string) => {
@@ -579,6 +692,10 @@ export default function CompaniesPage() {
                   Aktywna firma
                 </Badge>
               )}
+              <Button variant="outline" onClick={openEditCompanyDialog}>
+                <Pencil className="h-4 w-4 mr-2" />
+                Edytuj dane
+              </Button>
               <Button onClick={() => setIsInviteDialogOpen(true)}>
                 <UserPlus className="h-4 w-4 mr-2" />
                 Zaproś użytkownika
@@ -825,6 +942,144 @@ export default function CompaniesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* Edit Company Dialog */}
+        <Dialog open={isEditCompanyDialogOpen} onOpenChange={setIsEditCompanyDialogOpen}>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Uaktualnij firmę</DialogTitle>
+              <DialogDescription>
+                Zmień informacje o {selectedCompany?.name}
+              </DialogDescription>
+            </DialogHeader>
+            
+            {saveError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{saveError}</AlertDescription>
+              </Alert>
+            )}
+            
+            {/* Section: Update data from NIP */}
+            <div className="bg-muted p-4 rounded-lg space-y-3">
+              <p className="text-sm font-medium">Zaktualizuj dane z rejestru</p>
+              <p className="text-xs text-muted-foreground">
+                NIP firmy: <span className="font-mono font-semibold">{selectedCompany?.nip}</span>
+              </p>
+              <Button 
+                variant="outline" 
+                className="w-full"
+                onClick={handleUpdateLookupNip}
+                disabled={isLoadingNip || !selectedCompany?.nip}
+              >
+                {isLoadingNip ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Pobieranie danych...
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-4 w-4 mr-2" />
+                    Pobierz dane po NIP
+                  </>
+                )}
+              </Button>
+            </div>
+            
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit_name">Nazwa firmy *</Label>
+                <Input
+                  id="edit_name"
+                  value={editingCompany.name}
+                  onChange={(e) => setEditingCompany({ ...editingCompany, name: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>REGON</Label>
+                  <Input value={editingCompany.regon} onChange={(e) => setEditingCompany({ ...editingCompany, regon: e.target.value })} />
+                </div>
+                <div className="space-y-2">
+                  <Label>KRS</Label>
+                  <Input value={editingCompany.krs} onChange={(e) => setEditingCompany({ ...editingCompany, krs: e.target.value })} />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Ulica</Label>
+                <Input value={editingCompany.street} onChange={(e) => setEditingCompany({ ...editingCompany, street: e.target.value })} />
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>Kod pocztowy</Label>
+                  <Input value={editingCompany.postal_code} onChange={(e) => setEditingCompany({ ...editingCompany, postal_code: e.target.value })} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Miasto</Label>
+                  <Input value={editingCompany.city} onChange={(e) => setEditingCompany({ ...editingCompany, city: e.target.value })} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Województwo</Label>
+                  <Input value={editingCompany.voivodeship} onChange={(e) => setEditingCompany({ ...editingCompany, voivodeship: e.target.value })} />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Pełny adres</Label>
+                <Input value={editingCompany.address} onChange={(e) => setEditingCompany({ ...editingCompany, address: e.target.value })} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Forma rozliczenia</Label>
+                  <Select value={editingCompany.tax_form} onValueChange={(value) => setEditingCompany({ ...editingCompany, tax_form: value as 'vat' | 'ryczalt' | 'kpir' })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="vat">VAT</SelectItem>
+                      <SelectItem value="ryczalt">Ryczałt</SelectItem>
+                      <SelectItem value="kpir">KPIR</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={editingCompany.vat_payer}
+                      onChange={(e) => setEditingCompany({ ...editingCompany, vat_payer: e.target.checked })}
+                      className="rounded"
+                    />
+                    Czynny płatnik VAT
+                  </Label>
+                </div>
+              </div>
+            </div>
+            
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsEditCompanyDialogOpen(false)}>
+                Anuluj
+              </Button>
+              <Button onClick={handleSaveCompanyUpdate} disabled={isSaving || !editingCompany.name}>
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Aktualizowanie...
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-4 w-4 mr-2" />
+                    Uaktualnij
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     )
   }
@@ -839,7 +1094,15 @@ export default function CompaniesPage() {
             Zarządzaj firmami i użytkownikami
           </p>
         </div>
-        <Button onClick={() => setIsAddDialogOpen(true)}>
+        <Button onClick={() => {
+          setNewCompany({
+            name: '', nip: '', regon: '', krs: '', address: '', street: '',
+            city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
+          })
+          setNipError(null)
+          setSaveError(null)
+          setIsAddDialogOpen(true)
+        }}>
           <Plus className="h-4 w-4 mr-2" />
           Dodaj firmę
         </Button>
@@ -862,29 +1125,84 @@ export default function CompaniesPage() {
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredCompanies.map((company) => {
-              const companyUserCount = getCompanyUsers(company.id).length
+              const userRole = company.user_role
+              const RoleIcon = roleIcons[userRole] || Users
+              
               return (
                 <Card 
                   key={company.id} 
-                  className="cursor-pointer hover:shadow-md transition-shadow"
-                  onClick={() => setSelectedCompany(company)}
+                  className="hover:shadow-md transition-shadow"
                 >
-                  <CardContent className="p-6">
-                    <div className="flex items-start gap-4">
-                      <div className="p-3 rounded-lg bg-primary/10">
-                        <Building2 className="h-6 w-6 text-primary" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold truncate">{company.name}</h3>
-                        <p className="text-sm text-muted-foreground">NIP: {company.nip}</p>
-                        <p className="text-sm text-muted-foreground">{company.city}</p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Badge variant="outline" className="text-xs">
-                            <Users className="h-3 w-3 mr-1" />
-                            {companyUserCount} użytkowników
-                          </Badge>
+                  <CardContent className="p-6 space-y-4">
+                    {/* Header z nazwą i ikoną edycji */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
+                        <div className="p-2 rounded-lg bg-primary/10 flex-shrink-0">
+                          <Building2 className="h-5 w-5 text-primary" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold truncate">{company.name}</h3>
+                          <p className="text-xs text-muted-foreground">NIP: {company.nip}</p>
                         </div>
                       </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEditCompanyDialog(company)}
+                        className="flex-shrink-0"
+                        title="Uaktualnij dane firmy"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    </div>
+
+                    {/* Dane firmy */}
+                    <div className="space-y-2 text-sm">
+                      {company.regon && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">REGON:</span>
+                          <span className="font-medium">{company.regon}</span>
+                        </div>
+                      )}
+                      {company.krs && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">KRS:</span>
+                          <span className="font-medium">{company.krs}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Miasto:</span>
+                        <span className="font-medium">{company.city || '-'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Kod:</span>
+                        <span className="font-medium">{company.postal_code || '-'}</span>
+                      </div>
+                      {company.address && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Adres:</span>
+                          <span className="font-medium text-right truncate">{company.address}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Forma:</span>
+                        <span className="font-medium">
+                          {company.tax_form === 'vat' ? 'VAT' : company.tax_form === 'ryczalt' ? 'Ryczałt' : 'KPIR'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Role i status */}
+                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t">
+                      <Badge variant="secondary" className="text-xs gap-1">
+                        <RoleIcon className="h-3 w-3" />
+                        {roleLabels[userRole]}
+                      </Badge>
+                      {company.vat_payer && (
+                        <Badge variant="outline" className="text-xs">
+                          Czynny VAT
+                        </Badge>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -894,7 +1212,15 @@ export default function CompaniesPage() {
             {/* Add Company Card */}
             <Card 
               className="cursor-pointer border-dashed hover:border-primary hover:bg-muted/50 transition-colors"
-              onClick={() => setIsAddDialogOpen(true)}
+              onClick={() => {
+                setNewCompany({
+                  name: '', nip: '', regon: '', krs: '', address: '', street: '',
+                  city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
+                })
+                setNipError(null)
+                setSaveError(null)
+                setIsAddDialogOpen(true)
+              }}
             >
               <CardContent className="p-6 flex flex-col items-center justify-center h-full min-h-[150px]">
                 <Plus className="h-8 w-8 text-muted-foreground mb-2" />

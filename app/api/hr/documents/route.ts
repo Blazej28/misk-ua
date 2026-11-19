@@ -1,0 +1,74 @@
+import { NextResponse, NextRequest } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { HRDocument } from '@/lib/types'
+
+/**
+ * GET /api/hr/documents
+ * Get HR documents
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const searchParams = request.nextUrl.searchParams
+    const companyId = searchParams.get('companyId')
+
+    let query = supabase
+      .from('hr_documents')
+      .select(`
+        *,
+        employee:employees(first_name, last_name)
+      `)
+
+    if (companyId) {
+      query = query.eq('company_id', companyId)
+    }
+
+    const { data, error } = await query.order('upload_date', { ascending: false })
+
+    if (error) throw error
+
+    return NextResponse.json(data || [])
+  } catch (error) {
+    console.error('[v0] Error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+/**
+ * POST /api/hr/documents
+ * Create a new document record
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body: Partial<HRDocument> = await request.json()
+
+    const { data, error } = await supabase
+      .from('hr_documents')
+      .insert({
+        ...body,
+        created_by: user.id,
+      })
+      .select()
+      .single()
+
+    if (error) throw error
+
+    return NextResponse.json(data)
+  } catch (error) {
+    console.error('[v0] Error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}

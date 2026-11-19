@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+
+// POST /api/notifications/{id}/forward
+// Prześlij powiadomienie do innej osoby z firmy
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params
+  const supabase = createServiceRoleClient()
+  const notificationId = id
+
+  try {
+    const { forwarded_to_id, forwarded_by_id } = await request.json()
+
+    if (!forwarded_to_id || !forwarded_by_id) {
+      return NextResponse.json(
+        { error: 'Missing forwarded_to_id or forwarded_by_id' },
+        { status: 400 }
+      )
+    }
+
+    // Pobierz oryginalne powiadomienie
+    const { data: notification, error: fetchError } = await supabase
+      .from('client_notifications')
+      .select('*')
+      .eq('id', notificationId)
+      .single()
+
+    if (fetchError || !notification) {
+      return NextResponse.json(
+        { error: 'Notification not found' },
+        { status: 404 }
+      )
+    }
+
+    // Sprawdź czy osoba do forwarding istnieje w firmie
+    const { data: teamMember, error: teamError } = await supabase
+      .from('company_users')
+      .select('id, user_id, role')
+      .eq('company_id', notification.company_id)
+      .eq('user_id', forwarded_to_id)
+      .single()
+
+    if (teamError || !teamMember) {
+      return NextResponse.json(
+        { error: 'Team member not found in company' },
+        { status: 404 }
+      )
+    }
+
+    // Zaktualizuj powiadomienie z informacją o forwarding
+    const { data: updated, error: updateError } = await supabase
+      .from('client_notifications')
+      .update({
+        forwarded_to: forwarded_to_id,
+        forwarded_by: forwarded_by_id,
+        forwarded_at: new Date().toISOString(),
+        status: 'forwarded',
+      })
+      .eq('id', notificationId)
+      .select()
+      .single()
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: updateError.message },
+        { status: 500 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      notification: updated,
+      message: `Powiadomienie przesłane do ${teamMember.user_id}`,
+    })
+
+  } catch (error) {
+    console.error('[v0] Forward notification error:', error)
+    return NextResponse.json(
+      { error: 'Failed to forward notification' },
+      { status: 500 }
+    )
+  }
+}

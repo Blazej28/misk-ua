@@ -5,7 +5,9 @@ const nextConfig = {
   },
   images: {
     unoptimized: true,
+    formats: ['image/webp', 'image/avif'],
   },
+  serverExternalPackages: ['xml-crypto', '@xmldom/xmldom'],
 }
 
 export default nextConfig

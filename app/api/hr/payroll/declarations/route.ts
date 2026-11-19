@@ -1,0 +1,76 @@
+import { createClient } from '@/lib/supabase/server'
+import { NextRequest, NextResponse } from 'next/server'
+
+export async function GET(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const searchParams = request.nextUrl.searchParams
+    const companyId = searchParams.get('companyId')
+    const type = searchParams.get('type') // 'zus' or 'pit'
+
+    if (type === 'zus') {
+      const { data, error } = await supabase
+        .from('zus_declarations')
+        .select('*')
+        .eq('company_id', companyId)
+
+      if (error) throw error
+      return NextResponse.json(data || [])
+    } else if (type === 'pit') {
+      const { data, error } = await supabase
+        .from('pit_declarations')
+        .select('*')
+        .eq('company_id', companyId)
+
+      if (error) throw error
+      return NextResponse.json(data || [])
+    }
+
+    return NextResponse.json({ error: 'Type parameter required' }, { status: 400 })
+  } catch (error: any) {
+    console.error('[v0] Error:', error)
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const { declaration_type, ...data } = body
+
+    let table = ''
+    if (['rca', 'rza', 'rsa', 'dra'].includes(declaration_type)) {
+      table = 'zus_declarations'
+    } else if (['pit_4r', 'pit_11', 'pit_8ar'].includes(declaration_type)) {
+      table = 'pit_declarations'
+    } else if (declaration_type === 'ppk') {
+      table = 'ppk_declarations'
+    } else if (declaration_type === 'pfron') {
+      table = 'pfron_declarations'
+    }
+
+    const { data: result, error } = await supabase
+      .from(table)
+      .insert([{ ...data, declaration_type, created_by: user.id }])
+      .select()
+
+    if (error) throw error
+    return NextResponse.json(result?.[0], { status: 201 })
+  } catch (error: any) {
+    console.error('[v0] Error:', error)
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+}

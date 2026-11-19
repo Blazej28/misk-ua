@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronRight,
   RefreshCw,
+  Forward,
+  Send,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -31,8 +33,10 @@ export default function ClientNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [teamMembers, setTeamMembers] = useState<any[]>([])
+  const [forwardingNotifId, setForwardingNotifId] = useState<string | null>(null)
 
-  // Pobierz powiadomienia
+  // Pobierz powiadomienia i zespół
   const fetchNotifications = async () => {
     if (!activeCompany) return
     
@@ -47,8 +51,17 @@ export default function ClientNotificationsPage() {
         setNotifications(data.notifications || [])
         setUnreadCount(data.unread_count || 0)
       }
+
+      // Pobierz członków zespołu (do forwarding)
+      const teamResponse = await fetch(
+        `/api/companies/${activeCompany.id}/team-members`
+      )
+      if (teamResponse.ok) {
+        const teamData = await teamResponse.json()
+        setTeamMembers(teamData.members || [])
+      }
     } catch (error) {
-      console.error('Error fetching notifications:', error)
+      console.error('[v0] Error fetching notifications:', error)
     } finally {
       setLoading(false)
     }
@@ -83,11 +96,29 @@ export default function ClientNotificationsPage() {
     }
   }
 
-  // Oznacz wszystkie jako przeczytane
-  const markAllAsRead = async () => {
-    const unreadIds = notifications.filter(n => n.status === 'unread').map(n => n.id)
-    if (unreadIds.length > 0) {
-      await markAsRead(unreadIds)
+  // Prześlij powiadomienie do innej osoby
+  const forwardNotification = async (notificationId: string, teamMemberId: string) => {
+    try {
+      const response = await fetch(`/api/notifications/${notificationId}/forward`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          forwarded_to_id: teamMemberId,
+          forwarded_by_id: currentUser.id,
+        }),
+      })
+
+      if (response.ok) {
+        // Odśwież powiadomienia
+        await fetchNotifications()
+        toast.success('Powiadomienie przesłane pomyślnie')
+      } else {
+        const error = await response.json()
+        toast.error(error.message || 'Błąd przesyłania powiadomienia')
+      }
+    } catch (error) {
+      console.error('[v0] Forward error:', error)
+      toast.error('Błąd przy przesyłaniu powiadomienia')
     }
   }
 
@@ -222,6 +253,55 @@ export default function ClientNotificationsPage() {
                         <span className="text-xs text-muted-foreground">
                           {formatDate(notification.created_at)}
                         </span>
+                        
+                        {/* Forward button - jeśli powiadomienie nie jest dla mnie */}
+                        {notification.assigned_to && notification.assigned_to !== currentUser.id && !notification.forwarded_to && (
+                          <div className="relative group">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              title="Prześlij do członka zespołu"
+                            >
+                              <Forward className="h-4 w-4" />
+                            </Button>
+                            {forwardingNotifId === notification.id && (
+                              <div className="absolute right-0 top-full mt-2 bg-popover border rounded-lg shadow-lg z-50 p-2 min-w-48">
+                                <p className="text-xs font-medium px-2 py-1 text-muted-foreground">
+                                  Prześlij do:
+                                </p>
+                                {teamMembers
+                                  .filter(m => m.user_id !== currentUser.id && m.user_id !== notification.assigned_to)
+                                  .map((member) => (
+                                    <button
+                                      key={member.user_id}
+                                      onClick={() => {
+                                        forwardNotification(notification.id, member.user_id)
+                                        setForwardingNotifId(null)
+                                      }}
+                                      className="w-full text-left px-2 py-1 text-sm hover:bg-accent rounded transition-colors"
+                                    >
+                                      {member.name || member.email}
+                                    </button>
+                                  ))}
+                                <button
+                                  onClick={() => setForwardingNotifId(null)}
+                                  className="w-full text-left px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded mt-1"
+                                >
+                                  Zamknij
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Show forwarded info */}
+                        {notification.forwarded_to && (
+                          <span className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                            <Send className="h-3 w-3" />
+                            Przesłane
+                          </span>
+                        )}
+                        
                         {isUnread && (
                           <Button
                             variant="ghost"

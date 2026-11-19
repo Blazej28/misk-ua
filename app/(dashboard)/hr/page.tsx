@@ -1,0 +1,205 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useApp } from '@/lib/context'
+import { Employee, HRAlert } from '@/lib/types'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Plus, AlertTriangle, Users, Briefcase, Clock } from 'lucide-react'
+import Link from 'next/link'
+
+export default function HRDashboard() {
+  const { activeCompany } = useApp()
+  const [employees, setEmployees] = useState<Employee[]>([])
+  const [alerts, setAlerts] = useState<HRAlert[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!activeCompany) return
+
+    // Fetch employees and alerts
+    const fetchData = async () => {
+      try {
+        const [empRes, alertRes] = await Promise.all([
+          fetch(`/api/hr/employees?companyId=${activeCompany.id}`),
+          fetch(`/api/hr/alerts?companyId=${activeCompany.id}&status=active`),
+        ])
+
+        if (empRes.ok) setEmployees(await empRes.json())
+        if (alertRes.ok) setAlerts(await alertRes.json())
+      } catch (error) {
+        console.error('[v0] Error fetching HR data:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [activeCompany])
+
+  const activeEmployees = employees.filter(e => e.status === 'active').length
+  const onLeaveEmployees = employees.filter(e => e.status === 'on_leave').length
+
+  if (loading) {
+    return <div className="p-8">Ładowanie...</div>
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-4xl font-bold">HR i Kadry</h1>
+          <p className="text-muted-foreground mt-2">Zarządzaj pracownikami, umowami i wymaganiami HR</p>
+        </div>
+        <Link href="/hr/employees">
+          <Button>
+            <Plus className="mr-2 h-4 w-4" />
+            Dodaj pracownika
+          </Button>
+        </Link>
+      </div>
+
+      {/* Key Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Pracownicy razem</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{employees.length}</div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Aktywni</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-green-600">{activeEmployees}</div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Na urlopie</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-blue-600">{onLeaveEmployees}</div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Alerty</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-orange-600">{alerts.length}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Alerts Section */}
+      {alerts.length > 0 && (
+        <Card className="border-orange-200 bg-orange-50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-orange-600" />
+              Ważne alerty
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {alerts.slice(0, 5).map(alert => (
+                <div key={alert.id} className="flex items-center justify-between p-3 bg-white rounded-lg">
+                  <div>
+                    <p className="font-medium">{alert.title}</p>
+                    <p className="text-sm text-muted-foreground">{alert.description}</p>
+                  </div>
+                  <span className="text-xs px-2 py-1 bg-orange-100 text-orange-700 rounded">
+                    {alert.priority}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Quick Links */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/employees">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Pracownicy
+              </CardTitle>
+              <CardDescription>Zarządzaj bazą pracowników</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/contracts">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5" />
+                Umowy
+              </CardTitle>
+              <CardDescription>Umowy zatrudnienia i cywilnoprawne</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/timesheets">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                Czas pracy
+              </CardTitle>
+              <CardDescription>Ewidencja czasu pracy i nadgodzin</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/absences">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5" />
+                Nieobecności
+              </CardTitle>
+              <CardDescription>Urlopy, choroby, urlopy macierzyńskie</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/payroll">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5" />
+                Wynagrodzenia
+              </CardTitle>
+              <CardDescription>Obliczenia wynagrodzeń i wypłaty</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/documents">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5" />
+                Dokumenty
+              </CardTitle>
+              <CardDescription>Certyfikaty, egzaminy, szkolenia</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+      </div>
+    </div>
+  )
+}

@@ -36,15 +36,31 @@ export async function POST(request: NextRequest) {
     // Sprawdź czy firma o tym NIP już istnieje
     const { data: existingCompany } = await supabase
       .from('companies')
-      .select('id, name')
+      .select('id, name, status')
       .eq('nip', cleanNip)
       .single()
 
     if (existingCompany) {
-      return NextResponse.json({ 
-        error: `Firma o NIP ${cleanNip} już istnieje w systemie: ${existingCompany.name}`,
-        existingCompanyId: existingCompany.id
-      }, { status: 409 })
+      // Sprawdź czy ten użytkownik już ma dostęp do tej firmy
+      const { data: userHasAccess } = await supabase
+        .from('company_users')
+        .select('id, role')
+        .eq('user_id', body.userId)
+        .eq('company_id', existingCompany.id)
+        .single()
+
+      if (userHasAccess) {
+        return NextResponse.json({ 
+          error: `Masz już dostęp do firmy "${existingCompany.name}" (NIP: ${cleanNip}) jako ${userHasAccess.role}`,
+          existingCompanyId: existingCompany.id
+        }, { status: 409 })
+      } else {
+        return NextResponse.json({ 
+          error: `Firma "${existingCompany.name}" (NIP: ${cleanNip}) jest już dodana w systemie, ale należy do innego użytkownika. Nie masz uprawnień do tej firmy.`,
+          existingCompanyId: existingCompany.id,
+          reason: 'no_permission'
+        }, { status: 403 })
+      }
     }
 
     // Generuj unikalne ID dla firmy
@@ -98,6 +114,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ 
         error: 'Błąd podczas przypisywania użytkownika do firmy: ' + assignError.message 
       }, { status: 500 })
+    }
+
+    // Automatycznie utwórz rekord ksef_integrations dla nowej firmy (scalone z ksef-handoff)
+    // Dzięki temu od razu widać status "Nie skonfigurowano" zamiast błędu
+    const { error: ksefError } = await supabase
+      .from('ksef_integrations')
+      .insert({
+        company_id: companyId,
+        enabled: false,
+        auth_method: null,
+        connection_status: 'not_configured',
+        can_receive_invoices: false,
+        can_send_invoices: false,
+        is_deleted: false,
+      })
+
+    if (ksefError) {
+      // Nie blokujemy tworzenia firmy z powodu błędu KSeF
+      console.error('[company] Could not create ksef_integrations record:', companyId, ksefError.message)
     }
 
     console.log(`[v0] Created new company: ${body.name} (${cleanNip}) for user ${body.userId}`)

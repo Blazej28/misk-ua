@@ -25,8 +25,8 @@ import {
   Phone,
   Calculator,
   Plug,
-  Package,
   Shield,
+  Users2,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -45,7 +45,6 @@ import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { CompanySwitcher } from '@/components/company-switcher'
 import { ThemeVariantSwitcher } from '@/components/theme-variant-switcher'
 
 export function AppSidebar() {
@@ -73,42 +72,121 @@ export function AppSidebar() {
       icon: LayoutDashboard, 
       href: '/',
       badge: null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
-      title: 'Mój link', 
-      icon: Link2, 
-      href: '/my-link',
+      title: 'Moi klienci', 
+      icon: Users, 
+      href: '/invoices/contractors',
       badge: null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
       title: 'Do zatwierdzenia', 
       icon: CheckSquare, 
       href: '/approvals',
       badge: pendingApprovals > 0 ? pendingApprovals : null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
       title: 'Zobowiązania podatkowe', 
       icon: Calculator, 
       href: '/tax-obligations',
       badge: null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
       title: 'Wszystkie dokumenty', 
       icon: FolderOpen, 
       href: '/all-documents',
       badge: null,
+      section: 'KSIĘGOWOŚĆ',
+    },
+    { 
+      title: 'Faktury', 
+      icon: FileText, 
+      href: '/invoices',
+      badge: null,
+      section: 'KSIĘGOWOŚĆ',
+    },
+    { 
+      title: 'KSeF', 
+      icon: FileText, 
+      href: '/ksef',
+      badge: null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
       title: 'WhatsApp', 
       icon: MessageSquare, 
       href: '/whatsapp',
       badge: unreadWhatsApp > 0 ? unreadWhatsApp : null,
+      section: 'KSIĘGOWOŚĆ',
     },
     { 
       title: 'Centrum AI', 
       icon: Bot, 
       href: '/ai-center',
       badge: null,
+      section: 'KSIĘGOWOŚĆ',
+    },
+    // KADRY section
+    {
+      title: 'Kadry',
+      icon: Users2,
+      href: '/hr',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
+      title: 'Pracownicy',
+      icon: Users,
+      href: '/hr/employees',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
+      title: 'Umowy',
+      icon: FileText,
+      href: '/hr/contracts',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
+      title: 'Nieobecności',
+      icon: CalendarDays,
+      href: '/hr/absences',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
+      title: 'Płace',
+      icon: Receipt,
+      href: '/hr/payroll',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
+      title: 'Dokumenty kadrowe',
+      icon: FolderOpen,
+      href: '/hr/documents',
+      badge: null,
+      section: 'KADRY',
+    },
+    // KOMUNIKACJA section
+    {
+      title: 'Wiadomości',
+      icon: MessageSquare,
+      href: '/messages',
+      badge: null,
+      section: 'KOMUNIKACJA',
+    },
+    {
+      title: 'Powiadomienia',
+      icon: Bell,
+      href: '/client/notifications',
+      badge: null,
+      section: 'KOMUNIKACJA',
     },
   ]
 
@@ -156,69 +234,13 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Integracje', 
-      icon: Plug, 
-      href: '/integrations',
+      title: 'HR i Kadry', 
+      icon: Users2, 
+      href: '/hr',
       badge: null,
     },
   ]
 
-  const companyNavItems = [
-    { 
-      title: 'Rozliczenie miesiąca', 
-      icon: CalendarDays, 
-      href: '/monthly-settlement',
-      badge: null,
-    },
-    { 
-      title: 'Faktury', 
-      icon: FileText, 
-      href: '/invoices',
-      badge: null,
-    },
-    { 
-      title: 'Kontrahenci', 
-      icon: Users, 
-      href: '/invoices/contractors',
-      badge: null,
-    },
-    { 
-      title: 'Produkty i usługi', 
-      icon: Receipt, 
-      href: '/invoices/products',
-      badge: null,
-    },
-    { 
-      title: 'Magazyn', 
-      icon: Package, 
-      href: '/invoices/warehouse',
-      badge: null,
-    },
-    { 
-      title: 'Dokumenty', 
-      icon: FolderOpen, 
-      href: '/documents',
-      badge: null,
-    },
-    { 
-      title: 'Lista braków', 
-      icon: ClipboardList, 
-      href: '/missing',
-      badge: missingDocs > 0 ? missingDocs : null,
-    },
-    { 
-      title: 'Podatki i płatności', 
-      icon: Receipt, 
-      href: '/taxes',
-      badge: null,
-    },
-    { 
-      title: 'Polisy ubezpieczeniowe', 
-      icon: Shield, 
-      href: '/insurance',
-      badge: null,
-    },
-  ]
 
   const managementNavItems = [
     { 
@@ -306,36 +328,75 @@ export function AppSidebar() {
       
       <SidebarContent>
         {viewMode === 'accountant' && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-sidebar-foreground/60">
-              Księgowość
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {accountantNavItems.map((item) => (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton 
-                      asChild 
-                      isActive={pathname === item.href}
-                      className="justify-between"
-                    >
-                      <Link href={item.href}>
-                        <span className="flex items-center gap-3">
-                          <item.icon className="h-4 w-4" />
-                          {item.title}
-                        </span>
-                        {item.badge && (
-                          <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
-                            {item.badge}
-                          </Badge>
-                        )}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <>
+            <SidebarGroup>
+              <SidebarGroupLabel className="text-sidebar-foreground/60">
+                KSIĘGOWOŚĆ
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {accountantNavItems
+                    .filter(item => item.section === 'KSIĘGOWOŚĆ')
+                    .map((item) => (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton 
+                          asChild 
+                          isActive={pathname === item.href}
+                          className="justify-between"
+                        >
+                          <Link href={item.href}>
+                            <span className="flex items-center gap-3">
+                              <item.icon className="h-4 w-4" />
+                              {item.title}
+                            </span>
+                            {item.badge && (
+                              <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                                {item.badge}
+                              </Badge>
+                            )}
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarSeparator />
+
+            <SidebarGroup>
+              <SidebarGroupLabel className="text-sidebar-foreground/60">
+                KADRY
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {accountantNavItems
+                    .filter(item => item.section === 'KADRY')
+                    .map((item) => (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton 
+                          asChild 
+                          isActive={pathname === item.href}
+                          className="justify-between"
+                        >
+                          <Link href={item.href}>
+                            <span className="flex items-center gap-3">
+                              <item.icon className="h-4 w-4" />
+                              {item.title}
+                            </span>
+                            {item.badge && (
+                              <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                                {item.badge}
+                              </Badge>
+                            )}
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
         )}
         
         {viewMode === 'client' && (
@@ -361,68 +422,6 @@ export function AppSidebar() {
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        )}
-        
-        {viewMode === 'accountant' && (
-          <>
-            <SidebarSeparator />
-            
-            <SidebarGroup>
-              <div className="px-2 py-2">
-                <CompanySwitcher />
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {companyNavItems.map((item) => (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton 
-                        asChild 
-                        isActive={pathname === item.href}
-                        className="justify-between"
-                      >
-                        <Link href={item.href}>
-                          <span className="flex items-center gap-3">
-                            <item.icon className="h-4 w-4" />
-                            {item.title}
-                          </span>
-                          {item.badge && (
-                            <Badge variant="secondary" className="bg-orange-500 text-white text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
-                              {item.badge}
-                            </Badge>
-                          )}
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-            
-            <SidebarSeparator />
-            
-            <SidebarGroup>
-              <SidebarGroupLabel className="text-sidebar-foreground/60">
-                Zarządzanie
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {managementNavItems.map((item) => (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton 
-                        asChild 
-                        isActive={pathname === item.href}
-                      >
-                        <Link href={item.href}>
-                          <item.icon className="h-4 w-4" />
-                          {item.title}
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
         )}
       </SidebarContent>
       

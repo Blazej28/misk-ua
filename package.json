@@ -41,8 +41,10 @@
     "@supabase/supabase-js": "^2.106.1",
     "@vercel/analytics": "1.6.1",
     "@vercel/blob": "^2.4.0",
+    "@xmldom/xmldom": "^0.9.10",
     "ai": "^6.0.191",
     "autoprefixer": "^10.4.20",
+    "axios": "^1.17.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -69,6 +71,7 @@
     "tailwind-merge": "^3.3.1",
     "twilio": "^6.0.2",
     "vaul": "^1.1.2",
+    "xml-crypto": "^6.1.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {

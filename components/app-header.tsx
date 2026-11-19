@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Search, User, LogOut } from 'lucide-react'
+import { Bell, Search, User, LogOut, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -19,6 +19,7 @@ import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { Badge } from '@/components/ui/badge'
 import { mockNotifications } from '@/lib/mock-data'
+import Link from 'next/link'
 
 // App Header component for the dashboard
 export function AppHeader() {
@@ -48,6 +49,13 @@ export function AppHeader() {
       {/* Theme Toggle */}
       <ThemeToggle />
       
+      {/* Settings Button */}
+      <Link href="/settings">
+        <Button variant="ghost" size="icon" title="Ustawienia">
+          <Settings className="h-5 w-5" />
+        </Button>
+      </Link>
+      
       {/* Notifications */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -65,17 +73,32 @@ export function AppHeader() {
         <DropdownMenuContent align="end" className="w-80">
           <DropdownMenuLabel>Powiadomienia</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {mockNotifications.slice(0, 5).map((notification) => (
-            <DropdownMenuItem key={notification.id} className="flex flex-col items-start gap-1 cursor-pointer">
-              <div className="flex items-center gap-2 w-full">
-                <span className="font-medium text-sm">{notification.title}</span>
-                {!notification.read && (
-                  <span className="h-2 w-2 rounded-full bg-primary ml-auto" />
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground">{notification.message}</span>
-            </DropdownMenuItem>
-          ))}
+          {mockNotifications.slice(0, 5).map((notification) => {
+            const isForMe = !notification.assigned_to || notification.assigned_to === currentUser?.id || notification.forwarded_to === currentUser?.id
+            
+            return (
+              <DropdownMenuItem 
+                key={notification.id} 
+                className={`flex flex-col items-start gap-1 cursor-pointer ${!isForMe ? 'opacity-60' : ''}`}
+              >
+                <div className="flex items-center gap-2 w-full">
+                  <span className="font-medium text-sm">{notification.title}</span>
+                  {!notification.read && (
+                    <span className="h-2 w-2 rounded-full bg-primary ml-auto" />
+                  )}
+                  {!isForMe && (
+                    <span className="text-xs text-muted-foreground ml-1">(nie dla Ciebie)</span>
+                  )}
+                  {notification.forwarded_to && (
+                    <span className="text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-200 px-1.5 rounded ml-auto">
+                      Przesłane
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">{notification.message}</span>
+              </DropdownMenuItem>
+            )
+          })}
           <DropdownMenuSeparator />
           <DropdownMenuItem className="text-center justify-center text-primary cursor-pointer">
             Zobacz wszystkie

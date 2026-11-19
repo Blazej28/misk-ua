@@ -184,6 +184,7 @@ interface DataStore {
   getCompanyDocuments: (companyId: string, month?: string) => Document[]
   getCompanyInvoices: (companyId: string) => Invoice[]
   getCompanyContractors: (companyId: string) => Contractor[]
+  getContractorById: (id: string) => Contractor | undefined
   getCompanyPeriod: (companyId: string, month: string) => MonthlyAccountingPeriod | undefined
   getCompanyApprovals: (companyId: string) => Approval[]
   getPendingApprovals: () => Approval[]
@@ -1085,6 +1086,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     getCompanyDocuments,
     getCompanyInvoices,
     getCompanyContractors,
+    getContractorById,
     getCompanyPeriod,
     getCompanyApprovals,
     getPendingApprovals,
