@@ -18,6 +18,7 @@ import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { api, type SalesInvoice, type SalesInvoiceItem } from './api'
+import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 
 interface Settings {
   default_payment_days: number
@@ -275,22 +276,51 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
     })
   }
 
-  const lookupNip = async () => {
-    const nip = f.buyer_nip.replace(/\D/g, '')
+  const pickBuyer = (b: BuyerSuggestion) => {
+    setF(p => ({
+      ...p,
+      buyer_id_type: b.id_type,
+      buyer_nip: b.nip ?? '',
+      buyer_eu_code: b.eu_code ?? '',
+      buyer_tax_id: b.tax_id ?? '',
+      buyer_name: b.name,
+      buyer_address: b.address ?? '',
+      buyer_postal_code: b.postal_code ?? '',
+      buyer_city: b.city ?? '',
+      buyer_country: b.country || 'PL',
+      buyer_email: b.email ?? '',
+    }))
+    toast.success(`Wybrano: ${b.name}`)
+    // Faktury z KSeF nie mają adresu w historii — uzupełniamy go z rejestru po NIP
+    if (b.id_type === 'NIP' && b.nip && !b.address) void lookupNip(b.nip, true)
+  }
+
+  const lookupNip = async (nipArg?: string, onlyMissing = false) => {
+    const nip = (nipArg ?? f.buyer_nip).replace(/\D/g, '')
     if (nip.length !== 10) return toast.error('Wpisz 10 cyfr NIP')
     setNipLoading(true)
     try {
       const d = await api<{ name: string; street?: string; city?: string; postalCode?: string }>(
         `/api/company-by-nip?nip=${nip}`,
       )
-      setF(p => ({
-        ...p,
-        buyer_name: d.name || p.buyer_name,
-        buyer_address: d.street || p.buyer_address,
-        buyer_city: d.city || p.buyer_city,
-        buyer_postal_code: d.postalCode || p.buyer_postal_code,
-      }))
-      toast.success('Uzupełniono dane nabywcy')
+      setF(p =>
+        onlyMissing
+          ? {
+              ...p,
+              buyer_name: p.buyer_name || d.name,
+              buyer_address: p.buyer_address || d.street || '',
+              buyer_city: p.buyer_city || d.city || '',
+              buyer_postal_code: p.buyer_postal_code || d.postalCode || '',
+            }
+          : {
+              ...p,
+              buyer_name: d.name || p.buyer_name,
+              buyer_address: d.street || p.buyer_address,
+              buyer_city: d.city || p.buyer_city,
+              buyer_postal_code: d.postalCode || p.buyer_postal_code,
+            },
+      )
+      if (!onlyMissing) toast.success('Uzupełniono dane nabywcy')
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -530,6 +560,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
             <CardTitle className="text-base">Nabywca</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <BuyerSearch companyId={companyId} onPick={pickBuyer} />
+            </div>
             <div className="space-y-1.5">
               <Label>Identyfikator</Label>
               <Select value={f.buyer_id_type} onValueChange={v => set('buyer_id_type', v as Form['buyer_id_type'])}>
@@ -549,7 +582,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
                 <Label>NIP</Label>
                 <div className="flex gap-2">
                   <Input value={f.buyer_nip} onChange={e => set('buyer_nip', e.target.value)} />
-                  <Button type="button" variant="outline" size="icon" onClick={lookupNip} disabled={nipLoading} title="Pobierz dane z rejestrów">
+                  <Button type="button" variant="outline" size="icon" onClick={() => lookupNip()} disabled={nipLoading} title="Pobierz dane z rejestrów">
                     {nipLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                   </Button>
                 </div>
