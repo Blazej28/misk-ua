@@ -36,7 +36,16 @@ interface SummaryData {
   totalPurchases: number
 }
 
-export function InvoiceListView() {
+export function InvoiceListView({
+  fixedSubjectType,
+  title = 'Faktury z KSeF',
+  subtitle = 'Zarządzaj importowanymi fakturami',
+}: {
+  /** Stały typ listy: Subject1 sprzedaż, Subject2 zakupy */
+  fixedSubjectType?: 'Subject1' | 'Subject2'
+  title?: string
+  subtitle?: string
+} = {}) {
   const { activeCompany } = useApp()
   const [invoices, setInvoices] = useState<KsefImportedInvoice[]>([])
   const [selectedInvoices, setSelectedInvoices] = useState<Set<string>>(new Set())
@@ -61,7 +70,7 @@ export function InvoiceListView() {
 
   // Filters
   const [search, setSearch] = useState('')
-  const [subjectType, setSubjectType] = useState('')
+  const [subjectType, setSubjectType] = useState<string>(fixedSubjectType ?? '')
   const [status, setStatus] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -231,11 +240,11 @@ export function InvoiceListView() {
     }
   }
 
-  const hasActiveFilters = !!(search || subjectType || status || dateFrom || dateTo)
+  const hasActiveFilters = !!(search || (subjectType && !fixedSubjectType) || status || dateFrom || dateTo)
 
   const handleReset = () => {
     setSearch('')
-    setSubjectType('')
+    setSubjectType(fixedSubjectType ?? '')
     setStatus('')
     setDateFrom('')
     setDateTo('')
@@ -246,8 +255,8 @@ export function InvoiceListView() {
       {/* Header with Actions */}
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Faktury z KSeF</h1>
-          <p className="text-muted-foreground">Zarządzaj importowanymi fakturami</p>
+          <h1 className="text-3xl font-bold">{title}</h1>
+          <p className="text-muted-foreground">{subtitle}</p>
         </div>
         <div className="flex gap-2 w-full md:w-auto">
           <Button onClick={() => setImportModalOpen(true)}>
@@ -282,6 +291,7 @@ export function InvoiceListView() {
         onDateToChange={setDateTo}
         onReset={handleReset}
         hasActiveFilters={hasActiveFilters}
+        hideSubjectType={!!fixedSubjectType}
       />
 
       {/* Table */}

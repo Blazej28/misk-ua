@@ -36,7 +36,63 @@ export async function GET(request: NextRequest) {
   }
   const { data, error } = await q
   if (error) return dbError(error.message)
-  return NextResponse.json({ invoices: data ?? [] })
+  const own = (data ?? []).map(r => ({ ...r, source: 'app' as const }))
+  if (sp.get('include_ksef') !== '1') return NextResponse.json({ invoices: own })
+
+  // Faktury sprzedaży pobrane z KSeF (wystawione poza aplikacją). Pomijamy te, które
+  // wystawiliśmy tutaj i wróciły z KSeF przy pobieraniu (ten sam numer KSeF).
+  const wantsKsef = (!status || status === 'all' || status === 'issued') && (!ksef || ksef === 'all' || ksef === 'accepted')
+  if (!wantsKsef) return NextResponse.json({ invoices: own })
+  let kq = supabase
+    .from('ksef_imported_invoices')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, imported_at')
+    .eq('company_id', companyId!)
+    .eq('subject_type', 'Subject1')
+    .neq('review_status', 'hidden')
+    .order('issue_date', { ascending: false })
+    .limit(500)
+  if (from) kq = kq.gte('issue_date', from)
+  if (to) kq = kq.lte('issue_date', to)
+  if (text) {
+    const safe = text.replace(/[%,()]/g, ' ')
+    kq = kq.or(`invoice_number.ilike.%${safe}%,buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
+  }
+  const { data: kData, error: kErr } = await kq
+  if (kErr) return dbError(kErr.message)
+  const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
+  const fromKsef = (kData ?? [])
+    .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
+    .map(r => ({
+      id: r.id,
+      kind: 'VAT',
+      status: 'issued',
+      number: r.invoice_number,
+      issue_date: r.issue_date,
+      sale_date: null,
+      due_date: null,
+      buyer_name: r.buyer_name,
+      buyer_nip: r.buyer_nip,
+      buyer_tax_id: r.buyer_identifier_value ?? null,
+      currency: r.currency || 'PLN',
+      net_total: Number(r.net_amount ?? 0),
+      vat_total: Number(r.vat_amount ?? 0),
+      gross_total: Number(r.gross_amount ?? 0),
+      payment_status: r.payment_status ?? 'unpaid',
+      paid_amount: Number(r.paid_amount ?? 0),
+      ksef_status: 'accepted',
+      ksef_number: r.ksef_number,
+      ksef_error: null,
+      corrected_invoice_id: null,
+      created_at: r.imported_at,
+      source: 'ksef' as const,
+    }))
+  const all = [...own, ...fromKsef].sort((a, b) => {
+    if (!a.number !== !b.number) return a.number ? 1 : -1 // szkice na górze
+    const d = String(b.issue_date ?? '').localeCompare(String(a.issue_date ?? ''))
+    if (d) return d
+    return String(b.number ?? '').localeCompare(String(a.number ?? ''), 'pl', { numeric: true })
+  })
+  return NextResponse.json({ invoices: all })
 }
 
 /**

@@ -20,6 +20,8 @@ interface InvoiceFiltersProps {
   onDateToChange: (value: string) => void
   onReset: () => void
   hasActiveFilters: boolean
+  /** Ukrywa wybór typu (lista ma stały typ, np. tylko zakupy) */
+  hideSubjectType?: boolean
 }
 
 export function InvoiceFilters({
@@ -30,6 +32,7 @@ export function InvoiceFilters({
   onDateToChange,
   onReset,
   hasActiveFilters,
+  hideSubjectType,
 }: InvoiceFiltersProps) {
   const [search, setSearch] = useState('')
   const [subjectType, setSubjectType] = useState('')
@@ -89,7 +92,7 @@ export function InvoiceFilters({
         </div>
 
         {/* Subject Type */}
-        <div className="flex-1">
+        <div className={hideSubjectType ? 'hidden' : 'flex-1'}>
           <label className="text-sm font-medium">Typ</label>
           <Select value={subjectType} onValueChange={handleSubjectTypeChange}>
             <SelectTrigger className="mt-1">

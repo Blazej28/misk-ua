@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InvoiceListView } from '@/components/ksef/invoice-list-view'
 import { SalesInvoiceList } from '@/components/invoicing/sales-invoice-list'
 
+/** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
   const { activeCompany } = useApp()
   return (
@@ -12,8 +13,8 @@ export default function InvoicesPage() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <Tabs defaultValue="sales">
           <TabsList className="mb-6">
-            <TabsTrigger value="sales">Wystawione</TabsTrigger>
-            <TabsTrigger value="imported">Zaimportowane z KSeF</TabsTrigger>
+            <TabsTrigger value="sales">Sprzedaż (wystawione)</TabsTrigger>
+            <TabsTrigger value="purchases">Zakupy</TabsTrigger>
           </TabsList>
           <TabsContent value="sales">
             {activeCompany ? (
@@ -22,8 +23,12 @@ export default function InvoicesPage() {
               <p className="text-muted-foreground">Wybierz firmę.</p>
             )}
           </TabsContent>
-          <TabsContent value="imported">
-            <InvoiceListView />
+          <TabsContent value="purchases">
+            <InvoiceListView
+              fixedSubjectType="Subject2"
+              title="Faktury zakupowe"
+              subtitle="Faktury kosztowe pobrane z KSeF"
+            />
           </TabsContent>
         </Tabs>
       </div>

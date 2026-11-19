@@ -30,6 +30,8 @@ export interface SalesInvoiceListRow {
   ksef_number: string | null
   ksef_error: string | null
   corrected_invoice_id: string | null
+  /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
+  source?: 'app' | 'ksef'
 }
 
 export interface SalesInvoiceItem {

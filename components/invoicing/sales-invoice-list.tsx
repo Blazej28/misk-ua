@@ -30,7 +30,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     setLoading(true)
     setError(null)
     try {
-      const p = new URLSearchParams({ company_id: companyId, status, ksef })
+      const p = new URLSearchParams({ company_id: companyId, status, ksef, include_ksef: '1' })
       if (q.trim()) p.set('q', q.trim())
       const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
       setRows(r.invoices)
@@ -46,7 +46,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     return () => clearTimeout(t)
   }, [load])
 
-  const sendable = (r: SalesInvoiceListRow) => r.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const sendable = (r: SalesInvoiceListRow) => r.source !== 'ksef' && r.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
     setSelected(prev => {
       const n = new Set(prev)
@@ -85,7 +85,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Faktury sprzedaży</h1>
-          <p className="text-muted-foreground">Wystawiane w SuperKsięgowej</p>
+          <p className="text-muted-foreground">Wystawione w aplikacji i pobrane z KSeF, z jedną numeracją</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {selected.size > 0 && (
@@ -145,7 +145,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         <div className="rounded-lg border border-dashed p-10 text-center">
           <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="mt-2 font-medium">Brak faktur</p>
-          <p className="text-sm text-muted-foreground">Wystaw pierwszą fakturę przyciskiem „Nowa faktura”.</p>
+          <p className="text-sm text-muted-foreground">
+            Wystaw fakturę przyciskiem „Nowa faktura”. Faktury sprzedaży pobrane z KSeF też pojawią się tutaj.
+          </p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
@@ -171,16 +173,24 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
               {rows.map(r => {
                 const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
                 return (
-                  <TableRow key={r.id} className={r.status === 'cancelled' ? 'opacity-50' : ''}>
+                  <TableRow key={`${r.source}-${r.id}`} className={r.status === 'cancelled' ? 'opacity-50' : ''}>
                     <TableCell>
                       {sendable(r) && (
                         <Checkbox checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} aria-label="Zaznacz" />
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-medium">
-                      <Link href={`/invoices/sales/${r.id}`} className="hover:underline">
+                      <Link
+                        href={r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`}
+                        className="hover:underline"
+                      >
                         {r.number ?? 'szkic'}
                       </Link>
+                      {r.source === 'ksef' && (
+                        <Badge variant="outline" className="ml-2" title="Wystawiona poza aplikacją, pobrana z KSeF">
+                          z KSeF
+                        </Badge>
+                      )}
                       {r.kind === 'KOR' && <Badge variant="secondary" className="ml-2">korekta</Badge>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{r.issue_date}</TableCell>
