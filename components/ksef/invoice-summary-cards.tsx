@@ -36,7 +36,7 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">Sprzedaż</p>
               <p className="text-2xl font-bold">
-                {(totalSales / 100).toLocaleString('pl-PL', {
+                {Number(totalSales ?? 0).toLocaleString('pl-PL', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}
@@ -54,7 +54,7 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">Zakupy</p>
               <p className="text-2xl font-bold">
-                {(totalPurchases / 100).toLocaleString('pl-PL', {
+                {Number(totalPurchases ?? 0).toLocaleString('pl-PL', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}
@@ -72,7 +72,7 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">VAT razem</p>
               <p className="text-2xl font-bold">
-                {(totalVat / 100).toLocaleString('pl-PL', {
+                {Number(totalVat ?? 0).toLocaleString('pl-PL', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}

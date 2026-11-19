@@ -69,7 +69,7 @@ export function InvoiceTable({
   }
 
   const formatCurrency = (amount: number) => {
-    return (amount / 100).toLocaleString('pl-PL', {
+    return Number(amount ?? 0).toLocaleString('pl-PL', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
