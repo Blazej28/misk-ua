@@ -98,11 +98,35 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
   const g = await guardCompany(inv.company_id)
   if (g.error) return g.error
-  if (inv.status !== 'draft') {
-    return NextResponse.json({ error: 'Usunąć można tylko szkic. Wystawioną fakturę anuluj.' }, { status: 409 })
+  // Usunąć można szkic i fakturę, która nie trafiła do KSeF. Faktury w KSeF (lub w trakcie wysyłki)
+  // zmienia się tylko korektą.
+  if (inv.status !== 'draft' && LOCKED_KSEF_STATUSES.includes(inv.ksef_status)) {
+    return NextResponse.json(
+      { error: 'Faktura jest już w KSeF (lub w trakcie wysyłki) i nie można jej usunąć. Wystaw korektę.' },
+      { status: 409 },
+    )
   }
   const supabase = createServiceRoleClient()
+  const { count } = await supabase
+    .from('sales_invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('corrected_invoice_id', id)
+  if (count) {
+    return NextResponse.json({ error: 'Do tej faktury jest wystawiona korekta. Najpierw usuń korektę.' }, { status: 409 })
+  }
   const { error } = await supabase.from('sales_invoices').delete().eq('id', id)
   if (error) return dbError(error.message)
+
+  // Jeśli to był ostatni numer w serii, zwalniamy go, żeby następna faktura dostała ten sam numer
+  if (inv.number && inv.number_seq && inv.number_period) {
+    const series = inv.kind === 'KOR' ? 'KOR' : 'VAT'
+    await supabase
+      .from('invoice_counters')
+      .update({ last_number: Number(inv.number_seq) - 1, updated_at: new Date().toISOString() })
+      .eq('company_id', inv.company_id)
+      .eq('series', series)
+      .eq('period', String(inv.number_period))
+      .eq('last_number', Number(inv.number_seq))
+  }
   return NextResponse.json({ ok: true })
 }

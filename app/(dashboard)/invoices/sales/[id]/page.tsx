@@ -218,11 +218,15 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               <Ban className="mr-2 h-4 w-4" /> Anuluj
             </Button>
           )}
-          {inv.status === 'draft' && (
+          {(inv.status === 'draft' || !locked) && (
             <Button
               variant="ghost"
               onClick={async () => {
-                if (!window.confirm('Usunąć szkic?')) return
+                const msg =
+                  inv.status === 'draft'
+                    ? 'Usunąć szkic?'
+                    : `Usunąć fakturę ${inv.number ?? ''}? Nie była wysłana do KSeF, więc zniknie całkowicie. Jeśli to ostatni numer, następna faktura dostanie ten sam numer.`
+                if (!window.confirm(msg)) return
                 try {
                   await api(`/api/invoicing/invoices/${id}`, { method: 'DELETE' })
                   router.push('/invoices')

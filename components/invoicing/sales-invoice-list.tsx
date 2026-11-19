@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CloudUpload, FileText, Loader2, Plus, Settings } from 'lucide-react'
+import { CloudUpload, FileText, Loader2, Plus, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -54,6 +54,28 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       else n.delete(id)
       return n
     })
+
+  const deletable = (r: SalesInvoiceListRow) =>
+    r.source !== 'ksef' && !['queued', 'sending', 'processing', 'accepted'].includes(r.ksef_status)
+  const remove = async (r: SalesInvoiceListRow) => {
+    const msg =
+      r.status === 'draft'
+        ? 'Usunąć szkic?'
+        : `Usunąć fakturę ${r.number ?? ''}? Nie była wysłana do KSeF, więc zniknie całkowicie. Jeśli to ostatni numer, następna faktura dostanie ten sam numer.`
+    if (!window.confirm(msg)) return
+    try {
+      await api(`/api/invoicing/invoices/${r.id}`, { method: 'DELETE' })
+      toast.success('Faktura usunięta')
+      setSelected(prev => {
+        const n = new Set(prev)
+        n.delete(r.id)
+        return n
+      })
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
 
   const sendSelected = async () => {
     const ids = [...selected].slice(0, 25)
@@ -167,6 +189,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 <TableHead className="text-right">Brutto</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>KSeF</TableHead>
+                <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -208,6 +231,20 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           {ks.label}
                         </Badge>
                       ) : null}
+                    </TableCell>
+                    <TableCell>
+                      {deletable(r) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => remove(r)}
+                          aria-label="Usuń fakturę"
+                          title="Usuń (tylko faktury niewysłane do KSeF)"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
