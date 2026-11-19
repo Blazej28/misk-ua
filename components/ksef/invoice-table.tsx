@@ -28,6 +28,8 @@ interface InvoiceTableProps {
   onRowClick: (invoice: KsefImportedInvoice) => void
   onDelete: (id: string) => void
   isLoading?: boolean
+  /** Lista o stałym typie: Subject2 (zakupy) ukrywa nabywcę, Subject1 (sprzedaż) sprzedawcę; obie ukrywają kolumnę Typ */
+  fixedSubjectType?: 'Subject1' | 'Subject2'
 }
 
 export function InvoiceTable({
@@ -37,7 +39,12 @@ export function InvoiceTable({
   onRowClick,
   onDelete,
   isLoading = false,
+  fixedSubjectType,
 }: InvoiceTableProps) {
+  const showSeller = fixedSubjectType !== 'Subject1'
+  const showBuyer = fixedSubjectType !== 'Subject2'
+  const showType = !fixedSubjectType
+  const cols = 8 + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const handleSelectAll = (checked: boolean) => {
@@ -113,12 +120,12 @@ export function InvoiceTable({
             </TableHead>
             <TableHead>Nr faktury</TableHead>
             <TableHead>Data</TableHead>
-            <TableHead>Sprzedawca / NIP</TableHead>
-            <TableHead>Nabywca / NIP</TableHead>
+            {showSeller && <TableHead>{fixedSubjectType ? 'Sprzedawca' : 'Sprzedawca / NIP'}</TableHead>}
+            {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
             <TableHead className="text-right">Kwota netto</TableHead>
             <TableHead className="text-right">VAT</TableHead>
             <TableHead className="text-right font-bold">Razem</TableHead>
-            <TableHead>Typ</TableHead>
+            {showType && <TableHead>Typ</TableHead>}
             <TableHead>Status</TableHead>
             <TableHead className="w-10"></TableHead>
           </TableRow>
@@ -126,13 +133,13 @@ export function InvoiceTable({
         <TableBody>
           {isLoading ? (
             <TableRow>
-              <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+              <TableCell colSpan={cols} className="text-center py-8 text-muted-foreground">
                 Ładowanie...
               </TableCell>
             </TableRow>
           ) : invoices.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+              <TableCell colSpan={cols} className="text-center py-8 text-muted-foreground">
                 Brak faktur do wyświetlenia
               </TableCell>
             </TableRow>
@@ -151,26 +158,30 @@ export function InvoiceTable({
                     }
                   />
                 </TableCell>
-                <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
-                <TableCell>{formatDate(invoice.issue_date)}</TableCell>
-                <TableCell className="text-sm">
-                  <div>{invoice.seller_name}</div>
-                  <div className="text-muted-foreground">{invoice.seller_nip}</div>
-                </TableCell>
-                <TableCell className="text-sm">
-                  <div>{invoice.buyer_name}</div>
-                  <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
-                </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="whitespace-nowrap font-medium">{invoice.invoice_number}</TableCell>
+                <TableCell className="whitespace-nowrap">{formatDate(invoice.issue_date)}</TableCell>
+                {showSeller && (
+                  <TableCell className="max-w-[340px] text-sm">
+                    <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
+                    <div className="text-muted-foreground">{invoice.seller_nip}</div>
+                  </TableCell>
+                )}
+                {showBuyer && (
+                  <TableCell className="text-sm">
+                    <div>{invoice.buyer_name}</div>
+                    <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
+                  </TableCell>
+                )}
+                <TableCell className="whitespace-nowrap text-right">
                   {formatCurrency(invoice.net_amount)} zł
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="whitespace-nowrap text-right">
                   {formatCurrency(invoice.vat_amount)} zł
                 </TableCell>
-                <TableCell className="text-right font-bold">
+                <TableCell className="whitespace-nowrap text-right font-bold">
                   {formatCurrency(invoice.gross_amount)} zł
                 </TableCell>
-                <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>
+                {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
                 <TableCell>{getStatusBadge(invoice.status)}</TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>

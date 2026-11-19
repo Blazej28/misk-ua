@@ -298,6 +298,7 @@ export function InvoiceListView({
 
       {/* Table */}
       <InvoiceTable
+        fixedSubjectType={fixedSubjectType}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}
