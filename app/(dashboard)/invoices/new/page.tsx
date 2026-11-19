@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { useApp } from '@/lib/context'
+import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { toast } from 'sonner'
 
 export default function NewInvoicePage() {
@@ -118,6 +119,7 @@ export default function NewInvoicePage() {
   
   return (
     <div className="space-y-6">
+      <InvoicingModeNotice companyId={activeCompany.id} />
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">

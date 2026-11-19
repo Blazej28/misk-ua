@@ -75,8 +75,8 @@
 }
 
 @theme inline {
-  --font-sans: 'Geist', 'Geist Fallback';
-  --font-mono: 'Geist Mono', 'Geist Mono Fallback';
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -137,5 +137,16 @@
   .dark select,
   .dark [contenteditable="true"] {
     caret-color: hsl(var(--foreground));
+  }
+}
+
+/* Wydruk wizualizacji faktury KSeF: sam dokument na białym tle */
+@media print {
+  body:has(.ksef-print) {
+    background: white;
+  }
+  body:has(.ksef-print) .dashboard-main {
+    padding: 0;
+    overflow: visible;
   }
 }

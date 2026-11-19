@@ -1,0 +1,133 @@
+import { NextRequest, NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import {
+  SESSION_COOKIE,
+  signSession,
+  rememberToMs,
+  isDemoMode,
+  type RememberOption,
+} from '@/lib/session'
+
+/**
+ * POST /api/auth/login
+ * Body: { email, password, remember: 'session' | '1d' | '30d' }
+ *
+ * Sprawdza hasło po stronie serwera (bcrypt) i ustawia podpisane ciasteczko sesji.
+ * Hash hasła nigdy nie trafia do przeglądarki.
+ * Hasło demo 12345678 działa tylko, gdy NEXT_PUBLIC_DEMO_MODE=true.
+ */
+
+const DEMO_PASSWORD = '12345678'
+
+// Proste ograniczenie prób (na instancję). Na Vercel to tylko pierwsza linia obrony.
+const attempts = new Map<string, { count: number; until: number }>()
+const MAX_ATTEMPTS = 8
+const WINDOW_MS = 10 * 60 * 1000
+
+function tooManyAttempts(key: string): boolean {
+  const a = attempts.get(key)
+  return !!a && a.until > Date.now() && a.count >= MAX_ATTEMPTS
+}
+
+function registerFailure(key: string) {
+  const now = Date.now()
+  const a = attempts.get(key)
+  if (!a || a.until < now) attempts.set(key, { count: 1, until: now + WINDOW_MS })
+  else a.count++
+}
+
+export async function POST(request: NextRequest) {
+  let body: { email?: string; password?: string; remember?: RememberOption }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Nieprawidłowe żądanie' }, { status: 400 })
+  }
+
+  const email = (body.email ?? '').trim().toLowerCase()
+  const password = body.password ?? ''
+  const remember: RememberOption = ['session', '1d', '30d'].includes(body.remember as string)
+    ? (body.remember as RememberOption)
+    : 'session'
+
+  if (!email || !password) {
+    return NextResponse.json({ error: 'Podaj adres e-mail i hasło' }, { status: 400 })
+  }
+
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const key = `${ip}:${email}`
+  if (tooManyAttempts(key)) {
+    return NextResponse.json(
+      { error: 'Zbyt wiele nieudanych prób. Spróbuj ponownie za kilka minut.' },
+      { status: 429 },
+    )
+  }
+
+  const supabase = createServiceRoleClient()
+  const { data: dbUser } = await supabase
+    .from('users')
+    .select('id, email, name, role, phone, avatar, created_at, updated_at, password_hash')
+    .eq('email', email)
+    .maybeSingle()
+
+  if (!dbUser) {
+    registerFailure(key)
+    // Ten sam komunikat dla złego e-maila i hasła (nie zdradzamy, czy konto istnieje)
+    return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
+  }
+
+  let valid = false
+  if (dbUser.password_hash) {
+    try {
+      valid = await bcrypt.compare(password, dbUser.password_hash)
+    } catch {
+      valid = false
+    }
+  }
+  if (!valid && isDemoMode() && password === DEMO_PASSWORD) valid = true
+
+  if (!valid) {
+    registerFailure(key)
+    return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
+  }
+
+  if (dbUser.role !== 'super_admin') {
+    const { data: access } = await supabase
+      .from('company_users')
+      .select('id')
+      .eq('user_id', dbUser.id)
+      .limit(1)
+    if (!access || access.length === 0) {
+      return NextResponse.json(
+        { error: 'Konto nie ma jeszcze dostępu do żadnej firmy. Skontaktuj się z biurem.', code: 'no_company' },
+        { status: 403 },
+      )
+    }
+  }
+
+  attempts.delete(key)
+
+  const maxAge = rememberToMs(remember)
+  const token = signSession({ uid: dbUser.id, role: dbUser.role, exp: Date.now() + maxAge })
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { password_hash, ...user } = dbUser
+  const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
+  res.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    // 'session' = ciasteczko sesyjne (znika po zamknięciu przeglądarki)
+    ...(remember === 'session' ? {} : { maxAge: Math.floor(maxAge / 1000) }),
+  })
+
+  // Zapis daty ostatniego logowania (kolumna opcjonalna, błąd ignorujemy)
+  await supabase.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', dbUser.id).then(
+    () => undefined,
+    () => undefined,
+  )
+
+  return res
+}

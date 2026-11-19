@@ -30,6 +30,7 @@ import {
   TableRow 
 } from '@/components/ui/table'
 import { useDataStore } from '@/lib/store'
+import { InvoicingModeCard } from '@/components/company/invoicing-mode-card'
 import { roleLabels, monthStatusLabels, monthStatusColors } from '@/lib/mock-data'
 
 export default function CompanyDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -339,6 +340,8 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
           
+          <InvoicingModeCard companyId={company.id} />
+
           {/* Quick Links */}
           <Card>
             <CardHeader className="pb-3">

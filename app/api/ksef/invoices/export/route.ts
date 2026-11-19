@@ -1,3 +1,5 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
@@ -19,10 +21,10 @@ import { createClient } from '@/lib/supabase/server'
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     
     // Get user session
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getRequestUser(supabase)
     if (!user) {
       return NextResponse.json(
         { error: 'Unauthorized' },
@@ -52,6 +54,11 @@ export async function POST(request: NextRequest) {
       // Use first company
       companyId = companyUsers[0].company_id
     }
+
+    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role))) {
+      return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+    }
+
 
     // Build query
     let query = supabase

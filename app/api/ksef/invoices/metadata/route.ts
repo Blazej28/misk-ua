@@ -1,3 +1,4 @@
+import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -8,9 +9,9 @@ export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getRequestUser(supabase)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const body: KsefInvoiceMetadataRequest = await request.json()
@@ -34,6 +35,10 @@ export async function POST(request: NextRequest) {
         .limit(1)
       if (!cu?.length) return NextResponse.json({ error: 'Brak firmy' }, { status: 403 })
       companyId = cu[0].company_id
+    }
+
+    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role))) {
+      return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
     }
 
     // Get company NIP

@@ -1,0 +1,96 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
+
+const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
+const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
+
+async function loadInvoice(id: string) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('ksef_imported_invoices').select('*').eq('id', id).maybeSingle()
+  return { supabase, invoice: data }
+}
+
+/** GET /api/ksef/inbox/[id] — szczegóły pobranej faktury. */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getRequestUser()
+  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  const { id } = await params
+  const { invoice } = await loadInvoice(id)
+  if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role))) {
+    return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
+  }
+  return NextResponse.json({ invoice })
+}
+
+/**
+ * PATCH /api/ksef/inbox/[id]
+ * Body (dowolne pola):
+ *   review_status, payment_status, paid_amount, notes,
+ *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
+ */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getRequestUser()
+  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  const { id } = await params
+  const { supabase, invoice } = await loadInvoice(id)
+  if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role))) {
+    return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
+  }
+
+  const body = await request.json().catch(() => ({}))
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
+
+  if (body.review_status !== undefined) {
+    if (!REVIEW.includes(body.review_status)) return NextResponse.json({ error: 'Zły status' }, { status: 400 })
+    update.review_status = body.review_status
+    update.reviewed_by = user.id
+    update.reviewed_at = new Date().toISOString()
+  }
+  if (body.payment_status !== undefined) {
+    if (!PAYMENT.includes(body.payment_status)) return NextResponse.json({ error: 'Zły status płatności' }, { status: 400 })
+    update.payment_status = body.payment_status
+    if (body.payment_status === 'paid') {
+      update.paid_amount = invoice.gross_amount
+      update.paid_at = new Date().toISOString().slice(0, 10)
+    }
+    if (body.payment_status === 'unpaid') {
+      update.paid_amount = null
+      update.paid_at = null
+    }
+  }
+  if (body.paid_amount !== undefined) {
+    const n = Number(body.paid_amount)
+    if (Number.isNaN(n) || n < 0) return NextResponse.json({ error: 'Zła kwota' }, { status: 400 })
+    update.paid_amount = n
+  }
+  if (typeof body.notes === 'string') update.notes = body.notes.slice(0, 2000)
+
+  if (body.booking) {
+    const { type, kpir_category, booking_date } = body.booking
+    if (type === 'none') {
+      Object.assign(update, { booking_type: 'none', kpir_category: null, booking_date: null, booked_at: null, booked_by: null, vat_deduction: null })
+    } else {
+      if (type !== 'cost' && type !== 'revenue') return NextResponse.json({ error: 'Zły typ księgowania' }, { status: 400 })
+      const cat = KPIR_CATEGORIES.find(c => c.key === kpir_category)
+      if (!cat || cat.type !== type) return NextResponse.json({ error: 'Wybierz kategorię KPiR pasującą do typu' }, { status: 400 })
+      Object.assign(update, {
+        booking_type: type,
+        kpir_category: cat.key,
+        vat_deduction: cat.vatDeduction ?? null,
+        booking_date: booking_date || invoice.issue_date,
+        booked_at: new Date().toISOString(),
+        booked_by: user.id,
+        status: 'processed',
+        review_status: invoice.review_status === 'new' ? 'accepted' : invoice.review_status,
+      })
+    }
+  }
+
+  const { data, error } = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  return NextResponse.json({ invoice: data })
+}

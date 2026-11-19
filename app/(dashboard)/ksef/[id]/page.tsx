@@ -1,0 +1,267 @@
+'use client'
+
+import { use, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
+
+interface Meta {
+  id: string
+  ksef_number: string
+  invoice_number: string
+  issue_date: string | null
+  seller_nip: string | null
+  invoice_hash: string | null
+  acquisition_date: string | null
+}
+
+const fmt = (v: number | string | undefined, cur?: string) => {
+  if (v === undefined || v === '') return ''
+  const n = Number(v)
+  if (!Number.isFinite(n)) return String(v)
+  return new Intl.NumberFormat('pl-PL', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    ...(cur ? { style: 'currency', currency: cur } : {}),
+  }).format(n)
+}
+
+function Party({ title, p }: { title: string; p: FaParty }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+      <p className="font-semibold leading-snug">{p.name ?? '—'}</p>
+      {p.address1 && <p className="text-sm">{p.address1}</p>}
+      {p.address2 && <p className="text-sm">{p.address2}</p>}
+      {p.nip && <p className="text-sm">NIP: {p.nip}</p>}
+      {!p.nip && p.idOther && <p className="text-sm">ID: {p.idOther}</p>}
+      {(p.email || p.phone) && <p className="text-xs text-muted-foreground">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>}
+      {p.role && <p className="text-xs text-muted-foreground">Rola: {p.role}</p>}
+    </div>
+  )
+}
+
+export default function KsefInvoicePreviewPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
+  const [meta, setMeta] = useState<Meta | null>(null)
+  const [xml, setXml] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const m = await fetch(`/api/ksef/inbox/${id}`).then(async r => {
+          const j = await r.json()
+          if (!r.ok) throw new Error(j.error)
+          return j.invoice as Meta
+        })
+        if (cancelled) return
+        setMeta(m)
+        const r = await fetch(`/api/ksef/inbox/${id}/xml`)
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Nie udało się pobrać XML')
+        const text = await r.text()
+        if (!cancelled) setXml(text)
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  const fa: FaInvoice | null = useMemo(() => {
+    if (!xml) return null
+    try {
+      return parseFaXml(xml)
+    } catch {
+      return null
+    }
+  }, [xml])
+
+  const verifyUrl = meta ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Button variant="ghost" className="-ml-2" asChild>
+          <Link href="/ksef">
+            <ArrowLeft className="mr-2 h-4 w-4" /> Faktury z KSeF
+          </Link>
+        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild disabled={!xml}>
+            <a href={`/api/ksef/inbox/${id}/xml?download=1`}>
+              <Download className="mr-2 h-4 w-4" /> XML
+            </a>
+          </Button>
+          <Button onClick={() => window.print()} disabled={!fa}>
+            <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+        </div>
+      )}
+      {!error && !fa && <p className="text-sm text-muted-foreground">Pobieram fakturę z KSeF…</p>}
+      {xml && !fa && !error && <p className="text-sm text-destructive">Nie udało się odczytać pliku XML.</p>}
+
+      {fa && meta && (
+        <article className="ksef-print mx-auto max-w-4xl rounded-lg border bg-card p-6 text-card-foreground shadow-sm sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+          <header className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row">
+            <div>
+              <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
+              <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
+              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">Numer KSeF: {meta.ksef_number}</p>
+            </div>
+            <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-sm sm:text-right">
+              <dt className="text-muted-foreground">Data wystawienia</dt>
+              <dd>{fa.issueDate ?? '—'}</dd>
+              {fa.issuePlace && (
+                <>
+                  <dt className="text-muted-foreground">Miejsce</dt>
+                  <dd>{fa.issuePlace}</dd>
+                </>
+              )}
+              {(fa.saleDate || fa.salePeriod) && (
+                <>
+                  <dt className="text-muted-foreground">Data sprzedaży</dt>
+                  <dd>{fa.saleDate ?? `${fa.salePeriod?.from ?? ''} – ${fa.salePeriod?.to ?? ''}`}</dd>
+                </>
+              )}
+              <dt className="text-muted-foreground">Waluta</dt>
+              <dd>{fa.currency}</dd>
+            </dl>
+          </header>
+
+          {fa.correction && (
+            <div className="mt-4 rounded-md bg-muted px-4 py-2 text-sm">
+              Korekta faktury {fa.correction.originalNumbers.join(', ') || '—'}
+              {fa.correction.reason ? ` · przyczyna: ${fa.correction.reason}` : ''}
+            </div>
+          )}
+
+          <section className="grid gap-6 py-6 sm:grid-cols-2">
+            <Party title="Sprzedawca" p={fa.seller} />
+            <Party title="Nabywca" p={fa.buyer} />
+            {fa.others.map((o, i) => (
+              <Party key={i} title="Podmiot trzeci" p={o} />
+            ))}
+          </section>
+
+          <section className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-y bg-muted/50 text-left text-xs text-muted-foreground">
+                  <th className="px-2 py-2 font-medium">Lp.</th>
+                  <th className="px-2 py-2 font-medium">Nazwa</th>
+                  <th className="px-2 py-2 text-right font-medium">Ilość</th>
+                  <th className="px-2 py-2 font-medium">J.m.</th>
+                  <th className="px-2 py-2 text-right font-medium">Cena {fa.lines.some(l => l.unitGross) && !fa.lines.some(l => l.unitNet) ? 'brutto' : 'netto'}</th>
+                  <th className="px-2 py-2 text-right font-medium">VAT</th>
+                  <th className="px-2 py-2 text-right font-medium">Wartość {fa.lines.some(l => l.net) ? 'netto' : 'brutto'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fa.lines.map(l => (
+                  <tr key={l.no} className="border-b align-top">
+                    <td className="px-2 py-2 tabular-nums">{l.no}</td>
+                    <td className="px-2 py-2">{l.name}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{l.qty}</td>
+                    <td className="px-2 py-2">{l.unit}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{fmt(l.unitNet ?? l.unitGross)}</td>
+                    <td className="px-2 py-2 text-right">{l.rate && /^\d+$/.test(l.rate) ? `${l.rate}%` : l.rate}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{fmt(l.net ?? l.gross)}</td>
+                  </tr>
+                ))}
+                {fa.lines.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-2 py-4 text-center text-muted-foreground">
+                      Faktura bez pozycji (np. zaliczka lub korekta).
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="mt-6 grid gap-6 sm:grid-cols-2">
+            <div className="space-y-2 text-sm">
+              {fa.payment && (
+                <>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Płatność</p>
+                  {fa.payment.method && <p>Sposób: {fa.payment.method}</p>}
+                  {fa.payment.dueDates.length > 0 && <p>Termin: {fa.payment.dueDates.join(', ')}</p>}
+                  {fa.payment.paid && <p>Zapłacono{fa.payment.paidDate ? ` ${fa.payment.paidDate}` : ''}</p>}
+                  {fa.payment.accounts.map((a, i) => (
+                    <p key={i} className="font-mono text-xs">
+                      {a.number}
+                      {a.bank ? ` (${a.bank})` : ''}
+                    </p>
+                  ))}
+                </>
+              )}
+            </div>
+            <div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-muted-foreground">
+                    <th className="py-1 text-left font-medium">Stawka</th>
+                    <th className="py-1 text-right font-medium">Netto</th>
+                    <th className="py-1 text-right font-medium">VAT</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fa.vatRows.map(r => (
+                    <tr key={r.rate} className="border-t">
+                      <td className="py-1">{r.rate}</td>
+                      <td className="py-1 text-right tabular-nums">{fmt(r.net)}</td>
+                      <td className="py-1 text-right tabular-nums">{fmt(r.vat)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-3 flex items-baseline justify-between border-t-2 border-foreground pt-2">
+                <span className="font-medium">Do zapłaty</span>
+                <span className="text-xl font-semibold tabular-nums">{fmt(fa.totalGross, fa.currency)}</span>
+              </div>
+            </div>
+          </section>
+
+          {(fa.notes.length > 0 || fa.footer || fa.registries) && (
+            <section className="mt-6 space-y-1 border-t pt-4 text-xs text-muted-foreground">
+              {fa.notes.map((n, i) => (
+                <p key={i}>{n}</p>
+              ))}
+              {fa.footer && <p>{fa.footer}</p>}
+              {fa.registries && (
+                <p>
+                  {[fa.registries.krs && `KRS ${fa.registries.krs}`, fa.registries.regon && `REGON ${fa.registries.regon}`, fa.registries.bdo && `BDO ${fa.registries.bdo}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </section>
+          )}
+
+          <footer className="mt-6 flex flex-col gap-1 border-t pt-4 text-xs text-muted-foreground">
+            <p className="flex items-center gap-1">
+              <ShieldCheck className="h-3.5 w-3.5" /> Wizualizacja faktury z Krajowego Systemu e-Faktur. Dokumentem jest
+              plik XML w KSeF.
+            </p>
+            {verifyUrl && (
+              <p className="break-all">
+                Weryfikacja: <a href={verifyUrl} className="underline">{verifyUrl}</a>
+              </p>
+            )}
+          </footer>
+        </article>
+      )}
+    </div>
+  )
+}

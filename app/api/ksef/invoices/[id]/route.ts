@@ -1,3 +1,5 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getRequestUser } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { KsefImportedInvoice } from '@/lib/types'
@@ -12,10 +14,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     
     // Get user session
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getRequestUser(supabase)
     if (!user) {
       return NextResponse.json(
         { error: 'Unauthorized' },
@@ -75,10 +77,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     
     // Get user session
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getRequestUser(supabase)
     if (!user) {
       return NextResponse.json(
         { error: 'Unauthorized' },
@@ -157,10 +159,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     
     // Get user session
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getRequestUser(supabase)
     if (!user) {
       return NextResponse.json(
         { error: 'Unauthorized' },

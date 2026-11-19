@@ -1,305 +1,395 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
-import { useAuth } from '@/lib/auth'
+import Link from 'next/link'
+import { useAuth, DEMO_MODE, type RememberOption } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Separator } from '@/components/ui/separator'
-import { Eye, EyeOff, LogIn, AlertCircle, User, Building2 } from 'lucide-react'
-import { mockUsers, mockCompanyUsers, getUserCompanies } from '@/lib/mock-data'
-import { ThemeVariantSwitcherFloating } from '@/components/theme-variant-switcher'
+import {
+  Eye,
+  EyeOff,
+  LogIn,
+  AlertCircle,
+  ShieldCheck,
+  FileDown,
+  FolderCheck,
+  MessageCircle,
+  ChevronDown,
+  KeyRound,
+  ArrowLeft,
+  Mail,
+  Lock,
+} from 'lucide-react'
+import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
+import { cn } from '@/lib/utils'
 
-// Group users by type for demo login
-function getAccountantUsers() {
-  return mockUsers.filter(user => {
-    const roles = mockCompanyUsers.filter(cu => cu.user_id === user.id)
-    return roles.some(r => r.role === 'accountant' || r.role === 'accountant_admin' || r.role === 'super_admin')
-  })
-}
-
-function getClientUsers() {
-  return mockUsers.filter(user => {
-    const roles = mockCompanyUsers.filter(cu => cu.user_id === user.id)
-    return roles.every(r => r.role !== 'accountant' && r.role !== 'accountant_admin' && r.role !== 'super_admin')
-  })
-}
-
-// Helper function to get redirect path based on user role
 function getRedirectPath(user: { role?: string }): string {
-  const role = user.role || 'client'
-  switch (role) {
+  switch (user.role) {
     case 'super_admin':
       return '/nimda'
     case 'accountant_admin':
     case 'accountant':
       return '/'
-    case 'company_owner':
-    case 'company_admin':
-    case 'company_employee':
-    case 'client':
     default:
       return '/client'
   }
 }
 
-export default function LoginPage() {
+const REMEMBER_OPTIONS: { value: RememberOption; label: string; hint: string }[] = [
+  { value: 'session', label: 'Tylko teraz', hint: 'wylogujemy Cię po zamknięciu przeglądarki' },
+  { value: '1d', label: '1 dzień', hint: 'na tym urządzeniu' },
+  { value: '30d', label: '30 dni', hint: 'tylko na prywatnym komputerze' },
+]
+
+const FEATURES = [
+  { icon: FileDown, title: 'Faktury z KSeF same trafiają do biura', text: 'Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików.' },
+  { icon: FolderCheck, title: 'Dokumenty i rozliczenia w jednym miejscu', text: 'Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane.' },
+  { icon: MessageCircle, title: 'Kontakt z księgową bez maili', text: 'Zdjęcie paragonu wysłane na WhatsApp ląduje od razu w systemie.' },
+]
+
+type View = 'login' | 'forgot'
+
+function LoginInner() {
   const { login, isAuthenticated, currentUser } = useAuth()
   const router = useRouter()
-  
+  const params = useSearchParams()
+
+  const [view, setView] = useState<View>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState<RememberOption>('session')
   const [showPassword, setShowPassword] = useState(false)
+  const [capsLock, setCapsLock] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [isRedirecting, setIsRedirecting] = useState(false)
-  
-  // Redirect if already authenticated
+  const [showTips, setShowTips] = useState(false)
+
   useEffect(() => {
-    if (isAuthenticated && currentUser && !isRedirecting) {
-      setIsRedirecting(true)
-      const redirectPath = getRedirectPath(currentUser)
-      router.push(redirectPath)
+    try {
+      const last = window.localStorage.getItem('last_login_email')
+      if (last) setEmail(last)
+    } catch {
+      /* brak dostępu do storage */
     }
-  }, [isAuthenticated, currentUser, router, isRedirecting])
-  
-  // Show loading while redirecting
-  if (isAuthenticated || isRedirecting) {
+  }, [])
+
+  useEffect(() => {
+    if (isAuthenticated && currentUser) {
+      const next = params.get('next')
+      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : getRedirectPath(currentUser))
+    }
+  }, [isAuthenticated, currentUser, router, params])
+
+  const doLogin = async (mail: string, pass: string) => {
+    setError('')
+    setIsLoading(true)
+    const result = await login(mail, pass, remember)
+    if (result.success) {
+      try {
+        window.localStorage.setItem('last_login_email', mail.trim().toLowerCase())
+      } catch {
+        /* ignore */
+      }
+    } else {
+      setError(result.error || 'Nie udało się zalogować')
+    }
+    setIsLoading(false)
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    doLogin(email, password)
+  }
+
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLock(e.getModifierState?.('CapsLock') ?? false)
+  }
+
+  if (isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <span className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Przekierowanie do panelu...</p>
+          <p className="text-muted-foreground">Otwieram panel…</p>
         </div>
       </div>
     )
   }
-  
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setIsLoading(true)
-    
-    const result = await login(email, password)
-    
-    if (!result.success) {
-      setError(result.error || 'Wystąpił błąd podczas logowania')
-    }
-    
-    setIsLoading(false)
-  }
-  
-  const handleQuickLogin = async (userEmail: string) => {
-    setEmail(userEmail)
-    setPassword('12345678')
-    setError('')
-    setIsLoading(true)
-    
-    const result = await login(userEmail, '12345678')
-    
-    if (!result.success) {
-      setError(result.error || 'Wystąpił błąd podczas logowania')
-    }
-    
-    setIsLoading(false)
-  }
-  
-  const accountantUsers = getAccountantUsers()
-  const clientUsers = getClientUsers()
-  
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4 login-container">
-      {/* Theme Variant Switcher */}
-      <ThemeVariantSwitcherFloating />
-      
-      <div className="w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-start">
-        {/* Login Form */}
-        <Card className="w-full login-card">
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-              <div className="relative h-16 w-16 overflow-hidden rounded-xl">
-                <Image
-                  src="/images/logo.png"
-                  alt="Twoja Super Księgowa"
-                  fill
-                  className="object-cover"
-                />
+    <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-background">
+      {/* Panel marki */}
+      <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-sidebar text-sidebar-foreground p-12">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-32 -top-32 h-[420px] w-[420px] rounded-full bg-sidebar-primary/20 blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-40 -left-24 h-[360px] w-[360px] rounded-full bg-sidebar-accent blur-3xl"
+        />
+
+        <div className="relative flex items-center gap-3">
+          <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-1 ring-white/15">
+            <Image src="/images/logo.png" alt="" fill className="object-cover" />
+          </div>
+          <span className="text-lg font-semibold tracking-tight">Twoja Super Księgowa</span>
+        </div>
+
+        <div className="relative max-w-md space-y-8">
+          <div className="space-y-3">
+            <h2 className="text-3xl font-semibold leading-tight text-balance">
+              Księgowość Twojej firmy, ułożona w jednym panelu.
+            </h2>
+            <p className="text-sidebar-foreground/70">
+              Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy.
+            </p>
+          </div>
+          <ul className="space-y-5">
+            {FEATURES.map(f => (
+              <li key={f.title} className="flex gap-4">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary/20 text-sidebar-primary">
+                  <f.icon className="h-[18px] w-[18px]" />
+                </span>
+                <div>
+                  <p className="font-medium">{f.title}</p>
+                  <p className="text-sm text-sidebar-foreground/65">{f.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative flex items-center gap-2 text-xs text-sidebar-foreground/55">
+          <ShieldCheck className="h-4 w-4" />
+          Połączenie szyfrowane. Hasła przechowujemy wyłącznie w postaci skrótu.
+        </p>
+      </aside>
+
+      {/* Formularz */}
+      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
+        <div className="w-full max-w-[420px] space-y-6">
+          {/* Logo na telefonie */}
+          <div className="flex items-center gap-3 lg:hidden">
+            <div className="relative h-10 w-10 overflow-hidden rounded-xl">
+              <Image src="/images/logo.png" alt="" fill className="object-cover" />
+            </div>
+            <span className="font-semibold">Twoja Super Księgowa</span>
+          </div>
+
+          {/* Zakładki */}
+          <div role="tablist" className="grid grid-cols-2 rounded-lg bg-muted p-1 text-sm">
+            <button
+              role="tab"
+              aria-selected={view !== 'forgot'}
+              onClick={() => setView('login')}
+              className={cn(
+                'rounded-md px-3 py-2 font-medium transition',
+                view !== 'forgot' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Logowanie
+            </button>
+            <Link
+              href="/register"
+              role="tab"
+              aria-selected={false}
+              className="rounded-md px-3 py-2 text-center font-medium text-muted-foreground transition hover:text-foreground"
+            >
+              Załóż konto
+            </Link>
+          </div>
+
+          {view === 'login' ? (
+            <>
+              <div className="space-y-1">
+                <h1 className="text-2xl font-semibold tracking-tight">Witaj ponownie</h1>
+                <p className="text-sm text-muted-foreground">Zaloguj się adresem e-mail podanym w biurze.</p>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">Adres e-mail</Label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="email"
+                      type="email"
+                      inputMode="email"
+                      placeholder="nazwa@firma.pl"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      required
+                      autoComplete="username"
+                      className="h-11 pl-9"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Hasło</Label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setView('forgot')
+                        setError('')
+                      }}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Nie pamiętasz hasła?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Twoje hasło"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      onKeyUp={onKey}
+                      onKeyDown={onKey}
+                      required
+                      autoComplete="current-password"
+                      className="h-11 pl-9 pr-11"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Ukryj hasło' : 'Pokaż hasło'}
+                      className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowPassword(v => !v)}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {capsLock && <p className="text-xs text-amber-600">Włączony Caps Lock.</p>}
+                </div>
+
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Zapamiętaj mnie</legend>
+                  <div className="grid grid-cols-3 gap-2">
+                    {REMEMBER_OPTIONS.map(o => (
+                      <label
+                        key={o.value}
+                        className={cn(
+                          'cursor-pointer rounded-md border px-2 py-2 text-center text-sm transition',
+                          remember === o.value
+                            ? 'border-primary bg-primary/5 font-medium text-foreground'
+                            : 'text-muted-foreground hover:border-foreground/30',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="remember"
+                          value={o.value}
+                          checked={remember === o.value}
+                          onChange={() => setRemember(o.value)}
+                          className="sr-only"
+                        />
+                        {o.label}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {REMEMBER_OPTIONS.find(o => o.value === remember)?.hint}
+                  </p>
+                </fieldset>
+
+                <Button type="submit" className="h-11 w-full" disabled={isLoading || !email || !password}>
+                  {isLoading ? (
+                    <span className="flex items-center gap-2">
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      Logowanie…
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <LogIn className="h-4 w-4" />
+                      Zaloguj się
+                    </span>
+                  )}
+                </Button>
+              </form>
+
+              <p className="text-center text-sm text-muted-foreground">
+                Nie masz konta?{' '}
+                <Link href="/register" className="font-medium text-primary hover:underline">
+                  Zarejestruj firmę
+                </Link>{' '}
+                albo poproś biuro o kod zaproszenia.
+              </p>
+            </>
+          ) : (
+            <div className="space-y-5">
+              <button
+                type="button"
+                onClick={() => setView('login')}
+                className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-4 w-4" /> Wróć do logowania
+              </button>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-2xl font-semibold tracking-tight">Nie pamiętasz hasła?</h1>
+                <p className="text-sm text-muted-foreground">
+                  Hasło ustawia Twoje biuro rachunkowe albo administrator firmy. Napisz do swojej księgowej z adresu{' '}
+                  {email ? <strong className="text-foreground">{email}</strong> : 'przypisanego do konta'}, a nada Ci
+                  nowe hasło.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Samodzielny reset przez e-mail pojawi się, gdy podłączymy wysyłkę wiadomości.
+                </p>
               </div>
             </div>
-            <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
-            <CardDescription>
-              Zaloguj sie do systemu ksiegowego
-            </CardDescription>
-          </CardHeader>
-          
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              
-              <div className="space-y-2">
-                <Label htmlFor="email">Adres e-mail</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="nazwa@firma.pl"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="password">Haslo</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Wprowadz haslo"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                    className="pr-10"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-muted-foreground" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-              
-              <Button type="submit" className="w-full login-btn-primary" disabled={isLoading}>
-                {isLoading ? (
-                  <span className="flex items-center gap-2">
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    Logowanie...
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <LogIn className="h-4 w-4" />
-                    Zaloguj sie
-                  </span>
-                )}
-              </Button>
-            </form>
-          </CardContent>
-          
-          <CardFooter className="flex flex-col">
-            <p className="text-xs text-muted-foreground text-center">
-              Domyslne haslo testowe dla wszystkich uzytkownikow: <strong>12345678</strong>
-            </p>
-          </CardFooter>
-        </Card>
-        
-        {/* Quick Login Panel */}
-        <div className="space-y-6">
-          {/* Accountant Users */}
-          <Card className="login-panel-accountant">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <User className="h-4 w-4 text-primary" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg">Panel Ksiegowej</CardTitle>
-                  <CardDescription className="text-xs">
-                    Dostep do wszystkich firm i funkcji administracyjnych
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {accountantUsers.map(user => {
-                const companies = getUserCompanies(user.id)
-                return (
-                  <Button
-                    key={user.id}
-                    variant="outline"
-                    className="w-full justify-start h-auto py-3"
-                    onClick={() => handleQuickLogin(user.email)}
-                    disabled={isLoading}
-                  >
-                    <div className="flex flex-col items-start text-left">
-                      <span className="font-medium">{user.name}</span>
-                      <span className="text-xs text-muted-foreground">{user.email}</span>
-                      <span className="text-xs text-primary mt-1">
-                        {companies.length} {companies.length === 1 ? 'firma' : companies.length < 5 ? 'firmy' : 'firm'}
-                      </span>
-                    </div>
-                  </Button>
-                )
-              })}
-            </CardContent>
-          </Card>
-          
-          {/* Client Users */}
-          <Card className="login-panel-client">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-secondary/10">
-                  <Building2 className="h-4 w-4 text-secondary" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg">Panel Klienta</CardTitle>
-                  <CardDescription className="text-xs">
-                    Dostep do dokumentow i faktur wlasnych firm
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2 max-h-[300px] overflow-y-auto">
-              {clientUsers.map(user => {
-                const companies = getUserCompanies(user.id)
-                const roles = mockCompanyUsers.filter(cu => cu.user_id === user.id)
-                const isAdmin = roles.some(r => r.role === 'company_admin' || r.role === 'company_owner')
-                return (
-                  <Button
-                    key={user.id}
-                    variant="outline"
-                    className="w-full justify-start h-auto py-3"
-                    onClick={() => handleQuickLogin(user.email)}
-                    disabled={isLoading}
-                  >
-                    <div className="flex flex-col items-start text-left">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{user.name}</span>
-                        {isAdmin && (
-                          <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">
-                            Admin
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-muted-foreground">{user.email}</span>
-                      <span className="text-xs text-muted-foreground mt-1">
-                        {companies.map(c => c.name).join(', ')}
-                      </span>
-                    </div>
-                  </Button>
-                )
-              })}
-            </CardContent>
-          </Card>
+          )}
+
+          {/* Zasady bezpieczeństwa */}
+          <div className="rounded-lg border bg-card">
+            <button
+              type="button"
+              onClick={() => setShowTips(v => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium"
+              aria-expanded={showTips}
+            >
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-secondary" />
+                Jak bezpiecznie się logować
+              </span>
+              <ChevronDown className={cn('h-4 w-4 transition', showTips && 'rotate-180')} />
+            </button>
+            {showTips && (
+              <ul className="space-y-2 border-t px-4 py-3 text-sm text-muted-foreground">
+                <li>Sprawdź, czy adres w przeglądarce to adres Twojego biura i zaczyna się od https.</li>
+                <li>Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi.</li>
+                <li>Na wspólnym komputerze wybierz „Tylko teraz” i wyloguj się po pracy.</li>
+              </ul>
+            )}
+          </div>
+
+          {DEMO_MODE && <DemoAccountsPanel disabled={isLoading} onPick={mail => doLogin(mail, '12345678')} />}
         </div>
-      </div>
+      </main>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginInner />
+    </Suspense>
   )
 }
