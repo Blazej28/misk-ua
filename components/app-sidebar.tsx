@@ -303,6 +303,12 @@ export function AppSidebar() {
     return true
   })
   
+  // Podświetlamy tylko jedną pozycję: najdłuższy adres pasujący do bieżącej strony
+  const activeClientHref = clientNavItems
+    .map(item => item.href)
+    .filter(href => pathname === href || pathname.startsWith(href + '/'))
+    .sort((a, b) => b.length - a.length)[0]
+
   return (
     <Sidebar className="border-r-0 dashboard-sidebar">
       <SidebarHeader className="px-4 pt-5 pb-5">
@@ -412,7 +418,7 @@ export function AppSidebar() {
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton 
                       asChild 
-                      isActive={pathname === item.href || (item.href !== '/client' && pathname.startsWith(item.href + '/'))}
+                      isActive={item.href === activeClientHref}
                       className="nav-item"
                     >
                       <Link href={item.href}>
