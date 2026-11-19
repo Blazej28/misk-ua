@@ -94,12 +94,24 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getSession()
   if (!session) return null
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
-    .from('users')
-    .select('id, email, name, role, phone, avatar, created_at, updated_at')
-    .eq('id', session.uid)
-    .maybeSingle()
-  return (data as SessionUser) ?? null
+  // select('*'), bo nie każda baza ma kolumny phone/avatar; hash usuwamy przed zwrotem
+  const { data, error } = await supabase.from('users').select('*').eq('id', session.uid).maybeSingle()
+  if (error) {
+    console.error('[session] users query failed:', error.message)
+    return null
+  }
+  if (!data) return null
+  const u = data as Record<string, unknown>
+  return {
+    id: String(u.id),
+    email: String(u.email ?? ''),
+    name: String(u.name ?? ''),
+    role: String(u.role ?? ''),
+    phone: (u.phone as string) ?? null,
+    avatar: ((u.avatar ?? u.avatar_url) as string) ?? null,
+    created_at: u.created_at as string,
+    updated_at: u.updated_at as string,
+  }
 }
 
 /**

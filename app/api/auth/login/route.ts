@@ -65,11 +65,18 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createServiceRoleClient()
-  const { data: dbUser } = await supabase
-    .from('users')
-    .select('id, email, name, role, phone, avatar, created_at, updated_at, password_hash')
-    .eq('email', email)
-    .maybeSingle()
+  // select('*'): tabela users w produkcji nie ma wszystkich kolumn z typów
+  // (np. avatar), a brakująca kolumna w select() kończy zapytanie błędem.
+  // ilike: e-mail w bazie może mieć wielkie litery.
+  const pattern = email.replace(/[\\%_]/g, m => '\\' + m)
+  const { data: rows, error: dbError } = await supabase.from('users').select('*').ilike('email', pattern).limit(1)
+  if (dbError) {
+    console.error('[auth/login] users query failed:', dbError.message)
+    return NextResponse.json({ error: 'Błąd serwera podczas logowania. Spróbuj za chwilę.' }, { status: 500 })
+  }
+  const dbUser = rows?.[0] as
+    | { id: string; email: string; name: string; role: string; password_hash?: string | null; [k: string]: unknown }
+    | undefined
 
   if (!dbUser) {
     registerFailure(key)
@@ -111,8 +118,16 @@ export async function POST(request: NextRequest) {
   const maxAge = rememberToMs(remember)
   const token = signSession({ uid: dbUser.id, role: dbUser.role, exp: Date.now() + maxAge })
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { password_hash, ...user } = dbUser
+  const user = {
+    id: dbUser.id,
+    email: dbUser.email,
+    name: dbUser.name,
+    role: dbUser.role,
+    phone: dbUser.phone ?? null,
+    avatar: dbUser.avatar ?? dbUser.avatar_url ?? null,
+    created_at: dbUser.created_at,
+    updated_at: dbUser.updated_at,
+  }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
