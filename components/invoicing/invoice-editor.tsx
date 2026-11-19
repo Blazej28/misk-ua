@@ -1,0 +1,830 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { ArrowLeft, Loader2, Plus, RefreshCw, Save, Search, Send, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { calcInvoice, amountInWords, formatMoney, type CalcFrom } from '@/lib/invoicing/calc'
+import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
+import { CURRENCIES } from '@/lib/invoicing/nbp'
+import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
+import { formatAccount } from '@/lib/invoicing/validators'
+import { api, type SalesInvoice, type SalesInvoiceItem } from './api'
+
+interface Settings {
+  default_payment_days: number
+  default_payment_method: string
+  default_place_of_issue: string | null
+  default_calc_from: CalcFrom
+  default_notes: string | null
+}
+interface BankAccount {
+  id: string
+  name: string | null
+  account_number: string
+  bank_name: string | null
+  currency: string
+  is_default: boolean
+}
+interface Product {
+  id: string
+  name: string
+  unit: string
+  net_price: number
+  vat_rate: string
+  pkwiu: string | null
+  gtu: string | null
+  currency: string
+}
+
+type Form = {
+  issue_date: string
+  sale_date: string
+  due_date: string
+  place_of_issue: string
+  payment_method: string
+  payment_status: 'unpaid' | 'paid'
+  bank_account_id: string
+  currency: string
+  exchange_rate: string
+  exchange_rate_date: string
+  exchange_rate_table: string
+  calc_from: CalcFrom
+  buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
+  buyer_nip: string
+  buyer_eu_code: string
+  buyer_tax_id: string
+  buyer_name: string
+  buyer_address: string
+  buyer_postal_code: string
+  buyer_city: string
+  buyer_country: string
+  buyer_email: string
+  exemption_type: string
+  exemption_basis: string
+  split_payment: boolean
+  notes: string
+  correction_type: 'amount' | 'non_amount'
+  correction_reason: string
+}
+
+const today = () => new Date().toISOString().slice(0, 10)
+const addDays = (iso: string, n: number) => {
+  const d = new Date(iso + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+const emptyItem = (): SalesInvoiceItem => ({
+  name: '',
+  unit: 'szt.',
+  quantity: '1',
+  unit_price: '',
+  discount_pct: '0',
+  vat_rate: '23',
+})
+const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+
+export interface InvoiceEditorProps {
+  companyId: string
+  /** Edycja istniejącej faktury */
+  invoiceId?: string
+  /** Nowa korekta tej faktury */
+  correctId?: string
+}
+
+export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditorProps) {
+  const router = useRouter()
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState<'draft' | 'issue' | null>(null)
+  const [errors, setErrors] = useState<string[]>([])
+  const [accounts, setAccounts] = useState<BankAccount[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [existing, setExisting] = useState<SalesInvoice | null>(null)
+  const [original, setOriginal] = useState<SalesInvoice | null>(null)
+  const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
+  const [before, setBefore] = useState<SalesInvoiceItem[]>([])
+  const [paymentDays, setPaymentDays] = useState(14)
+  const [nipLoading, setNipLoading] = useState(false)
+  const [rateLoading, setRateLoading] = useState(false)
+  const [f, setF] = useState<Form>({
+    issue_date: today(),
+    sale_date: today(),
+    due_date: addDays(today(), 14),
+    place_of_issue: '',
+    payment_method: 'transfer',
+    payment_status: 'unpaid',
+    bank_account_id: '',
+    currency: 'PLN',
+    exchange_rate: '',
+    exchange_rate_date: '',
+    exchange_rate_table: '',
+    calc_from: 'net',
+    buyer_id_type: 'NIP',
+    buyer_nip: '',
+    buyer_eu_code: '',
+    buyer_tax_id: '',
+    buyer_name: '',
+    buyer_address: '',
+    buyer_postal_code: '',
+    buyer_city: '',
+    buyer_country: 'PL',
+    buyer_email: '',
+    exemption_type: 'ustawa',
+    exemption_basis: '',
+    split_payment: false,
+    notes: '',
+    correction_type: 'amount',
+    correction_reason: '',
+  })
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
+  const isCorrection = !!correctId || existing?.kind === 'KOR'
+
+  // Wczytanie ustawień, kont, katalogu i (opcjonalnie) faktury
+  useEffect(() => {
+    let off = false
+    ;(async () => {
+      try {
+        const [st, pr] = await Promise.all([
+          api<{ settings: Settings; bank_accounts: BankAccount[] }>(`/api/invoicing/settings?company_id=${companyId}`),
+          api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}`),
+        ])
+        if (off) return
+        setAccounts(st.bank_accounts)
+        setProducts(pr.products)
+        const def = st.bank_accounts.find(a => a.is_default) ?? st.bank_accounts[0]
+
+        const fromInvoice = (inv: SalesInvoice): Partial<Form> => ({
+          sale_date: s(inv.sale_date),
+          place_of_issue: s(inv.place_of_issue),
+          payment_method: inv.payment_method,
+          bank_account_id: s(inv.bank_account_id),
+          currency: inv.currency,
+          exchange_rate: s(inv.exchange_rate),
+          exchange_rate_date: s(inv.exchange_rate_date),
+          exchange_rate_table: s(inv.exchange_rate_table),
+          calc_from: inv.calc_from,
+          buyer_id_type: inv.buyer_id_type,
+          buyer_nip: s(inv.buyer_nip),
+          buyer_eu_code: s(inv.buyer_eu_code),
+          buyer_tax_id: s(inv.buyer_tax_id),
+          buyer_name: s(inv.buyer_name),
+          buyer_address: s(inv.buyer_address),
+          buyer_postal_code: s(inv.buyer_postal_code),
+          buyer_city: s(inv.buyer_city),
+          buyer_country: inv.buyer_country || 'PL',
+          buyer_email: s(inv.buyer_email),
+          exemption_type: inv.exemption_type || 'ustawa',
+          exemption_basis: s(inv.exemption_basis),
+          split_payment: !!inv.split_payment,
+          notes: s(inv.notes),
+        })
+
+        if (invoiceId) {
+          const r = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${invoiceId}`)
+          if (off) return
+          setExisting(r.invoice)
+          setF(p => ({
+            ...p,
+            ...fromInvoice(r.invoice),
+            issue_date: r.invoice.issue_date,
+            due_date: s(r.invoice.due_date),
+            payment_status: r.invoice.payment_status === 'paid' ? 'paid' : 'unpaid',
+            correction_type: r.invoice.correction_type ?? 'amount',
+            correction_reason: s(r.invoice.correction_reason),
+          }))
+          const after = r.items.filter(i => !i.is_before).map(i => ({ ...i, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) }))
+          setItems(after.length ? after : [emptyItem()])
+          setBefore(r.items.filter(i => i.is_before))
+          if (r.invoice.corrected_invoice_id) {
+            const o = await api<{ invoice: SalesInvoice }>(`/api/invoicing/invoices/${r.invoice.corrected_invoice_id}`)
+            if (!off) setOriginal(o.invoice)
+          }
+        } else if (correctId) {
+          const o = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${correctId}`)
+          if (off) return
+          setOriginal(o.invoice)
+          setF(p => ({
+            ...p,
+            ...fromInvoice(o.invoice),
+            issue_date: today(),
+            due_date: s(o.invoice.due_date),
+          }))
+          const orig = o.items.filter(i => !i.is_before)
+          setBefore(orig.map(i => ({ ...i, id: undefined, is_before: true })))
+          setItems(orig.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
+        } else {
+          setPaymentDays(st.settings.default_payment_days)
+          setF(p => ({
+            ...p,
+            due_date: addDays(p.issue_date, st.settings.default_payment_days),
+            payment_method: st.settings.default_payment_method,
+            place_of_issue: st.settings.default_place_of_issue ?? '',
+            calc_from: st.settings.default_calc_from,
+            notes: st.settings.default_notes ?? '',
+            bank_account_id: def?.id ?? '',
+          }))
+        }
+      } catch (e) {
+        toast.error((e as Error).message)
+      } finally {
+        if (!off) setLoading(false)
+      }
+    })()
+    return () => {
+      off = true
+    }
+  }, [companyId, invoiceId, correctId])
+
+  const rateNum = f.currency === 'PLN' ? null : parseFloat(f.exchange_rate.replace(',', '.')) || null
+  const calc = useMemo(() => calcInvoice(items, f.calc_from, rateNum), [items, f.calc_from, rateNum])
+  const calcBefore = useMemo(() => calcInvoice(before, f.calc_from, rateNum), [before, f.calc_from, rateNum])
+  const diff = {
+    net: calc.net_total - (isCorrection ? calcBefore.net_total : 0),
+    vat: calc.vat_total - (isCorrection ? calcBefore.vat_total : 0),
+    gross: calc.gross_total - (isCorrection ? calcBefore.gross_total : 0),
+  }
+  const usesZw = items.some(i => i.vat_rate === 'zw')
+
+  const updateItem = (i: number, patch: Partial<SalesInvoiceItem>) =>
+    setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+
+  const pickProduct = (i: number, productId: string) => {
+    const p = products.find(x => x.id === productId)
+    if (!p) return
+    const rate = getVatRate(p.vat_rate)
+    const price =
+      f.calc_from === 'gross'
+        ? Math.round(Number(p.net_price) * (1 + (rate.taxed ? rate.percent : 0) / 100) * 100) / 100
+        : Number(p.net_price)
+    updateItem(i, {
+      product_id: p.id,
+      name: p.name,
+      unit: p.unit,
+      unit_price: String(price),
+      vat_rate: p.vat_rate,
+      pkwiu: p.pkwiu,
+      gtu: p.gtu,
+    })
+  }
+
+  const lookupNip = async () => {
+    const nip = f.buyer_nip.replace(/\D/g, '')
+    if (nip.length !== 10) return toast.error('Wpisz 10 cyfr NIP')
+    setNipLoading(true)
+    try {
+      const d = await api<{ name: string; street?: string; city?: string; postalCode?: string }>(
+        `/api/company-by-nip?nip=${nip}`,
+      )
+      setF(p => ({
+        ...p,
+        buyer_name: d.name || p.buyer_name,
+        buyer_address: d.street || p.buyer_address,
+        buyer_city: d.city || p.buyer_city,
+        buyer_postal_code: d.postalCode || p.buyer_postal_code,
+      }))
+      toast.success('Uzupełniono dane nabywcy')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setNipLoading(false)
+    }
+  }
+
+  const fetchRate = async (currency = f.currency, date = f.sale_date || f.issue_date) => {
+    if (currency === 'PLN') return
+    setRateLoading(true)
+    try {
+      const r = await api<{ rate: number; date: string; table: string }>(
+        `/api/invoicing/exchange-rate?currency=${currency}&date=${date}`,
+      )
+      setF(p => ({ ...p, exchange_rate: String(r.rate), exchange_rate_date: r.date, exchange_rate_table: r.table }))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setRateLoading(false)
+    }
+  }
+
+  const submit = async (issue: boolean) => {
+    setSaving(issue ? 'issue' : 'draft')
+    setErrors([])
+    const body = {
+      ...f,
+      company_id: companyId,
+      kind: isCorrection ? 'KOR' : 'VAT',
+      corrected_invoice_id: correctId ?? existing?.corrected_invoice_id ?? null,
+      exchange_rate: rateNum,
+      items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
+      issue,
+    }
+    try {
+      const r = invoiceId
+        ? await api<{ id: string; number?: string }>(`/api/invoicing/invoices/${invoiceId}`, {
+            method: 'PUT',
+            body: JSON.stringify(body),
+          })
+        : await api<{ id: string; number?: string }>('/api/invoicing/invoices', {
+            method: 'POST',
+            body: JSON.stringify(body),
+          })
+      toast.success(r.number ? `Wystawiono fakturę ${r.number}` : 'Zapisano szkic')
+      router.push(`/invoices/sales/${r.id}`)
+    } catch (e) {
+      const err = e as Error & { data?: { errors?: string[]; id?: string } }
+      setErrors(err.data?.errors ?? [err.message])
+      toast.error(err.message)
+      // Szkic zapisany, ale nie wystawiony: przejdź do edycji, żeby nie dublować
+      if (!invoiceId && err.data?.id) router.replace(`/invoices/sales/${err.data.id}/edit`)
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 p-6 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+      </div>
+    )
+  }
+
+  const issued = existing?.status === 'issued'
+  const title = isCorrection
+    ? invoiceId
+      ? `Korekta ${existing?.number ?? '(szkic)'}`
+      : `Korekta faktury ${original?.number ?? ''}`
+    : invoiceId
+      ? `Faktura ${existing?.number ?? '(szkic)'}`
+      : 'Nowa faktura'
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={invoiceId ? `/invoices/sales/${invoiceId}` : '/invoices'}>
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <h1 className="text-2xl font-bold">{title}</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!issued && (
+            <Button variant="outline" onClick={() => submit(false)} disabled={!!saving}>
+              {saving === 'draft' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Zapisz szkic
+            </Button>
+          )}
+          <Button onClick={() => submit(true)} disabled={!!saving}>
+            {saving === 'issue' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            {issued ? 'Zapisz zmiany' : 'Wystaw fakturę'}
+          </Button>
+        </div>
+      </div>
+
+      {errors.length > 0 && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+          <p className="font-medium text-destructive">Popraw przed wystawieniem:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {errors.map(e => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {isCorrection && original && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Korygowana faktura {original.number}</CardTitle>
+            <CardDescription>
+              z dnia {original.issue_date}
+              {original.ksef_number ? ` · KSeF ${original.ksef_number}` : ' · bez numeru KSeF'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Rodzaj korekty</Label>
+              <Select value={f.correction_type} onValueChange={v => set('correction_type', v as Form['correction_type'])}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="amount">kwotowa (zmiana ilości, cen, stawek)</SelectItem>
+                  <SelectItem value="non_amount">niekwotowa (np. dane nabywcy, opis)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Przyczyna korekty</Label>
+              <Input
+                value={f.correction_reason}
+                placeholder="np. rabat potransakcyjny, zwrot towaru, błąd w nazwie"
+                onChange={e => set('correction_reason', e.target.value)}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Daty i płatność</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Data wystawienia</Label>
+              <Input
+                type="date"
+                value={f.issue_date}
+                onChange={e => {
+                  const v = e.target.value
+                  setF(p => ({ ...p, issue_date: v, due_date: !invoiceId && v ? addDays(v, paymentDays) : p.due_date }))
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Data sprzedaży</Label>
+              <Input type="date" value={f.sale_date} onChange={e => set('sale_date', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Termin płatności</Label>
+              <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Miejsce wystawienia</Label>
+              <Input value={f.place_of_issue} onChange={e => set('place_of_issue', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Sposób płatności</Label>
+              <Select value={f.payment_method} onValueChange={v => set('payment_method', v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PAYMENT_METHODS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>
+                      {v}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Status płatności</Label>
+              <Select value={f.payment_status} onValueChange={v => set('payment_status', v as Form['payment_status'])}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unpaid">do zapłaty</SelectItem>
+                  <SelectItem value="paid">zapłacono</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {f.payment_method === 'transfer' && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Konto bankowe</Label>
+                {accounts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Brak kont.{' '}
+                    <Link href="/invoices/settings" className="text-primary hover:underline">
+                      Dodaj w ustawieniach faktur
+                    </Link>
+                  </p>
+                ) : (
+                  <Select value={f.bank_account_id || 'none'} onValueChange={v => set('bank_account_id', v === 'none' ? '' : v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">bez konta</SelectItem>
+                      {accounts.map(a => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {(a.name || a.bank_name || 'Konto') + ' · ' + a.currency + ' · ' + formatAccount(a.account_number)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={f.split_payment} onCheckedChange={v => set('split_payment', !!v)} />
+              Mechanizm podzielonej płatności
+            </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Nabywca</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Identyfikator</Label>
+              <Select value={f.buyer_id_type} onValueChange={v => set('buyer_id_type', v as Form['buyer_id_type'])}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NIP">NIP (firma z Polski)</SelectItem>
+                  <SelectItem value="UE">VAT UE (firma z UE)</SelectItem>
+                  <SelectItem value="OTHER">inny numer (spoza UE)</SelectItem>
+                  <SelectItem value="NONE">brak (osoba prywatna)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {f.buyer_id_type === 'NIP' && (
+              <div className="space-y-1.5">
+                <Label>NIP</Label>
+                <div className="flex gap-2">
+                  <Input value={f.buyer_nip} onChange={e => set('buyer_nip', e.target.value)} />
+                  <Button type="button" variant="outline" size="icon" onClick={lookupNip} disabled={nipLoading} title="Pobierz dane z rejestrów">
+                    {nipLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {f.buyer_id_type === 'UE' && (
+              <div className="grid grid-cols-[80px_1fr] gap-2">
+                <div className="space-y-1.5">
+                  <Label>Kraj</Label>
+                  <Input value={f.buyer_eu_code} placeholder="DE" maxLength={2} onChange={e => set('buyer_eu_code', e.target.value.toUpperCase())} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Numer VAT UE</Label>
+                  <Input value={f.buyer_tax_id} onChange={e => set('buyer_tax_id', e.target.value)} />
+                </div>
+              </div>
+            )}
+            {f.buyer_id_type === 'OTHER' && (
+              <div className="space-y-1.5">
+                <Label>Numer identyfikacyjny</Label>
+                <Input value={f.buyer_tax_id} onChange={e => set('buyer_tax_id', e.target.value)} />
+              </div>
+            )}
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Nazwa</Label>
+              <Input value={f.buyer_name} onChange={e => set('buyer_name', e.target.value)} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Ulica i numer</Label>
+              <Input value={f.buyer_address} onChange={e => set('buyer_address', e.target.value)} />
+            </div>
+            <div className="grid grid-cols-[110px_1fr_70px] gap-2 sm:col-span-2">
+              <div className="space-y-1.5">
+                <Label>Kod</Label>
+                <Input value={f.buyer_postal_code} onChange={e => set('buyer_postal_code', e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Miasto</Label>
+                <Input value={f.buyer_city} onChange={e => set('buyer_city', e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Kraj</Label>
+                <Input value={f.buyer_country} maxLength={2} onChange={e => set('buyer_country', e.target.value.toUpperCase())} />
+              </div>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>E-mail (do wysyłki faktury)</Label>
+              <Input type="email" value={f.buyer_email} onChange={e => set('buyer_email', e.target.value)} />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="text-base">{isCorrection ? 'Pozycje po korekcie' : 'Pozycje'}</CardTitle>
+            {isCorrection && (
+              <CardDescription>Wpisz pozycje tak, jak powinny wyglądać. Różnicę wyliczymy sami.</CardDescription>
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Ceny</Label>
+              <Select value={f.calc_from} onValueChange={v => set('calc_from', v as CalcFrom)}>
+                <SelectTrigger className="w-[130px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="net">netto</SelectItem>
+                  <SelectItem value="gross">brutto</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Waluta</Label>
+              <Select
+                value={f.currency}
+                onValueChange={v => {
+                  setF(p => ({ ...p, currency: v, exchange_rate: v === 'PLN' ? '' : p.exchange_rate }))
+                  if (v !== 'PLN') fetchRate(v)
+                }}
+              >
+                <SelectTrigger className="w-[100px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CURRENCIES.map(c => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {f.currency !== 'PLN' && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">
+                  Kurs NBP {f.exchange_rate_table ? `(${f.exchange_rate_table}, ${f.exchange_rate_date})` : ''}
+                </Label>
+                <div className="flex gap-1">
+                  <Input className="w-[110px]" value={f.exchange_rate} onChange={e => set('exchange_rate', e.target.value)} />
+                  <Button type="button" variant="outline" size="icon" onClick={() => fetchRate()} disabled={rateLoading} title="Pobierz kurs z dnia poprzedzającego sprzedaż">
+                    {rateLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {isCorrection && before.length > 0 && (
+            <details className="rounded-lg border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">Pozycje przed korektą ({before.length})</summary>
+              <div className="mt-2 space-y-1">
+                {before.map((b, i) => (
+                  <div key={i} className="flex justify-between gap-3 text-muted-foreground">
+                    <span className="truncate">
+                      {b.name} · {s(b.quantity)} {b.unit} × {s(b.unit_price)} · {getVatRate(b.vat_rate).label}
+                    </span>
+                    <span className="whitespace-nowrap">{formatMoney(calcBefore.items[i]?.gross ?? 0, f.currency)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {items.map((it, i) => (
+            <div key={i} className="grid gap-2 rounded-lg border p-3 md:grid-cols-12">
+              <div className="space-y-1 md:col-span-4">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Nazwa</Label>
+                  {products.length > 0 && (
+                    <Select value="" onValueChange={v => pickProduct(i, v)}>
+                      <SelectTrigger className="h-6 w-auto border-0 px-1 text-xs text-primary shadow-none">
+                        <SelectValue placeholder="z katalogu" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {products.map(p => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+                <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">Ilość</Label>
+                <Input inputMode="decimal" value={s(it.quantity)} onChange={e => updateItem(i, { quantity: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">J.m.</Label>
+                <Input value={it.unit} onChange={e => updateItem(i, { unit: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs">Cena {f.calc_from === 'gross' ? 'brutto' : 'netto'}</Label>
+                <Input inputMode="decimal" value={s(it.unit_price)} onChange={e => updateItem(i, { unit_price: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">Rabat %</Label>
+                <Input inputMode="decimal" value={s(it.discount_pct)} onChange={e => updateItem(i, { discount_pct: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs">VAT</Label>
+                <Select value={it.vat_rate} onValueChange={v => updateItem(i, { vat_rate: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(COMMON_VAT_RATES.some(r => r.code === it.vat_rate) ? COMMON_VAT_RATES : VAT_RATES).map(r => (
+                      <SelectItem key={r.code} value={r.code}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-end justify-between gap-2 md:col-span-1 md:flex-col md:items-end">
+                <span className="whitespace-nowrap text-sm font-medium">{(calc.items[i]?.gross ?? 0).toFixed(2)}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setItems(prev => (prev.length > 1 ? prev.filter((_, k) => k !== i) : [emptyItem()]))}
+                  title="Usuń pozycję"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => setItems(prev => [...prev, emptyItem()])}>
+            <Plus className="mr-1.5 h-4 w-4" /> Dodaj pozycję
+          </Button>
+
+          {usesZw && (
+            <div className="grid gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 sm:grid-cols-[1fr_2fr]">
+              <div className="space-y-1.5">
+                <Label>Podstawa zwolnienia</Label>
+                <Select
+                  value=""
+                  onValueChange={v => {
+                    const p = EXEMPTION_PRESETS[Number(v)]
+                    if (p) setF(prev => ({ ...prev, exemption_type: p.type, exemption_basis: p.basis }))
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="wybierz z listy…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXEMPTION_PRESETS.map((p, k) => (
+                      <SelectItem key={k} value={String(k)}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Przepis (trafi na fakturę)</Label>
+                <Input value={f.exemption_basis} onChange={e => set('exemption_basis', e.target.value)} placeholder="np. art. 113 ust. 1 ustawy o VAT" />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Uwagi</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Textarea rows={4} value={f.notes} onChange={e => set('notes', e.target.value)} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{isCorrection ? 'Różnica po korekcie' : 'Podsumowanie'}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {!isCorrection &&
+              calc.breakdown.map(r => (
+                <div key={r.rate} className="flex justify-between text-muted-foreground">
+                  <span>{getVatRate(r.rate).label}</span>
+                  <span>
+                    {r.net.toFixed(2)} + {r.vat.toFixed(2)} = {r.gross.toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            <div className="flex justify-between border-t pt-2">
+              <span>Netto</span>
+              <span>{formatMoney(diff.net, f.currency)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>VAT</span>
+              <span>{formatMoney(diff.vat, f.currency)}</span>
+            </div>
+            {rateNum && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>VAT w PLN (kurs {rateNum})</span>
+                <span>{formatMoney(Math.round(diff.vat * rateNum * 100) / 100)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-base font-semibold">
+              <span>{isCorrection ? (diff.gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : 'Brutto'}</span>
+              <span>{formatMoney(Math.abs(diff.gross), f.currency)}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">Słownie: {amountInWords(Math.abs(diff.gross), f.currency)}</p>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,155 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { FileText, Loader2, Plus, Settings } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { api, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
+
+const money = (v: number, c: string) =>
+  new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + c
+
+/** Lista faktur wystawionych w aplikacji. */
+export function SalesInvoiceList({ companyId }: { companyId: string }) {
+  const [rows, setRows] = useState<SalesInvoiceListRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState('all')
+  const [ksef, setKsef] = useState('all')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const p = new URLSearchParams({ company_id: companyId, status, ksef })
+      if (q.trim()) p.set('q', q.trim())
+      const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
+      setRows(r.invoices)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [companyId, status, ksef, q])
+
+  useEffect(() => {
+    const t = setTimeout(load, 250)
+    return () => clearTimeout(t)
+  }, [load])
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Faktury sprzedaży</h1>
+          <p className="text-muted-foreground">Wystawiane w SuperKsięgowej</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/invoices/settings">
+              <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link href="/invoices/new">
+              <Plus className="mr-2 h-4 w-4" /> Nowa faktura
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="sm:w-[160px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">wszystkie</SelectItem>
+            <SelectItem value="draft">szkice</SelectItem>
+            <SelectItem value="issued">wystawione</SelectItem>
+            <SelectItem value="cancelled">anulowane</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={ksef} onValueChange={setKsef}>
+          <SelectTrigger className="sm:w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">KSeF: wszystkie</SelectItem>
+            {Object.entries(KSEF_STATUS).map(([k, v]) => (
+              <SelectItem key={k} value={k}>
+                KSeF: {v.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {error ? (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
+      ) : loading && rows.length === 0 ? (
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center">
+          <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="mt-2 font-medium">Brak faktur</p>
+          <p className="text-sm text-muted-foreground">Wystaw pierwszą fakturę przyciskiem „Nowa faktura”.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Numer</TableHead>
+                <TableHead>Data</TableHead>
+                <TableHead>Nabywca</TableHead>
+                <TableHead className="text-right">Brutto</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>KSeF</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map(r => {
+                const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
+                return (
+                  <TableRow key={r.id} className={r.status === 'cancelled' ? 'opacity-50' : ''}>
+                    <TableCell className="whitespace-nowrap font-medium">
+                      <Link href={`/invoices/sales/${r.id}`} className="hover:underline">
+                        {r.number ?? 'szkic'}
+                      </Link>
+                      {r.kind === 'KOR' && <Badge variant="secondary" className="ml-2">korekta</Badge>}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{r.issue_date}</TableCell>
+                    <TableCell className="max-w-[260px]">
+                      <div className="truncate">{r.buyer_name}</div>
+                      <div className="text-xs text-muted-foreground">{r.buyer_nip ?? r.buyer_tax_id ?? ''}</div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">{money(r.gross_total, r.currency)}</TableCell>
+                    <TableCell>
+                      <Badge variant={r.status === 'issued' ? 'default' : 'outline'}>{INVOICE_STATUS[r.status]}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {r.status === 'issued' ? (
+                        <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>
+                          {ks.label}
+                        </Badge>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  )
+}

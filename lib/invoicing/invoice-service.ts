@@ -1,0 +1,320 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { calcInvoice, num, round2, type CalcFrom } from './calc'
+import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, type NumberReset } from './numbering'
+import { getVatRate, isVatRateCode } from './vat'
+import { cleanNip, isValidNip, cleanAccount } from './validators'
+
+/**
+ * Zapis faktur wystawianych w aplikacji (tabele sales_invoices + sales_invoice_items).
+ * Wszystko po stronie serwera; trasy API sprawdzają wcześniej dostęp do firmy.
+ */
+
+export const INVOICE_KINDS = ['VAT', 'KOR', 'ZAL', 'ROZ', 'UPR'] as const
+export type InvoiceKind = (typeof INVOICE_KINDS)[number]
+
+/** Faktura po wysłaniu do KSeF (lub w trakcie) nie może być już zmieniana – tylko korygowana. */
+export const LOCKED_KSEF_STATUSES = ['queued', 'sending', 'processing', 'accepted']
+
+export interface ItemInput {
+  product_id?: string | null
+  name: string
+  pkwiu?: string | null
+  gtu?: string | null
+  unit?: string
+  quantity: number | string
+  unit_price: number | string
+  discount_pct?: number | string
+  vat_rate: string
+  is_before?: boolean
+}
+
+export interface InvoiceInput {
+  company_id: string
+  kind?: InvoiceKind
+  issue_date: string
+  sale_date?: string | null
+  place_of_issue?: string | null
+  due_date?: string | null
+  payment_method?: string
+  payment_status?: 'unpaid' | 'partial' | 'paid'
+  paid_amount?: number | string
+  bank_account_id?: string | null
+  currency?: string
+  exchange_rate?: number | string | null
+  exchange_rate_date?: string | null
+  exchange_rate_table?: string | null
+  calc_from?: CalcFrom
+  buyer_id_type?: 'NIP' | 'UE' | 'OTHER' | 'NONE'
+  buyer_nip?: string | null
+  buyer_eu_code?: string | null
+  buyer_tax_id?: string | null
+  buyer_name?: string | null
+  buyer_address?: string | null
+  buyer_postal_code?: string | null
+  buyer_city?: string | null
+  buyer_country?: string | null
+  buyer_email?: string | null
+  exemption_type?: string | null
+  exemption_basis?: string | null
+  split_payment?: boolean
+  reverse_charge?: boolean
+  cash_method?: boolean
+  notes?: string | null
+  corrected_invoice_id?: string | null
+  correction_type?: 'amount' | 'non_amount' | null
+  correction_reason?: string | null
+  items: ItemInput[]
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+
+export interface BuiltInvoice {
+  row: Record<string, unknown>
+  items: Record<string, unknown>[]
+}
+
+/**
+ * Sprawdza dane i liczy sumy. `forIssue` = pełna walidacja (wystawienie),
+ * w przeciwnym razie szkic może być niekompletny.
+ */
+export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoice | { errors: string[] } {
+  const errors: string[] = []
+  const kind: InvoiceKind = INVOICE_KINDS.includes(input.kind as InvoiceKind) ? (input.kind as InvoiceKind) : 'VAT'
+  const issueDate = str(input.issue_date) ?? new Date().toISOString().slice(0, 10)
+  if (!DATE.test(issueDate)) errors.push('Nieprawidłowa data wystawienia')
+  const saleDate = str(input.sale_date)
+  if (saleDate && !DATE.test(saleDate)) errors.push('Nieprawidłowa data sprzedaży')
+  const dueDate = str(input.due_date)
+  if (dueDate && !DATE.test(dueDate)) errors.push('Nieprawidłowy termin płatności')
+
+  const currency = (str(input.currency) ?? 'PLN').toUpperCase()
+  if (!/^[A-Z]{3}$/.test(currency)) errors.push('Nieprawidłowa waluta')
+  const rate = currency === 'PLN' ? null : num(input.exchange_rate as string) || null
+  if (forIssue && currency !== 'PLN' && !rate) errors.push('Podaj kurs waluty (pobierz z NBP)')
+
+  const calcFrom: CalcFrom = input.calc_from === 'gross' ? 'gross' : 'net'
+  const idType = (['NIP', 'UE', 'OTHER', 'NONE'] as const).includes(input.buyer_id_type as 'NIP')
+    ? input.buyer_id_type!
+    : 'NIP'
+  const buyerNip = idType === 'NIP' ? cleanNip(input.buyer_nip) : null
+  if (forIssue) {
+    if (!str(input.buyer_name)) errors.push('Podaj nazwę nabywcy')
+    if (idType === 'NIP' && !isValidNip(buyerNip)) errors.push('NIP nabywcy jest nieprawidłowy')
+    if (idType === 'UE' && (!str(input.buyer_eu_code) || !str(input.buyer_tax_id)))
+      errors.push('Podaj kod kraju UE i numer VAT nabywcy')
+    if (idType === 'OTHER' && !str(input.buyer_tax_id)) errors.push('Podaj identyfikator podatkowy nabywcy')
+  }
+
+  const rawItems = (input.items ?? []).filter(i => str(i.name) || num(i.unit_price) !== 0)
+  for (const [i, it] of rawItems.entries()) {
+    if (!str(it.name)) errors.push(`Pozycja ${i + 1}: brak nazwy`)
+    if (!isVatRateCode(String(it.vat_rate))) errors.push(`Pozycja ${i + 1}: nieznana stawka VAT`)
+    if (str(it.gtu) && !/^GTU_(0[1-9]|1[0-3])$/.test(String(it.gtu))) errors.push(`Pozycja ${i + 1}: zły kod GTU`)
+  }
+
+  const isCorrection = kind === 'KOR'
+  const after = rawItems.filter(i => !i.is_before)
+  const before = rawItems.filter(i => i.is_before)
+  if (forIssue && after.length === 0 && !(isCorrection && input.correction_type === 'non_amount'))
+    errors.push('Dodaj co najmniej jedną pozycję')
+  if (isCorrection) {
+    if (!str(input.corrected_invoice_id)) errors.push('Brak faktury korygowanej')
+    if (forIssue && !str(input.correction_reason)) errors.push('Podaj przyczynę korekty')
+  }
+
+  const usesZw = after.some(i => getVatRate(String(i.vat_rate)).code === 'zw')
+  if (forIssue && usesZw && !str(input.exemption_basis)) errors.push('Podaj podstawę zwolnienia z VAT (stawka zw)')
+
+  if (errors.length) return { errors }
+
+  // Sumy: faktura zwykła = pozycje; korekta = różnica (po − przed)
+  const calcAfter = calcInvoice(after, calcFrom, rate)
+  const calcBefore = calcInvoice(before, calcFrom, rate)
+  let breakdown = calcAfter.breakdown
+  let net = calcAfter.net_total
+  let vat = calcAfter.vat_total
+  let gross = calcAfter.gross_total
+  let vatPln = calcAfter.vat_total_pln
+  if (isCorrection && before.length) {
+    const map = new Map<string, (typeof breakdown)[number]>()
+    for (const r of calcAfter.breakdown) map.set(r.rate, { ...r })
+    for (const r of calcBefore.breakdown) {
+      const cur = map.get(r.rate) ?? { rate: r.rate, group: r.group, net: 0, vat: 0, gross: 0, vat_pln: rate ? 0 : undefined }
+      cur.net = round2(cur.net - r.net)
+      cur.vat = round2(cur.vat - r.vat)
+      cur.gross = round2(cur.gross - r.gross)
+      if (rate) cur.vat_pln = round2((cur.vat_pln ?? 0) - (r.vat_pln ?? 0))
+      map.set(r.rate, cur)
+    }
+    breakdown = [...map.values()]
+    net = round2(calcAfter.net_total - calcBefore.net_total)
+    vat = round2(calcAfter.vat_total - calcBefore.vat_total)
+    gross = round2(calcAfter.gross_total - calcBefore.gross_total)
+    vatPln = rate ? round2((calcAfter.vat_total_pln ?? 0) - (calcBefore.vat_total_pln ?? 0)) : null
+  }
+
+  const itemRows = [
+    ...after.map((it, i) => ({ it, res: calcAfter.items[i], before: false, pos: i + 1 })),
+    ...before.map((it, i) => ({ it, res: calcBefore.items[i], before: true, pos: i + 1 })),
+  ].map(({ it, res, before: b, pos }) => ({
+    position: pos,
+    is_before: b,
+    product_id: str(it.product_id),
+    name: String(it.name).trim().slice(0, 512),
+    pkwiu: str(it.pkwiu),
+    gtu: str(it.gtu),
+    unit: str(it.unit) ?? 'szt.',
+    quantity: num(it.quantity),
+    unit_price: num(it.unit_price),
+    discount_pct: Math.min(Math.max(num(it.discount_pct as string), 0), 100),
+    vat_rate: getVatRate(String(it.vat_rate)).code,
+    net: res.net,
+    vat: res.vat,
+    gross: res.gross,
+  }))
+
+  const paid = num(input.paid_amount as string)
+  const row: Record<string, unknown> = {
+    company_id: input.company_id,
+    kind,
+    issue_date: issueDate,
+    sale_date: saleDate,
+    place_of_issue: str(input.place_of_issue),
+    due_date: dueDate,
+    payment_method: str(input.payment_method) ?? 'transfer',
+    payment_status: input.payment_status === 'paid' ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
+    paid_amount: input.payment_status === 'paid' ? gross : paid,
+    bank_account_id: str(input.bank_account_id),
+    currency,
+    exchange_rate: rate,
+    exchange_rate_date: rate ? str(input.exchange_rate_date) : null,
+    exchange_rate_table: rate ? str(input.exchange_rate_table) : null,
+    calc_from: calcFrom,
+    buyer_id_type: idType,
+    buyer_nip: buyerNip || null,
+    buyer_eu_code: idType === 'UE' ? str(input.buyer_eu_code)?.toUpperCase() ?? null : null,
+    buyer_tax_id: idType === 'UE' || idType === 'OTHER' ? str(input.buyer_tax_id) : null,
+    buyer_name: str(input.buyer_name),
+    buyer_address: str(input.buyer_address),
+    buyer_postal_code: str(input.buyer_postal_code),
+    buyer_city: str(input.buyer_city),
+    buyer_country: (str(input.buyer_country) ?? 'PL').toUpperCase().slice(0, 2),
+    buyer_email: str(input.buyer_email),
+    net_total: net,
+    vat_total: vat,
+    gross_total: gross,
+    vat_total_pln: vatPln,
+    vat_breakdown: breakdown,
+    exemption_type: usesZw ? str(input.exemption_type) ?? 'ustawa' : null,
+    exemption_basis: usesZw ? str(input.exemption_basis) : null,
+    split_payment: !!input.split_payment,
+    reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo'),
+    cash_method: !!input.cash_method,
+    notes: str(input.notes),
+    corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,
+    correction_type: isCorrection ? (input.correction_type === 'non_amount' ? 'non_amount' : 'amount') : null,
+    correction_reason: isCorrection ? str(input.correction_reason) : null,
+    updated_at: new Date().toISOString(),
+  }
+  return { row, items: itemRows }
+}
+
+/** Dane sprzedawcy zapisywane na fakturze w chwili wystawienia. */
+export async function sellerSnapshot(companyId: string) {
+  const supabase = createServiceRoleClient()
+  const [{ data: c }, { data: s }] = await Promise.all([
+    supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
+    supabase.from('invoice_settings').select('*').eq('company_id', companyId).maybeSingle(),
+  ])
+  const co = (c ?? {}) as Record<string, string | null>
+  return {
+    name: co.name ?? '',
+    nip: cleanNip(co.nip),
+    address: co.street || co.address || '',
+    postal_code: co.postal_code ?? '',
+    city: co.city ?? '',
+    country: (s as Record<string, string> | null)?.seller_country ?? 'PL',
+    email: (s as Record<string, string> | null)?.seller_email ?? null,
+    phone: (s as Record<string, string> | null)?.seller_phone ?? null,
+    regon: co.regon ?? null,
+    krs: co.krs ?? null,
+  }
+}
+
+/** Nadaje numer (jeśli faktura go nie ma) i zmienia status na „wystawiona”. */
+export async function issueInvoice(invoiceId: string): Promise<{ number: string } | { error: string }> {
+  const supabase = createServiceRoleClient()
+  const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).maybeSingle()
+  if (!inv) return { error: 'Nie znaleziono faktury' }
+  const seller = await sellerSnapshot(inv.company_id)
+  if (!seller.nip || !isValidNip(seller.nip)) return { error: 'Firma nie ma poprawnego NIP-u w karcie klienta' }
+  if (!seller.name) return { error: 'Firma nie ma nazwy w karcie klienta' }
+
+  // Konto bankowe: zapisujemy numer na fakturze, żeby późniejsze zmiany kont jej nie zmieniły
+  let account: string | null = inv.bank_account ?? null
+  if (inv.bank_account_id) {
+    const { data: acc } = await supabase
+      .from('company_bank_accounts')
+      .select('account_number, bank_name, swift')
+      .eq('id', inv.bank_account_id)
+      .maybeSingle()
+    if (acc) account = cleanAccount(acc.account_number)
+  }
+
+  let number = inv.number as string | null
+  let seq = inv.number_seq as number | null
+  let period = inv.number_period as string | null
+  if (!number) {
+    const { data: s } = await supabase.from('invoice_settings').select('*').eq('company_id', inv.company_id).maybeSingle()
+    const reset = ((s?.number_reset as NumberReset) ?? 'monthly') as NumberReset
+    const isKor = inv.kind === 'KOR'
+    const pattern = isKor ? s?.correction_pattern ?? DEFAULT_CORRECTION_PATTERN : s?.number_pattern ?? DEFAULT_NUMBER_PATTERN
+    period = numberPeriod(inv.issue_date, reset)
+    // Do 5 prób, gdyby numer był już zajęty (np. wpisany ręcznie wcześniej)
+    for (let attempt = 0; attempt < 5 && !number; attempt++) {
+      const { data: n, error } = await supabase.rpc('next_invoice_number', {
+        p_company_id: String(inv.company_id),
+        p_series: isKor ? 'KOR' : 'VAT',
+        p_period: period,
+      })
+      if (error) return { error: error.message }
+      const candidate = formatInvoiceNumber(pattern, Number(n), inv.issue_date)
+      const { count } = await supabase
+        .from('sales_invoices')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', inv.company_id)
+        .eq('number', candidate)
+        .neq('status', 'cancelled')
+      if (!count) {
+        number = candidate
+        seq = Number(n)
+      }
+    }
+    if (!number) return { error: 'Nie udało się nadać numeru, spróbuj ponownie' }
+  }
+
+  const { error } = await supabase
+    .from('sales_invoices')
+    .update({
+      status: 'issued',
+      number,
+      number_seq: seq,
+      number_period: period,
+      seller,
+      bank_account: account,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', invoiceId)
+  if (error) return { error: error.message }
+  return { number }
+}
+
+export async function saveItems(invoiceId: string, items: Record<string, unknown>[]) {
+  const supabase = createServiceRoleClient()
+  const del = await supabase.from('sales_invoice_items').delete().eq('invoice_id', invoiceId)
+  if (del.error) return del.error.message
+  if (!items.length) return null
+  const ins = await supabase.from('sales_invoice_items').insert(items.map(i => ({ ...i, invoice_id: invoiceId })))
+  return ins.error?.message ?? null
+}
