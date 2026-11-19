@@ -1,0 +1,26 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany } from '@/lib/invoicing/api-guard'
+import { buildInvoice, issueInvoice, type InvoiceInput } from '@/lib/invoicing/invoice-service'
+import { loadInvoice } from '../shared'
+
+export const dynamic = 'force-dynamic'
+
+/** POST /api/invoicing/invoices/[id]/issue — wystawia szkic (pełna walidacja + numer). */
+export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const inv = await loadInvoice(id)
+  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
+  const g = await guardCompany(inv.company_id)
+  if (g.error) return g.error
+  if (inv.status !== 'draft') return NextResponse.json({ error: 'Faktura jest już wystawiona' }, { status: 409 })
+
+  const supabase = createServiceRoleClient()
+  const { data: items } = await supabase.from('sales_invoice_items').select('*').eq('invoice_id', id)
+  const check = buildInvoice({ ...(inv as unknown as InvoiceInput), items: (items ?? []) as InvoiceInput['items'] }, true)
+  if ('errors' in check) return NextResponse.json({ error: check.errors[0], errors: check.errors }, { status: 400 })
+
+  const r = await issueInvoice(id)
+  if ('error' in r) return NextResponse.json({ error: r.error }, { status: 409 })
+  return NextResponse.json({ id, number: r.number })
+}

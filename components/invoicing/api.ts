@@ -1,0 +1,113 @@
+export async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const err = new Error(json.error || `Błąd ${res.status}`) as Error & { data?: unknown }
+    err.data = json
+    throw err
+  }
+  return json as T
+}
+
+export interface SalesInvoiceListRow {
+  id: string
+  kind: string
+  status: 'draft' | 'issued' | 'cancelled'
+  number: string | null
+  issue_date: string
+  sale_date: string | null
+  due_date: string | null
+  buyer_name: string | null
+  buyer_nip: string | null
+  buyer_tax_id: string | null
+  currency: string
+  net_total: number
+  vat_total: number
+  gross_total: number
+  payment_status: string
+  paid_amount: number
+  ksef_status: string
+  ksef_number: string | null
+  ksef_error: string | null
+  corrected_invoice_id: string | null
+}
+
+export interface SalesInvoiceItem {
+  id?: string
+  position?: number
+  is_before?: boolean
+  product_id?: string | null
+  name: string
+  pkwiu?: string | null
+  gtu?: string | null
+  unit: string
+  quantity: number | string
+  unit_price: number | string
+  discount_pct: number | string
+  vat_rate: string
+  net?: number
+  vat?: number
+  gross?: number
+}
+
+export interface SalesInvoice extends SalesInvoiceListRow {
+  company_id: string
+  place_of_issue: string | null
+  payment_method: string
+  bank_account_id: string | null
+  bank_account: string | null
+  exchange_rate: number | null
+  exchange_rate_date: string | null
+  exchange_rate_table: string | null
+  calc_from: 'net' | 'gross'
+  seller: {
+    name?: string
+    nip?: string
+    address?: string
+    postal_code?: string
+    city?: string
+    country?: string
+    email?: string | null
+    phone?: string | null
+  }
+  buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
+  buyer_eu_code: string | null
+  buyer_address: string | null
+  buyer_postal_code: string | null
+  buyer_city: string | null
+  buyer_country: string
+  buyer_email: string | null
+  vat_total_pln: number | null
+  vat_breakdown: { rate: string; net: number; vat: number; gross: number; vat_pln?: number }[]
+  exemption_type: string | null
+  exemption_basis: string | null
+  split_payment: boolean
+  reverse_charge: boolean
+  cash_method: boolean
+  notes: string | null
+  corrected_number: string | null
+  corrected_issue_date: string | null
+  corrected_ksef_number: string | null
+  correction_type: 'amount' | 'non_amount' | null
+  correction_reason: string | null
+  ksef_sent_at: string | null
+  ksef_accepted_at: string | null
+  has_xml?: boolean
+  has_upo?: boolean
+}
+
+export const KSEF_STATUS: Record<string, { label: string; tone: 'muted' | 'info' | 'ok' | 'bad' }> = {
+  not_sent: { label: 'nie wysłana', tone: 'muted' },
+  queued: { label: 'w kolejce', tone: 'info' },
+  sending: { label: 'wysyłanie', tone: 'info' },
+  processing: { label: 'KSeF przetwarza', tone: 'info' },
+  accepted: { label: 'w KSeF', tone: 'ok' },
+  rejected: { label: 'odrzucona', tone: 'bad' },
+  error: { label: 'błąd wysyłki', tone: 'bad' },
+}
+
+export const INVOICE_STATUS: Record<string, string> = {
+  draft: 'szkic',
+  issued: 'wystawiona',
+  cancelled: 'anulowana',
+}
