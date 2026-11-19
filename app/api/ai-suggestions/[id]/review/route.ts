@@ -4,13 +4,13 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 // PATCH - Review/approve AI suggestion
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const supabase = createServiceRoleClient()
   
   try {
-    const suggestionId = params.id
-    const body = await request.json()
+    const suggestionId = id
     const { status, user_id, notes } = body
 
     if (!status || !['approved', 'rejected', 'applied'].includes(status)) {

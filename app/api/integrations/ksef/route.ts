@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { encryptToken, decryptToken } from '@/lib/security/encryption'
+import { createKsefClient } from '@/lib/ksef/ksef-client'
+
+// Allow up to 60 seconds for KSeF authentication (Vercel Pro limit)
+// Hobby plan limited to 10 seconds, so full auth would timeout
+export const maxDuration = 60
 
 // GET - Fetch KSeF integration for a company
 export async function GET(request: NextRequest) {
@@ -8,15 +12,36 @@ export async function GET(request: NextRequest) {
   
   try {
     const { searchParams } = new URL(request.url)
-    const companyId = searchParams.get('company_id')
+    let companyId = searchParams.get('company_id')
     
+    // If company_id not provided, get from authenticated user
     if (!companyId) {
-      return NextResponse.json({ error: 'company_id is required' }, { status: 400 })
+      // Create regular client to get user from session
+      const { createClient } = await import('@/lib/supabase/server')
+      const userClient = await createClient()
+      const { data: { user } } = await userClient.auth.getUser()
+      
+      if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+      
+      // Get user's company
+      const { data: cu } = await supabase
+        .from('company_users')
+        .select('company_id')
+        .eq('user_id', user.id)
+        .limit(1)
+      
+      if (!cu?.length) {
+        return NextResponse.json({ error: 'Brak przypisanej firmy' }, { status: 403 })
+      }
+      
+      companyId = cu[0].company_id
     }
     
     const { data, error } = await supabase
       .from('ksef_integrations')
-      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at')
       .eq('company_id', companyId)
       .single()
     
@@ -83,11 +108,17 @@ export async function POST(request: NextRequest) {
       nip,
       environment: environment || 'production',
       auth_method: auth_method || 'token',
-      can_receive_invoices: can_receive_invoices ?? true,
-      can_send_invoices: can_send_invoices ?? false,
       enabled: true,
       connection_status: 'not_connected',
       last_error: null,
+    }
+    
+    // Only set permissions if explicitly provided, don't override existing ones
+    if (can_receive_invoices !== undefined) {
+      integrationData.can_receive_invoices = can_receive_invoices
+    }
+    if (can_send_invoices !== undefined) {
+      integrationData.can_send_invoices = can_send_invoices
     }
     
     console.log('[v0] KSeF POST - Integration data to save:', {
@@ -97,22 +128,12 @@ export async function POST(request: NextRequest) {
     
     // Only update token if provided (allows partial updates)
     if (token) {
-      // Sprawdź czy klucz szyfrowania jest skonfigurowany
-      if (!process.env.KSEF_ENCRYPTION_KEY) {
-        return NextResponse.json(
-          { 
-            error: 'Szyfrowanie tokenów KSeF nie jest skonfigurowane na serwerze. Skontaktuj się z administratorem — brak zmiennej KSEF_ENCRYPTION_KEY w konfiguracji środowiska.' 
-          },
-          { status: 500 }
-        )
-      }
-      
       try {
-        integrationData.encrypted_token = encryptToken(token)
-      } catch (encryptError) {
-        console.error('[KSeF POST] Encryption error:', encryptError)
+        integrationData.access_token = token
+      } catch (tokenError) {
+        console.error('[KSeF POST] Token error:', tokenError)
         return NextResponse.json(
-          { error: `Błąd szyfrowania tokena: ${encryptError instanceof Error ? encryptError.message : 'Nieznany błąd'}` },
+          { error: `Błąd tokena: ${tokenError instanceof Error ? tokenError.message : 'Nieznany błąd'}` },
           { status: 500 }
         )
       }
@@ -122,34 +143,72 @@ export async function POST(request: NextRequest) {
     if (existing) {
       // Update existing
       console.log('[v0] KSeF POST - Updating existing integration...')
-      const { data, error } = await supabase
-        .from('ksef_integrations')
-        .update(integrationData)
-        .eq('company_id', company_id)
-        .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
-        .single()
-      
-      if (error) {
-        console.error('[v0] KSeF POST - Update error:', error)
-        throw error
+      try {
+        const { data, error } = await supabase
+          .from('ksef_integrations')
+          .update(integrationData)
+          .eq('company_id', company_id)
+          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+          .single()
+        
+        if (error) {
+          console.error('[v0] KSeF POST - Update error:', {
+            message: error.message,
+            code: error.code,
+            details: error.details,
+            hint: error.hint
+          })
+          return NextResponse.json({
+            success: false,
+            message: `Błąd aktualizacji: ${error.message}`,
+            code: error.code,
+            details: error.details,
+            hint: error.hint,
+          }, { status: 500 })
+        }
+        console.log('[v0] KSeF POST - Update successful, result id:', data?.id)
+        result = data
+      } catch (dbException: any) {
+        console.error('[v0] KSeF POST - Update exception:', dbException.message)
+        return NextResponse.json({
+          success: false,
+          message: `Wyjątek bazy danych: ${dbException.message}`,
+        }, { status: 500 })
       }
-      console.log('[v0] KSeF POST - Update successful, result id:', data?.id)
-      result = data
     } else {
       // Insert new
       console.log('[v0] KSeF POST - Inserting new integration...')
-      const { data, error } = await supabase
-        .from('ksef_integrations')
-        .insert(integrationData)
-        .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
-        .single()
-      
-      if (error) {
-        console.error('[v0] KSeF POST - Insert error:', error)
-        throw error
+      try {
+        const { data, error } = await supabase
+          .from('ksef_integrations')
+          .insert(integrationData)
+          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+          .single()
+        
+        if (error) {
+          console.error('[v0] KSeF POST - Insert error:', {
+            message: error.message,
+            code: error.code,
+            details: error.details,
+            hint: error.hint
+          })
+          return NextResponse.json({
+            success: false,
+            message: `Błąd insertu: ${error.message}`,
+            code: error.code,
+            details: error.details,
+            hint: error.hint,
+          }, { status: 500 })
+        }
+        console.log('[v0] KSeF POST - Insert successful, result id:', data?.id)
+        result = data
+      } catch (dbException: any) {
+        console.error('[v0] KSeF POST - Insert exception:', dbException.message)
+        return NextResponse.json({
+          success: false,
+          message: `Wyjątek bazy danych: ${dbException.message}`,
+        }, { status: 500 })
       }
-      console.log('[v0] KSeF POST - Insert successful, result id:', data?.id)
-      result = data
     }
     
     console.log('[v0] KSeF POST - Returning success response')
@@ -157,7 +216,7 @@ export async function POST(request: NextRequest) {
       success: true, 
       integration: result,
       message: existing ? 'Integracja zaktualizowana' : 'Integracja utworzona',
-      tokenSaved: !!result?.encrypted_token,
+      tokenSaved: !!result?.access_token,
     })
     
   } catch (error) {
@@ -177,7 +236,7 @@ export async function POST(request: NextRequest) {
     
     if (errorMessage.includes('invalid input syntax for type uuid')) {
       return NextResponse.json(
-        { error: 'Identyfikator firmy ma nieprawidłowy format. Firma musi być zapisana w bazie danych przed konfiguracją KSeF.' },
+        { error: 'Identyfikator firmy ma nieprawidłowy format. Firma musi być zapisana w bazie danych przed konfiguracj�������������� KSeF.' },
         { status: 400 }
       )
     }
@@ -201,63 +260,215 @@ export async function PUT(request: NextRequest) {
   
   try {
     const body = await request.json()
-    const { company_id, action } = body
+    let { company_id, action } = body
     
+    // If company_id not provided, get from authenticated user
     if (!company_id) {
-      return NextResponse.json({ error: 'company_id is required' }, { status: 400 })
+      const { createClient } = await import('@/lib/supabase/server')
+      const userClient = await createClient()
+      const { data: { user } } = await userClient.auth.getUser()
+      
+      if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+      
+      // Get user's company
+      const { data: cu } = await supabase
+        .from('company_users')
+        .select('company_id')
+        .eq('user_id', user.id)
+        .limit(1)
+      
+      if (!cu?.length) {
+        return NextResponse.json({ error: 'Brak przypisanej firmy' }, { status: 403 })
+      }
+      
+      company_id = cu[0].company_id
     }
     
     if (action === 'test_connection') {
-      // Get integration
-      const { data: integration, error: fetchError } = await supabase
-        .from('ksef_integrations')
-        .select('*')
-        .eq('company_id', company_id)
+      const supabase = createServiceRoleClient()
+
+      // Get company NIP
+      const { data: company } = await supabase
+        .from('companies')
+        .select('nip, name')
+        .eq('id', company_id)
         .single()
-      
-      if (fetchError || !integration) {
+
+      console.log('[KSeF] test_connection NIP:', company?.nip, 'company_id:', company_id)
+      if (!company?.nip) {
         return NextResponse.json({ 
           success: false, 
-          error: 'Nie znaleziono konfiguracji integracji' 
-        }, { status: 404 })
-      }
-      
-      // Check if token exists
-      if (!integration.encrypted_token) {
-        return NextResponse.json({
-          success: false,
-          message: 'Brak tokena autoryzacji. Najpierw zapisz token.',
+          message: 'Firma nie ma NIP w bazie danych' 
         }, { status: 400 })
       }
-      
-      // Decrypt token to verify it's valid
-      try {
-        decryptToken(integration.encrypted_token)
-      } catch (error) {
+
+      // Check env vars
+      if (!process.env.KSEF_CERT_PEM || !process.env.KSEF_CERT_KEY) {
         return NextResponse.json({
           success: false,
-          message: `Błąd dekryptacji tokena: ${error instanceof Error ? error.message : 'Nieznany błąd'}`,
-        }, { status: 400 })
+          message: 'Brak certyfikatu — skonfiguruj KSEF_CERT_PEM i KSEF_CERT_KEY',
+        })
       }
-      
-      // Token is valid. Real KSeF API test would happen here if client is implemented
-      // For now, return that token is saved and awaiting API activation
-      return NextResponse.json({
-        success: true,
-        message: 'Token zapisany poprawnie. Realne połączenie z KSeF wymaga aktywacji klienta API.',
-        status: 'not_connected',
+
+      const client = createKsefClient({
+        companyId: company_id,
+        nip: company.nip,
+        environment: 'production',
+        authMethod: 'certificate',
+        canReceiveInvoices: true,
+        canSendInvoices: true,
       })
+
+      const baseRecord = {
+        company_id,
+        nip: company.nip,
+        enabled: true,
+        environment: 'production' as const,
+        auth_method: 'certificate' as const,
+        last_verified_at: new Date().toISOString(),
+        last_connection_test_at: new Date().toISOString(),
+      }
+
+      try {
+        // ALWAYS do full XAdES auth — this is the only reliable way to check current state
+        // This detects: cert expired, permissions removed, permissions changed
+        console.log('[KSeF] test_connection: full XAdES auth for NIP:', company.nip)
+        const tokens = await client.authenticateXades(company.nip)
+
+        // Auth + permission probe succeeded
+        console.log('[KSeF] Result:', {
+          canReceive: tokens.canReceiveInvoices,
+          canSend: tokens.canSendInvoices,
+        })
+
+        // Determine connection_status based on actual permissions
+        let connectionStatus: string
+        if (tokens.canReceiveInvoices || tokens.canSendInvoices) {
+          connectionStatus = 'connected'
+        } else {
+          // Authenticated but zero permissions — edge case
+          connectionStatus = 'no_permission'
+        }
+
+        const saveData = {
+          ...baseRecord,
+          access_token: tokens.accessToken,
+          refresh_token: tokens.refreshToken,
+          token_valid_until: tokens.validUntil,
+          // ALWAYS use fresh values from KSeF — never preserve old values
+          can_receive_invoices: tokens.canReceiveInvoices,
+          can_send_invoices: tokens.canSendInvoices,
+          connection_status: connectionStatus,
+          certificate_status: 'aktywny',
+          last_connection_test_status: 'success',
+          last_error: null,
+        }
+
+        const { data: saved, error: saveError } = await supabase
+          .from('ksef_integrations')
+          .upsert(saveData, { onConflict: 'company_id' })
+          .select()
+          .single()
+
+        if (saveError) {
+          console.error('[KSeF] Save failed:', saveError)
+          return NextResponse.json({
+            success: false,
+            message: `Połączenie OK ale błąd zapisu: ${saveError.message}`,
+            hint: saveError.hint,
+          })
+        }
+
+        // Return with clear message about permissions
+        const permissionMessage = [
+          tokens.canReceiveInvoices ? '✓ Odbieranie faktur' : '✗ Brak uprawnień do odbierania',
+          tokens.canSendInvoices ? '✓ Wysyłanie faktur' : '✗ Brak uprawnień do wysyłania',
+        ].join(' | ')
+
+        return NextResponse.json({
+          success: connectionStatus === 'connected',
+          message: connectionStatus === 'connected'
+            ? `Połączono — ${permissionMessage}`
+            : `Certyfikat aktywny ale brak uprawnień — ${permissionMessage}`,
+          canReceiveInvoices: tokens.canReceiveInvoices,
+          canSendInvoices: tokens.canSendInvoices,
+          integration: saved,
+        })
+
+      } catch (authError: any) {
+        console.error('[KSeF] Auth failed:', {
+          message: authError.message,
+          noPermissions: authError.noPermissions,
+          certInvalid: authError.certInvalid,
+          statusCode: authError.statusCode,
+        })
+
+        let connectionStatus: string
+        let certificateStatus: string
+        let userMessage: string
+
+        if (authError.noPermissions === true || authError.statusCode === 415) {
+          // Certificate works but client removed permissions
+          connectionStatus = 'no_permission'
+          certificateStatus = 'aktywny'
+          userMessage = 'Uprawnienia zostały usunięte — klient musi ponownie nadać dostęp biuru (NIP: 7712928529) w portalu ksef.mf.gov.pl'
+        } else if (authError.certInvalid === true) {
+          // Certificate itself is invalid/expired
+          connectionStatus = 'auth_error'
+          certificateStatus = 'brak'
+          userMessage = `Certyfikat nieważny: ${authError.message}`
+        } else {
+          // Other error (network, KSeF down, etc.)
+          connectionStatus = 'auth_error'
+          certificateStatus = 'brak'
+          userMessage = `Błąd połączenia: ${authError.message}`
+        }
+
+        // Always save the result — even failures update the database
+        const saveData = {
+          ...baseRecord,
+          // Clear tokens if no_permission or auth_error
+          ...(authError.noPermissions ? {} : {
+            access_token: null,
+            refresh_token: null,
+            token_valid_until: null,
+          }),
+          can_receive_invoices: false,
+          can_send_invoices: false,
+          connection_status: connectionStatus,
+          certificate_status: certificateStatus,
+          last_connection_test_status: 'failed',
+          last_error: authError.message,
+        }
+
+        await supabase
+          .from('ksef_integrations')
+          .upsert(saveData, { onConflict: 'company_id' })
+
+        return NextResponse.json({
+          success: false,
+          message: userMessage,
+          noPermissions: authError.noPermissions === true,
+          certInvalid: authError.certInvalid === true,
+        })
+      }
     }
-    
-    return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
-    
-  } catch (error) {
-    console.error('Error testing KSeF connection:', error)
-    return NextResponse.json({ error: 'Failed to test connection' }, { status: 500 })
+
+    return NextResponse.json({
+      success: false,
+      message: 'Unknown action',
+    })
+  } catch (error: any) {
+    console.error('Error in KSeF integration:', error)
+    return NextResponse.json({ 
+      error: 'Failed to process KSeF action',
+      message: error.message 
+    }, { status: 500 })
   }
 }
 
-// DELETE - Remove integration
 export async function DELETE(request: NextRequest) {
   const supabase = createServiceRoleClient()
   
@@ -269,14 +480,37 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'company_id is required' }, { status: 400 })
     }
     
-    const { error } = await supabase
-      .from('ksef_integrations')
-      .delete()
-      .eq('company_id', companyId)
-    
-    if (error) throw error
-    
-    return NextResponse.json({ success: true, message: 'Integracja usunieta' })
+    try {
+      const { error } = await supabase
+        .from('ksef_integrations')
+        .delete()
+        .eq('company_id', companyId)
+      
+      if (error) {
+        console.error('[KSeF] DELETE FAILED:', {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+          hint: error.hint,
+        })
+        return NextResponse.json({
+          success: false,
+          message: `Błąd usunięcia: ${error.message}`,
+          code: error.code,
+          details: error.details,
+          hint: error.hint,
+        }, { status: 500 })
+      }
+      
+      console.log('[KSeF] DELETE OK - Integration removed')
+      return NextResponse.json({ success: true, message: 'Integracja usunieta' })
+    } catch (dbException: any) {
+      console.error('[KSeF] DELETE DB exception:', dbException.message)
+      return NextResponse.json({
+        success: false,
+        message: `Wyjątek bazy danych: ${dbException.message}`,
+      }, { status: 500 })
+    }
     
   } catch (error) {
     console.error('Error deleting KSeF integration:', error)

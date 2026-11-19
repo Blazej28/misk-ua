@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, mapKsefInvoiceToDocument, type KsefConfig } from '@/lib/ksef/ksef-client'
-import { decryptToken } from '@/lib/security/encryption'
+import { verifyKsefPermissions } from '@/lib/ksef/verify-permissions'
 
 // POST /api/ksef/sync
 // Body: { companyId: string, force: boolean }
@@ -31,6 +31,19 @@ export async function POST(request: NextRequest) {
       .select('user_id, role')
       .eq('company_id', companyId)
       .maybeSingle()
+    
+    // Verify permissions before syncing
+    const permCheck = await verifyKsefPermissions(companyId, 'receive')
+    if (!permCheck.authorized) {
+      console.warn(`[v0] KSeF sync blocked: ${permCheck.reason} - ${permCheck.message}`)
+      return NextResponse.json(
+        { 
+          error: permCheck.message,
+          code: permCheck.reason
+        },
+        { status: 403 }
+      )
+    }
     
     // Get company details
     const { data: company, error: companyError } = await supabase
@@ -68,16 +81,6 @@ export async function POST(request: NextRequest) {
         { 
           error: 'Integracja KSeF jest nieaktywna. Włącz ją w ustawieniach.',
           code: 'KSEF_INACTIVE'
-        },
-        { status: 400 }
-      )
-    }
-    
-    if (!integration.can_receive_invoices) {
-      return NextResponse.json(
-        { 
-          error: 'Pobieranie faktur z KSeF nie jest włączone dla tej firmy.',
-          code: 'KSEF_RECEIVE_DISABLED'
         },
         { status: 400 }
       )
@@ -121,27 +124,12 @@ export async function POST(request: NextRequest) {
     }
     
     // Prepare KSeF config
-    let decryptedToken: string | undefined
-    if (integration.encrypted_token) {
-      try {
-        decryptedToken = decryptToken(integration.encrypted_token)
-      } catch (error) {
-        return NextResponse.json(
-          { 
-            error: `Błąd dekryptacji tokena: ${error instanceof Error ? error.message : 'Nieznany błąd'}`,
-            code: 'KSEF_DECRYPT_ERROR'
-          },
-          { status: 400 }
-        )
-      }
-    }
-    
     const ksefConfig: KsefConfig = {
       companyId: companyId,
       environment: (integration.environment as 'test' | 'demo' | 'production') || 'test',
       nip: company.nip || '',
-      authMethod: integration.auth_method || 'token',
-      tokenRef: decryptedToken ? 'stored_token' : undefined, // Reference, not the actual token
+      authMethod: integration.auth_method || 'certificate',
+      tokenRef: integration.access_token ? 'stored_token' : undefined,
       certificateRef: integration.encrypted_certificate_reference ? 'stored_cert' : undefined,
       canReceiveInvoices: integration.can_receive_invoices,
       canSendInvoices: integration.can_send_invoices

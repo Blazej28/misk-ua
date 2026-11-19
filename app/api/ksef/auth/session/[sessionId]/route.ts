@@ -9,10 +9,10 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
  */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { sessionId: string } }
+  { params }: { params: Promise<{ sessionId: string }> }
 ) {
+  const { sessionId } = await params
   const supabase = createServiceRoleClient()
-  const { sessionId } = params
 
   try {
     if (!sessionId) {

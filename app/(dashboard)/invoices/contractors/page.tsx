@@ -313,8 +313,8 @@ export default function ContractorsPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Kontrahenci</h1>
-          <p className="text-muted-foreground">Zarządzanie kontrahentami firmy {activeCompany.name}</p>
+          <h1 className="text-2xl font-bold tracking-tight">Moi klienci</h1>
+          <p className="text-muted-foreground">Lista firm obsługiwanych przez tę księgową</p>
         </div>
         <Button onClick={() => { resetForm(); setIsAddOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />

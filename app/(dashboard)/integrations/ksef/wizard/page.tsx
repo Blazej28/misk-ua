@@ -65,9 +65,20 @@ export default function KsefConfigWizardPage() {
       if (response.ok) {
         const data = await response.json()
         setIntegration(data.integration)
+        
         // Determine current status based on integration state
         if (data.integration?.connection_status === 'connected') {
-          setConfigStatus('connected')
+          // Connected is only "success" if there are actual permissions
+          const hasPermissions = data.integration?.can_receive_invoices || data.integration?.can_send_invoices
+          if (hasPermissions) {
+            setConfigStatus('connected')
+            setReceiveInvoices(data.integration?.can_receive_invoices ?? false)
+            setSendInvoices(data.integration?.can_send_invoices ?? false)
+          } else {
+            // Connected but no permissions - show as "waiting for approval"
+            setConfigStatus('waiting_approval')
+            console.log('[v0] KSeF: Connected but no permissions detected')
+          }
         } else if (data.integration?.enabled) {
           setConfigStatus('approved')
         }
@@ -134,8 +145,18 @@ export default function KsefConfigWizardPage() {
       })
       const data = await response.json()
       if (data.success) {
-        setConfigStatus('connected')
-        toast.success('Połączenie z KSeF powiodło się!')
+        // Check if there are actual permissions
+        const hasPermissions = data.canReceiveInvoices || data.canSendInvoices
+        if (hasPermissions) {
+          setConfigStatus('connected')
+          setReceiveInvoices(data.canReceiveInvoices ?? false)
+          setSendInvoices(data.canSendInvoices ?? false)
+          toast.success('Połączenie z KSeF powiodło się!')
+        } else {
+          // Connected but no permissions
+          setConfigStatus('waiting_approval')
+          toast.warning('Połączenie działa, ale brak uprawnień. Klient musi nadać dostęp w KSeF.')
+        }
       } else {
         setConfigStatus('error')
         toast.error(data.error || 'Błąd połączenia')
@@ -145,6 +166,8 @@ export default function KsefConfigWizardPage() {
       toast.error('Błąd testu połączenia')
     } finally {
       setIsLoading(false)
+      // Refresh status after test
+      setTimeout(fetchIntegrationStatus, 500)
     }
   }
 
@@ -338,10 +361,16 @@ export default function KsefConfigWizardPage() {
               )}
               
               {configStatus === 'connected' && (
-                <Button disabled className="w-full bg-green-600 hover:bg-green-600">
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
-                  Połączenie aktywne
-                </Button>
+                <div className="space-y-2">
+                  <Button disabled className="w-full bg-green-600 hover:bg-green-600">
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    Połączenie aktywne
+                  </Button>
+                  <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
+                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    Weryfikuj uprawnienia
+                  </Button>
+                </div>
               )}
               
               {configStatus === 'error' && (
@@ -349,6 +378,21 @@ export default function KsefConfigWizardPage() {
                   {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <AlertTriangle className="h-4 w-4 mr-2" />}
                   Spróbuj ponownie
                 </Button>
+              )}
+              
+              {configStatus === 'waiting_approval' && integration?.connection_status === 'connected' && (
+                <div className="space-y-3">
+                  <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>
+                      Połączenie z KSeF działa, ale firma nie ma żadnych uprawnień. Klient musi nadać uprawnienia w portalu KSeF.
+                    </AlertDescription>
+                  </Alert>
+                  <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
+                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    Sprawdź ponownie uprawnienia
+                  </Button>
+                </div>
               )}
               
               {configStatus === 'connected' && (

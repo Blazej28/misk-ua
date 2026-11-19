@@ -1,0 +1,205 @@
+'use client'
+
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { KsefImportedInvoice } from '@/lib/types'
+import { MoreHorizontal, Download, Trash2 } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useState } from 'react'
+
+interface InvoiceTableProps {
+  invoices: KsefImportedInvoice[]
+  selectedIds: Set<string>
+  onSelectionChange: (ids: Set<string>) => void
+  onRowClick: (invoice: KsefImportedInvoice) => void
+  onDelete: (id: string) => void
+  isLoading?: boolean
+}
+
+export function InvoiceTable({
+  invoices,
+  selectedIds,
+  onSelectionChange,
+  onRowClick,
+  onDelete,
+  isLoading = false,
+}: InvoiceTableProps) {
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      const allIds = new Set(invoices.map(inv => inv.id))
+      onSelectionChange(allIds)
+    } else {
+      onSelectionChange(new Set())
+    }
+  }
+
+  const handleSelectOne = (id: string, checked: boolean) => {
+    const newSelectedIds = new Set(selectedIds)
+    if (checked) {
+      newSelectedIds.add(id)
+    } else {
+      newSelectedIds.delete(id)
+    }
+    onSelectionChange(newSelectedIds)
+  }
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id)
+    try {
+      await onDelete(id)
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const formatCurrency = (amount: number) => {
+    return (amount / 100).toLocaleString('pl-PL', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  }
+
+  const formatDate = (date: string | undefined) => {
+    if (!date) return '-'
+    return new Date(date).toLocaleDateString('pl-PL')
+  }
+
+  const getSubjectTypeBadge = (subjectType: string) => {
+    if (subjectType === 'Subject1') {
+      return <Badge variant="outline" className="bg-green-50">Sprzedaż</Badge>
+    }
+    return <Badge variant="outline" className="bg-blue-50">Zakupy</Badge>
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'imported':
+        return <Badge variant="outline">Zaimportowana</Badge>
+      case 'processed':
+        return <Badge variant="secondary">Przetworzona</Badge>
+      case 'exported':
+        return <Badge>Wyeksportowana</Badge>
+      default:
+        return <Badge variant="outline">{status}</Badge>
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border overflow-hidden">
+      <Table>
+        <TableHeader>
+          <TableRow className="bg-muted/50">
+            <TableHead className="w-12">
+              <Checkbox
+                checked={selectedIds.size === invoices.length && invoices.length > 0}
+                onCheckedChange={handleSelectAll}
+              />
+            </TableHead>
+            <TableHead>Nr faktury</TableHead>
+            <TableHead>Data</TableHead>
+            <TableHead>Sprzedawca / NIP</TableHead>
+            <TableHead>Nabywca / NIP</TableHead>
+            <TableHead className="text-right">Kwota netto</TableHead>
+            <TableHead className="text-right">VAT</TableHead>
+            <TableHead className="text-right font-bold">Razem</TableHead>
+            <TableHead>Typ</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="w-10"></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading ? (
+            <TableRow>
+              <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+                Ładowanie...
+              </TableCell>
+            </TableRow>
+          ) : invoices.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+                Brak faktur do wyświetlenia
+              </TableCell>
+            </TableRow>
+          ) : (
+            invoices.map((invoice) => (
+              <TableRow
+                key={invoice.id}
+                className="cursor-pointer hover:bg-muted/50 transition-colors"
+                onClick={() => onRowClick(invoice)}
+              >
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selectedIds.has(invoice.id)}
+                    onCheckedChange={(checked) =>
+                      handleSelectOne(invoice.id, checked as boolean)
+                    }
+                  />
+                </TableCell>
+                <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
+                <TableCell>{formatDate(invoice.issue_date)}</TableCell>
+                <TableCell className="text-sm">
+                  <div>{invoice.seller_name}</div>
+                  <div className="text-muted-foreground">{invoice.seller_nip}</div>
+                </TableCell>
+                <TableCell className="text-sm">
+                  <div>{invoice.buyer_name}</div>
+                  <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
+                </TableCell>
+                <TableCell className="text-right">
+                  {formatCurrency(invoice.net_amount)} zł
+                </TableCell>
+                <TableCell className="text-right">
+                  {formatCurrency(invoice.vat_amount)} zł
+                </TableCell>
+                <TableCell className="text-right font-bold">
+                  {formatCurrency(invoice.gross_amount)} zł
+                </TableCell>
+                <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>
+                <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem>
+                        <Download className="mr-2 h-4 w-4" />
+                        Pobierz XML
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => handleDelete(invoice.id)}
+                        disabled={deletingId === invoice.id}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {deletingId === invoice.id ? 'Usuwanie...' : 'Usuń'}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}

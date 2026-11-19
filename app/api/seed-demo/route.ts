@@ -57,6 +57,11 @@ const DEMO_COMPANY_USERS = [
 ]
 
 export async function POST(request: Request) {
+  // Only allow in development
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Not available in production' }, { status: 403 })
+  }
+
   const secret = request.headers.get('x-seed-secret')
   if (secret !== process.env.SEED_SECRET_KEY) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

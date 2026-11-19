@@ -957,12 +957,13 @@ export interface NotificationHistory {
 
 // ==================== CLIENT NOTIFICATIONS (Panel) ====================
 export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system'
-export type ClientNotificationStatus = 'unread' | 'read' | 'resolved'
+export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {
   id: string
   company_id: string
   user_id?: string
+  assigned_to?: string // Kto ma dostęp do tego powiadomienia
   title: string
   body: string
   type: ClientNotificationType
@@ -974,6 +975,10 @@ export interface ClientNotification {
     [key: string]: unknown
   }
   notification_history_id?: string
+  // Forwarding fields
+  forwarded_to?: string // Do kogo zostało przesłane
+  forwarded_at?: string // Kiedy zostało przesłane
+  forwarded_by?: string // Kto je przesłał
   created_at: string
   read_at?: string
 }
@@ -1549,4 +1554,589 @@ export interface InsurancePolicy {
   updated_at: string
 }
 
+// ==================== KSEF IMPORTED INVOICES ====================
+
+export type KsefImportedInvoiceStatus = 'imported' | 'processed' | 'exported'
+export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' // Subject1 = sales, Subject2 = purchases
+
+export interface KsefImportedInvoice {
+  id: string
+  company_id: string
+  ksef_number: string // Numer referencyjny KSeF - UNIQUE
+  invoice_number: string // Numer faktury wystawcy
+  
+  // Metadata from KSeF
+  issue_date?: string // Data wystawienia (YYYY-MM-DD)
+  invoicing_date?: string // Data wystawienia (ISO timestamp)
+  acquisition_date?: string // Data nabycia/pobytu (ISO timestamp)
+  permanent_storage_date?: string // Data umieszczenia w magazynie (ISO timestamp)
+  
+  // Seller/Buyer
+  seller_nip: string
+  seller_name: string
+  buyer_identifier_type?: string // NIP, PESEL, etc
+  buyer_identifier_value?: string // ID value (NIP/PESEL)
+  buyer_name: string
+  
+  // Amounts
+  net_amount: number
+  vat_amount: number
+  gross_amount: number
+  currency: string // PLN, EUR, etc
+  
+  // Invoice details
+  invoicing_mode?: string // Tryb fakturowania
+  invoice_type?: string // Typ faktury
+  form_code?: string // Kod formularza
+  is_self_invoicing?: boolean
+  has_attachment?: boolean
+  invoice_hash?: string // Hash faktury dla weryfikacji
+  
+  // Subject type (sales=Subject1, purchases=Subject2)
+  subject_type: KsefInvoiceSubjectType
+  
+  // Local tracking
+  status: KsefImportedInvoiceStatus
+  notes?: string // User notes
+  tags?: string[] // Tags for categorization
+  
+  // Audit
+  imported_at: string
+  created_at: string
+  updated_at: string
+}
+
+// API Request/Response types
+export interface KsefInvoiceMetadataRequest {
+  dateFrom: string // YYYY-MM-DD
+  dateTo: string // YYYY-MM-DD
+  subjectType: 'Subject1' | 'Subject2' | 'Both'
+  companyId?: string // Optional, defaults to first company
+  page?: number
+  pageSize?: number
+}
+
+export interface KsefInvoiceMetadataResponse {
+  invoices: Array<{
+    ksefNumber: string
+    invoiceNumber: string
+    issueDate: string
+    invoicingDate: string
+    sellerNip: string
+    sellerName: string
+    buyerNip?: string
+    buyerName?: string
+    netAmount: number
+    vatAmount: number
+    grossAmount: number
+    currency: string
+    invoiceType?: string
+    isAlreadyImported?: boolean
+    subject_type: KsefInvoiceSubjectType
+  }>
+  totalCount: number
+  pageCount: number
+  currentPage: number
+  pageSize: number
+}
+
+export interface KsefInvoiceImportRequest {
+  selectedInvoices: Array<{
+    ksefNumber: string
+    subjectType: KsefInvoiceSubjectType
+  }>
+  companyId?: string // Optional, defaults to first company
+}
+
+export interface KsefInvoiceImportResponse {
+  success: boolean
+  created: number // Count of newly imported
+  skipped: number // Count of duplicates/already imported
+  failed: number // Count of failures
+  errors?: Array<{
+    ksefNumber: string
+    message: string
+  }>
+}
+
+export interface KsefImportedInvoiceUpdate {
+  notes?: string
+  tags?: string[]
+  status?: KsefImportedInvoiceStatus
+}
+
+
+// ==================== HR MODULE ====================
+
+// Employee
+export interface Employee {
+  id: string
+  company_id: string
+  first_name: string
+  last_name: string
+  email: string
+  phone?: string
+  pesel?: string // Polish national ID
+  position?: string
+  department?: string
+  hire_date: string // Date
+  birth_date?: string // Date
+  street_address?: string
+  city?: string
+  postal_code?: string
+  status: 'active' | 'on_leave' | 'terminated' | 'suspended'
+  contract_type: 'employment_contract' | 'civil_law' | 'other'
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Employment Contract
+export interface EmploymentContract {
+  id: string
+  company_id: string
+  employee_id: string
+  contract_number: string
+  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'other'
+  start_date: string // Date
+  end_date?: string // Date
+  is_permanent: boolean
+  salary_gross: number
+  salary_currency: string
+  salary_type: 'monthly' | 'hourly' | 'project-based'
+  hours_per_week: number
+  work_location?: string
+  document_url?: string
+  is_active: boolean
+  termination_date?: string // Date
+  termination_reason?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Absence
+export interface Absence {
+  id: string
+  company_id: string
+  employee_id: string
+  start_date: string // Date
+  end_date: string // Date
+  days_count: number
+  absence_type: 'vacation' | 'sick_leave' | 'unpaid' | 'parental' | 'sabbatical' | 'other'
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  reason?: string
+  notes?: string
+  approved_by?: string
+  approved_at?: string // Timestamp
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Timesheet
+export interface Timesheet {
+  id: string
+  company_id: string
+  employee_id: string
+  work_date: string // Date
+  hours_worked: number
+  break_minutes: number
+  work_type: 'normal' | 'overtime' | 'night' | 'weekend' | 'holiday'
+  status: 'draft' | 'submitted' | 'approved' | 'rejected'
+  notes?: string
+  approved_by?: string
+  approved_at?: string // Timestamp
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Payroll Record
+export interface PayrollRecord {
+  id: string
+  company_id: string
+  employee_id: string
+  pay_period_start: string // Date
+  pay_period_end: string // Date
+  gross_salary: number
+  bonuses: number
+  overtime_pay: number
+  other_earnings: number
+  total_earnings: number
+  social_security: number
+  health_insurance: number
+  income_tax: number
+  other_deductions: number
+  total_deductions: number
+  net_salary: number
+  status: 'draft' | 'calculated' | 'approved' | 'paid'
+  paid_date?: string // Date
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// HR Document
+export interface HRDocument {
+  id: string
+  company_id: string
+  employee_id?: string
+  document_type: string // cv, contract, evaluation, certificate, medical, other
+  document_name: string
+  document_url: string
+  upload_date: string // Timestamp
+  expiry_date?: string // Date
+  status: 'active' | 'archived' | 'expired'
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Medical Exam
+export interface MedicalExam {
+  id: string
+  company_id: string
+  employee_id: string
+  exam_type: 'occupational_health' | 'general_checkup' | 'specific_exam' | 'other'
+  exam_date: string // Date
+  next_exam_date?: string // Date
+  result: 'pending' | 'normal' | 'abnormal' | 'conditional_approval' | 'requires_action'
+  doctor_name?: string
+  clinic_name?: string
+  document_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// BHP Training
+export interface BHPTraining {
+  id: string
+  company_id: string
+  employee_id: string
+  training_type: 'general_safety' | 'workplace_specific' | 'fire_safety' | 'first_aid' | 'other'
+  training_date: string // Date
+  next_training_date?: string // Date
+  passed: boolean
+  score?: number
+  trainer_name?: string
+  training_organization?: string
+  certificate_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// HR Alert
+export interface HRAlert {
+  id: string
+  company_id: string
+  alert_type: 'contract_ending' | 'license_expiring' | 'medical_exam_due' | 'training_due' | 'other'
+  title: string
+  description?: string
+  employee_id?: string
+  contract_id?: string
+  alert_date: string // Date
+  due_date?: string // Date
+  status: 'active' | 'completed' | 'dismissed'
+  priority: 'low' | 'normal' | 'high' | 'critical'
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// HR Note
+export interface HRNote {
+  id: string
+  company_id: string
+  employee_id: string
+  note_type: 'general' | 'performance' | 'incident' | 'warning' | 'commendation'
+  title: string
+  content: string
+  related_to?: string
+  is_confidential: boolean
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// HR Dashboard metrics
+export interface HRDashboardMetrics {
+  total_employees: number
+  active_employees: number
+  on_leave_employees: number
+  terminated_employees: number
+  average_salary: number
+  total_payroll: number
+  contracts_expiring_soon: number
+  pending_absences: number
+  medical_exams_due: number
+  bhp_training_due: number
+  upcoming_alerts: HRAlert[]
+}
+
+// ==================== PAYROLL MODULE ====================
+
+// Payroll List (Główny dokument payroll)
+export interface PayrollList {
+  id: string
+  company_id: string
+  name: string
+  pay_period_start: string // Date
+  pay_period_end: string // Date
+  payment_date: string // Date
+  status: 'draft' | 'calculated' | 'ai_reviewed' | 'sent_to_client' | 'client_approved' | 'approved_by_accountant' | 'paid' | 'booked' | 'archived'
+  total_gross: number
+  total_net: number
+  total_company_contributions: number
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Payroll Entry (Poszczególny wpis dla pracownika)
+export interface PayrollEntry {
+  id: string
+  company_id: string
+  payroll_list_id: string
+  employee_id: string
+  contract_id?: string
+  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b'
+  civil_law_type?: 'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
+  
+  // Gross salary
+  gross_salary: number
+  bonuses: number
+  other_earnings: number
+  
+  // ZUS calculations
+  zus_employee: number
+  zus_employer: number
+  zus_ppk: number
+  
+  // PIT
+  pit_tax: number
+  pit_tax_advanced: number
+  
+  // PFRON
+  pfron_contribution: number
+  
+  // Deductions
+  health_insurance: number
+  social_security: number
+  other_deductions: number
+  
+  // Net salary
+  net_salary: number
+  
+  // Costs (for task_order)
+  costs_amount?: number
+  
+  status: 'draft' | 'calculated' | 'approved' | 'paid' | 'rejected'
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Salary calculation request
+export interface SalaryCalculationRequest {
+  gross_salary: number
+  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b'
+  civil_law_type?: 'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
+  pay_month: number
+  pay_year: number
+  bonuses?: number
+  other_earnings?: number
+  other_deductions?: number
+}
+
+// Salary calculation result
+export interface SalaryCalculationResult {
+  gross_salary: number
+  zus_employee: number
+  zus_employer: number
+  zus_ppk: number
+  pit_tax: number
+  health_insurance: number
+  total_deductions: number
+  net_salary: number
+  costs_amount?: number
+  breakdown: {
+    description: string
+    amount: number
+  }[]
+}
+
+// ZUS Declaration
+export interface ZusDeclaration {
+  id: string
+  company_id: string
+  payroll_list_id?: string
+  declaration_type: 'rca' | 'rza' | 'rsa' | 'dra'
+  status: string
+  period_year: number
+  period_month: number
+  total_employees: number
+  total_contributions: number
+  document_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// PIT Declaration
+export interface PitDeclaration {
+  id: string
+  company_id: string
+  payroll_list_id?: string
+  declaration_type: 'pit_4r' | 'pit_11' | 'pit_8ar'
+  status: string
+  tax_year: number
+  employee_id?: string
+  gross_income: number
+  tax_withheld: number
+  document_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// PPK Declaration
+export interface PpkDeclaration {
+  id: string
+  company_id: string
+  payroll_list_id?: string
+  status: string
+  period_year: number
+  period_month: number
+  total_contributions: number
+  document_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// PFRON Declaration
+export interface PfronDeclaration {
+  id: string
+  company_id: string
+  payroll_list_id?: string
+  status: string
+  period_year: number
+  period_month: number
+  total_contribution: number
+  document_url?: string
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// Payroll Settings
+export interface PayrollSettings {
+  id: string
+  company_id: string
+  year: number
+  
+  // ZUS rates (percentages)
+  zus_pension_employee: number
+  zus_pension_employer: number
+  zus_disability_employee: number
+  zus_disability_employer: number
+  zus_sickness_employee: number
+  zus_unemployment_employee: number
+  zus_unemployment_employer: number
+  zus_accident_employer: number
+  
+  // PPK rates
+  ppk_employee_rate: number
+  ppk_employer_rate: number
+  
+  // PIT thresholds
+  pit_annual_threshold: number
+  pit_basic_rate: number
+  pit_high_rate: number
+  
+  // PFRON threshold
+  pfron_threshold: number
+  
+  notes?: string
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+// AI Validation
+export interface PayrollAiValidation {
+  id: string
+  company_id: string
+  payroll_entry_id?: string
+  payroll_list_id?: string
+  
+  validation_type: 'salary_increase' | 'unexpected_deduction' | 'missing_contributions' | 'incomplete_data' | 'contract_mismatch' | 'calculation_error' | 'duplicate_entry' | 'threshold_exceeded'
+  severity: 'info' | 'warning' | 'error'
+  message: string
+  suggested_action?: string
+  is_resolved: boolean
+  resolved_at?: string
+  resolved_by?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// Audit Log
+export interface PayrollAuditLog {
+  id: string
+  company_id: string
+  payroll_entry_id?: string
+  payroll_list_id?: string
+  
+  action: 'created' | 'modified' | 'deleted' | 'status_changed' | 'approved' | 'paid'
+  entity_type: string
+  changes?: Record<string, any>
+  
+  changed_by?: string
+  changed_at: string
+  ip_address?: string
+  user_agent?: string
+}
+
+// Payroll Approval
+export interface PayrollApproval {
+  id: string
+  company_id: string
+  payroll_list_id: string
+  
+  role: 'payroll_creator' | 'payroll_reviewer' | 'accountant' | 'company_owner'
+  user_id?: string
+  
+  status: 'pending' | 'approved' | 'rejected'
+  feedback?: string
+  approved_at?: string
+  
+  created_at: string
+  updated_at: string
+}
+
+// Payroll Dashboard
+export interface PayrollDashboard {
+  current_month_payroll: PayrollList | null
+  employees_in_payroll: number
+  total_net_salary: number
+  total_company_contributions: number
+  pending_approvals: number
+  recent_validations: PayrollAiValidation[]
+  upcoming_declarations: (ZusDeclaration | PitDeclaration | PpkDeclaration | PfronDeclaration)[]
+}
 

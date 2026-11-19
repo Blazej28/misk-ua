@@ -2,26 +2,35 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { nanoid } from 'nanoid'
 
-// GET - pobierz kody referral dla księgowej
+// GET - pobierz kody referral
 export async function GET(request: NextRequest) {
   const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const accountantUserId = searchParams.get('accountantUserId')
-
-  if (!accountantUserId) {
-    return NextResponse.json(
-      { success: false, error: 'accountantUserId is required' },
-      { status: 400 }
-    )
-  }
+  const allCodes = searchParams.get('all') === 'true' // Pobierz wszystkie kody (tylko dla admin)
 
   try {
-    const { data: codes, error } = await supabase
+    let query = supabase
       .from('accountant_referral_codes')
-      .select('*')
-      .eq('accountant_user_id', accountantUserId)
-      .eq('is_active', true)
+      .select(`
+        *,
+        users:accountant_user_id(id, name, email)
+      `)
       .order('created_at', { ascending: false })
+
+    // Jeśli `all=true` pobierz wszystkie kody, inaczej filtruj dla konkretnego księgowego
+    if (!allCodes && !accountantUserId) {
+      return NextResponse.json(
+        { success: false, error: 'accountantUserId is required' },
+        { status: 400 }
+      )
+    }
+
+    if (!allCodes) {
+      query = query.eq('accountant_user_id', accountantUserId)
+    }
+
+    const { data: codes, error } = await query
 
     if (error) {
       console.error('[v0] Error fetching referral codes:', error)
@@ -87,40 +96,48 @@ export async function POST(request: NextRequest) {
     )
   }
 }
-
-// DELETE - dezaktywuj kod referral
-export async function DELETE(request: NextRequest) {
+// PATCH - suspend/resume kod lub edytuj
+export async function PATCH(request: NextRequest) {
   const supabase = await createClient()
-  const { searchParams } = new URL(request.url)
-  const codeId = searchParams.get('codeId')
-
-  if (!codeId) {
-    return NextResponse.json(
-      { success: false, error: 'codeId is required' },
-      { status: 400 }
-    )
-  }
 
   try {
-    const { error } = await supabase
+    const body = await request.json()
+    const { codeId, is_active, name } = body
+
+    if (!codeId) {
+      return NextResponse.json(
+        { success: false, error: 'codeId is required' },
+        { status: 400 }
+      )
+    }
+
+    const updateData: Record<string, any> = {}
+    if (is_active !== undefined) updateData.is_active = is_active
+    if (name !== undefined) updateData.name = name
+
+    const { data: updated, error } = await supabase
       .from('accountant_referral_codes')
-      .update({ is_active: false })
+      .update(updateData)
       .eq('id', codeId)
+      .select()
+      .single()
 
     if (error) {
-      console.error('[v0] Error deactivating referral code:', error)
+      console.error('[v0] Error updating referral code:', error)
       return NextResponse.json(
-        { success: false, error: 'Failed to deactivate referral code' },
+        { success: false, error: 'Failed to update referral code' },
         { status: 500 }
       )
     }
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, code: updated })
   } catch (error) {
-    console.error('[v0] Error in DELETE /api/referral:', error)
+    console.error('[v0] Error in PATCH /api/referral:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
     )
   }
 }
+
+

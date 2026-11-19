@@ -1,0 +1,202 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useApp } from '@/lib/context'
+import { SalaryCalculationRequest, SalaryCalculationResult } from '@/lib/types'
+import { calculateSalary } from '@/lib/payroll-calculator'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { toast } from 'sonner'
+
+export default function SalaryCalculatorPage() {
+  const { activeCompany } = useApp()
+  
+  const [grossSalary, setGrossSalary] = useState('5000')
+  const [contractType, setContractType] = useState('employment_contract')
+  const [civilLawType, setCivilLawType] = useState('full_zus')
+  const [bonuses, setBonuses] = useState('0')
+  const [result, setResult] = useState<SalaryCalculationResult | null>(null)
+
+  const handleCalculate = async () => {
+    try {
+      const request: SalaryCalculationRequest = {
+        gross_salary: parseFloat(grossSalary) || 0,
+        contract_type: contractType as any,
+        civil_law_type: (contractType === 'civil_law' ? civilLawType : undefined) as any,
+        pay_month: new Date().getMonth() + 1,
+        pay_year: new Date().getFullYear(),
+        bonuses: parseFloat(bonuses) || 0,
+      }
+
+      const calculation = calculateSalary(request)
+      setResult(calculation)
+    } catch (error) {
+      console.error('[v0] Error calculating salary:', error)
+      toast.error('Błąd podczas obliczania wynagrodzenia')
+    }
+  }
+
+  useEffect(() => {
+    handleCalculate()
+  }, [])
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Kalkulator wynagrodzeń</h1>
+        <p className="text-gray-600 mt-2">Oblicz wynagrodzenie netto i składki ZUS dla różnych rodzajów umów</p>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Input Card */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Dane do obliczenia</CardTitle>
+            <CardDescription>Uzupełnij parametry wynagrodzenia</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <Label>Rodzaj umowy</Label>
+              <Select value={contractType} onValueChange={setContractType}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="employment_contract">Umowa o pracę</SelectItem>
+                  <SelectItem value="civil_law">Umowa zlecenie</SelectItem>
+                  <SelectItem value="task_order">Umowa o dzieło</SelectItem>
+                  <SelectItem value="b2b">B2B</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {contractType === 'civil_law' && (
+              <div>
+                <Label>Typ umowy zlecenia</Label>
+                <Select value={civilLawType} onValueChange={setCivilLawType}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="full_zus">Pełne składki ZUS</SelectItem>
+                    <SelectItem value="healthcare_only">Tylko ubezpieczenie zdrowotne</SelectItem>
+                    <SelectItem value="student">Student - brak składek</SelectItem>
+                    <SelectItem value="pensioner">Emeryt - tylko zdrowotne</SelectItem>
+                    <SelectItem value="no_contributions">Brak składek</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div>
+              <Label>Stawka brutto (PLN)</Label>
+              <Input
+                type="number"
+                value={grossSalary}
+                onChange={(e) => setGrossSalary(e.target.value)}
+                onBlur={handleCalculate}
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label>Dodatki/Premie (PLN)</Label>
+              <Input
+                type="number"
+                value={bonuses}
+                onChange={(e) => setBonuses(e.target.value)}
+                onBlur={handleCalculate}
+                className="mt-1"
+              />
+            </div>
+
+            <Button onClick={handleCalculate} className="w-full">
+              Oblicz
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Results Card */}
+        {result && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Wynik obliczenia</CardTitle>
+              <CardDescription>Szczegółowy rozkład wynagodzenia</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-3">
+                <div className="flex justify-between pb-2 border-b">
+                  <span>Wynagrodzenie brutto:</span>
+                  <span className="font-semibold">{result.gross_salary.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                </div>
+
+                {result.zus_employee > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>ZUS pracownik:</span>
+                    <span>-{result.zus_employee.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                  </div>
+                )}
+
+                {result.health_insurance > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>Ubezpieczenie zdrowotne:</span>
+                    <span>-{result.health_insurance.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                  </div>
+                )}
+
+                {result.pit_tax > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>PIT:</span>
+                    <span>-{result.pit_tax.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                  </div>
+                )}
+
+                {result.zus_ppk > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>PPK:</span>
+                    <span>-{result.zus_ppk.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                  </div>
+                )}
+
+                {result.zus_employer > 0 && (
+                  <div className="flex justify-between text-orange-600 bg-orange-50 p-2 rounded">
+                    <span>ZUS pracodawca (koszty):</span>
+                    <span>{result.zus_employer.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-lg font-bold pb-2 border-t pt-2 text-green-600">
+                  <span>Wynagrodzenie netto:</span>
+                  <span>{result.net_salary.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                </div>
+              </div>
+
+              {result.breakdown.length > 0 && (
+                <details className="pt-4 border-t">
+                  <summary className="cursor-pointer font-semibold">Szczegółowy rozkład</summary>
+                  <div className="mt-3 space-y-2 text-sm">
+                    {result.breakdown.map((item, idx) => (
+                      <div key={idx} className="flex justify-between">
+                        <span>{item.description}</span>
+                        <span className={item.amount < 0 ? 'text-red-600' : ''}>{item.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PLN</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  )
+}

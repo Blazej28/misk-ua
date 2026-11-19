@@ -62,7 +62,14 @@ export default function IntegrationsPage() {
         const data = await response.json()
         
         if (data.integration) {
-          setKsefStatus('connected')
+          // Check connection_status field, not just existence
+          if (data.integration.connection_status === 'connected') {
+            setKsefStatus('connected')
+          } else if (['error', 'auth_error', 'sync_error', 'no_permission'].includes(data.integration.connection_status)) {
+            setKsefStatus('error')
+          } else {
+            setKsefStatus('disconnected')
+          }
         } else {
           setKsefStatus('disconnected')
         }

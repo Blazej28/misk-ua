@@ -7,7 +7,7 @@ import {
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
-  Pause, Play
+  Pause, Play, Bell, Key, AlertCircle
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -1198,6 +1198,14 @@ export default function NimdaPage() {
             <Settings className="h-4 w-4 mr-2" />
             Ustawienia
           </TabsTrigger>
+          <TabsTrigger value="referral-codes" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
+            <Key className="h-4 w-4 mr-2" />
+            Kody referencyjne
+          </TabsTrigger>
+          <TabsTrigger value="notifications" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
+            <Bell className="h-4 w-4 mr-2" />
+            Routing powiadomień
+          </TabsTrigger>
         </TabsList>
         
         {/* Companies Tab */}
@@ -1682,6 +1690,103 @@ export default function NimdaPage() {
                   <p className="text-sm text-zinc-400">Włącz integrację z WhatsApp</p>
                 </div>
                 <Switch defaultChecked />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Referral Codes Tab */}
+        <TabsContent value="referral-codes" className="space-y-4">
+          <Card className="bg-zinc-900 border-zinc-800">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Key className="h-5 w-5" />
+                Kody referencyjne księgowych
+              </CardTitle>
+              <CardDescription>
+                Zarządzanie wszystkimi kodami referencyjnymi w systemie
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <p className="text-zinc-400">
+                  Przejdź do panelu ustawień aby zarządzać kodami referencyjnymi:
+                </p>
+                <div className="flex gap-2">
+                  <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
+                    <Link href="/settings/accountant-referral-codes">
+                      <Key className="h-4 w-4 mr-2" />
+                      Zarządzaj kodami
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
+                    <Link href="/my-link">
+                      <FileText className="h-4 w-4 mr-2" />
+                      Mój link referencyjny
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Notifications Routing Tab */}
+        <TabsContent value="notifications" className="space-y-4">
+          <Card className="bg-zinc-900 border-zinc-800">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Bell className="h-5 w-5" />
+                Routing i zarządzanie powiadomieniami
+              </CardTitle>
+              <CardDescription>
+                Konfiguracja routingu powiadomień i logów systemu
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <p className="text-zinc-400">
+                  System powiadomień inteligentnie routuje wiadomości dla odpowiednich osób i umożliwia forwarding.
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card className="bg-zinc-800 border-zinc-700">
+                    <CardContent className="pt-6">
+                      <div className="flex items-start gap-4">
+                        <AlertCircle className="h-6 w-6 text-amber-500 flex-shrink-0 mt-0.5" />
+                        <div>
+                          <h4 className="font-medium text-white mb-1">Routing powiadomień</h4>
+                          <p className="text-sm text-zinc-400">
+                            Powiadomienia filtrują się na podstawie assigned_to i forwarded_to
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-zinc-800 border-zinc-700">
+                    <CardContent className="pt-6">
+                      <div className="flex items-start gap-4">
+                        <Bell className="h-6 w-6 text-blue-500 flex-shrink-0 mt-0.5" />
+                        <div>
+                          <h4 className="font-medium text-white mb-1">Forwarding</h4>
+                          <p className="text-sm text-zinc-400">
+                            Możliwość przesyłania powiadomień do członków zespołu
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+                <div className="pt-4 border-t border-zinc-700">
+                  <p className="text-sm text-zinc-500 mb-3">Dokumentacja i logs:</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
+                      <Link href="/client/notifications">
+                        <Bell className="h-4 w-4 mr-2" />
+                        Przeglądaj powiadomienia
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>

@@ -9,3 +9,24 @@ node_modules
 .env*.local
 .DS_Store
 .vercel
+
+# Build artifacts
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+.next/
+node_modules/
+
+# Screenshots and temporary images
+/admin-panel.png
+/ai-center*.png
+/before-submit.png
+/form-filled.png
+/integration*.png
+/integrations*.png
+/modal*.png
+/submit-success.png
+/success-message.png
+
+# Old documentation
+/*.md
+!README.md
