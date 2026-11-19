@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2 } from 'lucide-react'
@@ -47,6 +48,7 @@ export function InvoiceListView({
   subtitle?: string
 } = {}) {
   const { activeCompany } = useApp()
+  const router = useRouter()
   const [invoices, setInvoices] = useState<KsefImportedInvoice[]>([])
   const [selectedInvoices, setSelectedInvoices] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState<PaginationData>({
@@ -300,8 +302,8 @@ export function InvoiceListView({
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}
         onRowClick={(invoice) => {
-          setSelectedInvoice(invoice)
-          setDetailPanelOpen(true)
+          // Pełny podgląd faktury (wizualizacja z XML pobranego z KSeF)
+          router.push(`/ksef/${invoice.id}?from=invoices`)
         }}
         onDelete={handleInvoiceDelete}
         isLoading={loading}

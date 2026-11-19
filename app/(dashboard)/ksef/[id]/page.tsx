@@ -42,8 +42,15 @@ function Party({ title, p }: { title: string; p: FaParty }) {
   )
 }
 
-export default function KsefInvoicePreviewPage({ params }: { params: Promise<{ id: string }> }) {
+export default function KsefInvoicePreviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ from?: string }>
+}) {
   const { id } = use(params)
+  const fromInvoices = use(searchParams).from === 'invoices'
   const [meta, setMeta] = useState<Meta | null>(null)
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -87,8 +94,8 @@ export default function KsefInvoicePreviewPage({ params }: { params: Promise<{ i
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button variant="ghost" className="-ml-2" asChild>
-          <Link href="/ksef">
-            <ArrowLeft className="mr-2 h-4 w-4" /> Faktury z KSeF
+          <Link href={fromInvoices ? '/invoices' : '/ksef'}>
+            <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : 'Faktury z KSeF'}
           </Link>
         </Button>
         <div className="flex gap-2">

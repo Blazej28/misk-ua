@@ -180,9 +180,11 @@ export function InvoiceTable({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
-                        <Download className="mr-2 h-4 w-4" />
-                        Pobierz XML
+                      <DropdownMenuItem asChild>
+                        <a href={`/api/ksef/inbox/${invoice.id}/xml?download=1`}>
+                          <Download className="mr-2 h-4 w-4" />
+                          Pobierz XML
+                        </a>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         className="text-destructive"
