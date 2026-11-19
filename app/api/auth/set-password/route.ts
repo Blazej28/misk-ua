@@ -4,6 +4,12 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // POST - wygeneruj hash i zaktualizuj hasło użytkownika (tylko do użytku wewnętrznego/testowego)
 export async function POST(request: NextRequest) {
+  // Zabezpieczenie: wcześniej każdy mógł zmienić hasło dowolnego konta.
+  // Teraz wymagany jest nagłówek x-admin-secret zgodny z ADMIN_API_SECRET.
+  const secret = process.env.ADMIN_API_SECRET
+  if (!secret || request.headers.get('x-admin-secret') !== secret) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
   try {
     const body = await request.json()
     const { email, password } = body

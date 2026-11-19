@@ -1,3 +1,4 @@
+import { getRequestUser } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
       // Create regular client to get user from session
       const { createClient } = await import('@/lib/supabase/server')
       const userClient = await createClient()
-      const { data: { user } } = await userClient.auth.getUser()
+      const user = await getRequestUser(userClient)
       
       if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -266,7 +267,7 @@ export async function PUT(request: NextRequest) {
     if (!company_id) {
       const { createClient } = await import('@/lib/supabase/server')
       const userClient = await createClient()
-      const { data: { user } } = await userClient.auth.getUser()
+      const user = await getRequestUser(userClient)
       
       if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

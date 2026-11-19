@@ -22,7 +22,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push('/login')
+      router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`)
     }
   }, [isAuthenticated, isLoading, router])
   
@@ -44,9 +44,13 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   return (
     <AppProvider initialUserId={currentUser?.id}>
       <SidebarProvider>
-        <AppSidebar />
+        <div className="contents print:hidden">
+          <AppSidebar />
+        </div>
         <SidebarInset>
-          <AppHeader />
+          <div className="contents print:hidden">
+            <AppHeader />
+          </div>
           <main className="flex-1 overflow-auto p-4 lg:p-6 dashboard-main">
             {children}
           </main>

@@ -27,6 +27,7 @@ import {
   Plug,
   Shield,
   Users2,
+  FileDown,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -110,8 +111,8 @@ export function AppSidebar() {
       section: 'KSIĘGOWOŚĆ',
     },
     { 
-      title: 'KSeF', 
-      icon: FileText, 
+      title: 'Faktury z KSeF', 
+      icon: FileDown, 
       href: '/ksef',
       badge: null,
       section: 'KSIĘGOWOŚĆ',
