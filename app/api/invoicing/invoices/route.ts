@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
   if (from) q = q.gte('issue_date', from)
   const to = sp.get('to')
   if (to) q = q.lte('issue_date', to)
+  const unpaid = sp.get('payment') === 'unpaid'
+  if (unpaid) q = q.neq('payment_status', 'paid').eq('status', 'issued')
   const text = sp.get('q')?.trim()
   if (text) {
     const safe = text.replace(/[%,()]/g, ' ')
@@ -51,6 +53,7 @@ export async function GET(request: NextRequest) {
     .neq('review_status', 'hidden')
     .order('issue_date', { ascending: false })
     .limit(500)
+  if (unpaid) kq = kq.neq('payment_status', 'paid')
   if (from) kq = kq.gte('issue_date', from)
   if (to) kq = kq.lte('issue_date', to)
   if (text) {

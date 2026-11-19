@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
+import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -76,6 +77,12 @@ export function InvoiceListView({
   const [status, setStatus] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  // Wybór miesiąca i „niezapłacone” — na listach o stałym typie (Zakupy)
+  const [month, setMonth] = useState(fixedSubjectType ? currentMonth() : 'all')
+  const [unpaid, setUnpaid] = useState(false)
+  const range = monthRange(month)
+  const effFrom = range ? range.from : dateFrom
+  const effTo = range ? range.to : dateTo
 
   // Fetch invoices
   const fetchInvoices = async (page: number = 1) => {
@@ -88,8 +95,9 @@ export function InvoiceListView({
         ...(search && { search }),
         ...(subjectType && { subjectType }),
         ...(status && { status }),
-        ...(dateFrom && { dateFrom }),
-        ...(dateTo && { dateTo }),
+        ...(effFrom && { dateFrom: effFrom }),
+        ...(effTo && { dateTo: effTo }),
+        ...(unpaid && { payment: 'unpaid' }),
       })
 
       const response = await fetch(`/api/ksef/invoices?${params}`)
@@ -124,7 +132,27 @@ export function InvoiceListView({
   // Initial fetch and refetch on filter changes
   useEffect(() => {
     fetchInvoices(1)
-  }, [search, subjectType, status, dateFrom, dateTo, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, activeCompany?.id])
+
+  const togglePaid = async (invoice: KsefImportedInvoice) => {
+    const paid = invoice.payment_status !== 'paid'
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment_status: paid ? 'paid' : 'unpaid' }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      setInvoices(prev =>
+        unpaid && paid
+          ? prev.filter(i => i.id !== invoice.id)
+          : prev.map(i => (i.id === invoice.id ? { ...i, payment_status: paid ? 'paid' : 'unpaid' } : i)),
+      )
+      toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
 
   const handleImport = async (invoices: any[]) => {
     try {
@@ -284,8 +312,16 @@ export function InvoiceListView({
         totalVat={summary.totalVat}
       />
 
+      {fixedSubjectType && (
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthPicker value={month} onChange={setMonth} />
+          <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+        </div>
+      )}
+
       {/* Filters */}
       <InvoiceFilters
+        hideDates={!!fixedSubjectType}
         onSearchChange={setSearch}
         onSubjectTypeChange={setSubjectType}
         onStatusChange={setStatus}
@@ -299,6 +335,7 @@ export function InvoiceListView({
       {/* Table */}
       <InvoiceTable
         fixedSubjectType={fixedSubjectType}
+        onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}

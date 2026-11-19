@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
     if (subjectType && subjectType !== 'all') q = q.eq('subject_type', subjectType)
     const status = sp.get('status')
     if (status && status !== 'all') q = q.eq('status', status)
+    if (sp.get('payment') === 'unpaid') q = q.neq('payment_status', 'paid')
     const dateFrom = sp.get('dateFrom')
     if (dateFrom) q = q.gte('issue_date', dateFrom)
     const dateTo = sp.get('dateTo')

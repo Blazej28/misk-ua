@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
 
 const money = (v: number, c: string) =>
@@ -23,6 +24,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('all')
   const [ksef, setKsef] = useState('all')
+  const [month, setMonth] = useState(currentMonth())
+  const [unpaid, setUnpaid] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [sending, setSending] = useState(false)
 
@@ -32,6 +35,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     try {
       const p = new URLSearchParams({ company_id: companyId, status, ksef, include_ksef: '1' })
       if (q.trim()) p.set('q', q.trim())
+      const range = monthRange(month)
+      if (range) {
+        p.set('from', range.from)
+        p.set('to', range.to)
+      }
+      if (unpaid) p.set('payment', 'unpaid')
       const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
       setRows(r.invoices)
     } catch (e) {
@@ -39,7 +48,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     } finally {
       setLoading(false)
     }
-  }, [companyId, status, ksef, q])
+  }, [companyId, status, ksef, q, month, unpaid])
 
   useEffect(() => {
     const t = setTimeout(load, 250)
@@ -72,6 +81,22 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         return n
       })
       await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const togglePaid = async (r: SalesInvoiceListRow) => {
+    const paid = r.payment_status !== 'paid'
+    try {
+      if (r.source === 'ksef') {
+        await api(`/api/ksef/inbox/${r.id}`, { method: 'PATCH', body: JSON.stringify({ payment_status: paid ? 'paid' : 'unpaid' }) })
+      } else {
+        await api(`/api/invoicing/invoices/${r.id}/payment`, { method: 'POST', body: JSON.stringify({ paid }) })
+      }
+      setRows(prev => prev.map(x => (x.id === r.id && x.source === r.source ? { ...x, payment_status: paid ? 'paid' : 'unpaid' } : x)))
+      toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+      if (unpaid && paid) setRows(prev => prev.filter(x => !(x.id === r.id && x.source === r.source)))
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -129,6 +154,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthPicker value={month} onChange={setMonth} />
+        <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+      </div>
+
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />
         <Select value={status} onValueChange={setStatus}>
@@ -166,7 +196,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center">
           <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
-          <p className="mt-2 font-medium">Brak faktur</p>
+          <p className="mt-2 font-medium">{month !== 'all' || unpaid ? 'Brak faktur dla wybranych filtrów' : 'Brak faktur'}</p>
           <p className="text-sm text-muted-foreground">
             Wystaw fakturę przyciskiem „Nowa faktura”. Faktury sprzedaży pobrane z KSeF też pojawią się tutaj.
           </p>
@@ -188,6 +218,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 <TableHead>Nabywca</TableHead>
                 <TableHead className="text-right">Brutto</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Płatność</TableHead>
                 <TableHead>KSeF</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -224,6 +255,22 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap text-right">{money(r.gross_total, r.currency)}</TableCell>
                     <TableCell>
                       <Badge variant={r.status === 'issued' ? 'default' : 'outline'}>{INVOICE_STATUS[r.status]}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {r.status === 'issued' && (
+                        <button
+                          type="button"
+                          onClick={() => togglePaid(r)}
+                          title="Kliknij, aby zmienić"
+                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+                            r.payment_status === 'paid'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                          }`}
+                        >
+                          {r.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
+                        </button>
+                      )}
                     </TableCell>
                     <TableCell>
                       {r.status === 'issued' ? (

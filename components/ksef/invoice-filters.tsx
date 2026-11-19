@@ -22,6 +22,8 @@ interface InvoiceFiltersProps {
   hasActiveFilters: boolean
   /** Ukrywa wybór typu (lista ma stały typ, np. tylko zakupy) */
   hideSubjectType?: boolean
+  /** Ukrywa pola Od/Do (gdy okres wybiera się wyborem miesiąca) */
+  hideDates?: boolean
 }
 
 export function InvoiceFilters({
@@ -33,6 +35,7 @@ export function InvoiceFilters({
   onReset,
   hasActiveFilters,
   hideSubjectType,
+  hideDates,
 }: InvoiceFiltersProps) {
   const [search, setSearch] = useState('')
   const [subjectType, setSubjectType] = useState('')
@@ -123,7 +126,7 @@ export function InvoiceFilters({
         </div>
 
         {/* Date From */}
-        <div className="flex-1">
+        <div className={hideDates ? 'hidden' : 'flex-1'}>
           <label className="text-sm font-medium">Od</label>
           <Input
             type="date"
@@ -134,7 +137,7 @@ export function InvoiceFilters({
         </div>
 
         {/* Date To */}
-        <div className="flex-1">
+        <div className={hideDates ? 'hidden' : 'flex-1'}>
           <label className="text-sm font-medium">Do</label>
           <Input
             type="date"

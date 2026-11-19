@@ -1564,6 +1564,8 @@ export interface KsefImportedInvoice {
   company_id: string
   ksef_number: string // Numer referencyjny KSeF - UNIQUE
   invoice_number: string // Numer faktury wystawcy
+  payment_status?: string | null // unpaid | partial | paid
+  paid_amount?: number | null
   
   // Metadata from KSeF
   issue_date?: string // Data wystawienia (YYYY-MM-DD)

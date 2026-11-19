@@ -30,6 +30,8 @@ interface InvoiceTableProps {
   isLoading?: boolean
   /** Lista o stałym typie: Subject2 (zakupy) ukrywa nabywcę, Subject1 (sprzedaż) sprzedawcę; obie ukrywają kolumnę Typ */
   fixedSubjectType?: 'Subject1' | 'Subject2'
+  /** Gdy podane: kolumna Płatność (klik zmienia zapłacona / do zapłaty) zamiast Status */
+  onTogglePaid?: (invoice: KsefImportedInvoice) => void
 }
 
 export function InvoiceTable({
@@ -40,6 +42,7 @@ export function InvoiceTable({
   onDelete,
   isLoading = false,
   fixedSubjectType,
+  onTogglePaid,
 }: InvoiceTableProps) {
   const showSeller = fixedSubjectType !== 'Subject1'
   const showBuyer = fixedSubjectType !== 'Subject2'
@@ -126,7 +129,7 @@ export function InvoiceTable({
             <TableHead className="text-right">VAT</TableHead>
             <TableHead className="text-right font-bold">Razem</TableHead>
             {showType && <TableHead>Typ</TableHead>}
-            <TableHead>Status</TableHead>
+            <TableHead>{onTogglePaid ? 'Płatność' : 'Status'}</TableHead>
             <TableHead className="w-10"></TableHead>
           </TableRow>
         </TableHeader>
@@ -182,7 +185,24 @@ export function InvoiceTable({
                   {formatCurrency(invoice.gross_amount)} zł
                 </TableCell>
                 {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
-                <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+                {onTogglePaid ? (
+                  <TableCell onClick={e => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => onTogglePaid(invoice)}
+                      title="Kliknij, aby zmienić"
+                      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+                        invoice.payment_status === 'paid'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {invoice.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
+                    </button>
+                  </TableCell>
+                ) : (
+                  <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+                )}
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
