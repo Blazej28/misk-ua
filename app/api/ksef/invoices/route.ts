@@ -1,190 +1,86 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import axios from 'axios'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 
-const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
+export const dynamic = 'force-dynamic'
 
 /**
- * GET /api/ksef/invoices
- * 
- * Get paginated list of imported invoices with filtering
- * 
- * Query parameters:
- * - companyId: string (optional, defaults to first company if user has one)
- * - page: number (default: 1)
- * - pageSize: number (default: 25)
- * - search: string (search in invoice number, seller name, buyer name)
- * - subjectType: 'Subject1' | 'Subject2' (filter by subject type)
- * - status: string (filter by status)
- * - dateFrom: string (YYYY-MM-DD)
- * - dateTo: string (YYYY-MM-DD)
- * - sortBy: string (field name, default: 'issue_date')
- * - sortOrder: 'asc' | 'desc' (default: 'desc')
+ * GET /api/ksef/invoices?companyId=…&page=&pageSize=&search=&subjectType=&status=&dateFrom=&dateTo=&sortBy=&sortOrder=
+ * Lista faktur zaimportowanych z KSeF (tabela ksef_imported_invoices) dla zakładki
+ * „Zaimportowane z KSeF”. Dane czytamy z bazy, nie z API KSeF.
  */
+const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at'])
+
 export async function GET(request: NextRequest) {
-  try {
-    const supabase = await createClient()
-    
-    // Get companyId from query params
-    const searchParams = request.nextUrl.searchParams
-    let companyId = searchParams.get('companyId')
-    
-    // If no companyId provided, get user and use their first company
-    if (!companyId) {
-      console.log('[v0] GET /api/ksef/invoices - No companyId provided, fetching user companies')
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      
-      if (userError || !user) {
-        console.error('[v0] GET /api/ksef/invoices - No user found:', userError?.message)
-        return NextResponse.json(
-          { error: 'Unauthorized' },
-          { status: 401 }
-        )
-      }
-      
-      // Get user's first company
-      const { data: userCompanies, error: companiesError } = await supabase
-        .from('company_users')
-        .select('company_id')
-        .eq('user_id', user.id)
-        .limit(1)
-      
-      if (companiesError || !userCompanies || userCompanies.length === 0) {
-        console.error('[v0] GET /api/ksef/invoices - No company found for user')
-        return NextResponse.json({
-          invoices: [],
-          pagination: { page: 1, pageSize: 25, totalCount: 0, pageCount: 0 },
-          message: 'Brak przypisanej firmy dla użytkownika',
-        })
-      }
-      
-      companyId = userCompanies[0].company_id
-      console.log('[v0] GET /api/ksef/invoices - Using user first company:', companyId)
-    }
-    
-    // Get KSeF integration token from database
-    console.log('[v0] GET /api/ksef/invoices - fetching token for company:', companyId)
-    const { data: integration, error: integrationError } = await supabase
-      .from('ksef_integrations')
-      .select('access_token, can_receive_invoices, can_send_invoices')
-      .eq('company_id', companyId)
-      .single()
-    
-    if (integrationError || !integration) {
-      console.error('[v0] GET /api/ksef/invoices - No integration found:', integrationError?.message)
-      // Return empty results instead of 404 - user needs to configure KSeF first
-      return NextResponse.json({
-        invoices: [],
-        pagination: {
-          page: 1,
-          pageSize: 25,
-          totalCount: 0,
-          pageCount: 0,
-        },
-        message: 'KSeF integracja nie jest skonfigurowana dla tej firmy. Skonfiguruj integrację w ustawieniach KSeF.',
-      })
-    }
-    
-    const accessToken = integration.access_token
-    if (!accessToken) {
-      console.error('[v0] GET /api/ksef/invoices - No access token')
-      return NextResponse.json({
-        invoices: [],
-        pagination: {
-          page: 1,
-          pageSize: 25,
-          totalCount: 0,
-          pageCount: 0,
-        },
-        message: 'Brak tokena dostępu do KSeF. Skonfiguruj integrację.',
-      })
-    }
-    
-    console.log('[v0] GET /api/ksef/invoices - got access token, making KSeF request')
-    
-    // Parse query parameters
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
-    const pageSize = Math.max(1, parseInt(searchParams.get('pageSize') || '25', 10))
-    const search = searchParams.get('search')?.trim()
-    const subjectType = searchParams.get('subjectType')
-    const status = searchParams.get('status')
-    const dateFrom = searchParams.get('dateFrom')
-    const dateTo = searchParams.get('dateTo')
+  const user = await getRequestUser()
+  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
 
-    // Call KSeF query endpoint
-    try {
-      const headers = {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      }
-
-      const now = new Date()
-      const thirtyDaysAgo = new Date(now)
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
-      const dateRange = {
-        dateType: 'PermanentStorage',
-        from: dateFrom ?? thirtyDaysAgo.toISOString().split('T')[0],
-        to: dateTo ?? now.toISOString().split('T')[0],
-      }
-
-      // Fetch invoices from KSeF
-      console.log('[v0] GET /api/ksef/invoices - calling KSeF query endpoint')
-      const { data: ksefResponse } = await axios.post(
-        `${KSEF_BASE}/invoices/query/metadata`,
-        { subjectType: subjectType || 'Subject1', dateRange },
-        { headers }
-      )
-
-      console.log('[v0] GET /api/ksef/invoices - got response:', {
-        invoices: ksefResponse.results?.length,
-        total: ksefResponse.pageInfo?.totalElementCount
-      })
-
-      // Return paginated results
-      const invoices = ksefResponse.results || []
-      const start = (page - 1) * pageSize
-      const paginatedInvoices = invoices.slice(start, start + pageSize)
-
-      return NextResponse.json({
-        invoices: paginatedInvoices,
-        pagination: {
-          page,
-          pageSize,
-          totalCount: invoices.length,
-          pageCount: Math.ceil(invoices.length / pageSize),
-        },
-      })
-    } catch (ksefError: any) {
-      console.error('[v0] GET /api/ksef/invoices - KSeF error:', {
-        message: ksefError.message,
-        status: ksefError.response?.status,
-        data: ksefError.response?.data,
-      })
-      
-      return NextResponse.json({
-        invoices: [],
-        pagination: {
-          page: 1,
-          pageSize: 25,
-          totalCount: 0,
-          pageCount: 0,
-        },
-        message: 'Błąd pobierania faktur z KSeF: ' + (ksefError.response?.data?.message || ksefError.message),
-      })
-    }
-  } catch (error) {
-    console.error('[v0] List invoices error:', error)
-    return NextResponse.json({
-      invoices: [],
-      pagination: {
-        page: 1,
-        pageSize: 25,
-        totalCount: 0,
-        pageCount: 0,
-      },
-      message: 'Błąd wewnętrzny serwera',
-    })
+  const sp = request.nextUrl.searchParams
+  const companyId = sp.get('companyId') || sp.get('company_id')
+  if (!companyId) return NextResponse.json({ error: 'Brak companyId' }, { status: 400 })
+  if (!(await hasCompanyAccess(user.id, companyId, user.role))) {
+    return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
   }
+
+  const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1)
+  const pageSize = Math.min(200, Math.max(1, parseInt(sp.get('pageSize') || '25', 10) || 25))
+  const sortBy = SORTABLE.has(sp.get('sortBy') || '') ? (sp.get('sortBy') as string) : 'issue_date'
+  const ascending = sp.get('sortOrder') === 'asc'
+
+  const supabase = createServiceRoleClient()
+
+  // Wspólne filtry dla listy i podsumowania
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applyFilters = (q: any) => {
+    q = q.eq('company_id', companyId).neq('review_status', 'hidden')
+    const subjectType = sp.get('subjectType')
+    if (subjectType && subjectType !== 'all') q = q.eq('subject_type', subjectType)
+    const status = sp.get('status')
+    if (status && status !== 'all') q = q.eq('status', status)
+    const dateFrom = sp.get('dateFrom')
+    if (dateFrom) q = q.gte('issue_date', dateFrom)
+    const dateTo = sp.get('dateTo')
+    if (dateTo) q = q.lte('issue_date', dateTo)
+    const text = sp.get('search')?.trim()
+    if (text) {
+      const safe = text.replace(/[%,()]/g, ' ')
+      q = q.or(
+        `invoice_number.ilike.%${safe}%,seller_name.ilike.%${safe}%,buyer_name.ilike.%${safe}%,seller_nip.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`,
+      )
+    }
+    return q
+  }
+
+  const from = (page - 1) * pageSize
+  const [list, sums] = await Promise.all([
+    applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
+      .order(sortBy, { ascending, nullsFirst: false })
+      .range(from, from + pageSize - 1),
+    applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount')).limit(10000),
+  ])
+
+  if (list.error) {
+    console.error('[ksef/invoices] list error', list.error)
+    return NextResponse.json({ error: 'Nie udało się pobrać faktur' }, { status: 500 })
+  }
+
+  const totalCount = list.count ?? 0
+  const summary = { totalCount, totalNet: 0, totalVat: 0, totalGross: 0, totalSales: 0, totalPurchases: 0 }
+  for (const r of (sums.data ?? []) as { subject_type: string; net_amount: number; vat_amount: number; gross_amount: number }[]) {
+    const gross = Number(r.gross_amount) || 0
+    summary.totalNet += Number(r.net_amount) || 0
+    summary.totalVat += Number(r.vat_amount) || 0
+    summary.totalGross += gross
+    if (r.subject_type === 'Subject1') summary.totalSales += gross
+    else if (r.subject_type === 'Subject2') summary.totalPurchases += gross
+  }
+  for (const k of ['totalNet', 'totalVat', 'totalGross', 'totalSales', 'totalPurchases'] as const) {
+    summary[k] = Math.round(summary[k] * 100) / 100
+  }
+
+  return NextResponse.json({
+    invoices: list.data ?? [],
+    pagination: { page, pageSize, totalCount, pageCount: Math.ceil(totalCount / pageSize) },
+    summary,
+  })
 }
