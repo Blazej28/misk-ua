@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Ban, FileCode2, FilePlus2, Loader2, Pencil, Printer, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Printer, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +39,58 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   useEffect(() => {
     load()
   }, [load])
+
+  // Gdy KSeF przetwarza fakturę, sprawdzamy status co 5 s (maks. 12 razy)
+  const ksefStatus = data?.invoice.ksef_status
+  useEffect(() => {
+    if (ksefStatus !== 'processing' && ksefStatus !== 'sending') return
+    let n = 0
+    const t = setInterval(async () => {
+      n++
+      try {
+        await api(`/api/invoicing/invoices/${id}/ksef-status`, { method: 'POST' })
+        await load()
+      } catch {
+        /* następna próba */
+      }
+      if (n >= 12) clearInterval(t)
+    }, 5000)
+    return () => clearInterval(t)
+  }, [ksefStatus, id, load])
+
+  const sendToKsef = async () => {
+    if (!data) return
+    if (!window.confirm('Wysłać fakturę do KSeF? Po przyjęciu ma moc prawną i zmienić ją można już tylko korektą.')) return
+    setBusy('ksef')
+    try {
+      const r = await api<{ results: { status: string; message?: string; ksef_number?: string }[] }>(
+        '/api/invoicing/ksef/send',
+        { method: 'POST', body: JSON.stringify({ company_id: data.invoice.company_id, invoice_ids: [id] }) },
+      )
+      const res = r.results[0]
+      if (res?.status === 'accepted') toast.success(`Faktura przyjęta w KSeF: ${res.ksef_number}`)
+      else if (res?.status === 'processing') toast.info('Wysłano. KSeF sprawdza fakturę, status odświeży się sam.')
+      else toast.error(res?.message ?? 'Nie udało się wysłać')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+      await load()
+    }
+  }
+
+  const checkStatus = async () => {
+    setBusy('status')
+    try {
+      const r = await api<{ status: string; message?: string }>(`/api/invoicing/invoices/${id}/ksef-status`, { method: 'POST' })
+      if (r.message) toast.info(r.message)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+      await load()
+    }
+  }
 
   const act = async (name: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(name)
@@ -127,6 +179,25 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               </Link>
             </Button>
           )}
+          {inv.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
+            <Button onClick={sendToKsef} disabled={!!busy}>
+              {busy === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
+              {inv.ksef_status === 'not_sent' ? 'Wyślij do KSeF' : 'Wyślij ponownie'}
+            </Button>
+          )}
+          {(['processing', 'sending'].includes(inv.ksef_status) || (inv.ksef_status === 'accepted' && !inv.has_upo)) && (
+            <Button variant="outline" onClick={checkStatus} disabled={!!busy}>
+              {busy === 'status' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              {inv.ksef_status === 'accepted' ? 'Pobierz UPO' : 'Sprawdź status'}
+            </Button>
+          )}
+          {inv.has_upo && (
+            <Button variant="outline" asChild>
+              <a href={`/api/invoicing/invoices/${id}/upo`}>
+                <FileCheck2 className="mr-2 h-4 w-4" /> UPO
+              </a>
+            </Button>
+          )}
           {inv.status === 'issued' && (
             <Button variant="outline" onClick={downloadXml} disabled={!!busy}>
               <FileCode2 className="mr-2 h-4 w-4" /> XML FA(3)
@@ -166,7 +237,18 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       </div>
 
-      {inv.ksef_error && (
+      {inv.ksef_status === 'accepted' && inv.ksef_number && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm print:hidden">
+          <p className="font-medium">Faktura jest w KSeF</p>
+          <p className="mt-1 break-all">
+            Numer KSeF: <b>{inv.ksef_number}</b>
+            {inv.ksef_accepted_at ? ` · przyjęta ${new Date(inv.ksef_accepted_at).toLocaleString('pl-PL')}` : ''}
+          </p>
+          <p className="mt-1 text-muted-foreground">Zmiany są możliwe już tylko fakturą korygującą.</p>
+        </div>
+      )}
+
+      {inv.ksef_error && inv.ksef_status !== 'accepted' && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm print:hidden">
           <p className="font-medium text-destructive">KSeF zgłosił błąd</p>
           <p className="mt-1 whitespace-pre-wrap">{inv.ksef_error}</p>

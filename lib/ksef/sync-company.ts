@@ -31,7 +31,7 @@ function subjectsFor(mode: InvoicingMode | null | undefined): Array<'Subject1' |
   return mode === 'in_app' ? ['Subject2'] : ['Subject1', 'Subject2']
 }
 
-async function getToken(supabase: Supa, companyId: string, nip: string, integration: Record<string, string | null>) {
+export async function getToken(supabase: Supa, companyId: string, nip: string, integration: Record<string, string | null>) {
   const client = createKsefClient({
     companyId,
     nip,

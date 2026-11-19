@@ -9,6 +9,8 @@ import {
   type InvoiceInput,
 } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from './shared'
+import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
+import { sha256b64 } from '@/lib/invoicing/invoice-xml'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,8 +31,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .order('created_at'),
   ])
   const { xml_content, ksef_upo, ...rest } = inv
+  const seller = (inv.seller ?? {}) as { nip?: string }
+  const qr =
+    inv.ksef_status === 'accepted' && inv.ksef_number && xml_content && seller.nip
+      ? ksefVerificationUrl(seller.nip, String(inv.issue_date), (inv.xml_hash as string) || sha256b64(String(xml_content)))
+      : null
   return NextResponse.json({
-    invoice: { ...rest, has_xml: !!xml_content, has_upo: !!ksef_upo },
+    invoice: { ...rest, has_xml: !!xml_content, has_upo: !!ksef_upo, ksef_qr_url: qr },
     items: items.data ?? [],
     corrections: corrections.data ?? [],
   })

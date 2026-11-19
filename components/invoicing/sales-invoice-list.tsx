@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { FileText, Loader2, Plus, Settings } from 'lucide-react'
+import { CloudUpload, FileText, Loader2, Plus, Settings } from 'lucide-react'
+import { toast } from 'sonner'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +23,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('all')
   const [ksef, setKsef] = useState('all')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [sending, setSending] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -42,6 +46,40 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     return () => clearTimeout(t)
   }, [load])
 
+  const sendable = (r: SalesInvoiceListRow) => r.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const toggle = (id: string, on: boolean) =>
+    setSelected(prev => {
+      const n = new Set(prev)
+      if (on) n.add(id)
+      else n.delete(id)
+      return n
+    })
+
+  const sendSelected = async () => {
+    const ids = [...selected].slice(0, 25)
+    if (!ids.length) return
+    if (!window.confirm(`Wysłać ${ids.length} faktur(y) do KSeF? Po przyjęciu mają moc prawną i zmienić je można już tylko korektą.`)) return
+    setSending(true)
+    try {
+      const r = await api<{ results: { status: string; number: string | null; message?: string }[] }>('/api/invoicing/ksef/send', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, invoice_ids: ids }),
+      })
+      const ok = r.results.filter(x => x.status === 'accepted').length
+      const proc = r.results.filter(x => x.status === 'processing').length
+      const bad = r.results.filter(x => x.status === 'rejected' || x.status === 'error')
+      if (ok) toast.success(`Przyjęte w KSeF: ${ok}`)
+      if (proc) toast.info(`KSeF jeszcze sprawdza: ${proc}. Status sprawdzisz na stronie faktury.`)
+      for (const b of bad) toast.error(`${b.number ?? 'faktura'}: ${b.message ?? 'błąd'}`)
+      setSelected(new Set())
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+      await load()
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -50,6 +88,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           <p className="text-muted-foreground">Wystawiane w SuperKsięgowej</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {selected.size > 0 && (
+            <Button variant="secondary" onClick={sendSelected} disabled={sending}>
+              {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
+              Wyślij do KSeF ({selected.size})
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link href="/invoices/settings">
               <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
@@ -108,6 +152,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8">
+                  <Checkbox
+                    aria-label="Zaznacz do wysyłki"
+                    checked={rows.some(sendable) && rows.filter(sendable).every(r => selected.has(r.id))}
+                    onCheckedChange={v => setSelected(v ? new Set(rows.filter(sendable).map(r => r.id)) : new Set())}
+                  />
+                </TableHead>
                 <TableHead>Numer</TableHead>
                 <TableHead>Data</TableHead>
                 <TableHead>Nabywca</TableHead>
@@ -121,6 +172,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
                 return (
                   <TableRow key={r.id} className={r.status === 'cancelled' ? 'opacity-50' : ''}>
+                    <TableCell>
+                      {sendable(r) && (
+                        <Checkbox checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} aria-label="Zaznacz" />
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap font-medium">
                       <Link href={`/invoices/sales/${r.id}`} className="hover:underline">
                         {r.number ?? 'szkic'}

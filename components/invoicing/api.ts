@@ -94,6 +94,7 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   ksef_accepted_at: string | null
   has_xml?: boolean
   has_upo?: boolean
+  ksef_qr_url?: string | null
 }
 
 export const KSEF_STATUS: Record<string, { label: string; tone: 'muted' | 'info' | 'ok' | 'bad' }> = {
