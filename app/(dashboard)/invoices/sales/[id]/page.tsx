@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Ban, FilePlus2, Loader2, Pencil, Printer, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Ban, FileCode2, FilePlus2, Loader2, Pencil, Printer, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -51,6 +51,22 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
     } finally {
       setBusy(null)
     }
+  }
+
+  const downloadXml = async () => {
+    const res = await fetch(`/api/invoicing/invoices/${id}/xml`)
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}))
+      toast.error(j.errors?.join(' · ') || j.error || 'Nie udało się przygotować XML')
+      return
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(data?.invoice.number ?? 'faktura').replace(/[^\w.-]+/g, '_')}.xml`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   if (error) return <div className="p-6 text-destructive">{error}</div>
@@ -109,6 +125,11 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               <Link href={`/invoices/new?korekta=${id}`}>
                 <FilePlus2 className="mr-2 h-4 w-4" /> Wystaw korektę
               </Link>
+            </Button>
+          )}
+          {inv.status === 'issued' && (
+            <Button variant="outline" onClick={downloadXml} disabled={!!busy}>
+              <FileCode2 className="mr-2 h-4 w-4" /> XML FA(3)
             </Button>
           )}
           <Button variant="outline" onClick={() => window.print()}>
