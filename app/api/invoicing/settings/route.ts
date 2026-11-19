@@ -6,8 +6,10 @@ import {
   DEFAULT_NUMBER_PATTERN,
   formatInvoiceNumber,
   validateNumberPattern,
+  numberPeriod,
   type NumberReset,
 } from '@/lib/invoicing/numbering'
+import { detectFromKsef, previewNextNumber, usedSeqFloor } from '@/lib/invoicing/ksef-numbering'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,12 +47,21 @@ export async function GET(request: NextRequest) {
   if (settings.error) return dbError(settings.error.message)
   if (accounts.error) return dbError(accounts.error.message)
 
-  const s = { ...DEFAULTS, ...(settings.data ?? {}), company_id: companyId }
   const today = new Date().toISOString().slice(0, 10)
+  // Wzór wykryty z faktur sprzedaży w KSeF — domyślny, dopóki ustawienia nie są zapisane
+  const detected = await detectFromKsef(supabase, companyId!)
+  const base = detected ? { ...DEFAULTS, number_pattern: detected.pattern, number_reset: detected.reset } : DEFAULTS
+  const s = { ...base, ...(settings.data ?? {}), company_id: companyId }
+  const reset = s.number_reset as NumberReset
+  const nextNumber = await previewNextNumber(supabase, companyId!, s.number_pattern, reset, today)
+  const lastUsed = await usedSeqFloor(supabase, companyId!, s.number_pattern, reset, today, 'VAT')
   const c = (company.data ?? {}) as Record<string, unknown>
   return NextResponse.json({
     settings: s,
     preview: formatInvoiceNumber(s.number_pattern, 1, today),
+    detected,
+    next_number: nextNumber,
+    last_used_number: lastUsed,
     bank_accounts: accounts.data ?? [],
     company: {
       id: c.id,
@@ -107,5 +118,26 @@ export async function PUT(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('invoice_settings').upsert(row, { onConflict: 'company_id' }).select().single()
   if (error) return dbError(error.message)
+
+  // Ręczna korekta: ostatni wykorzystany numer w bieżącym okresie (następna faktura dostanie +1)
+  const lastNumber = body.last_used_number
+  if (lastNumber !== undefined && lastNumber !== null && lastNumber !== '') {
+    const n = Math.floor(Number(lastNumber))
+    if (!Number.isFinite(n) || n < 0 || n > 9999999) {
+      return NextResponse.json({ error: 'Ostatni numer musi być liczbą całkowitą ≥ 0.' }, { status: 400 })
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const { error: cErr } = await supabase.from('invoice_counters').upsert(
+      {
+        company_id: companyId,
+        series: 'VAT',
+        period: numberPeriod(today, reset),
+        last_number: n,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'company_id,series,period' },
+    )
+    if (cErr) return dbError(cErr.message)
+  }
   return NextResponse.json({ settings: data })
 }

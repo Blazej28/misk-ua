@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { calcInvoice, num, round2, type CalcFrom } from './calc'
 import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, type NumberReset } from './numbering'
 import { getVatRate, isVatRateCode } from './vat'
+import { detectFromKsef, usedSeqFloor } from './ksef-numbering'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 
 /**
@@ -267,19 +268,35 @@ export async function issueInvoice(invoiceId: string): Promise<{ number: string 
   let period = inv.number_period as string | null
   if (!number) {
     const { data: s } = await supabase.from('invoice_settings').select('*').eq('company_id', inv.company_id).maybeSingle()
-    const reset = ((s?.number_reset as NumberReset) ?? 'monthly') as NumberReset
+    // Bez zapisanych ustawień: kontynuujemy wzór wykryty z faktur sprzedaży w KSeF
+    const detected = s ? null : await detectFromKsef(supabase, String(inv.company_id))
+    const reset = ((s?.number_reset as NumberReset) ?? detected?.reset ?? 'monthly') as NumberReset
     const isKor = inv.kind === 'KOR'
-    const pattern = isKor ? s?.correction_pattern ?? DEFAULT_CORRECTION_PATTERN : s?.number_pattern ?? DEFAULT_NUMBER_PATTERN
+    const series = isKor ? 'KOR' : 'VAT'
+    const pattern = isKor
+      ? s?.correction_pattern ?? DEFAULT_CORRECTION_PATTERN
+      : s?.number_pattern ?? detected?.pattern ?? DEFAULT_NUMBER_PATTERN
     period = numberPeriod(inv.issue_date, reset)
     // Do 5 prób, gdyby numer był już zajęty (np. wpisany ręcznie wcześniej)
     for (let attempt = 0; attempt < 5 && !number; attempt++) {
       const { data: n, error } = await supabase.rpc('next_invoice_number', {
         p_company_id: String(inv.company_id),
-        p_series: isKor ? 'KOR' : 'VAT',
+        p_series: series,
         p_period: period,
       })
       if (error) return { error: error.message }
-      const candidate = formatInvoiceNumber(pattern, Number(n), inv.issue_date)
+      // Numer nie może być niższy niż już zajęte (faktury z KSeF, wcześniejsze w aplikacji)
+      const floor = await usedSeqFloor(supabase, String(inv.company_id), pattern, reset, inv.issue_date, series)
+      const seqNo = Math.max(Number(n), floor + 1)
+      if (seqNo > Number(n)) {
+        await supabase
+          .from('invoice_counters')
+          .update({ last_number: seqNo, updated_at: new Date().toISOString() })
+          .eq('company_id', inv.company_id)
+          .eq('series', series)
+          .eq('period', period)
+      }
+      const candidate = formatInvoiceNumber(pattern, seqNo, inv.issue_date)
       const { count } = await supabase
         .from('sales_invoices')
         .select('id', { count: 'exact', head: true })
@@ -288,7 +305,7 @@ export async function issueInvoice(invoiceId: string): Promise<{ number: string 
         .neq('status', 'cancelled')
       if (!count) {
         number = candidate
-        seq = Number(n)
+        seq = seqNo
       }
     }
     if (!number) return { error: 'Nie udało się nadać numeru, spróbuj ponownie' }

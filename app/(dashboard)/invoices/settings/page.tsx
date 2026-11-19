@@ -43,6 +43,20 @@ interface Settings {
   seller_country: string
 }
 
+interface NumberingInfo {
+  detected: {
+    pattern: string
+    reset: Settings['number_reset']
+    last_number: number
+    last_full_number: string
+    last_issue_date: string
+    sample_size: number
+  } | null
+  next_number: string
+  last_used_number: number
+  saved: boolean
+}
+
 interface BankAccount {
   id: string
   name: string | null
@@ -79,6 +93,7 @@ export default function InvoiceSettingsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [numbering, setNumbering] = useState<NumberingInfo | null>(null)
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
@@ -88,10 +103,13 @@ export default function InvoiceSettingsPage() {
     setLoadError(null)
     try {
       const [s, p] = await Promise.all([
-        api<{ settings: Settings; bank_accounts: BankAccount[] }>(`/api/invoicing/settings?company_id=${companyId}`),
+        api<{ settings: Settings; bank_accounts: BankAccount[] } & NumberingInfo>(
+          `/api/invoicing/settings?company_id=${companyId}`,
+        ),
         api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`),
       ])
       setSettings(s.settings)
+      setNumbering({ detected: s.detected, next_number: s.next_number, last_used_number: s.last_used_number, saved: s.saved })
       setAccounts(s.bank_accounts)
       setProducts(p.products)
     } catch (e) {
@@ -149,7 +167,14 @@ export default function InvoiceSettingsPage() {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="numbering" className="mt-4">
-            {settings && <NumberingTab companyId={activeCompany.id} initial={settings} onSaved={setSettings} />}
+            {settings && (
+              <NumberingTab
+                companyId={activeCompany.id}
+                initial={settings}
+                info={numbering}
+                onSaved={() => load()}
+              />
+            )}
           </TabsContent>
           <TabsContent value="accounts" className="mt-4">
             <AccountsTab companyId={activeCompany.id} accounts={accounts} reload={load} />
@@ -168,14 +193,18 @@ export default function InvoiceSettingsPage() {
 function NumberingTab({
   companyId,
   initial,
+  info,
   onSaved,
 }: {
   companyId: string
   initial: Settings
-  onSaved: (s: Settings) => void
+  info: NumberingInfo | null
+  onSaved: () => void
 }) {
   const [s, setS] = useState<Settings>(initial)
+  const [lastUsed, setLastUsed] = useState<string>(info ? String(info.last_used_number) : '')
   const [saving, setSaving] = useState(false)
+  const det = info?.detected
   const today = new Date().toISOString().slice(0, 10)
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS(prev => ({ ...prev, [k]: v }))
 
@@ -184,9 +213,14 @@ function NumberingTab({
     try {
       const r = await api<{ settings: Settings }>('/api/invoicing/settings', {
         method: 'PUT',
-        body: JSON.stringify({ ...s, company_id: companyId }),
+        body: JSON.stringify({
+          ...s,
+          company_id: companyId,
+          ...(info && lastUsed !== String(info.last_used_number) ? { last_used_number: lastUsed } : {}),
+        }),
       })
-      onSaved(r.settings)
+      void r
+      onSaved()
       toast.success('Zapisano ustawienia')
     } catch (e) {
       toast.error((e as Error).message)
@@ -197,6 +231,48 @@ function NumberingTab({
 
   return (
     <div className="space-y-4">
+      {info && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardHeader>
+            <CardTitle className="text-base">Kontynuacja numeracji</CardTitle>
+            <CardDescription>
+              {det ? (
+                <>
+                  Ostatnia faktura sprzedaży w KSeF: <b>{det.last_full_number}</b> z {det.last_issue_date}. Wykryty wzór:{' '}
+                  <code>{det.pattern}</code>, numeracja{' '}
+                  {det.reset === 'monthly' ? 'od nowa co miesiąc' : det.reset === 'yearly' ? 'od nowa co rok' : 'ciągła'}.
+                </>
+              ) : (
+                'Nie znaleziono faktur sprzedaży pobranych z KSeF, więc numeracja zaczyna się według wzoru poniżej.'
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Następna faktura dostanie numer</Label>
+              <p className="text-lg font-semibold">{info.next_number}</p>
+              {det && (s.number_pattern !== det.pattern || s.number_reset !== det.reset) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setS(prev => ({ ...prev, number_pattern: det.pattern, number_reset: det.reset }))}
+                >
+                  Użyj wzoru z KSeF ({det.pattern})
+                </Button>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Ostatni wykorzystany numer (w tym okresie)</Label>
+              <Input type="number" min={0} value={lastUsed} onChange={e => setLastUsed(e.target.value)} />
+              <p className="text-xs text-muted-foreground">
+                Popraw, jeśli numery wystawiałeś też poza KSeF. Następna faktura dostanie ten numer + 1 (nigdy niższy niż
+                numery już użyte w KSeF i w aplikacji). Zmiany wzoru i numeru zapisz przyciskiem na dole.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Numeracja</CardTitle>
