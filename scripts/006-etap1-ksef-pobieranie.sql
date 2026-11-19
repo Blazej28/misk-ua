@@ -71,20 +71,30 @@ CREATE INDEX IF NOT EXISTS idx_ksef_imported_invoices_review ON public.ksef_impo
 CREATE INDEX IF NOT EXISTS idx_ksef_imported_invoices_booking ON public.ksef_imported_invoices(company_id, booking_type);
 
 -- 4. Historia automatycznych pobrań (bez wymogu auth.users — działa z cronem)
-CREATE TABLE IF NOT EXISTS public.ksef_sync_runs (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
-  trigger text NOT NULL DEFAULT 'cron' CHECK (trigger IN ('cron', 'manual')),
-  triggered_by uuid,
-  started_at timestamptz NOT NULL DEFAULT now(),
-  finished_at timestamptz,
-  status text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'partial', 'error')),
-  date_from timestamptz,
-  date_to timestamptz,
-  fetched_count integer NOT NULL DEFAULT 0,
-  created_count integer NOT NULL DEFAULT 0,
-  message text
-);
+-- Typ company_id dobieramy do typu companies.id (uuid albo text).
+DO $$
+DECLARE id_type text;
+BEGIN
+  SELECT format_type(a.atttypid, a.atttypmod) INTO id_type
+  FROM pg_attribute a
+  WHERE a.attrelid = 'public.companies'::regclass AND a.attname = 'id';
+
+  EXECUTE format($f$
+    CREATE TABLE IF NOT EXISTS public.ksef_sync_runs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      company_id %s NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+      trigger text NOT NULL DEFAULT 'cron' CHECK (trigger IN ('cron', 'manual')),
+      triggered_by uuid,
+      started_at timestamptz NOT NULL DEFAULT now(),
+      finished_at timestamptz,
+      status text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'ok', 'partial', 'error')),
+      date_from timestamptz,
+      date_to timestamptz,
+      fetched_count integer NOT NULL DEFAULT 0,
+      created_count integer NOT NULL DEFAULT 0,
+      message text
+    )$f$, id_type);
+END $$;
 CREATE INDEX IF NOT EXISTS idx_ksef_sync_runs_company ON public.ksef_sync_runs(company_id, started_at DESC);
 ALTER TABLE public.ksef_sync_runs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Service role full access on ksef_sync_runs" ON public.ksef_sync_runs;

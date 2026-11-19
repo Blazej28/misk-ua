@@ -28,6 +28,7 @@ ALTER TABLE ksef_integrations
   ));
 
 -- 2. certificate_status: polskie wartości (stara migracja miała angielskie)
+ALTER TABLE ksef_integrations ADD COLUMN IF NOT EXISTS certificate_status text;
 ALTER TABLE ksef_integrations
   DROP CONSTRAINT IF EXISTS ksef_integrations_certificate_status_check;
 
