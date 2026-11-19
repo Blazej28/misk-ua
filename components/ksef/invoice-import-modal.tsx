@@ -224,11 +224,21 @@ export function InvoiceImportModal({
                     </span>
                   )}
                 </p>
-                <Checkbox
-                  checked={selectedInvoices.size === metadata.invoices.filter(inv => !inv.isAlreadyImported).length}
-                  onCheckedChange={handleSelectAll}
-                  disabled={metadata.invoices.every(inv => inv.isAlreadyImported)}
-                />
+                <label
+                  htmlFor="ksef-import-select-all"
+                  className="flex shrink-0 cursor-pointer select-none items-center gap-2 text-sm font-medium"
+                >
+                  Zaznacz wszystkie
+                  <Checkbox
+                    id="ksef-import-select-all"
+                    checked={
+                      selectedInvoices.size > 0 &&
+                      selectedInvoices.size === metadata.invoices.filter(inv => !inv.isAlreadyImported).length
+                    }
+                    onCheckedChange={v => handleSelectAll(v === true)}
+                    disabled={metadata.invoices.every(inv => inv.isAlreadyImported)}
+                  />
+                </label>
               </div>
 
               <div className="max-h-[50vh] overflow-y-auto overflow-x-hidden rounded-lg border border-border">
