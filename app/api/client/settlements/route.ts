@@ -1,0 +1,55 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany } from '@/lib/invoicing/api-guard'
+import { currentMonth, shiftMonth, monthRange } from '@/lib/months'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * GET /api/client/settlements?company_id=…&months=12
+ * Rozliczenia klienta miesiąc po miesiącu (od bieżącego wstecz): status miesiąca,
+ * podatki i składki z tax_obligations, liczba faktur sprzedaży i zakupów.
+ */
+export async function GET(request: NextRequest) {
+  const sp = request.nextUrl.searchParams
+  const companyId = sp.get('company_id')
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  const count = Math.min(24, Math.max(1, Number(sp.get('months')) || 12))
+
+  const now = currentMonth()
+  const oldest = shiftMonth(now, -(count - 1))
+  const from = monthRange(oldest).from
+  const to = monthRange(now).to
+  const supabase = createServiceRoleClient()
+
+  const [checklists, taxes, sales, purchases] = await Promise.all([
+    supabase.from('monthly_checklists').select('month, month_status, client_confirmed_complete').eq('company_id', companyId!).gte('month', oldest).lte('month', now),
+    supabase.from('tax_obligations').select('month, tax_type, amount, status, due_date').eq('company_id', companyId!).gte('month', oldest).lte('month', now),
+    supabase.from('sales_invoices').select('issue_date, gross_total, status').eq('company_id', companyId!).gte('issue_date', from).lte('issue_date', to).neq('status', 'cancelled'),
+    supabase.from('ksef_imported_invoices').select('issue_date, gross_amount').eq('company_id', companyId!).eq('subject_type', 'Subject2').gte('issue_date', from).lte('issue_date', to),
+  ])
+
+  const months = Array.from({ length: count }, (_, i) => shiftMonth(now, -i)).map(month => {
+    const cl = (checklists.data ?? []).find(c => c.month === month)
+    const tx = (taxes.data ?? []).filter(t => t.month === month)
+    const sum = (types: string[]) => tx.filter(t => types.includes(t.tax_type)).reduce((s, t) => s + (Number(t.amount) || 0), 0)
+    const s = (sales.data ?? []).filter(r => String(r.issue_date).startsWith(month))
+    const p = (purchases.data ?? []).filter(r => String(r.issue_date).startsWith(month))
+    return {
+      month,
+      month_status: cl?.month_status ?? null,
+      confirmed: !!cl?.client_confirmed_complete,
+      vat: sum(['VAT']),
+      pit: sum(['PIT', 'CIT']),
+      zus: sum(['ZUS', 'ZUS_SPOLKA']),
+      taxes_count: tx.length,
+      taxes_paid: tx.length > 0 && tx.every(t => t.status === 'paid'),
+      taxes_overdue: tx.some(t => t.status === 'overdue'),
+      sales_count: s.length,
+      purchases_count: p.length,
+    }
+  })
+
+  return NextResponse.json({ months })
+}

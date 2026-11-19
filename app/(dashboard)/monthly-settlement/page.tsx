@@ -55,14 +55,9 @@ import {
   getCompanyDocuments,
   getCompanyMissingDocuments,
 } from '@/lib/mock-data'
+import { currentMonth, recentMonths } from '@/lib/months'
 
-const months = [
-  { value: '2026-05', label: 'Maj 2026' },
-  { value: '2026-04', label: 'Kwiecień 2026' },
-  { value: '2026-03', label: 'Marzec 2026' },
-  { value: '2026-02', label: 'Luty 2026' },
-  { value: '2026-01', label: 'Styczeń 2026' },
-]
+const months = recentMonths(12)
 
 const statusOptions = [
   { value: 'waiting_documents', label: 'Czekamy na dokumenty' },
@@ -78,7 +73,7 @@ const statusOptions = [
 
 export default function MonthlySettlementPage() {
   const { activeCompany, viewMode } = useApp()
-  const [selectedMonth, setSelectedMonth] = useState('2026-05')
+  const [selectedMonth, setSelectedMonth] = useState(() => currentMonth())
   
   if (!activeCompany) {
     return (

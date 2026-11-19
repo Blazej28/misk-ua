@@ -41,6 +41,7 @@ import {
 } from '@/lib/mock-data'
 import Link from 'next/link'
 import { formatDate, formatDateTime } from '@/lib/utils'
+import { currentMonth, recentMonths, monthLabel } from '@/lib/months'
 
 // Summary cards for accountant
 const summaryCards = [
@@ -176,7 +177,7 @@ export default function AccountantDashboard() {
             <div>
               <CardTitle className="text-lg">Przegląd klientów</CardTitle>
               <CardDescription>
-                Status rozliczeń wszystkich firm - Maj 2026
+                Status rozliczeń wszystkich firm - {monthLabel(currentMonth())}
               </CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild className="font-medium">
@@ -203,7 +204,7 @@ export default function AccountantDashboard() {
             </TableHeader>
             <TableBody>
               {mockCompanies.map((company) => {
-                const period = mockMonthlyPeriods.find(p => p.company_id === company.id && p.month === '2026-05')
+                const period = mockMonthlyPeriods.find(p => p.company_id === company.id && p.month === currentMonth())
                 const companyApprovals = mockApprovals.filter(a => a.company_id === company.id && (a.status === 'new' || a.status === 'in_progress'))
                 const companyMissing = mockMissingDocuments.filter(m => m.company_id === company.id && !m.resolved)
                 const lastMessage = mockWhatsAppMessages.filter(m => m.company_id === company.id).sort((a, b) => 
@@ -219,7 +220,7 @@ export default function AccountantDashboard() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm">Maj 2026</span>
+                      <span className="text-sm">{monthLabel(currentMonth())}</span>
                     </TableCell>
                     <TableCell className="text-center">
                       <span className="font-medium">{period?.received_documents || 0}</span>

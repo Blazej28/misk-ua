@@ -412,7 +412,7 @@ export function AppSidebar() {
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton 
                       asChild 
-                      isActive={pathname === item.href || pathname.startsWith(item.href + '/')}
+                      isActive={pathname === item.href || (item.href !== '/client' && pathname.startsWith(item.href + '/'))}
                       className="nav-item"
                     >
                       <Link href={item.href}>

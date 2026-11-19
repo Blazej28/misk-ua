@@ -32,6 +32,7 @@ import {
 import { useDataStore } from '@/lib/store'
 import { InvoicingModeCard } from '@/components/company/invoicing-mode-card'
 import { roleLabels, monthStatusLabels, monthStatusColors } from '@/lib/mock-data'
+import { currentMonth, recentMonths, monthLabel } from '@/lib/months'
 
 export default function CompanyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
@@ -62,7 +63,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
   const invoices = getCompanyInvoices(company.id)
   const documents = getCompanyDocuments(company.id)
   const periods = monthlyPeriods.filter(p => p.company_id === company.id)
-  const currentPeriod = periods.find(p => p.month === '2026-05')
+  const currentPeriod = periods.find(p => p.month === currentMonth())
   
   const getInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
@@ -273,7 +274,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                   <Calendar className="h-4 w-4" />
                   Bieżący miesiąc
                 </CardTitle>
-                <CardDescription>Maj 2026</CardDescription>
+                <CardDescription>{monthLabel(currentMonth())}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between">

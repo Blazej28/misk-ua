@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { 
-  FileText, 
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  FileText,
   Upload,
   MessageSquare,
   CheckCircle2,
@@ -10,18 +10,19 @@ import {
   AlertTriangle,
   CreditCard,
   ArrowRight,
-  Plus,
   Bot,
   Calendar,
-  FileCheck,
   Building2,
   BanknoteIcon,
-  ListChecks,
   Copy,
   Check,
   Shield,
   ChevronRight,
+  ChevronLeft,
   FolderOpen,
+  FileDown,
+  Loader2,
+  ExternalLink,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -34,25 +35,103 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
-import { 
-  mockMonthlyPeriods, 
-  mockMissingDocuments,
-  mockInvoices,
-  mockDocuments,
-  monthStatusLabels,
-  monthStatusColors,
-  getCompanyInvoices,
-  getCompanyDocuments,
-  getCompanyMissingDocuments,
-} from '@/lib/mock-data'
+import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
+import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
 import { toast } from 'sonner'
 
+type TaxRow = {
+  id: string
+  tax_type: string
+  amount: number
+  due_date: string
+  status: 'pending' | 'paid' | 'overdue' | 'partially_paid'
+  paid_amount: number | null
+}
+
+type MonthSummary = {
+  month: string
+  checklist: {
+    id: string
+    month_status: JDGMonthStatus
+    client_confirmed_complete: boolean | null
+  } | null
+  items: { id: string; name: string; category: string; status: string }[]
+  taxes: TaxRow[]
+  sales: {
+    count: number
+    gross: number
+    recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string }[]
+  }
+  purchases: {
+    count: number
+    gross: number
+    recent: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; gross_amount: number; currency: string }[]
+  }
+}
+
+type TaxGroup = 'zus' | 'vat' | 'pit'
+
+const TAX_GROUPS: { key: TaxGroup; label: string; types: string[] }[] = [
+  { key: 'zus', label: 'ZUS', types: ['ZUS', 'ZUS_SPOLKA'] },
+  { key: 'vat', label: 'VAT', types: ['VAT'] },
+  { key: 'pit', label: 'PIT', types: ['PIT', 'CIT'] },
+]
+
+const DONE_ITEM = new Set(['added', 'approved', 'not_applicable'])
+
+const STATUS_TONE: Partial<Record<JDGMonthStatus, string>> = {
+  dokumenty_niekompletne: 'bg-amber-100 text-amber-800',
+  oczekuje_na_klienta: 'bg-amber-100 text-amber-800',
+  dokumenty_przyjete: 'bg-sky-100 text-sky-800',
+  gotowe_do_ksiegowania: 'bg-sky-100 text-sky-800',
+  w_trakcie_ksiegowania: 'bg-indigo-100 text-indigo-800',
+  rozliczenie_gotowe: 'bg-emerald-100 text-emerald-800',
+  podatki_do_zaplaty: 'bg-orange-100 text-orange-800',
+  miesiac_zamkniety: 'bg-emerald-100 text-emerald-800',
+}
+
+const pln = (v: number, currency = 'PLN') =>
+  (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency })
+
+const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
+
 export default function ClientDashboard() {
   const { activeCompany, viewMode, setViewMode } = useApp()
-  const [openPaymentModal, setOpenPaymentModal] = useState<string | null>(null)
+  const thisMonth = useMemo(() => currentMonth(), [])
+  const [month, setMonth] = useState(thisMonth)
+  const [data, setData] = useState<MonthSummary | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [openPaymentModal, setOpenPaymentModal] = useState<TaxGroup | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
-  
+
+  const companyId = activeCompany?.id
+
+  const load = useCallback(async () => {
+    if (!companyId) return
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/client/month-summary?company_id=${encodeURIComponent(companyId)}&month=${month}`, {
+        cache: 'no-store',
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error || `Błąd ${res.status}`)
+      setData(json as MonthSummary)
+    } catch (e) {
+      setData(null)
+      setError(e instanceof Error ? e.message : 'Nie udało się wczytać danych')
+    } finally {
+      setLoading(false)
+    }
+  }, [companyId, month])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
   // If accountant view, show redirect
   if (viewMode === 'accountant') {
     return (
@@ -65,7 +144,7 @@ export default function ClientDashboard() {
       </div>
     )
   }
-  
+
   if (!activeCompany) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
@@ -74,19 +153,49 @@ export default function ClientDashboard() {
       </div>
     )
   }
-  
-  const currentMonth = '2026-05'
-  const period = mockMonthlyPeriods.find(p => p.company_id === activeCompany.id && p.month === currentMonth)
-  const missingDocs = getCompanyMissingDocuments(activeCompany.id, currentMonth)
-  const invoices = getCompanyInvoices(activeCompany.id)
-  const documents = getCompanyDocuments(activeCompany.id, currentMonth)
-  
-  // Calculate progress
-  const totalExpectedDocs = (period?.received_documents || 0) + (period?.missing_documents || 0)
-  const progress = totalExpectedDocs > 0 
-    ? Math.round(((period?.received_documents || 0) / totalExpectedDocs) * 100)
-    : 0
-  
+
+  const items = data?.items ?? []
+  const checklist = data?.checklist ?? null
+  const doneCount = items.filter(i => DONE_ITEM.has(i.status)).length
+  const progress = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0
+  const openItems = items.filter(i => !DONE_ITEM.has(i.status))
+  const isCurrent = month === thisMonth
+
+  const taxes = TAX_GROUPS.map(g => {
+    const rows = (data?.taxes ?? []).filter(t => g.types.includes(t.tax_type))
+    const amount = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0)
+    const due = rows.map(r => r.due_date).sort()[0] ?? null
+    const paid = rows.length > 0 && rows.every(r => r.status === 'paid')
+    const overdue = rows.some(r => r.status === 'overdue')
+    return { ...g, rows, amount, due, paid, overdue, set: rows.length > 0 && amount > 0 }
+  })
+  const modalTax = taxes.find(t => t.key === openPaymentModal)
+
+  const confirmComplete = async () => {
+    setConfirming(true)
+    try {
+      const res = await fetch('/api/client/month-summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany.id, month }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error || `Błąd ${res.status}`)
+      toast.success('Dziękujemy! Księgowa dostała potwierdzenie kompletu dokumentów.')
+      load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się potwierdzić')
+    } finally {
+      setConfirming(false)
+    }
+  }
+
+  const copy = (field: string, text: string) => {
+    navigator.clipboard.writeText(text)
+    setCopiedField(field)
+    setTimeout(() => setCopiedField(null), 2000)
+  }
+
   return (
     <div className="space-y-6">
       {/* Hero: firma + status miesiąca */}
@@ -98,32 +207,66 @@ export default function ClientDashboard() {
         <div className="relative flex flex-col gap-8 lg:flex-row lg:items-stretch">
           <div className="flex-1">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
                 <Building2 className="h-5 w-5 text-[oklch(0.85_0.12_166)]" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Panel klienta</p>
-                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                <h1 className="truncate text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   {activeCompany.name}
                 </h1>
               </div>
             </div>
 
+            {/* Wybór miesiąca */}
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-2 text-sm font-medium text-white/80">
-                <Calendar className="h-4 w-4 text-[oklch(0.85_0.12_166)]" />
-                Status miesiąca: Maj 2026
-              </span>
-              {period ? (
+              <div className="inline-flex items-center rounded-xl bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur">
+                <button
+                  type="button"
+                  onClick={() => setMonth(m => shiftMonth(m, -1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+                  aria-label="Poprzedni miesiąc"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="flex min-w-[150px] items-center justify-center gap-2 px-2 text-sm font-semibold">
+                  <Calendar className="h-4 w-4 text-[oklch(0.85_0.12_166)]" />
+                  {monthLabel(month)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMonth(m => shiftMonth(m, 1))}
+                  disabled={isCurrent}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30"
+                  aria-label="Następny miesiąc"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              {!isCurrent && (
+                <button
+                  type="button"
+                  onClick={() => setMonth(thisMonth)}
+                  className="text-xs font-medium text-white/65 underline-offset-4 hover:text-white hover:underline"
+                >
+                  Wróć do bieżącego
+                </button>
+              )}
+              {checklist ? (
                 <Badge
                   variant="outline"
-                  className={`${monthStatusColors[period.status]} border-0 px-3 py-1 text-xs font-semibold shadow-sm`}
+                  className={`${STATUS_TONE[checklist.month_status] ?? 'bg-white/15 text-white'} border-0 px-3 py-1 text-xs font-semibold shadow-sm`}
                 >
-                  {monthStatusLabels[period.status]}
+                  {JDG_MONTH_STATUS_LABELS[checklist.month_status] ?? checklist.month_status}
                 </Badge>
               ) : (
-                <Badge variant="outline" className="border-white/20 text-white/80">Brak danych</Badge>
+                !loading && (
+                  <Badge variant="outline" className="border-white/20 px-3 py-1 text-xs text-white/75">
+                    Miesiąc nierozpoczęty
+                  </Badge>
+                )
               )}
+              {loading && <Loader2 className="h-4 w-4 animate-spin text-white/60" />}
             </div>
 
             <div className="mt-5 max-w-2xl">
@@ -136,38 +279,62 @@ export default function ClientDashboard() {
               <div className="h-2.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
                 <div
                   className="h-full rounded-full bg-[linear-gradient(90deg,oklch(0.70_0.14_166),oklch(0.84_0.13_150))] shadow-[0_0_16px_oklch(0.75_0.14_166/0.6)] transition-[width] duration-700"
-                  style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                  style={{ width: `${progress}%` }}
                 />
               </div>
               <p className="mt-2 text-xs text-white/55">
-                {period?.received_documents || 0} z {totalExpectedDocs} dokumentów
+                {items.length > 0
+                  ? `${doneCount} z ${items.length} pozycji listy dokumentów`
+                  : 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc'}
               </p>
+            </div>
+
+            {/* Liczby miesiąca */}
+            <div className="mt-6 grid max-w-2xl grid-cols-2 gap-3">
+              <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.gross ?? 0)}</p>
+                <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur wystawionych</p>
+              </div>
+              <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy z KSeF</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.gross ?? 0)}</p>
+                <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych</p>
+              </div>
             </div>
           </div>
 
           <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md lg:w-[380px]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Co trzeba zrobić</p>
-            {missingDocs.length > 0 ? (
+            {error ? (
+              <p className="text-sm text-white/75">{error}</p>
+            ) : openItems.length > 0 ? (
               <ul className="space-y-2.5">
-                {missingDocs.slice(0, 3).map((doc) => (
-                  <li key={doc.id} className="flex items-start gap-2.5 text-sm text-white/90">
+                {openItems.slice(0, 4).map(item => (
+                  <li key={item.id} className="flex items-start gap-2.5 text-sm text-white/90">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[oklch(0.80_0.15_70/0.18)]">
                       <AlertTriangle className="h-3 w-3 text-[oklch(0.85_0.15_75)]" />
                     </span>
-                    <span>{doc.description}</span>
+                    <span>{item.name}</span>
                   </li>
                 ))}
-                {missingDocs.length > 3 && (
+                {openItems.length > 4 && (
                   <li className="text-sm text-white/55">
-                    +{missingDocs.length - 3} więcej...
+                    <Link href="/client/checklist" className="hover:text-white hover:underline">
+                      +{openItems.length - 4} więcej…
+                    </Link>
                   </li>
                 )}
               </ul>
-            ) : (
+            ) : items.length > 0 ? (
               <div className="flex items-center gap-2 text-sm text-[oklch(0.85_0.12_166)]">
                 <CheckCircle2 className="h-4 w-4" />
-                <span>Wszystkie dokumenty kompletne!</span>
+                <span>Wszystkie dokumenty dostarczone!</span>
               </div>
+            ) : (
+              <p className="text-sm text-white/70">
+                Na razie nic. Wrzucaj dokumenty za {monthLabelLower(month)} na bieżąco, a księgowa da znać, jeśli czegoś zabraknie.
+              </p>
             )}
             <Link
               href="/client/documents?upload=1"
@@ -204,304 +371,179 @@ export default function ClientDashboard() {
         ))}
       </div>
 
-      {/* Taxes Section */}
+      {/* Podatki */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />
-            Podatki i płatności do zapłaty
+            Podatki i składki do zapłaty
           </CardTitle>
           <CardDescription>
-            Kwoty zatwierdzone przez księgową
+            Kwoty wyliczone przez księgową, płatne w miesiącu: {monthLabelLower(month)}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-3">
-            {/* ZUS */}
-            <div className="p-4 rounded-lg border bg-card">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold">ZUS</span>
-                {period?.zus_approved ? (
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                    Zatwierdzone
-                  </Badge>
+            {taxes.map(t => (
+              <div key={t.key} className="rounded-xl border bg-card p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold">{t.label}</span>
+                  {t.paid ? (
+                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">Opłacone</Badge>
+                  ) : t.overdue ? (
+                    <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Po terminie</Badge>
+                  ) : t.set ? (
+                    <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Do zapłaty</Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">W przygotowaniu</Badge>
+                  )}
+                </div>
+                {t.set ? (
+                  <>
+                    <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">{pln(t.amount)}</p>
+                    <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock className="h-4 w-4" />
+                      <span>Termin: {plDate(t.due)}</span>
+                    </div>
+                    {!t.paid && (
+                      <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal(t.key)}>
+                        <BanknoteIcon className="mr-2 h-4 w-4" />
+                        Jak zapłacić
+                      </Button>
+                    )}
+                  </>
                 ) : (
-                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-                    W przygotowaniu
-                  </Badge>
+                  <p className="text-sm text-muted-foreground">
+                    Kwota nie została jeszcze wyliczona przez księgową.
+                  </p>
                 )}
               </div>
-              {period?.zus_approved && period.zus_amount ? (
-                <>
-                  <p className="text-2xl font-bold text-foreground">
-                    {period.zus_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                  </p>
-                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    <span>Termin: {period.zus_due_date ? new Date(period.zus_due_date).toLocaleDateString('pl-PL') : '-'}</span>
-                  </div>
-                  {period.zus_paid ? (
-                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
-                  ) : (
-                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('zus')}>
-                      <BanknoteIcon className="h-4 w-4 mr-2" />
-                      Zapłać
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Kwota nie została jeszcze zatwierdzona przez księgową.
-                </p>
-              )}
-            </div>
-            
-            {/* VAT */}
-            <div className="p-4 rounded-lg border bg-card">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold">VAT</span>
-                {period?.vat_approved ? (
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                    Zatwierdzone
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-                    W przygotowaniu
-                  </Badge>
-                )}
-              </div>
-              {period?.vat_approved && period.vat_amount ? (
-                <>
-                  <p className="text-2xl font-bold text-foreground">
-                    {period.vat_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                  </p>
-                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    <span>Termin: {period.vat_due_date ? new Date(period.vat_due_date).toLocaleDateString('pl-PL') : '-'}</span>
-                  </div>
-                  {period.vat_paid ? (
-                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
-                  ) : (
-                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('vat')}>
-                      <BanknoteIcon className="h-4 w-4 mr-2" />
-                      Zapłać
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Kwota nie została jeszcze zatwierdzona przez księgową.
-                </p>
-              )}
-            </div>
-            
-            {/* PIT */}
-            <div className="p-4 rounded-lg border bg-card">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-semibold">PIT</span>
-                {period?.pit_approved ? (
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                    Zatwierdzone
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-                    W przygotowaniu
-                  </Badge>
-                )}
-              </div>
-              {period?.pit_approved && period.pit_amount ? (
-                <>
-                  <p className="text-2xl font-bold text-foreground">
-                    {period.pit_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                  </p>
-                  <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    <span>Termin: {period.pit_due_date ? new Date(period.pit_due_date).toLocaleDateString('pl-PL') : '-'}</span>
-                  </div>
-                  {period.pit_paid ? (
-                    <Badge className="mt-2 bg-emerald-500">Opłacone</Badge>
-                  ) : (
-                    <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal('pit')}>
-                      <BanknoteIcon className="h-4 w-4 mr-2" />
-                      Zapłać
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Kwota nie została jeszcze zatwierdzona przez księgową.
-                </p>
-              )}
-            </div>
+            ))}
           </div>
         </CardContent>
       </Card>
-      
-      {/* Insurance Policies */}
-      <Card className="border-blue-100">
-        <CardContent className="p-4">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 rounded-lg bg-blue-50">
-              <Shield className="h-5 w-5 text-blue-600" />
+
+      {/* Polisy */}
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-1 items-center gap-3">
+            <div className="rounded-xl bg-sky-50 p-2.5 dark:bg-sky-500/10">
+              <Shield className="h-5 w-5 text-sky-600" />
             </div>
             <div>
-              <p className="font-medium text-sm">Polisy ubezpieczeniowe</p>
+              <p className="text-sm font-medium">Polisy ubezpieczeniowe</p>
               <p className="text-xs text-muted-foreground">OC, AC, firma, życie</p>
             </div>
           </div>
-          <Button size="sm" variant="outline" className="w-full" asChild>
+          <Button size="sm" variant="outline" asChild>
             <Link href="/client/insurance">Zobacz polisy</Link>
           </Button>
         </CardContent>
       </Card>
-      
-      {/* Two Column Layout */}
+
+      {/* Faktury miesiąca */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Recent Invoices */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Ostatnie faktury</CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-lg">Sprzedaż</CardTitle>
+                <CardDescription>Faktury wystawione: {monthLabelLower(month)}</CardDescription>
+              </div>
               <Button variant="outline" size="sm" asChild>
                 <Link href="/invoices">
-                  Zobacz wszystkie
-                  <ArrowRight className="h-4 w-4 ml-1" />
+                  Wszystkie
+                  <ArrowRight className="ml-1 h-4 w-4" />
                 </Link>
               </Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {invoices.slice(0, 3).map((invoice) => (
-              <div 
-                key={invoice.id}
-                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 cursor-pointer transition-colors"
+            {(data?.sales.recent ?? []).map(inv => (
+              <Link
+                key={inv.id}
+                href={`/invoices/sales/${inv.id}`}
+                className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50"
               >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-blue-50">
-                    <FileText className="h-4 w-4 text-blue-600" />
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="rounded-lg bg-sky-50 p-2 dark:bg-sky-500/10">
+                    <FileText className="h-4 w-4 text-sky-600" />
                   </div>
-                  <div>
-                    <p className="font-medium text-sm">{invoice.invoice_number}</p>
-                    <p className="text-xs text-muted-foreground">{invoice.description}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{inv.number ?? 'Szkic'}</p>
+                    <p className="truncate text-xs text-muted-foreground">{inv.buyer_name ?? '-'} · {plDate(inv.issue_date)}</p>
                   </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-semibold text-sm">
-                    {invoice.gross_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                  </p>
-                  <Badge 
-                    variant="outline" 
-                    className={`text-xs ${
-                      invoice.status === 'paid' ? 'bg-emerald-50 text-emerald-700' :
-                      invoice.status === 'draft' ? 'bg-amber-50 text-amber-700' :
-                      'bg-blue-50 text-blue-700'
-                    }`}
-                  >
-                    {invoice.status === 'paid' ? 'Opłacona' :
-                     invoice.status === 'draft' ? 'Robocza' :
-                     invoice.status === 'issued' ? 'Wystawiona' : invoice.status}
-                  </Badge>
-                </div>
-              </div>
+                <p className="shrink-0 text-sm font-semibold tabular-nums">{pln(inv.gross_total, inv.currency || 'PLN')}</p>
+              </Link>
             ))}
-            {invoices.length === 0 && (
-              <div className="text-center py-6 text-muted-foreground">
-                <FileText className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p>Brak faktur</p>
+            {(data?.sales.recent ?? []).length === 0 && (
+              <div className="py-6 text-center text-muted-foreground">
+                <FileText className="mx-auto mb-2 h-8 w-8 opacity-50" />
+                <p className="text-sm">Brak faktur sprzedaży w tym miesiącu</p>
               </div>
             )}
           </CardContent>
         </Card>
-        
-        {/* Recent Documents */}
+
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Ostatnie dokumenty</CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-lg">Zakupy z KSeF</CardTitle>
+                <CardDescription>Faktury kosztowe: {monthLabelLower(month)}</CardDescription>
+              </div>
               <Button variant="outline" size="sm" asChild>
-                <Link href="/client/documents">
-                  Zobacz wszystkie
-                  <ArrowRight className="h-4 w-4 ml-1" />
+                <Link href="/invoices">
+                  Wszystkie
+                  <ArrowRight className="ml-1 h-4 w-4" />
                 </Link>
               </Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {documents.slice(0, 3).map((doc) => (
-              <div 
-                key={doc.id}
-                className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${
-                    doc.status === 'approved' ? 'bg-emerald-50' :
-                    doc.status === 'unreadable' ? 'bg-red-50' :
-                    'bg-amber-50'
-                  }`}>
-                    <FileCheck className={`h-4 w-4 ${
-                      doc.status === 'approved' ? 'text-emerald-600' :
-                      doc.status === 'unreadable' ? 'text-red-600' :
-                      'text-amber-600'
-                    }`} />
+            {(data?.purchases.recent ?? []).map(inv => (
+              <div key={inv.id} className="flex items-center justify-between rounded-xl border bg-card p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-500/10">
+                    <FileDown className="h-4 w-4 text-emerald-600" />
                   </div>
-                  <div>
-                    <p className="font-medium text-sm truncate max-w-[150px]">{doc.file_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {doc.ai_contractor_name || doc.ai_category || 'Dokument'}
-                    </p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{inv.seller_name ?? '-'}</p>
+                    <p className="truncate text-xs text-muted-foreground">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)}</p>
                   </div>
                 </div>
-                <div className="text-right">
-                  {doc.ai_gross_amount && (
-                    <p className="font-semibold text-sm">
-                      {doc.ai_gross_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                    </p>
-                  )}
-                  <Badge 
-                    variant="outline" 
-                    className={`text-xs ${
-                      doc.status === 'approved' ? 'bg-emerald-50 text-emerald-700' :
-                      doc.status === 'unreadable' ? 'bg-red-50 text-red-700' :
-                      doc.status === 'needs_approval' ? 'bg-amber-50 text-amber-700' :
-                      'bg-blue-50 text-blue-700'
-                    }`}
-                  >
-                    {doc.status === 'approved' ? 'Zatwierdzony' :
-                     doc.status === 'unreadable' ? 'Nieczytelny' :
-                     doc.status === 'needs_approval' ? 'Do zatwierdzenia' :
-                     doc.status === 'ai_recognized' ? 'Rozpoznany' : doc.status}
-                  </Badge>
-                </div>
+                <p className="shrink-0 text-sm font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'PLN')}</p>
               </div>
             ))}
-            {documents.length === 0 && (
-              <div className="text-center py-6 text-muted-foreground">
-                <FileCheck className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p>Brak dokumentów</p>
+            {(data?.purchases.recent ?? []).length === 0 && (
+              <div className="py-6 text-center text-muted-foreground">
+                <FileDown className="mx-auto mb-2 h-8 w-8 opacity-50" />
+                <p className="text-sm">Brak faktur zakupowych w tym miesiącu</p>
               </div>
             )}
           </CardContent>
         </Card>
       </div>
-      
-      {/* Confirm Documents Button */}
-      {period && !period.documents_confirmed && (
-        <Card className="border-primary/50 bg-primary/5">
+
+      {/* Potwierdzenie kompletu dokumentów */}
+      {checklist && !checklist.client_confirmed_complete && (
+        <Card className="border-primary/30 bg-primary/[0.03]">
           <CardContent className="p-6">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-primary/10">
+                <div className="rounded-full bg-primary/10 p-3">
                   <CheckCircle2 className="h-6 w-6 text-primary" />
                 </div>
                 <div>
                   <h3 className="font-semibold">Potwierdź komplet dokumentów</h3>
                   <p className="text-sm text-muted-foreground">
-                    Gdy dodasz wszystkie dokumenty za maj 2026, kliknij przycisk poniżej
+                    Gdy dodasz wszystkie dokumenty za {monthLabelLower(month)}, kliknij przycisk obok
                   </p>
                 </div>
               </div>
-              <Button size="lg" disabled={missingDocs.length > 0}>
-                <CheckCircle2 className="h-5 w-5 mr-2" />
+              <Button size="lg" disabled={openItems.length > 0 || confirming} onClick={confirmComplete}>
+                {confirming ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <CheckCircle2 className="mr-2 h-5 w-5" />}
                 Potwierdzam komplet dokumentów
               </Button>
             </div>
@@ -509,128 +551,68 @@ export default function ClientDashboard() {
         </Card>
       )}
 
-      {/* Payment Modal */}
-      <Dialog open={!!openPaymentModal} onOpenChange={(open) => !open && setOpenPaymentModal(null)}>
+      {/* Jak zapłacić */}
+      <Dialog open={!!openPaymentModal} onOpenChange={open => !open && setOpenPaymentModal(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              {openPaymentModal === 'zus' && 'Płatność ZUS'}
-              {openPaymentModal === 'vat' && 'Płatność VAT'}
-              {openPaymentModal === 'pit' && 'Płatność PIT'}
-            </DialogTitle>
-            <DialogDescription>
-              Dane do przelew dla wybranego podatku
-            </DialogDescription>
+            <DialogTitle>Płatność {modalTax?.label}</DialogTitle>
+            <DialogDescription>{monthLabel(month)}</DialogDescription>
           </DialogHeader>
 
-          {period && (
+          {modalTax && (
             <div className="space-y-4">
-              {/* Amount */}
-              <div className="p-4 rounded-lg bg-blue-50 border border-blue-200">
-                <p className="text-sm text-muted-foreground mb-1">Kwota do zapłaty</p>
-                <p className="text-2xl font-bold">
-                  {(
-                    openPaymentModal === 'zus' ? period.zus_amount :
-                    openPaymentModal === 'vat' ? period.vat_amount :
-                    period.pit_amount
-                  )?.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })}
-                </p>
-              </div>
-
-              {/* Due Date */}
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Termin płatności</p>
-                <p className="font-semibold">
-                  {new Date(
-                    openPaymentModal === 'zus' ? period.zus_due_date :
-                    openPaymentModal === 'vat' ? period.vat_due_date :
-                    period.pit_due_date
-                  ).toLocaleDateString('pl-PL')}
-                </p>
-              </div>
-
-              {/* Bank Account Info */}
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Dane do przelew:</p>
-                <div className="p-3 rounded-lg bg-gray-50 border font-mono text-sm space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span>Rachunek: PL61109010140000</span>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-6 w-6"
-                      onClick={() => {
-                        navigator.clipboard.writeText('PL61109010140000')
-                        setCopiedField('account')
-                        setTimeout(() => setCopiedField(null), 2000)
-                      }}
-                    >
-                      {copiedField === 'account' ? (
-                        <Check className="h-3 w-3 text-green-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                    </Button>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>Bank: PKO BP</span>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-6 w-6"
-                      onClick={() => {
-                        navigator.clipboard.writeText('PKO BP')
-                        setCopiedField('bank')
-                        setTimeout(() => setCopiedField(null), 2000)
-                      }}
-                    >
-                      {copiedField === 'bank' ? (
-                        <Check className="h-3 w-3 text-green-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                    </Button>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>Tytuł: {openPaymentModal?.toUpperCase()} {new Date().getFullYear()}</span>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-6 w-6"
-                      onClick={() => {
-                        navigator.clipboard.writeText(`${openPaymentModal?.toUpperCase()} ${new Date().getFullYear()}`)
-                        setCopiedField('title')
-                        setTimeout(() => setCopiedField(null), 2000)
-                      }}
-                    >
-                      {copiedField === 'title' ? (
-                        <Check className="h-3 w-3 text-green-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                    </Button>
-                  </div>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-500/30 dark:bg-sky-500/10">
+                <p className="mb-1 text-sm text-muted-foreground">Kwota do zapłaty</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-2xl font-bold tabular-nums">{pln(modalTax.amount)}</p>
+                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copy('amount', modalTax.amount.toFixed(2).replace('.', ','))}>
+                    {copiedField === 'amount' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  </Button>
                 </div>
               </div>
 
-              {/* Actions */}
+              <div>
+                <p className="mb-1 text-sm text-muted-foreground">Termin płatności</p>
+                <p className="font-semibold">{plDate(modalTax.due)}</p>
+              </div>
+
+              <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
+                {modalTax.key === 'zus' ? (
+                  <p>
+                    Składki ZUS wpłacasz na <strong>swój indywidualny numer rachunku składkowego</strong>. Znajdziesz go
+                    w PUE/eZUS albo w piśmie z ZUS.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      {modalTax.label} wpłacasz na <strong>swój mikrorachunek podatkowy</strong>. Wygenerujesz go z NIP-u
+                      na stronie podatki.gov.pl.
+                    </p>
+                    <a
+                      href="https://www.podatki.gov.pl/generator-mikrorachunku-podatkowego"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      Generator mikrorachunku <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </>
+                )}
+              </div>
+
               <div className="flex gap-2">
-                <Button 
+                <Button
                   className="flex-1"
                   onClick={() => {
-                    toast.success('Wyślijmy potwierdzenie do księgowej')
+                    toast.success('Dziękujemy! Księgowa zobaczy płatność po zaksięgowaniu wyciągu.')
                     setOpenPaymentModal(null)
                   }}
                 >
-                  <Check className="h-4 w-4 mr-2" />
-                  Potwierdzam płatność
+                  <Check className="mr-2 h-4 w-4" />
+                  Zapłacone
                 </Button>
-                <Button 
-                  variant="outline" 
-                  className="flex-1"
-                  onClick={() => setOpenPaymentModal(null)}
-                >
-                  Anuluj
+                <Button variant="outline" className="flex-1" onClick={() => setOpenPaymentModal(null)}>
+                  Zamknij
                 </Button>
               </div>
             </div>

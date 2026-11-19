@@ -44,6 +44,7 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
+import { currentMonth, recentMonths, monthLabel } from '@/lib/months'
 
 type TaxType = 'zus' | 'vat' | 'pit' | 'cit'
 
@@ -77,7 +78,7 @@ export default function TaxesPage() {
   const { monthlyPeriods, updateMonthlyPeriod, addActivityLog, currentUser } = useDataStore()
   
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
-  const [selectedMonth, setSelectedMonth] = useState('2026-05')
+  const [selectedMonth, setSelectedMonth] = useState(() => currentMonth())
   const [newObligation, setNewObligation] = useState({
     type: 'zus' as TaxType,
     amount: '',
@@ -201,9 +202,9 @@ export default function TaxesPage() {
               <SelectValue placeholder="Miesiąc" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="2026-05">Maj 2026</SelectItem>
-              <SelectItem value="2026-04">Kwiecień 2026</SelectItem>
-              <SelectItem value="2026-03">Marzec 2026</SelectItem>
+              {recentMonths(12).map(m => (
+                <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <Button onClick={() => setIsAddDialogOpen(true)}>
@@ -256,7 +257,7 @@ export default function TaxesPage() {
       {/* Obligations Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Zobowiązania za {selectedMonth === '2026-05' ? 'Maj 2026' : selectedMonth === '2026-04' ? 'Kwiecień 2026' : 'Marzec 2026'}</CardTitle>
+          <CardTitle>Zobowiązania za {monthLabel(selectedMonth)}</CardTitle>
           <CardDescription>
             Lista zobowiązań podatkowych do zapłaty
           </CardDescription>

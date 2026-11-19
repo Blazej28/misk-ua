@@ -1,0 +1,118 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany } from '@/lib/invoicing/api-guard'
+import { monthRange } from '@/lib/months'
+
+export const dynamic = 'force-dynamic'
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/**
+ * GET /api/client/month-summary?company_id=…&month=YYYY-MM
+ * Podsumowanie miesiąca dla pulpitu klienta: checklista dokumentów, podatki do zapłaty
+ * i faktury (sprzedaż z aplikacji, zakupy z KSeF) z tego miesiąca.
+ */
+export async function GET(request: NextRequest) {
+  const sp = request.nextUrl.searchParams
+  const companyId = sp.get('company_id')
+  const month = sp.get('month') ?? ''
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
+
+  const supabase = createServiceRoleClient()
+  const { from, to } = monthRange(month)
+
+  const [checklistRes, taxesRes, salesRes, purchasesRes] = await Promise.all([
+    supabase
+      .from('monthly_checklists')
+      .select('id, month, month_status, client_confirmed_complete, client_confirmed_at')
+      .eq('company_id', companyId!)
+      .eq('month', month)
+      .maybeSingle(),
+    supabase
+      .from('tax_obligations')
+      .select('id, tax_type, amount, due_date, status, paid_amount, notes')
+      .eq('company_id', companyId!)
+      .eq('month', month)
+      .order('due_date', { ascending: true }),
+    supabase
+      .from('sales_invoices')
+      .select('id, number, status, issue_date, buyer_name, gross_total, currency, ksef_status')
+      .eq('company_id', companyId!)
+      .gte('issue_date', from)
+      .lte('issue_date', to)
+      .neq('status', 'cancelled')
+      .order('issue_date', { ascending: false })
+      .limit(200),
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id, invoice_number, issue_date, seller_name, gross_amount, currency')
+      .eq('company_id', companyId!)
+      .eq('subject_type', 'Subject2')
+      .gte('issue_date', from)
+      .lte('issue_date', to)
+      .order('issue_date', { ascending: false })
+      .limit(200),
+  ])
+
+  let items: { id: string; name: string; category: string; status: string }[] = []
+  const checklist = checklistRes.data ?? null
+  if (checklist) {
+    const { data } = await supabase
+      .from('checklist_items')
+      .select('id, name, category, status')
+      .eq('checklist_id', checklist.id)
+      .order('category', { ascending: true })
+    items = data ?? []
+  }
+
+  const sales = salesRes.data ?? []
+  const purchases = purchasesRes.data ?? []
+  const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
+
+  return NextResponse.json({
+    month,
+    checklist,
+    items,
+    taxes: taxesRes.data ?? [],
+    sales: {
+      count: sales.length,
+      gross: sum(sales.filter(s => s.status === 'issued').map(s => s.gross_total)),
+      recent: sales.slice(0, 3),
+    },
+    purchases: {
+      count: purchases.length,
+      gross: sum(purchases.map(p => p.gross_amount)),
+      recent: purchases.slice(0, 3),
+    },
+  })
+}
+
+/** POST { company_id, month } — klient potwierdza komplet dokumentów za miesiąc. */
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => ({}))
+  const companyId: string | undefined = body.company_id
+  const month: string = body.month ?? ''
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
+
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('monthly_checklists')
+    .update({
+      client_confirmed_complete: true,
+      client_confirmed_at: new Date().toISOString(),
+      client_confirmed_by: g.user.id,
+      month_status: 'dokumenty_przyjete',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('company_id', companyId!)
+    .eq('month', month)
+    .select('id, month, month_status, client_confirmed_complete, client_confirmed_at')
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc' }, { status: 404 })
+  return NextResponse.json({ checklist: data })
+}

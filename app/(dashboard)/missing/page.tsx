@@ -49,6 +49,7 @@ import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import type { MissingDocumentType } from '@/lib/types'
 import { toast } from 'sonner'
+import { currentMonth, recentMonths, monthLabel } from '@/lib/months'
 
 const missingTypeLabels: Record<MissingDocumentType, string> = {
   sales_invoice: 'Faktura sprzedaży',
@@ -86,7 +87,7 @@ export default function MissingDocumentsPage() {
   const [sendChannel, setSendChannel] = useState<'whatsapp' | 'panel' | 'both'>('both')
   const [recipients, setRecipients] = useState<any[]>([])
   const [loadingRecipients, setLoadingRecipients] = useState(false)
-  const [selectedMonth, setSelectedMonth] = useState('2026-05')
+  const [selectedMonth, setSelectedMonth] = useState(() => currentMonth())
   const [newMissing, setNewMissing] = useState({
     missing_type: 'cost_invoice' as MissingDocumentType,
     description: '',
@@ -107,7 +108,7 @@ export default function MissingDocumentsPage() {
     
     addMissingDocument({
       company_id: activeCompany.id,
-      month: selectedMonth === 'all' ? '2026-05' : selectedMonth,
+      month: selectedMonth === 'all' ? currentMonth() : selectedMonth,
       missing_type: newMissing.missing_type,
       description: newMissing.description,
       resolved: false,
@@ -167,7 +168,7 @@ export default function MissingDocumentsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           company_id: activeCompany.id,
-          month: selectedMonth === 'all' ? '2026-05' : selectedMonth,
+          month: selectedMonth === 'all' ? currentMonth() : selectedMonth,
           missing_documents: missingDocuments.map(d => ({
             id: d.id,
             description: d.description,
@@ -233,9 +234,9 @@ export default function MissingDocumentsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Wszystkie</SelectItem>
-              <SelectItem value="2026-05">Maj 2026</SelectItem>
-              <SelectItem value="2026-04">Kwiecień 2026</SelectItem>
-              <SelectItem value="2026-03">Marzec 2026</SelectItem>
+              {recentMonths(12).map(m => (
+                <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <Button onClick={() => setIsAddDialogOpen(true)}>

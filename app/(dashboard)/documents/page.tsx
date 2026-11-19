@@ -68,6 +68,7 @@ import { useDataStore } from '@/lib/store'
 import { documentStatusLabels, documentTypeLabels } from '@/lib/mock-data'
 import type { Document, DocumentType, DocumentStatus } from '@/lib/types'
 import { toast } from 'sonner'
+import { currentMonth, recentMonths } from '@/lib/months'
 
 const statusIcons: Record<DocumentStatus, typeof FileText> = {
   received: Clock,
@@ -123,7 +124,7 @@ export default function DocumentsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [monthFilter, setMonthFilter] = useState<string>('2026-05')
+  const [monthFilter, setMonthFilter] = useState<string>(() => currentMonth())
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false)
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null)
@@ -257,7 +258,7 @@ export default function DocumentsPage() {
       formData.append('documentType', newDocument.document_type)
       formData.append('description', newDocument.description)
       formData.append('uploadedBy', currentUser?.id || '')
-      formData.append('month', monthFilter === 'all' ? '2026-05' : monthFilter)
+      formData.append('month', monthFilter === 'all' ? currentMonth() : monthFilter)
       
       const response = await fetch('/api/documents/upload', {
         method: 'POST',
@@ -487,9 +488,9 @@ export default function DocumentsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Wszystkie</SelectItem>
-                <SelectItem value="2026-05">Maj 2026</SelectItem>
-                <SelectItem value="2026-04">Kwiecień 2026</SelectItem>
-                <SelectItem value="2026-03">Marzec 2026</SelectItem>
+                {recentMonths(12).map(m => (
+                  <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
