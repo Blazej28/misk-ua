@@ -344,7 +344,7 @@ export default function ClientDashboard() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg">Ostatnie faktury</CardTitle>
               <Button variant="outline" size="sm" asChild>
-                <Link href="/client/invoices">
+                <Link href="/invoices">
                   Zobacz wszystkie
                   <ArrowRight className="h-4 w-4 ml-1" />
                 </Link>

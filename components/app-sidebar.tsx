@@ -211,9 +211,9 @@ export function AppSidebar() {
       badge: null,
     },
     { 
-      title: 'Moje faktury', 
+      title: 'Faktury', 
       icon: FileText, 
-      href: '/client/invoices',
+      href: '/invoices',
       badge: null,
     },
     { 
