@@ -45,8 +45,8 @@ export function CompanySwitcher() {
   return (
     <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1.5 h-8 px-2">
-          <Building2 className="h-4 w-4 text-primary" />
+        <Button variant="ghost" size="sm" className="gap-2 h-9 rounded-xl px-2.5 hover:bg-muted">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary dark:bg-primary/20"><Building2 className="h-3.5 w-3.5" /></span>
           <span className="font-medium max-w-[120px] truncate">
             {activeCompany ? activeCompany.name : 'Wybierz firmę'}
           </span>

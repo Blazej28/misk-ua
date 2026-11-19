@@ -46,7 +46,6 @@ import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { ThemeVariantSwitcher } from '@/components/theme-variant-switcher'
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -306,21 +305,23 @@ export function AppSidebar() {
   
   return (
     <Sidebar className="border-r-0 dashboard-sidebar">
-      <SidebarHeader className="p-4 pb-6">
+      <SidebarHeader className="px-4 pt-5 pb-5">
         <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
-          <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-2 ring-white/10 group-hover:ring-white/20 transition-all">
-            <Image
-              src="/images/logo.png"
-              alt="Twoja Super Księgowa"
-              fill
-              className="object-cover"
-            />
+          <div className="relative h-11 w-11 shrink-0 rounded-2xl p-[2px] bg-[linear-gradient(140deg,oklch(0.82_0.11_85),oklch(0.70_0.14_166)_55%,oklch(0.45_0.12_262))] shadow-[0_8px_24px_-8px_oklch(0.70_0.14_166/0.55)] transition-transform duration-300 group-hover:scale-[1.04]">
+            <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
+              <Image
+                src="/images/logo.png"
+                alt="Twoja Super Księgowa"
+                fill
+                className="object-cover"
+              />
+            </div>
           </div>
           <div className="flex flex-col sidebar-brand-text">
-            <span className="text-sm font-medium text-sidebar-foreground/70 leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
               Twoja Super
             </span>
-            <span className="text-lg font-bold leading-tight sidebar-brand-accent text-emerald-400">
+            <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent">
               Księgowa
             </span>
           </div>
@@ -331,7 +332,7 @@ export function AppSidebar() {
         {viewMode === 'accountant' && (
           <>
             <SidebarGroup>
-              <SidebarGroupLabel className="text-sidebar-foreground/60">
+              <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
                 KSIĘGOWOŚĆ
               </SidebarGroupLabel>
               <SidebarGroupContent>
@@ -343,7 +344,7 @@ export function AppSidebar() {
                         <SidebarMenuButton 
                           asChild 
                           isActive={pathname === item.href}
-                          className="justify-between"
+                          className="nav-item justify-between"
                         >
                           <Link href={item.href}>
                             <span className="flex items-center gap-3">
@@ -366,7 +367,7 @@ export function AppSidebar() {
             <SidebarSeparator />
 
             <SidebarGroup>
-              <SidebarGroupLabel className="text-sidebar-foreground/60">
+              <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
                 KADRY
               </SidebarGroupLabel>
               <SidebarGroupContent>
@@ -378,7 +379,7 @@ export function AppSidebar() {
                         <SidebarMenuButton 
                           asChild 
                           isActive={pathname === item.href}
-                          className="justify-between"
+                          className="nav-item justify-between"
                         >
                           <Link href={item.href}>
                             <span className="flex items-center gap-3">
@@ -402,16 +403,17 @@ export function AppSidebar() {
         
         {viewMode === 'client' && (
           <SidebarGroup>
-            <SidebarGroupLabel className="text-sidebar-foreground/60">
+            <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
               Panel klienta
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-1">
                 {clientNavItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton 
                       asChild 
                       isActive={pathname === item.href || pathname.startsWith(item.href + '/')}
+                      className="nav-item"
                     >
                       <Link href={item.href}>
                         <item.icon className="h-4 w-4" />
@@ -426,37 +428,30 @@ export function AppSidebar() {
         )}
       </SidebarContent>
       
-      <SidebarFooter className="p-4">
-        <SidebarSeparator className="mb-4" />
-        <div className="flex items-center gap-3">
-          <Avatar className="h-9 w-9 bg-sidebar-accent">
-            <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground text-sm">
-              {getInitials(currentUser.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col flex-1 min-w-0">
-            <span className="text-sm font-medium text-sidebar-foreground truncate">
-              {currentUser.name}
-            </span>
-            <span className="text-xs text-sidebar-foreground/60 truncate">
-              {currentUser.email}
-            </span>
+      <SidebarFooter className="p-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.045] p-3 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)] backdrop-blur">
+          <div className="flex items-center gap-3">
+            <Avatar className="h-10 w-10 ring-2 ring-white/10">
+              <AvatarFallback className="bg-[linear-gradient(140deg,oklch(0.74_0.14_166),oklch(0.50_0.12_200))] text-[13px] font-semibold text-white">
+                {getInitials(currentUser.name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col flex-1 min-w-0">
+              <span className="text-sm font-semibold text-sidebar-foreground truncate">
+                {currentUser.name}
+              </span>
+              <span className="text-xs text-sidebar-foreground/55 truncate">
+                {currentUser.email}
+              </span>
+            </div>
           </div>
-        </div>
-        <SidebarMenu className="mt-3">
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild size="sm">
-              <Link href="/help" className="text-sidebar-foreground/70">
-                <HelpCircle className="h-4 w-4" />
-                Pomoc
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-        
-        {/* Theme Variant Switcher */}
-        <div className="mt-3 pt-3 border-t border-sidebar-border">
-          <ThemeVariantSwitcher compact />
+          <Link
+            href="/help"
+            className="mt-3 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-sidebar-foreground/65 transition-colors hover:bg-white/[0.06] hover:text-sidebar-foreground"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            Pomoc i wsparcie
+          </Link>
         </div>
       </SidebarFooter>
     </Sidebar>

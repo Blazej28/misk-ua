@@ -20,12 +20,12 @@ import {
   Copy,
   Check,
   Shield,
+  ChevronRight,
+  FolderOpen,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { Separator } from '@/components/ui/separator'
 import {
   Dialog,
   DialogContent,
@@ -89,102 +89,121 @@ export default function ClientDashboard() {
   
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            {activeCompany.name}
-          </h1>
-        </div>
-        <p className="text-muted-foreground">
-          Panel klienta - Maj 2026
-        </p>
-      </div>
-      
-      {/* Status Card */}
-      <Card className="border-l-4 border-l-primary">
-        <CardContent className="p-6">
-          <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-            <div className="flex-1">
-              <div className="flex items-center gap-3 mb-3">
-                <Calendar className="h-5 w-5 text-primary" />
-                <span className="text-lg font-semibold">Status miesiąca: Maj 2026</span>
+      {/* Hero: firma + status miesiąca */}
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[linear-gradient(135deg,oklch(0.27_0.09_262)_0%,oklch(0.21_0.07_262)_55%,oklch(0.24_0.07_215)_100%)] p-6 text-white shadow-lift sm:p-8">
+        <div className="pointer-events-none absolute -top-24 -left-20 h-72 w-72 rounded-full bg-[oklch(0.70_0.14_166/0.28)] blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 -bottom-28 h-80 w-80 rounded-full bg-[oklch(0.82_0.11_85/0.16)] blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(1_0_0/0.06)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(180deg,black,transparent_70%)]" />
+
+        <div className="relative flex flex-col gap-8 lg:flex-row lg:items-stretch">
+          <div className="flex-1">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+                <Building2 className="h-5 w-5 text-[oklch(0.85_0.12_166)]" />
+              </span>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Panel klienta</p>
+                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  {activeCompany.name}
+                </h1>
               </div>
+            </div>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-2 text-sm font-medium text-white/80">
+                <Calendar className="h-4 w-4 text-[oklch(0.85_0.12_166)]" />
+                Status miesiąca: Maj 2026
+              </span>
               {period ? (
-                <Badge 
-                  variant="outline" 
-                  className={`${monthStatusColors[period.status]} border-0 text-sm px-3 py-1`}
+                <Badge
+                  variant="outline"
+                  className={`${monthStatusColors[period.status]} border-0 px-3 py-1 text-xs font-semibold shadow-sm`}
                 >
                   {monthStatusLabels[period.status]}
                 </Badge>
               ) : (
-                <Badge variant="outline">Brak danych</Badge>
+                <Badge variant="outline" className="border-white/20 text-white/80">Brak danych</Badge>
               )}
-              
-              <div className="mt-4">
-                <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-muted-foreground">Kompletność dokumentów</span>
-                  <span className="font-medium">{progress}%</span>
-                </div>
-                <Progress value={progress} className="h-2" />
-                <p className="text-xs text-muted-foreground mt-1">
-                  {period?.received_documents || 0} z {totalExpectedDocs} dokumentów
-                </p>
-              </div>
             </div>
-            
-            <Separator orientation="vertical" className="h-24 hidden lg:block" />
-            
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-muted-foreground">Co trzeba zrobić:</p>
-              {missingDocs.length > 0 ? (
-                <ul className="space-y-1">
-                  {missingDocs.slice(0, 3).map((doc) => (
-                    <li key={doc.id} className="flex items-center gap-2 text-sm">
-                      <AlertTriangle className="h-4 w-4 text-orange-500" />
-                      <span>{doc.description}</span>
-                    </li>
-                  ))}
-                  {missingDocs.length > 3 && (
-                    <li className="text-sm text-muted-foreground">
-                      +{missingDocs.length - 3} więcej...
-                    </li>
-                  )}
-                </ul>
-              ) : (
-                <div className="flex items-center gap-2 text-sm text-emerald-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Wszystkie dokumenty kompletne!</span>
-                </div>
-              )}
+
+            <div className="mt-5 max-w-2xl">
+              <div className="mb-2 flex items-end justify-between">
+                <span className="text-sm text-white/65">Kompletność dokumentów</span>
+                <span className="text-3xl font-bold tracking-tight tabular-nums">
+                  {progress}<span className="text-lg text-white/60">%</span>
+                </span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
+                <div
+                  className="h-full rounded-full bg-[linear-gradient(90deg,oklch(0.70_0.14_166),oklch(0.84_0.13_150))] shadow-[0_0_16px_oklch(0.75_0.14_166/0.6)] transition-[width] duration-700"
+                  style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-white/55">
+                {period?.received_documents || 0} z {totalExpectedDocs} dokumentów
+              </p>
             </div>
           </div>
-        </CardContent>
-      </Card>
-      
-      {/* Quick Actions */}
+
+          <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md lg:w-[380px]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Co trzeba zrobić</p>
+            {missingDocs.length > 0 ? (
+              <ul className="space-y-2.5">
+                {missingDocs.slice(0, 3).map((doc) => (
+                  <li key={doc.id} className="flex items-start gap-2.5 text-sm text-white/90">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[oklch(0.80_0.15_70/0.18)]">
+                      <AlertTriangle className="h-3 w-3 text-[oklch(0.85_0.15_75)]" />
+                    </span>
+                    <span>{doc.description}</span>
+                  </li>
+                ))}
+                {missingDocs.length > 3 && (
+                  <li className="text-sm text-white/55">
+                    +{missingDocs.length - 3} więcej...
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-[oklch(0.85_0.12_166)]">
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Wszystkie dokumenty kompletne!</span>
+              </div>
+            )}
+            <Link
+              href="/client/documents?upload=1"
+              className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[oklch(0.25_0.08_262)] shadow-[0_8px_20px_-8px_oklch(0_0_0/0.5)] transition-all hover:-translate-y-px hover:bg-white/95"
+            >
+              <Upload className="h-4 w-4" />
+              Dodaj dokument
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Szybkie akcje */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Button size="lg" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/client/documents?upload=1">
-            <Upload className="h-6 w-6" />
-            <span className="font-semibold">Dodaj dokument</span>
+        {[
+          { href: '/client/documents', icon: FolderOpen, title: 'Moje dokumenty', desc: 'Wszystkie przesłane pliki', tone: 'from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)]' },
+          { href: '/client/help', icon: Bot, title: 'Zapytaj AI', desc: 'Odpowiedzi na pytania o podatki', tone: 'from-[oklch(0.55_0.15_262)] to-[oklch(0.40_0.13_262)]' },
+          { href: '/integrations', icon: MessageSquare, title: 'Integracje', desc: 'Połącz bank, KSeF i komunikatory', tone: 'from-[oklch(0.80_0.12_85)] to-[oklch(0.68_0.13_60)]' },
+        ].map(({ href, icon: Icon, title, desc, tone }) => (
+          <Link
+            key={title}
+            href={href}
+            className="group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+          >
+            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tone} text-white shadow-[0_8px_18px_-8px_oklch(0.3_0.08_262/0.6)]`}>
+              <Icon className="h-5 w-5" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold tracking-tight">{title}</span>
+              <span className="truncate text-sm text-muted-foreground">{desc}</span>
+            </span>
+            <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
           </Link>
-        </Button>
-        <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2 border-primary/50 hover:bg-primary/5" asChild>
-          <Link href="/client/help">
-            <Bot className="h-6 w-6" />
-            <span className="font-semibold">Zapytaj AI</span>
-          </Link>
-        </Button>
-        <Button size="lg" variant="outline" className="h-auto py-4 flex flex-col gap-2" asChild>
-          <Link href="/integrations">
-            <MessageSquare className="h-6 w-6" />
-            <span className="font-semibold">Integracje</span>
-          </Link>
-        </Button>
+        ))}
       </div>
-      
+
       {/* Taxes Section */}
       <Card>
         <CardHeader className="pb-3">

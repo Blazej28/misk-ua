@@ -13,7 +13,7 @@ const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => 
   loading: () => <div className="w-64 bg-sidebar" />
 })
 const AppHeader = dynamic(() => import('@/components/app-header').then(mod => ({ default: mod.AppHeader })), {
-  loading: () => <div className="h-16 border-b bg-white" />
+  loading: () => <div className="h-16 border-b bg-background/80" />
 })
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
@@ -47,11 +47,11 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         <div className="contents print:hidden">
           <AppSidebar />
         </div>
-        <SidebarInset>
+        <SidebarInset className="dashboard-inset">
           <div className="contents print:hidden">
             <AppHeader />
           </div>
-          <main className="flex-1 overflow-auto p-4 lg:p-6 dashboard-main">
+          <main className="flex-1 overflow-auto p-4 lg:px-8 lg:py-6 dashboard-main">
             {children}
           </main>
         </SidebarInset>
