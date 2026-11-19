@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
 import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
@@ -57,6 +59,23 @@ function ItemsTable({ items, currency, title }: { items: SalesInvoiceItem[]; cur
         </tbody>
       </table>
     </div>
+  )
+}
+
+function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 1, width: 132, errorCorrectionLevel: 'M' })
+      .then(setSrc)
+      .catch(() => setSrc(null))
+  }, [url])
+  if (!src) return null
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="flex w-[150px] flex-col items-center text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="Kod QR KSeF" width={132} height={132} />
+      <span className="mt-1 break-all text-[9px] leading-tight text-neutral-700">{ksefNumber}</span>
+    </a>
   )
 }
 
@@ -200,6 +219,13 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
       </div>
 
       {inv.notes && <p className="mt-6 whitespace-pre-wrap border-t border-neutral-200 pt-3 text-xs">{inv.notes}</p>}
+
+      {inv.ksef_qr_url && inv.ksef_number && (
+        <div className="mt-6 flex items-end gap-4 border-t border-neutral-200 pt-4 text-xs text-neutral-600">
+          <KsefQr url={inv.ksef_qr_url} ksefNumber={inv.ksef_number} />
+          <p>Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.</p>
+        </div>
+      )}
     </div>
   )
 }
