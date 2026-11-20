@@ -153,8 +153,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
   const isCorrection = !!correctId || existing?.kind === 'KOR'
-  const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ'>(
-    initialKind === 'ZAL' || initialKind === 'ROZ' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
+  const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ' | 'PRO'>(
+    initialKind === 'ZAL' || initialKind === 'ROZ' || initialKind === 'PRO' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
   )
   const [advanceAmount, setAdvanceAmount] = useState('')
   const [advanceOptions, setAdvanceOptions] = useState<AdvanceRow[]>([])
@@ -211,7 +211,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           const r = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${invoiceId}`)
           if (off) return
           setExisting(r.invoice)
-          if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ') setKind(r.invoice.kind)
+          if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ' || r.invoice.kind === 'PRO') setKind(r.invoice.kind)
           setAdvanceAmount(s(r.invoice.advance_amount))
           setAdvanceIds((r.invoice.advance_invoices ?? []).map(a => a.id))
           setF(p => ({
@@ -510,6 +510,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   <SelectItem value="VAT">Faktura VAT</SelectItem>
                   <SelectItem value="ZAL">Faktura zaliczkowa</SelectItem>
                   <SelectItem value="ROZ">Faktura końcowa (rozlicza zaliczki)</SelectItem>
+                  <SelectItem value="PRO">Faktura proforma</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -519,6 +520,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               {kind === 'ROZ' &&
                 'Wpisz pozycje całego zamówienia i zaznacz zaliczki. Faktura pokaże kwotę pozostałą do zapłaty.'}
               {kind === 'VAT' && 'Zwykła faktura sprzedaży.'}
+              {kind === 'PRO' && 'Dokument do zapłaty z góry. Nie jest fakturą VAT, nie trafia do KSeF ani do rejestrów VAT. Po wpłacie zamienisz ją na fakturę jednym kliknięciem.'}
             </p>
             {isAdvance && (
               <div className="space-y-1.5">

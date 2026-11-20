@@ -71,6 +71,7 @@ export async function openInvoices(companyId: string): Promise<PaymentTarget[]> 
       .select(TARGET_COLUMNS.app)
       .eq('company_id', companyId)
       .eq('status', 'issued')
+      .neq('kind', 'PRO')
       .in('payment_status', ['unpaid', 'partial'])
       .gt('gross_total', 0)
       .limit(2000),

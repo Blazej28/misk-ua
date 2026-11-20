@@ -109,6 +109,24 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
     }
   }
 
+  const convertProforma = async () => {
+    if (!data) return
+    if (data.invoice.converted_invoice_id) {
+      router.push(`/invoices/sales/${data.invoice.converted_invoice_id}`)
+      return
+    }
+    setBusy('convert')
+    try {
+      const r = await api<{ id: string }>(`/api/invoicing/invoices/${id}/convert`, { method: 'POST' })
+      toast.success('Utworzono szkic faktury VAT z proformy. Sprawdź daty i wystaw.')
+      router.push(`/invoices/sales/${r.id}/edit`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const downloadXml = async () => {
     const res = await fetch(`/api/invoicing/invoices/${id}/xml`)
     if (!res.ok) {
@@ -150,12 +168,13 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             <h1 className="text-2xl font-bold">{inv.number ?? 'Szkic faktury'}</h1>
             <div className="mt-1 flex flex-wrap gap-2">
               <Badge variant={inv.status === 'issued' ? 'default' : 'outline'}>{INVOICE_STATUS[inv.status]}</Badge>
-              {inv.status === 'issued' && (
+              {inv.status === 'issued' && inv.kind !== 'PRO' && (
                 <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>KSeF: {ks.label}</Badge>
               )}
               {inv.kind === 'KOR' && <Badge variant="secondary">korekta</Badge>}
               {inv.kind === 'ZAL' && <Badge variant="secondary">zaliczkowa</Badge>}
               {inv.kind === 'ROZ' && <Badge variant="secondary">końcowa</Badge>}
+              {inv.kind === 'PRO' && <Badge variant="secondary">proforma</Badge>}
             </div>
           </div>
         </div>
@@ -192,13 +211,19 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               </Link>
             </Button>
           )}
-          {inv.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
+          {inv.status === 'issued' && inv.kind === 'PRO' && (
+            <Button onClick={convertProforma} disabled={!!busy}>
+              {busy === 'convert' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FilePlus2 className="mr-2 h-4 w-4" />}
+              {inv.converted_invoice_id ? 'Przejdź do faktury' : 'Zamień na fakturę VAT'}
+            </Button>
+          )}
+          {inv.status === 'issued' && inv.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
             <Button onClick={sendToKsef} disabled={!!busy}>
               {busy === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
               {inv.ksef_status === 'not_sent' ? 'Wyślij do KSeF' : 'Wyślij ponownie'}
             </Button>
           )}
-          {(['processing', 'sending'].includes(inv.ksef_status) || (inv.ksef_status === 'accepted' && !inv.has_upo)) && (
+          {inv.kind !== 'PRO' && (['processing', 'sending'].includes(inv.ksef_status) || (inv.ksef_status === 'accepted' && !inv.has_upo)) && (
             <Button variant="outline" onClick={checkStatus} disabled={!!busy}>
               {busy === 'status' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
               {inv.ksef_status === 'accepted' ? 'Pobierz UPO' : 'Sprawdź status'}
@@ -211,7 +236,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               </a>
             </Button>
           )}
-          {inv.status === 'issued' && (
+          {inv.status === 'issued' && inv.kind !== 'PRO' && (
             <Button variant="outline" onClick={downloadXml} disabled={!!busy}>
               <FileCode2 className="mr-2 h-4 w-4" /> XML FA(3)
             </Button>
@@ -219,7 +244,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           {inv.status === 'issued' && inv.kind === 'VAT' && (
             <RecurringButton invoiceId={id} issueDate={inv.issue_date} dueDate={inv.due_date} />
           )}
-          {inv.status === 'issued' && inv.payment_status !== 'paid' && inv.due_date && inv.due_date < new Date().toISOString().slice(0, 10) && (
+          {inv.status === 'issued' && inv.kind !== 'PRO' && inv.payment_status !== 'paid' && inv.due_date && inv.due_date < new Date().toISOString().slice(0, 10) && (
             <Button variant="outline" asChild>
               <Link href={`/invoices/sales/${id}/wezwanie`}>
                 <Gavel className="mr-2 h-4 w-4" /> Wezwanie do zapłaty

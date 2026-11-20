@@ -8,6 +8,7 @@ export type NumberReset = 'monthly' | 'yearly' | 'never'
 
 export const DEFAULT_NUMBER_PATTERN = '{NR}/{MM}/{RRRR}'
 export const DEFAULT_CORRECTION_PATTERN = 'KOR/{NR}/{MM}/{RRRR}'
+export const DEFAULT_PROFORMA_PATTERN = 'PRO/{NR}/{MM}/{RRRR}'
 
 export function numberPeriod(issueDate: string, reset: NumberReset): string {
   const [y, m] = issueDate.slice(0, 10).split('-')

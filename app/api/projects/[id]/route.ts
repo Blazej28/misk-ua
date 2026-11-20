@@ -34,6 +34,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .select(TARGET_COLUMNS.app)
       .eq('company_id', p.company_id)
       .eq('status', 'issued')
+      .neq('kind', 'PRO')
       .is('project_id', null)
       .order('issue_date', { ascending: false })
       .limit(300),

@@ -158,13 +158,17 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   const supabase = createServiceRoleClient()
   const { data: rows } = await supabase
     .from('sales_invoices')
-    .select('id, company_id, number, status, ksef_status')
+    .select('id, company_id, number, status, ksef_status, kind')
     .in('id', invoiceIds)
     .eq('company_id', companyId)
   const results: SendResult[] = []
   const todo: { id: string; number: string | null; xml: string; hash: string }[] = []
 
   for (const r of rows ?? []) {
+    if (r.kind === 'PRO') {
+      results.push({ id: r.id, number: r.number, status: 'error', message: 'Proforma nie jest fakturą VAT i nie trafia do KSeF' })
+      continue
+    }
     if (r.status !== 'issued') {
       results.push({ id: r.id, number: r.number, status: 'error', message: 'Faktura nie jest wystawiona' })
       continue

@@ -141,7 +141,7 @@ export async function usedSeqFloor(
   pattern: string,
   reset: NumberReset,
   issueDate: string,
-  series: 'VAT' | 'KOR',
+  series: 'VAT' | 'KOR' | 'PRO',
 ): Promise<number> {
   const re = patternRegex(pattern, reset, issueDate)
   const period = numberPeriod(issueDate, reset)

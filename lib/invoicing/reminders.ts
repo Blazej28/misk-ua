@@ -36,6 +36,7 @@ export async function runPaymentReminders(deadline: number, today = new Date().t
       .select('*')
       .eq('company_id', s.company_id)
       .eq('status', 'issued')
+      .neq('kind', 'PRO')
       .neq('payment_status', 'paid')
       .eq('reminders_disabled', false)
       .not('buyer_email', 'is', null)

@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
-import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, type NumberReset } from './numbering'
+import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, DEFAULT_PROFORMA_PATTERN, type NumberReset } from './numbering'
 import { getVatRate, isVatRateCode } from './vat'
 import { detectFromKsef, usedSeqFloor } from './ksef-numbering'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
@@ -10,7 +10,7 @@ import { cleanNip, isValidNip, cleanAccount } from './validators'
  * Wszystko po stronie serwera; trasy API sprawdzają wcześniej dostęp do firmy.
  */
 
-export const INVOICE_KINDS = ['VAT', 'KOR', 'ZAL', 'ROZ', 'UPR'] as const
+export const INVOICE_KINDS = ['VAT', 'KOR', 'ZAL', 'ROZ', 'UPR', 'PRO'] as const
 export type InvoiceKind = (typeof INVOICE_KINDS)[number]
 
 /** Faktura po wysłaniu do KSeF (lub w trakcie) nie może być już zmieniana – tylko korygowana. */
@@ -315,10 +315,13 @@ export async function issueInvoice(invoiceId: string): Promise<{ number: string 
     const detected = s ? null : await detectFromKsef(supabase, String(inv.company_id))
     const reset = ((s?.number_reset as NumberReset) ?? detected?.reset ?? 'monthly') as NumberReset
     const isKor = inv.kind === 'KOR'
-    const series = isKor ? 'KOR' : 'VAT'
+    const isPro = inv.kind === 'PRO'
+    const series = isKor ? 'KOR' : isPro ? 'PRO' : 'VAT'
     const pattern = isKor
       ? s?.correction_pattern ?? DEFAULT_CORRECTION_PATTERN
-      : s?.number_pattern ?? detected?.pattern ?? DEFAULT_NUMBER_PATTERN
+      : isPro
+        ? DEFAULT_PROFORMA_PATTERN
+        : s?.number_pattern ?? detected?.pattern ?? DEFAULT_NUMBER_PATTERN
     period = numberPeriod(inv.issue_date, reset)
     // Do 5 prób, gdyby numer był już zajęty (np. wpisany ręcznie wcześniej)
     for (let attempt = 0; attempt < 5 && !number; attempt++) {

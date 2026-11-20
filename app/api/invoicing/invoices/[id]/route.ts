@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const forIssue = !!body.issue || inv.status === 'issued'
   // Rodzaj można zmienić tylko w szkicu (i nigdy z/na korektę)
   const kind = (
-    inv.status === 'draft' && inv.kind !== 'KOR' && ['VAT', 'ZAL', 'ROZ'].includes(String(body.kind)) ? body.kind : inv.kind
+    inv.status === 'draft' && inv.kind !== 'KOR' && ['VAT', 'ZAL', 'ROZ', 'PRO'].includes(String(body.kind)) ? body.kind : inv.kind
   ) as InvoiceInput['kind']
   let advanceRefs: InvoiceInput['advance_refs'] = undefined
   if (kind === 'ROZ') {
@@ -143,7 +143,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
 
   // Jeśli to był ostatni numer w serii, zwalniamy go, żeby następna faktura dostała ten sam numer
   if (inv.number && inv.number_seq && inv.number_period) {
-    const series = inv.kind === 'KOR' ? 'KOR' : 'VAT'
+    const series = inv.kind === 'KOR' ? 'KOR' : inv.kind === 'PRO' ? 'PRO' : 'VAT'
     await supabase
       .from('invoice_counters')
       .update({ last_number: Number(inv.number_seq) - 1, updated_at: new Date().toISOString() })

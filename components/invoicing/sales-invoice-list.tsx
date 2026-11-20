@@ -55,7 +55,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     return () => clearTimeout(t)
   }, [load])
 
-  const sendable = (r: SalesInvoiceListRow) => r.source !== 'ksef' && r.status === 'issued' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const sendable = (r: SalesInvoiceListRow) => r.source !== 'ksef' && r.status === 'issued' && r.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
     setSelected(prev => {
       const n = new Set(prev)
@@ -268,6 +268,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       {r.kind === 'KOR' && <Badge variant="secondary" className="ml-2">korekta</Badge>}
                       {r.kind === 'ZAL' && <Badge variant="secondary" className="ml-2">zaliczkowa</Badge>}
                       {r.kind === 'ROZ' && <Badge variant="secondary" className="ml-2">końcowa</Badge>}
+                      {r.kind === 'PRO' && <Badge variant="secondary" className="ml-2">proforma</Badge>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{r.issue_date}</TableCell>
                     <TableCell className="max-w-[260px]">
@@ -298,7 +299,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       {r.status === 'issued' && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>
                     <TableCell>
-                      {r.status === 'issued' ? (
+                      {r.status === 'issued' && r.kind !== 'PRO' ? (
                         <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>
                           {ks.label}
                         </Badge>

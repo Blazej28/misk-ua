@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
       .gte('issue_date', from)
       .lte('issue_date', to)
       .neq('status', 'cancelled')
+      .neq('kind', 'PRO')
       .order('issue_date', { ascending: false })
       .limit(200),
     supabase

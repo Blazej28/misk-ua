@@ -13,6 +13,7 @@ export async function getInvoiceXml(
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (!inv) return { errors: ['Nie znaleziono faktury'] }
+  if (inv.kind === 'PRO') return { errors: ['Proforma nie ma XML FA(3). Zamień ją na fakturę VAT.'] }
   if (inv.xml_content) {
     return { xml: inv.xml_content, hash: inv.xml_hash ?? sha256b64(inv.xml_content), number: inv.number, stored: true }
   }

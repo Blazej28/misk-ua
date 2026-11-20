@@ -55,7 +55,7 @@ export async function projectInvoices(projectIds: string[]) {
   if (!projectIds.length) return [] as (PaymentTarget & { summary: ReturnType<typeof paymentSummary> })[]
   const supabase = createServiceRoleClient()
   const [app, ksef] = await Promise.all([
-    supabase.from('sales_invoices').select(TARGET_COLUMNS.app).in('project_id', projectIds).neq('status', 'cancelled'),
+    supabase.from('sales_invoices').select(TARGET_COLUMNS.app).in('project_id', projectIds).neq('status', 'cancelled').neq('kind', 'PRO'),
     supabase.from('ksef_imported_invoices').select(TARGET_COLUMNS.ksef).in('project_id', projectIds),
   ])
   return [

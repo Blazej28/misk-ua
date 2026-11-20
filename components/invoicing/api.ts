@@ -30,6 +30,8 @@ export interface SalesInvoiceListRow {
   ksef_number: string | null
   ksef_error: string | null
   corrected_invoice_id: string | null
+  converted_invoice_id?: string | null
+  proforma_id?: string | null
   /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
   source?: 'app' | 'ksef'
 }
@@ -49,6 +51,7 @@ export const INVOICE_KIND_LABEL: Record<string, string> = {
   ZAL: 'Faktura zaliczkowa',
   ROZ: 'Faktura końcowa (rozliczeniowa)',
   UPR: 'Faktura uproszczona',
+  PRO: 'Faktura proforma',
 }
 
 export interface SalesInvoiceItem {

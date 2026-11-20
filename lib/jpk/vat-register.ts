@@ -103,6 +103,7 @@ export async function buildVatRegister(
     .select('id, kind, number, issue_date, sale_date, currency, exchange_rate, vat_breakdown, buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id, buyer_country, buyer_name, ksef_number, ksef_status')
     .eq('company_id', companyId)
     .eq('status', 'issued')
+    .neq('kind', 'PRO')
     .gte('issue_date', shift(from, -92))
     .lte('issue_date', shift(to, 92))
     .order('issue_date')
