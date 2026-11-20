@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'invoices')
   if (g.error) return g.error
   const c = cleanCategory(body)
   if (!c.name) return NextResponse.json({ error: 'Podaj nazwę kategorii' }, { status: 400 })

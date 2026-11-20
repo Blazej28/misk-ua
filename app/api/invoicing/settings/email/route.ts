@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'invoices')
   if (g.error) return g.error
   const str = (v: unknown, max = 20000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
   const reply = str(body.email_reply_to, 200)

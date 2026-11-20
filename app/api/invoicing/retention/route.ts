@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   if (!ref) return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
   const t = await loadTarget(ref)
   if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
-  const g = await guardCompany(t.company_id)
+  const g = await guardCompany(t.company_id, 'invoices')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
 

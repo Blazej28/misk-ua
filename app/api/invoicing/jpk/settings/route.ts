@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = b.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'finance')
   if (g.error) return g.error
   const str = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
   const office = str(b.jpk_tax_office, 4)

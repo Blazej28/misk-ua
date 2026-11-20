@@ -11,7 +11,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const s = await loadSchedule(id)
   if (!s) return NextResponse.json({ error: 'Nie znaleziono harmonogramu' }, { status: 404 })
-  const g = await guardCompany(s.company_id)
+  const g = await guardCompany(s.company_id, 'invoices')
   if (g.error) return g.error
   const r = await generateFromSchedule(s)
   if (!r.invoiceId) return NextResponse.json({ error: r.error ?? 'Nie udało się utworzyć faktury' }, { status: 400 })

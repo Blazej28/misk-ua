@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean }
-  const g = await guardCompany(body.company_id)
+  const g = await guardCompany(body.company_id, 'invoices')
   if (g.error) return g.error
 
   if (body.kind === 'ROZ') {

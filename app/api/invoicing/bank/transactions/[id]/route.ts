@@ -24,7 +24,7 @@ async function load(id: string) {
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const tx = await load((await params).id)
   if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
-  const g = await guardCompany(tx.company_id)
+  const g = await guardCompany(tx.company_id, 'finance')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as { action?: string; parts?: { source: string; id: string; amount: number }[] }
   const supabase = createServiceRoleClient()
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const tx = await load((await params).id)
   if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
-  const g = await guardCompany(tx.company_id)
+  const g = await guardCompany(tx.company_id, 'finance')
   if (g.error) return g.error
   try {
     await undoMatch(tx)

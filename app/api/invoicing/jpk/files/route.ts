@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = b.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'finance')
   if (g.error) return g.error
   const year = Number(b.year)
   const month = Number(b.month)

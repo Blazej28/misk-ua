@@ -15,7 +15,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     .eq('id', paymentId)
     .maybeSingle()
   if (!p) return NextResponse.json({ error: 'Nie znaleziono wpłaty' }, { status: 404 })
-  const g = await guardCompany(p.company_id)
+  const g = await guardCompany(p.company_id, 'invoices')
   if (g.error) return g.error
   const { error } = await supabase.from('sales_invoice_payments').delete().eq('id', paymentId)
   if (error) return dbError(error.message)

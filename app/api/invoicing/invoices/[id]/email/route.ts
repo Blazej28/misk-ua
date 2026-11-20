@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const inv = await loadInvoice(id)
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  const g = await guardCompany(inv.company_id)
+  const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
   if (inv.status !== 'issued') return NextResponse.json({ error: 'Wysłać można tylko wystawioną fakturę' }, { status: 409 })
 

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 /** PUT /api/invoicing/settings/logo — body { company_id, logo: data URL | null } */
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { company_id?: string; logo?: string | null }
-  const g = await guardCompany(body.company_id)
+  const g = await guardCompany(body.company_id, 'invoices')
   if (g.error) return g.error
   const logo = body.logo ?? null
   if (logo !== null && (typeof logo !== 'string' || logo.length > MAX || !OK.test(logo))) {

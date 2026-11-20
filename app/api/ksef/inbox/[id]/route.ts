@@ -37,7 +37,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const { supabase, invoice } = await loadInvoice(id)
   if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role))) {
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, 'documents'))) {
     return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
   }
 

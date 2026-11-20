@@ -16,7 +16,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const row = await load(id)
   if (!row) return NextResponse.json({ error: 'Nie znaleziono konta' }, { status: 404 })
-  const g = await guardCompany(row.company_id)
+  const g = await guardCompany(row.company_id, 'finance')
   if (g.error) return g.error
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -52,7 +52,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const row = await load(id)
   if (!row) return NextResponse.json({ error: 'Nie znaleziono konta' }, { status: 404 })
-  const g = await guardCompany(row.company_id)
+  const g = await guardCompany(row.company_id, 'finance')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('company_bank_accounts').delete().eq('id', id)
