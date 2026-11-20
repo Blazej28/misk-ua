@@ -8,8 +8,14 @@ import { put } from '@vercel/blob'
  */
 export const FILES_ROUTE_PREFIX = '/api/files/'
 
-/** Dozwolone ścieżki: documents/<companyId>/... oraz whatsapp/<plik> (bez "..", bez ukośnika na początku). */
-const SAFE_PATH = /^(documents\/[A-Za-z0-9_-]+\/[A-Za-z0-9._\/-]+|whatsapp\/[A-Za-z0-9._-]+)$/
+/**
+ * Dozwolone ścieżki (bez "..", bez ukośnika na początku):
+ * - documents/<companyId>/...
+ * - whatsapp/<plik>
+ * - messages/<companyId>/<threadId>/<plik> – załączniki wiadomości, widoczne tylko dla uczestników rozmowy
+ */
+const SAFE_PATH =
+  /^(documents\/[A-Za-z0-9_-]+\/[A-Za-z0-9._\/-]+|whatsapp\/[A-Za-z0-9._-]+|messages\/[A-Za-z0-9_-]+\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+)$/
 
 export function isSafeBlobPath(pathname: string): boolean {
   return SAFE_PATH.test(pathname) && !pathname.split('/').some(seg => seg === '..' || seg === '.' || seg === '')
@@ -23,6 +29,12 @@ export function fileRouteUrl(pathname: string): string {
 export function companyIdFromDocumentPath(pathname: string): string | null {
   const m = /^documents\/([A-Za-z0-9_-]+)\//.exec(pathname)
   return m ? m[1] : null
+}
+
+/** Firma i rozmowa z ścieżki załącznika wiadomości, w pozostałych przypadkach null. */
+export function messagePathInfo(pathname: string): { companyId: string; threadId: string } | null {
+  const m = /^messages\/([A-Za-z0-9_-]+)\/([0-9a-f-]{36})\/[A-Za-z0-9._-]+$/.exec(pathname)
+  return m ? { companyId: m[1], threadId: m[2] } : null
 }
 
 export async function putPrivateFile(pathname: string, body: Blob | ArrayBuffer | Buffer | File, contentType: string) {
