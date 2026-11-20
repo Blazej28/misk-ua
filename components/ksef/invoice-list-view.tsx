@@ -5,7 +5,10 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2 } from 'lucide-react'
+import { Plus, Download, Loader2, Settings2 } from 'lucide-react'
+import Link from 'next/link'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
 import { toast } from 'sonner'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
@@ -89,6 +92,10 @@ export function InvoiceListView({
   // Wybór miesiąca i „niezapłacone” — na listach o stałym typie (Zakupy)
   const [month, setMonth] = useState(initial.month ?? (fixedSubjectType ? currentMonth() : 'all'))
   const [unpaid, setUnpaid] = useState(initial.unpaid)
+  // Kategorie kosztów: tylko na liście zakupów
+  const withCategories = fixedSubjectType === 'Subject2'
+  const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [category, setCategory] = useState(searchParams.get('kat') || 'all')
   const range = monthRange(month)
   const effFrom = range ? range.from : dateFrom
   const effTo = range ? range.to : dateTo
@@ -107,6 +114,7 @@ export function InvoiceListView({
         ...(effFrom && { dateFrom: effFrom }),
         ...(effTo && { dateTo: effTo }),
         ...(unpaid && { payment: 'unpaid' }),
+        ...(withCategories && category !== 'all' && { category }),
       })
 
       const response = await fetch(`/api/ksef/invoices?${params}`)
@@ -143,7 +151,39 @@ export function InvoiceListView({
   useEffect(() => {
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, category, activeCompany?.id])
+
+  useEffect(() => {
+    if (!withCategories || !activeCompany?.id) return
+    let off = false
+    fetch(`/api/invoicing/categories?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : { categories: [] }))
+      .then(d => {
+        if (!off) setCategories(d.categories ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [withCategories, activeCompany?.id])
+
+  const changeCategory = async (invoice: KsefImportedInvoice, categoryId: string | null) => {
+    const prev = invoice.category_id ?? null
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: categoryId } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category_id: categoryId }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Nie zapisano kategorii')
+      // Przy filtrze po kategorii faktura może wypaść z listy
+      if (category !== 'all') fetchInvoices(pagination.page)
+    } catch (e) {
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: prev } : i)))
+      toast.error((e as Error).message)
+    }
+  }
 
   // Odświeżenie po automatycznym pobraniu z KSeF (raz dziennie po zalogowaniu)
   useEffect(() => {
@@ -159,11 +199,13 @@ export function InvoiceListView({
     sp.set('m', month)
     if (unpaid) sp.set('unpaid', '1')
     else sp.delete('unpaid')
+    if (withCategories && category !== 'all') sp.set('kat', category)
+    else sp.delete('kat')
     if (pagination.page > 1) sp.set('p', String(pagination.page))
     else sp.delete('p')
     const next = `${pathname}?${sp.toString()}`
     if (next !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', next)
-  }, [fixedSubjectType, month, unpaid, pagination.page, pathname])
+  }, [fixedSubjectType, month, unpaid, category, withCategories, pagination.page, pathname])
 
   // Po powrocie z podglądu: przewiń do miejsca, z którego otwarto fakturę
   const scrollKey = `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
@@ -357,6 +399,32 @@ export function InvoiceListView({
         <div className="flex flex-wrap items-center gap-2">
           <MonthPicker value={month} onChange={setMonth} />
           <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+          {withCategories && (
+            <>
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger className="h-9 w-[14rem]">
+                  <SelectValue placeholder="Wszystkie kategorie" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Wszystkie kategorie</SelectItem>
+                  <SelectItem value="none">Bez kategorii</SelectItem>
+                  {categories.map(c => (
+                    <SelectItem key={c.id} value={c.id}>
+                      <span className="flex items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
+                        {c.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button variant="ghost" size="sm" asChild>
+                <Link href="/invoices/settings?tab=categories">
+                  <Settings2 className="mr-1 h-4 w-4" /> Kategorie
+                </Link>
+              </Button>
+            </>
+          )}
         </div>
       )}
 
@@ -385,6 +453,8 @@ export function InvoiceListView({
       <InvoiceTable
         fixedSubjectType={fixedSubjectType}
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
+        categories={withCategories ? categories : undefined}
+        onCategoryChange={withCategories ? changeCategory : undefined}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}

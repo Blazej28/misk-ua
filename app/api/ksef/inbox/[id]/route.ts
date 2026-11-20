@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 /**
  * PATCH /api/ksef/inbox/[id]
  * Body (dowolne pola):
- *   review_status, payment_status, paid_amount, notes,
+ *   review_status, payment_status, paid_amount, notes, category_id (kategoria kosztu, null = bez),
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -68,6 +68,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     update.paid_amount = n
   }
   if (typeof body.notes === 'string') update.notes = body.notes.slice(0, 2000)
+
+  if (body.category_id !== undefined) {
+    if (body.category_id === null || body.category_id === '') {
+      update.category_id = null
+    } else {
+      const { data: cat } = await supabase.from('invoice_categories').select('company_id').eq('id', String(body.category_id)).maybeSingle()
+      if (!cat || cat.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 400 })
+      update.category_id = String(body.category_id)
+    }
+  }
 
   if (body.booking) {
     const { type, kpir_category, booking_date } = body.booking

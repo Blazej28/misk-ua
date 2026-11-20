@@ -1568,6 +1568,7 @@ export interface KsefImportedInvoice {
   invoice_number: string // Numer faktury wystawcy
   payment_status?: string | null // unpaid | partial | paid
   paid_amount?: number | null
+  category_id?: string | null // kategoria kosztu (invoice_categories)
   
   // Metadata from KSeF
   issue_date?: string // Data wystawienia (YYYY-MM-DD)

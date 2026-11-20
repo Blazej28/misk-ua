@@ -20,7 +20,7 @@ export interface ProjectRow {
   retention_due_date: string | null
   retention_percent: number | null
   status: 'active' | 'finished' | 'settled'
-  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number }
+  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number; overdue: number; overdueCount: number }
 }
 
 export const PROJECT_STATUS: Record<string, string> = {
@@ -107,7 +107,8 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                 <th className="px-3 py-2 font-medium">Faktury</th>
                 <th className="px-3 py-2 text-right font-medium">Brutto</th>
                 <th className="px-3 py-2 text-right font-medium">Do zapłaty</th>
-                <th className="px-3 py-2 text-right font-medium">Kaucja zatrzymana</th>
+                <th className="px-3 py-2 text-right font-medium">Zaległe płatności</th>
+                <th className="px-3 py-2 text-right font-medium">Kaucja do zwrotu</th>
                 <th className="px-3 py-2 font-medium">Zwrot kaucji</th>
                 <th className="px-3 py-2 font-medium">Status</th>
               </tr>
@@ -124,6 +125,12 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                   <td className="px-3 py-2">{p.totals.count}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.gross)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.remainingNow)}</td>
+                  <td
+                    className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${p.totals.overdue > 0 ? 'font-medium text-destructive' : ''}`}
+                    title={p.totals.overdueCount ? `${p.totals.overdueCount} faktur po terminie` : undefined}
+                  >
+                    {money(p.totals.overdue)}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.retentionHeld)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{p.retention_due_date ?? '—'}</td>
                   <td className="px-3 py-2">{PROJECT_STATUS[p.status]}</td>

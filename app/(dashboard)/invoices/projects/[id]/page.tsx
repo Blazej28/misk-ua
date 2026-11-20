@@ -34,13 +34,15 @@ interface Inv {
   currency: string
   payment_status: string
   retention_due_date: string | null
+  effective_due_date?: string | null
+  overdue_amount?: number
   summary: Summary
 }
 interface Data {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   project: any
   invoices: Inv[]
-  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number }
+  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number; overdue: number; overdueCount: number }
   available: Inv[]
 }
 
@@ -163,12 +165,25 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Stat
+          label="Kaucja do zwrotu"
+          value={money(t.retentionHeld)}
+          hint={t.retention > 0 ? `z ${money(t.retention)} zatrzymanej${p.retention_due_date ? `, termin zwrotu ${p.retention_due_date}` : ''}` : 'brak kaucji'}
+          tone="primary"
+        />
+        <Stat
+          label="Zaległe płatności"
+          value={money(t.overdue)}
+          hint={t.overdueCount ? `${t.overdueCount} ${t.overdueCount === 1 ? 'faktura' : 'faktur(y)'} po terminie` : 'nic po terminie'}
+          tone={t.overdue > 0 ? 'danger' : undefined}
+        />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Faktury" value={String(t.count)} />
         <Stat label="Brutto razem" value={money(t.gross)} />
         <Stat label="Zapłacono" value={money(t.paid)} />
         <Stat label="Do zapłaty teraz" value={money(t.remainingNow)} />
-        <Stat label="Kaucja zatrzymana" value={money(t.retentionHeld)} hint={t.retention > 0 ? `z ${money(t.retention)}` : undefined} />
       </div>
 
       <div className="space-y-3">
@@ -196,6 +211,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 <tr>
                   <th className="px-3 py-2 font-medium">Numer</th>
                   <th className="px-3 py-2 font-medium">Data</th>
+                  <th className="px-3 py-2 font-medium">Termin</th>
                   <th className="px-3 py-2 text-right font-medium">Brutto</th>
                   <th className="px-3 py-2 text-right font-medium">Zapłacono</th>
                   <th className="px-3 py-2 text-right font-medium">Kaucja</th>
@@ -215,6 +231,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                         {i.source === 'ksef' && <span className="ml-1 text-xs text-muted-foreground">KSeF</span>}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2">{i.issue_date}</td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        {i.effective_due_date ?? '—'}
+                        {(i.overdue_amount ?? 0) > 0 && (
+                          <span className="ml-1 text-xs font-medium text-destructive">zaległe {money(i.overdue_amount!, i.currency)}</span>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.gross, i.currency)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.paid, i.currency)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
@@ -311,11 +333,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   )
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'primary' | 'danger' }) {
+  const box = tone === 'danger' ? 'border-destructive/40 bg-destructive/5' : tone === 'primary' ? 'border-primary/30 bg-primary/5' : ''
   return (
-    <div className="rounded-lg border p-3">
+    <div className={`rounded-lg border p-3 ${box}`}>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-lg font-semibold tabular-nums">{value}</p>
+      <p className={`${tone ? 'text-2xl' : 'text-lg'} font-semibold tabular-nums ${tone === 'danger' ? 'text-destructive' : ''}`}>{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )

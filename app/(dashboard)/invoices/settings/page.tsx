@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, Banknote, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,7 @@ import {
 import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { CompanyLogoCard } from '@/components/invoicing/company-logo-card'
 import { EmailSettingsTab } from '@/components/invoicing/email-settings-tab'
+import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -93,6 +94,12 @@ export default function InvoiceSettingsPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState('numbering')
+  // Link z innej strony: /invoices/settings?tab=categories
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t && ['numbering', 'accounts', 'products', 'email', 'categories'].includes(t)) setTab(t)
+  }, [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [numbering, setNumbering] = useState<NumberingInfo | null>(null)
@@ -156,7 +163,7 @@ export default function InvoiceSettingsPage() {
           </CardContent>
         </Card>
       ) : (
-        <Tabs defaultValue="numbering">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="flex h-auto flex-wrap">
             <TabsTrigger value="numbering">
               <Hash className="mr-1.5 h-4 w-4" /> Numeracja i domyślne
@@ -169,6 +176,9 @@ export default function InvoiceSettingsPage() {
             </TabsTrigger>
             <TabsTrigger value="email">
               <Mail className="mr-1.5 h-4 w-4" /> E-mail i przypomnienia
+            </TabsTrigger>
+            <TabsTrigger value="categories">
+              <Tags className="mr-1.5 h-4 w-4" /> Kategorie kosztów
             </TabsTrigger>
           </TabsList>
           <TabsContent value="numbering" className="mt-4">
@@ -189,6 +199,9 @@ export default function InvoiceSettingsPage() {
           </TabsContent>
           <TabsContent value="email" className="mt-4">
             <EmailSettingsTab companyId={activeCompany.id} />
+          </TabsContent>
+          <TabsContent value="categories" className="mt-4">
+            <CategoriesSettingsTab companyId={activeCompany.id} />
           </TabsContent>
         </Tabs>
       )}

@@ -1,0 +1,61 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+
+/** Kategorie faktur zakupowych i kosztowych. Każda firma ma własną listę. */
+export interface InvoiceCategory {
+  id: string
+  company_id: string
+  name: string
+  color: string
+  sort_order: number
+}
+
+export const CATEGORY_COLORS = ['slate', 'blue', 'green', 'amber', 'orange', 'red', 'violet', 'pink', 'teal', 'cyan'] as const
+
+export const DEFAULT_CATEGORIES: { name: string; color: (typeof CATEGORY_COLORS)[number] }[] = [
+  { name: 'Materiały i towary', color: 'blue' },
+  { name: 'Usługi podwykonawców', color: 'violet' },
+  { name: 'Paliwo i transport', color: 'orange' },
+  { name: 'Media i telekomunikacja', color: 'cyan' },
+  { name: 'Najem i leasing', color: 'teal' },
+  { name: 'Biuro i oprogramowanie', color: 'pink' },
+  { name: 'Księgowość i usługi prawne', color: 'green' },
+  { name: 'Inne koszty', color: 'slate' },
+]
+
+export function cleanCategory(body: Record<string, unknown>) {
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
+  const color = CATEGORY_COLORS.includes(body.color as (typeof CATEGORY_COLORS)[number]) ? String(body.color) : undefined
+  const n = Number(body.sort_order)
+  return { name, color, sort_order: Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.floor(n))) : undefined }
+}
+
+/** Lista kategorii firmy; przy pierwszym użyciu zakłada 8 domyślnych. */
+export async function listCategories(companyId: string): Promise<InvoiceCategory[]> {
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase.from('companies').select('invoice_categories_seeded').eq('id', companyId).maybeSingle()
+  if (company && !company.invoice_categories_seeded) {
+    // Flaga najpierw (warunkowo), żeby dwa równoległe żądania nie założyły kategorii dwa razy
+    const { data: claimed } = await supabase
+      .from('companies')
+      .update({ invoice_categories_seeded: true })
+      .eq('id', companyId)
+      .eq('invoice_categories_seeded', false)
+      .select('id')
+    if (claimed?.length) {
+      const { count } = await supabase.from('invoice_categories').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
+      if (!count) {
+        await supabase
+          .from('invoice_categories')
+          .insert(DEFAULT_CATEGORIES.map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
+      }
+    }
+  }
+  const { data, error } = await supabase
+    .from('invoice_categories')
+    .select('id, company_id, name, color, sort_order')
+    .eq('company_id', companyId)
+    .order('sort_order')
+    .order('name')
+  if (error) throw new Error(error.message)
+  return (data ?? []) as InvoiceCategory[]
+}

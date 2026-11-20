@@ -7,6 +7,7 @@ import { ArrowLeft, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide
 import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
+import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-picker'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -18,6 +19,8 @@ interface Meta {
   invoice_hash: string | null
   acquisition_date: string | null
   subject_type?: string | null
+  company_id: string
+  category_id?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -129,6 +132,12 @@ export default function KsefInvoicePreviewPage({
           </Button>
         </div>
       </div>
+
+      {meta?.subject_type === 'Subject2' && (
+        <div className="mx-auto max-w-4xl">
+          <InvoiceCategoryPicker invoiceId={id} companyId={meta.company_id} initial={meta.category_id ?? null} />
+        </div>
+      )}
 
       {meta?.subject_type === 'Subject1' && (
         <div className="mx-auto max-w-4xl space-y-4">

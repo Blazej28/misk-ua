@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
@@ -161,6 +162,11 @@ export async function POST(request: NextRequest) {
   if (itemsErr) {
     await supabase.from('sales_invoices').delete().eq('id', data.id)
     return dbError(itemsErr)
+  }
+  try {
+    await applyInvoiceProject(data.id, body.company_id, (body as { project_id?: unknown }).project_id)
+  } catch (e) {
+    return dbError((e as Error).message)
   }
   if (body.issue) {
     const r = await issueInvoice(data.id)

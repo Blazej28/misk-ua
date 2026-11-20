@@ -93,6 +93,26 @@ const emptyItem = (): SalesInvoiceItem => ({
 })
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
+interface ProjectOption {
+  id: string
+  name: string
+  contract_number: string | null
+  status: string
+}
+const PROJECT_LINE = /^Projekt: .*$/m
+/** Uwagi z wpisem „Projekt: …” (zastępuje poprzedni wpis albo go usuwa). */
+export function notesWithProject(notes: string, project: ProjectOption | null) {
+  const line = project ? `Projekt: ${project.name}${project.contract_number ? ` (umowa ${project.contract_number})` : ''}` : ''
+  if (PROJECT_LINE.test(notes)) {
+    return notes
+      .replace(PROJECT_LINE, line)
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  }
+  if (!line) return notes
+  return notes.trim() ? `${notes.trimEnd()}\n${line}` : line
+}
+
 export interface InvoiceEditorProps {
   companyId: string
   /** Edycja istniejącej faktury */
@@ -114,6 +134,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [errors, setErrors] = useState<string[]>([])
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [projects, setProjects] = useState<ProjectOption[]>([])
+  const [projectId, setProjectId] = useState('')
   const [existing, setExisting] = useState<SalesInvoice | null>(null)
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
@@ -176,6 +198,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           }>(`/api/invoicing/settings?company_id=${companyId}`),
           api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}`),
         ])
+        // Projekty są opcjonalne: błąd nie blokuje edytora
+        api<{ projects: ProjectOption[] }>(`/api/projects?company_id=${companyId}`)
+          .then(r => {
+            if (!off) setProjects(r.projects)
+          })
+          .catch(() => {})
         if (off) return
         setAccounts(st.bank_accounts)
         setProducts(pr.products)
@@ -211,6 +239,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           const r = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${invoiceId}`)
           if (off) return
           setExisting(r.invoice)
+          setProjectId(r.invoice.project_id ?? '')
           if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ' || r.invoice.kind === 'PRO') setKind(r.invoice.kind)
           setAdvanceAmount(s(r.invoice.advance_amount))
           setAdvanceIds((r.invoice.advance_invoices ?? []).map(a => a.id))
@@ -234,6 +263,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           const o = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${correctId}`)
           if (off) return
           setOriginal(o.invoice)
+          setProjectId(o.invoice.project_id ?? '')
           setF(p => ({
             ...p,
             ...fromInvoice(o.invoice),
@@ -248,6 +278,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             // Faktura końcowa do zaliczki: nabywca i pozycje zamówienia z faktury zaliczkowej
             const a = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${fromAdvanceId}`)
             if (off) return
+            setProjectId(a.invoice.project_id ?? '')
             setF(p => ({ ...p, ...fromInvoice(a.invoice), sale_date: today() }))
             const orderItems = a.items.filter(i => !i.is_before)
             if (orderItems.length)
@@ -416,6 +447,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       advance_invoice_ids: isFinal ? advanceIds : [],
       corrected_invoice_id: correctId ?? existing?.corrected_invoice_id ?? null,
       exchange_rate: rateNum,
+      project_id: projectId || null,
       items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
       issue,
     }
@@ -946,7 +978,46 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           <CardHeader>
             <CardTitle className="text-base">Uwagi</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Projekt</Label>
+              <Select
+                value={projectId || 'none'}
+                onValueChange={v => {
+                  const id = v === 'none' ? '' : v
+                  setProjectId(id)
+                  set('notes', notesWithProject(f.notes, projects.find(p => p.id === id) ?? null))
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Bez projektu" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Bez projektu</SelectItem>
+                  {projects
+                    .filter(p => p.status !== 'settled' || p.id === projectId)
+                    .map(p => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                        {p.contract_number ? ` · ${p.contract_number}` : ''}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {projects.length === 0 ? (
+                  <>
+                    Brak projektów.{' '}
+                    <Link href="/invoices?tab=projects" className="text-primary hover:underline">
+                      Utwórz projekt
+                    </Link>
+                    , żeby śledzić kaucje i zaległe płatności.
+                  </>
+                ) : (
+                  'Faktura trafi do projektu, a nazwa projektu do uwag. Kaucja liczy się wg procentu z projektu.'
+                )}
+              </p>
+            </div>
             <Textarea rows={4} value={f.notes} onChange={e => set('notes', e.target.value)} />
           </CardContent>
         </Card>

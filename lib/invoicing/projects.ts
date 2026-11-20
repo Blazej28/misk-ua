@@ -50,9 +50,35 @@ export function projectFields(body: Record<string, unknown>) {
   }
 }
 
+/** Faktury z KSeF nie mają terminu płatności w bazie: przyjmujemy 14 dni od wystawienia. */
+export const KSEF_DEFAULT_PAYMENT_DAYS = 14
+
+function effectiveDueDate(t: Pick<PaymentTarget, 'due_date' | 'issue_date' | 'source'>) {
+  if (t.due_date) return t.due_date
+  if (t.source === 'ksef' && t.issue_date) {
+    const d = new Date(t.issue_date + 'T12:00:00Z')
+    d.setUTCDate(d.getUTCDate() + KSEF_DEFAULT_PAYMENT_DAYS)
+    return d.toISOString().slice(0, 10)
+  }
+  return null
+}
+
+/** Kwota po terminie: niezapłacona część (bez kaucji), gdy termin płatności minął. */
+export function overdueOf(t: PaymentTarget, summary: ReturnType<typeof paymentSummary>, todayIso = new Date().toISOString().slice(0, 10)) {
+  const due = effectiveDueDate(t)
+  const overdue = !!due && due < todayIso && summary.remainingNow > 0 ? summary.remainingNow : 0
+  return { effective_due_date: due, overdue_amount: overdue }
+}
+
+export type ProjectInvoice = PaymentTarget & {
+  summary: ReturnType<typeof paymentSummary>
+  effective_due_date: string | null
+  overdue_amount: number
+}
+
 /** Wszystkie faktury projektu (z aplikacji i z KSeF) z rozbiciem kwot. */
-export async function projectInvoices(projectIds: string[]) {
-  if (!projectIds.length) return [] as (PaymentTarget & { summary: ReturnType<typeof paymentSummary> })[]
+export async function projectInvoices(projectIds: string[]): Promise<ProjectInvoice[]> {
+  if (!projectIds.length) return []
   const supabase = createServiceRoleClient()
   const [app, ksef] = await Promise.all([
     supabase.from('sales_invoices').select(TARGET_COLUMNS.app).in('project_id', projectIds).neq('status', 'cancelled').neq('kind', 'PRO'),
@@ -62,11 +88,15 @@ export async function projectInvoices(projectIds: string[]) {
     ...(app.data ?? []).map(r => toTarget('app', r)),
     ...(ksef.data ?? []).map(r => toTarget('ksef', r)),
   ]
-    .map(t => ({ ...t, summary: paymentSummary(t) }))
+    .map(t => {
+      const summary = paymentSummary(t)
+      return { ...t, summary, ...overdueOf(t, summary) }
+    })
     .sort((a, b) => String(a.issue_date).localeCompare(String(b.issue_date)))
 }
 
-export function projectTotals(invoices: { summary: ReturnType<typeof paymentSummary> }[]) {
+export function projectTotals(invoices: { summary: ReturnType<typeof paymentSummary>; overdue_amount?: number }[]) {
+  const overdueList = invoices.filter(i => (i.overdue_amount ?? 0) > 0)
   const sum = (k: keyof ReturnType<typeof paymentSummary>) => round2(invoices.reduce((s, i) => s + Number(i.summary[k]), 0))
   return {
     count: invoices.length,
@@ -76,6 +106,9 @@ export function projectTotals(invoices: { summary: ReturnType<typeof paymentSumm
     retention: sum('retention'),
     retentionHeld: sum('retentionHeld'),
     remaining: sum('remaining'),
+    /** Zaległe płatności: po terminie i niezapłacone (bez kaucji) */
+    overdue: round2(overdueList.reduce((s, i) => s + Number(i.overdue_amount), 0)),
+    overdueCount: overdueList.length,
   }
 }
 
@@ -108,4 +141,22 @@ export async function syncProjectDueDate(project: Project) {
     supabase.from('sales_invoices').update({ retention_due_date: project.retention_due_date }).eq('project_id', project.id),
     supabase.from('ksef_imported_invoices').update({ retention_due_date: project.retention_due_date }).eq('project_id', project.id),
   ])
+}
+
+/**
+ * Projekt wybrany przy wystawianiu faktury w aplikacji.
+ * projectId undefined: bez zmian; null/'': odpina; id: przypina (projekt musi być tej samej firmy).
+ */
+export async function applyInvoiceProject(invoiceId: string, companyId: string, projectId: unknown) {
+  if (projectId === undefined) return
+  const supabase = createServiceRoleClient()
+  const { data: inv } = await supabase.from('sales_invoices').select('project_id').eq('id', invoiceId).maybeSingle()
+  if (!inv) return
+  const wanted = typeof projectId === 'string' && projectId ? projectId : null
+  if ((inv.project_id ?? null) === wanted) return
+  const ref: InvoiceRef = { source: 'app', id: invoiceId }
+  if (!wanted) return assignInvoiceToProject(ref, null)
+  const { data: project } = await supabase.from('projects').select('*').eq('id', wanted).maybeSingle()
+  if (!project || project.company_id !== companyId) return
+  await assignInvoiceToProject(ref, project as Project)
 }

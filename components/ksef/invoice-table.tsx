@@ -20,6 +20,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useState } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
 
 interface InvoiceTableProps {
   invoices: KsefImportedInvoice[]
@@ -32,6 +34,9 @@ interface InvoiceTableProps {
   fixedSubjectType?: 'Subject1' | 'Subject2'
   /** Gdy podane: kolumna Płatność (klik zmienia zapłacona / do zapłaty) zamiast Status */
   onTogglePaid?: (invoice: KsefImportedInvoice) => void
+  /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
+  categories?: CategoryRow[]
+  onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
 }
 
 export function InvoiceTable({
@@ -43,11 +48,14 @@ export function InvoiceTable({
   isLoading = false,
   fixedSubjectType,
   onTogglePaid,
+  categories,
+  onCategoryChange,
 }: InvoiceTableProps) {
+  const showCategory = !!categories && !!onCategoryChange
   const showSeller = fixedSubjectType !== 'Subject1'
   const showBuyer = fixedSubjectType !== 'Subject2'
   const showType = !fixedSubjectType
-  const cols = 8 + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
+  const cols = 8 + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const handleSelectAll = (checked: boolean) => {
@@ -128,6 +136,7 @@ export function InvoiceTable({
             <TableHead className="text-right">Kwota netto</TableHead>
             <TableHead className="text-right">VAT</TableHead>
             <TableHead className="text-right font-bold">Razem</TableHead>
+            {showCategory && <TableHead>Kategoria</TableHead>}
             {showType && <TableHead>Typ</TableHead>}
             <TableHead>{onTogglePaid ? 'Płatność' : 'Status'}</TableHead>
             <TableHead className="w-10"></TableHead>
@@ -184,6 +193,31 @@ export function InvoiceTable({
                 <TableCell className="whitespace-nowrap text-right font-bold">
                   {formatCurrency(invoice.gross_amount)} zł
                 </TableCell>
+                {showCategory && (
+                  <TableCell onClick={e => e.stopPropagation()}>
+                    <Select
+                      value={invoice.category_id ?? 'none'}
+                      onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
+                    >
+                      <SelectTrigger className="h-8 w-[11rem] text-xs">
+                        <SelectValue placeholder="Bez kategorii" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          <span className="text-muted-foreground">Bez kategorii</span>
+                        </SelectItem>
+                        {categories!.map(c => (
+                          <SelectItem key={c.id} value={c.id}>
+                            <span className="flex items-center gap-2">
+                              <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
+                              {c.name}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                )}
                 {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
                 {onTogglePaid ? (
                   <TableCell onClick={e => e.stopPropagation()}>

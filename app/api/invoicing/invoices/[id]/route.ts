@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import {
@@ -106,6 +107,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (error) return dbError(error.message)
   const itemsErr = await saveItems(id, built.items)
   if (itemsErr) return dbError(itemsErr)
+  try {
+    await applyInvoiceProject(id, inv.company_id, (body as { project_id?: unknown }).project_id)
+  } catch (e) {
+    return dbError((e as Error).message)
+  }
 
   if (forIssue) {
     const r = await issueInvoice(id)
