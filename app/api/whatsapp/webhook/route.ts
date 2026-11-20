@@ -16,6 +16,12 @@ import {
   type AIIntentPattern
 } from '@/lib/intent-matcher'
 import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
+import {
+  MAX_MEDIA_BYTES,
+  isAllowedTwilioMediaUrl,
+  isValidTwilioSignature,
+  webhookUrlCandidates,
+} from '@/lib/whatsapp/twilio-security'
 
 // Types
 interface UserWithCompanies {
@@ -55,6 +61,40 @@ export async function POST(request: NextRequest) {
   
   try {
     const formData = await request.formData()
+
+    // 1. Autentyczność: tylko żądania podpisane przez Twilio (X-Twilio-Signature)
+    const params: Record<string, string> = {}
+    formData.forEach((value, key) => {
+      if (typeof value === 'string') params[key] = value
+    })
+    const skipSignature = process.env.NODE_ENV !== 'production' && process.env.TWILIO_SKIP_SIGNATURE === 'true'
+    if (
+      !skipSignature &&
+      !isValidTwilioSignature(
+        request.headers.get('x-twilio-signature'),
+        webhookUrlCandidates(request.url, request.headers),
+        params,
+      )
+    ) {
+      console.warn('[whatsapp/webhook] odrzucono żądanie bez ważnego podpisu Twilio')
+      return new NextResponse('Forbidden', { status: 403 })
+    }
+
+    // 2. Idempotencja: Twilio ponawia webhook przy timeoucie – tej samej wiadomości nie przetwarzamy drugi raz
+    const incomingSid = params.MessageSid
+    if (incomingSid) {
+      const { data: dup } = await supabase
+        .from('whatsapp_messages')
+        .select('id')
+        .eq('message_sid', incomingSid)
+        .eq('direction', 'incoming')
+        .limit(1)
+      if (dup && dup.length > 0) {
+        return new NextResponse('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
+          headers: { 'Content-Type': 'text/xml; charset=utf-8' },
+        })
+      }
+    }
     
     // Extract message data from Twilio webhook
     const from = formData.get('From') as string // e.g., "whatsapp:+48731282923"
@@ -86,11 +126,16 @@ export async function POST(request: NextRequest) {
       const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
       const authToken = process.env.TWILIO_AUTH_TOKEN
       
-      for (let i = 0; i < numMedia; i++) {
+      for (let i = 0; i < Math.min(numMedia, 10); i++) {
         const twilioMediaUrl = formData.get(`MediaUrl${i}`) as string
         const mediaContentType = formData.get(`MediaContentType${i}`) as string
         
         if (!twilioMediaUrl) continue
+        // Klucz Twilio wysyłamy wyłącznie do api.twilio.com naszego konta
+        if (!isAllowedTwilioMediaUrl(twilioMediaUrl)) {
+          console.warn('[whatsapp/webhook] pominięto załącznik spoza Twilio')
+          continue
+        }
         
         let storedUrl = twilioMediaUrl
         let fileName = `document-${i}`
@@ -100,10 +145,13 @@ export async function POST(request: NextRequest) {
             const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
             const mediaResponse = await fetch(twilioMediaUrl, {
               headers: { 'Authorization': `Basic ${auth}` },
+              signal: AbortSignal.timeout(15000),
             })
             
-            if (mediaResponse.ok) {
+            const declaredSize = Number(mediaResponse.headers.get('content-length') || 0)
+            if (mediaResponse.ok && declaredSize <= MAX_MEDIA_BYTES) {
               const mediaBuffer = await mediaResponse.arrayBuffer()
+              if (mediaBuffer.byteLength > MAX_MEDIA_BYTES) throw new Error('Załącznik za duży')
               const extension = getFileExtension(mediaContentType)
               fileName = `whatsapp-${messageSid}-${i}-${Date.now()}.${extension}`
               
@@ -688,6 +736,7 @@ async function handlePaymentDeadlines(
  * Find user by phone number
  */
 async function findUserByPhone(phone: string): Promise<UserWithCompanies | null> {
+  const supabase = createServiceRoleClient()
   const normalizedPhone = phone.startsWith('+') ? phone : `+${phone}`
   const phoneWithoutPlus = phone.replace('+', '')
   
@@ -766,6 +815,7 @@ async function updatePreviousDocumentWithCompany(
   userPhone: string,
   company: { id: string; name: string }
 ): Promise<void> {
+  const supabase = createServiceRoleClient()
   try {
     const phoneVariants = [
       userPhone,

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 
 // Test endpoint - symuluje odpowiedź webhook żeby sprawdzić czy TwiML jest poprawny
 export async function GET(request: NextRequest) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Disabled in production' }, { status: 403 })
+  }
   const testMessage = "Testowa odpowiedź z systemu księgowego. ZUS do zapłaty: 4255,44 zł"
   
   const escapedResponse = testMessage
@@ -26,6 +29,9 @@ export async function GET(request: NextRequest) {
 
 // Test POST - symuluje dokładnie to co robi webhook
 export async function POST(request: NextRequest) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Disabled in production' }, { status: 403 })
+  }
   try {
     const formData = await request.formData()
     const body = formData.get('Body') as string || 'brak treści'
