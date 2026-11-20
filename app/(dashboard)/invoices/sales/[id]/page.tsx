@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Printer, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Printer, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -218,6 +218,13 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           )}
           {inv.status === 'issued' && inv.kind === 'VAT' && (
             <RecurringButton invoiceId={id} issueDate={inv.issue_date} dueDate={inv.due_date} />
+          )}
+          {inv.status === 'issued' && inv.payment_status !== 'paid' && inv.due_date && inv.due_date < new Date().toISOString().slice(0, 10) && (
+            <Button variant="outline" asChild>
+              <Link href={`/invoices/sales/${id}/wezwanie`}>
+                <Gavel className="mr-2 h-4 w-4" /> Wezwanie do zapłaty
+              </Link>
+            </Button>
           )}
           {inv.status === 'issued' && (
             <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />

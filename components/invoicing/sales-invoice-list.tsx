@@ -295,6 +295,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           {r.payment_status === 'paid' ? 'zapłacona' : r.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
                         </button>
                       )}
+                      {r.status === 'issued' && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>
                     <TableCell>
                       {r.status === 'issued' ? (
@@ -323,6 +324,32 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             </TableBody>
           </Table>
         </div>
+      )}
+    </div>
+  )
+}
+
+/** Termin płatności: ile dni zostało albo minęło, i kwota do zapłaty przy wpłatach częściowych. */
+function DueInfo({ row }: { row: SalesInvoiceListRow }) {
+  const left = Math.round((Number(row.gross_total) - Number(row.paid_amount ?? 0)) * 100) / 100
+  let days: number | null = null
+  if (row.due_date) {
+    const today = new Date()
+    const t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+    const [y, m, d] = row.due_date.split('-').map(Number)
+    days = Math.round((Date.UTC(y, m - 1, d) - t) / 86400000)
+  }
+  return (
+    <div className="mt-1 whitespace-nowrap text-xs">
+      {days !== null && (
+        <span className={days < 0 ? 'font-medium text-destructive' : days <= 3 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}>
+          {days < 0 ? `${-days} dni po terminie` : days === 0 ? 'termin dziś' : `za ${days} dni`}
+        </span>
+      )}
+      {row.payment_status === 'partial' && (
+        <span className="ml-1 text-muted-foreground">
+          · zostało {left.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
       )}
     </div>
   )
