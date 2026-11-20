@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { mockUsers } from './mock-data'
+import { canUseAccountantMode, readViewMode, writeViewMode } from './view-mode'
 import { useDataStore } from './store'
 import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
@@ -178,7 +179,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // For database users, ALWAYS use authUser. Only fall back to mock for demo users.
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
-  const [viewMode, setViewMode] = useState<'accountant' | 'client'>('client')
+  const [viewMode, setViewModeState] = useState<'accountant' | 'client'>('client')
   
   // Loading timeout tracking
   const [loadingStartTime] = useState(() => Date.now())
@@ -203,7 +204,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       // Real user from database
       console.log('[v0] Context: Setting user from auth:', authUser.email, 'userType:', userType)
       setCurrentUser(authUser)
-      setViewMode(userType === 'accountant' ? 'accountant' : 'client')
+      // Tryb wybrany wcześniej przełącznikiem trybów; tryb księgowej tylko dla ról, które mają do niego prawo
+      const preferred = readViewMode()
+      const canAccountant = canUseAccountantMode(authUser.role)
+      setViewModeState(!canAccountant ? 'client' : preferred ?? (userType === 'accountant' ? 'accountant' : 'client'))
     } else if (initialUserId) {
       // Mock user for demo
       const mockUser = mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
@@ -263,13 +267,35 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       })
       
       if (hasAccountantRole) {
-        setViewMode('accountant')
+        setViewModeState('accountant')
       } else {
-        setViewMode('client')
+        setViewModeState('client')
       }
     }
   }, [authUser, currentUser, userCompanies, getUserRoleInCompany])
   
+  // Wejście superadmina w firmę, której nie jest członkiem, zapisujemy w dzienniku (raz na firmę w karcie przeglądarki).
+  useEffect(() => {
+    if (!activeCompany?.superadmin_access) return
+    const key = `sk_sa_access_${activeCompany.id}`
+    try {
+      if (sessionStorage.getItem(key)) return
+      sessionStorage.setItem(key, '1')
+    } catch {
+      /* prywatne okno: zapisujemy przy każdym wejściu */
+    }
+    fetch('/api/nimda/company-access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ companyId: activeCompany.id }),
+    }).catch(() => undefined)
+  }, [activeCompany?.id, activeCompany?.superadmin_access])
+
+  const setViewMode = useCallback((mode: 'accountant' | 'client') => {
+    setViewModeState(mode)
+    writeViewMode(mode)
+  }, [])
+
   const setActiveCompany = useCallback((company: Company) => {
     setActiveCompanyState(company)
   }, [])

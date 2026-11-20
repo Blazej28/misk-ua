@@ -22,6 +22,7 @@ import {
 import { useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
+import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 
 interface InvoiceTableProps {
   invoices: KsefImportedInvoice[]
@@ -37,6 +38,10 @@ interface InvoiceTableProps {
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
   categories?: CategoryRow[]
   onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
+  /** Gdy podane: pod kategorią wybór projektu (pusto = koszt ogólny) z „+ Dodaj projekt…” */
+  projects?: ProjectChoice[]
+  onProjectChange?: (invoice: KsefImportedInvoice, projectId: string | null) => void
+  onProjectCreate?: (invoice: KsefImportedInvoice, name: string) => Promise<unknown>
 }
 
 export function InvoiceTable({
@@ -50,8 +55,12 @@ export function InvoiceTable({
   onTogglePaid,
   categories,
   onCategoryChange,
+  projects,
+  onProjectChange,
+  onProjectCreate,
 }: InvoiceTableProps) {
   const showCategory = !!categories && !!onCategoryChange
+  const showProject = !!projects && !!onProjectChange && !!onProjectCreate
   const showSeller = fixedSubjectType !== 'Subject1'
   const showBuyer = fixedSubjectType !== 'Subject2'
   const showType = !fixedSubjectType
@@ -133,10 +142,10 @@ export function InvoiceTable({
             <TableHead>Data</TableHead>
             {showSeller && <TableHead>{fixedSubjectType ? 'Sprzedawca' : 'Sprzedawca / NIP'}</TableHead>}
             {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
-            <TableHead className="text-right">Kwota netto</TableHead>
-            <TableHead className="text-right">VAT</TableHead>
+            <TableHead className={`text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>
+            <TableHead className={`text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>VAT</TableHead>
             <TableHead className="text-right font-bold">Razem</TableHead>
-            {showCategory && <TableHead>Kategoria</TableHead>}
+            {showCategory && <TableHead>{showProject ? 'Kategoria / projekt' : 'Kategoria'}</TableHead>}
             {showType && <TableHead>Typ</TableHead>}
             <TableHead>{onTogglePaid ? 'Płatność' : 'Status'}</TableHead>
             <TableHead className="w-10"></TableHead>
@@ -170,10 +179,12 @@ export function InvoiceTable({
                     }
                   />
                 </TableCell>
-                <TableCell className="whitespace-nowrap font-medium">{invoice.invoice_number}</TableCell>
+                <TableCell className="max-w-[9.5rem] font-medium 2xl:max-w-[11rem]">
+                  <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
+                </TableCell>
                 <TableCell className="whitespace-nowrap">{formatDate(invoice.issue_date)}</TableCell>
                 {showSeller && (
-                  <TableCell className="max-w-[340px] text-sm">
+                  <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] 2xl:max-w-[15rem]' : 'max-w-[340px]'}`}>
                     <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
                     <div className="text-muted-foreground">{invoice.seller_nip}</div>
                   </TableCell>
@@ -184,22 +195,22 @@ export function InvoiceTable({
                     <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
                   </TableCell>
                 )}
-                <TableCell className="whitespace-nowrap text-right">
+                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>
                   {formatCurrency(invoice.net_amount)} zł
                 </TableCell>
-                <TableCell className="whitespace-nowrap text-right">
+                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>
                   {formatCurrency(invoice.vat_amount)} zł
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right font-bold">
                   {formatCurrency(invoice.gross_amount)} zł
                 </TableCell>
                 {showCategory && (
-                  <TableCell onClick={e => e.stopPropagation()}>
+                  <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
                     <Select
                       value={invoice.category_id ?? 'none'}
                       onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
                     >
-                      <SelectTrigger className="h-8 w-[11rem] text-xs">
+                      <SelectTrigger className="h-8 w-[10rem] text-xs">
                         <SelectValue placeholder="Bez kategorii" />
                       </SelectTrigger>
                       <SelectContent>
@@ -216,6 +227,18 @@ export function InvoiceTable({
                         ))}
                       </SelectContent>
                     </Select>
+                    {showProject && (
+                      <div className="w-[10rem]">
+                        <ProjectSelect
+                          compact
+                          projects={projects!}
+                          value={invoice.project_id ?? null}
+                          emptyLabel="Koszt ogólny"
+                          onChange={pid => onProjectChange!(invoice, pid)}
+                          onCreate={name => onProjectCreate!(invoice, name)}
+                        />
+                      </div>
+                    )}
                   </TableCell>
                 )}
                 {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}

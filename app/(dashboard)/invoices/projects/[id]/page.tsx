@@ -44,6 +44,18 @@ interface Data {
   invoices: Inv[]
   totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number; overdue: number; overdueCount: number }
   available: Inv[]
+  costs: Cost[]
+  costTotals: { count: number; net: number; gross: number; unpaid: number }
+}
+interface Cost {
+  id: string
+  invoice_number: string | null
+  seller_name: string | null
+  seller_nip: string | null
+  issue_date: string | null
+  net_amount: number
+  gross_amount: number
+  payment_status: string | null
 }
 
 const invLink = (i: Inv) => (i.source === 'app' ? `/invoices/sales/${i.id}` : `/ksef/${i.id}?from=invoices`)
@@ -101,6 +113,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   }
   const p = data.project
   const t = data.totals
+  const ct = data.costTotals ?? { count: 0, net: 0, gross: 0, unpaid: 0 }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -186,6 +199,16 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <Stat label="Do zapłaty teraz" value={money(t.remainingNow)} />
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Sprzedaż brutto" value={money(t.gross)} />
+        <Stat label="Koszty brutto" value={money(ct.gross)} hint={ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : 'brak przypisanych kosztów'} />
+        <Stat
+          label="Wynik (sprzedaż − koszty, brutto)"
+          value={money(t.gross - ct.gross)}
+          hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
+        />
+      </div>
+
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Faktury w projekcie</h2>
@@ -268,6 +291,82 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           Wpłaty (także częściowe), kaucję i protokół przerobowy dodajesz w karcie każdej faktury. Faktura dołączona do projektu z
           ustawionym procentem kaucji dostaje kaucję wyliczoną automatycznie.
         </p>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="font-semibold">Koszty projektu</h2>
+        {data.costs.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            Brak kosztów. Fakturę zakupową przypiszesz do projektu na liście Zakupy albo w jej podglądzie. Bez projektu zostaje kosztem ogólnym.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Numer</th>
+                  <th className="px-3 py-2 font-medium">Data</th>
+                  <th className="px-3 py-2 font-medium">Sprzedawca</th>
+                  <th className="px-3 py-2 text-right font-medium">Netto</th>
+                  <th className="px-3 py-2 text-right font-medium">Brutto</th>
+                  <th className="px-3 py-2 font-medium">Płatność</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.costs.map(c => (
+                  <tr key={c.id} className="border-t">
+                    <td className="px-3 py-2">
+                      <Link href={`/ksef/${c.id}?from=invoices`} className="font-medium text-primary hover:underline">
+                        {c.invoice_number ?? 'bez numeru'}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">{c.issue_date}</td>
+                    <td className="max-w-[16rem] px-3 py-2">
+                      <div className="truncate" title={c.seller_name ?? undefined}>{c.seller_name ?? '—'}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(c.net_amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(c.gross_amount)}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+                          c.payment_status === 'paid'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {c.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        title="Odłącz (zostanie kosztem ogólnym)"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true)
+                          try {
+                            await api(`/api/ksef/inbox/${c.id}`, { method: 'PATCH', body: JSON.stringify({ project_id: null }) })
+                            toast.success('Koszt przeniesiony do kosztów ogólnych')
+                            await load()
+                          } catch (e) {
+                            toast.error((e as Error).message)
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <Dialog open={picking} onOpenChange={setPicking}>

@@ -60,6 +60,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { useApp } from '@/lib/context'
+import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -67,7 +68,7 @@ import { Badge } from '@/components/ui/badge'
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { currentUser, viewMode, activeCompany, activeRole, userCompanies } = useApp()
+  const { currentUser, viewMode, setViewMode, activeCompany, activeRole, userCompanies } = useApp()
   const { approvals, whatsappMessages, documents } = useDataStore()
   
   // Calculate dynamic badges
@@ -375,24 +376,10 @@ export function AppSidebar() {
       </SidebarHeader>
       
       <SidebarContent>
-        {currentUser?.role === 'super_admin' && (
-          <SidebarGroup className="pb-0">
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild className="nav-item">
-                    <Link href="/nimda">
-                      <span className="flex items-center gap-3">
-                        <Shield className="h-4 w-4 text-amber-500" />
-                        Panel superadmina
-                      </span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {/* Przełącznik trybów: Superadmin / Księgowa / Użytkownik (tylko tryby, do których konto ma prawo) */}
+        <SidebarGroup className="pb-0">
+          <ModeSwitcher role={currentUser?.role} current={viewMode} onSelect={setViewMode} />
+        </SidebarGroup>
         {viewMode === 'accountant' && (
           <>
             <SidebarGroup>

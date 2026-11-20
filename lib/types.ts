@@ -78,6 +78,8 @@ export interface Company {
   status: 'active' | 'inactive' | 'suspended'
   created_at: string
   updated_at: string
+  /** Superadmin widzi firmę, choć nie jest jej członkiem (tryb superadmina). */
+  superadmin_access?: boolean
 }
 
 export interface CompanyUser {
@@ -1595,6 +1597,7 @@ export interface KsefImportedInvoice {
   payment_status?: string | null // unpaid | partial | paid
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
+  project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)
   
   // Metadata from KSeF
   issue_date?: string // Data wystawienia (YYYY-MM-DD)

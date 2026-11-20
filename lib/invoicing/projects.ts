@@ -82,7 +82,7 @@ export async function projectInvoices(projectIds: string[]): Promise<ProjectInvo
   const supabase = createServiceRoleClient()
   const [app, ksef] = await Promise.all([
     supabase.from('sales_invoices').select(TARGET_COLUMNS.app).in('project_id', projectIds).neq('status', 'cancelled').neq('kind', 'PRO'),
-    supabase.from('ksef_imported_invoices').select(TARGET_COLUMNS.ksef).in('project_id', projectIds),
+    supabase.from('ksef_imported_invoices').select(TARGET_COLUMNS.ksef).in('project_id', projectIds).eq('subject_type', 'Subject1'),
   ])
   return [
     ...(app.data ?? []).map(r => toTarget('app', r)),
@@ -93,6 +93,42 @@ export async function projectInvoices(projectIds: string[]): Promise<ProjectInvo
       return { ...t, summary, ...overdueOf(t, summary) }
     })
     .sort((a, b) => String(a.issue_date).localeCompare(String(b.issue_date)))
+}
+
+export interface ProjectCost {
+  id: string
+  project_id: string
+  invoice_number: string | null
+  seller_name: string | null
+  seller_nip: string | null
+  issue_date: string | null
+  net_amount: number
+  vat_amount: number
+  gross_amount: number
+  payment_status: string | null
+}
+
+/** Faktury zakupowe (koszty) przypisane do projektów. Bez projektu = koszt ogólny firmy. */
+export async function projectCosts(projectIds: string[]): Promise<ProjectCost[]> {
+  if (!projectIds.length) return []
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('ksef_imported_invoices')
+    .select('id, project_id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, payment_status')
+    .in('project_id', projectIds)
+    .eq('subject_type', 'Subject2')
+    .order('issue_date', { ascending: true })
+  return (data ?? []) as ProjectCost[]
+}
+
+export function costTotals(costs: ProjectCost[]) {
+  const sum = (f: (c: ProjectCost) => number) => round2(costs.reduce((s, c) => s + (Number(f(c)) || 0), 0))
+  return {
+    count: costs.length,
+    net: sum(c => c.net_amount),
+    gross: sum(c => c.gross_amount),
+    unpaid: sum(c => (c.payment_status === 'paid' ? 0 : c.gross_amount)),
+  }
 }
 
 export function projectTotals(invoices: { summary: ReturnType<typeof paymentSummary>; overdue_amount?: number }[]) {
