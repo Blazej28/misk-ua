@@ -4,6 +4,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { FolderKanban,
   LayoutDashboard,
   FileText,
@@ -34,6 +35,8 @@ import { FolderKanban,
   Package,
   Warehouse,
   ReceiptText,
+  ChevronRight,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -46,8 +49,16 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarSeparator,
 } from '@/components/ui/sidebar'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { useApp } from '@/lib/context'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useDataStore } from '@/lib/store'
@@ -204,69 +215,52 @@ export function AppSidebar() {
     },
   ]
 
-  const clientNavItems = [
-    { 
-      title: 'Panel klienta', 
-      icon: LayoutDashboard, 
-      href: '/client',
-      badge: null,
+  // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string }
+  type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
+
+  const clientTopItems: ClientNavItem[] = [
+    { title: 'Panel klienta', icon: LayoutDashboard, href: '/client' },
+    { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
+  ]
+
+  const clientNavGroups: ClientNavGroup[] = [
+    {
+      id: 'invoices',
+      title: 'Faktury i sprzedaż',
+      icon: FileText,
+      items: [
+        { title: 'Faktury', icon: FileText, href: '/invoices' },
+        { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring' },
+        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
+        { title: 'Produkty i usługi', icon: Package, href: '/invoices/products' },
+        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse' },
+        { title: 'Ustawienia faktur', icon: ReceiptText, href: '/invoices/settings' },
+      ],
     },
-    { 
-      title: 'Powiadomienia', 
-      icon: Bell, 
-      href: '/client/notifications',
-      badge: null,
+    {
+      id: 'documents',
+      title: 'Dokumenty i księgowość',
+      icon: FolderOpen,
+      items: [
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents' },
+        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
+        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+      ],
     },
-    { 
-      title: 'Moje dokumenty', 
-      icon: FolderOpen, 
-      href: '/client/documents',
-      badge: null,
-    },
-    { 
-      title: 'Faktury', 
-      icon: FileText, 
-      href: '/invoices',
-      badge: null,
-    },
-    { 
-      title: 'Projekty', 
-      icon: FolderKanban, 
-      href: '/invoices/projects',
-      badge: null,
-    },
-    { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', badge: null },
-    { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', badge: null },
-    { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', badge: null },
-    { title: 'Produkty i usługi', icon: Package, href: '/invoices/products', badge: null },
-    { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', badge: null },
-    { title: 'Ustawienia faktur', icon: ReceiptText, href: '/invoices/settings', badge: null },
-    { 
-      title: 'Rozliczenia', 
-      icon: CalendarDays, 
-      href: '/client/settlements',
-      badge: null,
-    },
-    { 
-      title: 'Moje polisy', 
-      icon: Shield, 
-      href: '/client/insurance',
-      badge: null,
-    },
-    { 
-      title: 'Dostępy firmy', 
-      icon: Users, 
-      href: '/client/my-accountants',
-      badge: null,
-    },
-    { 
-      title: 'HR i Kadry', 
-      icon: Users2, 
-      href: '/hr',
-      badge: null,
+    {
+      id: 'company',
+      title: 'Firma',
+      icon: Building2,
+      items: [
+        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants' },
+        { title: 'HR i Kadry', icon: Users2, href: '/hr' },
+        { title: 'Moje polisy', icon: Shield, href: '/client/insurance' },
+      ],
     },
   ]
 
+  const clientNavItems = [...clientTopItems, ...clientNavGroups.flatMap(group => group.items)]
 
   const managementNavItems = [
     { 
@@ -334,6 +328,25 @@ export function AppSidebar() {
     .map(item => item.href)
     .filter(href => pathname === href || pathname.startsWith(href + '/'))
     .sort((a, b) => b.length - a.length)[0]
+  const activeClientGroupId = clientNavGroups.find(group =>
+    group.items.some(item => item.href === activeClientHref),
+  )?.id
+
+  // Grupa z bieżącą stroną otwiera się sama; pozostałe użytkownik rozwija ręcznie
+  const [openClientGroups, setOpenClientGroups] = useState<string[]>(
+    activeClientGroupId ? [activeClientGroupId] : [],
+  )
+  useEffect(() => {
+    if (!activeClientGroupId) return
+    setOpenClientGroups(prev =>
+      prev.includes(activeClientGroupId) ? prev : [...prev, activeClientGroupId],
+    )
+  }, [activeClientGroupId])
+  const toggleClientGroup = (id: string, open: boolean) => {
+    setOpenClientGroups(prev =>
+      open ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(g => g !== id),
+    )
+  }
 
   return (
     <Sidebar className="border-r-0 dashboard-sidebar">
@@ -459,10 +472,10 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
-                {clientNavItems.map((item) => (
+                {clientTopItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton 
-                      asChild 
+                    <SidebarMenuButton
+                      asChild
                       isActive={item.href === activeClientHref}
                       className="nav-item"
                     >
@@ -473,6 +486,51 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
+                {clientNavGroups.map((group) => {
+                  const isOpen = openClientGroups.includes(group.id)
+                  const hasActive = group.id === activeClientGroupId
+                  return (
+                    <Collapsible
+                      key={group.id}
+                      asChild
+                      open={isOpen}
+                      onOpenChange={(open) => toggleClientGroup(group.id, open)}
+                    >
+                      <SidebarMenuItem>
+                        <CollapsibleTrigger asChild>
+                          <SidebarMenuButton
+                            className="nav-item nav-group"
+                            data-has-active={hasActive && !isOpen ? 'true' : undefined}
+                          >
+                            <group.icon className="h-4 w-4" />
+                            <span className="flex-1 truncate">{group.title}</span>
+                            <ChevronRight
+                              className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
+                            />
+                          </SidebarMenuButton>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <SidebarMenuSub className="nav-sub">
+                            {group.items.map((item) => (
+                              <SidebarMenuSubItem key={item.href}>
+                                <SidebarMenuSubButton
+                                  asChild
+                                  isActive={item.href === activeClientHref}
+                                  className="nav-subitem"
+                                >
+                                  <Link href={item.href}>
+                                    <item.icon className="h-4 w-4" />
+                                    <span>{item.title}</span>
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        </CollapsibleContent>
+                      </SidebarMenuItem>
+                    </Collapsible>
+                  )
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

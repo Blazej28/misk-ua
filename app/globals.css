@@ -240,6 +240,44 @@
   box-shadow: 0 0 12px oklch(0.70 0.14 166 / 0.7);
 }
 
+/* Rozwijane grupy w menu klienta */
+.dashboard-sidebar .nav-group[data-has-active='true'] {
+  color: oklch(1 0 0);
+}
+.dashboard-sidebar .nav-group[data-has-active='true'] > svg:first-child {
+  opacity: 1;
+  color: var(--sidebar-primary);
+}
+.dashboard-sidebar .nav-sub {
+  margin-block: 0.15rem 0.35rem;
+  border-color: oklch(1 0 0 / 0.1);
+}
+.dashboard-sidebar .nav-subitem {
+  height: 2.15rem;
+  border-radius: 0.55rem;
+  color: oklch(0.95 0.01 250 / 0.68);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.dashboard-sidebar .nav-subitem svg {
+  opacity: 0.75;
+  color: inherit;
+}
+.dashboard-sidebar .nav-subitem:hover {
+  background: oklch(1 0 0 / 0.06);
+  color: oklch(1 0 0);
+}
+.dashboard-sidebar .nav-subitem[data-active='true'] {
+  color: oklch(1 0 0);
+  background: linear-gradient(90deg, oklch(1 0 0 / 0.13), oklch(1 0 0 / 0.04));
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+}
+.dashboard-sidebar .nav-subitem[data-active='true'] svg {
+  opacity: 1;
+  color: var(--sidebar-primary);
+}
+
 /* Nagłówki stron */
 .dashboard-main h1 {
   font-weight: 700;
