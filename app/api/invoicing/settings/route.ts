@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
 
-  const [settings, accounts, company] = await Promise.all([
+  const [settings, accounts, company, lastPlace] = await Promise.all([
     supabase.from('invoice_settings').select('*').eq('company_id', companyId!).maybeSingle(),
     supabase
       .from('company_bank_accounts')
@@ -43,6 +43,16 @@ export async function GET(request: NextRequest) {
       .order('is_default', { ascending: false })
       .order('created_at'),
     supabase.from('companies').select('*').eq('id', companyId!).maybeSingle(),
+    // Miejsce wystawienia z ostatnio zapisanej faktury — podpowiedź dla nowej faktury
+    supabase
+      .from('sales_invoices')
+      .select('place_of_issue')
+      .eq('company_id', companyId!)
+      .not('place_of_issue', 'is', null)
+      .neq('place_of_issue', '')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ])
   if (settings.error) return dbError(settings.error.message)
   if (accounts.error) return dbError(accounts.error.message)
@@ -60,6 +70,7 @@ export async function GET(request: NextRequest) {
     settings: s,
     preview: formatInvoiceNumber(s.number_pattern, 1, today),
     detected,
+    last_place_of_issue: (lastPlace.data?.place_of_issue as string | undefined) ?? null,
     next_number: nextNumber,
     last_used_number: lastUsed,
     bank_accounts: accounts.data ?? [],

@@ -154,7 +154,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
     ;(async () => {
       try {
         const [st, pr] = await Promise.all([
-          api<{ settings: Settings; bank_accounts: BankAccount[] }>(`/api/invoicing/settings?company_id=${companyId}`),
+          api<{
+            settings: Settings
+            bank_accounts: BankAccount[]
+            last_place_of_issue?: string | null
+            company?: { city?: string | null }
+          }>(`/api/invoicing/settings?company_id=${companyId}`),
           api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}`),
         ])
         if (off) return
@@ -227,7 +232,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
             ...p,
             due_date: addDays(p.issue_date, st.settings.default_payment_days),
             payment_method: st.settings.default_payment_method,
-            place_of_issue: st.settings.default_place_of_issue ?? '',
+            // Ostatnio wpisane miejsce (z poprzedniej faktury), potem domyślne z ustawień, potem miasto firmy
+            place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
             calc_from: st.settings.default_calc_from,
             notes: st.settings.default_notes ?? '',
             bank_account_id: def?.id ?? '',
