@@ -10,7 +10,6 @@ import {
   deleteUser,
   createCompany,
   updateCompany,
-  deleteCompany,
   addCompanyUser,
   removeCompanyUser,
   removeAccountantFromCompany,
@@ -18,9 +17,12 @@ import {
   updateCompanyUserRole,
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
+import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
 
 // GET - fetch data for nimda panel
 export async function GET(request: NextRequest) {
+  const guard = await requireSuperAdmin()
+  if (guard.error) return guard.error
   const { searchParams } = new URL(request.url)
   const type = searchParams.get('type')
   
@@ -140,11 +142,65 @@ export async function GET(request: NextRequest) {
 
 // POST - create or modify data
 export async function POST(request: NextRequest) {
+  const guard = await requireSuperAdmin()
+  if (guard.error) return guard.error
+  const admin = guard.user
   try {
     const body = await request.json()
     const { action } = body
     
     switch (action) {
+      // Włączenie / wyłączenie roli superadmina dla konta
+      case 'set-superadmin': {
+        const { userId, enabled } = body as { userId?: string; enabled?: boolean }
+        if (!userId) return NextResponse.json({ success: false, error: 'Brak userId' }, { status: 400 })
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        const { data: target } = await supabase
+          .from('users')
+          .select('id, role, role_before_superadmin')
+          .eq('id', userId)
+          .maybeSingle()
+        if (!target) return NextResponse.json({ success: false, error: 'Nie znaleziono użytkownika' }, { status: 404 })
+
+        if (enabled) {
+          if (target.role === 'super_admin') return NextResponse.json({ success: true })
+          const { error } = await supabase
+            .from('users')
+            .update({ role: 'super_admin', role_before_superadmin: target.role, updated_at: new Date().toISOString() })
+            .eq('id', userId)
+          if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: true })
+        }
+
+        if (target.role !== 'super_admin') return NextResponse.json({ success: true })
+        if (userId === admin.id) {
+          return NextResponse.json(
+            { success: false, error: 'Nie możesz odebrać superadmina samemu sobie' },
+            { status: 400 },
+          )
+        }
+        const { count } = await supabase
+          .from('users')
+          .select('id', { count: 'exact', head: true })
+          .eq('role', 'super_admin')
+        if ((count ?? 0) <= 1) {
+          return NextResponse.json(
+            { success: false, error: 'Musi zostać co najmniej jeden superadmin' },
+            { status: 400 },
+          )
+        }
+        const { error } = await supabase
+          .from('users')
+          .update({
+            role: target.role_before_superadmin || 'client',
+            role_before_superadmin: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', userId)
+        if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+        return NextResponse.json({ success: true })
+      }
+
       case 'create-user': {
         const { email, name, role, phone, password } = body
         const password_hash = password ? await bcrypt.hash(password, 10) : await bcrypt.hash('12345678', 10)
@@ -177,9 +233,10 @@ export async function POST(request: NextRequest) {
       }
       
       case 'delete-company': {
-        const { companyId } = body
-        const result = await deleteCompany(companyId)
-        return NextResponse.json(result)
+        // Usunięcie z panelu też jest miękkie; trwałe kasowanie jest w zakładce „Usunięte podmioty”
+        const { companyId, reason } = body
+        const result = await softDeleteCompany(companyId, { id: admin.id, name: admin.name }, reason)
+        return NextResponse.json(result, { status: result.success ? 200 : result.status ?? 500 })
       }
       
       case 'add-company-user': {

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createServiceRoleClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/session'
+import { softDeleteCompany } from '@/lib/company-lifecycle'
 
 interface UpdateCompanyRequest {
   name?: string
@@ -140,77 +142,59 @@ export async function GET(
   }
 }
 
-// DELETE - usuń firmę (tylko jeśli nie ma przypisanych użytkowników)
+// DELETE - usuń firmę z listy (miękko). Dane zostają w bazie do decyzji superadmina.
+// Może to zrobić właściciel firmy albo superadmin. Body (opcjonalnie): { reason }
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
-    const companyId = id
-
+    const { id: companyId } = await params
     if (!companyId) {
-      return NextResponse.json(
-        { error: 'ID firmy jest wymagane' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'ID firmy jest wymagane' }, { status: 400 })
     }
 
-    const supabase = await createClient()
-
-    // Sprawdź czy firma istnieje
-    const { data: company, error: fetchError } = await supabase
-      .from('companies')
-      .select('id, name')
-      .eq('id', companyId)
-      .single()
-
-    if (fetchError || !company) {
-      return NextResponse.json(
-        { error: 'Firma nie znaleziona' },
-        { status: 404 }
-      )
+    const user = await getSessionUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
     }
 
-    // Sprawdź czy są przypisani użytkownicy
-    const { data: companyUsers, error: usersError } = await supabase
-      .from('company_users')
-      .select('id')
-      .eq('company_id', companyId)
-
-    if (!usersError && companyUsers && companyUsers.length > 0) {
-      return NextResponse.json(
-        { error: 'Nie można usunąć firmy - są do niej przypisani użytkownicy' },
-        { status: 400 }
-      )
+    if (user.role !== 'super_admin') {
+      const supabase = createServiceRoleClient()
+      const { data: link } = await supabase
+        .from('company_users')
+        .select('id')
+        .eq('company_id', companyId)
+        .eq('user_id', user.id)
+        .eq('role', 'company_owner')
+        .limit(1)
+      if (!link || link.length === 0) {
+        return NextResponse.json(
+          { error: 'Firmę może usunąć tylko jej właściciel' },
+          { status: 403 }
+        )
+      }
     }
 
-    // Usuń firmę
-    const { error: deleteError } = await supabase
-      .from('companies')
-      .delete()
-      .eq('id', companyId)
-
-    if (deleteError) {
-      console.error('[v0] Error deleting company:', deleteError)
-      return NextResponse.json(
-        { error: 'Błąd podczas usuwania firmy: ' + deleteError.message },
-        { status: 500 }
-      )
+    let reason: string | null = null
+    try {
+      const body = await request.json()
+      reason = typeof body?.reason === 'string' ? body.reason.slice(0, 500) : null
+    } catch {
+      /* brak body */
     }
 
-    console.log(`[v0] Deleted company: ${company.name}`)
+    const result = await softDeleteCompany(companyId, { id: user.id, name: user.name }, reason)
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: result.status ?? 500 })
+    }
 
     return NextResponse.json({
       success: true,
-      message: `Firma "${company.name}" została usunięta`,
+      message: 'Firma została usunięta z listy. Dane przechowujemy, dopóki administrator nie zdecyduje inaczej.',
     })
-
   } catch (error) {
-    console.error('[v0] Error in delete company API:', error)
-    return NextResponse.json(
-      { error: 'Wystąpił błąd' },
-      { status: 500 }
-    )
+    console.error('[company] Error in delete company API:', error)
+    return NextResponse.json({ error: 'Wystąpił błąd' }, { status: 500 })
   }
 }

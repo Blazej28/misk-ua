@@ -350,6 +350,24 @@ export function AppSidebar() {
       </SidebarHeader>
       
       <SidebarContent>
+        {currentUser?.role === 'super_admin' && (
+          <SidebarGroup className="pb-0">
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild className="nav-item">
+                    <Link href="/nimda">
+                      <span className="flex items-center gap-3">
+                        <Shield className="h-4 w-4 text-amber-500" />
+                        Panel superadmina
+                      </span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
         {viewMode === 'accountant' && (
           <>
             <SidebarGroup>

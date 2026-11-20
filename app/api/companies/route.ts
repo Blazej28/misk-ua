@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
           city,
           postal_code,
           status,
+          deleted_at,
           created_at,
           updated_at
         )
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
 
     // Mapuj wyniki
     const companies = companyUsers
-      .filter(cu => cu.companies)
+      .filter(cu => cu.companies && !(cu.companies as { deleted_at?: string | null }).deleted_at)
       .map(cu => {
         const company = cu.companies as any
         return {

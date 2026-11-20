@@ -7,7 +7,7 @@ import {
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
-  Pause, Play, Bell, Key, AlertCircle
+  Pause, Play, Bell, Key, AlertCircle, Archive, ShieldCheck, ShieldOff
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
+import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
 import { ConfirmationDialog, type ConfirmationState, initialConfirmationState, type ConfirmationVariant } from '@/components/nimda/confirmation-dialog'
 
 // ==================== TYPES ====================
@@ -81,6 +82,7 @@ export default function NimdaPage() {
   // UI state
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('companies')
+  const [deletedCount, setDeletedCount] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<'problems' | 'name' | 'newest' | 'most-problems'>('problems')
   const [filterStatus, setFilterStatus] = useState<'all' | 'problems' | 'no-accountant' | 'ok' | 'suspended'>('all')
@@ -791,6 +793,36 @@ export default function NimdaPage() {
     }
   }
   
+  const handleSetSuperAdmin = (userId: string, userName: string, enabled: boolean) => {
+    setConfirmation({
+      open: true,
+      title: enabled ? 'Włączyć superadmina?' : 'Wyłączyć superadmina?',
+      description: enabled
+        ? `${userName} zobaczy wszystkie firmy i ten panel, w tym usunięte podmioty.`
+        : `${userName} wróci do poprzedniej roli i straci dostęp do tego panelu.`,
+      confirmLabel: enabled ? 'Włącz' : 'Wyłącz',
+      cancelLabel: 'Anuluj',
+      variant: enabled ? 'warning' : 'danger',
+      loading: false,
+      onConfirm: async () => {
+        setConfirmation(initialConfirmationState)
+        try {
+          const res = await fetch('/api/nimda', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'set-superadmin', userId, enabled }),
+          })
+          const data = await res.json()
+          if (!res.ok || !data.success) throw new Error(data.error || 'Nie udało się')
+          toast.success(enabled ? `${userName} jest teraz superadminem` : `Wyłączono superadmina dla ${userName}`)
+          fetchData()
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : 'Nie udało się')
+        }
+      },
+    })
+  }
+
   const handleDeleteUser = async (userId: string, userName?: string) => {
     setConfirmation({
       open: true,
@@ -838,7 +870,7 @@ export default function NimdaPage() {
     setConfirmation({
       open: true,
       title: 'Usuń firmę',
-      description: `Czy na pewno chcesz usunąć firmę ${companyName || 'tę firmę'}?`,
+      description: `Firma ${companyName || ''} zniknie z list, a dane trafią do zakładki „Usunięte podmioty”. Stamtąd możesz ją przywrócić albo usunąć trwale.`,
       helperText: 'Ta operacja jest nieodwracalna. Firma zostanie trwale usunięta z systemu wraz ze wszystkimi dokumentami i powiązaniami z użytkownikami.',
       confirmLabel: 'Usuń firmę',
       cancelLabel: 'Anuluj',
@@ -1206,7 +1238,18 @@ export default function NimdaPage() {
             <Bell className="h-4 w-4 mr-2" />
             Routing powiadomień
           </TabsTrigger>
+          <TabsTrigger value="deleted" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
+            <Archive className="h-4 w-4 mr-2" />
+            Usunięte podmioty
+            {deletedCount > 0 && (
+              <span className="ml-2 rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-300">{deletedCount}</span>
+            )}
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="deleted" className="space-y-4" forceMount hidden={activeTab !== 'deleted'}>
+          <DeletedCompaniesPanel onChanged={setDeletedCount} />
+        </TabsContent>
         
         {/* Companies Tab */}
         <TabsContent value="companies" className="space-y-4">
@@ -1506,6 +1549,23 @@ export default function NimdaPage() {
                             <Edit className="h-4 w-4 mr-2" />
                             Edytuj
                           </DropdownMenuItem>
+                          {user.role === 'super_admin' ? (
+                            <DropdownMenuItem
+                              className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                              onClick={() => handleSetSuperAdmin(user.id, user.name, false)}
+                            >
+                              <ShieldOff className="h-4 w-4 mr-2" />
+                              Wyłącz superadmina
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              className="text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 cursor-pointer"
+                              onClick={() => handleSetSuperAdmin(user.id, user.name, true)}
+                            >
+                              <ShieldCheck className="h-4 w-4 mr-2" />
+                              Włącz superadmina
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
                             className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"

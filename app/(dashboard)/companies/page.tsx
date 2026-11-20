@@ -55,6 +55,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { DeleteCompanyButton } from '@/components/company/delete-company-button'
 import {
   Select,
   SelectContent,
@@ -696,6 +697,16 @@ export default function CompaniesPage() {
                 <Pencil className="h-4 w-4 mr-2" />
                 Edytuj dane
               </Button>
+              {((selectedCompany as { user_role?: string }).user_role === 'company_owner' || currentUser?.role === 'super_admin') && (
+                <DeleteCompanyButton
+                  company={selectedCompany}
+                  variant="full"
+                  onDeleted={() => {
+                    // pełne przeładowanie, żeby firma zniknęła też z przełącznika firm
+                    window.location.href = '/companies'
+                  }}
+                />
+              )}
               <Button onClick={() => setIsInviteDialogOpen(true)}>
                 <UserPlus className="h-4 w-4 mr-2" />
                 Zaproś użytkownika
@@ -1145,15 +1156,25 @@ export default function CompaniesPage() {
                           <p className="text-xs text-muted-foreground">NIP: {company.nip}</p>
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openEditCompanyDialog(company)}
-                        className="flex-shrink-0"
-                        title="Uaktualnij dane firmy"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
+                      <div className="flex items-center">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditCompanyDialog(company)}
+                          className="flex-shrink-0"
+                          title="Uaktualnij dane firmy"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        {(userRole === 'company_owner' || currentUser?.role === 'super_admin') && (
+                          <DeleteCompanyButton
+                            company={company}
+                            onDeleted={() => {
+                              window.location.href = '/companies'
+                            }}
+                          />
+                        )}
+                      </div>
                     </div>
 
                     {/* Dane firmy */}

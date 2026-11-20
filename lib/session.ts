@@ -136,15 +136,16 @@ export async function getRequestUser(
 
 const GLOBAL_ROLES = new Set(['super_admin', 'accountant_admin'])
 
-/** Czy użytkownik ma dostęp do firmy (rekord w company_users albo rola globalna). */
+/** Czy użytkownik ma dostęp do firmy (rekord w company_users albo rola globalna). Firmy usunięte są pomijane. */
 export async function hasCompanyAccess(userId: string, companyId: string, role?: string): Promise<boolean> {
   if (role && GLOBAL_ROLES.has(role)) return true
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
-    .select('id')
+    .select('id, companies!inner(deleted_at)')
     .eq('user_id', userId)
     .eq('company_id', companyId)
+    .is('companies.deleted_at', null)
     .limit(1)
   return !!data && data.length > 0
 }
@@ -153,7 +154,11 @@ export async function hasCompanyAccess(userId: string, companyId: string, role?:
 export async function accessibleCompanyIds(userId: string, role?: string): Promise<string[] | null> {
   if (role && GLOBAL_ROLES.has(role)) return null
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('company_users').select('company_id').eq('user_id', userId)
+  const { data } = await supabase
+    .from('company_users')
+    .select('company_id, companies!inner(deleted_at)')
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
   return (data ?? []).map((r: { company_id: string }) => r.company_id)
 }
 

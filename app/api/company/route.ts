@@ -181,6 +181,7 @@ export async function GET(request: NextRequest) {
           tax_form,
           vat_payer,
           status,
+          deleted_at,
           created_at,
           updated_at
         )
@@ -192,10 +193,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
     }
 
-    const companies = userCompanies?.map(uc => ({
-      ...uc.companies,
-      role: uc.role
-    })) || []
+    // Firmy usunięte przez właściciela nie pokazują się na liście (dane zostają w bazie)
+    const companies = (userCompanies ?? [])
+      .filter(uc => uc.companies && !(uc.companies as { deleted_at?: string | null }).deleted_at)
+      .map(uc => ({
+        ...uc.companies,
+        role: uc.role
+      }))
 
     return NextResponse.json({ success: true, companies })
 

@@ -181,6 +181,7 @@ export async function getAllCompanies(): Promise<{ success: boolean; companies: 
   const { data, error } = await supabase
     .from('companies')
     .select('*')
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
   
   if (error) {
@@ -215,6 +216,7 @@ export async function getCompaniesWithUsers(): Promise<{ success: boolean; compa
   const { data: companies, error: companiesError } = await supabase
     .from('companies')
     .select('*')
+    .is('deleted_at', null)
     .order('name')
   
   if (companiesError) {
@@ -582,7 +584,7 @@ export async function getSystemStats(): Promise<{
   ).length || 0
   
   // Get company counts
-  const { data: companies } = await supabase.from('companies').select('id')
+  const { data: companies } = await supabase.from('companies').select('id').is('deleted_at', null)
   const totalCompanies = companies?.length || 0
   
   // Get company_users to check for accountants and owners
