@@ -14,6 +14,8 @@ import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
 import { InvoiceTable } from './invoice-table'
+import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
+import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceImportModal } from './invoice-import-modal'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
 import {
@@ -166,6 +168,48 @@ export function InvoiceListView({
       off = true
     }
   }, [withCategories, activeCompany?.id])
+
+  // Projekty: faktura zakupowa może być kosztem projektu albo kosztem ogólnym
+  const [projects, setProjects] = useState<ProjectChoice[]>([])
+  useEffect(() => {
+    if (!withCategories || !activeCompany?.id) return
+    let off = false
+    fetch(`/api/projects?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : { projects: [] }))
+      .then(d => {
+        if (!off) setProjects((d.projects ?? []).map((p: ProjectChoice) => ({ id: p.id, name: p.name })))
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [withCategories, activeCompany?.id])
+
+  const changeProject = async (invoice: KsefImportedInvoice, projectId: string | null) => {
+    const prev = invoice.project_id ?? null
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: projectId } : i)))
+    try {
+      await savePurchaseProject(invoice.id, projectId)
+      toast.success(projectId ? 'Przypisano koszt do projektu' : 'Ustawiono jako koszt ogólny')
+    } catch (e) {
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: prev } : i)))
+      toast.error((e as Error).message)
+    }
+  }
+
+  const createProjectFor = async (invoice: KsefImportedInvoice, name: string) => {
+    if (!activeCompany?.id) return
+    try {
+      const p = await createCompanyProject(activeCompany.id, name)
+      setProjects(list => [p, ...list])
+      await savePurchaseProject(invoice.id, p.id)
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: p.id } : i)))
+      toast.success(`Utworzono projekt „${p.name}” i przypisano koszt`)
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
+    }
+  }
 
   const changeCategory = async (invoice: KsefImportedInvoice, categoryId: string | null) => {
     const prev = invoice.category_id ?? null
@@ -455,6 +499,9 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
+        projects={withCategories ? projects : undefined}
+        onProjectChange={withCategories ? changeProject : undefined}
+        onProjectCreate={withCategories ? createProjectFor : undefined}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}

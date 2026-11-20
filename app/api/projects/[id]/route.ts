@@ -4,6 +4,8 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { paymentSummary, toTarget, TARGET_COLUMNS, parseRef } from '@/lib/invoicing/payments'
 import {
   assignInvoiceToProject,
+  costTotals,
+  projectCosts,
   projectFields,
   projectInvoices,
   projectTotals,
@@ -27,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const g = await guardCompany(p.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const invoices = await projectInvoices([id])
+  const [invoices, costs] = await Promise.all([projectInvoices([id]), projectCosts([id])])
   const [app, ksef] = await Promise.all([
     supabase
       .from('sales_invoices')
@@ -50,7 +52,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const available = [...(app.data ?? []).map(r => toTarget('app', r)), ...(ksef.data ?? []).map(r => toTarget('ksef', r))]
     .map(t => ({ ...t, summary: paymentSummary(t) }))
     .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
-  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), available })
+  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), available })
 }
 
 /**
@@ -71,8 +73,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       for (const r of (body.add as { source: unknown; id: unknown }[]) ?? []) {
         const ref = parseRef(r?.source, r?.id)
         if (!ref) continue
-        const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('company_id').eq('id', ref.id).maybeSingle()
+        const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('*').eq('id', ref.id).maybeSingle()
         if (data?.company_id !== p.company_id) continue
+        if (ref.source === 'ksef' && data.subject_type !== 'Subject1') continue
         await assignInvoiceToProject(ref, p)
       }
       for (const r of (body.remove as { source: unknown; id: unknown }[]) ?? []) {

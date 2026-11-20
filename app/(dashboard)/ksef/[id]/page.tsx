@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-picker'
+import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -21,6 +22,7 @@ interface Meta {
   subject_type?: string | null
   company_id: string
   category_id?: string | null
+  project_id?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -134,8 +136,9 @@ export default function KsefInvoicePreviewPage({
       </div>
 
       {meta?.subject_type === 'Subject2' && (
-        <div className="mx-auto max-w-4xl">
+        <div className="mx-auto max-w-4xl space-y-3">
           <InvoiceCategoryPicker invoiceId={id} companyId={meta.company_id} initial={meta.category_id ?? null} />
+          <PurchaseProjectPicker invoiceId={id} companyId={meta.company_id} initial={meta.project_id ?? null} />
         </div>
       )}
 
