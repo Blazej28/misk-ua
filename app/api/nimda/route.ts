@@ -18,6 +18,7 @@ import {
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
+import { isLegalForm, legalFormFromGus } from '@/lib/tax-forms'
 
 function onlyOneSuperAdmin() {
   return NextResponse.json(
@@ -407,7 +408,7 @@ export async function POST(request: NextRequest) {
             city: company.city || null,
             voivodeship: company.voivodeship || null,
             country: company.country || 'Polska',
-            legal_form: company.legal_form || null,
+            legal_form: isLegalForm(company.legal_form) ? company.legal_form : legalFormFromGus(company.legal_form),
             status: company.status || 'active',
             email: company.email || null,
             phone: company.phone || null,

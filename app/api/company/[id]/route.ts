@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { parseTaxFields } from '@/lib/tax-forms'
 
 interface UpdateCompanyRequest {
   name?: string
@@ -13,7 +14,10 @@ interface UpdateCompanyRequest {
   city?: string
   postal_code?: string
   voivodeship?: string
-  tax_form?: 'vat' | 'ryczalt' | 'kpir'
+  legal_form?: string | null
+  tax_form?: string
+  ryczalt_rate?: number | null
+  accounting_records?: string | null
   vat_payer?: boolean
 }
 
@@ -64,7 +68,16 @@ export async function PUT(
     if (body.city !== undefined) updateData.city = body.city || null
     if (body.postal_code !== undefined) updateData.postal_code = body.postal_code || null
     if (body.voivodeship !== undefined) updateData.voivodeship = body.voivodeship || null
-    if (body.tax_form !== undefined) updateData.tax_form = body.tax_form
+    const tax = parseTaxFields({
+      legalForm: body.legal_form,
+      taxForm: body.tax_form,
+      ryczaltRate: body.ryczalt_rate,
+      accountingRecords: body.accounting_records,
+    })
+    if (tax.error) {
+      return NextResponse.json({ error: tax.error }, { status: 400 })
+    }
+    Object.assign(updateData, tax.fields)
     if (body.vat_payer !== undefined) updateData.vat_payer = body.vat_payer
     
     // Dodaj timestamp aktualizacji
