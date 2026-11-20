@@ -24,6 +24,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { USER_ROLE_LABELS, COMPANY_USER_ROLE_LABELS } from '@/lib/types'
+import { ASSIGNABLE_ROLES, TEAM_ROLES, TEAM_ROLE_HINTS } from '@/lib/team'
+
+/** Dla kont klientów pokazujemy role w firmach (np. „Kadry”), a nie rolę konta. */
+function companyRolesLabel(user: { role: string; company_users?: { role: string }[] | null }): string | null {
+  if (['super_admin', 'accountant', 'accountant_admin'].includes(user.role)) return null
+  const roles = [...new Set((user.company_users ?? []).map(r => r.role))]
+  if (roles.length === 0) return null
+  return roles.map(r => COMPANY_USER_ROLE_LABELS[r as keyof typeof COMPANY_USER_ROLE_LABELS] || r).join(', ')
+}
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
@@ -1521,7 +1530,7 @@ export default function NimdaPage() {
                         user.role === 'accountant' || user.role === 'accountant_admin' ? 'bg-purple-500/20 text-purple-400 border-purple-500/30' :
                         'bg-zinc-700 text-zinc-300'
                       }>
-                        {USER_ROLE_LABELS[user.role as keyof typeof USER_ROLE_LABELS] || user.role}
+                        {companyRolesLabel(user) ?? (USER_ROLE_LABELS[user.role as keyof typeof USER_ROLE_LABELS] || user.role)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-zinc-300">{user.phone || '-'}</TableCell>
@@ -2316,7 +2325,7 @@ export default function NimdaPage() {
                             <div className="space-y-2">
                               <p className="text-xs text-zinc-500">Dodaj role:</p>
                               <div className="flex flex-wrap gap-2">
-                                {(['invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                                {ASSIGNABLE_ROLES.map(role => (
                                   !existingRoles.includes(role) && (
                                     <Button
                                       key={role}
@@ -2369,29 +2378,9 @@ export default function NimdaPage() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label className="text-zinc-300">Rola globalna</Label>
-                  <Select 
-                    value={newCompanyUser.globalRole} 
-                    onValueChange={(v) => setNewCompanyUser({ ...newCompanyUser, globalRole: v })}
-                  >
-                    <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-zinc-700">
-                      <SelectItem value="client" className="text-white hover:bg-zinc-800">Klient</SelectItem>
-                      <SelectItem value="accountant" className="text-white hover:bg-zinc-800">Księgowa</SelectItem>
-                      <SelectItem value="accountant_admin" className="text-white hover:bg-zinc-800">Administrator biura</SelectItem>
-                      <SelectItem value="company_owner" className="text-white hover:bg-zinc-800">Właściciel firmy</SelectItem>
-                      <SelectItem value="company_admin" className="text-white hover:bg-zinc-800">Administrator firmy</SelectItem>
-                      <SelectItem value="company_employee" className="text-white hover:bg-zinc-800">Pracownik firmy</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div className="space-y-2">
                   <Label className="text-zinc-300">Role w tej firmie *</Label>
                   <div className="grid grid-cols-2 gap-2 p-3 rounded-lg border border-zinc-700 bg-zinc-800">
-                    {(['company_owner', 'company_admin', 'accountant', 'invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                    {TEAM_ROLES.map(role => (
                       <div key={role} className="flex items-center space-x-2">
                         <Checkbox
                           id={`new-user-role-${role}`}
@@ -2413,6 +2402,7 @@ export default function NimdaPage() {
                         />
                         <label 
                           htmlFor={`new-user-role-${role}`}
+                          title={TEAM_ROLE_HINTS[role]}
                           className="text-sm text-zinc-300 cursor-pointer"
                         >
                           {COMPANY_USER_ROLE_LABELS[role]}
@@ -2442,7 +2432,7 @@ export default function NimdaPage() {
                 </p>
                 
                 <div className="grid grid-cols-2 gap-3 p-4 rounded-lg border border-zinc-700 bg-zinc-800">
-                  {(['company_owner', 'company_admin', 'accountant', 'invoicer', 'document_uploader', 'viewer', 'notification_contact'] as const).map(role => (
+                  {TEAM_ROLES.map(role => (
                     <div key={role} className="flex items-center space-x-3">
                       <Checkbox
                         id={`edit-role-${role}`}
@@ -2458,6 +2448,7 @@ export default function NimdaPage() {
                       />
                       <label 
                         htmlFor={`edit-role-${role}`}
+                        title={TEAM_ROLE_HINTS[role]}
                         className="text-sm text-zinc-300 cursor-pointer"
                       >
                         {COMPANY_USER_ROLE_LABELS[role]}

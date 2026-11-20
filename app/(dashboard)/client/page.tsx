@@ -23,6 +23,7 @@ import {
   FileDown,
   Loader2,
   ExternalLink,
+  Users2,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +41,7 @@ import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/mon
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { SettlementsHistory } from '@/components/client/settlements-history'
+import { useCompanyAccess } from '@/lib/use-company-access'
 
 type TaxRow = {
   id: string
@@ -109,9 +111,13 @@ export default function ClientDashboard() {
   const [copiedField, setCopiedField] = useState<string | null>(null)
 
   const companyId = activeCompany?.id
+  // Sekcje pulpitu tylko dla obszarów, do których osoba ma dostęp (np. rola Kadry nie widzi finansów)
+  const access = useCompanyAccess(companyId)
+  const view = access?.view ?? { accounting: false, invoices: false, documents: false, finance: false, hr: false }
+  const canAccounting = view.accounting
 
   const load = useCallback(async () => {
-    if (!companyId) return
+    if (!companyId || !canAccounting) return
     setLoading(true)
     setError(null)
     try {
@@ -127,7 +133,7 @@ export default function ClientDashboard() {
     } finally {
       setLoading(false)
     }
-  }, [companyId, month])
+  }, [companyId, month, canAccounting])
 
   useEffect(() => {
     load()
@@ -151,6 +157,47 @@ export default function ClientDashboard() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <h1 className="text-2xl font-semibold">Brak aktywnej firmy</h1>
         <p className="text-muted-foreground">Wybierz firmę z górnego paska</p>
+      </div>
+    )
+  }
+
+  if (!access) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    )
+  }
+
+  // Osoba bez dostępu do księgowości (np. tylko Kadry): pulpit z jej modułami
+  if (!canAccounting) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Panel klienta</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{activeCompany.name}</h1>
+        </div>
+        {view.hr ? (
+          <Link
+            href="/hr"
+            className="group flex items-center gap-4 rounded-2xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)] text-white">
+              <Users2 className="h-5 w-5" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold tracking-tight">HR i Kadry</span>
+              <span className="text-sm text-muted-foreground">Pracownicy, umowy, nieobecności i płace</span>
+            </span>
+            <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        ) : (
+          <Card>
+            <CardContent className="p-6 text-sm text-muted-foreground">
+              Nie masz jeszcze dostępu do żadnego modułu tej firmy. Poproś administratora firmy o uprawnienia.
+            </CardContent>
+          </Card>
+        )}
       </div>
     )
   }
@@ -291,18 +338,24 @@ export default function ClientDashboard() {
             </div>
 
             {/* Liczby miesiąca */}
+            {(view.invoices || view.documents) && (
             <div className="mt-6 grid max-w-2xl grid-cols-2 gap-3">
+              {view.invoices && (
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.gross ?? 0)}</p>
                 <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur (aplikacja i KSeF)</p>
               </div>
+              )}
+              {view.documents && (
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy z KSeF</p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.gross ?? 0)}</p>
                 <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych</p>
               </div>
+              )}
             </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md lg:w-[380px]">
@@ -372,6 +425,8 @@ export default function ClientDashboard() {
         ))}
       </div>
 
+      {view.finance && (
+      <>
       {/* Podatki */}
       <Card>
         <CardHeader className="pb-3">
@@ -441,9 +496,13 @@ export default function ClientDashboard() {
           </Button>
         </CardContent>
       </Card>
+      </>
+      )}
 
       {/* Faktury miesiąca */}
+      {(view.invoices || view.documents) && (
       <div className="grid gap-6 lg:grid-cols-2">
+        {view.invoices && (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -486,7 +545,9 @@ export default function ClientDashboard() {
             )}
           </CardContent>
         </Card>
+        )}
 
+        {view.documents && (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -525,7 +586,9 @@ export default function ClientDashboard() {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
+      )}
 
       {/* Potwierdzenie kompletu dokumentów */}
       {checklist && !checklist.client_confirmed_complete && (
@@ -553,7 +616,7 @@ export default function ClientDashboard() {
       )}
 
       {/* Historia rozliczeń (dawniej osobna zakładka „Rozliczenia”) */}
-      {companyId && <SettlementsHistory companyId={companyId} selectedMonth={month} onSelectMonth={setMonth} />}
+      {companyId && view.finance && <SettlementsHistory companyId={companyId} selectedMonth={month} onSelectMonth={setMonth} />}
 
       {/* Jak zapłacić */}
       <Dialog open={!!openPaymentModal} onOpenChange={open => !open && setOpenPaymentModal(null)}>

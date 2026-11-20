@@ -18,7 +18,8 @@ export async function getAllUsers(): Promise<{ success: boolean; users: User[]; 
   
   const { data, error } = await supabase
     .from('users')
-    .select('*')
+    // Role w firmach (company_users), żeby superadmin widział np. „Kadry” zamiast roli konta
+    .select('*, company_users(role)')
     .order('created_at', { ascending: false })
   
   if (error) {

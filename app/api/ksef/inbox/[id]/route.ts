@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params
   const { invoice } = await loadInvoice(id)
   if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role))) {
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, undefined, 'accounting'))) {
     return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
   }
   return NextResponse.json({ invoice })

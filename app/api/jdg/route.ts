@@ -47,7 +47,7 @@ async function jdgGuard(action: string | null, p: Record<string, unknown>): Prom
       return null
     }
     default: {
-      const g = await requireCompanyAccess(String(p.companyId ?? ''))
+      const g = await requireCompanyAccess(String(p.companyId ?? ''), { view: 'accounting' })
       return g.error ?? null
     }
   }

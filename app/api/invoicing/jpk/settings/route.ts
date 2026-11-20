@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 /** GET /api/invoicing/jpk/settings?company_id — dane podatnika do JPK. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, 'finance')
   if (g.error) return g.error
   try {
     return NextResponse.json({ settings: await loadJpkSettings(companyId!) })

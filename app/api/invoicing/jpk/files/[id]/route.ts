@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 async function load(request: NextRequest, id: string) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, 'finance')
   if (g.error) return { error: g.error }
   const { data, error } = await createServiceRoleClient()
     .from('jpk_files')

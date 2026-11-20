@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .eq('id', id)
     .maybeSingle()
   if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role))) {
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, undefined, 'accounting'))) {
     return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
   }
 

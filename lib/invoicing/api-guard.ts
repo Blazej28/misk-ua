@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import type { Permission } from '@/lib/team'
+import type { Permission, ViewArea } from '@/lib/team'
 
 /**
  * Wspólne sprawdzenie dla tras /api/invoicing/*: zalogowany użytkownik z dostępem do firmy.
@@ -9,14 +9,16 @@ import type { Permission } from '@/lib/team'
 export async function guardCompany(
   companyId: string | null | undefined,
   permission?: Permission,
+  view?: ViewArea,
 ): Promise<{ user: { id: string; role?: string }; error?: undefined } | { user?: undefined; error: NextResponse }> {
   // Użytkownik z bazy (usunięte konto = 401), dostęp przez company_users, opcjonalnie uprawnienie
   // z panelu Zespół (np. „Tylko podgląd” nie wystawia faktur).
-  const g = await requireCompanyAccess(companyId, { permission })
+  // Odczyt też wymaga dostępu do obszaru (domyślnie faktury), np. rola Kadry nie widzi faktur
+  const g = await requireCompanyAccess(companyId, { permission, view: view ?? (permission ? undefined : 'invoices') })
   if (g.error) {
     const status = g.error.status
     const msg =
-      status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : permission && status === 403 && (await isMember(companyId)) ? 'Nie masz uprawnień do tej operacji' : 'Brak dostępu do firmy'
+      status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : status === 403 && (await isMember(companyId)) ? 'Nie masz uprawnień do tej operacji' : 'Brak dostępu do firmy'
     return { error: NextResponse.json({ error: msg }, { status }) }
   }
   return { user: { id: g.access.user.id, role: g.access.user.role } }

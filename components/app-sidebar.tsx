@@ -63,6 +63,8 @@ import { useApp } from '@/lib/context'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useDataStore } from '@/lib/store'
+import { useCompanyAccess } from '@/lib/use-company-access'
+import type { ViewArea } from '@/lib/team'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 
@@ -217,7 +219,8 @@ export function AppSidebar() {
   ]
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
-  type ClientNavItem = { title: string; icon: LucideIcon; href: string }
+  // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea }
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
@@ -225,18 +228,18 @@ export function AppSidebar() {
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
   ]
 
-  const clientNavGroups: ClientNavGroup[] = [
+  const allClientNavGroups: ClientNavGroup[] = [
     {
       id: 'invoices',
       title: 'Faktury i sprzedaż',
       icon: FileText,
       items: [
-        { title: 'Faktury', icon: FileText, href: '/invoices' },
-        { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring' },
-        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
-        { title: 'Produkty i usługi', icon: Package, href: '/invoices/products' },
-        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse' },
-        { title: 'Ustawienia faktur', icon: ReceiptText, href: '/invoices/settings' },
+        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
+        { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
+        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
+        { title: 'Produkty i usługi', icon: Package, href: '/invoices/products', area: 'invoices' },
+        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
+        { title: 'Ustawienia faktur', icon: ReceiptText, href: '/invoices/settings', area: 'invoices' },
       ],
     },
     {
@@ -244,9 +247,9 @@ export function AppSidebar() {
       title: 'Dokumenty i księgowość',
       icon: FolderOpen,
       items: [
-        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents' },
-        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
-        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
+        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'finance' },
+        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
       ],
     },
     {
@@ -255,11 +258,21 @@ export function AppSidebar() {
       icon: Building2,
       items: [
         { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants' },
-        { title: 'HR i Kadry', icon: Users2, href: '/hr' },
-        { title: 'Moje polisy', icon: Shield, href: '/client/insurance' },
+        { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
+        { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
       ],
     },
   ]
+
+  // Pokazujemy tylko to, do czego osoba ma dostęp w wybranej firmie; puste grupy znikają.
+  // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
+  const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
+  const clientNavGroups = allClientNavGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !item.area || (companyAccess?.view[item.area] ?? false)),
+    }))
+    .filter(group => group.items.length > 0)
 
   const clientNavItems = [...clientTopItems, ...clientNavGroups.flatMap(group => group.items)]
 

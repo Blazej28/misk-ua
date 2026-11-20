@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { effectivePermissions, type Permission } from '@/lib/team'
+import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
 
 /**
  * Serwerowa sesja SuperKsięgowej.
@@ -99,6 +99,7 @@ export async function hasCompanyAccess(
   companyId: string,
   role?: string,
   permission?: Permission,
+  view?: ViewArea,
 ): Promise<boolean> {
   if (role && GLOBAL_ROLES.has(role)) return true
   const supabase = createServiceRoleClient()
@@ -110,8 +111,13 @@ export async function hasCompanyAccess(
     .is('companies.deleted_at', null)
   const rows = (data ?? []) as { role: string; permissions: string[] | null }[]
   if (rows.length === 0) return false
-  if (!permission) return true
-  return rows.some(r => effectivePermissions(r.role, r.permissions).includes(permission))
+  return rows.some(r => {
+    const perms = effectivePermissions(r.role, r.permissions)
+    if (permission && !perms.includes(permission)) return false
+    // Obszar do podglądu, np. rola Kadry nie widzi faktur z KSeF
+    if (view && !canView(r.role, perms, view)) return false
+    return true
+  })
 }
 
 /** Lista firm, do których użytkownik ma dostęp (null = wszystkie, dla ról globalnych). */

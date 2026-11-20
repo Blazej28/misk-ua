@@ -39,7 +39,9 @@ import {
   priorityColors,
   priorityLabels,
 } from '@/lib/mock-data'
+import { useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { currentMonth, recentMonths, monthLabel } from '@/lib/months'
 
@@ -113,8 +115,13 @@ const summaryCards = [
 
 export default function AccountantDashboard() {
   const { viewMode } = useApp()
-  
-  // If client view, redirect to client panel
+  const router = useRouter()
+
+  // Widok klienta: od razu na pulpit klienta (bez pośredniej strony z przyciskiem)
+  useEffect(() => {
+    if (viewMode === 'client') router.replace('/client')
+  }, [viewMode, router])
+
   if (viewMode === 'client') {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
