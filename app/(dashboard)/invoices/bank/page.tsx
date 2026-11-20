@@ -452,7 +452,7 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             Dopasuj wpłatę {money(free, tx.currency)} · {tx.counterparty_name ?? ''}
@@ -542,10 +542,10 @@ function PdfPreviewDialog({
 
   return (
     <Dialog open onOpenChange={o => !o && !saving && onClose()}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="flex max-h-[94vh] w-[calc(100%-1rem)] max-w-none flex-col gap-3 p-4 sm:max-w-[min(1280px,calc(100%-3rem))] sm:p-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" /> Sprawdź operacje z {preview.file_name}
+          <DialogTitle className="flex items-start gap-2 pr-6 text-left text-base sm:text-lg">
+            <FileText className="mt-0.5 h-5 w-5 shrink-0" /> <span className="min-w-0 break-all">Sprawdź operacje z {preview.file_name}</span>
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
@@ -557,38 +557,36 @@ function PdfPreviewDialog({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {w}
           </div>
         ))}
-        <div className="max-h-[55vh] overflow-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="p-2">
-                  <input type="checkbox" className="h-4 w-4" checked={chosen.length === rows.length} onChange={e => setRows(l => l.map(r => ({ ...r, on: e.target.checked })))} />
-                </th>
-                <th className="p-2">Data</th>
-                <th className="p-2 text-right">Kwota</th>
-                <th className="p-2">Kontrahent / tytuł</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className={`border-t align-top ${r.on ? '' : 'opacity-50'}`}>
-                  <td className="p-2">
-                    <input type="checkbox" className="h-4 w-4" checked={r.on} onChange={e => set(i, { on: e.target.checked })} />
-                  </td>
-                  <td className="p-2">
-                    <Input type="date" className="h-8 w-36" value={r.booking_date} onChange={e => set(i, { booking_date: e.target.value })} />
-                  </td>
-                  <td className="p-2">
-                    <Input className={`h-8 w-32 text-right tabular-nums ${amountOf(r) > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`} value={r.amountText} onChange={e => set(i, { amountText: e.target.value })} />
-                  </td>
-                  <td className="p-2">
-                    <div className="font-medium">{r.counterparty_name ?? '—'}</div>
-                    <div className="break-words text-xs text-muted-foreground">{r.title ?? ''}</div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-md border">
+          <div className="sticky top-0 z-10 hidden grid-cols-[2rem_9.5rem_9rem_minmax(0,1fr)] gap-3 border-b bg-muted px-3 py-2 text-xs text-muted-foreground md:grid">
+            <input type="checkbox" className="h-4 w-4" checked={chosen.length === rows.length} onChange={e => setRows(l => l.map(r => ({ ...r, on: e.target.checked })))} />
+            <span>Data</span>
+            <span className="text-right">Kwota</span>
+            <span>Kontrahent / tytuł</span>
+          </div>
+          <label className="flex items-center gap-2 border-b bg-muted px-3 py-2 text-xs text-muted-foreground md:hidden">
+            <input type="checkbox" className="h-4 w-4" checked={chosen.length === rows.length} onChange={e => setRows(l => l.map(r => ({ ...r, on: e.target.checked })))} />
+            Zaznacz wszystkie
+          </label>
+          {rows.map((r, i) => (
+            <div
+              key={i}
+              className={`grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-1 border-b px-3 py-2 last:border-b-0 md:grid-cols-[2rem_9.5rem_9rem_minmax(0,1fr)] md:gap-x-3 ${r.on ? '' : 'opacity-50'}`}
+            >
+              <input type="checkbox" className="mt-2 h-4 w-4" checked={r.on} onChange={e => set(i, { on: e.target.checked })} />
+              <Input type="date" className="h-8 w-full min-w-0 text-sm" value={r.booking_date} onChange={e => set(i, { booking_date: e.target.value })} />
+              <Input
+                inputMode="decimal"
+                className={`h-8 w-full min-w-0 text-right text-sm tabular-nums ${amountOf(r) > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}
+                value={r.amountText}
+                onChange={e => set(i, { amountText: e.target.value })}
+              />
+              <div className="col-span-2 col-start-2 min-w-0 md:col-span-1 md:col-start-auto">
+                <div className="break-words text-sm font-medium">{r.counterparty_name ?? '—'}</div>
+                <div className="break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.title ?? ''}</div>
+              </div>
+            </div>
+          ))}
         </div>
         <DialogFooter className="items-center gap-3 sm:justify-between">
           <span className="text-sm text-muted-foreground">
