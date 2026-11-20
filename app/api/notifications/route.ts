@@ -7,6 +7,7 @@ import { canView, type ViewArea } from '@/lib/team'
 const NOTIFICATION_AREA: Record<string, ViewArea> = {
   missing_documents: 'documents',
   retention_reminder: 'invoices',
+  bank_uncovered: 'invoices',
 }
 const areaOf = (type: string | null | undefined): ViewArea => NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
 

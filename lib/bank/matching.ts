@@ -1,6 +1,10 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { paymentSummary, recalcPayments, refColumn, TARGET_COLUMNS, toTarget, type InvoiceSource, type PaymentTarget } from '@/lib/invoicing/payments'
 import { cleanNip } from '@/lib/invoicing/validators'
+import { compact, containsToken, round2, words } from './text'
+import { undoPurchaseMatch } from './purchase'
+
+export { compact, containsToken, round2, words }
 
 /**
  * Dopasowanie wpływów z wyciągu do nieopłaconych faktur sprzedaży.
@@ -35,31 +39,6 @@ export interface Candidate {
   reasons: string[]
   /** kwota, jaką proponujemy zaksięgować na tę fakturę */
   amount: number
-}
-
-const round2 = (n: number) => Math.round(n * 100) / 100
-const compact = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-const words = (s: string | null | undefined) =>
-  new Set(
-    (s ?? '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/ł/g, 'l')
-      .split(/[^a-z0-9]+/)
-      .filter(w => w.length > 2 && !['sp', 'z', 'o', 'oo', 'spolka', 'sa', 'sc', 'ul', 'firma', 'pphu', 'phu', 'fhu', 'jawna', 'komandytowa'].includes(w)),
-  )
-
-/** Ciąg w tytule, nie sklejony z dalszymi/wcześniejszymi cyframi (FV1 ≠ FV12). */
-function containsToken(hay: string, needle: string) {
-  let i = hay.indexOf(needle)
-  while (i >= 0) {
-    const before = hay[i - 1] ?? ''
-    const after = hay[i + needle.length] ?? ''
-    if (!(/\d/.test(after) && /\d$/.test(needle)) && !(/\d/.test(before) && /^\d/.test(needle))) return true
-    i = hay.indexOf(needle, i + 1)
-  }
-  return false
 }
 
 /** Nieopłacone (lub częściowo opłacone) faktury sprzedaży firmy: z aplikacji i pobrane z KSeF. */
@@ -211,9 +190,14 @@ export async function applyMatch(tx: BankTx, parts: { source: InvoiceSource; id:
   return matched
 }
 
-/** Cofa dopasowanie: usuwa wpłaty utworzone z tej operacji. */
+/** Cofa dopasowanie: usuwa wpłaty (sprzedaż) albo zapłaty faktur zakupowych utworzone z tej operacji. */
 export async function undoMatch(tx: BankTx) {
   const supabase = createServiceRoleClient()
+  if (tx.amount < 0) {
+    await undoPurchaseMatch(tx)
+    await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).eq('id', tx.id)
+    return
+  }
   const { data: pays } = await supabase.from('sales_invoice_payments').select('id, invoice_id, ksef_invoice_id').eq('bank_transaction_id', tx.id)
   await supabase.from('sales_invoice_payments').delete().eq('bank_transaction_id', tx.id)
   for (const p of pays ?? []) {

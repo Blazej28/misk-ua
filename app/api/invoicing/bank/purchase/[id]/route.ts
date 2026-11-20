@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany } from '@/lib/invoicing/api-guard'
+import { toPurchase } from '@/lib/bank/purchase'
+import { rankPurchaseCandidates } from '@/lib/bank/purchase-rank'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * GET /api/invoicing/bank/purchase/[id] — strona faktury zakupowej (KSeF, Subject2):
+ *  - payments: operacje z wyciągu, którymi faktura została zapłacona,
+ *  - candidates: nierozliczone wydatki z wyciągów, które pasują do tej faktury.
+ * Firmę bierzemy z faktury i sprawdzamy dostęp użytkownika do niej.
+ */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const supabase = createServiceRoleClient()
+  const { data: row } = await supabase
+    .from('ksef_imported_invoices')
+    .select('id, company_id, invoice_number, seller_name, seller_nip, issue_date, currency, net_amount, vat_amount, gross_amount, paid_amount, payment_status, subject_type')
+    .eq('id', id)
+    .maybeSingle()
+  if (!row || row.subject_type !== 'Subject2') return NextResponse.json({ error: 'Nie znaleziono faktury zakupowej' }, { status: 404 })
+  const g = await guardCompany(row.company_id)
+  if (g.error) return g.error
+  const inv = toPurchase(row)
+
+  const { data: pays, error: payErr } = await supabase
+    .from('purchase_invoice_payments')
+    .select('id, amount, payment_date, split_payment, vat_amount, bank_transaction_id, bank_transactions(booking_date, amount, currency, counterparty_name, title)')
+    .eq('ksef_invoice_id', id)
+    .eq('company_id', row.company_id)
+    .order('payment_date', { ascending: true })
+  const migrated = !payErr
+
+  let candidates: unknown[] = []
+  const remaining = Math.max(0, inv.gross - inv.paid_amount)
+  if (migrated && remaining > 0.005) {
+    const from = inv.issue_date ? new Date(Date.parse(inv.issue_date) - 30 * 86400000).toISOString().slice(0, 10) : '2000-01-01'
+    const { data: txs } = await supabase
+      .from('bank_transactions')
+      .select('id, booking_date, amount, currency, counterparty_name, title, status, matched_amount')
+      .eq('company_id', row.company_id)
+      .eq('status', 'new')
+      .lt('amount', 0)
+      .gte('booking_date', from)
+      .order('booking_date', { ascending: false })
+      .limit(1000)
+    candidates = (txs ?? [])
+      .map(t => {
+        const tx = { ...t, amount: Number(t.amount), matched_amount: Number(t.matched_amount) }
+        const c = rankPurchaseCandidates(tx, [inv])[0]
+        return c && c.score >= 30 ? { tx, score: c.score, reasons: c.reasons, amount: c.amount } : null
+      })
+      .filter(Boolean)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .sort((a: any, b: any) => b.score - a.score)
+      .slice(0, 5)
+  }
+
+  return NextResponse.json({
+    migrated,
+    invoice: { id: inv.id, number: inv.number, currency: inv.currency, gross: inv.gross, vat: inv.vat, paid_amount: inv.paid_amount, payment_status: inv.payment_status, remaining },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    payments: ((pays ?? []) as any[]).map(p => ({
+      id: p.id,
+      amount: Number(p.amount),
+      payment_date: p.payment_date,
+      split_payment: !!p.split_payment,
+      vat_amount: p.vat_amount === null ? null : Number(p.vat_amount),
+      bank_transaction_id: p.bank_transaction_id,
+      tx: p.bank_transactions ?? null,
+    })),
+    candidates,
+  })
+}

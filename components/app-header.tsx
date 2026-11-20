@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Search, LogOut, Settings } from 'lucide-react'
+import { Search, LogOut, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -17,36 +17,13 @@ import { CompanySwitcher } from '@/components/company-switcher'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
-import { Badge } from '@/components/ui/badge'
-import { useEffect, useState } from 'react'
+import { NotificationsBell } from '@/components/notifications-bell'
 import Link from 'next/link'
 
 // App Header component for the dashboard
 export function AppHeader() {
-  const { currentUser, activeCompany } = useApp()
+  const { currentUser } = useApp()
   const { logout } = useAuth()
-  // Prawdziwe powiadomienia tej osoby w wybranej firmie (serwer filtruje po osobie i jej uprawnieniach)
-  const [notifications, setNotifications] = useState<{ id: string; title: string; body: string | null; status: string }[]>([])
-  const [unreadNotifications, setUnreadNotifications] = useState(0)
-  useEffect(() => {
-    if (!activeCompany?.id) {
-      setNotifications([])
-      setUnreadNotifications(0)
-      return
-    }
-    let cancelled = false
-    fetch(`/api/notifications?company_id=${encodeURIComponent(activeCompany.id)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => {
-        if (!d || cancelled) return
-        setNotifications(d.notifications ?? [])
-        setUnreadNotifications(d.unread_count ?? 0)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [activeCompany?.id])
   const initials = (currentUser?.name ?? '')
     .split(' ')
     .filter(Boolean)
@@ -88,42 +65,7 @@ export function AppHeader() {
       </Link>
       
       {/* Notifications */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="relative rounded-xl text-muted-foreground hover:text-foreground">
-            <Bell className="h-[18px] w-[18px]" />
-            {unreadNotifications > 0 && (
-              <Badge 
-                className="absolute -top-0.5 -right-0.5 h-[18px] min-w-[18px] rounded-full border-0 p-0 px-1 flex items-center justify-center text-[10px] font-bold bg-[linear-gradient(140deg,oklch(0.68_0.21_25),oklch(0.58_0.22_20))] text-white ring-2 ring-background shadow-[0_4px_10px_-2px_oklch(0.6_0.22_25/0.5)]"
-              >
-                {unreadNotifications}
-              </Badge>
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
-          <DropdownMenuLabel>Powiadomienia</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {notifications.length === 0 && (
-            <div className="px-2 py-4 text-center text-sm text-muted-foreground">Brak powiadomień</div>
-          )}
-          {notifications.slice(0, 5).map(notification => (
-            <DropdownMenuItem key={notification.id} asChild className="flex flex-col items-start gap-1 cursor-pointer">
-              <Link href="/client/notifications">
-                <div className="flex items-center gap-2 w-full">
-                  <span className="font-medium text-sm">{notification.title}</span>
-                  {notification.status === 'unread' && <span className="h-2 w-2 rounded-full bg-primary ml-auto" />}
-                </div>
-                {notification.body && <span className="line-clamp-2 text-xs text-muted-foreground">{notification.body}</span>}
-              </Link>
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild className="text-center justify-center text-primary cursor-pointer">
-            <Link href="/client/notifications">Zobacz wszystkie</Link>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <NotificationsBell />
       
       {/* User Menu */}
       <DropdownMenu>

@@ -1,8 +1,15 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dedupeKey, type ParsedTx } from './parse'
 import { applyMatch, autoPick, openInvoices, type BankTx } from './matching'
+import { applyPurchaseMatch, openPurchaseInvoices } from './purchase'
+import { autoPickPurchase } from './purchase-rank'
+import { notifyUncovered } from './coverage'
+import { round2 } from './text'
 
-/** Zapisuje operacje z wyciągu (bez duplikatów) i opcjonalnie dopasowuje wpłaty do faktur. */
+/**
+ * Zapisuje operacje z wyciągu (bez duplikatów), opcjonalnie dopasowuje wpłaty do faktur sprzedaży
+ * i wydatki do faktur zakupowych, a operacje bez pokrycia w fakturach zgłasza w powiadomieniach.
+ */
 export async function saveStatement(opts: {
   companyId: string
   userId: string
@@ -71,16 +78,18 @@ export async function saveStatement(opts: {
   if (error) return { error: error.message }
 
   let matched = 0
+  let matchedPurchases = 0
   const errors: string[] = []
+  const txs = ((inserted ?? []) as BankTx[]).map(raw => ({ ...raw, amount: Number(raw.amount), matched_amount: Number(raw.matched_amount) }))
   if (opts.auto) {
     let invoices = await openInvoices(companyId)
-    for (const raw of (inserted ?? []) as BankTx[]) {
-      const tx = { ...raw, amount: Number(raw.amount), matched_amount: Number(raw.matched_amount) }
+    for (const tx of txs) {
       if (tx.amount <= 0) continue
       const pick = autoPick(tx, invoices)
       if (!pick) continue
       try {
-        await applyMatch(tx, pick, opts.userId)
+        tx.matched_amount = await applyMatch(tx, pick, opts.userId)
+        tx.status = 'matched'
         matched++
         // Zaktualizuj lokalnie zapłacone kwoty, żeby kolejna wpłata nie trafiła na tę samą fakturę
         invoices = invoices.map(inv => {
@@ -91,17 +100,49 @@ export async function saveStatement(opts: {
         errors.push((e as Error).message)
       }
     }
+
+    // Wydatki → faktury zakupowe z KSeF
+    let purchases = txs.some(t => t.amount < 0) ? await openPurchaseInvoices(companyId) : []
+    let purchaseError = false
+    for (const tx of txs) {
+      if (tx.amount >= 0 || !purchases.length || purchaseError) continue
+      const pick = autoPickPurchase(tx, purchases)
+      if (!pick) continue
+      try {
+        tx.matched_amount = await applyPurchaseMatch(tx, pick, opts.userId)
+        tx.status = 'matched'
+        matchedPurchases++
+        purchases = purchases.map(inv => {
+          const p = pick.find(x => x.id === inv.id)
+          return p ? { ...inv, paid_amount: round2(inv.paid_amount + p.amount) } : inv
+        })
+      } catch (e) {
+        const msg = (e as Error).message
+        // Bez migracji 019 nie ma tabeli powiązań — nie próbujemy dalej
+        if (/purchase_invoice_payments|does not exist|schema cache/i.test(msg)) {
+          purchaseError = true
+          errors.push('Dopasowanie do faktur zakupowych wymaga uruchomienia w Supabase skryptu scripts/019-wyciag-faktury-zakupowe.sql')
+        } else errors.push(msg)
+      }
+    }
   }
-  const newCount = inserted?.length ?? 0
-  await supabase.from('bank_imports').update({ new_count: newCount, matched_count: matched }).eq('id', imp.id)
+  const newCount = txs.length
+  const uncovered = newCount
+    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs, currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
+    : null
+  await supabase.from('bank_imports').update({ new_count: newCount, matched_count: matched + matchedPurchases }).eq('id', imp.id)
   return {
     result: {
       format: opts.format,
       total: transactions.length,
       new: newCount,
       duplicates: transactions.length - newCount,
-      incoming: (inserted ?? []).filter(t => Number(t.amount) > 0).length,
+      incoming: txs.filter(t => t.amount > 0).length,
+      outgoing: txs.filter(t => t.amount < 0).length,
       matched,
+      matched_purchases: matchedPurchases,
+      uncovered: uncovered ?? { count: 0, outgoing: 0, outgoingSum: 0, incoming: 0, incomingSum: 0 },
+      import_id: imp.id,
       account_id: accountId,
       warnings: errors,
     },

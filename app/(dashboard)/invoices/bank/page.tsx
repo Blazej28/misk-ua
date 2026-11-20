@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, Check, ExternalLink, EyeOff, FileText, Landmark, Loader2, Undo2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -15,6 +16,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/components/invoicing/api'
 import { BANKS, bankForAccount } from '@/lib/bank/banks'
 import type { Candidate } from '@/lib/bank/matching'
+import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
+
+type AnyCandidate = Candidate | PurchaseCandidate
+const partyOf = (c: AnyCandidate) => (c.source === 'purchase' ? c.seller_name : c.buyer_name)
 
 interface Account {
   id: string
@@ -37,8 +42,29 @@ interface Tx {
   title: string | null
   status: 'new' | 'matched' | 'ignored'
   matched_amount: number
-  candidates?: Candidate[]
-  payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null }[]
+  candidates?: AnyCandidate[]
+  no_invoice_reason?: string | null
+  payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; purchase?: boolean; split_payment?: boolean }[]
+}
+
+interface ImportResult {
+  new: number
+  duplicates: number
+  matched: number
+  incoming: number
+  outgoing?: number
+  matched_purchases?: number
+  uncovered?: { count: number; outgoing: number; incoming: number }
+  import_id?: string
+  warnings?: string[]
+}
+
+/** Komunikat po zapisaniu wyciągu: ile nowych, ile dopasowano, ile zostało bez pokrycia. */
+function importMessage(name: string, j: ImportResult) {
+  const parts = [`${name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}.`]
+  parts.push(`Dopasowano ${j.matched} z ${j.incoming} wpływów${j.outgoing ? ` i ${j.matched_purchases ?? 0} z ${j.outgoing} wydatków do faktur zakupowych` : ''}.`)
+  if (j.uncovered?.count) parts.push(`Bez pokrycia w fakturach: ${j.uncovered.count} (szczegóły w powiadomieniach).`)
+  return parts.join(' ')
 }
 
 interface PreviewTx {
@@ -62,19 +88,31 @@ interface PdfPreview {
 
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
-type Filter = 'todo' | 'matched' | 'ignored' | 'outgoing' | 'all'
+type Filter = 'todo' | 'uncovered' | 'matched' | 'ignored' | 'outgoing' | 'all'
+const FILTERS: Filter[] = ['todo', 'uncovered', 'matched', 'ignored', 'outgoing', 'all']
 
 const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
 export default function BankStatementsPage() {
+  return (
+    <Suspense>
+      <BankStatements />
+    </Suspense>
+  )
+}
+
+function BankStatements() {
   const { activeCompany } = useApp()
   const cid = activeCompany?.id
+  const sp = useSearchParams()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [accountId, setAccountId] = useState<string>('')
-  const [filter, setFilter] = useState<Filter>('todo')
+  const [filter, setFilter] = useState<Filter>(() => (FILTERS.includes(sp.get('filter') as Filter) ? (sp.get('filter') as Filter) : 'todo'))
+  const [importId, setImportId] = useState<string | null>(() => sp.get('import'))
   const [rows, setRows] = useState<Tx[] | null>(null)
   const [todo, setTodo] = useState(0)
+  const [uncovered, setUncovered] = useState(0)
   const [uploading, setUploading] = useState(false)
   const [drag, setDrag] = useState(false)
   const [bankDialog, setBankDialog] = useState(false)
@@ -104,18 +142,26 @@ export default function BankStatementsPage() {
   const load = useCallback(async () => {
     if (!cid) return
     try {
-      const r = await api<{ transactions: Tx[]; todo: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}`)
+      const imp = importId ? `&import_id=${encodeURIComponent(importId)}` : ''
+      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}`)
       setRows(r.transactions)
       setTodo(r.todo)
+      setUncovered(r.uncovered ?? 0)
     } catch (e) {
       toast.error((e as Error).message)
       setRows([])
     }
-  }, [cid, filter])
+  }, [cid, filter, importId])
 
   useEffect(() => {
     loadAccounts()
   }, [loadAccounts])
+  // Wejście z powiadomienia (dzwonek) na już otwartej stronie
+  useEffect(() => {
+    const f = sp.get('filter') as Filter
+    if (FILTERS.includes(f)) setFilter(f)
+    setImportId(sp.get('import'))
+  }, [sp])
   useEffect(() => {
     load()
   }, [load])
@@ -151,6 +197,7 @@ export default function BankStatementsPage() {
     const list = Array.from(files ?? [])
     if (!list.length || !cid) return
     setUploading(true)
+    const uncoveredImports: string[] = []
     try {
       for (const file of list) {
         const fd = new FormData()
@@ -178,12 +225,14 @@ export default function BankStatementsPage() {
           toast.error(`${file.name}: ${j.error ?? 'błąd importu'}`)
           continue
         }
-        toast.success(
-          `${file.name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}. Dopasowano automatycznie ${j.matched} z ${j.incoming} wpływów.`,
-        )
+        toast.success(importMessage(file.name, j as ImportResult))
         for (const w of j.warnings ?? []) toast.warning(w)
+        const r = j as ImportResult
+        if (r.uncovered?.count && r.import_id) uncoveredImports.push(r.import_id)
       }
-      setFilter('todo')
+      // Po wgraniu pokaż od razu operacje bez pokrycia (z jednego pliku — tylko z niego)
+      setImportId(uncoveredImports.length === 1 ? uncoveredImports[0] : null)
+      setFilter(uncoveredImports.length ? 'uncovered' : 'todo')
       load()
     } finally {
       setUploading(false)
@@ -204,7 +253,7 @@ export default function BankStatementsPage() {
     }
   }
 
-  const quickMatch = async (tx: Tx, c: Candidate) => {
+  const quickMatch = async (tx: Tx, c: AnyCandidate) => {
     setBusy(tx.id)
     try {
       await api(`/api/invoicing/bank/transactions/${tx.id}`, {
@@ -232,7 +281,7 @@ export default function BankStatementsPage() {
         </Button>
         <div>
           <h1 className="text-2xl font-semibold">Wyciągi bankowe</h1>
-          <p className="text-sm text-muted-foreground">Wgraj wyciąg, a wpłaty same rozliczą faktury sprzedaży</p>
+          <p className="text-sm text-muted-foreground">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</p>
         </div>
       </div>
 
@@ -292,6 +341,9 @@ export default function BankStatementsPage() {
       <Tabs value={filter} onValueChange={v => setFilter(v as Filter)}>
         <TabsList>
           <TabsTrigger value="todo">Do rozliczenia {todo ? `(${todo})` : ''}</TabsTrigger>
+          <TabsTrigger value="uncovered" className={uncovered ? 'text-amber-700 dark:text-amber-400' : ''}>
+            Bez pokrycia {uncovered ? `(${uncovered})` : ''}
+          </TabsTrigger>
           <TabsTrigger value="matched">Rozliczone</TabsTrigger>
           <TabsTrigger value="ignored">Pominięte</TabsTrigger>
           <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
@@ -299,17 +351,34 @@ export default function BankStatementsPage() {
         </TabsList>
       </Tabs>
 
+      {filter === 'uncovered' && (
+        <p className="text-sm text-muted-foreground">
+          Wpływy bez faktury sprzedaży i wydatki bez faktury zakupowej. Pomijamy ZUS, podatki, wynagrodzenia, opłaty bankowe i przelewy własne. Dopasuj operację do faktury albo ją pomiń.
+        </p>
+      )}
+      {importId && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          Pokazuję operacje z jednego wyciągu.
+          <Button size="sm" variant="ghost" onClick={() => setImportId(null)}>
+            Pokaż wszystkie
+          </Button>
+        </div>
+      )}
+
       {rows === null ? (
         <div className="flex justify-center p-8">
           <Loader2 className="h-5 w-5 animate-spin" />
         </div>
       ) : rows.length === 0 ? (
-        <p className="p-6 text-center text-sm text-muted-foreground">{filter === 'todo' ? 'Wszystkie wpływy są rozliczone.' : 'Brak operacji.'}</p>
+        <p className="p-6 text-center text-sm text-muted-foreground">
+          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : 'Brak operacji.'}
+        </p>
       ) : (
         <div className="space-y-2">
           {rows.map(tx => {
-            const free = Math.round((tx.amount - tx.matched_amount) * 100) / 100
+            const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
             const top = tx.candidates?.[0]
+            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason
             return (
               <Card key={tx.id}>
                 <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
@@ -319,21 +388,36 @@ export default function BankStatementsPage() {
                       <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
                       {tx.status === 'matched' && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
                       {tx.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
+                      {tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
+                        <Badge variant="outline" title="Ta operacja zwykle nie ma faktury">bez faktury: {tx.no_invoice_reason}</Badge>
+                      )}
+                      {needsInvoice && (
+                        <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400">
+                          {tx.amount < 0 ? 'brak faktury zakupowej' : 'brak faktury sprzedaży'}
+                        </Badge>
+                      )}
                     </div>
                     <div className="truncate text-sm font-medium">{tx.counterparty_name ?? '—'}</div>
                     <div className="break-words text-sm text-muted-foreground">{tx.title ?? ''}</div>
                     {tx.payments.length > 0 && (
                       <div className="flex flex-wrap gap-2 text-xs">
                         {tx.payments.map((p, i) => (
-                          <Link key={i} href={p.invoice_id ? `/invoices/sales/${p.invoice_id}` : `/invoices/sales`} className="rounded bg-muted px-2 py-0.5 hover:underline">
+                          <Link
+                            key={i}
+                            href={p.invoice_id ? `/invoices/sales/${p.invoice_id}` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}?from=invoices` : `/invoices/sales`}
+                            className="rounded bg-muted px-2 py-0.5 hover:underline"
+                            title={p.purchase ? 'Faktura zakupowa' : 'Faktura sprzedaży'}
+                          >
+                            {p.purchase ? 'zakup ' : ''}
                             {p.number ?? 'faktura'}: {money(p.amount, tx.currency)}
+                            {p.split_payment ? ' · split payment' : ''}
                           </Link>
                         ))}
                       </div>
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {tx.amount > 0 && free > 0.005 && tx.status !== 'ignored' && (
+                    {tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && (
                       <>
                         {top && top.score >= 30 && (
                           <Button size="sm" onClick={() => quickMatch(tx, top)} disabled={busy === tx.id} title={top.reasons.join(', ')}>
@@ -401,9 +485,10 @@ export default function BankStatementsPage() {
           companyId={cid}
           accountId={accountId}
           onClose={() => setPreviews(p => p.slice(1))}
-          onSaved={() => {
+          onSaved={imp => {
             setPreviews(p => p.slice(1))
-            setFilter('todo')
+            setImportId(imp)
+            setFilter(imp ? 'uncovered' : 'todo')
             load()
           }}
         />
@@ -415,14 +500,14 @@ export default function BankStatementsPage() {
 }
 
 function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onDone: () => void }) {
-  const free = Math.round((tx.amount - tx.matched_amount) * 100) / 100
+  const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
   const cands = tx.candidates ?? []
   const [sel, setSel] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
-  const key = (c: Candidate) => `${c.source}:${c.id}`
+  const key = (c: AnyCandidate) => `${c.source}:${c.id}`
   const total = Object.values(sel).reduce((s, v) => s + (Number(v.replace(',', '.')) || 0), 0)
 
-  const toggle = (c: Candidate) =>
+  const toggle = (c: AnyCandidate) =>
     setSel(s => {
       const n = { ...s }
       if (n[key(c)] !== undefined) delete n[key(c)]
@@ -441,7 +526,7 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
     setSaving(true)
     try {
       await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action: 'match', parts }) })
-      toast.success('Rozliczono wpłatę')
+      toast.success(tx.amount < 0 ? 'Powiązano wydatek z fakturą' : 'Rozliczono wpłatę')
       onDone()
     } catch (e) {
       toast.error((e as Error).message)
@@ -455,12 +540,16 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            Dopasuj wpłatę {money(free, tx.currency)} · {tx.counterparty_name ?? ''}
+            {tx.amount < 0 ? 'Dopasuj wydatek do faktury zakupowej' : 'Dopasuj wpłatę'} {money(free, tx.currency)} · {tx.counterparty_name ?? ''}
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">{tx.title}</p>
         {cands.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">Nie ma nieopłaconej faktury w tej walucie na kwotę do {money(free, tx.currency)}.</p>
+          <p className="py-4 text-sm text-muted-foreground">
+            {tx.amount < 0
+              ? 'Nie znaleziono pasującej niezapłaconej faktury zakupowej z KSeF. Jeśli faktura nie jest potrzebna (np. ZUS, podatek), pomiń operację.'
+              : `Nie ma nieopłaconej faktury w tej walucie na kwotę do ${money(free, tx.currency)}.`}
+          </p>
         ) : (
           <div className="max-h-[50vh] space-y-2 overflow-y-auto">
             {cands.map(c => {
@@ -470,12 +559,13 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
                   <input type="checkbox" checked={on} onChange={() => toggle(c)} className="h-4 w-4" />
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">
-                      {c.number ?? '—'} <span className="text-sm font-normal text-muted-foreground">{c.buyer_name}</span>
+                      {c.number ?? '—'} <span className="text-sm font-normal text-muted-foreground">{partyOf(c)}</span>
                     </div>
                     <div className="text-xs text-muted-foreground">
                       zostało {money(c.remaining, c.currency)}
-                      {c.remainingNow !== c.remaining ? ` (bez kaucji ${money(c.remainingNow, c.currency)})` : ''}
-                      {c.due_date ? ` · termin ${c.due_date}` : ''} · {c.reasons.join(', ')}
+                      {c.source !== 'purchase' && c.remainingNow !== c.remaining ? ` (bez kaucji ${money(c.remainingNow, c.currency)})` : ''}
+                      {c.source !== 'purchase' && c.due_date ? ` · termin ${c.due_date}` : ''}
+                      {c.source === 'purchase' && c.issue_date ? ` · wystawiona ${c.issue_date}` : ''} · {c.reasons.join(', ')}
                     </div>
                   </div>
                   {on && (
@@ -510,7 +600,7 @@ function PdfPreviewDialog({
   companyId: string
   accountId: string
   onClose: () => void
-  onSaved: () => void
+  onSaved: (uncoveredImport: string | null) => void
 }) {
   const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: true, amountText: t.amount.toFixed(2) })))
   const [saving, setSaving] = useState(false)
@@ -526,13 +616,13 @@ function PdfPreviewDialog({
     setSaving(true)
     try {
       const transactions = chosen.map(({ on: _on, amountText, ...t }) => ({ ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) }))
-      const j = await api<{ new: number; duplicates: number; matched: number; incoming: number; warnings?: string[] }>('/api/invoicing/bank/import', {
+      const j = await api<ImportResult>('/api/invoicing/bank/import', {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, account: preview.account, transactions }),
       })
-      toast.success(`${preview.file_name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}. Dopasowano automatycznie ${j.matched} z ${j.incoming} wpływów.`)
+      toast.success(importMessage(preview.file_name, j))
       for (const w of j.warnings ?? []) toast.warning(w)
-      onSaved()
+      onSaved(j.uncovered?.count ? j.import_id ?? null : null)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
