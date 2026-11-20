@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runPaymentReminders } from '@/lib/invoicing/reminders'
 import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
+import { runRecurringInvoices } from '@/lib/invoicing/recurring'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
- * przypomnienia o płatności i o zwrocie kaucji.
- * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.) Autoryzacja: Authorization: Bearer <CRON_SECRET>.
+ * faktury cykliczne, przypomnienia o płatności i o zwrocie kaucji.
+ * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.)
+ * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
  */
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -16,7 +18,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const deadline = Date.now() + 50_000
+  const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
-  return NextResponse.json({ ok: true, reminders, retention })
+  return NextResponse.json({ ok: true, recurring, reminders, retention })
 }

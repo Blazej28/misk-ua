@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CloudUpload, FileText, Loader2, Plus, Settings, Trash2 } from 'lucide-react'
+import { CloudUpload, FileText, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -146,6 +146,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
               Wyślij do KSeF ({selected.size})
             </Button>
           )}
+          <Button variant="outline" asChild>
+            <Link href="/invoices/recurring">
+              <Repeat className="mr-2 h-4 w-4" /> Cykliczne
+            </Link>
+          </Button>
           <Button variant="outline" asChild>
             <Link href="/invoices/settings">
               <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur

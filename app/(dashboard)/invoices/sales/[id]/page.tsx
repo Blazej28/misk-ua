@@ -11,6 +11,7 @@ import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-pa
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
+import { RecurringButton } from '@/components/invoicing/recurring-dialog'
 import {
   api,
   INVOICE_STATUS,
@@ -214,6 +215,9 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             <Button variant="outline" onClick={downloadXml} disabled={!!busy}>
               <FileCode2 className="mr-2 h-4 w-4" /> XML FA(3)
             </Button>
+          )}
+          {inv.status === 'issued' && inv.kind === 'VAT' && (
+            <RecurringButton invoiceId={id} issueDate={inv.issue_date} dueDate={inv.due_date} />
           )}
           {inv.status === 'issued' && (
             <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />

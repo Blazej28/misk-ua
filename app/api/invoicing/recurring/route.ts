@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { scheduleFields } from './shared'
+
+export const dynamic = 'force-dynamic'
+
+/** GET /api/invoicing/recurring?company_id=… — harmonogramy faktur cyklicznych. */
+export async function GET(request: NextRequest) {
+  const companyId = request.nextUrl.searchParams.get('company_id')
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('recurring_invoices')
+    .select('*')
+    .eq('company_id', companyId!)
+    .order('active', { ascending: false })
+    .order('next_run')
+  if (error) return dbError(error.message)
+  const ids = [...new Set((data ?? []).flatMap(r => [r.template_invoice_id, r.last_invoice_id]).filter(Boolean))] as string[]
+  const { data: invs } = ids.length
+    ? await supabase.from('sales_invoices').select('id, number, buyer_name, gross_total, currency').in('id', ids)
+    : { data: [] }
+  const byId = new Map((invs ?? []).map(i => [i.id, i]))
+  return NextResponse.json({
+    schedules: (data ?? []).map(r => ({
+      ...r,
+      template: byId.get(r.template_invoice_id) ?? null,
+      last_invoice: byId.get(r.last_invoice_id) ?? null,
+    })),
+  })
+}
+
+/** POST /api/invoicing/recurring — nowy harmonogram z faktury wzorcowej (body: { invoice_id, ...ustawienia }). */
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const supabase = createServiceRoleClient()
+  const { data: inv } = await supabase
+    .from('sales_invoices')
+    .select('id, company_id, kind, status, number, buyer_name, issue_date, due_date')
+    .eq('id', String(body.invoice_id ?? ''))
+    .maybeSingle()
+  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury wzorcowej' }, { status: 404 })
+  const g = await guardCompany(inv.company_id)
+  if (g.error) return g.error
+  if (inv.kind !== 'VAT') return NextResponse.json({ error: 'Cyklicznie można powielać zwykłą fakturę VAT' }, { status: 400 })
+  const f = scheduleFields(body)
+  if ('error' in f) return NextResponse.json({ error: f.error }, { status: 400 })
+  const { data, error } = await supabase
+    .from('recurring_invoices')
+    .insert({
+      ...f,
+      company_id: inv.company_id,
+      template_invoice_id: inv.id,
+      name: f.name ?? `${inv.buyer_name ?? 'Faktura'} (${inv.number ?? 'szkic'})`,
+      created_by: g.user.id,
+    })
+    .select()
+    .single()
+  if (error) return dbError(error.message)
+  return NextResponse.json({ schedule: data })
+}
