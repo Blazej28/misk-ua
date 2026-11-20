@@ -3,7 +3,7 @@ import { guardCompany } from '@/lib/invoicing/api-guard'
 import { checkPdf, parsePdfStatement, PDF_MAX_BYTES } from '@/lib/bank/pdf'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 300
 
 /**
  * POST /api/invoicing/bank/pdf-preview (multipart: file, company_id)

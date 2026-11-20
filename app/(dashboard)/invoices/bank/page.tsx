@@ -164,7 +164,10 @@ export default function BankStatementsPage() {
           }
           const res = await fetch('/api/invoicing/bank/pdf-preview', { method: 'POST', body: fd })
           const j = await res.json().catch(() => ({}))
-          if (!res.ok) toast.error(`${file.name}: ${j.error ?? 'nie udało się odczytać PDF'}`)
+          if (!res.ok) {
+            const why = j.error ?? (res.status === 504 ? 'odczyt trwał za długo, spróbuj krótszy okres wyciągu' : res.status === 413 ? 'plik jest za duży' : `nie udało się odczytać PDF (błąd ${res.status})`)
+            toast.error(`${file.name}: ${why}`)
+          }
           else setPreviews(p => [...p, j as PdfPreview])
           continue
         }
@@ -280,7 +283,7 @@ export default function BankStatementsPage() {
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition ${drag ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-primary/50'}`}
       >
         {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Upload className="h-6 w-6 text-muted-foreground" />}
-        {uploading && <div className="text-xs text-muted-foreground">Odczyt PDF może potrwać do minuty…</div>}
+        {uploading && <div className="text-xs text-muted-foreground">Odczyt PDF może potrwać 1–2 minuty…</div>}
         <div className="font-medium">Przeciągnij tutaj wyciąg z banku</div>
         <div className="text-sm text-muted-foreground">MT940 (.sta, .txt, .mt940), camt.053 (.xml), CSV z historii rachunku albo PDF (pokażemy podgląd do sprawdzenia). Ponowne wgranie nie dubluje operacji.</div>
         <input ref={fileRef} type="file" multiple accept=".csv,.txt,.sta,.mt940,.940,.xml,.exp,.pdf,application/pdf" className="hidden" onChange={e => upload(e.target.files)} />

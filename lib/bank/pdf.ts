@@ -1,4 +1,4 @@
-import { generateText, Output } from 'ai'
+import { generateText } from 'ai'
 import { z } from 'zod'
 import type { ParsedStatement, ParsedTx } from './parse'
 
@@ -11,7 +11,7 @@ export const PDF_MAX_BYTES = 4 * 1024 * 1024 // limit treści żądania na Verce
 export const PDF_MAX_PAGES = 40
 export const PDF_MAX_TX = 1000
 
-const MODEL = process.env.BANK_PDF_MODEL || 'anthropic/claude-sonnet-5.5'
+const MODEL = process.env.BANK_PDF_MODEL || 'anthropic/claude-haiku-5.5'
 
 /** Szybka walidacja pliku przed wysłaniem do AI. Zwraca komunikat błędu albo null. */
 export function checkPdf(buf: Uint8Array): string | null {
@@ -35,23 +35,101 @@ const txSchema = z.object({
   bank_ref: z.string().nullable().describe('Numer referencyjny operacji, jeśli jest'),
 })
 
-const statementSchema = z.object({
-  is_bank_statement: z.boolean().describe('Czy dokument to wyciąg lub historia rachunku bankowego'),
-  account_number: z.string().nullable().describe('Numer rachunku, którego dotyczy wyciąg'),
-  currency: z.string().nullable(),
-  opening_balance: z.number().nullable().describe('Saldo początkowe, jeśli podane'),
-  closing_balance: z.number().nullable().describe('Saldo końcowe, jeśli podane'),
-  transactions: z.array(txSchema),
-})
+/** Liczba stron w jednym zapytaniu do AI. Fragmenty idą równolegle, więc długi wyciąg nie przekracza limitu czasu. */
+const PAGES_PER_CHUNK = 3
+const AI_TIMEOUT_MS = 240_000
 
-const PROMPT = `Jesteś asystentem księgowym. Załączony PDF powinien być wyciągiem bankowym lub historią rachunku z polskiego banku.
-Wypisz WSZYSTKIE operacje ze wszystkich stron, w kolejności z dokumentu, niczego nie pomijaj i niczego nie wymyślaj.
-- amount: wpływ (uznanie, "Ma") dodatni, wydatek (obciążenie, "Winien") ujemny; kropka dziesiętna, bez separatorów tysięcy.
-- booking_date: data księgowania (gdy brak, data operacji) jako RRRR-MM-DD.
-- counterparty_name: nadawca wpływu albo odbiorca wydatku; counterparty_account: jego numer rachunku, jeśli widoczny.
-- title: tytuł przelewu / opis operacji (z numerami faktur, jeśli są).
-- Pomiń wiersze sald, sum i podsumowań — to nie są operacje.
-Jeśli to nie jest wyciąg bankowy, ustaw is_bank_statement=false i zwróć pustą listę.`
+const PROMPT = `Jesteś asystentem księgowym. Załączony PDF to fragment (kilka stron) wyciągu bankowego lub historii rachunku z polskiego banku.
+Wypisz WSZYSTKIE operacje z tych stron, w kolejności z dokumentu, niczego nie pomijaj i niczego nie wymyślaj.
+Odpowiedz wyłącznie liniami tekstu, bez komentarzy i bez bloków kodu. Pola oddzielaj znakiem |, a znak | wewnątrz tekstu zamień na /.
+Każda operacja to jedna linia:
+T|data RRRR-MM-DD|kwota|waluta|kontrahent|rachunek kontrahenta|tytuł|numer referencyjny
+- data: data księgowania (gdy brak, data operacji).
+- kwota: wpływ (uznanie, "Ma") dodatnia, wydatek (obciążenie, "Winien") ujemna; kropka dziesiętna, bez separatorów tysięcy.
+- kontrahent: nadawca wpływu albo odbiorca wydatku; puste pole, gdy brak. Tytuł z numerami faktur, jeśli są.
+Dodatkowo, jeśli występują na tych stronach:
+A|numer rachunku, którego dotyczy wyciąg
+O|saldo początkowe
+C|saldo końcowe
+Pomiń wiersze sald, sum i podsumowań — to nie są operacje.
+Jeśli dokument nie jest wyciągiem bankowym, odpowiedz jedną linią: X`
+
+/** Dzieli PDF na fragmenty po kilka stron. Gdy pdf-lib nie poradzi sobie z plikiem, zwraca cały plik. */
+async function splitPdf(buf: Uint8Array): Promise<Uint8Array[]> {
+  try {
+    const { PDFDocument } = await import('pdf-lib')
+    const src = await PDFDocument.load(buf, { ignoreEncryption: false, updateMetadata: false })
+    const n = src.getPageCount()
+    if (n <= PAGES_PER_CHUNK) return [buf]
+    const out: Uint8Array[] = []
+    for (let i = 0; i < n; i += PAGES_PER_CHUNK) {
+      const doc = await PDFDocument.create()
+      const idx = Array.from({ length: Math.min(PAGES_PER_CHUNK, n - i) }, (_, k) => i + k)
+      const pages = await doc.copyPages(src, idx)
+      pages.forEach(p => doc.addPage(p))
+      out.push(await doc.save())
+    }
+    return out
+  } catch {
+    return [buf]
+  }
+}
+
+const num = (s: string | undefined) => {
+  const v = Number((s ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.'))
+  return s && Number.isFinite(v) ? v : null
+}
+
+interface ChunkResult {
+  notStatement: boolean
+  account: string | null
+  opening: number | null
+  closing: number | null
+  rows: unknown[]
+}
+
+/** Parsuje odpowiedź modelu w formacie linii T|…, A|…, O|…, C|…, X. */
+export function parseAiLines(text: string): ChunkResult {
+  const r: ChunkResult = { notStatement: false, account: null, opening: null, closing: null, rows: [] }
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^[-*]\s*/, '')
+    const f = line.split('|').map(x => x.trim())
+    if (f[0] === 'X' && f.length === 1) r.notStatement = true
+    else if (f[0] === 'A') r.account = r.account ?? (f[1] || null)
+    else if (f[0] === 'O') r.opening = r.opening ?? num(f[1])
+    else if (f[0] === 'C') r.closing = num(f[1]) ?? r.closing
+    else if (f[0] === 'T' && f.length >= 3) {
+      r.rows.push({
+        booking_date: f[1] ?? '',
+        amount: num(f[2]) ?? NaN,
+        currency: f[3] || 'PLN',
+        counterparty_name: f[4] || null,
+        counterparty_account: f[5] || null,
+        title: f[6] || null,
+        bank_ref: f[7] || null,
+      })
+    }
+  }
+  return r
+}
+
+async function readChunk(chunk: Uint8Array, signal: AbortSignal): Promise<ChunkResult> {
+  const { text } = await generateText({
+    model: MODEL,
+    abortSignal: signal,
+    maxOutputTokens: 32_000,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'file', data: chunk, mediaType: 'application/pdf' },
+          { type: 'text', text: PROMPT },
+        ],
+      },
+    ],
+  })
+  return parseAiLines(text)
+}
 
 const clean = (s: string | null | undefined, max: number) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -97,33 +175,24 @@ export interface PdfPreview extends Omit<ParsedStatement, 'format'> {
 }
 
 export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
-  const { output } = await generateText({
-    model: MODEL,
-    output: Output.object({ schema: statementSchema }),
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'file', data: buf, mediaType: 'application/pdf' },
-          { type: 'text', text: PROMPT },
-        ],
-      },
-    ],
-  })
+  const chunks = await splitPdf(buf)
+  const signal = AbortSignal.timeout(AI_TIMEOUT_MS)
+  const parts = await Promise.all(chunks.map(c => readChunk(c, signal)))
   const warnings: string[] = []
-  if (!output.is_bank_statement) {
+  if (parts.every(p => p.notStatement || !p.rows.length) && parts.some(p => p.notStatement)) {
     return { format: 'pdf', account: null, transactions: [], opening_balance: null, closing_balance: null, warnings: ['Ten PDF nie wygląda na wyciąg bankowy'] }
   }
-  const { transactions, skipped } = sanitizeTx(output.transactions)
+  const { transactions, skipped } = sanitizeTx(parts.flatMap(p => p.rows))
   if (skipped) warnings.push(`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`)
-  // Kontrola: saldo początkowe + suma operacji = saldo końcowe
-  const ob = output.opening_balance
-  const cb = output.closing_balance
+  // Kontrola: saldo początkowe (pierwszy fragment, który je ma) + suma operacji = saldo końcowe (ostatni fragment)
+  const ob = parts.find(p => p.opening !== null)?.opening ?? null
+  const cb = [...parts].reverse().find(p => p.closing !== null)?.closing ?? null
   if (ob !== null && cb !== null && transactions.length) {
     const sum = transactions.reduce((s, t) => s + t.amount, 0)
     const diff = Math.round((ob + sum - cb) * 100) / 100
     if (Math.abs(diff) > 0.01) warnings.push(`Suma operacji nie zgadza się z saldami wyciągu (różnica ${diff.toFixed(2)}). Sprawdź podgląd, czy niczego nie brakuje.`)
   }
-  const acc = output.account_number?.replace(/[\s-]/g, '').toUpperCase() || null
+  const accRaw = parts.find(p => p.account)?.account
+  const acc = accRaw?.replace(/[\s-]/g, '').toUpperCase() || null
   return { format: 'pdf', account: acc, transactions, opening_balance: ob, closing_balance: cb, warnings }
 }
