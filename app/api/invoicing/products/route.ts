@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'invoices')
   if (g.error) return g.error
   const parsed = productFromBody(body, true)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })

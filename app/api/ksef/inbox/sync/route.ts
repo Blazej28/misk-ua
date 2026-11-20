@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const companyId: string | undefined = body.company_id
   if (!companyId) return NextResponse.json({ error: 'Brak company_id' }, { status: 400 })
-  if (!(await hasCompanyAccess(user.id, companyId, user.role))) {
+  if (!(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
     return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
   }
   const supabase = createServiceRoleClient()

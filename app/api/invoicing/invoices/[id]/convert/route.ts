@@ -22,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const pro = await loadInvoice(id)
   if (!pro) return NextResponse.json({ error: 'Nie znaleziono dokumentu' }, { status: 404 })
-  const g = await guardCompany(pro.company_id)
+  const g = await guardCompany(pro.company_id, 'invoices')
   if (g.error) return g.error
   if (pro.kind !== 'PRO') return NextResponse.json({ error: 'To nie jest proforma' }, { status: 400 })
   if (pro.status === 'cancelled') return NextResponse.json({ error: 'Proforma jest anulowana' }, { status: 400 })

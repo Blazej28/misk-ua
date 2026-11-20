@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     .eq('id', String(body.invoice_id ?? ''))
     .maybeSingle()
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury wzorcowej' }, { status: 404 })
-  const g = await guardCompany(inv.company_id)
+  const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
   if (inv.kind !== 'VAT') return NextResponse.json({ error: 'Cyklicznie można powielać zwykłą fakturę VAT' }, { status: 400 })
   const f = scheduleFields(body)

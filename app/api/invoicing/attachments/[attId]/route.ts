@@ -37,7 +37,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { attId } = await params
   const a = await load(attId)
   if (!a) return NextResponse.json({ error: 'Nie znaleziono pliku' }, { status: 404 })
-  const g = await guardCompany(a.company_id)
+  const g = await guardCompany(a.company_id, 'invoices')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   await supabase.storage.from(BUCKET).remove([a.storage_path])

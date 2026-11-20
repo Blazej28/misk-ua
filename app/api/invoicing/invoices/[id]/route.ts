@@ -57,7 +57,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const inv = await loadInvoice(id)
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  const g = await guardCompany(inv.company_id)
+  const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
   if (inv.status === 'cancelled') return NextResponse.json({ error: 'Faktura jest anulowana' }, { status: 409 })
   if (LOCKED_KSEF_STATUSES.includes(inv.ksef_status)) {
@@ -126,7 +126,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const inv = await loadInvoice(id)
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  const g = await guardCompany(inv.company_id)
+  const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
   // Usunąć można szkic i fakturę, która nie trafiła do KSeF. Faktury w KSeF (lub w trakcie wysyłki)
   // zmienia się tylko korektą.

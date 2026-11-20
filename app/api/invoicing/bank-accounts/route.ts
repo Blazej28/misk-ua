@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'finance')
   if (g.error) return g.error
 
   const account = cleanAccount(body.account_number as string)

@@ -16,7 +16,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const cat = await load(id)
   if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
-  const g = await guardCompany(cat.company_id)
+  const g = await guardCompany(cat.company_id, 'invoices')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const c = cleanCategory(body)
@@ -46,7 +46,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const cat = await load(id)
   if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
-  const g = await guardCompany(cat.company_id)
+  const g = await guardCompany(cat.company_id, 'invoices')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('invoice_categories').delete().eq('id', id)

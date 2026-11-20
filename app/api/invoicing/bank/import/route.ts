@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null)
   if (!form) return NextResponse.json({ error: 'Wyślij plik wyciągu' }, { status: 400 })
   const companyId = String(form.get('company_id') ?? '')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'finance')
   if (g.error) return g.error
   const file = form.get('file')
   if (!(file instanceof File)) return NextResponse.json({ error: 'Brak pliku' }, { status: 400 })
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
 async function importConfirmedPdf(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const companyId = typeof body?.company_id === 'string' ? body.company_id : ''
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'finance')
   if (g.error) return g.error
   if (!Array.isArray(body.transactions) || !body.transactions.length) {
     return NextResponse.json({ error: 'Brak operacji do zapisania' }, { status: 400 })

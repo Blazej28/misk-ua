@@ -95,7 +95,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, 'invoices')
   if (g.error) return g.error
 
   const reset = (['monthly', 'yearly', 'never'].includes(String(body.number_reset))

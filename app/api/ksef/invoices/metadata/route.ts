@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       companyId = cu[0].company_id
     }
 
-    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role))) {
+    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
       return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
     }
 

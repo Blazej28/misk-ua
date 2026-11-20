@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { effectivePermissions, type Permission } from '@/lib/team'
 
 /**
  * Serwerowa sesja SuperKsięgowej.
@@ -93,17 +94,24 @@ export async function getRequestUser(
 const GLOBAL_ROLES = new Set(['super_admin'])
 
 /** Czy użytkownik ma dostęp do firmy (rekord w company_users albo rola globalna). Firmy usunięte są pomijane. */
-export async function hasCompanyAccess(userId: string, companyId: string, role?: string): Promise<boolean> {
+export async function hasCompanyAccess(
+  userId: string,
+  companyId: string,
+  role?: string,
+  permission?: Permission,
+): Promise<boolean> {
   if (role && GLOBAL_ROLES.has(role)) return true
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
-    .select('id, companies!inner(deleted_at)')
+    .select('id, role, permissions, companies!inner(deleted_at)')
     .eq('user_id', userId)
     .eq('company_id', companyId)
     .is('companies.deleted_at', null)
-    .limit(1)
-  return !!data && data.length > 0
+  const rows = (data ?? []) as { role: string; permissions: string[] | null }[]
+  if (rows.length === 0) return false
+  if (!permission) return true
+  return rows.some(r => effectivePermissions(r.role, r.permissions).includes(permission))
 }
 
 /** Lista firm, do których użytkownik ma dostęp (null = wszystkie, dla ról globalnych). */
