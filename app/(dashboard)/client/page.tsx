@@ -39,6 +39,7 @@ import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { SettlementsHistory } from '@/components/client/settlements-history'
 
 type TaxRow = {
   id: string
@@ -550,6 +551,9 @@ export default function ClientDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Historia rozliczeń (dawniej osobna zakładka „Rozliczenia”) */}
+      {companyId && <SettlementsHistory companyId={companyId} selectedMonth={month} onSelectMonth={setMonth} />}
 
       {/* Jak zapłacić */}
       <Dialog open={!!openPaymentModal} onOpenChange={open => !open && setOpenPaymentModal(null)}>

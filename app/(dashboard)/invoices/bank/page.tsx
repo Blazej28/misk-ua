@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, ExternalLink, EyeOff, Landmark, Loader2, Undo2, Upload } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, EyeOff, FileText, Landmark, Loader2, Undo2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,27 @@ interface Tx {
   payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null }[]
 }
 
+interface PreviewTx {
+  booking_date: string
+  amount: number
+  currency: string
+  counterparty_name: string | null
+  counterparty_account: string | null
+  title: string | null
+  bank_ref: string | null
+}
+
+interface PdfPreview {
+  file_name: string
+  account: string | null
+  opening_balance: number | null
+  closing_balance: number | null
+  transactions: PreviewTx[]
+  warnings: string[]
+}
+
+const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+
 type Filter = 'todo' | 'matched' | 'ignored' | 'outgoing' | 'all'
 
 const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
@@ -61,6 +82,7 @@ export default function BankStatementsPage() {
   const [customUrl, setCustomUrl] = useState('')
   const [matchTx, setMatchTx] = useState<Tx | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [previews, setPreviews] = useState<PdfPreview[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
   const account = accounts.find(a => a.id === accountId) ?? null
@@ -134,6 +156,18 @@ export default function BankStatementsPage() {
         const fd = new FormData()
         fd.append('file', file)
         fd.append('company_id', cid)
+        if (isPdf(file)) {
+          // PDF: najpierw odczyt i podgląd, zapis dopiero po zatwierdzeniu
+          if (file.size > 4 * 1024 * 1024) {
+            toast.error(`${file.name}: PDF jest za duży (maks. 4 MB)`)
+            continue
+          }
+          const res = await fetch('/api/invoicing/bank/pdf-preview', { method: 'POST', body: fd })
+          const j = await res.json().catch(() => ({}))
+          if (!res.ok) toast.error(`${file.name}: ${j.error ?? 'nie udało się odczytać PDF'}`)
+          else setPreviews(p => [...p, j as PdfPreview])
+          continue
+        }
         if (accountId) fd.append('bank_account_id', accountId)
         const res = await fetch('/api/invoicing/bank/import', { method: 'POST', body: fd })
         const j = await res.json().catch(() => ({}))
@@ -246,9 +280,10 @@ export default function BankStatementsPage() {
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition ${drag ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-primary/50'}`}
       >
         {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Upload className="h-6 w-6 text-muted-foreground" />}
+        {uploading && <div className="text-xs text-muted-foreground">Odczyt PDF może potrwać do minuty…</div>}
         <div className="font-medium">Przeciągnij tutaj wyciąg z banku</div>
-        <div className="text-sm text-muted-foreground">MT940 (.sta, .txt, .mt940), camt.053 (.xml) albo CSV z historii rachunku. Ponowne wgranie nie dubluje operacji.</div>
-        <input ref={fileRef} type="file" multiple accept=".csv,.txt,.sta,.mt940,.940,.xml,.exp" className="hidden" onChange={e => upload(e.target.files)} />
+        <div className="text-sm text-muted-foreground">MT940 (.sta, .txt, .mt940), camt.053 (.xml), CSV z historii rachunku albo PDF (pokażemy podgląd do sprawdzenia). Ponowne wgranie nie dubluje operacji.</div>
+        <input ref={fileRef} type="file" multiple accept=".csv,.txt,.sta,.mt940,.940,.xml,.exp,.pdf,application/pdf" className="hidden" onChange={e => upload(e.target.files)} />
       </div>
 
       <Tabs value={filter} onValueChange={v => setFilter(v as Filter)}>
@@ -356,6 +391,21 @@ export default function BankStatementsPage() {
         </DialogContent>
       </Dialog>
 
+      {previews[0] && cid && (
+        <PdfPreviewDialog
+          key={previews[0].file_name + previews.length}
+          preview={previews[0]}
+          companyId={cid}
+          accountId={accountId}
+          onClose={() => setPreviews(p => p.slice(1))}
+          onSaved={() => {
+            setPreviews(p => p.slice(1))
+            setFilter('todo')
+            load()
+          }}
+        />
+      )}
+
       {matchTx && <MatchDialog tx={matchTx} onClose={() => setMatchTx(null)} onDone={() => { setMatchTx(null); load() }} />}
     </div>
   )
@@ -440,6 +490,116 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
           <Button onClick={save} disabled={saving || total <= 0 || total > free + 0.005}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Rozlicz
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PdfPreviewDialog({
+  preview,
+  companyId,
+  accountId,
+  onClose,
+  onSaved,
+}: {
+  preview: PdfPreview
+  companyId: string
+  accountId: string
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: true, amountText: t.amount.toFixed(2) })))
+  const [saving, setSaving] = useState(false)
+  const chosen = rows.filter(r => r.on)
+  const amountOf = (r: { amountText: string }) => Number(r.amountText.replace(/\s/g, '').replace(',', '.'))
+  const bad = chosen.some(r => !Number.isFinite(amountOf(r)) || amountOf(r) === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(r.booking_date))
+  const inSum = chosen.reduce((s, r) => s + (amountOf(r) > 0 ? amountOf(r) : 0), 0)
+  const outSum = chosen.reduce((s, r) => s + (amountOf(r) < 0 ? amountOf(r) : 0), 0)
+  const cur = rows[0]?.currency ?? 'PLN'
+  const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows(list => list.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const transactions = chosen.map(({ on: _on, amountText, ...t }) => ({ ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) }))
+      const j = await api<{ new: number; duplicates: number; matched: number; incoming: number; warnings?: string[] }>('/api/invoicing/bank/import', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, account: preview.account, transactions }),
+      })
+      toast.success(`${preview.file_name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}. Dopasowano automatycznie ${j.matched} z ${j.incoming} wpływów.`)
+      for (const w of j.warnings ?? []) toast.warning(w)
+      onSaved()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={o => !o && !saving && onClose()}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5" /> Sprawdź operacje z {preview.file_name}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Operacje odczytała sztuczna inteligencja. Porównaj je z wyciągiem, popraw kwoty lub daty i odznacz to, czego nie chcesz zapisać.
+          {preview.account ? ` Rachunek z wyciągu: ${preview.account}.` : ''}
+        </p>
+        {preview.warnings.map((w, i) => (
+          <div key={i} className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {w}
+          </div>
+        ))}
+        <div className="max-h-[55vh] overflow-auto rounded-md border">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="p-2">
+                  <input type="checkbox" className="h-4 w-4" checked={chosen.length === rows.length} onChange={e => setRows(l => l.map(r => ({ ...r, on: e.target.checked })))} />
+                </th>
+                <th className="p-2">Data</th>
+                <th className="p-2 text-right">Kwota</th>
+                <th className="p-2">Kontrahent / tytuł</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className={`border-t align-top ${r.on ? '' : 'opacity-50'}`}>
+                  <td className="p-2">
+                    <input type="checkbox" className="h-4 w-4" checked={r.on} onChange={e => set(i, { on: e.target.checked })} />
+                  </td>
+                  <td className="p-2">
+                    <Input type="date" className="h-8 w-36" value={r.booking_date} onChange={e => set(i, { booking_date: e.target.value })} />
+                  </td>
+                  <td className="p-2">
+                    <Input className={`h-8 w-32 text-right tabular-nums ${amountOf(r) > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`} value={r.amountText} onChange={e => set(i, { amountText: e.target.value })} />
+                  </td>
+                  <td className="p-2">
+                    <div className="font-medium">{r.counterparty_name ?? '—'}</div>
+                    <div className="break-words text-xs text-muted-foreground">{r.title ?? ''}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <DialogFooter className="items-center gap-3 sm:justify-between">
+          <span className="text-sm text-muted-foreground">
+            {chosen.length} z {rows.length} operacji · wpływy {money(inSum, cur)} · wydatki {money(outSum, cur)}
+            {preview.opening_balance !== null && preview.closing_balance !== null ? ` · saldo ${money(preview.opening_balance, cur)} → ${money(preview.closing_balance, cur)}` : ''}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose} disabled={saving}>
+              Anuluj
+            </Button>
+            <Button onClick={save} disabled={saving || !chosen.length || bad}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz {chosen.length} operacji
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -104,7 +104,7 @@ function copy(text: string) {
 
 /**
  * Zespół firmy z bazy: członkowie, prośby o dostęp i zaproszenia.
- * Używane na stronie „Użytkownicy i uprawnienia” oraz w panelu superadmina.
+ * Używane na stronach „Użytkownicy i uprawnienia”, „Dostępy firmy” oraz w panelu superadmina.
  */
 export function TeamManager({ companyId }: { companyId: string }) {
   const [data, setData] = useState<TeamData | null>(null)
