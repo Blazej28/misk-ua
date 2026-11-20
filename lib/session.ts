@@ -81,20 +81,16 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 export async function getRequestUser(
   supabase?: { auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> } },
 ): Promise<{ id: string; role?: string } | null> {
-  const session = await getSession()
-  if (session) return { id: session.uid, role: session.role }
-  if (supabase) {
-    try {
-      const { data } = await supabase.auth.getUser()
-      if (data.user) return { id: data.user.id }
-    } catch {
-      /* brak sesji Supabase */
-    }
-  }
-  return null
+  void supabase
+  // Zawsze z bazy: usunięte konto traci dostęp od razu, a rola jest aktualna
+  // (wcześniej rola brana była z ciasteczka i obowiązywała do 30 dni po zmianie).
+  const user = await getSessionUser()
+  return user ? { id: user.id, role: user.role } : null
 }
 
-const GLOBAL_ROLES = new Set(['super_admin', 'accountant_admin'])
+// Tylko superadmin widzi wszystkie firmy. „Administrator biura” (accountant_admin) NIE:
+// aplikacja nie rozróżnia biur, więc ta rola dawała dostęp do firm wszystkich klientów platformy.
+const GLOBAL_ROLES = new Set(['super_admin'])
 
 /** Czy użytkownik ma dostęp do firmy (rekord w company_users albo rola globalna). Firmy usunięte są pomijane. */
 export async function hasCompanyAccess(userId: string, companyId: string, role?: string): Promise<boolean> {

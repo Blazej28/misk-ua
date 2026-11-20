@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 interface SyncLogsRequest {
   company_id: string
@@ -31,6 +32,8 @@ interface SyncLogsResponse {
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse<SyncLogsResponse>> {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  if (__g.error) return __g.error as never
   const adminSupabase = createServiceRoleClient()
 
   try {

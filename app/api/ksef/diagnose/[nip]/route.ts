@@ -4,6 +4,7 @@ import { createSign, createHash } from 'crypto'
 import { ExclusiveCanonicalization } from 'xml-crypto'
 import { DOMParser } from '@xmldom/xmldom'
 import { getCertPem, getCertKey, getCertPassword } from '@/lib/ksef-env'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 export const maxDuration = 60
 
@@ -124,6 +125,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ nip: string }> }
 ) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   const { nip } = await params
   const steps: any[] = []
 

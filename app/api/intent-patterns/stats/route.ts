@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireStaff } from '@/lib/auth/company-access'
 
 // GET /api/intent-patterns/stats - pobierz statystyki użycia intencji
 export async function GET(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)

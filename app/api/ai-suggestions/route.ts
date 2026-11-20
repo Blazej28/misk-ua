@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // POST - Create AI suggestion
 export async function POST(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   const supabase = createServiceRoleClient()
   
   try {
@@ -72,6 +75,8 @@ export async function POST(request: NextRequest) {
 
 // GET - List AI suggestions with filters
 export async function GET(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('company_id')

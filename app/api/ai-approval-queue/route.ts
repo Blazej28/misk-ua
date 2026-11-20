@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { updateInteractionFeedback, learnFromAccountantFeedback } from '@/lib/ai-helper'
+import { requireRowCompanyAccess, requireStaff } from '@/lib/auth/company-access'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(
@@ -30,14 +31,16 @@ async function getUserAccessibleCompanyIds(
  * Fetch pending AI responses awaiting accountant approval
  */
 export async function GET(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
   const supabase = createServiceRoleClient()
   
   try {
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status') || 'pending_accountant_approval'
     const companyId = searchParams.get('company_id')
-    const userId = searchParams.get('user_id')
-    const userRole = searchParams.get('user_role') || ''
+    const userId = __u.user.id
+    const userRole = __u.user.role
     const limit = parseInt(searchParams.get('limit') || '50')
     
     // SECURITY: Get accessible companies for user
@@ -169,6 +172,11 @@ export async function GET(request: NextRequest) {
  * Handle accountant actions: approve, edit, reject, mark_good, mark_wrong
  */
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('ai_interactions', __b?.interactionId)
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

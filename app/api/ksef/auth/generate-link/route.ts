@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { generateRandomString } from '@/lib/security/encryption'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 /**
  * POST /api/ksef/auth/generate-link
@@ -21,6 +22,9 @@ import { generateRandomString } from '@/lib/security/encryption'
  * }
  */
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'ksef' })
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

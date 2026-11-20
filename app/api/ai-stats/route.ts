@@ -10,9 +10,12 @@ import type {
   AIPhraseStats,
   AISettings,
 } from '@/lib/types'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // GET - Fetch AI statistics and data
 export async function GET(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   const { searchParams } = new URL(request.url)
   const type = searchParams.get('type')
   
@@ -260,6 +263,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Update AI settings or add data
 export async function POST(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const body = await request.json()
     const { action } = body

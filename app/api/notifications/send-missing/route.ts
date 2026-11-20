@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import twilio from 'twilio'
+import { requireCompanyAccess, requireStaff } from '@/lib/auth/company-access'
 
 // Initialize Twilio client
 const getTwilioClient = () => {
@@ -35,6 +36,11 @@ interface Recipient {
 // POST /api/notifications/send-missing
 // Wysyła listę brakujących dokumentów do wybranych odbiorców
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id)
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {
@@ -42,9 +48,9 @@ export async function POST(request: NextRequest) {
       company_id, 
       month, 
       missing_documents, 
-      sent_by_user_id,
       channel = 'both' // 'whatsapp' | 'panel' | 'both'
     } = await request.json()
+    const sent_by_user_id = __u.user.id
 
     if (!company_id || !month || !missing_documents || !sent_by_user_id) {
       return NextResponse.json(
@@ -269,6 +275,10 @@ export async function POST(request: NextRequest) {
 // GET /api/notifications/send-missing?company_id=xxx
 // Pobiera listę potencjalnych odbiorców
 export async function GET(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const company_id = searchParams.get('company_id')

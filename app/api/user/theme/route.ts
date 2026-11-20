@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireSelf } from '@/lib/auth/company-access'
 
 // GET - pobierz preferencję motywu użytkownika
 export async function GET(request: NextRequest) {
+  const __s = await requireSelf(new URL(request.url).searchParams.get('userId'))
+  if (__s.error) return __s.error
   const { searchParams } = new URL(request.url)
   const userId = searchParams.get('userId')
   
@@ -27,6 +30,9 @@ export async function GET(request: NextRequest) {
 
 // POST - zapisz preferencję motywu użytkownika
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __s = await requireSelf(__b?.userId)
+  if (__s.error) return __s.error
   try {
     const { userId, theme } = await request.json()
     

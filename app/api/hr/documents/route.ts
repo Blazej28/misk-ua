@@ -1,12 +1,15 @@
 import { NextResponse, NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { HRDocument } from '@/lib/types'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 /**
  * GET /api/hr/documents
  * Get HR documents
  */
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'), { permission: 'hr' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
 
@@ -45,6 +48,9 @@ export async function GET(request: NextRequest) {
  * Create a new document record
  */
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'hr' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
 

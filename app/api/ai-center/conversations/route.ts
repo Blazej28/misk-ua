@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireStaff, requireUser } from '@/lib/auth/company-access'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createServiceRoleClient>, userId: string, userRole: string): Promise<string[]> {
@@ -22,12 +23,14 @@ async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createSer
 
 // GET /api/ai-center/conversations - lista konwersacji
 export async function GET(request: NextRequest) {
+  const __u = await requireUser()
+  if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('company_id')
-    const userId = searchParams.get('user_id')
-    const userRole = searchParams.get('user_role') || ''
+    const userId = __u.user.id
+    const userRole = __u.user.role
     const status = searchParams.get('status')
     const limit = parseInt(searchParams.get('limit') || '50')
     const offset = parseInt(searchParams.get('offset') || '0')
@@ -239,6 +242,14 @@ async function createConversationsFromMessages(supabase: ReturnType<typeof creat
 
 // POST /api/ai-center/conversations - utwórz nową konwersację
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  if (__b?.company_id) {
+    const __g = await requireCompanyAccess(__b.company_id)
+    if (__g.error) return __g.error
+  } else {
+    const __s = await requireStaff()
+    if (__s.error) return __s.error
+  }
   try {
     const body = await request.json()
     const { contact_phone, contact_name, company_id } = body

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireStaff, requireSuperAdminUser } from '@/lib/auth/company-access'
 
 export type IntentType = 
   | 'ask_zus_due'
@@ -27,6 +28,8 @@ export interface IntentPattern {
 
 // GET /api/intent-patterns - pobierz wszystkie wzorce
 export async function GET(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
   try {
     const { searchParams } = new URL(request.url)
     const intentType = searchParams.get('intentType')
@@ -83,6 +86,8 @@ export async function GET(request: NextRequest) {
 
 // POST /api/intent-patterns - dodaj nowy wzorzec
 export async function POST(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const body = await request.json()
     const { intent_type, pattern, pattern_type, priority, description, created_by } = body
@@ -151,6 +156,8 @@ export async function POST(request: NextRequest) {
 
 // PUT /api/intent-patterns - aktualizuj wzorzec
 export async function PUT(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const body = await request.json()
     const { id, ...updates } = body
@@ -201,6 +208,8 @@ export async function PUT(request: NextRequest) {
 
 // DELETE /api/intent-patterns?id=xxx - usuń wzorzec
 export async function DELETE(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')

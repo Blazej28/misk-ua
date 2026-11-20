@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // PATCH - Review/approve AI suggestion
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   const { id } = await params
   const supabase = createServiceRoleClient()
   

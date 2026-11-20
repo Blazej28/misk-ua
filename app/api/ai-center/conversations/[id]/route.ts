@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // Helper: Check if user can access this conversation's company
 async function canUserAccessConversation(
@@ -34,12 +35,16 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireRowCompanyAccess('conversations', __id)
+  if (__g.error) return __g.error
+  const __u = { user: __g.access.user }
   try {
     const supabase = createServiceRoleClient()
     const { id } = await params
     const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('user_id')
-    const userRole = searchParams.get('user_role') || ''
+    const userId = __u.user.id
+    const userRole = __u.user.role
 
     // Pobierz konwersację
     const { data: conversation, error: convError } = await supabase
@@ -134,12 +139,18 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireRowCompanyAccess('conversations', __id)
+  if (__g.error) return __g.error
+  const __u = { user: __g.access.user }
   try {
     const supabase = createServiceRoleClient()
     const { id } = await params
     const body = await request.json()
     
-    const { status, assigned_to_user_id, unread_count, user_id, user_role } = body
+    const { status, assigned_to_user_id, unread_count } = body
+    const user_id = __u.user.id
+    const user_role = __u.user.role
 
     // SECURITY: First get the conversation to check access
     const { data: existing } = await supabase

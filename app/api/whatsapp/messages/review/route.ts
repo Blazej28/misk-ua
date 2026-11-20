@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId)
+  if (__g.error) return __g.error
   try {
     const body = await request.json()
     const { messageId, reviewType, checked, userId } = body
@@ -82,6 +86,13 @@ export async function POST(request: NextRequest) {
 
 // Bulk review - mark multiple messages as reviewed
 export async function PUT(request: NextRequest) {
+  {
+    const __b = await request.clone().json().catch(() => ({}))
+    for (const __id of Array.isArray(__b?.messageIds) ? __b.messageIds : []) {
+      const __g = await requireRowCompanyAccess('whatsapp_messages', String(__id))
+      if (__g.error) return __g.error
+    }
+  }
   try {
     const body = await request.json()
     const { messageIds, reviewType, checked, userId } = body

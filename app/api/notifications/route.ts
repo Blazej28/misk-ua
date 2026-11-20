@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
 // Pobiera powiadomienia dla użytkownika/firmy (z filtrowaniem czy powiadomienie jest dla niego)
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const company_id = searchParams.get('company_id')
@@ -80,6 +83,11 @@ export async function GET(request: NextRequest) {
 // PATCH /api/notifications
 // Oznacza powiadomienia jako przeczytane lub zmienia status
 export async function PATCH(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  for (const __id of Array.isArray(__b?.notification_ids) ? __b.notification_ids : []) {
+    const __g = await requireRowCompanyAccess('client_notifications', String(__id))
+    if (__g.error) return __g.error
+  }
   const supabase = createServiceRoleClient()
   
   try {

@@ -46,6 +46,19 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Firma o tym NIP już istnieje: nie zakładamy drugiej i nie robimy z nowej osoby jej właściciela
+    // (inaczej każdy mógłby „przejąć” cudzy NIP). Do istniejącej firmy dołącza się przez zaproszenie.
+    const cleanNip = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : ''
+    if (cleanNip) {
+      const { data: nipTaken } = await supabase.from('companies').select('id').eq('nip', cleanNip).is('deleted_at', null).limit(1)
+      if (nipTaken && nipTaken.length > 0) {
+        return NextResponse.json(
+          { error: 'Firma o tym NIP jest już w systemie. Poproś jej właściciela o zaproszenie.' },
+          { status: 409 },
+        )
+      }
+    }
+
     // Validate referral code if provided
     let referralCodeData = null
     let accountantId = null

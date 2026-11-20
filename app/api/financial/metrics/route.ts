@@ -4,8 +4,11 @@
 import { NextResponse, NextRequest } from 'next/server'
 import { FinancialCalculator } from '@/lib/financial/calculator'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'))
+  if (__g.error) return __g.error
   try {
     // Get company_id from query
     const searchParams = request.nextUrl.searchParams
@@ -45,6 +48,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.companyId)
+  if (__g.error) return __g.error
   try {
     const body = await request.json() as { companyId: string; year: number; month: number }
 

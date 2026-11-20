@@ -37,7 +37,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const supabase = createServiceRoleClient()
 
-  const global = user.role === 'super_admin' || user.role === 'accountant_admin'
+  const global = user.role === 'super_admin'
   if (!global) {
     const { data: cu } = await supabase.from('company_users').select('role').eq('user_id', user.id).eq('company_id', id)
     const roles = (cu ?? []).map((r: { role: string }) => r.role)

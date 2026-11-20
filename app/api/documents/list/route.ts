@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/documents/list?companyId=xxx - pobierz dokumenty firmy z tabeli documents
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'))
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

@@ -1,10 +1,14 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr' })
+  if (__g.error) return __g.error
   try {
     const { id } = await params
     const supabase = createServiceRoleClient()
@@ -34,6 +38,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr' })
+  if (__g.error) return __g.error
   try {
     const { id } = await params
     const supabase = createServiceRoleClient()

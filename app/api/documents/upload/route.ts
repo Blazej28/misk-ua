@@ -1,6 +1,7 @@
 import { put } from '@vercel/blob'
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 // Max file size: 15MB
 const MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -19,6 +20,9 @@ const ALLOWED_MIME_TYPES = [
 ]
 
 export async function POST(request: NextRequest) {
+  const __fd = await request.clone().formData().catch(() => null)
+  const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, { permission: 'documents' })
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

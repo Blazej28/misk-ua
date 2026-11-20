@@ -84,3 +84,70 @@ export async function companyIdsForUser(user: SessionUser): Promise<string[] | n
     .is('companies.deleted_at', null)
   return [...new Set((data ?? []).map((r: { company_id: string }) => r.company_id))]
 }
+
+/** Operacja na własnym koncie (userId z żądania musi być zalogowaną osobą) albo superadmin. */
+export async function requireSelf(userId: string | null | undefined): Promise<Result<{ user: SessionUser }>> {
+  const u = await requireUser()
+  if (u.error) return u
+  if (u.user.role === 'super_admin') return u
+  if (!userId || userId !== u.user.id) return { error: jsonError(403, 'Brak dostępu do danych innego użytkownika') }
+  return u
+}
+
+const STAFF_ROLES = new Set(['super_admin', 'accountant', 'accountant_admin'])
+
+/** Konto księgowe (księgowa / biuro) albo superadmin – np. narzędzia AI i wzorce odpowiedzi. */
+export async function requireStaff(): Promise<Result<{ user: SessionUser }>> {
+  const u = await requireUser()
+  if (u.error) return u
+  if (!STAFF_ROLES.has(u.user.role)) return { error: jsonError(403, 'Tylko dla księgowych') }
+  return u
+}
+
+/** Tylko superadmin (sprawdzany w bazie). */
+export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUser }>> {
+  const u = await requireUser()
+  if (u.error) return u
+  if (u.user.role !== 'super_admin') return { error: jsonError(403, 'Tylko superadmin ma dostęp') }
+  return u
+}
+
+/**
+ * Sprawdza dostęp do firmy, do której należy wiersz tabeli (np. wiadomość, powiadomienie).
+ * Zwraca 404, gdy wiersza nie ma, żeby nie zdradzać istnienia cudzych rekordów.
+ */
+export async function requireRowCompanyAccess(
+  table: string,
+  id: string | null | undefined,
+  opts: { permission?: Permission; idColumn?: string; companyColumn?: string } = {},
+): Promise<Result<{ access: CompanyAccess; companyId: string | null }>> {
+  const u = await requireUser()
+  if (u.error) return u
+  if (!id) return { error: jsonError(400, 'Brak identyfikatora') }
+  const supabase = createServiceRoleClient()
+  const col = opts.companyColumn ?? 'company_id'
+  const { data } = await supabase
+    .from(table)
+    .select(col)
+    .eq(opts.idColumn ?? 'id', id)
+    .maybeSingle()
+  if (!data) return { error: jsonError(404, 'Nie znaleziono') }
+  const companyId = (data as unknown as Record<string, string | null>)[col] ?? null
+  if (!companyId) {
+    if (u.user.role === 'super_admin') {
+      return { access: { user: u.user, isSuperAdmin: true, role: null, permissions: effectivePermissions('company_owner') }, companyId }
+    }
+    return { error: jsonError(403, 'Brak dostępu') }
+  }
+  const g = await requireCompanyAccess(companyId, { permission: opts.permission })
+  if (g.error) return g
+  return { access: g.access, companyId }
+}
+
+/** Zostawia z listy tylko firmy, do których użytkownik ma dostęp. */
+export async function filterAccessibleCompanyIds(user: SessionUser, ids: string[]): Promise<string[]> {
+  const allowed = await companyIdsForUser(user)
+  if (allowed === null) return ids
+  const set = new Set(allowed)
+  return ids.filter(id => set.has(id))
+}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
+import { requireRowCompanyAccess, requireStaff } from '@/lib/auth/company-access'
 
 // Schema dla klasyfikacji dokumentu
 const classificationSchema = z.object({
@@ -52,6 +53,11 @@ const receiptExtractionSchema = z.object({
 
 // POST /api/ai-center/analyze - analizuj dokument
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.whatsapp_message_id)
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()
@@ -280,6 +286,8 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
 
 // GET /api/ai-center/analyze?message_id=xxx - pobierz wyniki analizy
 export async function GET(request: NextRequest) {
+  const __g = await requireRowCompanyAccess('whatsapp_messages', new URL(request.url).searchParams.get('message_id'))
+  if (__g.error) return __g.error
   try {
     const { searchParams } = new URL(request.url)
     const messageId = searchParams.get('message_id')
