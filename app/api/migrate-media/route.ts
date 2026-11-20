@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { put } from '@vercel/blob'
+import { requireSuperAdmin } from '@/lib/company-lifecycle'
+import { isAllowedTwilioMediaUrl } from '@/lib/whatsapp/twilio-security'
 
 // POST /api/migrate-media - migruje obrazy z Twilio do Vercel Blob
 export async function POST(request: NextRequest) {
+  const guard = await requireSuperAdmin()
+  if (guard.error) return guard.error
   try {
     const supabase = createServiceRoleClient()
     const accountSid = process.env.TWILIO_ACCOUNT_SID
     const authToken = process.env.TWILIO_AUTH_TOKEN
 
     console.log('[v0] Migration: Starting media migration')
-    console.log('[v0] Migration: TWILIO_ACCOUNT_SID value:', accountSid?.substring(0, 12) + '...')
-    console.log('[v0] Migration: TWILIO_AUTH_TOKEN length:', authToken?.length)
-    console.log('[v0] Migration: TWILIO_AUTH_TOKEN first 8 chars:', authToken?.substring(0, 8))
 
     if (!accountSid || !authToken) {
       console.error('[v0] Migration: Missing Twilio credentials')
@@ -34,8 +35,6 @@ export async function POST(request: NextRequest) {
       console.error('[v0] Migration: Twilio credential test FAILED:', testResponse.status, errorText.substring(0, 200))
       return NextResponse.json({ 
         error: 'Invalid Twilio credentials',
-        sidUsed: accountSid?.substring(0, 12) + '...',
-        tokenLength: authToken?.length,
         twilioStatus: testResponse.status
       }, { status: 401 })
     }
@@ -68,6 +67,11 @@ export async function POST(request: NextRequest) {
         console.log(`[v0] Migration: Processing message ${msg.id}`)
         console.log(`[v0] Migration: Original URL: ${msg.media_url?.substring(0, 80)}...`)
         
+        // Klucz Twilio tylko dla adresów api.twilio.com naszego konta
+        if (!isAllowedTwilioMediaUrl(msg.media_url)) {
+          results.push({ id: msg.id, success: false, error: 'Adres spoza Twilio' })
+          continue
+        }
         // Pobierz obraz z Twilio
         const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
         const response = await fetch(msg.media_url, {
@@ -142,6 +146,9 @@ export async function POST(request: NextRequest) {
 
 // GET - sprawdza ile mediów wymaga migracji
 export async function GET() {
+  const guard = await requireSuperAdmin()
+  if (guard.error) return guard.error
+  const supabase = createServiceRoleClient()
   try {
     const { data, error } = await supabase
       .from('whatsapp_messages')
