@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 /**
- * Usunięcie firmy z listy przez właściciela. Dane zostają w bazie,
+ * Usunięcie firmy z listy przez właściciela lub administratora firmy. Dane zostają w bazie,
  * a superadmin decyduje, co z nimi zrobić.
  */
 export function DeleteCompanyButton({

@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
       case 'delete-company': {
         // Usunięcie z panelu też jest miękkie; trwałe kasowanie jest w zakładce „Usunięte podmioty”
         const { companyId, reason } = body
-        const result = await softDeleteCompany(companyId, { id: admin.id, name: admin.name }, reason)
+        const result = await softDeleteCompany(companyId, { id: admin.id, name: admin.name }, reason, 'super_admin')
         return NextResponse.json(result, { status: result.success ? 200 : result.status ?? 500 })
       }
       

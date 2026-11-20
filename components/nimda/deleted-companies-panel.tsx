@@ -20,6 +20,7 @@ interface DeletedCompany {
   deleted_reason: string | null
   retain_until: string | null
   deleted_by_user: { id: string; name: string; email: string } | null
+  deleted_by_role: string | null
   members: number
   sales_invoices: number
   ksef_invoices: number
@@ -40,6 +41,12 @@ const ACTION_LABEL: Record<CompanyEvent['action'], string> = {
   restored: 'Przywrócono',
   retention_set: 'Zmieniono termin przechowywania',
   purged: 'Usunięto trwale',
+}
+
+const REMOVER_ROLE: Record<string, string> = {
+  company_owner: 'właściciel',
+  company_admin: 'administrator',
+  super_admin: 'superadmin',
 }
 
 const fmtDate = (s: string | null | undefined) =>
@@ -155,7 +162,12 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
                         </div>
                       </TableCell>
                       <TableCell className="text-zinc-300">
-                        <div>{c.deleted_by_user?.name || 'nieznany użytkownik'}</div>
+                        <div>
+                          {c.deleted_by_user?.name || 'nieznany użytkownik'}
+                          {c.deleted_by_role && (
+                            <span className="ml-1 text-xs text-zinc-400">({REMOVER_ROLE[c.deleted_by_role] ?? c.deleted_by_role})</span>
+                          )}
+                        </div>
                         <div className="text-xs text-zinc-400">
                           {c.deleted_by_user?.email ? `${c.deleted_by_user.email} · ` : ''}
                           {fmtDateTime(c.deleted_at)}

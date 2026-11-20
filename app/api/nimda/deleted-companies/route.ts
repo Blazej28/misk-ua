@@ -56,11 +56,19 @@ export async function GET() {
   const ksef = count(ksefRes.data)
   const usersById = new Map((usersRes.data ?? []).map(u => [u.id, u]))
 
+  // Rola osoby, która usunęła firmę (z historii; zapisywana przy usuwaniu)
+  const removerRole = new Map<string, string>()
+  for (const e of [...(eventsRes.data ?? [])].reverse()) {
+    const r = (e.details as { actor_role?: string } | null)?.actor_role
+    if (e.action === 'deleted' && r) removerRole.set(e.company_id, r)
+  }
+
   return NextResponse.json({
     success: true,
     companies: (companies ?? []).map(c => ({
       ...c,
       deleted_by_user: c.deleted_by ? usersById.get(c.deleted_by) ?? null : null,
+      deleted_by_role: removerRole.get(c.id) ?? null,
       members: members.get(c.id) ?? 0,
       sales_invoices: sales.get(c.id) ?? 0,
       ksef_invoices: ksef.get(c.id) ?? 0,

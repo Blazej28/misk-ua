@@ -159,21 +159,23 @@ export async function DELETE(
       return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
     }
 
+    // Usunąć firmę (z panelu, dane zostają w bazie) może właściciel, administrator firmy lub superadmin
+    let actorRole = 'super_admin'
     if (user.role !== 'super_admin') {
       const supabase = createServiceRoleClient()
-      const { data: link } = await supabase
+      const { data: links } = await supabase
         .from('company_users')
-        .select('id')
+        .select('role')
         .eq('company_id', companyId)
         .eq('user_id', user.id)
-        .eq('role', 'company_owner')
-        .limit(1)
-      if (!link || link.length === 0) {
+        .in('role', ['company_owner', 'company_admin'])
+      if (!links || links.length === 0) {
         return NextResponse.json(
-          { error: 'Firmę może usunąć tylko jej właściciel' },
+          { error: 'Firmę może usunąć tylko właściciel lub administrator firmy' },
           { status: 403 }
         )
       }
+      actorRole = links.some(l => l.role === 'company_owner') ? 'company_owner' : 'company_admin'
     }
 
     let reason: string | null = null
@@ -184,7 +186,7 @@ export async function DELETE(
       /* brak body */
     }
 
-    const result = await softDeleteCompany(companyId, { id: user.id, name: user.name }, reason)
+    const result = await softDeleteCompany(companyId, { id: user.id, name: user.name }, reason, actorRole)
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: result.status ?? 500 })
     }

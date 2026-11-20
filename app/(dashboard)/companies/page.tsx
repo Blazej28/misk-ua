@@ -708,7 +708,7 @@ export default function CompaniesPage() {
                 <Pencil className="h-4 w-4 mr-2" />
                 Edytuj dane
               </Button>
-              {((selectedCompany as { user_role?: string }).user_role === 'company_owner' || currentUser?.role === 'super_admin') && (
+              {(['company_owner', 'company_admin'].includes((selectedCompany as { user_role?: string }).user_role ?? '') || currentUser?.role === 'super_admin') && (
                 <DeleteCompanyButton
                   company={selectedCompany}
                   variant="full"
@@ -1177,7 +1177,7 @@ export default function CompaniesPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        {(userRole === 'company_owner' || currentUser?.role === 'super_admin') && (
+                        {(userRole === 'company_owner' || userRole === 'company_admin' || currentUser?.role === 'super_admin') && (
                           <DeleteCompanyButton
                             company={company}
                             onDeleted={() => {

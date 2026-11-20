@@ -55,6 +55,7 @@ export async function softDeleteCompany(
   companyId: string,
   actor: { id: string; name?: string | null },
   reason?: string | null,
+  actorRole?: string,
 ): Promise<{ success: boolean; error?: string; status?: number }> {
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase
@@ -83,7 +84,7 @@ export async function softDeleteCompany(
     company,
     action: 'deleted',
     actor,
-    details: { reason: reason?.trim() || null, retain_until: retainUntil.toISOString() },
+    details: { reason: reason?.trim() || null, retain_until: retainUntil.toISOString(), actor_role: actorRole ?? null },
   })
   return { success: true }
 }
