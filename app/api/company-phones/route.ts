@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // GET /api/company-phones - pobiera numery telefonów dla firmy
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('company_id')
     const phoneNumber = searchParams.get('phone_number')
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 // POST /api/company-phones - dodaje numer telefonu do firmy
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     
     const { company_id, phone_number, contact_name, is_primary, receives_whatsapp, can_send_documents, notes } = body
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
 // DELETE /api/company-phones - usuwa powiązanie numeru z firmą
 export async function DELETE(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     const companyId = searchParams.get('company_id')

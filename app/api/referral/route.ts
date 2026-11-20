@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { nanoid } from 'nanoid'
 
 // GET - pobierz kody referral
 export async function GET(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const accountantUserId = searchParams.get('accountantUserId')
   const allCodes = searchParams.get('all') === 'true' // Pobierz wszystkie kody (tylko dla admin)
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 
 // POST - utwórz nowy kod referral
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   try {
     const body = await request.json()
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
 }
 // PATCH - suspend/resume kod lub edytuj
 export async function PATCH(request: NextRequest) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   try {
     const body = await request.json()

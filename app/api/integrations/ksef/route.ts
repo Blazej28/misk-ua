@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     if (!companyId) {
       // Create regular client to get user from session
       const { createClient } = await import('@/lib/supabase/server')
-      const userClient = await createClient()
+      const userClient = createServiceRoleClient()
       const user = await getRequestUser(userClient)
       
       if (!user) {
@@ -266,7 +266,7 @@ export async function PUT(request: NextRequest) {
     // If company_id not provided, get from authenticated user
     if (!company_id) {
       const { createClient } = await import('@/lib/supabase/server')
-      const userClient = await createClient()
+      const userClient = createServiceRoleClient()
       const user = await getRequestUser(userClient)
       
       if (!user) {

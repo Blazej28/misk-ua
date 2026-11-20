@@ -1,0 +1,25 @@
+-- Wycofanie 017 (przywraca stan sprzed zmiany – NIEBEZPIECZNY, tylko awaryjnie).
+BEGIN;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated;
+CREATE POLICY "Allow public read users" ON public.users FOR SELECT USING (true);
+CREATE POLICY "Allow public insert users" ON public.users FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public read companies" ON public.companies FOR SELECT USING (true);
+CREATE POLICY "Allow public insert companies" ON public.companies FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public update companies" ON public.companies FOR UPDATE USING (true);
+CREATE POLICY "Allow public read company_users" ON public.company_users FOR SELECT USING (true);
+CREATE POLICY "Allow public insert company_users" ON public.company_users FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public read access to whatsapp_messages" ON public.whatsapp_messages FOR SELECT USING (true);
+CREATE POLICY "Allow public insert to whatsapp_messages" ON public.whatsapp_messages FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public update to whatsapp_messages" ON public.whatsapp_messages FOR UPDATE USING (true);
+CREATE POLICY "Księgowa widzi swoje kody" ON public.accountant_referral_codes FOR SELECT USING (true);
+CREATE POLICY "Księgowa tworzy swoje kody" ON public.accountant_referral_codes FOR INSERT WITH CHECK (true);
+CREATE POLICY "Księgowa aktualizuje swoje kody" ON public.accountant_referral_codes FOR UPDATE USING (true);
+CREATE POLICY "Użytkownik widzi swoje powiązania" ON public.user_accountants FOR SELECT USING (true);
+CREATE POLICY "System tworzy powiązania" ON public.user_accountants FOR INSERT WITH CHECK (true);
+CREATE POLICY "Użytkownik usuwa niezablokowane powiązania" ON public.user_accountants FOR DELETE USING (is_locked = false);
+COMMIT;

@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { Employee } from '@/lib/types'
 
 /**
@@ -8,7 +8,7 @@ import { Employee } from '@/lib/types'
  */
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
