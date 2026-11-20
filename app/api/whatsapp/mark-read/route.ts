@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
+import { createServiceRoleClient } from "@/lib/supabase/server"
 
 // Mark WhatsApp message as read by sending typing indicator
 // This automatically shows blue checkmarks on sender's phone
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
 
     // Update message status in database
     if (messageId) {
-      const supabase = await createClient()
+      const supabase = createServiceRoleClient()
       await supabase
         .from("whatsapp_messages")
         .update({ status: "read" })

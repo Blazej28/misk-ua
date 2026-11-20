@@ -44,7 +44,6 @@ import {
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatTime } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
 import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
 
 // Typ wiadomości z bazy danych (rozszerzony o pola review)
@@ -193,37 +192,24 @@ export default function WhatsAppPage() {
     return userCompanies.map(c => c.id)
   }, [userCompanies])
   
-  // Pobierz użytkowników z bazy
+  // Pobierz użytkowników firm (przez API; przeglądarka nie czyta tabel bezpośrednio)
   const fetchUsers = useCallback(async () => {
     try {
-      const supabase = createClient()
-      const { data: users } = await supabase
-        .from('users')
-        .select('id, name, email, phone, role')
-      
-      if (users) {
-        const cache: Record<string, DbUser> = {}
-        users.forEach(u => {
-          if (u.phone) {
-            const normalizedPhone = u.phone.replace(/\D/g, '')
-            cache[normalizedPhone] = u
-          }
-        })
-        setUsersCache(cache)
-      }
-      
-      const { data: companyUsers } = await supabase
-        .from('company_users')
-        .select('id, user_id, company_id, role')
-      
-      if (companyUsers) {
-        setCompanyUsersCache(companyUsers)
-      }
+      const qs = activeCompany ? `?companyId=${encodeURIComponent(activeCompany.id)}` : ''
+      const res = await fetch(`/api/whatsapp/messages${qs}`, { cache: 'no-store' })
+      if (!res.ok) return
+      const { users, companyUsers } = (await res.json()) as { users: DbUser[]; companyUsers: DbCompanyUser[] }
+      const cache: Record<string, DbUser> = {}
+      ;(users ?? []).forEach(u => {
+        if (u.phone) cache[u.phone.replace(/\D/g, '')] = u
+      })
+      setUsersCache(cache)
+      setCompanyUsersCache(companyUsers ?? [])
     } catch (err) {
       console.error('[whatsapp] Error fetching users:', err)
     }
-  }, [])
-  
+  }, [activeCompany?.id])
+
   // Pobierz wiadomości z bazy
   const fetchMessages = useCallback(async () => {
     if (!user) {
@@ -246,31 +232,17 @@ export default function WhatsAppPage() {
     }, 10000)
     
     try {
-      const supabase = createClient()
-      
-      let query = supabase
-        .from('whatsapp_messages')
-        .select('*')
-        .order('created_at', { ascending: true })
-      
-      if (user.role === 'super_admin') {
-        // Super admin can see all
-      } else if (activeCompany) {
-        query = query.eq('company_id', activeCompany.id)
-      } else if (accessibleCompanyIds.length > 0) {
-        query = query.in('company_id', accessibleCompanyIds)
-      } else {
+      if (user.role !== 'super_admin' && !activeCompany && accessibleCompanyIds.length === 0) {
         clearTimeout(timeoutId)
         setMessages([])
         setLoading(false)
         return
       }
-      
-      const { data, error: fetchError } = await query
-      
+      const qs = activeCompany ? `?companyId=${encodeURIComponent(activeCompany.id)}` : ''
+      const res = await fetch(`/api/whatsapp/messages${qs}`, { cache: 'no-store' })
       clearTimeout(timeoutId)
-      
-      if (fetchError) throw fetchError
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const { messages: data } = await res.json()
       
       setMessages(data || [])
       setError(null)

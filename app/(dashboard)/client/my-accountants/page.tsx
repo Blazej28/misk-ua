@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Users, Mail, Phone, Star, Shield, Building2, Bell, MessageSquare, Crown, Briefcase } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { createClient } from '@/lib/supabase/client'
 
 interface CompanyUser {
   id: string
@@ -85,31 +84,24 @@ export default function CompanyAccessPage() {
       setError(null)
 
       try {
-        const supabase = createClient()
-        
-        console.log('[client-company-access] fetching users for company', {
-          companyId: activeCompany.id
-        })
-
-        // Fetch all users with access to this company
-        const { data, error: fetchError } = await supabase
-          .from('company_users')
-          .select(`
-            id,
-            user_id,
-            company_id,
-            role,
-            created_at,
-            users:user_id (
-              id,
-              name,
-              email,
-              phone,
-              avatar_url
-            )
-          `)
-          .eq('company_id', activeCompany.id)
-          .order('role', { ascending: true })
+        // Lista osób z dostępem do firmy przez API (sprawdza sesję i dostęp do firmy)
+        let data: Array<{ id: string; user_id: string; company_id: string; role: string; created_at: string; users: { id: string; name: string; email: string; phone: string | null; avatar_url?: string | null } }> | null = null
+        let fetchError: unknown = null
+        try {
+          const res = await fetch(`/api/companies/${encodeURIComponent(activeCompany.id)}/team-members`, { cache: 'no-store' })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const json = await res.json()
+          data = (json.members ?? []).map((m: { id: string; user_id: string; company_id: string; role: string; created_at: string; name: string; email: string; phone: string; avatar_url: string }) => ({
+            id: m.id,
+            user_id: m.user_id,
+            company_id: m.company_id,
+            role: m.role,
+            created_at: m.created_at,
+            users: { id: m.user_id, name: m.name, email: m.email, phone: m.phone || null, avatar_url: m.avatar_url || null },
+          }))
+        } catch (e) {
+          fetchError = e
+        }
 
         if (fetchError) {
           console.error('[client-company-access] error fetching users:', fetchError)

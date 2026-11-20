@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { TaxObligation, TaxType, TaxObligationStatus, TaxAggregation } from '@/lib/types'
 
 // GET /api/tax-obligations - pobierz zobowiązania podatkowe
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     
     const company_id = searchParams.get('company_id')
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 // POST /api/tax-obligations - dodaj zobowiązanie podatkowe
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     
     const { company_id, month, tax_type, amount, due_date, notes, created_by_user_id } = body
@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
 // PATCH /api/tax-obligations - aktualizuj status płatności
 export async function PATCH(request: NextRequest) {
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     
     const { id, status, paid_amount, paid_at } = body

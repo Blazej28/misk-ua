@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 // GET - walidacja kodu referral (dla strony rejestracji)
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ code: string }> }
 ) {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
   const { code } = await params
 
   if (!code) {

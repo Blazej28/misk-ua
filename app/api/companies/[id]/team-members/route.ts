@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/companies/{id}/team-members
 // Pobiera listę członków zespołu firmy
@@ -8,6 +9,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  const g = await requireCompanyAccess(id)
+  if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const companyId = id
 
@@ -25,7 +28,9 @@ export async function GET(
       .select(`
         id,
         user_id,
+        company_id,
         role,
+        created_at,
         users:user_id (
           id,
           name,
@@ -47,7 +52,9 @@ export async function GET(
     const members = companyUsers.map((cu: any) => ({
       id: cu.id,
       user_id: cu.user_id,
+      company_id: cu.company_id,
       role: cu.role,
+      created_at: cu.created_at,
       name: cu.users?.name || 'Unknown',
       email: cu.users?.email || '',
       phone: cu.users?.phone || '',

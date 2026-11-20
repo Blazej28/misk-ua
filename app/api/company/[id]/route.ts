@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient, createServiceRoleClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
 
@@ -32,7 +32,7 @@ export async function PUT(
       )
     }
 
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     // Sprawdź czy firma istnieje
     const { data: existingCompany, error: fetchError } = await supabase
@@ -115,7 +115,7 @@ export async function GET(
       )
     }
 
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     const { data: company, error } = await supabase
       .from('companies')

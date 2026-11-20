@@ -1,0 +1,97 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// Fałszywa baza: company_users jako tablica, filtry .eq/.is jak w PostgREST
+const db: { company_users: { user_id: string; company_id: string; role: string; permissions: string[] | null; deleted: boolean }[] } = {
+  company_users: [],
+}
+let sessionUser: { id: string; role: string; email: string; name: string } | null = null
+
+vi.mock('@/lib/session', () => ({ getSessionUser: async () => sessionUser }))
+vi.mock('@/lib/supabase/server', () => ({
+  createServiceRoleClient: () => ({
+    from: () => {
+      const f: Record<string, unknown> = {}
+      const filters: [string, unknown][] = []
+      const q = {
+        select: () => q,
+        eq: (k: string, v: unknown) => (filters.push([k, v]), q),
+        is: () => q,
+        then: (res: (v: unknown) => void) => {
+          const rows = db.company_users
+            .filter(r => !r.deleted)
+            .filter(r => filters.every(([k, v]) => (r as Record<string, unknown>)[k] === v))
+          res({ data: rows, error: null })
+        },
+      }
+      void f
+      return q
+    },
+  }),
+}))
+
+import { requireCompanyAccess, strongestMembership } from '@/lib/auth/company-access'
+
+beforeEach(() => {
+  db.company_users = [
+    { user_id: 'owner', company_id: 'A', role: 'company_owner', permissions: null, deleted: false },
+    { user_id: 'owner', company_id: 'B', role: 'company_owner', permissions: null, deleted: false },
+    { user_id: 'acc', company_id: 'A', role: 'accountant', permissions: null, deleted: false },
+    { user_id: 'viewer', company_id: 'A', role: 'viewer', permissions: null, deleted: false },
+    { user_id: 'gone', company_id: 'X', role: 'company_owner', permissions: null, deleted: true },
+  ]
+  sessionUser = null
+})
+
+const as = (id: string, role = 'client') => (sessionUser = { id, role, email: `${id}@t`, name: id })
+
+describe('requireCompanyAccess', () => {
+  it('bez sesji → 401', async () => {
+    const r = await requireCompanyAccess('A')
+    expect(r.error?.status).toBe(401)
+  })
+  it('właściciel kilku firm widzi swoje firmy (scenariusz 1)', async () => {
+    as('owner')
+    expect((await requireCompanyAccess('A')).error).toBeUndefined()
+    expect((await requireCompanyAccess('B')).error).toBeUndefined()
+  })
+  it('cudza firma → 403 (IDOR przez zmianę companyId)', async () => {
+    as('acc', 'accountant')
+    expect((await requireCompanyAccess('B')).error?.status).toBe(403)
+  })
+  it('rola "Administrator biura" (accountant_admin) nie daje dostępu do wszystkich firm', async () => {
+    as('acc', 'accountant_admin')
+    expect((await requireCompanyAccess('B')).error?.status).toBe(403)
+  })
+  it('superadmin ma dostęp', async () => {
+    as('root', 'super_admin')
+    expect((await requireCompanyAccess('B')).error).toBeUndefined()
+  })
+  it('firma usunięta → 403', async () => {
+    as('gone')
+    expect((await requireCompanyAccess('X')).error?.status).toBe(403)
+  })
+  it('„Tylko podgląd” nie ma uprawnienia invoices/ksef', async () => {
+    as('viewer')
+    expect((await requireCompanyAccess('A')).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { permission: 'invoices' })).error?.status).toBe(403)
+    expect((await requireCompanyAccess('A', { permission: 'ksef' })).error?.status).toBe(403)
+  })
+  it('odebranie uprawnienia działa od razu (scenariusz 11)', async () => {
+    as('acc')
+    expect((await requireCompanyAccess('A', { permission: 'invoices' })).error).toBeUndefined()
+    db.company_users.find(r => r.user_id === 'acc')!.permissions = ['documents']
+    expect((await requireCompanyAccess('A', { permission: 'invoices' })).error?.status).toBe(403)
+    db.company_users = db.company_users.filter(r => r.user_id !== 'acc')
+    expect((await requireCompanyAccess('A')).error?.status).toBe(403)
+  })
+  it('brak companyId → 400', async () => {
+    as('owner')
+    expect((await requireCompanyAccess('')).error?.status).toBe(400)
+  })
+})
+
+describe('strongestMembership', () => {
+  it('wybiera najmocniejszą rolę', () => {
+    expect(strongestMembership([{ role: 'viewer' }, { role: 'company_owner' }, { role: 'accountant' }])?.role).toBe('company_owner')
+  })
+})

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 interface CreateCompanyRequest {
   name: string
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     // Usuń formatowanie z NIP
     const cleanNip = body.nip.replace(/[-\s]/g, '')
 
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     // Sprawdź czy firma o tym NIP już istnieje
     const { data: existingCompany } = await supabase
@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = await createClient()
+    const supabase = createServiceRoleClient()
 
     const { data: userCompanies, error } = await supabase
       .from('company_users')
