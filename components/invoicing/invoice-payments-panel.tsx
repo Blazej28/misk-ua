@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Banknote, FolderKanban, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Banknote, ChevronDown, FolderKanban, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -70,6 +70,8 @@ export function paymentBadge(status: string, s?: Pick<Summary, 'retentionWithhel
   return { label: 'do zapłaty', className: 'bg-red-500/10 text-red-700 dark:text-red-400' }
 }
 
+const NEW_PROJECT = '__new__'
+
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Wpłaty (także częściowe), kaucja gwarancyjna i projekt faktury sprzedaży. */
@@ -87,6 +89,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const [retMode, setRetMode] = useState<'pct' | 'amount'>('pct')
   const [retValue, setRetValue] = useState('')
   const [retDue, setRetDue] = useState('')
+  const [newProject, setNewProject] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -177,6 +180,28 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       projectId ? 'Dołączono do projektu' : 'Odłączono od projektu',
     )
 
+  const createProject = async () => {
+    const name = (newProject ?? '').trim()
+    if (!name) return
+    setBusy('newProject')
+    try {
+      const { project } = await api<{ project: ProjectOption }>('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: inv.company_id, name }),
+      })
+      setProjects(prev => [project, ...prev])
+      await api('/api/invoicing/retention', { method: 'POST', body: JSON.stringify({ source, id, project_id: project.id }) })
+      toast.success(`Utworzono projekt „${project.name}” i dołączono fakturę`)
+      setNewProject(null)
+      await load()
+      onChanged?.()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="space-y-4 rounded-lg border p-4 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -201,7 +226,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         )}
       </div>
 
-      <div className="grid gap-3 text-sm sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Stat label="Brutto" value={money(s.gross, cur)} />
         <Stat label="Zapłacono" value={money(s.paid, cur)} />
         <Stat label={s.retention > 0 ? 'Do zapłaty teraz' : 'Pozostało'} value={money(s.retention > 0 ? s.remainingNow : s.remaining, cur)} strong={s.remainingNow > 0} />
@@ -252,46 +277,29 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       )}
 
       {data.payments.length > 0 ? (
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="py-1 font-normal">Data</th>
-              <th className="py-1 font-normal">Kwota</th>
-              <th className="hidden py-1 font-normal sm:table-cell">Sposób</th>
-              <th className="py-1 font-normal">Opis</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
+        <div className="text-sm">
+          <div className="hidden grid-cols-[6.5rem_9.5rem_9rem_minmax(0,1fr)_2rem] gap-3 pb-1 text-xs text-muted-foreground sm:grid">
+            <span>Data</span>
+            <span className="text-right">Kwota</span>
+            <span>Sposób</span>
+            <span>Opis</span>
+            <span />
+          </div>
+          <ul className="divide-y border-t">
             {data.payments.map(p => (
-              <tr key={p.id} className="border-t">
-                <td className="py-1.5">{p.payment_date}</td>
-                <td className="py-1.5 font-medium tabular-nums">{money(p.amount, cur)}</td>
-                <td className="hidden py-1.5 sm:table-cell">
-                  {METHOD[p.method] ?? p.method} · {SOURCE[p.source] ?? p.source}
-                </td>
-                <td className="py-1.5">
-                  {p.kind === 'retention_release' && <Badge variant="secondary" className="mr-1">zwrot kaucji</Badge>}
-                  {p.note}
-                </td>
-                <td className="py-1.5 text-right">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-7 w-7"
-                    disabled={!!busy}
-                    onClick={() => {
-                      if (!window.confirm('Usunąć tę wpłatę?')) return
-                      run('del', () => api(`/api/invoicing/payments/${p.id}`, { method: 'DELETE' }), 'Usunięto wpłatę')
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </td>
-              </tr>
+              <PaymentRow
+                key={p.id}
+                p={p}
+                cur={cur}
+                disabled={!!busy}
+                onDelete={() => {
+                  if (!window.confirm('Usunąć tę wpłatę?')) return
+                  run('del', () => api(`/api/invoicing/payments/${p.id}`, { method: 'DELETE' }), 'Usunięto wpłatę')
+                }}
+              />
             ))}
-          </tbody>
-        </table>
+          </ul>
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">Brak zarejestrowanych wpłat.</p>
       )}
@@ -361,38 +369,59 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
           </p>
-          <div className="flex gap-2">
-            <select
-              className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
-              value={inv.project_id ?? ''}
-              disabled={busy === 'project'}
-              onChange={e => setProject(e.target.value)}
+          {newProject !== null ? (
+            <form
+              className="flex gap-2"
+              onSubmit={e => {
+                e.preventDefault()
+                createProject()
+              }}
             >
-              <option value="">— bez projektu —</option>
-              {projects.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            {inv.project_id && (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
+              <Input
+                autoFocus
+                className="min-w-0 flex-1"
+                value={newProject}
+                maxLength={200}
+                onChange={e => setNewProject(e.target.value)}
+                onKeyDown={e => e.key === 'Escape' && setNewProject(null)}
+                placeholder="Nazwa nowego projektu"
+              />
+              <Button type="submit" size="sm" disabled={busy === 'newProject' || !newProject.trim()}>
+                {busy === 'newProject' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Dodaj
               </Button>
-            )}
-          </div>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setNewProject(null)}>
+                Anuluj
+              </Button>
+            </form>
+          ) : (
+            <div className="flex gap-2">
+              <select
+                className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
+                value={inv.project_id ?? ''}
+                disabled={busy === 'project' || busy === 'newProject'}
+                onChange={e => (e.target.value === NEW_PROJECT ? setNewProject('') : setProject(e.target.value))}
+              >
+                <option value="">— bez projektu —</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value={NEW_PROJECT}>+ Dodaj projekt…</option>
+              </select>
+              {inv.project_id && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
+                </Button>
+              )}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
-            {projects.length === 0 ? (
-              <>
-                Nie masz jeszcze projektów.{' '}
-                <Link href="/invoices?tab=projects" className="text-primary hover:underline">
-                  Utwórz projekt
-                </Link>
-                .
-              </>
-            ) : (
-              'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'
-            )}
+            {newProject !== null
+              ? 'Projekt zostanie utworzony w tej firmie i od razu przypisany do faktury. Szczegóły (kaucja, termin) uzupełnisz w karcie projektu.'
+              : projects.length === 0
+                ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
+                : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
           </p>
         </div>
       </div>
@@ -407,5 +436,48 @@ function Stat({ label, value, hint, strong }: { label: string; value: string; hi
       <p className={`tabular-nums ${strong ? 'font-semibold' : 'font-medium'}`}>{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
+  )
+}
+
+/** Jedna wpłata: data i kwota bez zawijania, długi opis z wyciągu skrócony do jednej linii z możliwością rozwinięcia. */
+function PaymentRow({ p, cur, disabled, onDelete }: { p: Payment; cur: string; disabled: boolean; onDelete: () => void }) {
+  const [open, setOpen] = useState(false)
+  const note = p.note?.trim() ?? ''
+  const long = note.length > 70
+  const how = `${METHOD[p.method] ?? p.method} · ${SOURCE[p.source] ?? p.source}`
+  return (
+    <li className="grid grid-cols-[1fr_auto_2rem] items-start gap-x-3 gap-y-1 py-2 sm:grid-cols-[6.5rem_9.5rem_9rem_minmax(0,1fr)_2rem]">
+      <span className="whitespace-nowrap tabular-nums text-muted-foreground sm:text-foreground">{p.payment_date}</span>
+      <span className="whitespace-nowrap text-right font-medium tabular-nums">{money(p.amount, cur)}</span>
+      <span className="hidden whitespace-nowrap text-muted-foreground sm:block">{how}</span>
+      <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-4 sm:row-start-1">
+        <p className="text-xs text-muted-foreground sm:hidden">{how}</p>
+        {(p.kind === 'retention_release' || note) && (
+          <button
+            type="button"
+            className={`flex w-full min-w-0 items-start gap-1 text-left ${long ? 'cursor-pointer' : 'cursor-default'}`}
+            onClick={() => long && setOpen(o => !o)}
+            aria-expanded={long ? open : undefined}
+            title={long && !open ? note : undefined}
+          >
+            <span className={`min-w-0 flex-1 ${open ? 'break-words' : 'truncate'}`}>
+              {p.kind === 'retention_release' && <Badge variant="secondary" className="mr-1">zwrot kaucji</Badge>}
+              {note}
+            </span>
+            {long && <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />}
+          </button>
+        )}
+      </div>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="col-start-3 row-start-1 h-7 w-7 justify-self-end sm:col-start-5"
+        disabled={disabled}
+        onClick={onDelete}
+        aria-label="Usuń wpłatę"
+      >
+        <Trash2 className="h-4 w-4" />
+      </Button>
+    </li>
   )
 }
