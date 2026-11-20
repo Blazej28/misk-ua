@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   const p = request.nextUrl.searchParams
   const companyId = p.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, 'finance')
   if (g.error) return g.error
   const status = p.get('status') ?? 'todo'
   const supabase = createServiceRoleClient()

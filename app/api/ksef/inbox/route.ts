@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
   if (!companyId) return NextResponse.json({ error: 'Brak company_id' }, { status: 400 })
-  if (!(await hasCompanyAccess(user.id, companyId, user.role))) {
+  if (!(await hasCompanyAccess(user.id, companyId, user.role, undefined, 'accounting'))) {
     return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
   }
 

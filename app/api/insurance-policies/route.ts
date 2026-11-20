@@ -4,7 +4,7 @@ import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/compan
 
 // GET — lista polis dla firmy
 export async function GET(request: NextRequest) {
-  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { view: 'finance' })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)

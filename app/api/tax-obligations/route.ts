@@ -5,7 +5,7 @@ import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/compan
 
 // GET /api/tax-obligations - pobierz zobowiązania podatkowe
 export async function GET(request: NextRequest) {
-  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { view: 'finance' })
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()

@@ -69,6 +69,33 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
   return isTeamRole(role) ? DEFAULT_PERMISSIONS[role] : []
 }
 
+/**
+ * Obszary do PODGLĄDU (menu, pulpit, odczyt w API). Zapis nadal wymaga konkretnego uprawnienia.
+ * - 'accounting': cokolwiek z księgowości (faktury, koszty, podatki, dokumenty), bez Kadr
+ * - 'invoices': faktury sprzedaży, produkty, magazyn, projekty
+ * - 'documents': dokumenty i faktury kosztowe
+ * - 'finance': podatki, rozliczenia, bank, JPK, polisy
+ * - 'hr': Kadry
+ * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
+ */
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'hr'
+
+export function canView(role: string | null | undefined, permissions: readonly string[], area: ViewArea): boolean {
+  const has = (p: Permission) => permissions.includes(p)
+  if (area === 'hr') return has('hr')
+  if (role === 'viewer') return true
+  switch (area) {
+    case 'accounting':
+      return has('invoices') || has('documents') || has('ksef') || has('finance')
+    case 'invoices':
+      return has('invoices') || has('ksef')
+    case 'documents':
+      return has('documents') || has('invoices') || has('ksef')
+    case 'finance':
+      return has('finance')
+  }
+}
+
 export function roleLabel(role: string): string {
   return isTeamRole(role) ? TEAM_ROLE_LABELS[role] : role
 }

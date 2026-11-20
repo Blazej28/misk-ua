@@ -1,3 +1,4 @@
+import { TEAM_ROLE_LABELS } from '@/lib/team'
 // ==================== USER & AUTH ====================
 
 // Globalna rola użytkownika w systemie
@@ -31,13 +32,11 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   company_employee: 'Pracownik firmy',
 }
 
+// Jedno źródło nazw ról w firmie: lib/team (te same nazwy w Dostępach firmy i w superadminie).
+// Stare role spoza listy zostają tylko do wyświetlania istniejących wierszy.
 export const COMPANY_USER_ROLE_LABELS: Record<CompanyUserRole, string> = {
-  company_owner: 'Właściciel',
-  company_admin: 'Administrator',
-  accountant: 'Księgowa',
-  invoicer: 'Fakturzysta',
+  ...TEAM_ROLE_LABELS,
   document_uploader: 'Dodający dokumenty',
-  viewer: 'Tylko podgląd',
   notification_contact: 'Kontakt do powiadomień',
 }
 

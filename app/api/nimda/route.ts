@@ -17,6 +17,7 @@ import {
   updateCompanyUserRole,
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
+import { isTeamRole, TEAM_ROLES } from '@/lib/team'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
 import { isLegalForm, legalFormFromGus } from '@/lib/tax-forms'
 
@@ -210,6 +211,7 @@ export async function POST(request: NextRequest) {
       
       case 'add-company-user': {
         const { companyId, userId, role } = body
+        if (!isTeamRole(role)) return badRole()
         
         // Check if user already has this specific role in this company (true duplicate)
         const existsCheck = await checkCompanyUserRole(companyId, userId, role)
@@ -240,6 +242,7 @@ export async function POST(request: NextRequest) {
       
       case 'update-company-user-role': {
         const { companyUserId, newRole } = body
+        if (!isTeamRole(newRole)) return badRole()
         const result = await updateCompanyUserRole(companyUserId, newRole)
         return NextResponse.json(result)
       }
@@ -269,6 +272,7 @@ export async function POST(request: NextRequest) {
       case 'bulk-update-user-roles': {
         // Add/remove multiple roles for a user in a company
         const { companyId, userId, rolesToAdd, rolesToRemove } = body
+        if ((rolesToAdd || []).some((r: unknown) => !isTeamRole(r))) return badRole()
         console.log('[nimda-api] bulk-update-user-roles request', { companyId, userId, rolesToAdd, rolesToRemove })
         const results = { added: [], removed: [], errors: [] as string[] }
         
@@ -673,4 +677,9 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+}
+
+/** Te same role co w Dostępach firmy (lib/team). */
+function badRole() {
+  return NextResponse.json({ success: false, error: `Nieznana rola. Dozwolone: ${TEAM_ROLES.join(', ')}` }, { status: 400 })
 }

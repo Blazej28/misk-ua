@@ -30,6 +30,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { requireCompanyAccess, strongestMembership } from '@/lib/auth/company-access'
+import { canView } from '@/lib/team'
 
 beforeEach(() => {
   db.company_users = [
@@ -96,6 +97,19 @@ describe('requireCompanyAccess', () => {
     as('viewer')
     expect((await requireCompanyAccess('A', { permission: 'hr' })).error?.status).toBe(403)
   })
+  it('rola „Kadry” nie widzi faktur, kosztów ani finansów (podgląd)', async () => {
+    as('kadry')
+    for (const view of ['accounting', 'invoices', 'documents', 'finance'] as const) {
+      expect((await requireCompanyAccess('A', { view })).error?.status).toBe(403)
+    }
+    expect((await requireCompanyAccess('A', { view: 'hr' })).error).toBeUndefined()
+  })
+  it('„Tylko podgląd” widzi księgowość, ale nie Kadry', async () => {
+    as('viewer')
+    expect((await requireCompanyAccess('A', { view: 'invoices' })).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { view: 'finance' })).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { view: 'hr' })).error?.status).toBe(403)
+  })
   it('brak companyId → 400', async () => {
     as('owner')
     expect((await requireCompanyAccess('')).error?.status).toBe(400)
@@ -105,5 +119,19 @@ describe('requireCompanyAccess', () => {
 describe('strongestMembership', () => {
   it('wybiera najmocniejszą rolę', () => {
     expect(strongestMembership([{ role: 'viewer' }, { role: 'company_owner' }, { role: 'accountant' }])?.role).toBe('company_owner')
+  })
+})
+
+describe('canView', () => {
+  it('fakturzysta widzi faktury i dokumenty, ale nie finanse ani Kadry', () => {
+    const p = ['invoices', 'ksef']
+    expect(canView('invoicer', p, 'invoices')).toBe(true)
+    expect(canView('invoicer', p, 'documents')).toBe(true)
+    expect(canView('invoicer', p, 'finance')).toBe(false)
+    expect(canView('invoicer', p, 'hr')).toBe(false)
+  })
+  it('księgowa widzi wszystko', () => {
+    const p = ['invoices', 'documents', 'ksef', 'finance', 'hr']
+    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'hr'] as const) expect(canView('accountant', p, a)).toBe(true)
   })
 })

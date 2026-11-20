@@ -116,7 +116,10 @@ export async function POST(request: NextRequest) {
     const userId = `user-${nextNumber}`
 
     // Create user
-    const userRole = role === 'owner' ? 'company_owner' : 'company_admin'
+    // Rola konta: właściciel/administrator tylko wtedy, gdy zakłada firmę. Osoba dołączająca
+    // z zaproszenia dostaje neutralne „client”; jej uprawnienia wynikają z roli w firmie (company_users).
+    const createsCompany = !!(companyName || nip)
+    const userRole = !createsCompany ? 'client' : role === 'owner' ? 'company_owner' : 'company_admin'
     const { data: newUser, error: userError } = await supabase
       .from('users')
       .insert({

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
-import { effectivePermissions, type Permission } from '@/lib/team'
+import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
 
 /**
  * Wspólne sprawdzenie dostępu do firmy dla tras API.
@@ -44,7 +44,7 @@ function rank(role: string) {
 
 export async function requireCompanyAccess(
   companyId: string | null | undefined,
-  opts: { permission?: Permission } = {},
+  opts: { permission?: Permission; view?: ViewArea } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -69,6 +69,9 @@ export async function requireCompanyAccess(
   const permissions = effectivePermissions(m.role, m.permissions)
   if (opts.permission && !permissions.includes(opts.permission)) {
     return { error: jsonError(403, 'Nie masz uprawnień do tej operacji') }
+  }
+  if (opts.view && !canView(m.role, permissions, opts.view)) {
+    return { error: jsonError(403, 'Nie masz dostępu do tej części aplikacji') }
   }
   return { access: { user, isSuperAdmin, role: m.role, permissions } }
 }
@@ -119,7 +122,7 @@ export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUse
 export async function requireRowCompanyAccess(
   table: string,
   id: string | null | undefined,
-  opts: { permission?: Permission; idColumn?: string; companyColumn?: string } = {},
+  opts: { permission?: Permission; view?: ViewArea; idColumn?: string; companyColumn?: string } = {},
 ): Promise<Result<{ access: CompanyAccess; companyId: string | null }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -139,7 +142,7 @@ export async function requireRowCompanyAccess(
     }
     return { error: jsonError(403, 'Brak dostępu') }
   }
-  const g = await requireCompanyAccess(companyId, { permission: opts.permission })
+  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view })
   if (g.error) return g
   return { access: g.access, companyId }
 }

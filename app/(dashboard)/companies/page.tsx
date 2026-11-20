@@ -25,6 +25,7 @@ import {
   Crown,
   UserCog,
   Check,
+  Users2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -71,6 +72,8 @@ import { useAuth } from '@/lib/auth'
 import { mockCompanyUsers, mockUsers } from '@/lib/mock-data'
 import { toast } from 'sonner'
 import type { Company, CompanyUserRole } from '@/lib/types'
+import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
+import { ASSIGNABLE_ROLES, TEAM_ROLES } from '@/lib/team'
 import { TaxFormFields } from '@/components/company/tax-form-fields'
 import {
   COMPANY_TAX_FORM_SHORT,
@@ -109,20 +112,14 @@ interface NipLookupResult {
 }
 
 // Role labels and icons
-const roleLabels: Record<CompanyUserRole, string> = {
-  company_owner: 'Właściciel',
-  company_admin: 'Administrator',
-  accountant: 'Księgowa',
-  invoicer: 'Fakturzysta',
-  document_uploader: 'Dodający dokumenty',
-  viewer: 'Podgląd',
-  notification_contact: 'Kontakt do powiadomień',
-}
+// Nazwy ról z jednego źródła (lib/team), te same co w Dostępach firmy i superadminie
+const roleLabels: Record<CompanyUserRole, string> = COMPANY_USER_ROLE_LABELS
 
 const roleIcons: Record<CompanyUserRole, any> = {
   company_owner: Crown,
   company_admin: UserCog,
   accountant: Shield,
+  hr: Users2,
   invoicer: FileText,
   document_uploader: FileText,
   viewer: Eye,
@@ -133,6 +130,7 @@ const roleColors: Record<CompanyUserRole, string> = {
   company_owner: 'bg-amber-100 text-amber-700 border-amber-200',
   company_admin: 'bg-blue-100 text-blue-700 border-blue-200',
   accountant: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  hr: 'bg-teal-100 text-teal-700 border-teal-200',
   invoicer: 'bg-purple-100 text-purple-700 border-purple-200',
   document_uploader: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   viewer: 'bg-gray-100 text-gray-700 border-gray-200',
@@ -923,8 +921,8 @@ export default function CompaniesPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(roleLabels).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    {ASSIGNABLE_ROLES.map(value => (
+                      <SelectItem key={value} value={value}>{roleLabels[value]}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -970,7 +968,7 @@ export default function CompaniesPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {Object.entries(roleLabels).map(([value, label]) => {
+                          {TEAM_ROLES.map(value => [value, roleLabels[value]] as const).map(([value, label]) => {
                             // Jeśli ostatni admin - pozwól tylko na właściciela
                             const isDisabled = isLastAdmin && 
                               value !== 'company_owner' &&

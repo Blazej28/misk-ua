@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { canView } from '@/lib/team'
 import { monthRange } from '@/lib/months'
 
 export const dynamic = 'force-dynamic'
@@ -16,9 +18,16 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
   const month = sp.get('month') ?? ''
-  const g = await guardCompany(companyId)
+  const g = await requireCompanyAccess(companyId, { view: 'accounting' })
   if (g.error) return g.error
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
+  // Każda część pulpitu tylko dla osób z dostępem do jej obszaru
+  const role = g.access.isSuperAdmin ? 'company_owner' : g.access.role
+  const access = {
+    invoices: canView(role, g.access.permissions, 'invoices'),
+    documents: canView(role, g.access.permissions, 'documents'),
+    finance: canView(role, g.access.permissions, 'finance'),
+  }
 
   const supabase = createServiceRoleClient()
   const { from, to } = monthRange(month)
@@ -90,21 +99,27 @@ export async function GET(request: NextRequest) {
   const purchases = purchasesRes.data ?? []
   const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
 
+  const empty = { count: 0, gross: 0, recent: [] }
   return NextResponse.json({
     month,
+    access,
     checklist,
     items,
-    taxes: taxesRes.data ?? [],
-    sales: {
-      count: sales.length,
-      gross: sum(sales.filter(s => s.status === 'issued').map(s => s.gross_total)),
-      recent: sales.slice(0, 3),
-    },
-    purchases: {
-      count: purchases.length,
-      gross: sum(purchases.map(p => p.gross_amount)),
-      recent: purchases.slice(0, 3),
-    },
+    taxes: access.finance ? taxesRes.data ?? [] : [],
+    sales: access.invoices
+      ? {
+          count: sales.length,
+          gross: sum(sales.filter(s => s.status === 'issued').map(s => s.gross_total)),
+          recent: sales.slice(0, 3),
+        }
+      : empty,
+    purchases: access.documents
+      ? {
+          count: purchases.length,
+          gross: sum(purchases.map(p => p.gross_amount)),
+          recent: purchases.slice(0, 3),
+        }
+      : empty,
   })
 }
 
@@ -113,7 +128,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const companyId: string | undefined = body.company_id
   const month: string = body.month ?? ''
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, 'accounting')
   if (g.error) return g.error
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
 

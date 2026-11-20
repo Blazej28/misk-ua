@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       const ids = await filterAccessibleCompanyIds(__u.user, requested)
       query = query.in('company_id', ids)
     } else if (companyId) {
-      const g = await requireCompanyAccess(companyId)
+      const g = await requireCompanyAccess(companyId, { view: 'documents' })
       if (g.error) return g.error
       query = query.eq('company_id', companyId)
     } else if (companyName) {

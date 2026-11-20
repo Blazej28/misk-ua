@@ -18,14 +18,35 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { Badge } from '@/components/ui/badge'
-import { mockNotifications } from '@/lib/mock-data'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
 // App Header component for the dashboard
 export function AppHeader() {
-  const { currentUser } = useApp()
+  const { currentUser, activeCompany } = useApp()
   const { logout } = useAuth()
-  const unreadNotifications = mockNotifications.filter(n => !n.read).length
+  // Prawdziwe powiadomienia tej osoby w wybranej firmie (serwer filtruje po osobie i jej uprawnieniach)
+  const [notifications, setNotifications] = useState<{ id: string; title: string; body: string | null; status: string }[]>([])
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+  useEffect(() => {
+    if (!activeCompany?.id) {
+      setNotifications([])
+      setUnreadNotifications(0)
+      return
+    }
+    let cancelled = false
+    fetch(`/api/notifications?company_id=${encodeURIComponent(activeCompany.id)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!d || cancelled) return
+        setNotifications(d.notifications ?? [])
+        setUnreadNotifications(d.unread_count ?? 0)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeCompany?.id])
   const initials = (currentUser?.name ?? '')
     .split(' ')
     .filter(Boolean)
@@ -83,35 +104,23 @@ export function AppHeader() {
         <DropdownMenuContent align="end" className="w-80">
           <DropdownMenuLabel>Powiadomienia</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {mockNotifications.slice(0, 5).map((notification) => {
-            const isForMe = !notification.assigned_to || notification.assigned_to === currentUser?.id || notification.forwarded_to === currentUser?.id
-            
-            return (
-              <DropdownMenuItem 
-                key={notification.id} 
-                className={`flex flex-col items-start gap-1 cursor-pointer ${!isForMe ? 'opacity-60' : ''}`}
-              >
+          {notifications.length === 0 && (
+            <div className="px-2 py-4 text-center text-sm text-muted-foreground">Brak powiadomień</div>
+          )}
+          {notifications.slice(0, 5).map(notification => (
+            <DropdownMenuItem key={notification.id} asChild className="flex flex-col items-start gap-1 cursor-pointer">
+              <Link href="/client/notifications">
                 <div className="flex items-center gap-2 w-full">
                   <span className="font-medium text-sm">{notification.title}</span>
-                  {!notification.read && (
-                    <span className="h-2 w-2 rounded-full bg-primary ml-auto" />
-                  )}
-                  {!isForMe && (
-                    <span className="text-xs text-muted-foreground ml-1">(nie dla Ciebie)</span>
-                  )}
-                  {notification.forwarded_to && (
-                    <span className="text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-200 px-1.5 rounded ml-auto">
-                      Przesłane
-                    </span>
-                  )}
+                  {notification.status === 'unread' && <span className="h-2 w-2 rounded-full bg-primary ml-auto" />}
                 </div>
-                <span className="text-xs text-muted-foreground">{notification.message}</span>
-              </DropdownMenuItem>
-            )
-          })}
+                {notification.body && <span className="line-clamp-2 text-xs text-muted-foreground">{notification.body}</span>}
+              </Link>
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-center justify-center text-primary cursor-pointer">
-            Zobacz wszystkie
+          <DropdownMenuItem asChild className="text-center justify-center text-primary cursor-pointer">
+            <Link href="/client/notifications">Zobacz wszystkie</Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

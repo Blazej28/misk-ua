@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { canView } from '@/lib/team'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * GET /api/user/company-access?companyId=…
+ * Rola i uprawnienia zalogowanej osoby w firmie oraz obszary, które może oglądać.
+ * Służy tylko do ukrywania menu i sekcji; prawdziwa kontrola jest w każdej trasie API.
+ */
+export async function GET(request: NextRequest) {
+  const g = await requireCompanyAccess(request.nextUrl.searchParams.get('companyId'))
+  if (g.error) return g.error
+  const { access } = g
+  const role = access.isSuperAdmin ? 'company_owner' : access.role
+  const p = access.permissions
+  return NextResponse.json(
+    {
+      role: access.role,
+      isSuperAdmin: access.isSuperAdmin,
+      permissions: p,
+      view: {
+        accounting: canView(role, p, 'accounting'),
+        invoices: canView(role, p, 'invoices'),
+        documents: canView(role, p, 'documents'),
+        finance: canView(role, p, 'finance'),
+        hr: canView(role, p, 'hr'),
+      },
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
+}
