@@ -1,0 +1,36 @@
+/**
+ * Które trasy /api/* są dostępne bez zalogowania.
+ *
+ * Wszystko spoza tej listy wymaga ważnego ciasteczka sesji (sprawdza proxy.ts).
+ * Trasy z listy mają własne zabezpieczenie: sekret (cron, set-password),
+ * podpis Twilio (webhook), losowy token w adresie (faktura publiczna, zaproszenie,
+ * link KSeF) albo służą do logowania i rejestracji.
+ */
+
+type Rule = { methods: string[] | '*'; pattern: RegExp; why: string }
+
+const PUBLIC_API: Rule[] = [
+  { methods: ['POST'], pattern: /^\/api\/auth\/login$/, why: 'logowanie' },
+  { methods: ['POST'], pattern: /^\/api\/auth\/logout$/, why: 'wylogowanie' },
+  { methods: ['POST'], pattern: /^\/api\/auth\/register$/, why: 'rejestracja' },
+  { methods: ['GET'], pattern: /^\/api\/auth\/session$/, why: 'sprawdzenie sesji (sama zwraca 401)' },
+  { methods: ['POST'], pattern: /^\/api\/auth\/set-password$/, why: 'nagłówek x-admin-secret' },
+  { methods: ['GET'], pattern: /^\/api\/company-by-nip$/, why: 'formularz rejestracji (dane z GUS/VAT)' },
+  { methods: ['GET'], pattern: /^\/api\/referral\/[^/]+$/, why: 'kod polecający w rejestracji' },
+  { methods: ['GET'], pattern: /^\/api\/join\/[^/]+$/, why: 'podgląd zaproszenia po tokenie' },
+  { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+(\/xml)?$/, why: 'faktura udostępniona linkiem' },
+  { methods: ['POST'], pattern: /^\/api\/whatsapp\/webhook$/, why: 'Twilio (podpis X-Twilio-Signature)' },
+  { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
+  { methods: ['GET'], pattern: /^\/api\/ksef\/auth\/session\/[^/]+$/, why: 'link KSeF dla klienta (token sesji)' },
+  { methods: ['POST'], pattern: /^\/api\/ksef\/auth\/authenticate$/, why: 'link KSeF dla klienta (token sesji)' },
+]
+
+export function isPublicApi(method: string, pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  const m = method.toUpperCase()
+  return PUBLIC_API.some(
+    r => r.pattern.test(path) && (r.methods === '*' || r.methods.includes(m) || (m === 'HEAD' && r.methods.includes('GET'))),
+  )
+}
+
+export const PUBLIC_API_RULES = PUBLIC_API
