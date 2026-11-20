@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import twilio from 'twilio'
+import { requireStaff, requireUser } from '@/lib/auth/company-access'
 
 // Twilio client (lazy init)
 function getTwilioClient() {
@@ -46,12 +47,16 @@ async function canUserAccessConversation(
 
 // POST /api/ai-center/messages - wyślij wiadomość WhatsApp
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
     const twilioClient = getTwilioClient()
     
     const body = await request.json()
-    const { conversation_id, to_number, body: messageBody, template_id, user_id, user_role } = body
+    const { conversation_id, to_number, body: messageBody, template_id } = body
+    const user_id = __u.user.id
+    const user_role = __u.user.role
 
     if (!to_number) {
       return NextResponse.json({ 
@@ -177,12 +182,14 @@ export async function POST(request: NextRequest) {
 
 // GET /api/ai-center/messages - pobierz wiadomości dla konwersacji
 export async function GET(request: NextRequest) {
+  const __u = await requireUser()
+  if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const conversationId = searchParams.get('conversation_id')
-    const userId = searchParams.get('user_id')
-    const userRole = searchParams.get('user_role') || ''
+    const userId = __u.user.id
+    const userRole = __u.user.role
     const limit = parseInt(searchParams.get('limit') || '100')
     const offset = parseInt(searchParams.get('offset') || '0')
 

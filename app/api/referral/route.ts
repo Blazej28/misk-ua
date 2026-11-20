@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { nanoid } from 'nanoid'
+import { requireSelf, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
 
 // GET - pobierz kody referral
 export async function GET(request: NextRequest) {
+  {
+    const __sp = new URL(request.url).searchParams
+    const __s = __sp.get('all') === 'true' ? await requireSuperAdminUser() : await requireSelf(__sp.get('accountantUserId'))
+    if (__s.error) return __s.error
+  }
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const accountantUserId = searchParams.get('accountantUserId')
@@ -52,6 +58,9 @@ export async function GET(request: NextRequest) {
 
 // POST - utwórz nowy kod referral
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __s = await requireSelf(__b?.accountantUserId)
+  if (__s.error) return __s.error
   const supabase = createServiceRoleClient()
 
   try {
@@ -98,6 +107,17 @@ export async function POST(request: NextRequest) {
 }
 // PATCH - suspend/resume kod lub edytuj
 export async function PATCH(request: NextRequest) {
+  {
+    const __u = await requireUser()
+    if (__u.error) return __u.error
+    const __b = await request.clone().json().catch(() => ({}))
+    if (__u.user.role !== 'super_admin') {
+      const { data: __c } = await createServiceRoleClient().from('accountant_referral_codes').select('accountant_user_id').eq('id', __b?.codeId ?? '').maybeSingle()
+      if (!__c || __c.accountant_user_id !== __u.user.id) {
+        return NextResponse.json({ success: false, error: 'Brak dostępu' }, { status: 403 })
+      }
+    }
+  }
   const supabase = createServiceRoleClient()
 
   try {

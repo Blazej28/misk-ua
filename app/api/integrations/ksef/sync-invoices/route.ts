@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, type KsefConfig } from '@/lib/ksef/ksef-client'
 import { createServerClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 interface SyncInvoicesRequest {
   company_id: string
@@ -21,6 +22,9 @@ interface SyncInvoicesResponse {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoicesResponse>> {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'ksef' })
+  if (__g.error) return __g.error as never
   const adminSupabase = createServiceRoleClient()
   
   try {

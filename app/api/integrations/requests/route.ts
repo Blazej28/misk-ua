@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
 
 // POST /api/integrations/requests - Utwórz nowe zgłoszenie integracji
 export async function POST(request: NextRequest) {
+  {
+    const __cid = (await request.clone().json().catch(() => ({})))?.company_id
+    const __g = __cid ? await requireCompanyAccess(__cid) : await requireUser()
+    if (__g.error) return __g.error
+  }
   try {
     const body = await request.json()
     const { system_name, description, priority, contact_email, company_id } = body
@@ -134,6 +140,8 @@ export async function GET(request: NextRequest) {
 
 // PUT /api/integrations/requests - Aktualizuj zgłoszenie
 export async function PUT(request: NextRequest) {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const body = await request.json()
     const { id, status, notes } = body

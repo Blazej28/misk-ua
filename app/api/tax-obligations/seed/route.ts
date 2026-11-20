@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // POST /api/tax-obligations/seed - dodaj przykładowe zobowiązania podatkowe
 export async function POST() {
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
     // Pobierz firmy

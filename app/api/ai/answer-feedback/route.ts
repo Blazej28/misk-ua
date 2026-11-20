@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireStaff, requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // Default quality scores by feedback type
 const DEFAULT_QUALITY_SCORES: Record<string, number> = {
@@ -12,6 +13,13 @@ const DEFAULT_QUALITY_SCORES: Record<string, number> = {
 
 // POST - Submit AI answer feedback
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
+  const __b = await request.clone().json().catch(() => ({}))
+  if (__b?.companyId) {
+    const __g = await requireCompanyAccess(__b.companyId)
+    if (__g.error) return __g.error
+  }
   const supabase = createServiceRoleClient()
   
   try {
@@ -170,6 +178,11 @@ export async function POST(request: NextRequest) {
 
 // GET - Fetch feedback statistics or list
 export async function GET(request: NextRequest) {
+  {
+    const __cid = new URL(request.url).searchParams.get('companyId')
+    const __g = __cid ? await requireCompanyAccess(__cid) : await requireSuperAdminUser()
+    if (__g.error) return __g.error
+  }
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   

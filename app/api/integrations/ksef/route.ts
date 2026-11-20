@@ -2,6 +2,7 @@ import { getRequestUser } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 
 // Allow up to 60 seconds for KSeF authentication (Vercel Pro limit)
 // Hobby plan limited to 10 seconds, so full auth would timeout
@@ -9,6 +10,11 @@ export const maxDuration = 60
 
 // GET - Fetch KSeF integration for a company
 export async function GET(request: NextRequest) {
+  {
+    const __cid = new URL(request.url).searchParams.get('company_id')
+    const __g = __cid ? await requireCompanyAccess(__cid) : await requireUser()
+    if (__g.error) return __g.error
+  }
   const supabase = createServiceRoleClient()
   
   try {
@@ -61,6 +67,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Create or update KSeF integration
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'ksef' })
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {
@@ -257,6 +266,11 @@ export async function POST(request: NextRequest) {
 
 // PUT - Test connection (mock for now)
 export async function PUT(request: NextRequest) {
+  {
+    const __cid = (await request.clone().json().catch(() => ({})))?.company_id
+    const __g = __cid ? await requireCompanyAccess(__cid, { permission: 'ksef' }) : await requireUser()
+    if (__g.error) return __g.error
+  }
   const supabase = createServiceRoleClient()
   
   try {
@@ -471,6 +485,8 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { permission: 'ksef' })
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireSelf } from '@/lib/auth/company-access'
 
 interface CreateCompanyRequest {
   name: string
@@ -19,6 +20,9 @@ interface CreateCompanyRequest {
 }
 
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __s = await requireSelf(__b?.userId)
+  if (__s.error) return __s.error
   try {
     const body: CreateCompanyRequest = await request.json()
 
@@ -153,6 +157,8 @@ export async function POST(request: NextRequest) {
 
 // GET - pobierz firmy użytkownika
 export async function GET(request: NextRequest) {
+  const __s = await requireSelf(new URL(request.url).searchParams.get('userId'))
+  if (__s.error) return __s.error
   const searchParams = request.nextUrl.searchParams
   const userId = searchParams.get('userId')
 

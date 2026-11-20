@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // POST /api/notifications/{id}/forward
 // Prześlij powiadomienie do innej osoby z firmy
@@ -7,12 +8,16 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireRowCompanyAccess('client_notifications', __id)
+  if (__g.error) return __g.error
   const { id } = await params
   const supabase = createServiceRoleClient()
   const notificationId = id
 
   try {
-    const { forwarded_to_id, forwarded_by_id } = await request.json()
+    const { forwarded_to_id } = await request.json()
+    const forwarded_by_id = __g.access.user.id
 
     if (!forwarded_to_id || !forwarded_by_id) {
       return NextResponse.json(

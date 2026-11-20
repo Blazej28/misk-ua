@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
+import { requireCompanyAccess, requireUser, companyIdsForUser, filterAccessibleCompanyIds } from '@/lib/auth/company-access'
 
 // Helper function to convert Twilio URL to proxy URL
 function convertTwilioUrlToProxy(url: string | null): string {
@@ -21,6 +22,8 @@ function convertTwilioUrlToProxy(url: string | null): string {
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
 // GET /api/documents?allCompanies=true - pobierz wszystkie dokumenty (dla księgowej)
 export async function GET(request: NextRequest) {
+  const __u = await requireUser()
+  if (__u.error) return __u.error
   const supabase = createServiceRoleClient()
   
   try {
@@ -40,21 +43,22 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
 
     // Filtruj w zależności od parametrów
+    // Bezpieczeństwo: zawsze tylko firmy, do których użytkownik ma dostęp
+    // (wcześniej allCompanies=true i companyName pokazywały dokumenty wszystkich firm)
+    const myCompanyIds = await companyIdsForUser(__u.user) // null = superadmin
     if (allCompanies) {
-      // Księgowa widzi wszystkie dokumenty - brak filtrowania po firmie
-      console.log('[v0] Fetching ALL documents for accountant view')
+      if (myCompanyIds) query = query.in('company_id', myCompanyIds)
     } else if (companyIds) {
-      // Właściciel/admin wielu firm - widzi dokumenty wszystkich swoich firm
-      const ids = companyIds.split(',').filter(id => id.trim())
-      if (ids.length > 0) {
-        query = query.in('company_id', ids)
-        console.log('[v0] Fetching documents for multiple companies:', ids)
-      }
+      const requested = companyIds.split(',').map(id => id.trim()).filter(Boolean)
+      const ids = await filterAccessibleCompanyIds(__u.user, requested)
+      query = query.in('company_id', ids)
     } else if (companyId) {
-      // Pojedyncza firma
+      const g = await requireCompanyAccess(companyId)
+      if (g.error) return g.error
       query = query.eq('company_id', companyId)
     } else if (companyName) {
-      query = query.ilike('company_name', `%${companyName}%`)
+      query = query.ilike('company_name', `%${companyName.replace(/[\\%_]/g, c => '\\' + c)}%`)
+      if (myCompanyIds) query = query.in('company_id', myCompanyIds)
     } else {
       return NextResponse.json(
         { success: false, error: 'Wymagany jest companyId, companyIds, companyName lub allCompanies=true' },

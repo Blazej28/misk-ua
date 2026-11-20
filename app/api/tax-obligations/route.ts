@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { TaxObligation, TaxType, TaxObligationStatus, TaxAggregation } from '@/lib/types'
+import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/tax-obligations - pobierz zobowiązania podatkowe
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
@@ -57,6 +60,9 @@ export async function GET(request: NextRequest) {
 
 // POST /api/tax-obligations - dodaj zobowiązanie podatkowe
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'finance' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()
@@ -127,6 +133,9 @@ export async function POST(request: NextRequest) {
 
 // PATCH /api/tax-obligations - aktualizuj status płatności
 export async function PATCH(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('tax_obligations', __b?.id, { permission: 'finance' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()

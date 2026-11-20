@@ -1,12 +1,16 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { validatePayrollEntry, validatePayrollList, generateValidationSummary } from '@/lib/payroll-validation'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 /**
  * POST /api/hr/payroll/validate - Validate payroll entry or list for anomalies
  */
 
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('payroll_lists', __b?.payroll_list_id, { permission: 'hr' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const { data: { user } } = await supabase.auth.getUser()

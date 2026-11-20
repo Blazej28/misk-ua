@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { matchIntentFromPatterns, normalizeText, applyHardRules, getAIPatterns } from '@/lib/intent-matcher'
 import { getAISettings } from '@/lib/ai-helper'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireStaff } from '@/lib/auth/company-access'
 
 /**
  * API endpoint to test AI pattern matching
  * Used by /nimda AI Analytics to test messages against patterns
  */
 export async function POST(request: NextRequest) {
+  const __u = await requireStaff()
+  if (__u.error) return __u.error
   try {
     const { message } = await request.json()
     

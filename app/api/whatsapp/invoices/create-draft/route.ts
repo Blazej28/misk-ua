@@ -8,12 +8,16 @@ import {
   formatInvoiceSummaryForWhatsApp,
 } from '@/lib/ai-invoice-creator'
 import { sendWhatsAppMessage } from '@/lib/whatsapp'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 /**
  * Handle invoice creation intent from WhatsApp
  * POST /api/whatsapp/invoices/create-draft
  */
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.companyId, { permission: 'invoices' })
+  if (__g.error) return __g.error
   try {
     const { messageId, message, phoneNumber, companyId, userId, contractors } = await request.json()
 

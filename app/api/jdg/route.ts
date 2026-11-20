@@ -7,11 +7,61 @@ import type {
   FAQPattern,
   ChecklistCategory 
 } from '@/lib/types'
+import { requireCompanyAccess, requireRowCompanyAccess, requireStaff, requireSuperAdminUser, requireUser, companyIdsForUser } from '@/lib/auth/company-access'
+
+
+// Kontrola dostępu dla akcji JDG (audyt bezpieczeństwa)
+async function jdgGuard(action: string | null, p: Record<string, unknown>): Promise<NextResponse | null> {
+  const supabase = createServiceRoleClient()
+  switch (action) {
+    case 'get-faq-patterns': {
+      const u = await requireUser()
+      return u.error ?? null
+    }
+    case 'get-all-faq-patterns':
+    case 'get-accountant-checklists': {
+      const u = await requireStaff()
+      return u.error ?? null
+    }
+    case 'save-faq-pattern':
+    case 'delete-faq-pattern': {
+      const u = await requireSuperAdminUser()
+      return u.error ?? null
+    }
+    case 'update-checklist-item':
+    case 'delete-checklist-item': {
+      const { data: item } = await supabase.from('checklist_items').select('checklist_id').eq('id', String(p.itemId ?? '')).maybeSingle()
+      if (!item) return NextResponse.json({ success: false, error: 'Nie znaleziono' }, { status: 404 })
+      const g = await requireRowCompanyAccess('monthly_checklists', item.checklist_id, { permission: 'documents' })
+      return g.error ?? null
+    }
+    case 'update-month-status':
+    case 'add-checklist-item': {
+      const g = await requireRowCompanyAccess('monthly_checklists', String(p.checklistId ?? ''), { permission: 'documents' })
+      return g.error ?? null
+    }
+    case 'regenerate-checklist': {
+      const g = await requireRowCompanyAccess('monthly_checklists', String(p.checklistId ?? ''), { permission: 'documents' })
+      if (g.error) return g.error
+      if (g.companyId !== p.companyId) return NextResponse.json({ success: false, error: 'Brak dostępu' }, { status: 403 })
+      return null
+    }
+    default: {
+      const g = await requireCompanyAccess(String(p.companyId ?? ''))
+      return g.error ?? null
+    }
+  }
+}
 
 // =====================================================
 // GET - Pobieranie danych JDG
 // =====================================================
 export async function GET(request: Request) {
+  {
+    const __sp = new URL(request.url).searchParams
+    const __e = await jdgGuard(__sp.get('action'), Object.fromEntries(__sp))
+    if (__e) return __e
+  }
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
@@ -131,7 +181,10 @@ export async function GET(request: Request) {
       
       // Pobierz checklisty dla wszystkich firm (widok księgowej)
       case 'get-accountant-checklists': {
-        const { data, error } = await supabase
+        const __me = await requireUser()
+        if (__me.error) return __me.error
+        const __ids = await companyIdsForUser(__me.user)
+        let __q = supabase
           .from('monthly_checklists')
           .select(`
             *,
@@ -139,6 +192,8 @@ export async function GET(request: Request) {
           `)
           .eq('month', month || new Date().toISOString().slice(0, 7))
           .order('month_status', { ascending: true })
+        if (__ids) __q = __q.in('company_id', __ids)
+        const { data, error } = await __q
         
         if (error) {
           return NextResponse.json({ success: false, error: error.message }, { status: 500 })
@@ -160,6 +215,11 @@ export async function GET(request: Request) {
 // POST - Tworzenie/aktualizacja danych JDG
 // =====================================================
 export async function POST(request: Request) {
+  {
+    const __b = await request.clone().json().catch(() => ({}))
+    const __e = await jdgGuard(__b?.action ?? null, __b ?? {})
+    if (__e) return __e
+  }
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()

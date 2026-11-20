@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 interface UpdateCompanyRequest {
   name?: string
@@ -20,6 +21,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireCompanyAccess(__id, { permission: 'team' })
+  if (__g.error) return __g.error
   try {
     const { id } = await params
     const companyId = id
@@ -104,6 +108,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: __id } = await params
+  const __g = await requireCompanyAccess(__id)
+  if (__g.error) return __g.error
   try {
     const { id } = await params
     const companyId = id

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/company-phones - pobiera numery telefonów dla firmy
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'))
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
@@ -36,6 +39,9 @@ export async function GET(request: NextRequest) {
 
 // POST /api/company-phones - dodaje numer telefonu do firmy
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'team' })
+  if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()
@@ -88,6 +94,13 @@ export async function POST(request: NextRequest) {
 
 // DELETE /api/company-phones - usuwa powiązanie numeru z firmą
 export async function DELETE(request: NextRequest) {
+  {
+    const __sp = new URL(request.url).searchParams
+    const __g = __sp.get('id')
+      ? await requireRowCompanyAccess('company_phones', __sp.get('id'), { permission: 'team' })
+      : await requireCompanyAccess(__sp.get('company_id'), { permission: 'team' })
+    if (__g.error) return __g.error
+  }
   try {
     const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)

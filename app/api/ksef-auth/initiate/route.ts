@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 
 interface InitiateAuthRequest {
   nip: string
@@ -20,6 +21,17 @@ interface InitiateAuthResponse {
  * Returns challenge details for the client to complete authentication.
  */
 export async function POST(request: NextRequest): Promise<NextResponse<InitiateAuthResponse>> {
+  {
+    // Rozpoczęcie autoryzacji KSeF tylko dla firmy, do której użytkownik ma prawo KSeF (albo superadmin)
+    const __u = await requireUser()
+    if (__u.error) return __u.error as NextResponse<InitiateAuthResponse>
+    if (__u.user.role !== 'super_admin') {
+      const __b = await request.clone().json().catch(() => ({}))
+      const { data: __c } = await createServiceRoleClient().from('companies').select('id').eq('nip', String(__b?.nip ?? '')).is('deleted_at', null).maybeSingle()
+      const __g = await requireCompanyAccess(__c?.id ?? null, { permission: 'ksef' })
+      if (__g.error) return __g.error as NextResponse<InitiateAuthResponse>
+    }
+  }
   try {
     const body = await request.json() as InitiateAuthRequest
     const { nip } = body

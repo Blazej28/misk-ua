@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceRoleClient } from "@/lib/supabase/server"
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 // Mark WhatsApp message as read by sending typing indicator
 // This automatically shows blue checkmarks on sender's phone
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId)
+  if (__g.error) return __g.error
   try {
     const { messageId, messageSid } = await request.json()
 

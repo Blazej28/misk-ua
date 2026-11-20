@@ -1,0 +1,61 @@
+import { describe, it, expect } from 'vitest'
+import fs from 'fs'
+import path from 'path'
+
+/**
+ * Test regresji audytu: każda trasa API musi sama sprawdzać, kto pyta
+ * (proxy.ts sprawdza tylko, czy ktoś jest zalogowany – nie, do której firmy ma dostęp).
+ * Wyjątki to trasy z własnym zabezpieczeniem albo celowo publiczne.
+ */
+const GUARD = /guardCompany|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireUser|getSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidTwilioSignature|NODE_ENV === 'production'/
+
+const PUBLIC_BY_DESIGN = new Set([
+  'auth/logout',
+  'auth/register',
+  'auth/verify-password', // wyłączony (410)
+  'company-by-nip', // dane z rejestru do formularza rejestracji
+  'company/lookup-nip', // dane z rejestru
+  'ksef/auth/authenticate', // losowy token sesji z linku
+  'ksef/auth/session/[sessionId]',
+  'public/invoices/[token]', // losowy token udostępnienia
+  'public/invoices/[token]/xml',
+  'referral/[code]',
+])
+
+function routes(): string[] {
+  const root = path.resolve(__dirname, '../app/api')
+  const out: string[] = []
+  const walk = (d: string) =>
+    fs.readdirSync(d, { withFileTypes: true }).forEach(e => {
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name === 'route.ts') out.push(path.relative(root, path.dirname(p)).split(path.sep).join('/'))
+    })
+  walk(root)
+  return out
+}
+
+describe('każda trasa API ma kontrolę dostępu', () => {
+  for (const r of routes()) {
+    if (PUBLIC_BY_DESIGN.has(r)) continue
+    it(r, () => {
+      const src = fs.readFileSync(path.resolve(__dirname, '../app/api', r, 'route.ts'), 'utf8')
+      expect(GUARD.test(src)).toBe(true)
+    })
+  }
+
+  it('żadna trasa nie ufa roli ani id użytkownika z parametrów żądania', () => {
+    for (const r of routes()) {
+      const src = fs.readFileSync(path.resolve(__dirname, '../app/api', r, 'route.ts'), 'utf8')
+      expect(src, r).not.toMatch(/searchParams\.get\('user_role'\)/)
+      expect(src, r).not.toMatch(/const \{[^}]*\buser_role\b[^}]*\} = body/)
+    }
+  })
+})
+
+describe('rola „Administrator biura” nie jest globalna', () => {
+  it('lib/session.ts: tylko super_admin widzi wszystkie firmy', () => {
+    const src = fs.readFileSync(path.resolve(__dirname, '../lib/session.ts'), 'utf8')
+    expect(src).toMatch(/const GLOBAL_ROLES = new Set\(\['super_admin'\]\)/)
+  })
+})

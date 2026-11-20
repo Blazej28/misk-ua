@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, mapKsefInvoiceToDocument, type KsefConfig } from '@/lib/ksef/ksef-client'
 import { verifyKsefPermissions } from '@/lib/ksef/verify-permissions'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 // POST /api/ksef/sync
 // Body: { companyId: string, force: boolean }
 export async function POST(request: NextRequest) {
+  const __b = await request.clone().json().catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.companyId, { permission: 'ksef' })
+  if (__g.error) return __g.error
   const startTime = Date.now()
   const supabase = createServiceRoleClient()
   
@@ -264,6 +268,8 @@ export async function POST(request: NextRequest) {
 // GET /api/ksef/sync?companyId=xxx
 // Returns sync status and last sync time
 export async function GET(request: NextRequest) {
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'), { permission: 'ksef' })
+  if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
   try {

@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess, requireSelf, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
 
 // GET - pobierz księgowe użytkownika lub klientów księgowej
 export async function GET(request: NextRequest) {
+  {
+    const __sp = new URL(request.url).searchParams
+    if (__sp.get('unassigned') === 'true') {
+      const __s = await requireSuperAdminUser()
+      if (__s.error) return __s.error
+    } else {
+      const __s = await requireSelf(__sp.get('accountantId') || __sp.get('userId'))
+      if (__s.error) return __s.error
+    }
+  }
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const userId = searchParams.get('userId')
@@ -159,6 +170,17 @@ export async function GET(request: NextRequest) {
 
 // POST - dodaj księgową do użytkownika lub przypisz księgową do firmy
 export async function POST(request: NextRequest) {
+  {
+    const __b = await request.clone().json().catch(() => ({}))
+    if (__b?.action === 'assign_accountant_to_company') {
+      // Przypisanie księgowej do firmy = dostęp do danych firmy: tylko osoba zarządzająca zespołem tej firmy albo superadmin
+      const __g = await requireCompanyAccess(__b?.companyId, { permission: 'team' })
+      if (__g.error) return __g.error
+    } else {
+      const __s = await requireSelf(__b?.userId)
+      if (__s.error) return __s.error
+    }
+  }
   const supabase = createServiceRoleClient()
 
   try {
@@ -285,6 +307,17 @@ export async function POST(request: NextRequest) {
 
 // DELETE - usuń księgową (tylko niezablokowane)
 export async function DELETE(request: NextRequest) {
+  {
+    const __u = await requireUser()
+    if (__u.error) return __u.error
+    const __id = new URL(request.url).searchParams.get('id')
+    if (__u.user.role !== 'super_admin' && __id) {
+      const { data: __rel } = await createServiceRoleClient().from('user_accountants').select('user_id, accountant_user_id').eq('id', __id).maybeSingle()
+      if (__rel && __rel.user_id !== __u.user.id && __rel.accountant_user_id !== __u.user.id) {
+        return NextResponse.json({ success: false, error: 'Brak dostępu' }, { status: 403 })
+      }
+    }
+  }
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')

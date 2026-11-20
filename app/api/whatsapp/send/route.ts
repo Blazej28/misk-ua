@@ -1,5 +1,7 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import twilio from 'twilio'
+import { requireUser, companyIdsForUser } from '@/lib/auth/company-access'
 
 // Initialize Twilio client
 const getTwilioClient = () => {
@@ -15,6 +17,28 @@ const getTwilioClient = () => {
 
 // Send WhatsApp message
 export async function POST(request: NextRequest) {
+  {
+    // Wysłać wiadomość można tylko do numeru z rozmowy firmy, do której użytkownik ma dostęp
+    const __u = await requireUser()
+    if (__u.error) return __u.error
+    const __b = await request.clone().json().catch(() => ({}))
+    const __to = String(__b?.to ?? '')
+    const __wa = __to.startsWith('whatsapp:') ? __to : `whatsapp:${__to}`
+    const __ids = await companyIdsForUser(__u.user)
+    if (__ids !== null) {
+      const { data: __hit } = __ids.length
+        ? await createServiceRoleClient()
+            .from('whatsapp_messages')
+            .select('id')
+            .in('company_id', __ids)
+            .or(`from_number.eq."${__wa.replace(/"/g, '')}",to_number.eq."${__wa.replace(/"/g, '')}"`)
+            .limit(1)
+        : { data: [] }
+      if (!__hit || __hit.length === 0) {
+        return NextResponse.json({ error: 'Brak dostępu do tego numeru' }, { status: 403 })
+      }
+    }
+  }
   try {
     const { to, message, mediaUrl } = await request.json()
     
