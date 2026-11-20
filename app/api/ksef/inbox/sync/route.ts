@@ -54,6 +54,6 @@ export async function POST(request: NextRequest) {
     to: body.date_to,
     subjects: mode === 'days' ? 'auto' : 'both',
   })
-  const httpStatus = result.rateLimited ? 429 : result.status === 'error' ? 502 : 200
+  const httpStatus = result.rateLimited ? 429 : result.noPermission ? 403 : result.status === 'error' ? 502 : 200
   return NextResponse.json(result, { status: httpStatus })
 }

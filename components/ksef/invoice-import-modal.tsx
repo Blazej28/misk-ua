@@ -91,21 +91,11 @@ export function InvoiceImportModal({
   const [chunks, setChunks] = useState<ChunkState[] | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [waitInfo, setWaitInfo] = useState<string | null>(null)
+  /** Błąd, którego ponawianie nic nie da (brak uprawnień, KSeF nieskonfigurowany) */
+  const [blocker, setBlocker] = useState<string | null>(null)
   const cancelRef = useRef(false)
   const rangeTooLong = daysBetween(dateFrom, dateTo) > 92
 
-  /** Ostatnie 3 miesiące: od dziś wstecz. */
-  const setLast3 = () => {
-    const to = today()
-    setDateTo(to)
-    setDateFrom(addDays(addMonths(to, -3), 1))
-  }
-  /** Poprzednie 3 miesiące: okres tuż przed obecnie wybranym. */
-  const setPrev3 = () => {
-    const to = addDays(dateFrom, -1)
-    setDateTo(to)
-    setDateFrom(addDays(addMonths(to, -3), 1))
-  }
   const setFromStart = () => {
     setDateFrom(KSEF_START)
     setDateTo(today())
@@ -127,7 +117,10 @@ export function InvoiceImportModal({
     setRecentBusy(true)
     try {
       const { json } = await postSync({ mode: 'recent' })
-      if (json.rateLimited) toast.warning(json.message)
+      if (json.noPermission || json.status === 'skipped') {
+        setBlocker(json.message || json.error || 'Nie można pobrać faktur z KSeF')
+        toast.error('Nie pobrano faktur: brak dostępu do KSeF dla tej firmy')
+      } else if (json.rateLimited) toast.warning(json.message)
       else if (json.status === 'ok') toast.success(json.created ? `Pobrano ${json.created} nowych faktur z KSeF` : 'Brak nowych faktur w KSeF')
       else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
       else toast.error(json.message || json.error || 'Nie udało się pobrać faktur')
@@ -150,7 +143,9 @@ export function InvoiceImportModal({
       startList ?? splitIntoQuarters(dateFrom, dateTo).map(c => ({ ...c, status: 'waiting' as const }))
     setChunks([...list])
     setBulkBusy(true)
+    setBlocker(null)
     cancelRef.current = false
+    let stopped: string | null = null
     let total = 0
     try {
       for (let i = 0; i < list.length; i++) {
@@ -172,6 +167,12 @@ export function InvoiceImportModal({
             if (cancelRef.current) break
             continue
           }
+          if (json.noPermission || json.status === 'skipped' || json.error) {
+            // Ponawianie kolejnych okresów nic nie da — zatrzymujemy się od razu
+            stopped = json.message || json.error || 'Nie można pobrać faktur z KSeF'
+            list[i] = { ...list[i], status: 'error', message: json.noPermission ? 'Brak uprawnień w KSeF' : stopped ?? undefined }
+            break
+          }
           const ok = json.status === 'ok' || json.status === 'partial'
           list[i] = {
             ...list[i],
@@ -185,6 +186,12 @@ export function InvoiceImportModal({
         }
         if (list[i].status === 'running') list[i] = { ...list[i], status: 'error', message: 'Przerwano' }
         setChunks([...list])
+        if (stopped) break
+      }
+      if (stopped) {
+        setBlocker(stopped)
+        toast.error('Nie pobrano faktur: brak dostępu do KSeF dla tej firmy')
+        return
       }
       const errs = list.filter(c => c.status === 'error').length
       if (errs) toast.warning(`Pobrano ${total} nowych faktur. ${errs} okres(y) z błędem — możesz ponowić.`)
@@ -221,8 +228,10 @@ export function InvoiceImportModal({
       const data = await response.json()
 
       if (!response.ok) {
+        if (data.noPermission || response.status === 409) setBlocker(data.error)
         throw new Error(data.error || data.message || 'Błąd pobierania faktur z KSeF')
       }
+      setBlocker(null)
 
       if (data.message && (!data.invoices || data.invoices.length === 0)) {
         toast.warning(data.message)
@@ -313,6 +322,26 @@ export function InvoiceImportModal({
         </DialogHeader>
 
         <div className="min-w-0 space-y-6">
+          {blocker && (
+            <div role="alert" className="flex gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium">Nie można pobrać faktur z KSeF</p>
+                <p>{blocker}</p>
+                {/uprawnie/i.test(blocker) && (
+                  <a
+                    href="https://ap.ksef.mf.gov.pl/web/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block font-medium underline"
+                  >
+                    Otwórz Aplikację Podatnika KSeF, aby nadać uprawnienia
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Szybkie: od ostatnio pobranej */}
           <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -337,12 +366,6 @@ export function InvoiceImportModal({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={setLast3} disabled={bulkBusy}>
-                Ostatnie 3 miesiące
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={setPrev3} disabled={bulkBusy}>
-                Poprzednie 3 miesiące
-              </Button>
               <Button type="button" variant="outline" size="sm" onClick={setFromStart} disabled={bulkBusy}>
                 Od początku KSeF ({pl(KSEF_START)})
               </Button>
@@ -439,7 +462,7 @@ export function InvoiceImportModal({
                       {c.status === 'done' && (
                         <span className="text-muted-foreground">w KSeF {c.fetched}, nowych {c.created}</span>
                       )}
-                      {c.message && <span className="truncate text-red-600" title={c.message}>{c.message}</span>}
+                      {c.message && <span className="text-red-600">{c.message}</span>}
                     </li>
                   ))}
                 </ul>

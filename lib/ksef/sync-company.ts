@@ -10,6 +10,10 @@ import type { InvoicingMode } from '@/lib/ksef/inbox-types'
  * (ksef-client.authenticateXades). Ścieżka B (biuro 7712928529) jeszcze nie.
  */
 
+export const KSEF_PERMISSIONS_URL = 'https://ap.ksef.mf.gov.pl/web/'
+export const NO_PERMISSION_MESSAGE =
+  `Brak uprawnień w KSeF dla tej firmy. Firma musi nadać biuru uprawnienie „Przeglądanie faktur” w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}). Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = any
 
@@ -122,6 +126,8 @@ export interface SyncOptions {
 export interface SyncResultExt extends SyncResult {
   rateLimited?: boolean
   retryAfter?: number
+  /** KSeF odrzucił logowanie w kontekście firmy: brak nadanych uprawnień (kod 415). */
+  noPermission?: boolean
   /** Gdy zabrakło czasu: od tej daty trzeba kontynuować. */
   resumeFrom?: string
 }
@@ -217,6 +223,7 @@ export async function syncCompanyInvoices(
   let created = 0
   const errors: string[] = []
   let rateLimited: KsefRateLimitError | null = null
+  let noPermission = false
   let resumeFrom: string | undefined
 
   try {
@@ -266,7 +273,13 @@ export async function syncCompanyInvoices(
     }
   } catch (e: unknown) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    errors.push(`autoryzacja: ${(e as any)?.message ?? 'błąd'}`)
+    const err = e as any
+    if (err?.noPermissions || err?.statusCode === 415) {
+      noPermission = true
+      errors.push(NO_PERMISSION_MESSAGE)
+    } else {
+      errors.push(`Nie udało się zalogować do KSeF: ${err?.message ?? 'błąd'}`)
+    }
   }
 
   if (rateLimited) errors.push(rateLimited.message)
@@ -296,6 +309,7 @@ export async function syncCompanyInvoices(
     created,
     message,
     ...(rateLimited ? { rateLimited: true, retryAfter: rateLimited.retryAfter } : {}),
+    ...(noPermission ? { noPermission: true } : {}),
     ...(resumeFrom ? { resumeFrom } : {}),
   }
 }

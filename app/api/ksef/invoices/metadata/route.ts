@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { KsefRateLimitError } from '@/lib/ksef/metadata'
+import { NO_PERMISSION_MESSAGE } from '@/lib/ksef/sync-company'
 import type { KsefInvoiceMetadataRequest, KsefInvoiceMetadataResponse } from '@/lib/types'
 
 export const maxDuration = 60
@@ -68,16 +69,17 @@ export async function POST(request: NextRequest) {
 
     if (!integration) {
       return NextResponse.json({
-        invoices: [], totalCount: 0, pageCount: 0, currentPage: page, pageSize,
-        message: 'KSeF nie jest skonfigurowany — kliknij "Sprawdź połączenie" na stronie Integracja KSeF',
-      })
+        error: 'KSeF nie jest skonfigurowany dla tej firmy. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
+      }, { status: 409 })
     }
 
     if (integration.connection_status !== 'connected') {
       return NextResponse.json({
-        invoices: [], totalCount: 0, pageCount: 0, currentPage: page, pageSize,
-        message: 'Brak aktywnego połączenia z KSeF — kliknij "Sprawdź połączenie" na stronie Integracja KSeF',
-      })
+        error: integration.connection_status === 'no_permission'
+          ? NO_PERMISSION_MESSAGE
+          : 'Brak aktywnego połączenia z KSeF. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
+        noPermission: integration.connection_status === 'no_permission',
+      }, { status: 409 })
     }
 
     // Create KsefClient with saved tokens — it auto-refreshes when expired
@@ -113,10 +115,13 @@ export async function POST(request: NextRequest) {
           })
           .eq('company_id', companyId)
       } catch (authErr: any) {
+        const noPerm = authErr?.noPermissions || authErr?.statusCode === 415
         return NextResponse.json({
-          invoices: [], totalCount: 0, pageCount: 0, currentPage: page, pageSize,
-          message: `Token wygasł i nie udało się odnowić: ${authErr.message}. Kliknij "Sprawdź połączenie".`,
-        })
+          error: noPerm
+            ? NO_PERMISSION_MESSAGE
+            : `Nie udało się zalogować do KSeF: ${authErr.message}. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.`,
+          noPermission: !!noPerm,
+        }, { status: noPerm ? 403 : 502 })
       }
     }
 
@@ -197,6 +202,9 @@ export async function POST(request: NextRequest) {
 
   } catch (err: any) {
     console.error('[KSeF] metadata error:', err.message)
+    if (err?.noPermissions || err?.statusCode === 415) {
+      return NextResponse.json({ error: NO_PERMISSION_MESSAGE, noPermission: true }, { status: 403 })
+    }
     if (err instanceof KsefRateLimitError) {
       return NextResponse.json({ error: err.message, retryAfter: err.retryAfter }, { status: 429 })
     }
