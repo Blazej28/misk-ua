@@ -210,8 +210,8 @@ function KsefStatusCard({ companyId }: { companyId?: string }) {
             {isNoPermission && !error && (
               <div className="text-sm text-orange-700 bg-orange-50 rounded p-3 border border-orange-200">
                 Klient musi nadać uprawnienia biuru rachunkowemu (NIP: <strong>7712928529</strong>) w portalu{' '}
-                <a href="https://ksef.mf.gov.pl" target="_blank" rel="noopener noreferrer" className="underline font-semibold">
-                  ksef.mf.gov.pl
+                <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="underline font-semibold">
+                  ap.ksef.mf.gov.pl/web
                 </a>. Szczegóły w instrukcji poniżej.
               </div>
             )}
@@ -264,7 +264,7 @@ export default function KsefIntegrationPage() {
           <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-lg p-4">
             <h4 className="font-semibold text-blue-900 mb-3">Kroki do wykonania:</h4>
             <ol className="space-y-2 text-sm text-blue-900">
-              <li><strong>1.</strong> Zaloguj się do <a href="https://ksef.mf.gov.pl" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold hover:underline">portalu KSeF</a></li>
+              <li><strong>1.</strong> Zaloguj się do <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold hover:underline">portalu KSeF</a></li>
               <li><strong>2.</strong> Z menu lewego wybierz sekcję <strong>Uprawnienia</strong></li>
               <li><strong>3.</strong> Kliknij przycisk <strong>"Nadaj uprawnienie"</strong></li>
               <li><strong>4.</strong> Uzupełnij formularz zgodnie z przewodnikiem poniżej</li>

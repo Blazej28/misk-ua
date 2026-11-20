@@ -207,7 +207,7 @@ export class KsefClient {
         // Certificate is VALID but no permissions for this context
         console.warn('[KSeF] Auth 415: Certificate valid but no permissions for this client')
         throw Object.assign(
-          new Error(`Brak uprawnień — firma musi nadać uprawnienia biuru w portalu ksef.mf.gov.pl`),
+          new Error(`Brak uprawnień — firma musi nadać uprawnienia biuru w portalu KSeF (https://ap.ksef.mf.gov.pl/web/)`),
           { noPermissions: true, certValid: true, hasPermissions: false, statusCode: 415 }
         )
       }

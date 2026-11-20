@@ -185,7 +185,7 @@ export default function KsefAuthPage() {
                     <span className="flex-shrink-0 w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-bold">1</span>
                     <div className="text-sm">
                       <p className="font-medium text-gray-900">Zaloguj się do KSeF</p>
-                      <p className="text-gray-600">Przejdź na <a href="https://ksef.mf.gov.pl" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">ksef.mf.gov.pl</a> i się zaloguj</p>
+                      <p className="text-gray-600">Przejdź na <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">ap.ksef.mf.gov.pl/web</a> i się zaloguj</p>
                     </div>
                   </li>
                   <li className="flex gap-3">
@@ -233,7 +233,7 @@ export default function KsefAuthPage() {
                 >
                   Zmień NIP
                 </Button>
-                <a href="https://ksef.mf.gov.pl" target="_blank" rel="noopener noreferrer" className="w-full">
+                <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="w-full">
                   <Button className="w-full">
                     Otwórz KSeF
                     <ArrowLeft className="h-4 w-4 ml-2 -scale-x-100" />

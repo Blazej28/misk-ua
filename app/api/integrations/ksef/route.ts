@@ -414,7 +414,7 @@ export async function PUT(request: NextRequest) {
           // Certificate works but client removed permissions
           connectionStatus = 'no_permission'
           certificateStatus = 'aktywny'
-          userMessage = 'Uprawnienia zostały usunięte — klient musi ponownie nadać dostęp biuru (NIP: 7712928529) w portalu ksef.mf.gov.pl'
+          userMessage = 'Uprawnienia zostały usunięte — klient musi ponownie nadać dostęp biuru (NIP: 7712928529) w portalu KSeF (https://ap.ksef.mf.gov.pl/web/)'
         } else if (authError.certInvalid === true) {
           // Certificate itself is invalid/expired
           connectionStatus = 'auth_error'
