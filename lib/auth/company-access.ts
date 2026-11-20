@@ -19,7 +19,7 @@ export interface CompanyAccess {
   permissions: Permission[]
 }
 
-const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'invoicer', 'viewer']
+const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer']
 
 type Result<T> = ({ error?: undefined } & T) | { error: NextResponse }
 

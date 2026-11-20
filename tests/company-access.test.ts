@@ -37,6 +37,7 @@ beforeEach(() => {
     { user_id: 'owner', company_id: 'B', role: 'company_owner', permissions: null, deleted: false },
     { user_id: 'acc', company_id: 'A', role: 'accountant', permissions: null, deleted: false },
     { user_id: 'viewer', company_id: 'A', role: 'viewer', permissions: null, deleted: false },
+    { user_id: 'kadry', company_id: 'A', role: 'hr', permissions: null, deleted: false },
     { user_id: 'gone', company_id: 'X', role: 'company_owner', permissions: null, deleted: true },
   ]
   sessionUser = null
@@ -83,6 +84,17 @@ describe('requireCompanyAccess', () => {
     expect((await requireCompanyAccess('A', { permission: 'invoices' })).error?.status).toBe(403)
     db.company_users = db.company_users.filter(r => r.user_id !== 'acc')
     expect((await requireCompanyAccess('A')).error?.status).toBe(403)
+  })
+  it('rola „Kadry” ma dostęp do Kadr i tylko do nich', async () => {
+    as('kadry')
+    expect((await requireCompanyAccess('A', { permission: 'hr' })).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { permission: 'invoices' })).error?.status).toBe(403)
+    expect((await requireCompanyAccess('A', { permission: 'finance' })).error?.status).toBe(403)
+    expect((await requireCompanyAccess('B', { permission: 'hr' })).error?.status).toBe(403)
+  })
+  it('„Tylko podgląd” nie ma dostępu do Kadr', async () => {
+    as('viewer')
+    expect((await requireCompanyAccess('A', { permission: 'hr' })).error?.status).toBe(403)
   })
   it('brak companyId → 400', async () => {
     as('owner')

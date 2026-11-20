@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccess } from '@/lib/hr/access'
 import { Employee } from '@/lib/types'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 
@@ -13,22 +14,17 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = createServiceRoleClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const searchParams = request.nextUrl.searchParams
     const companyId = searchParams.get('companyId')
+    const auth = await requireHrAccess(companyId)
+    if (auth.error) return auth.error
     const search = searchParams.get('search')
 
     let query = supabase
       .from('employees')
       .select('*')
 
-    if (companyId) {
-      query = query.eq('company_id', companyId)
-    }
+    query = query.eq('company_id', companyId!)
 
     if (search) {
       const searchTerm = `%${search}%`
@@ -57,12 +53,10 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = createServiceRoleClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const body: Partial<Employee> = await request.json()
+    const auth = await requireHrAccess(body.company_id)
+    if (auth.error) return auth.error
+    const user = auth.access.user
 
     const { data, error } = await supabase
       .from('employees')

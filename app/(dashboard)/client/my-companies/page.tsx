@@ -27,6 +27,7 @@ export default function MyCompaniesPage() {
       'client': 'Klient',
       'owner': 'Wlasciciel',
       'admin': 'Administrator',
+      'hr': 'Kadry',
       'invoicer': 'Fakturzysta',
       'viewer': 'Podglad'
     }

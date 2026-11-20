@@ -55,7 +55,7 @@ export async function getTeamAccess(
     .select('id, role, permissions')
     .eq('company_id', companyId)
     .eq('user_id', user.id)
-  const order = ['company_owner', 'company_admin', 'accountant', 'invoicer', 'viewer']
+  const order = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer']
   const membership =
     (rows ?? []).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0] ?? null
 

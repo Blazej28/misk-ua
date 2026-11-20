@@ -15,6 +15,7 @@ export type CompanyUserRole =
   | 'company_owner'         // Właściciel firmy
   | 'company_admin'         // Administrator
   | 'accountant'            // Księgowa przypisana do firmy
+  | 'hr'                    // Kadry (dostęp do modułu HR)
   | 'invoicer'              // Fakturzysta
   | 'document_uploader'     // Dodający dokumenty
   | 'viewer'                // Tylko podgląd

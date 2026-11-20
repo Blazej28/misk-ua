@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccessForPayroll } from '@/lib/hr/access'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
@@ -11,12 +12,9 @@ export async function GET(
   if (__g.error) return __g.error
   try {
     const { id } = await params
+    const auth = await requireHrAccessForPayroll(id)
+    if (auth.error) return auth.error
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const { data, error } = await supabase
       .from('payroll_lists')
@@ -43,14 +41,13 @@ export async function PUT(
   if (__g.error) return __g.error
   try {
     const { id } = await params
+    const auth = await requireHrAccessForPayroll(id)
+    if (auth.error) return auth.error
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
 
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const body = await request.json()
+    const user = auth.access.user
+    // Firmy i identyfikatora listy nie da się zmienić
+    const { id: _id, company_id: _companyId, ...body } = await request.json()
 
     const { data, error } = await supabase
       .from('payroll_lists')
@@ -65,7 +62,7 @@ export async function PUT(
 
     await supabase.from('payroll_audit_log').insert([
       {
-        company_id: data?.[0]?.company_id,
+        company_id: auth.companyId,
         payroll_list_id: id,
         action: 'modified',
         entity_type: 'payroll_list',

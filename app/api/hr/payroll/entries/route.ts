@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccessForPayroll } from '@/lib/hr/access'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
@@ -7,19 +8,16 @@ export async function GET(request: NextRequest) {
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const searchParams = request.nextUrl.searchParams
     const payrollListId = searchParams.get('payrollListId')
+    const auth = await requireHrAccessForPayroll(payrollListId)
+    if (auth.error) return auth.error
 
     const { data, error } = await supabase
       .from('payroll_entries')
       .select('*')
-      .eq('payroll_list_id', payrollListId)
+      .eq('payroll_list_id', payrollListId!)
 
     if (error) throw error
     return NextResponse.json(data || [])
@@ -35,13 +33,13 @@ export async function POST(request: NextRequest) {
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const body = await request.json()
+    const auth = await requireHrAccessForPayroll(body.payroll_list_id)
+    if (auth.error) return auth.error
+    const user = auth.access.user
+    // Wpis zawsze trafia do firmy, do której należy lista płac
+    if ('company_id' in body) body.company_id = auth.companyId
 
     const { data, error } = await supabase
       .from('payroll_entries')

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccessForPayroll } from '@/lib/hr/access'
 import { validatePayrollEntry, validatePayrollList, generateValidationSummary } from '@/lib/payroll-validation'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
@@ -13,14 +14,11 @@ export async function POST(request: NextRequest) {
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const body = await request.json()
     const { payroll_list_id, entry_data, validate_list } = body
+    const auth = await requireHrAccessForPayroll(payroll_list_id)
+    if (auth.error) return auth.error
 
     // Fetch payroll list
     const { data: payroll } = await supabase

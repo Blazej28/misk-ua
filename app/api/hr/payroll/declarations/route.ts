@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccess } from '@/lib/hr/access'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 
@@ -7,15 +8,12 @@ export async function GET(request: NextRequest) {
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const searchParams = request.nextUrl.searchParams
     const companyId = searchParams.get('companyId')
     const type = searchParams.get('type') // 'zus' or 'pit'
+    const auth = await requireHrAccess(companyId)
+    if (auth.error) return auth.error
 
     if (type === 'zus') {
       const { data, error } = await supabase
@@ -48,14 +46,12 @@ export async function POST(request: NextRequest) {
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     const body = await request.json()
     const { declaration_type, ...data } = body
+    const auth = await requireHrAccess(data.company_id)
+    if (auth.error) return auth.error
+    const user = auth.access.user
 
     let table = ''
     if (['rca', 'rza', 'rsa', 'dra'].includes(declaration_type)) {
@@ -66,6 +62,9 @@ export async function POST(request: NextRequest) {
       table = 'ppk_declarations'
     } else if (declaration_type === 'pfron') {
       table = 'pfron_declarations'
+    }
+    if (!table) {
+      return NextResponse.json({ error: 'Nieznany typ deklaracji' }, { status: 400 })
     }
 
     const { data: result, error } = await supabase
