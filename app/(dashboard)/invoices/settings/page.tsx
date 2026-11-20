@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
+import { CompanyLogoCard } from '@/components/invoicing/company-logo-card'
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -231,6 +232,8 @@ function NumberingTab({
 
   return (
     <div className="space-y-4">
+      <CompanyLogoCard companyId={companyId} />
+
       {info && (
         <Card className="border-primary/30 bg-primary/5">
           <CardHeader>

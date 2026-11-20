@@ -92,6 +92,12 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
 
   return (
     <div className="invoice-sheet ksef-print mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      {inv.seller_logo && (
+        <div className="mb-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={inv.seller_logo} alt="Logo" className="max-h-16 max-w-[220px] object-contain" />
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs uppercase tracking-wide text-neutral-500">{INVOICE_KIND_LABEL[inv.kind] ?? 'Faktura VAT'}</p>

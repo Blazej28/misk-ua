@@ -61,7 +61,9 @@ export async function GET(request: NextRequest) {
   // Wzór wykryty z faktur sprzedaży w KSeF — domyślny, dopóki ustawienia nie są zapisane
   const detected = await detectFromKsef(supabase, companyId!)
   const base = detected ? { ...DEFAULTS, number_pattern: detected.pattern, number_reset: detected.reset } : DEFAULTS
-  const s = { ...base, ...(settings.data ?? {}), company_id: companyId }
+  const { logo_data: _logo, ...savedSettings } = (settings.data ?? {}) as Record<string, unknown>
+  void _logo
+  const s = { ...base, ...savedSettings, company_id: companyId } as typeof base & Record<string, unknown>
   const reset = s.number_reset as NumberReset
   const nextNumber = await previewNextNumber(supabase, companyId!, s.number_pattern, reset, today)
   const lastUsed = await usedSeqFloor(supabase, companyId!, s.number_pattern, reset, today, 'VAT')

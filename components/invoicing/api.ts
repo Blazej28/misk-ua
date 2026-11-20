@@ -117,6 +117,8 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   has_xml?: boolean
   has_upo?: boolean
   ksef_qr_url?: string | null
+  /** Logo firmy z ustawień faktur (data URL) */
+  seller_logo?: string | null
 }
 
 export const KSEF_STATUS: Record<string, { label: string; tone: 'muted' | 'info' | 'ok' | 'bad' }> = {

@@ -43,6 +43,7 @@ import {
   SidebarSeparator,
 } from '@/components/ui/sidebar'
 import { useApp } from '@/lib/context'
+import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useDataStore } from '@/lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -332,6 +333,7 @@ export function AppSidebar() {
             </span>
           </div>
         </Link>
+        <CompanyLogoBadge companyId={activeCompany?.id} companyName={activeCompany?.name} />
       </SidebarHeader>
       
       <SidebarContent>

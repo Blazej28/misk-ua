@@ -23,13 +23,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const g = await guardCompany(inv.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const [items, corrections] = await Promise.all([
+  const [items, corrections, logo] = await Promise.all([
     supabase.from('sales_invoice_items').select('*').eq('invoice_id', id).order('is_before').order('position'),
     supabase
       .from('sales_invoices')
       .select('id, number, issue_date, status, gross_total, ksef_status')
       .eq('corrected_invoice_id', id)
       .order('created_at'),
+    supabase.from('invoice_settings').select('logo_data').eq('company_id', inv.company_id).maybeSingle(),
   ])
   const { xml_content, ksef_upo, ...rest } = inv
   const seller = (inv.seller ?? {}) as { nip?: string }
@@ -38,7 +39,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       ? ksefVerificationUrl(seller.nip, String(inv.issue_date), (inv.xml_hash as string) || sha256b64(String(xml_content)))
       : null
   return NextResponse.json({
-    invoice: { ...rest, has_xml: !!xml_content, has_upo: !!ksef_upo, ksef_qr_url: qr },
+    invoice: {
+      ...rest,
+      has_xml: !!xml_content,
+      has_upo: !!ksef_upo,
+      ksef_qr_url: qr,
+      seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null,
+    },
     items: items.data ?? [],
     corrections: corrections.data ?? [],
   })
