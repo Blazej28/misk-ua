@@ -70,60 +70,43 @@ export async function POST(request: NextRequest) {
     let failed = 0
     const errors: Array<{ ksefNumber: string; message: string }> = []
 
-    // Process each selected invoice
-    for (const selectedInvoice of selectedInvoices) {
-      try {
-        // Check if invoice already exists
-        const { data: existingInvoice } = await supabase
-          .from('ksef_imported_invoices')
-          .select('id')
-          .eq('company_id', companyId)
-          .eq('ksef_number', selectedInvoice.ksefNumber)
-          .single()
+    // Hurtowo: sprawdzamy, co już jest, i wstawiamy paczkami (szybko także dla setek faktur)
+    for (let i = 0; i < selectedInvoices.length; i += 500) {
+      const part = selectedInvoices.slice(i, i + 500)
+      const { data: existing } = await supabase
+        .from('ksef_imported_invoices')
+        .select('ksef_number')
+        .eq('company_id', companyId)
+        .in('ksef_number', part.map(p => p.ksefNumber))
+      const have = new Set((existing ?? []).map((e: { ksef_number: string }) => e.ksef_number))
+      const fresh = part.filter(p => p.ksefNumber && !have.has(p.ksefNumber))
+      skipped += part.length - fresh.length
+      if (fresh.length === 0) continue
 
-        if (existingInvoice) {
-          skipped++
-          continue
-        }
+      const rows = fresh.map(selectedInvoice => ({
+        company_id: companyId,
+        ksef_number: selectedInvoice.ksefNumber,
+        invoice_number: selectedInvoice.invoiceNumber ?? selectedInvoice.ksefNumber,
+        seller_nip: selectedInvoice.sellerNip ?? null,
+        seller_name: selectedInvoice.sellerName ?? null,
+        buyer_nip: selectedInvoice.buyerNip ?? null,
+        buyer_name: selectedInvoice.buyerName ?? null,
+        net_amount: selectedInvoice.netAmount ?? 0,
+        vat_amount: selectedInvoice.vatAmount ?? 0,
+        gross_amount: selectedInvoice.grossAmount ?? 0,
+        currency: selectedInvoice.currency ?? 'PLN',
+        subject_type: selectedInvoice.subjectType,
+        status: 'imported',
+        issue_date: selectedInvoice.issueDate ?? new Date().toISOString().split('T')[0],
+        invoicing_date: selectedInvoice.invoicingDate ?? null,
+      }))
 
-        // Create invoice record from request data
-        const newInvoice = {
-          company_id: companyId,
-          ksef_number: selectedInvoice.ksefNumber,
-          invoice_number: selectedInvoice.invoiceNumber ?? selectedInvoice.ksefNumber,
-          seller_nip: selectedInvoice.sellerNip ?? null,
-          seller_name: selectedInvoice.sellerName ?? null,
-          buyer_nip: selectedInvoice.buyerNip ?? null,
-          buyer_name: selectedInvoice.buyerName ?? null,
-          net_amount: selectedInvoice.netAmount ?? 0,
-          vat_amount: selectedInvoice.vatAmount ?? 0,
-          gross_amount: selectedInvoice.grossAmount ?? 0,
-          currency: selectedInvoice.currency ?? 'PLN',
-          subject_type: selectedInvoice.subjectType,
-          status: 'imported',
-          issue_date: selectedInvoice.issueDate ?? new Date().toISOString().split('T')[0],
-          invoicing_date: selectedInvoice.invoicingDate ?? null,
-        }
-
-        const { error: insertError } = await supabase
-          .from('ksef_imported_invoices')
-          .insert([newInvoice])
-
-        if (insertError) {
-          failed++
-          errors.push({
-            ksefNumber: selectedInvoice.ksefNumber,
-            message: insertError.message,
-          })
-        } else {
-          created++
-        }
-      } catch (error) {
-        failed++
-        errors.push({
-          ksefNumber: selectedInvoice.ksefNumber,
-          message: error instanceof Error ? error.message : 'Unknown error',
-        })
+      const { error: insertError } = await supabase.from('ksef_imported_invoices').insert(rows)
+      if (insertError) {
+        failed += rows.length
+        errors.push({ ksefNumber: rows[0].ksef_number, message: insertError.message })
+      } else {
+        created += rows.length
       }
     }
 

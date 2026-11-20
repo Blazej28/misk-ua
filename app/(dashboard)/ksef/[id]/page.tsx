@@ -2,6 +2,7 @@
 
 import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
@@ -50,10 +51,26 @@ export default function KsefInvoicePreviewPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string }>
+  searchParams: Promise<{ from?: string; back?: string }>
 }) {
   const { id } = use(params)
-  const fromInvoices = use(searchParams).from === 'invoices'
+  const sp = use(searchParams)
+  const fromInvoices = sp.from === 'invoices'
+  const router = useRouter()
+  // Dokładny adres listy (zakładka, miesiąc, strona), z której otwarto fakturę
+  const backHref =
+    sp.back && sp.back.startsWith('/') && !sp.back.startsWith('//')
+      ? sp.back
+      : fromInvoices
+        ? '/invoices?tab=purchases'
+        : '/ksef'
+  const goBack = (e: React.MouseEvent) => {
+    // Jeden krok wstecz w historii — wraca do listy w tym samym stanie
+    if (window.history.length > 1 && sp.back) {
+      e.preventDefault()
+      router.back()
+    }
+  }
   const [meta, setMeta] = useState<Meta | null>(null)
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -97,7 +114,7 @@ export default function KsefInvoicePreviewPage({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button variant="ghost" className="-ml-2" asChild>
-          <Link href={fromInvoices ? '/invoices' : '/ksef'}>
+          <Link href={backHref} onClick={goBack}>
             <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : 'Faktury z KSeF'}
           </Link>
         </Button>

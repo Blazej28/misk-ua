@@ -1,7 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InvoiceListView } from '@/components/ksef/invoice-list-view'
@@ -19,11 +19,27 @@ export default function InvoicesPage() {
 
 function InvoicesTabs() {
   const { activeCompany } = useApp()
-  const tab = useSearchParams().get('tab')
+  const param = useSearchParams().get('tab')
+  const [tab, setTab] = useState(param === 'projects' || param === 'purchases' ? param : 'sales')
+  useEffect(() => {
+    setTab(param === 'projects' || param === 'purchases' ? param : 'sales')
+  }, [param])
+  // Zakładka w adresie — „Wstecz” z podglądu faktury wraca do tej samej zakładki
+  const changeTab = (v: string) => {
+    setTab(v)
+    const sp = new URLSearchParams(window.location.search)
+    sp.set('tab', v)
+    if (v !== 'purchases') {
+      sp.delete('m')
+      sp.delete('unpaid')
+      sp.delete('p')
+    }
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${sp.toString()}`)
+  }
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <Tabs defaultValue={tab === 'projects' || tab === 'purchases' ? tab : 'sales'}>
+        <Tabs value={tab} onValueChange={changeTab}>
           <TabsList className="mb-6">
             <TabsTrigger value="sales">Sprzedaż (wystawione)</TabsTrigger>
             <TabsTrigger value="purchases">Zakupy</TabsTrigger>

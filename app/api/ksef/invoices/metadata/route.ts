@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { KsefRateLimitError } from '@/lib/ksef/metadata'
 import type { KsefInvoiceMetadataRequest, KsefInvoiceMetadataResponse } from '@/lib/types'
 
 export const maxDuration = 60
@@ -15,13 +16,15 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const body: KsefInvoiceMetadataRequest = await request.json()
-    const { dateFrom, dateTo, subjectType = 'Both', page = 1, pageSize = 50, companyId: reqCompanyId } = body
+    const { dateFrom, dateTo, subjectType = 'Both', page = 1, pageSize = 10000, companyId: reqCompanyId } = body
 
     // Validate date range max 3 months
     if (dateFrom && dateTo) {
       const diffDays = (new Date(dateTo).getTime() - new Date(dateFrom).getTime()) / 86400000
       if (diffDays > 92) {
-        return NextResponse.json({ error: 'Zakres dat nie może przekraczać 3 miesięcy' }, { status: 400 })
+        return NextResponse.json({
+          error: 'KSeF przyjmuje okres najwyżej 3 miesięcy. Dłuższy okres pobierz przyciskiem „Pobierz wszystko (zakres dat)”.',
+        }, { status: 400 })
       }
     }
 
@@ -194,6 +197,9 @@ export async function POST(request: NextRequest) {
 
   } catch (err: any) {
     console.error('[KSeF] metadata error:', err.message)
+    if (err instanceof KsefRateLimitError) {
+      return NextResponse.json({ error: err.message, retryAfter: err.retryAfter }, { status: 429 })
+    }
     const detail = err.response?.data?.exception?.exceptionDetailList?.[0]
     if (detail) {
       return NextResponse.json({ error: detail.exceptionDescription }, { status: 502 })

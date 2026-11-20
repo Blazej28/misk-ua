@@ -1,5 +1,5 @@
-import axios from 'axios'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'
 
 /**
@@ -9,10 +9,6 @@ import type { InvoicingMode } from '@/lib/ksef/inbox-types'
  * Uwierzytelnianie bez zmian: certyfikat XAdES z env, kontekst = NIP firmy
  * (ksef-client.authenticateXades). Ścieżka B (biuro 7712928529) jeszcze nie.
  */
-
-const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
-const PAGE_SIZE = 100
-const MAX_PAGES = 10
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = any
@@ -105,11 +101,63 @@ function toRow(companyId: string, subjectType: string, inv: any) {
   }
 }
 
+export interface SyncOptions {
+  trigger: 'cron' | 'manual'
+  userId?: string
+  /** Stary tryb: ostatnie N dni (cron, „Pobierz teraz” na stronie KSeF). */
+  daysBack?: number
+  /**
+   * 'recent' — od ostatnio pobranej faktury (osobno sprzedaż i zakupy) do teraz.
+   * 'range'  — zadany okres (from–to), dzielony na kawałki po 3 miesiące.
+   */
+  mode?: 'days' | 'recent' | 'range'
+  from?: string
+  to?: string
+  /** 'both' — zawsze sprzedaż i zakupy; domyślnie wg trybu fakturowania firmy. */
+  subjects?: 'both' | 'auto'
+  /** Ile czasu (ms) wolno pracować w jednym wywołaniu (limit funkcji 60 s). */
+  timeBudgetMs?: number
+}
+
+export interface SyncResultExt extends SyncResult {
+  rateLimited?: boolean
+  retryAfter?: number
+  /** Gdy zabrakło czasu: od tej daty trzeba kontynuować. */
+  resumeFrom?: string
+}
+
+/** Data, od której pobieramy „ostatnie” dla danego typu faktur. */
+async function recentStart(supabase: Supa, companyId: string, subjectType: string): Promise<Date> {
+  const { data: byStorage } = await supabase
+    .from('ksef_imported_invoices')
+    .select('permanent_storage_date')
+    .eq('company_id', companyId)
+    .eq('subject_type', subjectType)
+    .not('permanent_storage_date', 'is', null)
+    .order('permanent_storage_date', { ascending: false })
+    .limit(1)
+  const last = byStorage?.[0]?.permanent_storage_date
+  if (last) return new Date(new Date(last).getTime() - 60 * 60 * 1000)
+
+  const { data: byIssue } = await supabase
+    .from('ksef_imported_invoices')
+    .select('issue_date')
+    .eq('company_id', companyId)
+    .eq('subject_type', subjectType)
+    .order('issue_date', { ascending: false })
+    .limit(1)
+  const lastIssue = byIssue?.[0]?.issue_date
+  if (lastIssue) return new Date(new Date(lastIssue).getTime() - 7 * 86400000)
+  return new Date(Date.now() - 30 * 86400000)
+}
+
 export async function syncCompanyInvoices(
   supabase: Supa,
   companyId: string,
-  opts: { trigger: 'cron' | 'manual'; userId?: string; daysBack?: number } = { trigger: 'cron' },
-): Promise<SyncResult> {
+  opts: SyncOptions = { trigger: 'cron' },
+): Promise<SyncResultExt> {
+  const started = Date.now()
+  const budget = opts.timeBudgetMs ?? 50_000
   const { data: company } = await supabase
     .from('companies')
     .select('id, nip, invoicing_mode')
@@ -126,9 +174,32 @@ export async function syncCompanyInvoices(
     return { companyId, status: 'skipped', fetched: 0, created: 0, message: 'KSeF nie jest skonfigurowany' }
   }
 
-  const days = Math.min(Math.max(opts.daysBack ?? integration.auto_sync_days_back ?? 7, 1), 90)
-  const to = new Date()
-  const from = new Date(to.getTime() - days * 86400000)
+  const mode = opts.mode ?? 'days'
+  const subjects: Array<'Subject1' | 'Subject2'> =
+    opts.subjects === 'both' ? ['Subject1', 'Subject2'] : subjectsFor(company.invoicing_mode)
+  const now = new Date()
+
+  // Okres dla każdego typu faktur
+  const plan: Array<{ subjectType: 'Subject1' | 'Subject2'; from: Date; to: Date }> = []
+  for (const subjectType of subjects) {
+    let from: Date
+    let to: Date = now
+    if (mode === 'range') {
+      from = new Date(opts.from ?? KSEF_START_DATE)
+      to = opts.to ? new Date(opts.to) : now
+      // „do” jako cały dzień, ale nie w przyszłości
+      if (opts.to && /^\d{4}-\d{2}-\d{2}$/.test(opts.to)) to = new Date(`${opts.to}T23:59:59.999Z`)
+      if (to > now) to = now
+    } else if (mode === 'recent') {
+      from = await recentStart(supabase, companyId, subjectType)
+    } else {
+      const days = Math.min(Math.max(opts.daysBack ?? integration.auto_sync_days_back ?? 7, 1), 90)
+      from = new Date(now.getTime() - days * 86400000)
+    }
+    if (from < to) plan.push({ subjectType, from, to })
+  }
+  const planFrom = plan.length ? new Date(Math.min(...plan.map(p => p.from.getTime()))) : now
+  const planTo = plan.length ? new Date(Math.max(...plan.map(p => p.to.getTime()))) : now
 
   const { data: run } = await supabase
     .from('ksef_sync_runs')
@@ -136,8 +207,8 @@ export async function syncCompanyInvoices(
       company_id: companyId,
       trigger: opts.trigger,
       triggered_by: opts.userId ?? null,
-      date_from: from.toISOString(),
-      date_to: to.toISOString(),
+      date_from: planFrom.toISOString(),
+      date_to: planTo.toISOString(),
     })
     .select('id')
     .maybeSingle()
@@ -145,45 +216,52 @@ export async function syncCompanyInvoices(
   let fetched = 0
   let created = 0
   const errors: string[] = []
+  let rateLimited: KsefRateLimitError | null = null
+  let resumeFrom: string | undefined
 
   try {
     const token = await getToken(supabase, companyId, company.nip, integration)
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
 
-    for (const subjectType of subjectsFor(company.invoicing_mode)) {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const all: any[] = []
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const { data } = await axios.post(
-            `${KSEF_BASE}/invoices/query/metadata?pageOffset=${page}&pageSize=${PAGE_SIZE}`,
-            { subjectType, dateRange: { dateType: 'PermanentStorage', from: from.toISOString(), to: to.toISOString() } },
-            { headers, timeout: 20000 },
-          )
-          all.push(...(data?.invoices ?? []))
-          if (!data?.hasMore) break
+    outer: for (const { subjectType, from, to } of plan) {
+      for (const chunk of splitRange(from, to)) {
+        if (Date.now() - started > budget) {
+          resumeFrom = chunk.from.toISOString()
+          break outer
         }
-        fetched += all.length
-        if (all.length === 0) continue
+        try {
+          const all = await fetchAllInvoiceMetadata(headers, subjectType, chunk.from, chunk.to)
+          fetched += all.length
+          if (all.length === 0) continue
 
-        const rows = all.filter(i => i?.ksefNumber).map(i => toRow(companyId, subjectType, i))
-        const { data: existing } = await supabase
-          .from('ksef_imported_invoices')
-          .select('ksef_number')
-          .eq('company_id', companyId)
-          .in('ksef_number', rows.map(r => r.ksef_number))
-        const have = new Set((existing ?? []).map((e: { ksef_number: string }) => e.ksef_number))
-        const fresh = rows.filter(r => !have.has(r.ksef_number))
-        if (fresh.length) {
-          const { error } = await supabase.from('ksef_imported_invoices').insert(fresh)
-          if (error) errors.push(`${subjectType}: ${error.message}`)
-          else created += fresh.length
+          const rows = all.map(i => toRow(companyId, subjectType, i))
+          for (let i = 0; i < rows.length; i += 500) {
+            const part = rows.slice(i, i + 500)
+            const { data: existing } = await supabase
+              .from('ksef_imported_invoices')
+              .select('ksef_number')
+              .eq('company_id', companyId)
+              .in('ksef_number', part.map(r => r.ksef_number))
+            const have = new Set((existing ?? []).map((e: { ksef_number: string }) => e.ksef_number))
+            const fresh = part.filter(r => !have.has(r.ksef_number))
+            if (fresh.length) {
+              const { error } = await supabase.from('ksef_imported_invoices').insert(fresh)
+              if (error) errors.push(`${subjectType}: ${error.message}`)
+              else created += fresh.length
+            }
+          }
+        } catch (e: unknown) {
+          if (e instanceof KsefRateLimitError) {
+            rateLimited = e
+            resumeFrom = chunk.from.toISOString()
+            break outer
+          }
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const err = e as any
+          const detail = err?.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionDescription
+          errors.push(`${subjectType === 'Subject1' ? 'sprzedaż' : 'zakupy'}: ${detail ?? err?.message ?? 'błąd'}`)
+          break
         }
-      } catch (e: unknown) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const err = e as any
-        const detail = err?.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionDescription
-        errors.push(`${subjectType === 'Subject1' ? 'sprzedaż' : 'zakupy'}: ${detail ?? err?.message ?? 'błąd'}`)
       }
     }
   } catch (e: unknown) {
@@ -191,6 +269,7 @@ export async function syncCompanyInvoices(
     errors.push(`autoryzacja: ${(e as any)?.message ?? 'błąd'}`)
   }
 
+  if (rateLimited) errors.push(rateLimited.message)
   const status: SyncResult['status'] = errors.length === 0 ? 'ok' : created > 0 || fetched > 0 ? 'partial' : 'error'
   const message = errors.length ? errors.join('; ').slice(0, 900) : `Pobrano ${fetched}, nowych ${created}`
 
@@ -210,5 +289,13 @@ export async function syncCompanyInvoices(
     })
     .eq('company_id', companyId)
 
-  return { companyId, status, fetched, created, message }
+  return {
+    companyId,
+    status,
+    fetched,
+    created,
+    message,
+    ...(rateLimited ? { rateLimited: true, retryAfter: rateLimited.retryAfter } : {}),
+    ...(resumeFrom ? { resumeFrom } : {}),
+  }
 }

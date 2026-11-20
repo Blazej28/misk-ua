@@ -7,6 +7,7 @@ import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar'
 import { AppProvider } from '@/lib/context'
 import { DataStoreProvider } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
+import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 
 // Lazy load heavy components
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
@@ -43,6 +44,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   
   return (
     <AppProvider initialUserId={currentUser?.id}>
+      <KsefDailySync />
       <SidebarProvider>
         <div className="contents print:hidden">
           <AppSidebar />

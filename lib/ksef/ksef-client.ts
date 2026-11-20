@@ -13,6 +13,7 @@
  */
 
 import axios from 'axios'
+import { fetchAllInvoiceMetadata, splitRange } from '@/lib/ksef/metadata'
 import { createSign, createHash } from 'crypto'
 import { ExclusiveCanonicalization } from 'xml-crypto'
 import { DOMParser } from '@xmldom/xmldom'
@@ -348,19 +349,25 @@ export class KsefClient {
     const ago = new Date(now)
     ago.setDate(ago.getDate() - 30)
 
-    const dateRange = {
-      dateType: 'PermanentStorage',
-      from: options?.dateFrom ?? ago.toISOString(),
-      to: options?.dateTo ?? now.toISOString()
-    }
+    const from = new Date(options?.dateFrom ?? ago.toISOString())
+    let to = new Date(options?.dateTo ?? now.toISOString())
+    // Data „do” bez godziny = cały dzień; nie w przyszłości
+    if (options?.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(options.dateTo)) to = new Date(`${options.dateTo}T23:59:59.999Z`)
+    if (to > now) to = now
 
     const subjectTypes = options?.subjectTypes ?? ['Subject1', 'Subject2']
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
 
-    return Promise.all(subjectTypes.map(subjectType =>
-      axios.post(`${KSEF_BASE}/invoices/query/metadata`, { subjectType, dateRange }, { headers })
-        .then(r => ({ subjectType, ...r.data }))
-    ))
+    // Wszystkie strony (KSeF domyślnie daje 10) i okresy po maks. 3 miesiące
+    const out: Array<{ subjectType: string; invoices: any[]; hasMore: boolean; isTruncated: boolean }> = []
+    for (const subjectType of subjectTypes) {
+      const invoices: any[] = []
+      for (const chunk of splitRange(from, to)) {
+        invoices.push(...(await fetchAllInvoiceMetadata(headers, subjectType, chunk.from, chunk.to)))
+      }
+      out.push({ subjectType, invoices, hasMore: false, isTruncated: false })
+    }
+    return out
   }
 
   async downloadInvoiceXml(contextNip: string, ksefNumber: string): Promise<string> {

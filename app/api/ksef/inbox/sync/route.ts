@@ -5,7 +5,15 @@ import { syncCompanyInvoices } from '@/lib/ksef/sync-company'
 
 export const maxDuration = 60
 
-/** POST /api/ksef/inbox/sync { company_id, days_back? } — „Pobierz teraz”. */
+const warsawDay = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+
+/**
+ * POST /api/ksef/inbox/sync
+ * { company_id, days_back? }                          — „Pobierz teraz” (ostatnie N dni)
+ * { company_id, mode: 'recent', auto? }               — „Pobierz ostatnie”: od ostatnio pobranej faktury
+ *                                                       (auto: true — raz dziennie po zalogowaniu)
+ * { company_id, mode: 'range', date_from, date_to }   — zadany okres (≤ 3 miesiące na wywołanie)
+ */
 export async function POST(request: NextRequest) {
   const user = await getRequestUser()
   if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
@@ -15,11 +23,37 @@ export async function POST(request: NextRequest) {
   if (!(await hasCompanyAccess(user.id, companyId, user.role))) {
     return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
   }
-  const daysBack = Number(body.days_back) || undefined
-  const result = await syncCompanyInvoices(createServiceRoleClient(), companyId, {
+  const supabase = createServiceRoleClient()
+  const mode = body.mode === 'recent' || body.mode === 'range' ? body.mode : 'days'
+
+  if (body.auto) {
+    // Automatycznie najwyżej raz dziennie na firmę (niezależnie od urządzenia)
+    const { data: integ } = await supabase
+      .from('ksef_integrations')
+      .select('connection_status, auto_sync_enabled, last_auto_sync_at')
+      .eq('company_id', companyId)
+      .maybeSingle()
+    if (!integ || !['connected', 'permissions_granted'].includes(integ.connection_status) || integ.auto_sync_enabled === false) {
+      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'KSeF nie jest połączony' })
+    }
+    if (integ.last_auto_sync_at && warsawDay(new Date(integ.last_auto_sync_at)) === warsawDay(new Date())) {
+      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'Dziś już pobrano' })
+    }
+  }
+
+  if (mode === 'range' && (!body.date_from || !body.date_to)) {
+    return NextResponse.json({ error: 'Podaj datę od i do' }, { status: 400 })
+  }
+
+  const result = await syncCompanyInvoices(supabase, companyId, {
     trigger: 'manual',
     userId: user.id,
-    daysBack,
+    mode,
+    daysBack: Number(body.days_back) || undefined,
+    from: body.date_from,
+    to: body.date_to,
+    subjects: mode === 'days' ? 'auto' : 'both',
   })
-  return NextResponse.json(result, { status: result.status === 'error' ? 502 : 200 })
+  const httpStatus = result.rateLimited ? 429 : result.status === 'error' ? 502 : 200
+  return NextResponse.json(result, { status: httpStatus })
 }

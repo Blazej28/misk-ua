@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, useRef } from 'react'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,15 @@ export function InvoiceListView({
 } = {}) {
   const { activeCompany } = useApp()
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  // Stan listy (miesiąc, „niezapłacone”, strona) trzymamy w adresie,
+  // żeby „Wstecz” z podglądu faktury wracał dokładnie tu, a nie do początku.
+  const initial = useRef({
+    month: searchParams.get('m'),
+    unpaid: searchParams.get('unpaid') === '1',
+    page: Number(searchParams.get('p')) || 1,
+  }).current
   const [invoices, setInvoices] = useState<KsefImportedInvoice[]>([])
   const [selectedInvoices, setSelectedInvoices] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState<PaginationData>({
@@ -78,8 +87,8 @@ export function InvoiceListView({
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   // Wybór miesiąca i „niezapłacone” — na listach o stałym typie (Zakupy)
-  const [month, setMonth] = useState(fixedSubjectType ? currentMonth() : 'all')
-  const [unpaid, setUnpaid] = useState(false)
+  const [month, setMonth] = useState(initial.month ?? (fixedSubjectType ? currentMonth() : 'all'))
+  const [unpaid, setUnpaid] = useState(initial.unpaid)
   const range = monthRange(month)
   const effFrom = range ? range.from : dateFrom
   const effTo = range ? range.to : dateTo
@@ -129,10 +138,49 @@ export function InvoiceListView({
     }
   }
 
-  // Initial fetch and refetch on filter changes
+  // Initial fetch and refetch on filter changes (pierwszy raz: strona z adresu)
+  const firstLoad = useRef(true)
   useEffect(() => {
-    fetchInvoices(1)
+    fetchInvoices(firstLoad.current ? initial.page : 1)
+    firstLoad.current = false
   }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, activeCompany?.id])
+
+  // Odświeżenie po automatycznym pobraniu z KSeF (raz dziennie po zalogowaniu)
+  useEffect(() => {
+    const onSynced = () => fetchInvoices(1)
+    window.addEventListener('ksef-synced', onSynced)
+    return () => window.removeEventListener('ksef-synced', onSynced)
+  })
+
+  // Zapis stanu listy w adresie (bez nowego wpisu w historii)
+  useEffect(() => {
+    if (!fixedSubjectType) return
+    const sp = new URLSearchParams(window.location.search)
+    sp.set('m', month)
+    if (unpaid) sp.set('unpaid', '1')
+    else sp.delete('unpaid')
+    if (pagination.page > 1) sp.set('p', String(pagination.page))
+    else sp.delete('p')
+    const next = `${pathname}?${sp.toString()}`
+    if (next !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', next)
+  }, [fixedSubjectType, month, unpaid, pagination.page, pathname])
+
+  // Po powrocie z podglądu: przewiń do miejsca, z którego otwarto fakturę
+  const scrollKey = `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
+  useEffect(() => {
+    if (loading) return
+    let y: string | null = null
+    try {
+      y = sessionStorage.getItem(scrollKey)
+      sessionStorage.removeItem(scrollKey)
+    } catch {}
+    if (y == null) return
+    const main = document.querySelector('main.dashboard-main') as HTMLElement | null
+    requestAnimationFrame(() => {
+      if (main) main.scrollTop = Number(y)
+      else window.scrollTo(0, Number(y))
+    })
+  }, [loading])
 
   const togglePaid = async (invoice: KsefImportedInvoice) => {
     const paid = invoice.payment_status !== 'paid'
@@ -281,7 +329,7 @@ export function InvoiceListView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header with Actions */}
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>
@@ -304,6 +352,14 @@ export function InvoiceListView({
         </div>
       </div>
 
+      {/* Pasek miesięcy — w tym samym miejscu co w Sprzedaży (zaraz pod tytułem) */}
+      {fixedSubjectType && (
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthPicker value={month} onChange={setMonth} />
+          <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+        </div>
+      )}
+
       {/* Summary Cards */}
       <InvoiceSummaryCards
         totalCount={summary.totalCount}
@@ -311,13 +367,6 @@ export function InvoiceListView({
         totalPurchases={summary.totalPurchases}
         totalVat={summary.totalVat}
       />
-
-      {fixedSubjectType && (
-        <div className="flex flex-wrap items-center gap-2">
-          <MonthPicker value={month} onChange={setMonth} />
-          <UnpaidToggle value={unpaid} onChange={setUnpaid} />
-        </div>
-      )}
 
       {/* Filters */}
       <InvoiceFilters
@@ -340,8 +389,14 @@ export function InvoiceListView({
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}
         onRowClick={(invoice) => {
-          // Pełny podgląd faktury (wizualizacja z XML pobranego z KSeF)
-          router.push(`/ksef/${invoice.id}?from=invoices`)
+          // Pełny podgląd faktury (wizualizacja z XML pobranego z KSeF).
+          // Zapamiętujemy przewinięcie i adres listy, żeby „Wstecz” wracał tu.
+          try {
+            const main = document.querySelector('main.dashboard-main') as HTMLElement | null
+            sessionStorage.setItem(scrollKey, String(main ? main.scrollTop : window.scrollY))
+          } catch {}
+          const back = `${pathname}${window.location.search}`
+          router.push(`/ksef/${invoice.id}?from=invoices&back=${encodeURIComponent(back)}`)
         }}
         onDelete={handleInvoiceDelete}
         isLoading={loading}
@@ -408,6 +463,7 @@ export function InvoiceListView({
         open={importModalOpen}
         onOpenChange={setImportModalOpen}
         onImport={handleImport}
+        onSynced={() => fetchInvoices(1)}
         companyId={activeCompany?.id}
       />
 

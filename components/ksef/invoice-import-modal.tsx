@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -28,14 +28,53 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { Loader2 } from 'lucide-react'
+import { Progress } from '@/components/ui/progress'
+import { Loader2, RefreshCw, History, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { KsefInvoiceMetadataResponse } from '@/lib/types'
 import { toast } from 'sonner'
+
+/** Początek obowiązkowego KSeF 2.0 — od tej daty pobieramy „całą historię”. */
+const KSEF_START = '2026-02-01'
+
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const today = () => iso(new Date())
+
+/** Data przesunięta o n miesięcy (UTC, format RRRR-MM-DD). */
+function addMonths(date: string, n: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + n)
+  return iso(d)
+}
+function addDays(date: string, n: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return iso(d)
+}
+const daysBetween = (a: string, b: string) =>
+  (new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000
+
+/** Okresy po maks. 3 miesiące (tyle przyjmuje KSeF w jednym zapytaniu). */
+function splitIntoQuarters(from: string, to: string): Array<{ from: string; to: string }> {
+  const out: Array<{ from: string; to: string }> = []
+  let cur = from
+  while (cur <= to) {
+    const end = addDays(addMonths(cur, 3), -1)
+    const chunkTo = end < to ? end : to
+    out.push({ from: cur, to: chunkTo })
+    cur = addDays(chunkTo, 1)
+  }
+  return out
+}
+const pl = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('pl-PL', { timeZone: 'UTC' })
+
+type ChunkState = { from: string; to: string; status: 'waiting' | 'running' | 'done' | 'error'; created?: number; fetched?: number; message?: string }
 
 interface InvoiceImportModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onImport: (invoices: any[]) => Promise<void>
+  /** Po pobraniu bezpośrednio do bazy („Pobierz ostatnie”, „Pobierz wszystko”) */
+  onSynced?: () => void
   companyId?: string
 }
 
@@ -43,14 +82,122 @@ export function InvoiceImportModal({
   open,
   onOpenChange,
   onImport,
+  onSynced,
   companyId,
 }: InvoiceImportModalProps) {
-  const [dateFrom, setDateFrom] = useState(() => {
-    const date = new Date()
-    date.setDate(date.getDate() - 30)
-    return date.toISOString().split('T')[0]
-  })
-  const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0])
+  const [dateFrom, setDateFrom] = useState(() => addDays(addMonths(today(), -3), 1))
+  const [dateTo, setDateTo] = useState(today)
+  const [recentBusy, setRecentBusy] = useState(false)
+  const [chunks, setChunks] = useState<ChunkState[] | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [waitInfo, setWaitInfo] = useState<string | null>(null)
+  const cancelRef = useRef(false)
+  const rangeTooLong = daysBetween(dateFrom, dateTo) > 92
+
+  /** Ostatnie 3 miesiące: od dziś wstecz. */
+  const setLast3 = () => {
+    const to = today()
+    setDateTo(to)
+    setDateFrom(addDays(addMonths(to, -3), 1))
+  }
+  /** Poprzednie 3 miesiące: okres tuż przed obecnie wybranym. */
+  const setPrev3 = () => {
+    const to = addDays(dateFrom, -1)
+    setDateTo(to)
+    setDateFrom(addDays(addMonths(to, -3), 1))
+  }
+  const setFromStart = () => {
+    setDateFrom(KSEF_START)
+    setDateTo(today())
+  }
+
+  const postSync = async (body: Record<string, unknown>) => {
+    const res = await fetch('/api/ksef/inbox/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: companyId, ...body }),
+    })
+    const json = await res.json().catch(() => ({}))
+    return { res, json }
+  }
+
+  /** „Pobierz ostatnie” — od ostatnio pobranej faktury (sprzedaż i zakupy osobno) do teraz. */
+  const handleRecent = async () => {
+    if (!companyId) return
+    setRecentBusy(true)
+    try {
+      const { json } = await postSync({ mode: 'recent' })
+      if (json.rateLimited) toast.warning(json.message)
+      else if (json.status === 'ok') toast.success(json.created ? `Pobrano ${json.created} nowych faktur z KSeF` : 'Brak nowych faktur w KSeF')
+      else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
+      else toast.error(json.message || json.error || 'Nie udało się pobrać faktur')
+      onSynced?.()
+    } finally {
+      setRecentBusy(false)
+    }
+  }
+
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+  /** „Pobierz wszystko” — cały okres paczkami po 3 miesiące, z postępem. */
+  const runBulk = async (startList?: ChunkState[]) => {
+    if (!companyId) return
+    if (dateFrom > dateTo) {
+      toast.error('Data „od” jest późniejsza niż „do”')
+      return
+    }
+    const list: ChunkState[] =
+      startList ?? splitIntoQuarters(dateFrom, dateTo).map(c => ({ ...c, status: 'waiting' as const }))
+    setChunks([...list])
+    setBulkBusy(true)
+    cancelRef.current = false
+    let total = 0
+    try {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].status === 'done') continue
+        if (cancelRef.current) break
+        list[i] = { ...list[i], status: 'running' }
+        setChunks([...list])
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const { json } = await postSync({ mode: 'range', date_from: list[i].from, date_to: list[i].to })
+          if (json.rateLimited) {
+            // KSeF ogranicza liczbę zapytań — czekamy i ponawiamy ten sam okres
+            const wait = Math.min(Number(json.retryAfter) || 60, 15 * 60)
+            for (let s = wait; s > 0; s--) {
+              if (cancelRef.current) break
+              setWaitInfo(`KSeF ogranicza liczbę zapytań. Ponowię za ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
+              await sleep(1000)
+            }
+            setWaitInfo(null)
+            if (cancelRef.current) break
+            continue
+          }
+          const ok = json.status === 'ok' || json.status === 'partial'
+          list[i] = {
+            ...list[i],
+            status: ok ? 'done' : 'error',
+            created: json.created ?? 0,
+            fetched: json.fetched ?? 0,
+            message: json.status === 'ok' ? undefined : json.message || json.error,
+          }
+          total += json.created ?? 0
+          break
+        }
+        if (list[i].status === 'running') list[i] = { ...list[i], status: 'error', message: 'Przerwano' }
+        setChunks([...list])
+      }
+      const errs = list.filter(c => c.status === 'error').length
+      if (errs) toast.warning(`Pobrano ${total} nowych faktur. ${errs} okres(y) z błędem — możesz ponowić.`)
+      else if (!cancelRef.current) toast.success(`Gotowe. Pobrano ${total} nowych faktur z KSeF`)
+      onSynced?.()
+    } finally {
+      setBulkBusy(false)
+      setWaitInfo(null)
+    }
+  }
+  const retryFailed = () =>
+    chunks && runBulk(chunks.map(c => (c.status === 'done' ? c : { ...c, status: 'waiting' as const, message: undefined })))
+  const doneCount = chunks?.filter(c => c.status === 'done').length ?? 0
   const [subjectType, setSubjectType] = useState('Both')
   const [loading, setLoading] = useState(false)
   const [fetching, setFetching] = useState(false)
@@ -156,7 +303,7 @@ export function InvoiceImportModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={o => { if (!bulkBusy) onOpenChange(o) }}>
       <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>Importuj faktury z KSeF</DialogTitle>
@@ -166,16 +313,50 @@ export function InvoiceImportModal({
         </DialogHeader>
 
         <div className="min-w-0 space-y-6">
-          {/* Filter Section */}
+          {/* Szybkie: od ostatnio pobranej */}
+          <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-medium">Pobierz ostatnie</p>
+              <p className="text-sm text-muted-foreground">
+                Sprawdza, kiedy ostatnio pobrano sprzedaż i zakupy, i pobiera tylko nowe faktury. Dzieje się to też
+                automatycznie raz dziennie po zalogowaniu.
+              </p>
+            </div>
+            <Button onClick={handleRecent} disabled={recentBusy || bulkBusy || !companyId} className="shrink-0">
+              {recentBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Pobierz ostatnie
+            </Button>
+          </div>
+
+          {/* Okres / cała historia */}
           <div className="space-y-4 rounded-lg border border-border p-4">
+            <div>
+              <p className="font-medium">Pobierz okres lub całą historię</p>
+              <p className="text-sm text-muted-foreground">
+                KSeF wydaje faktury za najwyżej 3 miesiące naraz. Dłuższy okres pobierzemy po kolei, w paczkach po 3 miesiące.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={setLast3} disabled={bulkBusy}>
+                Ostatnie 3 miesiące
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={setPrev3} disabled={bulkBusy}>
+                Poprzednie 3 miesiące
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={setFromStart} disabled={bulkBusy}>
+                Od początku KSeF ({pl(KSEF_START)})
+              </Button>
+            </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <label className="text-sm font-medium">Od</label>
                 <Input
                   type="date"
                   value={dateFrom}
+                  max={dateTo}
                   onChange={(e) => setDateFrom(e.target.value)}
                   className="mt-1"
+                  disabled={bulkBusy}
                 />
               </div>
               <div>
@@ -183,12 +364,14 @@ export function InvoiceImportModal({
                 <Input
                   type="date"
                   value={dateTo}
+                  max={today()}
                   onChange={(e) => setDateTo(e.target.value)}
                   className="mt-1"
+                  disabled={bulkBusy}
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Typ faktur</label>
+                <label className="text-sm font-medium">Typ faktur (podgląd)</label>
                 <Select value={subjectType} onValueChange={setSubjectType}>
                   <SelectTrigger className="mt-1">
                     <SelectValue />
@@ -202,14 +385,66 @@ export function InvoiceImportModal({
               </div>
             </div>
 
-            <Button
-              onClick={handleFetchMetadata}
-              disabled={fetching}
-              className="w-full"
-            >
-              {fetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {fetching ? 'Pobieranie...' : 'Pobierz z KSeF'}
-            </Button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Button
+                variant="outline"
+                onClick={handleFetchMetadata}
+                disabled={fetching || bulkBusy || rangeTooLong}
+                title={rangeTooLong ? 'Podgląd działa dla okresu do 3 miesięcy' : undefined}
+              >
+                {fetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {fetching ? 'Pobieranie...' : 'Podejrzyj i wybierz faktury'}
+              </Button>
+              {bulkBusy ? (
+                <Button variant="secondary" onClick={() => { cancelRef.current = true }}>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Zatrzymaj
+                </Button>
+              ) : (
+                <Button onClick={() => runBulk()} disabled={!companyId || fetching}>
+                  <History className="mr-2 h-4 w-4" />
+                  Pobierz wszystko z okresu
+                </Button>
+              )}
+            </div>
+            {rangeTooLong && (
+              <p className="text-xs text-muted-foreground">
+                Okres dłuższy niż 3 miesiące: użyj „Pobierz wszystko z okresu” (sprzedaż i zakupy, wszystkie faktury).
+              </p>
+            )}
+
+            {chunks && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span>
+                    Postęp: {doneCount} z {chunks.length} okresów · nowych faktur:{' '}
+                    <strong>{chunks.reduce((s, c) => s + (c.created ?? 0), 0)}</strong>
+                  </span>
+                  {!bulkBusy && chunks.some(c => c.status === 'error') && (
+                    <Button size="sm" variant="outline" onClick={retryFailed}>
+                      Ponów nieudane
+                    </Button>
+                  )}
+                </div>
+                <Progress value={(doneCount / chunks.length) * 100} />
+                {waitInfo && <p className="text-xs text-amber-600">{waitInfo}</p>}
+                <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
+                  {chunks.map(c => (
+                    <li key={c.from} className="flex items-center gap-2">
+                      {c.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+                      {c.status === 'running' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {c.status === 'error' && <AlertTriangle className="h-3.5 w-3.5 text-red-600" />}
+                      {c.status === 'waiting' && <span className="h-3.5 w-3.5 rounded-full border" />}
+                      <span className="tabular-nums">{pl(c.from)} – {pl(c.to)}</span>
+                      {c.status === 'done' && (
+                        <span className="text-muted-foreground">w KSeF {c.fetched}, nowych {c.created}</span>
+                      )}
+                      {c.message && <span className="truncate text-red-600" title={c.message}>{c.message}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Results Section */}
@@ -296,8 +531,8 @@ export function InvoiceImportModal({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Anuluj
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={bulkBusy}>
+            Zamknij
           </Button>
           <Button
             onClick={handleImport}
