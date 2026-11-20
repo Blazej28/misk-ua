@@ -1,0 +1,47 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { projectInvoices, projectTotals, type Project } from './projects'
+
+/** Ile dni przed terminem zwrotu kaucji wysyłamy przypomnienie. */
+export const RETENTION_REMINDER_DAYS_BEFORE = 30
+
+/**
+ * Dla projektów, którym zbliża się termin zwrotu kaucji gwarancyjnej
+ * (data zakończenia + X lat + Y miesięcy), tworzy powiadomienie w aplikacji. Raz na projekt.
+ * Wołane z codziennego crona.
+ */
+export async function runRetentionReminders(deadline?: number) {
+  const supabase = createServiceRoleClient()
+  const limit = new Date(Date.now() + RETENTION_REMINDER_DAYS_BEFORE * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('projects')
+    .select('*')
+    .is('reminder_sent_at', null)
+    .neq('status', 'settled')
+    .not('retention_due_date', 'is', null)
+    .lte('retention_due_date', limit)
+    .limit(200)
+  if (error) throw new Error(error.message)
+  const projects = (data ?? []) as Project[]
+  const invoices = await projectInvoices(projects.map(p => p.id))
+  let sent = 0
+  for (const p of projects) {
+    if (deadline && Date.now() > deadline) break
+    const t = projectTotals(invoices.filter(i => i.project_id === p.id))
+    const amount = t.retentionHeld.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: p.company_id,
+      title: `Kaucja do odebrania: ${p.name}`,
+      body:
+        `Termin zwrotu kaucji gwarancyjnej za projekt „${p.name}”${p.buyer_name ? ` (${p.buyer_name})` : ''} mija ${p.retention_due_date}. ` +
+        (t.retentionHeld > 0 ? `Zatrzymana kwota: ${amount} zł. ` : '') +
+        `Wystąp do zamawiającego o wypłatę.`,
+      type: 'retention_reminder',
+      status: 'unread',
+      metadata: { project_id: p.id, retention_due_date: p.retention_due_date, retention_held: t.retentionHeld, link: `/invoices/projects/${p.id}` },
+    })
+    if (insErr) continue
+    await supabase.from('projects').update({ reminder_sent_at: new Date().toISOString() }).eq('id', p.id)
+    sent++
+  }
+  return { checked: projects.length, sent }
+}

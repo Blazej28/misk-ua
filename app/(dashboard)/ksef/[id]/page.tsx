@@ -4,6 +4,8 @@ import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
+import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -14,6 +16,7 @@ interface Meta {
   seller_nip: string | null
   invoice_hash: string | null
   acquisition_date: string | null
+  subject_type?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -109,6 +112,13 @@ export default function KsefInvoicePreviewPage({
           </Button>
         </div>
       </div>
+
+      {meta?.subject_type === 'Subject1' && (
+        <div className="mx-auto max-w-4xl space-y-4">
+          <InvoicePaymentsPanel source="ksef" id={id} />
+          <InvoiceAttachmentsPanel source="ksef" id={id} />
+        </div>
+      )}
 
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">

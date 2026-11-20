@@ -1,0 +1,164 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { BellRing, FolderKanban, Loader2, Plus } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api } from './api'
+import { money } from './invoice-payments-panel'
+import { ProjectForm, emptyProject } from './project-form'
+
+export interface ProjectRow {
+  id: string
+  name: string
+  buyer_name: string | null
+  contract_number: string | null
+  end_date: string | null
+  retention_due_date: string | null
+  retention_percent: number | null
+  status: 'active' | 'finished' | 'settled'
+  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number }
+}
+
+export const PROJECT_STATUS: Record<string, string> = {
+  active: 'w trakcie',
+  finished: 'kaucja do odebrania',
+  settled: 'rozliczony',
+}
+
+const daysTo = (d: string) => Math.ceil((new Date(d + 'T00:00:00').getTime() - Date.now()) / 86400000)
+
+/** Projekty firmy: paczki faktur z kaucją gwarancyjną i terminem jej zwrotu. */
+export function ProjectsList({ companyId }: { companyId: string }) {
+  const router = useRouter()
+  const [rows, setRows] = useState<ProjectRow[] | null>(null)
+  const [open, setOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ projects: ProjectRow[] }>(`/api/projects?company_id=${companyId}`)
+      setRows(r.projects)
+    } catch (e) {
+      toast.error((e as Error).message)
+      setRows([])
+    }
+  }, [companyId])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const upcoming = (rows ?? []).filter(
+    p => p.status !== 'settled' && p.retention_due_date && daysTo(p.retention_due_date) <= 60 && p.totals.retentionHeld > 0,
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-xl font-semibold">Projekty</h2>
+          <p className="text-sm text-muted-foreground">Kilka faktur w jednej paczce, kaucja gwarancyjna i przypomnienie o jej zwrocie.</p>
+        </div>
+        <Button onClick={() => setOpen(true)}>
+          <Plus className="mr-2 h-4 w-4" /> Nowy projekt
+        </Button>
+      </div>
+
+      {upcoming.length > 0 && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+          <p className="flex items-center gap-2 font-medium">
+            <BellRing className="h-4 w-4 text-amber-600" /> Kaucje do odebrania
+          </p>
+          <ul className="mt-2 space-y-1">
+            {upcoming.map(p => {
+              const d = daysTo(p.retention_due_date!)
+              return (
+                <li key={p.id}>
+                  <Link href={`/invoices/projects/${p.id}`} className="font-medium text-primary hover:underline">
+                    {p.name}
+                  </Link>{' '}
+                  · {money(p.totals.retentionHeld)} · termin {p.retention_due_date}{' '}
+                  <span className="text-muted-foreground">({d < 0 ? `${-d} dni po terminie` : d === 0 ? 'dziś' : `za ${d} dni`})</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      {rows === null ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+        </p>
+      ) : rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center">
+          <FolderKanban className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="mt-2 font-medium">Brak projektów</p>
+          <p className="text-sm text-muted-foreground">Utwórz projekt i dołącz do niego faktury sprzedaży.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 font-medium">Projekt</th>
+                <th className="px-3 py-2 font-medium">Faktury</th>
+                <th className="px-3 py-2 text-right font-medium">Brutto</th>
+                <th className="px-3 py-2 text-right font-medium">Do zapłaty</th>
+                <th className="px-3 py-2 text-right font-medium">Kaucja zatrzymana</th>
+                <th className="px-3 py-2 font-medium">Zwrot kaucji</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(p => (
+                <tr key={p.id} className="cursor-pointer border-t hover:bg-muted/30" onClick={() => router.push(`/invoices/projects/${p.id}`)}>
+                  <td className="px-3 py-2">
+                    <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline" onClick={e => e.stopPropagation()}>
+                      {p.name}
+                    </Link>
+                    {p.buyer_name && <p className="text-xs text-muted-foreground">{p.buyer_name}</p>}
+                  </td>
+                  <td className="px-3 py-2">{p.totals.count}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.gross)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.remainingNow)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.retentionHeld)}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{p.retention_due_date ?? '—'}</td>
+                  <td className="px-3 py-2">{PROJECT_STATUS[p.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Nowy projekt</DialogTitle>
+            <DialogDescription>Po zapisaniu dołączysz do niego faktury sprzedaży.</DialogDescription>
+          </DialogHeader>
+          <ProjectForm
+            initial={emptyProject}
+            submitLabel="Utwórz projekt"
+            onCancel={() => setOpen(false)}
+            onSubmit={async v => {
+              try {
+                const r = await api<{ project: { id: string } }>('/api/projects', {
+                  method: 'POST',
+                  body: JSON.stringify({ company_id: companyId, ...v }),
+                })
+                setOpen(false)
+                router.push(`/invoices/projects/${r.project.id}`)
+              } catch (e) {
+                toast.error((e as Error).message)
+              }
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

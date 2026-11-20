@@ -4,7 +4,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
+import { FolderKanban,
   LayoutDashboard,
   FileText,
   FolderOpen,
@@ -107,6 +107,13 @@ export function AppSidebar() {
       title: 'Faktury', 
       icon: FileText, 
       href: '/invoices',
+      badge: null,
+      section: 'KSIĘGOWOŚĆ',
+    },
+    { 
+      title: 'Projekty', 
+      icon: FolderKanban, 
+      href: '/invoices/projects',
       badge: null,
       section: 'KSIĘGOWOŚĆ',
     },
@@ -214,6 +221,12 @@ export function AppSidebar() {
       title: 'Faktury', 
       icon: FileText, 
       href: '/invoices',
+      badge: null,
+    },
+    { 
+      title: 'Projekty', 
+      icon: FolderKanban, 
+      href: '/invoices/projects',
       badge: null,
     },
     { 

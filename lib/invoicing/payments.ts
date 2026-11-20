@@ -1,0 +1,197 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+
+/**
+ * Płatności (częściowe) i kaucja gwarancyjna dla faktur sprzedaży.
+ *
+ * Faktura sprzedaży może być wystawiona w aplikacji (sales_invoices, source 'app')
+ * albo pobrana z KSeF (ksef_imported_invoices z subject_type='Subject1', source 'ksef').
+ * Wszystkie wpłaty są w sales_invoice_payments; paid_amount i payment_status na fakturze
+ * są zawsze przeliczane z tej tabeli przez recalcPayments().
+ *
+ * Kaucja (retention_amount) to część brutto, którą kontrahent zatrzymuje do końca
+ * okresu gwarancji. Faktura z zapłaconym wszystkim poza kaucją ma status 'partial'
+ * i w UI pokazuje się jako „kaucja zatrzymana”.
+ */
+
+export type InvoiceSource = 'app' | 'ksef'
+export interface InvoiceRef {
+  source: InvoiceSource
+  id: string
+}
+
+export interface PaymentTarget {
+  source: InvoiceSource
+  id: string
+  company_id: string
+  number: string | null
+  buyer_name: string | null
+  buyer_nip: string | null
+  issue_date: string | null
+  due_date: string | null
+  currency: string
+  gross: number
+  paid_amount: number
+  payment_status: string
+  retention_amount: number
+  retention_due_date: string | null
+  retention_released_at: string | null
+  project_id: string | null
+  status: string
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+export function parseRef(source: unknown, id: unknown): InvoiceRef | null {
+  if ((source !== 'app' && source !== 'ksef') || typeof id !== 'string' || !id) return null
+  return { source, id }
+}
+
+/** Kolumna w sales_invoice_payments / sales_invoice_attachments wskazująca fakturę. */
+export function refColumn(source: InvoiceSource) {
+  return source === 'app' ? 'invoice_id' : 'ksef_invoice_id'
+}
+
+export function tableFor(source: InvoiceSource) {
+  return source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices'
+}
+
+const APP_COLS =
+  'id, company_id, number, buyer_name, buyer_nip, issue_date, due_date, currency, gross_total, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, status'
+const KSEF_COLS =
+  'id, company_id, invoice_number, buyer_name, buyer_nip, issue_date, currency, gross_amount, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, subject_type'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function toTarget(source: InvoiceSource, r: any): PaymentTarget {
+  return {
+    source,
+    id: r.id,
+    company_id: r.company_id,
+    number: (source === 'app' ? r.number : r.invoice_number) ?? null,
+    buyer_name: r.buyer_name ?? null,
+    buyer_nip: r.buyer_nip ?? null,
+    issue_date: r.issue_date ?? null,
+    due_date: r.due_date ?? null,
+    currency: r.currency ?? 'PLN',
+    gross: Number((source === 'app' ? r.gross_total : r.gross_amount) ?? 0),
+    paid_amount: Number(r.paid_amount ?? 0),
+    payment_status: r.payment_status ?? 'unpaid',
+    retention_amount: Number(r.retention_amount ?? 0),
+    retention_due_date: r.retention_due_date ?? null,
+    retention_released_at: r.retention_released_at ?? null,
+    project_id: r.project_id ?? null,
+    status: source === 'app' ? r.status : 'issued',
+  }
+}
+
+export const TARGET_COLUMNS = { app: APP_COLS, ksef: KSEF_COLS }
+
+export async function loadTarget(ref: InvoiceRef): Promise<PaymentTarget | null> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from(tableFor(ref.source)).select(TARGET_COLUMNS[ref.source]).eq('id', ref.id).maybeSingle()
+  if (!data) return null
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (ref.source === 'ksef' && (data as any).subject_type !== 'Subject1') return null
+  return toTarget(ref.source, data)
+}
+
+/** Status płatności z kwot. 'partial' obejmuje też fakturę z zatrzymaną kaucją. */
+export function paymentStatusFor(gross: number, paid: number): 'unpaid' | 'partial' | 'paid' {
+  if (gross > 0 && paid >= gross - 0.005) return 'paid'
+  if (paid > 0.005) return 'partial'
+  return 'unpaid'
+}
+
+/** Rozbicie kwot faktury na to, co płatne teraz, i kaucję. */
+export function paymentSummary(t: Pick<PaymentTarget, 'gross' | 'paid_amount' | 'retention_amount'>) {
+  const gross = round2(t.gross)
+  const retention = round2(Math.min(Math.max(t.retention_amount, 0), gross))
+  const paid = round2(t.paid_amount)
+  const dueNow = round2(gross - retention)
+  const remainingNow = round2(Math.max(0, dueNow - paid))
+  const retentionPaid = round2(Math.max(0, Math.min(retention, paid - dueNow)))
+  const retentionHeld = round2(retention - retentionPaid)
+  const remaining = round2(Math.max(0, gross - paid))
+  return {
+    gross,
+    retention,
+    paid,
+    dueNow,
+    remainingNow,
+    retentionHeld,
+    remaining,
+    retentionWithheld: retention > 0 && remainingNow === 0 && retentionHeld > 0,
+  }
+}
+
+/** Przelicza paid_amount, payment_status (i paid_at) faktury z sales_invoice_payments. */
+export async function recalcPayments(ref: InvoiceRef) {
+  const supabase = createServiceRoleClient()
+  const { data: rows, error } = await supabase
+    .from('sales_invoice_payments')
+    .select('amount, payment_date, kind')
+    .eq(refColumn(ref.source), ref.id)
+  if (error) throw new Error(error.message)
+  const target = await loadTarget(ref)
+  if (!target) return null
+  const paid = round2((rows ?? []).reduce((s, r) => s + Number(r.amount), 0))
+  const status = paymentStatusFor(target.gross, paid)
+  const lastDate = (rows ?? []).map(r => r.payment_date as string).sort().pop() ?? null
+  const releaseDate =
+    (rows ?? [])
+      .filter(r => r.kind === 'retention_release')
+      .map(r => r.payment_date as string)
+      .sort()
+      .pop() ?? null
+  const update: Record<string, unknown> = {
+    paid_amount: paid,
+    payment_status: status,
+    paid_at: status === 'paid' ? lastDate : null,
+    retention_released_at: target.retention_amount > 0 && status === 'paid' ? releaseDate ?? lastDate : null,
+  }
+  if (ref.source === 'app') update.updated_at = new Date().toISOString()
+  const { error: upErr } = await supabase.from(tableFor(ref.source)).update(update).eq('id', ref.id)
+  if (upErr) throw new Error(upErr.message)
+  return { ...target, paid_amount: paid, payment_status: status }
+}
+
+/**
+ * Szybkie „zapłacona / niezapłacona” z listy faktur.
+ * Zapłacona: dopisuje wpłatę na brakującą kwotę. Niezapłacona: usuwa ręczne wpłaty.
+ */
+export async function markPaid(ref: InvoiceRef, paid: boolean, userId: string | null) {
+  const supabase = createServiceRoleClient()
+  const t = await loadTarget(ref)
+  if (!t) throw new Error('Nie znaleziono faktury')
+  if (paid) {
+    const missing = round2(t.gross - t.paid_amount)
+    if (missing > 0) {
+      const { error } = await supabase.from('sales_invoice_payments').insert({
+        company_id: t.company_id,
+        [refColumn(ref.source)]: ref.id,
+        amount: missing,
+        payment_date: new Date().toISOString().slice(0, 10),
+        method: 'transfer',
+        kind: t.retention_amount > 0 && t.paid_amount >= t.gross - t.retention_amount - 0.005 ? 'retention_release' : 'payment',
+        note: 'Oznaczono jako zapłaconą',
+        source: 'manual',
+        created_by: userId,
+      })
+      if (error) throw new Error(error.message)
+    }
+  } else {
+    const { error } = await supabase.from('sales_invoice_payments').delete().eq(refColumn(ref.source), ref.id).eq('source', 'manual')
+    if (error) throw new Error(error.message)
+  }
+  return recalcPayments(ref)
+}
+
+/** Data przypomnienia: data zakończenia + X lat + Y miesięcy (koniec miesiąca, gdy dzień nie istnieje). */
+export function addYearsMonths(date: string, years: number, months: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const total = (m - 1) + (years || 0) * 12 + (months || 0)
+  const ny = y + Math.floor(total / 12)
+  const nm = total % 12
+  const lastDay = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate()
+  const day = Math.min(d, lastDay)
+  return `${ny}-${String(nm + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}

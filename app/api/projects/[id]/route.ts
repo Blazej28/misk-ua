@@ -1,0 +1,117 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { paymentSummary, toTarget, TARGET_COLUMNS, parseRef } from '@/lib/invoicing/payments'
+import {
+  assignInvoiceToProject,
+  projectFields,
+  projectInvoices,
+  projectTotals,
+  syncProjectDueDate,
+  type Project,
+} from '@/lib/invoicing/projects'
+
+export const dynamic = 'force-dynamic'
+
+async function loadProject(id: string) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('projects').select('*').eq('id', id).maybeSingle()
+  return data as Project | null
+}
+
+/** GET /api/projects/[id] — projekt, jego faktury i faktury sprzedaży bez projektu (do dołączenia). */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const p = await loadProject(id)
+  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  const g = await guardCompany(p.company_id)
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const invoices = await projectInvoices([id])
+  const [app, ksef] = await Promise.all([
+    supabase
+      .from('sales_invoices')
+      .select(TARGET_COLUMNS.app)
+      .eq('company_id', p.company_id)
+      .eq('status', 'issued')
+      .is('project_id', null)
+      .order('issue_date', { ascending: false })
+      .limit(300),
+    supabase
+      .from('ksef_imported_invoices')
+      .select(TARGET_COLUMNS.ksef)
+      .eq('company_id', p.company_id)
+      .eq('subject_type', 'Subject1')
+      .is('project_id', null)
+      .order('issue_date', { ascending: false })
+      .limit(300),
+  ])
+  const available = [...(app.data ?? []).map(r => toTarget('app', r)), ...(ksef.data ?? []).map(r => toTarget('ksef', r))]
+    .map(t => ({ ...t, summary: paymentSummary(t) }))
+    .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
+  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), available })
+}
+
+/**
+ * PUT /api/projects/[id]
+ *  - pola projektu (jak przy POST /api/projects), albo
+ *  - { add: [{source,id}], remove: [{source,id}] } — dołączanie / odpinanie faktur.
+ */
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const p = await loadProject(id)
+  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  const g = await guardCompany(p.company_id)
+  if (g.error) return g.error
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const supabase = createServiceRoleClient()
+  try {
+    if (Array.isArray(body.add) || Array.isArray(body.remove)) {
+      for (const r of (body.add as { source: unknown; id: unknown }[]) ?? []) {
+        const ref = parseRef(r?.source, r?.id)
+        if (!ref) continue
+        const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('company_id').eq('id', ref.id).maybeSingle()
+        if (data?.company_id !== p.company_id) continue
+        await assignInvoiceToProject(ref, p)
+      }
+      for (const r of (body.remove as { source: unknown; id: unknown }[]) ?? []) {
+        const ref = parseRef(r?.source, r?.id)
+        if (!ref) continue
+        const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('company_id, project_id').eq('id', ref.id).maybeSingle()
+        if (data?.project_id !== p.id) continue
+        await assignInvoiceToProject(ref, null)
+      }
+      return NextResponse.json({ ok: true })
+    }
+    const fields = projectFields({ ...p, ...body })
+    const dueChanged = fields.retention_due_date !== p.retention_due_date
+    const { data, error } = await supabase
+      .from('projects')
+      .update({
+        ...fields,
+        ...(dueChanged ? { reminder_sent_at: null } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select('*')
+      .single()
+    if (error) return dbError(error.message)
+    if (dueChanged) await syncProjectDueDate(data as Project)
+    return NextResponse.json({ project: data })
+  } catch (e) {
+    return dbError((e as Error).message)
+  }
+}
+
+/** DELETE /api/projects/[id] — usuwa projekt; faktury zostają (bez projektu). */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const p = await loadProject(id)
+  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  const g = await guardCompany(p.company_id)
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const { error } = await supabase.from('projects').delete().eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
+}

@@ -1,0 +1,322 @@
+'use client'
+
+import { use, useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { ArrowLeft, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api } from '@/components/invoicing/api'
+import { money, paymentBadge } from '@/components/invoicing/invoice-payments-panel'
+import { ProjectForm, projectToForm } from '@/components/invoicing/project-form'
+import { PROJECT_STATUS } from '@/components/invoicing/projects-list'
+
+interface Summary {
+  gross: number
+  retention: number
+  paid: number
+  remainingNow: number
+  retentionHeld: number
+  remaining: number
+  retentionWithheld: boolean
+}
+interface Inv {
+  source: 'app' | 'ksef'
+  id: string
+  number: string | null
+  buyer_name: string | null
+  buyer_nip: string | null
+  issue_date: string | null
+  currency: string
+  payment_status: string
+  retention_due_date: string | null
+  summary: Summary
+}
+interface Data {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  project: any
+  invoices: Inv[]
+  totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number }
+  available: Inv[]
+}
+
+const invLink = (i: Inv) => (i.source === 'app' ? `/invoices/sales/${i.id}` : `/ksef/${i.id}?from=invoices`)
+const key = (i: Inv) => `${i.source}:${i.id}`
+
+export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
+  const router = useRouter()
+  const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [filter, setFilter] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api<Data>(`/api/projects/${id}`))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [id])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const available = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return (data?.available ?? []).filter(
+      i => !q || [i.number, i.buyer_name, i.buyer_nip].some(v => (v ?? '').toLowerCase().includes(q)),
+    )
+  }, [data, filter])
+
+  const changeInvoices = async (body: object, ok: string) => {
+    setBusy(true)
+    try {
+      await api(`/api/projects/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+      toast.success(ok)
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (error) return <div className="p-6 text-destructive">{error}</div>
+  if (!data) {
+    return (
+      <div className="flex items-center gap-2 p-6 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+      </div>
+    )
+  }
+  const p = data.project
+  const t = data.totals
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/invoices?tab=projects">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold">{p.name}</h1>
+            <p className="text-sm text-muted-foreground">
+              {[p.buyer_name, p.buyer_nip && `NIP ${p.buyer_nip}`, p.contract_number && `umowa ${p.contract_number}`].filter(Boolean).join(' · ') ||
+                'Bez danych zamawiającego'}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <Badge variant="outline">{PROJECT_STATUS[p.status]}</Badge>
+              {p.end_date && <Badge variant="secondary">zakończenie {p.end_date}</Badge>}
+              {p.retention_due_date && <Badge variant="secondary">zwrot kaucji {p.retention_due_date}</Badge>}
+              {p.retention_percent && <Badge variant="secondary">kaucja {p.retention_percent}%</Badge>}
+            </div>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setEditing(e => !e)}>
+            <Pencil className="mr-2 h-4 w-4" /> Edytuj
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              if (!window.confirm('Usunąć projekt? Faktury zostaną, tylko odłączone od projektu.')) return
+              try {
+                await api(`/api/projects/${id}`, { method: 'DELETE' })
+                router.push('/invoices?tab=projects')
+              } catch (e) {
+                toast.error((e as Error).message)
+              }
+            }}
+          >
+            <Trash2 className="mr-2 h-4 w-4" /> Usuń
+          </Button>
+        </div>
+      </div>
+
+      {editing && (
+        <div className="rounded-lg border p-4">
+          <ProjectForm
+            initial={projectToForm(p)}
+            onCancel={() => setEditing(false)}
+            onSubmit={async v => {
+              try {
+                await api(`/api/projects/${id}`, { method: 'PUT', body: JSON.stringify(v) })
+                toast.success('Zapisano projekt')
+                setEditing(false)
+                await load()
+              } catch (e) {
+                toast.error((e as Error).message)
+              }
+            }}
+          />
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-5">
+        <Stat label="Faktury" value={String(t.count)} />
+        <Stat label="Brutto razem" value={money(t.gross)} />
+        <Stat label="Zapłacono" value={money(t.paid)} />
+        <Stat label="Do zapłaty teraz" value={money(t.remainingNow)} />
+        <Stat label="Kaucja zatrzymana" value={money(t.retentionHeld)} hint={t.retention > 0 ? `z ${money(t.retention)}` : undefined} />
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">Faktury w projekcie</h2>
+          <Button
+            size="sm"
+            onClick={() => {
+              setPicked(new Set())
+              setFilter(p.buyer_nip ?? '')
+              setPicking(true)
+            }}
+          >
+            <Plus className="mr-1 h-4 w-4" /> Dołącz faktury
+          </Button>
+        </div>
+        {data.invoices.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            Brak faktur. Dołącz faktury sprzedaży wystawione w aplikacji albo pobrane z KSeF.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Numer</th>
+                  <th className="px-3 py-2 font-medium">Data</th>
+                  <th className="px-3 py-2 text-right font-medium">Brutto</th>
+                  <th className="px-3 py-2 text-right font-medium">Zapłacono</th>
+                  <th className="px-3 py-2 text-right font-medium">Kaucja</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.invoices.map(i => {
+                  const b = paymentBadge(i.payment_status, i.summary)
+                  return (
+                    <tr key={key(i)} className="border-t">
+                      <td className="px-3 py-2">
+                        <Link href={invLink(i)} className="font-medium text-primary hover:underline">
+                          {i.number ?? 'bez numeru'}
+                        </Link>
+                        {i.source === 'ksef' && <span className="ml-1 text-xs text-muted-foreground">KSeF</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2">{i.issue_date}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.gross, i.currency)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.paid, i.currency)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                        {i.summary.retention > 0 ? money(i.summary.retentionHeld, i.currency) : '—'}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${b.className}`}>{b.label}</span>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          title="Odłącz od projektu"
+                          disabled={busy}
+                          onClick={() => changeInvoices({ remove: [{ source: i.source, id: i.id }] }, 'Odłączono fakturę')}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Wpłaty (także częściowe), kaucję i protokół przerobowy dodajesz w karcie każdej faktury. Faktura dołączona do projektu z
+          ustawionym procentem kaucji dostaje kaucję wyliczoną automatycznie.
+        </p>
+      </div>
+
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Dołącz faktury do projektu</DialogTitle>
+            <DialogDescription>Wystawione faktury sprzedaży, które nie należą jeszcze do żadnego projektu.</DialogDescription>
+          </DialogHeader>
+          <Input placeholder="Szukaj po numerze, nazwie lub NIP" value={filter} onChange={e => setFilter(e.target.value)} />
+          {available.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Brak faktur do dołączenia.</p>
+          ) : (
+            <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-md border text-sm">
+              {available.map(i => (
+                <li key={key(i)}>
+                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40">
+                    <Checkbox
+                      checked={picked.has(key(i))}
+                      onCheckedChange={v =>
+                        setPicked(prev => {
+                          const n = new Set(prev)
+                          if (v) n.add(key(i))
+                          else n.delete(key(i))
+                          return n
+                        })
+                      }
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium">{i.number ?? 'bez numeru'}</span>
+                      {i.source === 'ksef' && <span className="ml-1 text-xs text-muted-foreground">KSeF</span>}
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {i.issue_date} · {i.buyer_name ?? '—'}
+                        {i.buyer_nip ? ` · ${i.buyer_nip}` : ''}
+                      </span>
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">{money(i.summary.gross, i.currency)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPicking(false)}>
+              Anuluj
+            </Button>
+            <Button
+              disabled={!picked.size || busy}
+              onClick={async () => {
+                const add = [...picked].map(k => {
+                  const [source, iid] = k.split(':')
+                  return { source, id: iid }
+                })
+                await changeInvoices({ add }, `Dołączono ${add.length} faktur(y)`)
+                setPicking(false)
+              }}
+            >
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Dołącz ({picked.size})
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-lg font-semibold tabular-nums">{value}</p>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}

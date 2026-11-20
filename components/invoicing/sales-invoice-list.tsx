@@ -89,12 +89,17 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const togglePaid = async (r: SalesInvoiceListRow) => {
     const paid = r.payment_status !== 'paid'
     try {
-      if (r.source === 'ksef') {
-        await api(`/api/ksef/inbox/${r.id}`, { method: 'PATCH', body: JSON.stringify({ payment_status: paid ? 'paid' : 'unpaid' }) })
-      } else {
-        await api(`/api/invoicing/invoices/${r.id}/payment`, { method: 'POST', body: JSON.stringify({ paid }) })
-      }
-      setRows(prev => prev.map(x => (x.id === r.id && x.source === r.source ? { ...x, payment_status: paid ? 'paid' : 'unpaid' } : x)))
+      if (!paid && r.payment_status === 'partial' && !window.confirm('Faktura ma wpłaty częściowe. Usunąć wszystkie ręcznie dodane wpłaty?')) return
+      const res = await api<{ invoice: { payment_status: string; paid_amount: number } | null }>('/api/invoicing/payments/mark', {
+        method: 'POST',
+        body: JSON.stringify({ source: r.source === 'ksef' ? 'ksef' : 'app', id: r.id, paid }),
+      })
+      const ps = res.invoice?.payment_status ?? (paid ? 'paid' : 'unpaid')
+      setRows(prev =>
+        prev.map(x =>
+          x.id === r.id && x.source === r.source ? { ...x, payment_status: ps, paid_amount: res.invoice?.paid_amount ?? x.paid_amount } : x,
+        ),
+      )
       toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
       if (unpaid && paid) setRows(prev => prev.filter(x => !(x.id === r.id && x.source === r.source)))
     } catch (e) {
@@ -267,10 +272,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
                             r.payment_status === 'paid'
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                              : r.payment_status === 'partial'
+                                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                           }`}
                         >
-                          {r.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
+                          {r.payment_status === 'paid' ? 'zapłacona' : r.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
                         </button>
                       )}
                     </TableCell>

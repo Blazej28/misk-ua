@@ -7,6 +7,8 @@ import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2,
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
+import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import {
   api,
@@ -283,6 +285,9 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           </ul>
         </div>
       )}
+
+      {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
+      {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
         <InvoicePreview invoice={inv} items={data.items} />
