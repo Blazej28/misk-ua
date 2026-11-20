@@ -19,6 +19,13 @@ import {
 import bcrypt from 'bcryptjs'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
 
+function onlyOneSuperAdmin() {
+  return NextResponse.json(
+    { success: false, error: 'Superadmin jest tylko jeden (administrator aplikacji). Tej roli nie można nadać ani odebrać.' },
+    { status: 400 },
+  )
+}
+
 // GET - fetch data for nimda panel
 export async function GET(request: NextRequest) {
   const guard = await requireSuperAdmin()
@@ -150,59 +157,9 @@ export async function POST(request: NextRequest) {
     const { action } = body
     
     switch (action) {
-      // Włączenie / wyłączenie roli superadmina dla konta
-      case 'set-superadmin': {
-        const { userId, enabled } = body as { userId?: string; enabled?: boolean }
-        if (!userId) return NextResponse.json({ success: false, error: 'Brak userId' }, { status: 400 })
-        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
-        const { data: target } = await supabase
-          .from('users')
-          .select('id, role, role_before_superadmin')
-          .eq('id', userId)
-          .maybeSingle()
-        if (!target) return NextResponse.json({ success: false, error: 'Nie znaleziono użytkownika' }, { status: 404 })
-
-        if (enabled) {
-          if (target.role === 'super_admin') return NextResponse.json({ success: true })
-          const { error } = await supabase
-            .from('users')
-            .update({ role: 'super_admin', role_before_superadmin: target.role, updated_at: new Date().toISOString() })
-            .eq('id', userId)
-          if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-          return NextResponse.json({ success: true })
-        }
-
-        if (target.role !== 'super_admin') return NextResponse.json({ success: true })
-        if (userId === admin.id) {
-          return NextResponse.json(
-            { success: false, error: 'Nie możesz odebrać superadmina samemu sobie' },
-            { status: 400 },
-          )
-        }
-        const { count } = await supabase
-          .from('users')
-          .select('id', { count: 'exact', head: true })
-          .eq('role', 'super_admin')
-        if ((count ?? 0) <= 1) {
-          return NextResponse.json(
-            { success: false, error: 'Musi zostać co najmniej jeden superadmin' },
-            { status: 400 },
-          )
-        }
-        const { error } = await supabase
-          .from('users')
-          .update({
-            role: target.role_before_superadmin || 'client',
-            role_before_superadmin: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', userId)
-        if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-        return NextResponse.json({ success: true })
-      }
-
       case 'create-user': {
         const { email, name, role, phone, password } = body
+        if (role === 'super_admin') return onlyOneSuperAdmin()
         const password_hash = password ? await bcrypt.hash(password, 10) : await bcrypt.hash('12345678', 10)
         const result = await createUser({ email, name, role, phone, password_hash })
         return NextResponse.json(result)
@@ -210,12 +167,23 @@ export async function POST(request: NextRequest) {
       
       case 'update-user': {
         const { userId, updates } = body
+        // Superadmin jest jeden (administrator aplikacji): roli nie można nadać ani odebrać z panelu
+        if (updates && 'role' in updates) {
+          const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+          const { data: target } = await supabase.from('users').select('role').eq('id', userId).maybeSingle()
+          if (updates.role === 'super_admin' || (target?.role === 'super_admin' && updates.role !== 'super_admin')) {
+            return onlyOneSuperAdmin()
+          }
+        }
         const result = await updateUser(userId, updates)
         return NextResponse.json(result)
       }
       
       case 'delete-user': {
         const { userId } = body
+        if (userId === admin.id) {
+          return NextResponse.json({ success: false, error: 'Nie można usunąć konta superadmina' }, { status: 400 })
+        }
         const result = await deleteUser(userId)
         return NextResponse.json(result)
       }
@@ -346,6 +314,7 @@ export async function POST(request: NextRequest) {
       case 'get-or-create-user': {
         // Get user by email or create new one
         const { email, name, role: globalRole } = body
+        if (globalRole === 'super_admin') return onlyOneSuperAdmin()
         const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         // Check if user exists

@@ -7,7 +7,7 @@ import {
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
-  Pause, Play, Bell, Key, AlertCircle, Archive, ShieldCheck, ShieldOff
+  Pause, Play, Bell, Key, AlertCircle, Archive
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -795,36 +795,6 @@ export default function NimdaPage() {
     }
   }
   
-  const handleSetSuperAdmin = (userId: string, userName: string, enabled: boolean) => {
-    setConfirmation({
-      open: true,
-      title: enabled ? 'Włączyć superadmina?' : 'Wyłączyć superadmina?',
-      description: enabled
-        ? `${userName} zobaczy wszystkie firmy i ten panel, w tym usunięte podmioty.`
-        : `${userName} wróci do poprzedniej roli i straci dostęp do tego panelu.`,
-      confirmLabel: enabled ? 'Włącz' : 'Wyłącz',
-      cancelLabel: 'Anuluj',
-      variant: enabled ? 'warning' : 'danger',
-      loading: false,
-      onConfirm: async () => {
-        setConfirmation(initialConfirmationState)
-        try {
-          const res = await fetch('/api/nimda', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'set-superadmin', userId, enabled }),
-          })
-          const data = await res.json()
-          if (!res.ok || !data.success) throw new Error(data.error || 'Nie udało się')
-          toast.success(enabled ? `${userName} jest teraz superadminem` : `Wyłączono superadmina dla ${userName}`)
-          fetchData()
-        } catch (e) {
-          toast.error(e instanceof Error ? e.message : 'Nie udało się')
-        }
-      },
-    })
-  }
-
   const handleDeleteUser = async (userId: string, userName?: string) => {
     setConfirmation({
       open: true,
@@ -1568,23 +1538,6 @@ export default function NimdaPage() {
                             <Edit className="h-4 w-4 mr-2" />
                             Edytuj
                           </DropdownMenuItem>
-                          {user.role === 'super_admin' ? (
-                            <DropdownMenuItem
-                              className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
-                              onClick={() => handleSetSuperAdmin(user.id, user.name, false)}
-                            >
-                              <ShieldOff className="h-4 w-4 mr-2" />
-                              Wyłącz superadmina
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              className="text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 cursor-pointer"
-                              onClick={() => handleSetSuperAdmin(user.id, user.name, true)}
-                            >
-                              <ShieldCheck className="h-4 w-4 mr-2" />
-                              Włącz superadmina
-                            </DropdownMenuItem>
-                          )}
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 
                             className="text-red-400 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
@@ -2600,7 +2553,6 @@ export default function NimdaPage() {
                   <SelectItem value="client" className="text-white hover:bg-zinc-800">Klient</SelectItem>
                   <SelectItem value="accountant" className="text-white hover:bg-zinc-800">Księgowa</SelectItem>
                   <SelectItem value="accountant_admin" className="text-white hover:bg-zinc-800">Administrator biura</SelectItem>
-                  <SelectItem value="super_admin" className="text-white hover:bg-zinc-800">Super Admin</SelectItem>
                 </SelectContent>
               </Select>
             </div>
