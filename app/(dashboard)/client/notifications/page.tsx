@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import {
   Bell,
   BellRing,
@@ -72,6 +73,11 @@ export default function ClientNotificationsPage() {
   }, [activeCompany?.id, currentUser.id])
 
   // Oznacz jako przeczytane
+  const markAllAsRead = () => {
+    const ids = notifications.filter(n => n.status === 'unread').map(n => n.id)
+    if (ids.length) markAsRead(ids)
+  }
+
   const markAsRead = async (notificationIds: string[]) => {
     try {
       const response = await fetch('/api/notifications', {
@@ -247,6 +253,13 @@ export default function ClientNotificationsPage() {
                           <CardDescription className="mt-1">
                             {notification.body}
                           </CardDescription>
+                          {typeof notification.metadata?.link === 'string' && notification.metadata.link.startsWith('/') && !notification.metadata.link.startsWith('//') && (
+                            <Button asChild variant="link" size="sm" className="mt-1 h-auto p-0">
+                              <Link href={notification.metadata.link} onClick={() => isUnread && markAsRead([notification.id])}>
+                                Otwórz
+                              </Link>
+                            </Button>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

@@ -1,0 +1,111 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Bell } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useApp } from '@/lib/context'
+
+interface Notification {
+  id: string
+  title: string
+  body: string
+  status: string
+  created_at: string
+  metadata?: { link?: string } | null
+}
+
+/** Odnośnik z powiadomienia — tylko ścieżki wewnątrz aplikacji. */
+const safeLink = (l: unknown) => (typeof l === 'string' && l.startsWith('/') && !l.startsWith('//') ? l : null)
+
+/** Dzwonek w nagłówku: prawdziwe powiadomienia aktywnej firmy (m.in. operacje z wyciągu bez pokrycia w fakturach). */
+export function NotificationsBell() {
+  const { activeCompany, currentUser } = useApp()
+  const router = useRouter()
+  const [items, setItems] = useState<Notification[]>([])
+  const [unread, setUnread] = useState(0)
+  const cid = activeCompany?.id
+
+  const load = useCallback(async () => {
+    if (!cid) return
+    try {
+      const qs = new URLSearchParams({ company_id: cid, status: 'all' })
+      if (currentUser?.id) qs.set('user_id', currentUser.id)
+      const r = await fetch(`/api/notifications?${qs}`)
+      if (!r.ok) return
+      const j = await r.json()
+      setItems((j.notifications ?? []).slice(0, 6))
+      setUnread(j.unread_count ?? 0)
+    } catch {
+      // brak sieci — zostaw poprzedni stan
+    }
+  }, [cid, currentUser?.id])
+
+  useEffect(() => {
+    setItems([])
+    setUnread(0)
+    load()
+    const t = setInterval(load, 60000)
+    const onFocus = () => load()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [load])
+
+  const open = async (n: Notification) => {
+    if (n.status === 'unread') {
+      setItems(list => list.map(x => (x.id === n.id ? { ...x, status: 'read' } : x)))
+      setUnread(u => Math.max(0, u - 1))
+      fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notification_ids: [n.id], status: 'read' }),
+      }).catch(() => {})
+    }
+    router.push(safeLink(n.metadata?.link) ?? '/client/notifications')
+  }
+
+  return (
+    <DropdownMenu onOpenChange={o => o && load()}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="relative rounded-xl text-muted-foreground hover:text-foreground" aria-label="Powiadomienia">
+          <Bell className="h-[18px] w-[18px]" />
+          {unread > 0 && (
+            <Badge className="absolute -top-0.5 -right-0.5 h-[18px] min-w-[18px] rounded-full border-0 p-0 px-1 flex items-center justify-center text-[10px] font-bold bg-[linear-gradient(140deg,oklch(0.68_0.21_25),oklch(0.58_0.22_20))] text-white ring-2 ring-background shadow-[0_4px_10px_-2px_oklch(0.6_0.22_25/0.5)]">
+              {unread > 99 ? '99+' : unread}
+            </Badge>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel>Powiadomienia</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {items.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">Brak powiadomień.</div>}
+        {items.map(n => (
+          <DropdownMenuItem key={n.id} onClick={() => open(n)} className="flex cursor-pointer flex-col items-start gap-1">
+            <div className="flex w-full items-center gap-2">
+              <span className="text-sm font-medium">{n.title}</span>
+              {n.status === 'unread' && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />}
+            </div>
+            <span className="line-clamp-3 text-xs text-muted-foreground">{n.body}</span>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push('/client/notifications')} className="cursor-pointer justify-center text-center text-primary">
+          Zobacz wszystkie
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

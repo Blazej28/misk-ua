@@ -228,10 +228,12 @@ export function InvoiceTable({
                       className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
                         invoice.payment_status === 'paid'
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                          : invoice.payment_status === 'partial'
+                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                       }`}
                     >
-                      {invoice.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
+                      {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
                     </button>
                   </TableCell>
                 ) : (

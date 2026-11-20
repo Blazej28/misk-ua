@@ -3,6 +3,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { parseRef } from '@/lib/invoicing/payments'
 import { applyMatch, undoMatch, type BankTx } from '@/lib/bank/matching'
+import { applyPurchaseMatch, loadPurchase } from '@/lib/bank/purchase'
+import { parseSplitPayment } from '@/lib/bank/purchase-rank'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +20,8 @@ async function load(id: string) {
 
 /**
  * POST /api/invoicing/bank/transactions/[id]
- *   { action: 'match', parts: [{ source, id, amount }] } — rozlicz wpłatę na faktury
+ *   { action: 'match', parts: [{ source, id, amount }] } — rozlicz wpłatę na faktury sprzedaży (source 'app' | 'ksef')
+ *     albo wydatek na faktury zakupowe z KSeF (source 'purchase')
  *   { action: 'ignore' | 'restore' } — pomiń operację / przywróć do rozliczenia
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +38,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true })
   }
   if (body.action !== 'match') return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
-  if (tx.amount <= 0) return NextResponse.json({ error: 'Dopasować można tylko wpływ' }, { status: 400 })
+  if (tx.amount < 0) return matchPurchase(tx, body.parts ?? [], g.user.id)
+  if (tx.amount === 0) return NextResponse.json({ error: 'Operacja ma zerową kwotę' }, { status: 400 })
   const parts = []
   for (const p of body.parts ?? []) {
     const ref = parseRef(p.source, p.id)
@@ -71,5 +75,29 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ ok: true })
   } catch (e) {
     return dbError((e as Error).message)
+  }
+}
+
+/** Wydatek → faktury zakupowe (tylko faktury zakupowe tej samej firmy). */
+async function matchPurchase(tx: BankTx, raw: { source: string; id: string; amount: number }[], userId: string) {
+  const mpp = parseSplitPayment(tx.title)
+  const parts = []
+  for (const p of raw) {
+    const amount = Math.round(Number(p.amount) * 100) / 100
+    if (p.source !== 'purchase' || typeof p.id !== 'string' || !p.id || !(amount > 0)) {
+      return NextResponse.json({ error: 'Nieprawidłowa pozycja dopasowania' }, { status: 400 })
+    }
+    const inv = await loadPurchase(tx.company_id, p.id)
+    if (!inv) return NextResponse.json({ error: 'Faktura zakupowa nie należy do tej firmy' }, { status: 400 })
+    if ((inv.currency || 'PLN') !== (tx.currency || 'PLN')) return NextResponse.json({ error: 'Waluta faktury różni się od waluty operacji' }, { status: 400 })
+    const split = !!mpp || (inv.vat > 0 && Math.abs(amount - (inv.gross - inv.vat)) < 0.01)
+    parts.push({ id: inv.id, amount, split_payment: split, vat_amount: split ? (mpp?.vat ?? inv.vat) : null })
+  }
+  if (!parts.length) return NextResponse.json({ error: 'Wybierz fakturę' }, { status: 400 })
+  try {
+    const matched = await applyPurchaseMatch(tx, parts, userId)
+    return NextResponse.json({ ok: true, matched_amount: matched })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 })
   }
 }
