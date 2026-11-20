@@ -1,0 +1,723 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FileSignature,
+  FileText,
+  Inbox,
+  Loader2,
+  Mail,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  Send,
+  X,
+  XCircle,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useApp } from '@/lib/context'
+
+interface ThreadItem {
+  id: string
+  subject: string
+  last_message_at: string
+  last_message: { body: string; sender: string } | null
+  participants: string[]
+  unread: number
+  to_sign: number
+}
+interface Recipient {
+  id: string
+  name: string
+  email: string
+  roles: string[]
+}
+interface Signature {
+  user: string
+  status: 'signed' | 'rejected'
+  note: string | null
+  signed_file_name: string | null
+  signed_file_url: string | null
+  created_at: string
+}
+interface Attachment {
+  id: string
+  file_name: string
+  mime_type: string | null
+  file_size: number | null
+  url: string | null
+  needs_signature: boolean
+  can_sign: boolean
+  signatures: Signature[]
+  waiting_for: string[]
+}
+interface Message {
+  id: string
+  sender: string
+  mine: boolean
+  body: string
+  created_at: string
+  attachments: Attachment[]
+}
+interface ThreadDetail {
+  thread: { id: string; subject: string }
+  participants: { id: string; name: string; roles: string[]; me: boolean }[]
+  messages: Message[]
+}
+
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt,.xml'
+const MAX_FILE = 4 * 1024 * 1024
+
+function formatDate(iso: string) {
+  const d = new Date(iso)
+  const today = new Date()
+  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === today.toDateString()) return `dziś ${time}`
+  return `${d.toLocaleDateString('pl-PL')} ${time}`
+}
+
+function formatSize(n: number | null) {
+  if (!n) return ''
+  return n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
+}
+
+function pickFiles(list: FileList | null, current: File[]): File[] {
+  const next = [...current]
+  for (const f of Array.from(list ?? [])) {
+    if (f.size > MAX_FILE) {
+      toast.error(`Plik ${f.name} jest za duży (najwyżej 4 MB)`)
+      continue
+    }
+    next.push(f)
+  }
+  if (next.length > 5) toast.error('Najwyżej 5 plików w jednej wiadomości')
+  return next.slice(0, 5)
+}
+
+function FileChips({ files, onRemove }: { files: File[]; onRemove: (i: number) => void }) {
+  if (!files.length) return null
+  return (
+    <div className="flex flex-wrap gap-2">
+      {files.map((f, i) => (
+        <span key={i} className="inline-flex items-center gap-1 rounded-md border bg-muted/50 px-2 py-1 text-xs">
+          <Paperclip className="h-3 w-3" />
+          <span className="max-w-[180px] truncate">{f.name}</span>
+          <span className="text-muted-foreground">{formatSize(f.size)}</span>
+          <button type="button" onClick={() => onRemove(i)} aria-label={`Usuń ${f.name}`} className="ml-1 text-muted-foreground hover:text-foreground">
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export default function MessagesPage() {
+  const { activeCompany } = useApp()
+  const companyId = activeCompany?.id
+  const [threads, setThreads] = useState<ThreadItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [detail, setDetail] = useState<ThreadDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [composeOpen, setComposeOpen] = useState(false)
+
+  const loadThreads = useCallback(async () => {
+    if (!companyId) return
+    setLoading(true)
+    try {
+      const r = await fetch(`/api/messages/threads?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'Błąd')
+      setThreads(d.threads || [])
+      setError(null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [companyId])
+
+  const loadDetail = useCallback(async (id: string) => {
+    setDetailLoading(true)
+    try {
+      const r = await fetch(`/api/messages/threads/${id}`, { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'Błąd')
+      setDetail(d)
+      setThreads(prev => prev.map(t => (t.id === id ? { ...t, unread: 0 } : t)))
+    } catch (e) {
+      toast.error((e as Error).message)
+      setSelected(null)
+    } finally {
+      setDetailLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    setSelected(null)
+    setDetail(null)
+    loadThreads()
+  }, [loadThreads])
+
+  useEffect(() => {
+    if (selected) loadDetail(selected)
+  }, [selected, loadDetail])
+
+  if (!activeCompany) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center">
+        <p className="text-muted-foreground">Wybierz firmę, aby zobaczyć wiadomości</p>
+      </div>
+    )
+  }
+
+  const totalToSign = threads.reduce((n, t) => n + t.to_sign, 0)
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <Mail className="h-6 w-6" />
+            Wiadomości
+          </h1>
+          <p className="text-muted-foreground">
+            Wiadomości i pliki między osobami z firmy {activeCompany.name}, także z księgową. Widzą je tylko uczestnicy rozmowy.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => (selected ? loadDetail(selected) : loadThreads())}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Odśwież
+          </Button>
+          <Button size="sm" onClick={() => setComposeOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Nowa wiadomość
+          </Button>
+        </div>
+      </div>
+
+      {totalToSign > 0 && !selected && (
+        <Card className="border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10">
+          <CardContent className="flex items-center gap-3 py-3 text-sm">
+            <FileSignature className="h-5 w-5 text-amber-600" />
+            {totalToSign === 1 ? '1 dokument czeka na Twój podpis.' : `${totalToSign} dokumenty czekają na Twój podpis.`}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+        <div className={selected ? 'hidden lg:block' : ''}>
+          <ThreadList threads={threads} loading={loading} error={error} selected={selected} onSelect={setSelected} />
+        </div>
+        <div className={selected ? '' : 'hidden lg:block'}>
+          {selected ? (
+            <ThreadView
+              detail={detail}
+              loading={detailLoading}
+              onBack={() => setSelected(null)}
+              onChanged={() => {
+                if (selected) loadDetail(selected)
+                loadThreads()
+              }}
+            />
+          ) : (
+            <Card className="h-full">
+              <CardContent className="flex h-full min-h-[300px] flex-col items-center justify-center text-center text-muted-foreground">
+                <Inbox className="mb-3 h-10 w-10" />
+                Wybierz rozmowę albo napisz nową wiadomość.
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <ComposeDialog
+        open={composeOpen}
+        onOpenChange={setComposeOpen}
+        companyId={activeCompany.id}
+        onSent={id => {
+          setComposeOpen(false)
+          loadThreads()
+          setSelected(id)
+        }}
+      />
+    </div>
+  )
+}
+
+function ThreadList(props: {
+  threads: ThreadItem[]
+  loading: boolean
+  error: string | null
+  selected: string | null
+  onSelect: (id: string) => void
+}) {
+  if (props.loading) {
+    return (
+      <Card>
+        <CardContent className="flex justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    )
+  }
+  if (props.error) {
+    return (
+      <Card>
+        <CardContent className="py-8 text-center text-sm text-muted-foreground">{props.error}</CardContent>
+      </Card>
+    )
+  }
+  if (!props.threads.length) {
+    return (
+      <Card>
+        <CardContent className="py-10 text-center text-sm text-muted-foreground">Nie masz jeszcze żadnych rozmów.</CardContent>
+      </Card>
+    )
+  }
+  return (
+    <Card className="overflow-hidden">
+      <ul className="divide-y">
+        {props.threads.map(t => (
+          <li key={t.id}>
+            <button
+              type="button"
+              onClick={() => props.onSelect(t.id)}
+              className={`w-full px-4 py-3 text-left transition-colors hover:bg-muted/60 ${props.selected === t.id ? 'bg-muted' : ''}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className={`truncate ${t.unread ? 'font-semibold' : 'font-medium'}`}>{t.subject}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{formatDate(t.last_message_at)}</span>
+              </div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">{t.participants.join(', ') || 'Tylko Ty'}</div>
+              {t.last_message && (
+                <div className="mt-1 truncate text-sm text-muted-foreground">
+                  {t.last_message.sender}: {t.last_message.body || 'załącznik'}
+                </div>
+              )}
+              <div className="mt-1 flex gap-1">
+                {t.unread > 0 && <Badge className="bg-primary text-primary-foreground">{t.unread} nowe</Badge>}
+                {t.to_sign > 0 && (
+                  <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400">
+                    <FileSignature className="mr-1 h-3 w-3" />
+                    do podpisu
+                  </Badge>
+                )}
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBack: () => void; onChanged: () => void }) {
+  const { detail } = props
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [needsSignature, setNeedsSignature] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [signing, setSigning] = useState<Attachment | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [detail?.messages.length])
+
+  if (props.loading && !detail) {
+    return (
+      <Card>
+        <CardContent className="flex justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    )
+  }
+  if (!detail) return null
+
+  const send = async () => {
+    if (!body.trim() && !files.length) return
+    setSending(true)
+    const fd = new FormData()
+    fd.set('body', body)
+    fd.set('needsSignature', String(needsSignature && files.length > 0))
+    files.forEach(f => fd.append('files', f))
+    try {
+      const r = await fetch(`/api/messages/threads/${detail.thread.id}/messages`, { method: 'POST', body: fd })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Nie udało się wysłać')
+      setBody('')
+      setFiles([])
+      setNeedsSignature(false)
+      props.onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Card className="flex flex-col">
+      <div className="flex items-start gap-3 border-b px-4 py-3">
+        <Button variant="ghost" size="icon" className="lg:hidden" onClick={props.onBack} aria-label="Wróć do listy">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div className="min-w-0">
+          <h2 className="truncate font-semibold">{detail.thread.subject}</h2>
+          <p className="text-xs text-muted-foreground">
+            {detail.participants.map(p => `${p.me ? 'Ty' : p.name}${p.roles.length ? ` (${p.roles.join(', ')})` : ''}`).join(' · ')}
+          </p>
+        </div>
+      </div>
+
+      <div className="max-h-[60vh] min-h-[240px] space-y-4 overflow-y-auto px-4 py-4">
+        {detail.messages.map(m => (
+          <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+              <div className={`mb-0.5 text-xs ${m.mine ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
+                {m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
+              </div>
+              {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
+              {m.attachments.length > 0 && (
+                <div className="mt-2 space-y-2">
+                  {m.attachments.map(a => (
+                    <AttachmentCard key={a.id} a={a} mine={m.mine} onSign={() => setSigning(a)} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        <div ref={endRef} />
+      </div>
+
+      <div className="space-y-2 border-t px-4 py-3">
+        <Textarea
+          value={body}
+          onChange={e => setBody(e.target.value)}
+          placeholder="Napisz odpowiedź…"
+          rows={2}
+          maxLength={10000}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send()
+          }}
+        />
+        <FileChips files={files} onRemove={i => setFiles(files.filter((_, j) => j !== i))} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="hidden"
+              onChange={e => {
+                setFiles(pickFiles(e.target.files, files))
+                e.target.value = ''
+              }}
+            />
+            <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <Paperclip className="mr-2 h-4 w-4" />
+              Dołącz plik
+            </Button>
+            {files.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={needsSignature} onCheckedChange={v => setNeedsSignature(v === true)} />
+                Do podpisu
+              </label>
+            )}
+          </div>
+          <Button size="sm" onClick={send} disabled={sending || (!body.trim() && !files.length)}>
+            {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            Wyślij
+          </Button>
+        </div>
+      </div>
+
+      <SignDialog attachment={signing} onClose={() => setSigning(null)} onDone={props.onChanged} />
+    </Card>
+  )
+}
+
+function AttachmentCard({ a, mine, onSign }: { a: Attachment; mine: boolean; onSign: () => void }) {
+  const signedCount = a.signatures.filter(s => s.status === 'signed').length
+  const rejected = a.signatures.some(s => s.status === 'rejected')
+  return (
+    <div className="rounded-lg border bg-background p-2.5 text-foreground">
+      <div className="flex items-center gap-2">
+        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+        {a.url ? (
+          <a href={a.url} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-medium underline-offset-2 hover:underline">
+            {a.file_name}
+          </a>
+        ) : (
+          <span className="truncate text-sm">{a.file_name}</span>
+        )}
+        <span className="shrink-0 text-xs text-muted-foreground">{formatSize(a.file_size)}</span>
+      </div>
+      {a.needs_signature && (
+        <div className="mt-2 space-y-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {rejected ? (
+              <Badge variant="outline" className="border-red-300 text-red-700 dark:text-red-400">Odrzucony</Badge>
+            ) : a.waiting_for.length === 0 ? (
+              <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-400">Podpisany</Badge>
+            ) : (
+              <Badge variant="outline" className="border-amber-300 text-amber-700 dark:text-amber-400">
+                Do podpisu ({signedCount}/{signedCount + a.waiting_for.length})
+              </Badge>
+            )}
+            {a.waiting_for.length > 0 && <span className="text-muted-foreground">czeka na: {a.waiting_for.join(', ')}</span>}
+          </div>
+          {a.signatures.map((s, i) => (
+            <div key={i} className="flex items-start gap-1.5">
+              {s.status === 'signed' ? (
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <XCircle className="mt-0.5 h-3.5 w-3.5 text-red-600" />
+              )}
+              <span>
+                {s.user} {s.status === 'signed' ? 'podpisał(a)' : 'odrzucił(a)'} {formatDate(s.created_at)}
+                {s.note ? ` – „${s.note}”` : ''}
+                {s.signed_file_url && (
+                  <>
+                    {' · '}
+                    <a href={s.signed_file_url} target="_blank" rel="noopener noreferrer" className="underline">
+                      {s.signed_file_name || 'podpisany plik'}
+                    </a>
+                  </>
+                )}
+              </span>
+            </div>
+          ))}
+          {a.can_sign && !mine && (
+            <Button size="sm" className="mt-1 h-7" onClick={onSign}>
+              <FileSignature className="mr-1.5 h-3.5 w-3.5" />
+              Podpisz lub odrzuć
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SignDialog(props: { attachment: Attachment | null; onClose: () => void; onDone: () => void }) {
+  const [note, setNote] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState<'sign' | 'reject' | null>(null)
+  const a = props.attachment
+
+  useEffect(() => {
+    setNote('')
+    setFile(null)
+  }, [a?.id])
+
+  const submit = async (action: 'sign' | 'reject') => {
+    if (!a) return
+    setBusy(action)
+    const fd = new FormData()
+    fd.set('action', action)
+    fd.set('note', note)
+    if (file && action === 'sign') fd.set('file', file)
+    try {
+      const r = await fetch(`/api/messages/attachments/${a.id}/sign`, { method: 'POST', body: fd })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Nie udało się zapisać')
+      toast.success(action === 'sign' ? 'Dokument podpisany' : 'Dokument odrzucony')
+      props.onClose()
+      props.onDone()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Dialog open={!!a} onOpenChange={o => !o && props.onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Podpis dokumentu</DialogTitle>
+          <DialogDescription>
+            {a?.file_name}. Kliknięcie „Podpisuję” zapisuje Twoją akceptację z datą i godziną. Jeśli podpisujesz
+            Profilem Zaufanym lub podpisem kwalifikowanym, dołącz podpisany plik.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="sign-note">Uwagi (opcjonalnie)</Label>
+            <Textarea id="sign-note" value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={1000} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="sign-file">Podpisany plik (opcjonalnie)</Label>
+            <Input
+              id="sign-file"
+              type="file"
+              accept={ACCEPT}
+              onChange={e => {
+                const f = e.target.files?.[0] ?? null
+                if (f && f.size > MAX_FILE) {
+                  toast.error('Plik jest za duży (najwyżej 4 MB)')
+                  e.target.value = ''
+                  return
+                }
+                setFile(f)
+              }}
+            />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => submit('reject')} disabled={!!busy}>
+            {busy === 'reject' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Odrzuć
+          </Button>
+          <Button onClick={() => submit('sign')} disabled={!!busy}>
+            {busy === 'sign' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Podpisuję
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ComposeDialog(props: { open: boolean; onOpenChange: (o: boolean) => void; companyId: string; onSent: (threadId: string) => void }) {
+  const [recipients, setRecipients] = useState<Recipient[]>([])
+  const [chosen, setChosen] = useState<string[]>([])
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [needsSignature, setNeedsSignature] = useState(false)
+  const [sending, setSending] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!props.open) return
+    fetch(`/api/messages/recipients?companyId=${encodeURIComponent(props.companyId)}`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => setRecipients(d.recipients || []))
+      .catch(() => setRecipients([]))
+  }, [props.open, props.companyId])
+
+  const reset = () => {
+    setChosen([])
+    setSubject('')
+    setBody('')
+    setFiles([])
+    setNeedsSignature(false)
+  }
+
+  const send = async () => {
+    setSending(true)
+    const fd = new FormData()
+    fd.set('companyId', props.companyId)
+    fd.set('subject', subject)
+    fd.set('body', body)
+    fd.set('recipients', JSON.stringify(chosen))
+    fd.set('needsSignature', String(needsSignature && files.length > 0))
+    files.forEach(f => fd.append('files', f))
+    try {
+      const r = await fetch('/api/messages/threads', { method: 'POST', body: fd })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Nie udało się wysłać')
+      toast.success('Wiadomość wysłana')
+      reset()
+      props.onSent(d.threadId)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Nowa wiadomość</DialogTitle>
+          <DialogDescription>Możesz napisać do każdej osoby z tej firmy, także do księgowej.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Do</Label>
+            {recipients.length === 0 ? (
+              <p className="text-sm text-muted-foreground">W tej firmie nie ma jeszcze innych osób. Zaproś je w „Dostępy firmy”.</p>
+            ) : (
+              <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border p-2">
+                {recipients.map(r => (
+                  <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                    <Checkbox
+                      checked={chosen.includes(r.id)}
+                      onCheckedChange={v => setChosen(v === true ? [...chosen, r.id] : chosen.filter(x => x !== r.id))}
+                    />
+                    <span className="font-medium">{r.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">{r.roles.join(', ')}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="msg-subject">Temat</Label>
+            <Input id="msg-subject" value={subject} onChange={e => setSubject(e.target.value)} maxLength={200} placeholder="np. Umowa do podpisu" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="msg-body">Wiadomość</Label>
+            <Textarea id="msg-body" value={body} onChange={e => setBody(e.target.value)} rows={4} maxLength={10000} />
+          </div>
+          <div className="space-y-2">
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="hidden"
+              onChange={e => {
+                setFiles(pickFiles(e.target.files, files))
+                e.target.value = ''
+              }}
+            />
+            <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <Paperclip className="mr-2 h-4 w-4" />
+              Dołącz plik
+            </Button>
+            <FileChips files={files} onRemove={i => setFiles(files.filter((_, j) => j !== i))} />
+            {files.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={needsSignature} onCheckedChange={v => setNeedsSignature(v === true)} />
+                Dokument do podpisu (odbiorcy zobaczą przycisk „Podpisz lub odrzuć”)
+              </label>
+            )}
+            <p className="text-xs text-muted-foreground">PDF, zdjęcia, Word, Excel, CSV, TXT, XML. Do 4 MB na plik, najwyżej 5 plików.</p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => props.onOpenChange(false)}>
+            Anuluj
+          </Button>
+          <Button onClick={send} disabled={sending || !chosen.length || !subject.trim() || (!body.trim() && !files.length)}>
+            {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            Wyślij
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

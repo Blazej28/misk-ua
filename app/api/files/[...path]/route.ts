@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
-import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath } from '@/lib/storage/private-blob'
+import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo } from '@/lib/storage/private-blob'
+import { requireThreadMember } from '@/lib/messages/access'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,9 @@ export const dynamic = 'force-dynamic'
  * GET /api/files/<ścieżka w prywatnym Blob>
  * Oddaje plik tylko osobie z dostępem do firmy, do której plik należy.
  * - documents/<companyId>/... → członek firmy companyId (odczyt jak w liście dokumentów),
- * - whatsapp/<plik> → firma wiadomości WhatsApp, która ma ten plik.
+ * - whatsapp/<plik> → firma wiadomości WhatsApp, która ma ten plik,
+ * - messages/<companyId>/<threadId>/... → TYLKO uczestnik tej rozmowy (także superadmin musi nim być),
+ *   a plik musi być zapisany w bazie jako załącznik albo podpisany plik tej rozmowy.
  */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params
@@ -19,6 +22,20 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const u = await requireUser()
   if (u.error) return u.error
+
+  const msgPath = messagePathInfo(pathname)
+  if (msgPath) {
+    const t = await requireThreadMember(msgPath.threadId)
+    if (t.error) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    if (t.thread.company_id !== msgPath.companyId) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    const supabase = createServiceRoleClient()
+    const [{ data: att }, { data: sig }] = await Promise.all([
+      supabase.from('message_attachments').select('id').eq('thread_id', msgPath.threadId).eq('file_path', pathname).limit(1),
+      supabase.from('message_signatures').select('id').eq('thread_id', msgPath.threadId).eq('signed_file_path', pathname).limit(1),
+    ])
+    if (!att?.length && !sig?.length) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    return streamFile(pathname)
+  }
 
   let companyId = companyIdFromDocumentPath(pathname)
   if (!companyId) {
@@ -40,6 +57,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (g.error) return g.error
   }
 
+  return streamFile(pathname)
+}
+
+async function streamFile(pathname: string) {
   try {
     const file = await get(pathname, { access: 'private' })
     if (!file || file.statusCode !== 200) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })

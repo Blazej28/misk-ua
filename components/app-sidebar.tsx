@@ -36,6 +36,8 @@ import { FolderKanban,
   Warehouse,
   ReceiptText,
   ChevronRight,
+  Mail,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -78,6 +80,29 @@ export function AppSidebar() {
   const unreadWhatsApp = whatsappMessages.filter(m => !m.is_read && m.ai_processed).length
   const missingDocs = documents.filter(d => d.status === 'missing' && d.company_id === activeCompany?.id).length
   
+  // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (odświeżane co minutę)
+  const [messageCounts, setMessageCounts] = useState<{ unread: number; to_sign: number } | null>(null)
+  useEffect(() => {
+    const companyId = activeCompany?.id
+    if (!companyId) {
+      setMessageCounts(null)
+      return
+    }
+    let cancelled = false
+    const load = () =>
+      fetch(`/api/messages/unread?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => !cancelled && d && setMessageCounts({ unread: d.unread ?? 0, to_sign: d.to_sign ?? 0 }))
+        .catch(() => {})
+    load()
+    const t = setInterval(load, 60_000)
+    return () => {
+      cancelled = true
+      clearInterval(t)
+    }
+  }, [activeCompany?.id, pathname])
+  const messageBadge = messageCounts && messageCounts.unread + messageCounts.to_sign > 0 ? messageCounts.unread + messageCounts.to_sign : null
+
   const getInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
   }
@@ -158,6 +183,20 @@ export function AppSidebar() {
       badge: null,
       section: 'KSIĘGOWOŚĆ',
     },
+    {
+      title: 'Wiadomości',
+      icon: Mail,
+      href: '/messages',
+      badge: messageBadge,
+      section: 'KSIĘGOWOŚĆ',
+    },
+    {
+      title: 'SI MSK',
+      icon: Sparkles,
+      href: '/si-msk',
+      badge: null,
+      section: 'KSIĘGOWOŚĆ',
+    },
     // KADRY section
     {
       title: 'Kadry',
@@ -203,13 +242,6 @@ export function AppSidebar() {
     },
     // KOMUNIKACJA section
     {
-      title: 'Wiadomości',
-      icon: MessageSquare,
-      href: '/messages',
-      badge: null,
-      section: 'KOMUNIKACJA',
-    },
-    {
       title: 'Powiadomienia',
       icon: Bell,
       href: '/client/notifications',
@@ -220,12 +252,15 @@ export function AppSidebar() {
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
-  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea }
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null }
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
+    // Wiadomości z plikami (np. do podpisu) i SI MSK: dla każdej roli w firmie
+    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    { title: 'SI MSK', icon: Sparkles, href: '/si-msk' },
   ]
 
   const allClientNavGroups: ClientNavGroup[] = [
@@ -482,7 +517,12 @@ export function AppSidebar() {
                     >
                       <Link href={item.href}>
                         <item.icon className="h-4 w-4" />
-                        {item.title}
+                        <span className="flex-1 truncate">{item.title}</span>
+                        {item.badge ? (
+                          <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                            {item.badge}
+                          </Badge>
+                        ) : null}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

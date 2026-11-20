@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { generateText } from 'ai'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
+import { buildCompanyData } from '@/lib/si-msk/context'
+import { buildSystemPrompt, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+function dayStart() {
+  const d = new Date()
+  d.setUTCHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
+async function usage(supabase: ReturnType<typeof createServiceRoleClient>, companyId: string, userId: string) {
+  const since = dayStart()
+  const [u, c] = await Promise.all([
+    supabase.from('ai_assistant_usage').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since),
+    supabase.from('ai_assistant_usage').select('id', { count: 'exact', head: true }).eq('company_id', companyId).gte('created_at', since),
+  ])
+  if (u.error || c.error) return null
+  return { user: u.count ?? 0, company: c.count ?? 0 }
+}
+
+/** GET /api/si-msk/chat?companyId= – zakres danych dla mojej roli i pozostały limit na dziś. */
+export async function GET(request: NextRequest) {
+  const companyId = request.nextUrl.searchParams.get('companyId')
+  const g = await requireCompanyAccess(companyId)
+  if (g.error) return g.error
+  const sections = siSectionsFor(g.access.role, g.access.permissions, g.access.isSuperAdmin)
+  const used = await usage(createServiceRoleClient(), companyId!, g.access.user.id)
+  return NextResponse.json(
+    {
+      success: true,
+      enabled: process.env.SI_MSK_DISABLED !== '1' && used !== null,
+      sections: sections.map(s => SI_SECTION_LABELS[s]),
+      remaining: used ? Math.max(0, Math.min(SI_LIMITS.perUserPerDay - used.user, SI_LIMITS.perCompanyPerDay - used.company)) : 0,
+      limit: SI_LIMITS.perUserPerDay,
+      maxQuestionChars: SI_LIMITS.maxQuestionChars,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+/**
+ * POST /api/si-msk/chat { companyId, messages: [{role, content}] }
+ * Każda rola w firmie może pytać. Firma, rola i uprawnienia brane z bazy (nie z żądania);
+ * do modelu idą tylko dane z sekcji dozwolonych dla tej roli.
+ */
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null)
+  const companyId = typeof body?.companyId === 'string' ? body.companyId : null
+  const g = await requireCompanyAccess(companyId)
+  if (g.error) return g.error
+  if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'SI MSK jest chwilowo wyłączona')
+
+  const hist = sanitizeHistory(body?.messages)
+  if ('error' in hist) return jsonError(400, hist.error)
+
+  const { access } = g
+  const supabase = createServiceRoleClient()
+  const used = await usage(supabase, companyId!, access.user.id)
+  if (!used) return jsonError(503, 'SI MSK nie jest jeszcze włączona w bazie (migracja 021)')
+  if (used.user >= SI_LIMITS.perUserPerDay) return jsonError(429, `Wykorzystano dzienny limit ${SI_LIMITS.perUserPerDay} pytań. Spróbuj jutro.`)
+  if (used.company >= SI_LIMITS.perCompanyPerDay) return jsonError(429, 'Firma wykorzystała dzienny limit pytań do SI MSK. Spróbuj jutro.')
+
+  // rezerwujemy pytanie przed wywołaniem modelu (równoległe żądania nie ominą limitu)
+  const { data: row, error: insErr } = await supabase
+    .from('ai_assistant_usage')
+    .insert({ company_id: companyId, user_id: access.user.id, role: access.isSuperAdmin ? 'super_admin' : access.role, model: SI_MODEL })
+    .select('id')
+    .single()
+  if (insErr || !row) return jsonError(503, 'SI MSK nie jest jeszcze włączona w bazie (migracja 021)')
+
+  const sections = siSectionsFor(access.role, access.permissions, access.isSuperAdmin)
+  const data = await buildCompanyData(supabase, companyId!, access.user.id, sections)
+  const system = buildSystemPrompt({
+    companyName: data.companyName,
+    role: access.role,
+    isSuperAdmin: access.isSuperAdmin,
+    sections,
+    dataBlock: data.block,
+    today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
+  })
+
+  try {
+    const result = await generateText({
+      model: SI_MODEL,
+      system,
+      messages: hist.messages,
+      maxOutputTokens: SI_LIMITS.maxOutputTokens,
+      abortSignal: AbortSignal.timeout(55_000),
+    })
+    await supabase
+      .from('ai_assistant_usage')
+      .update({ input_tokens: result.usage?.inputTokens ?? null, output_tokens: result.usage?.outputTokens ?? null })
+      .eq('id', row.id)
+    return NextResponse.json({ success: true, answer: result.text }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (e) {
+    // bez treści pytania w logach
+    console.error('[si-msk] model error:', (e as Error).name, (e as Error).message?.slice(0, 200))
+    return jsonError(502, 'SI MSK nie odpowiedziała. Spróbuj ponownie za chwilę.')
+  }
+}
