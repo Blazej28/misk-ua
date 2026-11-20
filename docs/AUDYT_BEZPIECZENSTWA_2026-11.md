@@ -10,7 +10,7 @@ Raport nie zawiera sekretów ani danych klientów. Liczby rekordów podano tylko
 | Priorytet | Znalezione | Naprawione i potwierdzone testami | Otwarte |
 |---|---|---|---|
 | P0 | 9 | 9 | 0 |
-| P1 | 9 | 6 | 3 |
+| P1 | 9 | 8 | 1 |
 | P2 | 16 | 1 | 15 |
 | P3 | 7 | 0 | 7 |
 
@@ -110,8 +110,8 @@ Wymaga działania właściciela: **zmienić hasło konta superadministratora** (
 | SEC-14 | Uprawnienia z panelu Zespół nie były sprawdzane w Fakturach, Banku, JPK, KSeF | `lib/invoicing/api-guard.ts`, `app/api/ksef/*` | `guardCompany(companyId, permission)` (PR #53) | Naprawione, 7 testów w `tests/permissions.test.ts` |
 | DEP-01 | 117 podatności zależności, 5 krytycznych (`next` < 16.4) | `package.json` | `next` 16.4.5, xmldom, fast-xml-parser, axios, blob, overrides (PR #57) | Naprawione: `pnpm audit --prod` 117 → 31, 0 krytycznych; testy i build przechodzą |
 | SEC-15 | Hasło superadministratora pojawiło się w historii czatu | konto superadministratora | **Zmienić hasło**, wylogować sesje (zmiana `SESSION_SECRET` unieważnia wszystkie) | **Otwarte, wymaga właściciela** |
-| STAB-02 | Upload do Vercel Blob z `access: 'public'`, a store jest prywatny: zapis dokumentu kończy się błędem | `app/api/documents/upload/route.ts:87`, `app/api/whatsapp/webhook/route.ts:159`, `app/api/migrate-media/route.ts:101` | `access: 'private'` i serwowanie przez trasę z kontrolą dostępu (jak `/api/media`) | Otwarte |
-| STAB-03 | W bazie produkcyjnej brakuje tabel używanych przez kod (m.in. `insurance_policies`, `documents`, `invoices`, tabele HR, `employees`, `monthly_accounting_periods`) | `app/api/insurance-policies/route.ts` i inne; błąd PGRST205 w logach | Ustalić, które moduły są aktywne; dla aktywnych dodać migracje, nieaktywne ukryć w menu | Otwarte |
+| STAB-02 | Upload do Vercel Blob z `access: 'public'`, a store jest prywatny: zapis dokumentu kończy się błędem | `app/api/documents/upload/route.ts:87`, `app/api/whatsapp/webhook/route.ts:159`, `app/api/migrate-media/route.ts:101` | `access: 'private'` i serwowanie przez trasę z kontrolą dostępu (jak `/api/media`) | Naprawione (PR #65): `putPrivateFile` + `/api/files` z kontrolą dostępu, `tests/private-files.test.ts` |
+| STAB-03 | W bazie produkcyjnej brakuje tabel używanych przez kod (m.in. `insurance_policies`, `documents`, `invoices`, tabele HR, `employees`, `monthly_accounting_periods`) | `app/api/insurance-policies/route.ts` i inne; błąd PGRST205 w logach | Ustalić, które moduły są aktywne; dla aktywnych dodać migracje, nieaktywne ukryć w menu | Naprawione dla modułów Dokumenty, Polisy, Kadry/Płace (PR #65, `scripts/020-dokumenty-polisy-kadry.sql` uruchomiony 20.11.2026, 14 tabel). Pozostałe brakujące tabele należą do nieużywanego kodu (stary import KSeF `invoices`, trasa debug, moduł finansowy) albo do skryptu 019 (wyciągi) |
 
 ## 5. Znaleziska P2 (zamiast ticketów w Jirze)
 
@@ -157,7 +157,7 @@ Testy automatyczne: `pnpm test` (vitest), 234 testy w 8 plikach, wszystkie przec
 | 1 | Właściciel kilku firm widzi tylko swoje firmy | OK | `company-access.test.ts`, `idor-routes.test.ts`; `/api/companies` filtruje po sesji |
 | 2 | Księgowa widzi tylko swoich klientów | OK | `GLOBAL_ROLES` = tylko super_admin, `route-guards.test.ts` |
 | 3 | Pracownik klienta nie wejdzie do panelu administratora | OK | `requireSuperAdmin*` na trasach admina, `proxy.test.ts` |
-| 4 | Dokument z WhatsApp trafia do właściwej firmy | OK z uwagą | Numer z podpisanego webhooka, `whatsapp-webhook.test.ts`; zapis pliku blokuje STAB-02 |
+| 4 | Dokument z WhatsApp trafia do właściwej firmy | OK | Numer z podpisanego webhooka, `whatsapp-webhook.test.ts`; plik w prywatnym Blob, dostęp wg firmy wiadomości (`private-files.test.ts`) |
 | 5 | Dokument widoczny w panelu właściwej księgowej | OK | `/api/whatsapp/messages` zwraca tylko firmy użytkownika |
 | 6 | Faktura z KSeF trafia do właściwego NIP | OK | Import i sync wymagają `ksef` w firmie o tym NIP (PR #51, #53) |
 | 7 | Brak duplikatu faktury przy ponowieniu | Częściowo | Status blokuje ponowną wysyłkę; wyścig równoległy: P2-07 |
@@ -186,9 +186,11 @@ Testy automatyczne: `pnpm test` (vitest), 234 testy w 8 plikach, wszystkie przec
 | #51 | Izolacja firm i role (SEC-07..13) | Scalony |
 | #53 | Uprawnienia w Fakturach i KSeF (SEC-14) | Scalony |
 | #57 | Aktualizacja zależności (DEP-01) | Scalony |
+| #59 | Raport z audytu | Scalony |
+| #65 | Pliki w prywatnym Blob, tabele Dokumenty/Polisy/Kadry (STAB-02, STAB-03) | Scalony, migracja 020 uruchomiona |
 
 ## 10. Działania dla właściciela
 
 1. Zmienić hasło superadministratora (SEC-15).
 2. Rozważyć rotację tokenu Twilio (SEC-04) i potwierdzić, że `KSEF_ENCRYPTION_KEY` nie jest wartością z README (P2-15).
-3. Zdecydować, które moduły bez tabel w bazie są aktywne (STAB-03).
+3. ~~Zdecydować, które moduły bez tabel w bazie są aktywne (STAB-03).~~ Zrobione: Dokumenty, Polisy i Kadry działają (PR #65).
