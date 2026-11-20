@@ -1,7 +1,10 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { Suspense, useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InvoiceListView } from '@/components/ksef/invoice-list-view'
@@ -61,6 +64,13 @@ function InvoicesTabs() {
             )}
           </TabsContent>
           <TabsContent value="purchases">
+            <div className="mb-3 flex justify-end">
+              <Button variant="outline" asChild>
+                <Link href="/invoices/cost">
+                  <Plus className="mr-2 h-4 w-4" /> Dodaj fakturę kosztową
+                </Link>
+              </Button>
+            </div>
             <InvoiceListView
               fixedSubjectType="Subject2"
               title="Faktury zakupowe"

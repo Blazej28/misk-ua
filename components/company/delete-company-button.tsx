@@ -72,9 +72,8 @@ export function DeleteCompanyButton({
           <DialogHeader>
             <DialogTitle>Usunąć {company.name}?</DialogTitle>
             <DialogDescription>
-              Firma zniknie z Twojej listy i z list wszystkich osób, które mają do niej dostęp. Faktury i dokumenty
-              nie zostaną skasowane od razu: przechowujemy je co najmniej 30 dni, a o ich dalszym losie decyduje
-              administrator serwisu. Jeśli zmienisz zdanie, napisz do nas, a przywrócimy firmę.
+              Firma zniknie z panelu klienta (z list wszystkich osób, które mają do niej dostęp). Faktury i dokumenty
+              nie zostaną skasowane z bazy: przechowujemy je, a o ich dalszym losie decyduje administrator serwisu. Jeśli zmienisz zdanie, napisz do nas, a przywrócimy firmę.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
