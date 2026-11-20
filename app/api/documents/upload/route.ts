@@ -1,4 +1,4 @@
-import { put } from '@vercel/blob'
+import { putPrivateFile } from '@/lib/storage/private-blob'
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
@@ -83,10 +83,8 @@ export async function POST(request: NextRequest) {
     // Upload to Vercel Blob
     let blob
     try {
-      blob = await put(storagePath, file, {
-        access: 'public', // Public so we can display images directly
-        contentType: file.type,
-      })
+      // Store jest prywatny: plik oddaje /api/files/... po sprawdzeniu dostępu do firmy
+      blob = await putPrivateFile(storagePath, file, file.type)
       
       console.log('[documents] upload success', {
         path: storagePath,
@@ -133,7 +131,7 @@ export async function POST(request: NextRequest) {
         // Try to clean up the uploaded file
         try {
           const { del } = await import('@vercel/blob')
-          await del(blob.url)
+          await del(blob.pathname)
           console.log('[documents] cleaned up orphaned file after db error')
         } catch (cleanupError) {
           console.error('[documents] failed to cleanup orphaned file', cleanupError)
@@ -161,7 +159,7 @@ export async function POST(request: NextRequest) {
       // Try to clean up the uploaded file
       try {
         const { del } = await import('@vercel/blob')
-        await del(blob.url)
+        await del(blob.pathname)
       } catch (cleanupError) {
         console.error('[documents] failed to cleanup orphaned file', cleanupError)
       }

@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest'
+import fs from 'fs'
+import path from 'path'
+
+// Moduły Kadry, Polisy i Dokumenty: każda tabela używana przez ich trasy API musi powstać w migracji 020
+const root = path.resolve(__dirname, '..')
+const sql = fs.readFileSync(path.join(root, 'scripts/020-dokumenty-polisy-kadry.sql'), 'utf8')
+const rollback = fs.readFileSync(path.join(root, 'scripts/020-dokumenty-polisy-kadry-ROLLBACK.sql'), 'utf8')
+
+function walk(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : e.name === 'route.ts' ? [path.join(dir, e.name)] : [],
+  )
+}
+const routes = [
+  ...walk(path.join(root, 'app/api/hr')),
+  ...walk(path.join(root, 'app/api/insurance-policies')),
+  path.join(root, 'app/api/documents/upload/route.ts'),
+  path.join(root, 'app/api/documents/list/route.ts'),
+]
+const existing = new Set(['companies', 'company_users', 'users'])
+const used = new Set<string>()
+for (const f of routes) {
+  for (const m of fs.readFileSync(f, 'utf8').matchAll(/\.from\(['"]([a-z_0-9]+)['"]\)/g)) used.add(m[1])
+}
+
+describe('migracja 020', () => {
+  it.each([...used].filter(t => !existing.has(t)))('tworzy tabelę %s i ma ją w rollbacku', t => {
+    expect(sql).toMatch(new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${t} \\(`))
+    expect(rollback).toContain(`DROP TABLE IF EXISTS public.${t};`)
+  })
+  it('nie daje praw rolom publicznym i włącza RLS', () => {
+    expect(sql).toContain('ENABLE ROW LEVEL SECURITY')
+    expect(sql).toContain('REVOKE ALL ON public.%I FROM anon, authenticated')
+    expect(sql).not.toMatch(/GRANT [^;]* TO (anon|authenticated)/)
+    expect(sql).not.toMatch(/\bDROP\b/)
+  })
+})
