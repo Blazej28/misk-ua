@@ -34,6 +34,23 @@ export interface SalesInvoiceListRow {
   source?: 'app' | 'ksef'
 }
 
+export interface AdvanceRef {
+  id: string
+  number: string | null
+  issue_date: string
+  ksef_number: string | null
+  gross_total: number
+  vat_breakdown: { rate: string; group?: string; net: number; vat: number; gross: number; vat_pln?: number }[]
+}
+
+export const INVOICE_KIND_LABEL: Record<string, string> = {
+  VAT: 'Faktura VAT',
+  KOR: 'Faktura korygująca',
+  ZAL: 'Faktura zaliczkowa',
+  ROZ: 'Faktura końcowa (rozliczeniowa)',
+  UPR: 'Faktura uproszczona',
+}
+
 export interface SalesInvoiceItem {
   id?: string
   position?: number
@@ -92,6 +109,9 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   corrected_ksef_number: string | null
   correction_type: 'amount' | 'non_amount' | null
   correction_reason: string | null
+  order_total?: number | null
+  advance_amount?: number | null
+  advance_invoices?: AdvanceRef[]
   ksef_sent_at: string | null
   ksef_accepted_at: string | null
   has_xml?: boolean

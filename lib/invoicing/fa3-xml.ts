@@ -73,6 +73,10 @@ export interface Fa3Invoice {
   corrected_issue_date?: string | null
   corrected_ksef_number?: string | null
   correction_reason?: string | null
+  /** ZAL/ROZ: wartość brutto zamówienia */
+  order_total?: number | string | null
+  /** ROZ: rozliczane faktury zaliczkowe */
+  advance_invoices?: { number: string | null; ksef_number: string | null }[] | null
 }
 
 const esc = (v: unknown) =>
@@ -155,6 +159,42 @@ function buyerIdentification(inv: Fa3Invoice): string {
   return `<DaneIdentyfikacyjne>${id}${el('Nazwa', inv.buyer_name)}</DaneIdentyfikacyjne>`
 }
 
+/** Faktura zaliczkowa: zamówienie zamiast wierszy faktury (FaWiersz). */
+function order(inv: Fa3Invoice, items: Fa3Item[]): string {
+  const rows = items
+    .filter(i => !i.is_before)
+    .map((it, i) => {
+      const qty = Number(it.quantity) || 1
+      const netUnit = Number(it.net) / qty
+      return (
+        '<ZamowienieWiersz>' +
+        el('NrWierszaZam', i + 1) +
+        el('P_7Z', it.name) +
+        el('PKWiUZ', it.pkwiu) +
+        el('P_8AZ', it.unit || 'szt.') +
+        el('P_8BZ', dec(qty, 6)) +
+        el('P_9AZ', dec(netUnit, 8)) +
+        el('P_11NettoZ', amt(it.net)) +
+        el('P_11VatZ', amt(it.vat)) +
+        el('P_12Z', getVatRate(it.vat_rate).code) +
+        el('GTUZ', it.gtu) +
+        '</ZamowienieWiersz>'
+      )
+    })
+    .join('')
+  return `<Zamowienie>${el('WartoscZamowienia', amt(inv.order_total))}${rows}</Zamowienie>`
+}
+
+function advances(inv: Fa3Invoice): string {
+  return (inv.advance_invoices ?? [])
+    .map(a =>
+      a.ksef_number
+        ? `<FakturaZaliczkowa>${el('NrKSeFFaZaliczkowej', a.ksef_number)}</FakturaZaliczkowa>`
+        : `<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN>${el('NrFaZaliczkowej', a.number)}</FakturaZaliczkowa>`,
+    )
+    .join('')
+}
+
 function line(it: Fa3Item, no: number, gross: boolean): string {
   const qty = Number(it.quantity)
   const price = Number(it.unit_price)
@@ -185,6 +225,8 @@ export interface Fa3Options {
 
 export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options = {}): string {
   const isKor = inv.kind === 'KOR'
+  const isZal = inv.kind === 'ZAL'
+  const isRoz = inv.kind === 'ROZ'
   const created = (opts.createdAt ?? new Date().toISOString()).replace(/\.\d{3}Z$/, 'Z')
   const s = inv.seller ?? {}
   const paid = inv.payment_status === 'paid'
@@ -211,7 +253,7 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   let payment = ''
   {
     let p = ''
-    if (paid) p += `<Zaplacono>1</Zaplacono>${el('DataZaplaty', inv.issue_date)}`
+    if (paid) p += `<Zaplacono>1</Zaplacono>${el('DataZaplaty', isZal ? inv.sale_date || inv.issue_date : inv.issue_date)}`
     if (inv.due_date && !paid) p += `<TerminPlatnosci>${el('Termin', inv.due_date)}</TerminPlatnosci>`
     if (PAYMENT_FORM[inv.payment_method]) p += el('FormaPlatnosci', PAYMENT_FORM[inv.payment_method])
     else if (PAYMENT_OTHER[inv.payment_method]) p += `<PlatnoscInna>1</PlatnoscInna>${el('OpisPlatnosci', PAYMENT_OTHER[inv.payment_method])}`
@@ -261,10 +303,12 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     el('P_23', '2') +
     '<PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy>' +
     '</Adnotacje>' +
-    el('RodzajFaktury', isKor ? 'KOR' : 'VAT') +
+    el('RodzajFaktury', isKor ? 'KOR' : isZal ? 'ZAL' : isRoz ? 'ROZ' : 'VAT') +
     correction +
-    ordered.map((it, i) => line(it, i + 1, inv.calc_from === 'gross')).join('') +
+    (isRoz ? advances(inv) : '') +
+    (isZal ? '' : ordered.map((it, i) => line(it, i + 1, inv.calc_from === 'gross')).join('')) +
     payment +
+    (isZal ? order(inv, items) : '') +
     '</Fa>' +
     footer +
     '</Faktura>'
@@ -282,6 +326,8 @@ export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
   if (!inv.buyer_name) errors.push('Brak nazwy nabywcy')
   if (inv.currency !== 'PLN' && !Number(inv.exchange_rate)) errors.push('Brak kursu waluty')
   if (inv.kind !== 'KOR' && !items.some(i => !i.is_before)) errors.push('Brak pozycji')
+  if (inv.kind === 'ZAL' && !Number(inv.order_total)) errors.push('Brak wartości zamówienia (faktura zaliczkowa)')
+  if (inv.kind === 'ROZ' && !(inv.advance_invoices ?? []).length) errors.push('Brak faktur zaliczkowych do rozliczenia')
   if (inv.kind === 'KOR' && (!inv.corrected_number || !inv.corrected_issue_date)) errors.push('Brak danych faktury korygowanej')
   if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw') && !inv.exemption_basis)
     errors.push('Brak podstawy zwolnienia z VAT')

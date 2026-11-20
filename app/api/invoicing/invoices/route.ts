@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
+import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
 
 export const dynamic = 'force-dynamic'
+
+const LIST_COLUMNS: string =
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, created_at'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -14,15 +17,15 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   let q = supabase
     .from('sales_invoices')
-    .select(
-      'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, created_at',
-    )
+    .select(LIST_COLUMNS + (sp.get('kind') ? ', vat_breakdown, order_total' : ''))
     .eq('company_id', companyId!)
     .order('issue_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(500)
   const status = sp.get('status')
   if (status && status !== 'all') q = q.eq('status', status)
+  const kind = sp.get('kind')
+  if (kind) q = q.eq('kind', kind)
   const ksef = sp.get('ksef')
   if (ksef && ksef !== 'all') q = q.eq('ksef_status', ksef)
   const from = sp.get('from')
@@ -38,7 +41,24 @@ export async function GET(request: NextRequest) {
   }
   const { data, error } = await q
   if (error) return dbError(error.message)
-  const own = (data ?? []).map(r => ({ ...r, source: 'app' as const }))
+  type Row = { id: string; number: string | null; issue_date: string; ksef_number: string | null } & Record<string, unknown>
+  let own = ((data ?? []) as unknown as Row[]).map(r => ({ ...r, source: 'app' as const }))
+  // Zaliczki jeszcze nierozliczone fakturą końcową (do wyboru w formularzu faktury końcowej)
+  if (sp.get('unsettled') === '1') {
+    const { data: finals } = await supabase
+      .from('sales_invoices')
+      .select('id, advance_invoices')
+      .eq('company_id', companyId!)
+      .eq('kind', 'ROZ')
+      .neq('status', 'cancelled')
+    const except = sp.get('except')
+    const used = new Set(
+      (finals ?? [])
+        .filter(f => f.id !== except)
+        .flatMap(f => ((f.advance_invoices ?? []) as { id: string }[]).map(a => a.id)),
+    )
+    own = own.filter(r => !used.has(r.id))
+  }
   if (sp.get('include_ksef') !== '1') return NextResponse.json({ invoices: own })
 
   // Faktury sprzedaży pobrane z KSeF (wystawione poza aplikacją). Pomijamy te, które
@@ -107,6 +127,11 @@ export async function POST(request: NextRequest) {
   const g = await guardCompany(body.company_id)
   if (g.error) return g.error
 
+  if (body.kind === 'ROZ') {
+    const refs = await resolveAdvances(body.company_id, body.advance_invoice_ids)
+    if ('error' in refs) return NextResponse.json({ error: refs.error }, { status: 400 })
+    body.advance_refs = refs
+  }
   const built = buildInvoice(body, !!body.issue)
   if ('errors' in built) return NextResponse.json({ error: built.errors[0], errors: built.errors }, { status: 400 })
 

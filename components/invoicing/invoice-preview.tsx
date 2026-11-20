@@ -6,7 +6,7 @@ import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
-import type { SalesInvoice, SalesInvoiceItem } from './api'
+import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 
 const n2 = (v: number | string | null | undefined) =>
   new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v ?? 0))
@@ -82,6 +82,8 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
 /** Wizualizacja faktury do podglądu i druku (białe tło także w trybie ciemnym). */
 export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice; items: SalesInvoiceItem[] }) {
   const isKor = inv.kind === 'KOR'
+  const isZal = inv.kind === 'ZAL'
+  const isRoz = inv.kind === 'ROZ'
   const after = items.filter(i => !i.is_before)
   const before = items.filter(i => i.is_before)
   const seller = inv.seller ?? {}
@@ -92,7 +94,7 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
     <div className="invoice-sheet ksef-print mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-wide text-neutral-500">{isKor ? 'Faktura korygująca' : 'Faktura VAT'}</p>
+          <p className="text-xs uppercase tracking-wide text-neutral-500">{INVOICE_KIND_LABEL[inv.kind] ?? 'Faktura VAT'}</p>
           <p className="text-2xl font-bold">{inv.number ?? 'SZKIC – bez numeru'}</p>
           {inv.ksef_number && <p className="mt-1 text-xs text-neutral-600">Numer KSeF: {inv.ksef_number}</p>}
           {inv.status === 'cancelled' && <p className="mt-1 font-semibold text-red-600">ANULOWANA</p>}
@@ -104,7 +106,7 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
           </p>
           {inv.sale_date && (
             <p>
-              Data sprzedaży: <b>{inv.sale_date}</b>
+              {isZal ? 'Data otrzymania zaliczki' : 'Data sprzedaży'}: <b>{inv.sale_date}</b>
             </p>
           )}
         </div>
@@ -152,13 +154,37 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
       </div>
 
       {isKor && before.length > 0 && <ItemsTable items={before} currency={inv.currency} title="Przed korektą" />}
-      <ItemsTable items={after} currency={inv.currency} title={isKor ? 'Po korekcie' : undefined} />
+      <ItemsTable
+        items={after}
+        currency={inv.currency}
+        title={isKor ? 'Po korekcie' : isZal ? 'Zamówienie' : isRoz ? 'Pozycje zamówienia' : undefined}
+      />
+
+      {(isZal || isRoz) && (
+        <div className="mt-3 rounded border border-neutral-300 p-3 text-xs">
+          <p>
+            Wartość zamówienia brutto: <b>{n2(inv.order_total)} {inv.currency}</b>
+          </p>
+          {isZal && (
+            <p>
+              Otrzymana zaliczka: <b>{n2(inv.advance_amount ?? inv.gross_total)} {inv.currency}</b>
+            </p>
+          )}
+          {isRoz &&
+            (inv.advance_invoices ?? []).map(a => (
+              <p key={a.id}>
+                Zaliczka: faktura {a.number} z {a.issue_date}
+                {a.ksef_number ? ` (KSeF ${a.ksef_number})` : ''}: <b>{n2(a.gross_total)} {inv.currency}</b>
+              </p>
+            ))}
+        </div>
+      )}
 
       <div className="mt-4 flex justify-end">
         <table className="text-xs">
           <thead>
             <tr className="text-neutral-500">
-              <th className="px-2 py-1 text-left">{isKor ? 'Różnica wg stawki' : 'Stawka'}</th>
+              <th className="px-2 py-1 text-left">{isKor ? 'Różnica wg stawki' : isZal ? 'Zaliczka wg stawki' : isRoz ? 'Pozostało wg stawki' : 'Stawka'}</th>
               <th className="px-2 py-1 text-right">Netto</th>
               <th className="px-2 py-1 text-right">VAT</th>
               <th className="px-2 py-1 text-right">Brutto</th>

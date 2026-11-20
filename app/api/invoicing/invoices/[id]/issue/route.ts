@@ -17,7 +17,14 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
   const supabase = createServiceRoleClient()
   const { data: items } = await supabase.from('sales_invoice_items').select('*').eq('invoice_id', id)
-  const check = buildInvoice({ ...(inv as unknown as InvoiceInput), items: (items ?? []) as InvoiceInput['items'] }, true)
+  const check = buildInvoice(
+    {
+      ...(inv as unknown as InvoiceInput),
+      advance_refs: (inv.advance_invoices ?? []) as InvoiceInput['advance_refs'],
+      items: (items ?? []) as InvoiceInput['items'],
+    },
+    true,
+  )
   if ('errors' in check) return NextResponse.json({ error: check.errors[0], errors: check.errors }, { status: 400 })
 
   const r = await issueInvoice(id)

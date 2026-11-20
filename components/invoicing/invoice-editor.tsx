@@ -12,12 +12,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import { calcInvoice, amountInWords, formatMoney, type CalcFrom } from '@/lib/invoicing/calc'
+import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountInWords, formatMoney, type CalcFrom, type VatBreakdownRow } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
 import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
-import { api, type SalesInvoice, type SalesInvoiceItem } from './api'
+import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 
 interface Settings {
@@ -99,9 +99,15 @@ export interface InvoiceEditorProps {
   invoiceId?: string
   /** Nowa korekta tej faktury */
   correctId?: string
+  /** Rodzaj nowej faktury (VAT, ZAL – zaliczkowa, ROZ – końcowa) */
+  initialKind?: string
+  /** Faktura końcowa do tej zaliczki: kopiuje nabywcę i zamówienie */
+  fromAdvanceId?: string
 }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditorProps) {
+type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
+
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | null>(null)
@@ -147,6 +153,14 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
   const isCorrection = !!correctId || existing?.kind === 'KOR'
+  const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ'>(
+    initialKind === 'ZAL' || initialKind === 'ROZ' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
+  )
+  const [advanceAmount, setAdvanceAmount] = useState('')
+  const [advanceOptions, setAdvanceOptions] = useState<AdvanceRow[]>([])
+  const [advanceIds, setAdvanceIds] = useState<string[]>(fromAdvanceId ? [fromAdvanceId] : [])
+  const isAdvance = !isCorrection && kind === 'ZAL'
+  const isFinal = !isCorrection && kind === 'ROZ'
 
   // Wczytanie ustawień, kont, katalogu i (opcjonalnie) faktury
   useEffect(() => {
@@ -197,6 +211,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
           const r = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${invoiceId}`)
           if (off) return
           setExisting(r.invoice)
+          if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ') setKind(r.invoice.kind)
+          setAdvanceAmount(s(r.invoice.advance_amount))
+          setAdvanceIds((r.invoice.advance_invoices ?? []).map(a => a.id))
           setF(p => ({
             ...p,
             ...fromInvoice(r.invoice),
@@ -227,6 +244,15 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
           setBefore(orig.map(i => ({ ...i, id: undefined, is_before: true })))
           setItems(orig.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
         } else {
+          if (fromAdvanceId) {
+            // Faktura końcowa do zaliczki: nabywca i pozycje zamówienia z faktury zaliczkowej
+            const a = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${fromAdvanceId}`)
+            if (off) return
+            setF(p => ({ ...p, ...fromInvoice(a.invoice), sale_date: today() }))
+            const orderItems = a.items.filter(i => !i.is_before)
+            if (orderItems.length)
+              setItems(orderItems.map(i => ({ ...i, id: undefined, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
+          }
           setPaymentDays(st.settings.default_payment_days)
           setF(p => ({
             ...p,
@@ -234,9 +260,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
             payment_method: st.settings.default_payment_method,
             // Ostatnio wpisane miejsce (z poprzedniej faktury), potem domyślne z ustawień, potem miasto firmy
             place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
-            calc_from: st.settings.default_calc_from,
-            notes: st.settings.default_notes ?? '',
-            bank_account_id: def?.id ?? '',
+            calc_from: fromAdvanceId ? p.calc_from : st.settings.default_calc_from,
+            notes: fromAdvanceId ? p.notes : st.settings.default_notes ?? '',
+            bank_account_id: fromAdvanceId && p.bank_account_id ? p.bank_account_id : def?.id ?? '',
           }))
         }
       } catch (e) {
@@ -248,7 +274,23 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId])
+  }, [companyId, invoiceId, correctId, fromAdvanceId])
+
+  // Faktura końcowa: lista zaliczek do rozliczenia
+  useEffect(() => {
+    if (!isFinal) return
+    let off = false
+    api<{ invoices: AdvanceRow[] }>(
+      `/api/invoicing/invoices?company_id=${companyId}&kind=ZAL&status=issued&unsettled=1${invoiceId ? `&except=${invoiceId}` : ''}`,
+    )
+      .then(r => {
+        if (!off) setAdvanceOptions(r.invoices)
+      })
+      .catch(e => toast.error((e as Error).message))
+    return () => {
+      off = true
+    }
+  }, [isFinal, companyId, invoiceId])
 
   const rateNum = f.currency === 'PLN' ? null : parseFloat(f.exchange_rate.replace(',', '.')) || null
   const calc = useMemo(() => calcInvoice(items, f.calc_from, rateNum), [items, f.calc_from, rateNum])
@@ -259,6 +301,20 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
     gross: calc.gross_total - (isCorrection ? calcBefore.gross_total : 0),
   }
   const usesZw = items.some(i => i.vat_rate === 'zw')
+
+  // Zaliczkowa: zaliczka rozłożona na stawki; końcowa: zamówienie minus wybrane zaliczki
+  const chosenAdvances = advanceOptions.filter(a => advanceIds.includes(a.id))
+  const special: VatBreakdownRow[] | null = isAdvance
+    ? advanceBreakdown(calc.breakdown, parseFloat(advanceAmount.replace(',', '.')) || 0, rateNum)
+    : isFinal
+      ? subtractBreakdown(calc.breakdown, chosenAdvances.flatMap(a => a.vat_breakdown as VatBreakdownRow[]), !!rateNum)
+      : null
+  if (special) {
+    const t = sumBreakdown(special)
+    diff.net = t.net
+    diff.vat = t.vat
+    diff.gross = t.gross
+  }
 
   const updateItem = (i: number, patch: Partial<SalesInvoiceItem>) =>
     setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
@@ -355,7 +411,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
     const body = {
       ...f,
       company_id: companyId,
-      kind: isCorrection ? 'KOR' : 'VAT',
+      kind: isCorrection ? 'KOR' : kind,
+      advance_amount: isAdvance ? advanceAmount.replace(',', '.') : null,
+      advance_invoice_ids: isFinal ? advanceIds : [],
       corrected_invoice_id: correctId ?? existing?.corrected_invoice_id ?? null,
       exchange_rate: rateNum,
       items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
@@ -398,8 +456,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
       ? `Korekta ${existing?.number ?? '(szkic)'}`
       : `Korekta faktury ${original?.number ?? ''}`
     : invoiceId
-      ? `Faktura ${existing?.number ?? '(szkic)'}`
-      : 'Nowa faktura'
+      ? `${INVOICE_KIND_LABEL[kind] ?? 'Faktura'} ${existing?.number ?? '(szkic)'}`
+      : kind === 'VAT'
+        ? 'Nowa faktura'
+        : `Nowa ${INVOICE_KIND_LABEL[kind].toLowerCase()}`
 
   return (
     <div className="space-y-6">
@@ -435,6 +495,64 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
             ))}
           </ul>
         </div>
+      )}
+
+      {!isCorrection && !issued && (
+        <Card>
+          <CardContent className="grid gap-4 pt-6 sm:grid-cols-[260px_1fr] sm:items-start">
+            <div className="space-y-1.5">
+              <Label>Rodzaj faktury</Label>
+              <Select value={kind} onValueChange={v => setKind(v as typeof kind)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="VAT">Faktura VAT</SelectItem>
+                  <SelectItem value="ZAL">Faktura zaliczkowa</SelectItem>
+                  <SelectItem value="ROZ">Faktura końcowa (rozlicza zaliczki)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-sm text-muted-foreground sm:pt-7">
+              {kind === 'ZAL' &&
+                'Wpisz pozycje całego zamówienia i kwotę otrzymanej zaliczki. VAT od zaliczki rozłożymy na stawki proporcjonalnie.'}
+              {kind === 'ROZ' &&
+                'Wpisz pozycje całego zamówienia i zaznacz zaliczki. Faktura pokaże kwotę pozostałą do zapłaty.'}
+              {kind === 'VAT' && 'Zwykła faktura sprzedaży.'}
+            </p>
+            {isAdvance && (
+              <div className="space-y-1.5">
+                <Label>Otrzymana zaliczka brutto ({f.currency})</Label>
+                <Input inputMode="decimal" value={advanceAmount} onChange={e => setAdvanceAmount(e.target.value)} />
+              </div>
+            )}
+            {isFinal && (
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Rozliczane faktury zaliczkowe</Label>
+                {advanceOptions.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Brak wystawionych, nierozliczonych faktur zaliczkowych.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {advanceOptions.map(a => (
+                      <label key={a.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={advanceIds.includes(a.id)}
+                          onCheckedChange={v =>
+                            setAdvanceIds(prev => (v ? [...prev, a.id] : prev.filter(x => x !== a.id)))
+                          }
+                        />
+                        <span>
+                          {a.number} z {a.issue_date} · {a.buyer_name} · zaliczka {formatMoney(Number(a.gross_total), a.currency)}
+                          {a.ksef_number ? '' : ' · bez numeru KSeF'}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {isCorrection && original && (
@@ -489,7 +607,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Data sprzedaży</Label>
+              <Label>{isAdvance ? 'Data otrzymania zaliczki' : 'Data sprzedaży'}</Label>
               <Input type="date" value={f.sale_date} onChange={e => set('sale_date', e.target.value)} />
             </div>
             <div className="space-y-1.5">
@@ -515,7 +633,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            {!isAdvance && <div className="space-y-1.5">
               <Label>Status płatności</Label>
               <Select value={f.payment_status} onValueChange={v => set('payment_status', v as Form['payment_status'])}>
                 <SelectTrigger>
@@ -526,7 +644,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
                   <SelectItem value="paid">zapłacono</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
             {f.payment_method === 'transfer' && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Konto bankowe</Label>
@@ -645,7 +763,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4 space-y-0">
           <div>
-            <CardTitle className="text-base">{isCorrection ? 'Pozycje po korekcie' : 'Pozycje'}</CardTitle>
+            <CardTitle className="text-base">
+              {isCorrection ? 'Pozycje po korekcie' : isAdvance || isFinal ? 'Pozycje zamówienia' : 'Pozycje'}
+            </CardTitle>
             {isCorrection && (
               <CardDescription>Wpisz pozycje tak, jak powinny wyglądać. Różnicę wyliczymy sami.</CardDescription>
             )}
@@ -830,10 +950,33 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{isCorrection ? 'Różnica po korekcie' : 'Podsumowanie'}</CardTitle>
+            <CardTitle className="text-base">
+              {isCorrection ? 'Różnica po korekcie' : isAdvance ? 'Zaliczka' : isFinal ? 'Pozostało do zapłaty' : 'Podsumowanie'}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {!isCorrection &&
+            {(isAdvance || isFinal) && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Wartość zamówienia brutto</span>
+                <span>{formatMoney(calc.gross_total, f.currency)}</span>
+              </div>
+            )}
+            {isFinal && chosenAdvances.length > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Zaliczki ({chosenAdvances.length})</span>
+                <span>−{formatMoney(chosenAdvances.reduce((t, a) => t + Number(a.gross_total), 0), f.currency)}</span>
+              </div>
+            )}
+            {special &&
+              special.map(r => (
+                <div key={r.rate} className="flex justify-between text-muted-foreground">
+                  <span>{getVatRate(r.rate).label}</span>
+                  <span>
+                    {r.net.toFixed(2)} + {r.vat.toFixed(2)} = {r.gross.toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            {!isCorrection && !special &&
               calc.breakdown.map(r => (
                 <div key={r.rate} className="flex justify-between text-muted-foreground">
                   <span>{getVatRate(r.rate).label}</span>
@@ -857,7 +1000,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId }: InvoiceEditor
               </div>
             )}
             <div className="flex justify-between text-base font-semibold">
-              <span>{isCorrection ? (diff.gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : 'Brutto'}</span>
+              <span>
+                {isCorrection ? (diff.gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : isAdvance ? 'Zaliczka brutto' : isFinal ? 'Do zapłaty' : 'Brutto'}
+              </span>
               <span>{formatMoney(Math.abs(diff.gross), f.currency)}</span>
             </div>
             <p className="text-xs text-muted-foreground">Słownie: {amountInWords(Math.abs(diff.gross), f.currency)}</p>

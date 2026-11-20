@@ -246,6 +246,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         </Badge>
                       )}
                       {r.kind === 'KOR' && <Badge variant="secondary" className="ml-2">korekta</Badge>}
+                      {r.kind === 'ZAL' && <Badge variant="secondary" className="ml-2">zaliczkowa</Badge>}
+                      {r.kind === 'ROZ' && <Badge variant="secondary" className="ml-2">końcowa</Badge>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{r.issue_date}</TableCell>
                     <TableCell className="max-w-[260px]">

@@ -150,6 +150,8 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
                 <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>KSeF: {ks.label}</Badge>
               )}
               {inv.kind === 'KOR' && <Badge variant="secondary">korekta</Badge>}
+              {inv.kind === 'ZAL' && <Badge variant="secondary">zaliczkowa</Badge>}
+              {inv.kind === 'ROZ' && <Badge variant="secondary">końcowa</Badge>}
             </div>
           </div>
         </div>
@@ -172,7 +174,14 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               </Link>
             </Button>
           )}
-          {inv.status === 'issued' && inv.kind !== 'KOR' && (
+          {inv.status === 'issued' && inv.kind === 'ZAL' && (
+            <Button variant="outline" asChild>
+              <Link href={`/invoices/new?rodzaj=ROZ&zaliczka=${id}`}>
+                <FilePlus2 className="mr-2 h-4 w-4" /> Faktura końcowa
+              </Link>
+            </Button>
+          )}
+          {inv.status === 'issued' && inv.kind === 'VAT' && (
             <Button variant="outline" asChild>
               <Link href={`/invoices/new?korekta=${id}`}>
                 <FilePlus2 className="mr-2 h-4 w-4" /> Wystaw korektę

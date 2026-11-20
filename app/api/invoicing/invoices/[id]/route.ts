@@ -4,6 +4,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import {
   buildInvoice,
   issueInvoice,
+  resolveAdvances,
   saveItems,
   LOCKED_KSEF_STATUSES,
   type InvoiceInput,
@@ -60,8 +61,24 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   const body = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean }
   const forIssue = !!body.issue || inv.status === 'issued'
+  // Rodzaj można zmienić tylko w szkicu (i nigdy z/na korektę)
+  const kind = (
+    inv.status === 'draft' && inv.kind !== 'KOR' && ['VAT', 'ZAL', 'ROZ'].includes(String(body.kind)) ? body.kind : inv.kind
+  ) as InvoiceInput['kind']
+  let advanceRefs: InvoiceInput['advance_refs'] = undefined
+  if (kind === 'ROZ') {
+    const refs = await resolveAdvances(inv.company_id, body.advance_invoice_ids)
+    if ('error' in refs) return NextResponse.json({ error: refs.error }, { status: 400 })
+    advanceRefs = refs
+  }
   const built = buildInvoice(
-    { ...body, company_id: inv.company_id, kind: inv.kind as InvoiceInput['kind'], corrected_invoice_id: inv.corrected_invoice_id as string | null },
+    {
+      ...body,
+      company_id: inv.company_id,
+      kind,
+      corrected_invoice_id: inv.corrected_invoice_id as string | null,
+      advance_refs: advanceRefs,
+    },
     forIssue,
   )
   if ('errors' in built) return NextResponse.json({ error: built.errors[0], errors: built.errors }, { status: 400 })

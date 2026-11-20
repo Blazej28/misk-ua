@@ -122,6 +122,56 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
   return { items: res, breakdown, net_total, vat_total, gross_total, vat_total_pln }
 }
 
+/**
+ * Faktura zaliczkowa: rozkłada otrzymaną zaliczkę brutto na stawki proporcjonalnie
+ * do wartości brutto zamówienia w każdej stawce (art. 106f ust. 1 pkt 3 ustawy o VAT).
+ * Ostatnia stawka wyrównuje grosze, żeby suma brutto równała się zaliczce.
+ */
+export function advanceBreakdown(
+  order: VatBreakdownRow[],
+  advanceGross: number,
+  exchangeRate?: number | null,
+): VatBreakdownRow[] {
+  const orderGross = order.reduce((s, r) => s + r.gross, 0)
+  if (!orderGross || !advanceGross) return []
+  let left = round2(advanceGross)
+  return order.map((r, i) => {
+    const last = i === order.length - 1
+    const gross = last ? left : round2((advanceGross * r.gross) / orderGross)
+    left = round2(left - gross)
+    const def = getVatRate(r.rate)
+    const p = def.taxed ? def.percent : 0
+    const vat = round2((gross * p) / (100 + p))
+    const row: VatBreakdownRow = { rate: r.rate, group: r.group, net: round2(gross - vat), vat, gross }
+    if (exchangeRate && exchangeRate > 0) row.vat_pln = round2(vat * exchangeRate)
+    return row
+  })
+}
+
+/** Różnica rozbić VAT (a − b) wg stawek, np. zamówienie minus zaliczki albo po − przed korektą. */
+export function subtractBreakdown(a: VatBreakdownRow[], b: VatBreakdownRow[], withPln: boolean): VatBreakdownRow[] {
+  const map = new Map<string, VatBreakdownRow>()
+  for (const r of a) map.set(r.rate, { ...r })
+  for (const r of b) {
+    const cur = map.get(r.rate) ?? { rate: r.rate, group: r.group, net: 0, vat: 0, gross: 0, vat_pln: withPln ? 0 : undefined }
+    cur.net = round2(cur.net - r.net)
+    cur.vat = round2(cur.vat - r.vat)
+    cur.gross = round2(cur.gross - r.gross)
+    if (withPln) cur.vat_pln = round2((cur.vat_pln ?? 0) - (r.vat_pln ?? 0))
+    map.set(r.rate, cur)
+  }
+  return [...map.values()]
+}
+
+export function sumBreakdown(rows: VatBreakdownRow[]) {
+  return {
+    net: round2(rows.reduce((s, r) => s + Number(r.net), 0)),
+    vat: round2(rows.reduce((s, r) => s + Number(r.vat), 0)),
+    gross: round2(rows.reduce((s, r) => s + Number(r.gross), 0)),
+    vat_pln: round2(rows.reduce((s, r) => s + Number(r.vat_pln ?? 0), 0)),
+  }
+}
+
 export function formatMoney(v: number, currency = 'PLN'): string {
   return (
     new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + ' ' + currency

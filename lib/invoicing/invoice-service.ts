@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { calcInvoice, num, round2, type CalcFrom } from './calc'
+import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
 import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, type NumberReset } from './numbering'
 import { getVatRate, isVatRateCode } from './vat'
 import { detectFromKsef, usedSeqFloor } from './ksef-numbering'
@@ -64,7 +64,45 @@ export interface InvoiceInput {
   corrected_invoice_id?: string | null
   correction_type?: 'amount' | 'non_amount' | null
   correction_reason?: string | null
+  /** ZAL: otrzymana zaliczka brutto */
+  advance_amount?: number | string | null
+  /** ROZ: identyfikatory rozliczanych faktur zaliczkowych */
+  advance_invoice_ids?: string[]
+  /** ROZ: dane zaliczek wczytane przez serwer (resolveAdvances) */
+  advance_refs?: AdvanceRef[]
   items: ItemInput[]
+}
+
+export interface AdvanceRef {
+  id: string
+  number: string | null
+  issue_date: string
+  ksef_number: string | null
+  gross_total: number
+  vat_breakdown: VatBreakdownRow[]
+}
+
+/** Wczytuje wystawione faktury zaliczkowe firmy do rozliczenia fakturą końcową. */
+export async function resolveAdvances(companyId: string, ids: string[] | undefined): Promise<AdvanceRef[] | { error: string }> {
+  const list = [...new Set((ids ?? []).filter(x => typeof x === 'string' && x))]
+  if (!list.length) return []
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('sales_invoices')
+    .select('id, company_id, kind, status, number, issue_date, ksef_number, gross_total, vat_breakdown')
+    .in('id', list)
+  if (error) return { error: error.message }
+  const rows = data ?? []
+  if (rows.length !== list.length || rows.some(r => r.company_id !== companyId || r.kind !== 'ZAL' || r.status !== 'issued'))
+    return { error: 'Rozliczać można tylko wystawione faktury zaliczkowe tej firmy' }
+  return rows.map(r => ({
+    id: r.id,
+    number: r.number,
+    issue_date: r.issue_date,
+    ksef_number: r.ksef_number,
+    gross_total: Number(r.gross_total),
+    vat_breakdown: (r.vat_breakdown ?? []) as VatBreakdownRow[],
+  }))
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -124,36 +162,37 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     if (forIssue && !str(input.correction_reason)) errors.push('Podaj przyczynę korekty')
   }
 
+  const isAdvance = kind === 'ZAL'
+  const isFinal = kind === 'ROZ'
+  const advanceGross = round2(num(input.advance_amount as string))
+  if (isAdvance && forIssue && advanceGross <= 0) errors.push('Podaj kwotę otrzymanej zaliczki')
+  if (isFinal && forIssue && !(input.advance_refs ?? []).length) errors.push('Wybierz faktury zaliczkowe do rozliczenia')
+
   const usesZw = after.some(i => getVatRate(String(i.vat_rate)).code === 'zw')
   if (forIssue && usesZw && !str(input.exemption_basis)) errors.push('Podaj podstawę zwolnienia z VAT (stawka zw)')
 
   if (errors.length) return { errors }
 
-  // Sumy: faktura zwykła = pozycje; korekta = różnica (po − przed)
+  // Sumy: faktura zwykła = pozycje; korekta = różnica (po − przed);
+  // zaliczkowa = zaliczka rozłożona na stawki; końcowa = zamówienie − zaliczki
   const calcAfter = calcInvoice(after, calcFrom, rate)
   const calcBefore = calcInvoice(before, calcFrom, rate)
-  let breakdown = calcAfter.breakdown
-  let net = calcAfter.net_total
-  let vat = calcAfter.vat_total
-  let gross = calcAfter.gross_total
-  let vatPln = calcAfter.vat_total_pln
-  if (isCorrection && before.length) {
-    const map = new Map<string, (typeof breakdown)[number]>()
-    for (const r of calcAfter.breakdown) map.set(r.rate, { ...r })
-    for (const r of calcBefore.breakdown) {
-      const cur = map.get(r.rate) ?? { rate: r.rate, group: r.group, net: 0, vat: 0, gross: 0, vat_pln: rate ? 0 : undefined }
-      cur.net = round2(cur.net - r.net)
-      cur.vat = round2(cur.vat - r.vat)
-      cur.gross = round2(cur.gross - r.gross)
-      if (rate) cur.vat_pln = round2((cur.vat_pln ?? 0) - (r.vat_pln ?? 0))
-      map.set(r.rate, cur)
-    }
-    breakdown = [...map.values()]
-    net = round2(calcAfter.net_total - calcBefore.net_total)
-    vat = round2(calcAfter.vat_total - calcBefore.vat_total)
-    gross = round2(calcAfter.gross_total - calcBefore.gross_total)
-    vatPln = rate ? round2((calcAfter.vat_total_pln ?? 0) - (calcBefore.vat_total_pln ?? 0)) : null
+  let breakdown: VatBreakdownRow[] = calcAfter.breakdown
+  if (isCorrection && before.length) breakdown = subtractBreakdown(calcAfter.breakdown, calcBefore.breakdown, !!rate)
+  if (isAdvance) {
+    if (forIssue && advanceGross > calcAfter.gross_total + 0.001)
+      return { errors: ['Zaliczka nie może być wyższa niż wartość zamówienia'] }
+    breakdown = advanceBreakdown(calcAfter.breakdown, advanceGross, rate)
   }
+  if (isFinal) {
+    const adv = (input.advance_refs ?? []).flatMap(a => a.vat_breakdown)
+    breakdown = subtractBreakdown(calcAfter.breakdown, adv, !!rate)
+  }
+  const totals = sumBreakdown(breakdown)
+  const net = totals.net
+  const vat = totals.vat
+  const gross = totals.gross
+  const vatPln = rate ? totals.vat_pln : null
 
   const itemRows = [
     ...after.map((it, i) => ({ it, res: calcAfter.items[i], before: false, pos: i + 1 })),
@@ -184,8 +223,9 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     place_of_issue: str(input.place_of_issue),
     due_date: dueDate,
     payment_method: str(input.payment_method) ?? 'transfer',
-    payment_status: input.payment_status === 'paid' ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
-    paid_amount: input.payment_status === 'paid' ? gross : paid,
+    // Zaliczka jest z definicji otrzymana, więc faktura zaliczkowa jest zapłacona
+    payment_status: isAdvance || input.payment_status === 'paid' ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
+    paid_amount: isAdvance || input.payment_status === 'paid' ? gross : paid,
     bank_account_id: str(input.bank_account_id),
     currency,
     exchange_rate: rate,
@@ -216,6 +256,9 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,
     correction_type: isCorrection ? (input.correction_type === 'non_amount' ? 'non_amount' : 'amount') : null,
     correction_reason: isCorrection ? str(input.correction_reason) : null,
+    order_total: isAdvance || isFinal ? calcAfter.gross_total : null,
+    advance_amount: isAdvance ? advanceGross : null,
+    advance_invoices: isFinal ? (input.advance_refs ?? []) : [],
     updated_at: new Date().toISOString(),
   }
   return { row, items: itemRows }
