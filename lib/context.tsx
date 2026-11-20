@@ -214,8 +214,13 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [authUser, authLoading, userType, initialUserId])
   
+  // Dla konta z bazy lista firm jest pusta, dopóki nie przyjdzie odpowiedź serwera. Inaczej przez chwilę
+  // widać stare firmy zapamiętane w przeglądarce (np. usunięte) i mogłaby zostać wybrana firma bez dostępu.
+  const [dbCompaniesLoadedFor, setDbCompaniesLoadedFor] = useState<string | null>(null)
+  const waitingForDbCompanies = !!authUser && !!currentUser && dbCompaniesLoadedFor !== currentUser.id
+
   // Get companies for current user (or empty array if no user yet)
-  const userCompanies = currentUser ? getUserCompanies(currentUser.id) : []
+  const userCompanies = currentUser && !waitingForDbCompanies ? getUserCompanies(currentUser.id) : []
   
   // Get role from store (which includes DB company_users)
   const activeRole = activeCompany && currentUser
@@ -225,7 +230,8 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Load companies from database on mount and user change
   useEffect(() => {
     if (currentUser) {
-      loadUserCompaniesFromDb(currentUser.id)
+      const userId = currentUser.id
+      loadUserCompaniesFromDb(userId).finally(() => setDbCompaniesLoadedFor(userId))
     }
   }, [currentUser, loadUserCompaniesFromDb])
   

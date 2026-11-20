@@ -234,6 +234,15 @@ export default function CompaniesPage() {
     
     loadCompanies()
   }, [currentUser?.id])
+
+  // Po usunięciu firmy: zdejmij ją z kart od razu i odśwież przełącznik firm w nagłówku z bazy.
+  // Jeśli usunięto aktualnie wybraną firmę, kontekst sam przełączy na pierwszą z pozostałych.
+  const handleCompanyDeleted = async (companyId: string) => {
+    setUserCompanies(prev => prev.filter(c => c.id !== companyId))
+    if (selectedCompany?.id === companyId) setSelectedCompany(null)
+    await refreshCompanies()
+  }
+
   const hasOneCompany = userCompanies.length === 1
   
   // Jeśli jest tylko jedna firma, automatycznie ją wybierz
@@ -747,10 +756,7 @@ export default function CompaniesPage() {
                 <DeleteCompanyButton
                   company={selectedCompany}
                   variant="full"
-                  onDeleted={() => {
-                    // pełne przeładowanie, żeby firma zniknęła też z przełącznika firm
-                    window.location.href = '/companies'
-                  }}
+                  onDeleted={() => handleCompanyDeleted(selectedCompany.id)}
                 />
               )}
               <Button onClick={() => setTeamCompanyId(selectedCompany.id)}>
@@ -1208,9 +1214,7 @@ export default function CompaniesPage() {
                         {(userRole === 'company_owner' || userRole === 'company_admin' || currentUser?.role === 'super_admin') && (
                           <DeleteCompanyButton
                             company={company}
-                            onDeleted={() => {
-                              window.location.href = '/companies'
-                            }}
+                            onDeleted={() => handleCompanyDeleted(company.id)}
                           />
                         )}
                       </div>

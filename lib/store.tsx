@@ -975,18 +975,21 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           role: (c.role || 'company_owner') as UserRole,
         }))
         
+        // Baza jest źródłem prawdy dla firm tego użytkownika: podmienia jego przypisania w całości,
+        // żeby firmy usunięte (ukryte) albo stare wpisy z pamięci przeglądarki znikały z przełącznika firm.
+        const dbById = new Map<string, Company>(dbCompanies.map((c: Company) => [c.id, c]))
         setCompanies(prev => {
           const existingIds = new Set(prev.map(c => c.id))
-          const newCompanies = dbCompanies.filter((c: Company) => !existingIds.has(c.id))
-          return [...prev, ...newCompanies]
+          const updated = prev.map(c => dbById.get(c.id) ?? c)
+          const added = dbCompanies.filter((c: Company) => !existingIds.has(c.id))
+          return [...updated, ...added]
         })
-        
-        setCompanyUsers(prev => {
-          const existingKeys = new Set(prev.map(cu => `${cu.company_id}-${cu.user_id}`))
-          const newCompanyUsers = dbCompanyUsers.filter((cu: CompanyUser) => !existingKeys.has(`${cu.company_id}-${cu.user_id}`))
-          return [...prev, ...newCompanyUsers]
-        })
-        
+
+        setCompanyUsers(prev => [
+          ...prev.filter(cu => cu.user_id !== userId),
+          ...dbCompanyUsers,
+        ])
+
         console.log('[v0] Loaded', dbCompanies.length, 'companies from database for user', userId)
       }
     } catch (error) {
