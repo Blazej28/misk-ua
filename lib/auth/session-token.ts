@@ -1,0 +1,55 @@
+import crypto from 'crypto'
+
+/**
+ * Podpisywanie i sprawdzanie tokenu sesji (ciasteczko sk_session).
+ * Czysty moduł bez next/headers i bez bazy, żeby mógł go używać także proxy.ts.
+ */
+
+export const SESSION_COOKIE = 'sk_session'
+
+export interface SessionPayload {
+  uid: string
+  role: string
+  exp: number // unix ms
+}
+
+export function getSessionSecret(): string {
+  const s = process.env.SESSION_SECRET
+  if (s && s.length >= 16) return s
+  const fallback = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!fallback) throw new Error('Brak SESSION_SECRET (i SUPABASE_SERVICE_ROLE_KEY)')
+  return crypto.createHash('sha256').update('sk-session:' + fallback).digest('hex')
+}
+
+export function signSession(payload: SessionPayload, secret = getSessionSecret()): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url')
+  return `${body}.${sig}`
+}
+
+export function verifySession(
+  token: string | undefined | null,
+  secret?: string,
+  now = Date.now(),
+): SessionPayload | null {
+  if (!token) return null
+  const [body, sig, extra] = token.split('.')
+  if (!body || !sig || extra !== undefined) return null
+  let key: string
+  try {
+    key = secret ?? getSessionSecret()
+  } catch {
+    return null
+  }
+  const expected = crypto.createHmac('sha256', key).update(body).digest('base64url')
+  const a = Buffer.from(sig)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload
+    if (!payload.uid || typeof payload.exp !== 'number' || payload.exp < now) return null
+    return payload
+  } catch {
+    return null
+  }
+}

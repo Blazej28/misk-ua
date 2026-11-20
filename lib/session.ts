@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -14,15 +13,11 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
  * wyprowadzany z SUPABASE_SERVICE_ROLE_KEY, żeby wdrożenie nie padło.
  */
 
-export const SESSION_COOKIE = 'sk_session'
+export { SESSION_COOKIE, signSession, verifySession } from '@/lib/auth/session-token'
+export type { SessionPayload } from '@/lib/auth/session-token'
+import { SESSION_COOKIE, verifySession, type SessionPayload } from '@/lib/auth/session-token'
 
 export type RememberOption = 'session' | '1d' | '30d'
-
-export interface SessionPayload {
-  uid: string
-  role: string
-  exp: number // unix ms
-}
 
 export interface SessionUser {
   id: string
@@ -45,41 +40,6 @@ export function rememberToMs(remember: RememberOption): number {
       return DAY
     default:
       return 12 * 60 * 60 * 1000 // sesja przeglądarki, ale nie dłużej niż 12 h
-  }
-}
-
-function getSecret(): string {
-  const s = process.env.SESSION_SECRET
-  if (s && s.length >= 16) return s
-  const fallback = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!fallback) throw new Error('Brak SESSION_SECRET (i SUPABASE_SERVICE_ROLE_KEY)')
-  return crypto.createHash('sha256').update('sk-session:' + fallback).digest('hex')
-}
-
-function b64url(buf: Buffer | string) {
-  return Buffer.from(buf).toString('base64url')
-}
-
-export function signSession(payload: SessionPayload): string {
-  const body = b64url(JSON.stringify(payload))
-  const sig = crypto.createHmac('sha256', getSecret()).update(body).digest('base64url')
-  return `${body}.${sig}`
-}
-
-export function verifySession(token: string | undefined | null): SessionPayload | null {
-  if (!token) return null
-  const [body, sig] = token.split('.')
-  if (!body || !sig) return null
-  const expected = crypto.createHmac('sha256', getSecret()).update(body).digest('base64url')
-  const a = Buffer.from(sig)
-  const b = Buffer.from(expected)
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
-  try {
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload
-    if (!payload.uid || typeof payload.exp !== 'number' || payload.exp < Date.now()) return null
-    return payload
-  } catch {
-    return null
   }
 }
 
