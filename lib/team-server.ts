@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { effectivePermissions } from '@/lib/team'
+import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
 
 export const INVITE_TTL_DAYS = 14
 
@@ -63,9 +63,12 @@ export async function getTeamAccess(
     return { error: NextResponse.json({ success: false, error: 'Nie masz dostępu do tej firmy' }, { status: 403 }) }
   }
 
+  // Tylko Właściciel i Administrator (albo superadmin); samo zaznaczone uprawnienie „team” nie wystarcza
   const canManage =
     isSuperAdmin ||
-    (!!membership && effectivePermissions(membership.role, membership.permissions).includes('team'))
+    (!!membership &&
+      isTeamAdminRole(membership.role) &&
+      effectivePermissions(membership.role, membership.permissions).includes('team'))
 
   return {
     access: {

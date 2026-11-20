@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
         documents: canView(role, p, 'documents'),
         finance: canView(role, p, 'finance'),
         hr: canView(role, p, 'hr'),
+        team: canView(role, p, 'team'),
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

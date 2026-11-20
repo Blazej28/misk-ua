@@ -224,7 +224,7 @@ export function AppSidebar() {
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
-    { title: 'Panel klienta', icon: LayoutDashboard, href: '/client' },
+    { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
   ]
 
@@ -257,7 +257,7 @@ export function AppSidebar() {
       title: 'Firma',
       icon: Building2,
       items: [
-        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants' },
+        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
         { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
       ],
@@ -273,8 +273,9 @@ export function AppSidebar() {
       items: group.items.filter(item => !item.area || (companyAccess?.view[item.area] ?? false)),
     }))
     .filter(group => group.items.length > 0)
+  const visibleTopItems = clientTopItems.filter(item => !item.area || (companyAccess?.view[item.area] ?? false))
 
-  const clientNavItems = [...clientTopItems, ...clientNavGroups.flatMap(group => group.items)]
+  const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)]
 
   const managementNavItems = [
     { 
@@ -472,7 +473,7 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
-                {clientTopItems.map((item) => (
+                {visibleTopItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       asChild

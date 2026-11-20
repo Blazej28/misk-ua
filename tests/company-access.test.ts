@@ -130,8 +130,19 @@ describe('canView', () => {
     expect(canView('invoicer', p, 'finance')).toBe(false)
     expect(canView('invoicer', p, 'hr')).toBe(false)
   })
-  it('księgowa widzi wszystko', () => {
+  it('księgowa widzi całą księgowość i Kadry, ale nie Dostępy firmy', () => {
     const p = ['invoices', 'documents', 'ksef', 'finance', 'hr']
     for (const a of ['accounting', 'invoices', 'documents', 'finance', 'hr'] as const) expect(canView('accountant', p, a)).toBe(true)
+    expect(canView('accountant', [...p, 'team'], 'team')).toBe(false)
+  })
+  it('Dostępy firmy tylko dla Właściciela i Administratora', () => {
+    expect(canView('company_owner', ['team'], 'team')).toBe(true)
+    expect(canView('company_admin', ['team'], 'team')).toBe(true)
+    expect(canView('hr', ['hr'], 'team')).toBe(false)
+    expect(canView('viewer', [], 'team')).toBe(false)
+  })
+  it('rola Kadry widzi tylko Kadry', () => {
+    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'team'] as const) expect(canView('hr', ['hr'], a)).toBe(false)
+    expect(canView('hr', ['hr'], 'hr')).toBe(true)
   })
 })

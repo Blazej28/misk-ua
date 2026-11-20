@@ -76,13 +76,20 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'documents': dokumenty i faktury kosztowe
  * - 'finance': podatki, rozliczenia, bank, JPK, polisy
  * - 'hr': Kadry
+ * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'hr'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'hr' | 'team'
+
+/** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
+export function isTeamAdminRole(role: string | null | undefined): boolean {
+  return role === 'company_owner' || role === 'company_admin'
+}
 
 export function canView(role: string | null | undefined, permissions: readonly string[], area: ViewArea): boolean {
   const has = (p: Permission) => permissions.includes(p)
   if (area === 'hr') return has('hr')
+  if (area === 'team') return isTeamAdminRole(role) && has('team')
   if (role === 'viewer') return true
   switch (area) {
     case 'accounting':

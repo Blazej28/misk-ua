@@ -10,6 +10,10 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const { access, error } = await getTeamAccess(companyId)
   if (error) return error
+  // Lista osób i ról firmy tylko dla Właściciela i Administratora
+  if (!access.canManage) {
+    return NextResponse.json({ success: false, error: 'Dostępy firmy są dostępne tylko dla właściciela i administratora' }, { status: 403 })
+  }
 
   const supabase = createServiceRoleClient()
   const { data: rows, error: e1 } = await supabase

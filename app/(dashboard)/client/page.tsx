@@ -39,6 +39,7 @@ import { useApp } from '@/lib/context'
 import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { SettlementsHistory } from '@/components/client/settlements-history'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -111,9 +112,10 @@ export default function ClientDashboard() {
   const [copiedField, setCopiedField] = useState<string | null>(null)
 
   const companyId = activeCompany?.id
+  const router = useRouter()
   // Sekcje pulpitu tylko dla obszarów, do których osoba ma dostęp (np. rola Kadry nie widzi finansów)
   const access = useCompanyAccess(companyId)
-  const view = access?.view ?? { accounting: false, invoices: false, documents: false, finance: false, hr: false }
+  const view = access?.view ?? { accounting: false, invoices: false, documents: false, finance: false, hr: false, team: false }
   const canAccounting = view.accounting
 
   const load = useCallback(async () => {
@@ -138,6 +140,11 @@ export default function ClientDashboard() {
   useEffect(() => {
     load()
   }, [load])
+
+  // Rola bez księgowości, ale z Kadrami (np. Kadry): pulpitem są Kadry
+  useEffect(() => {
+    if (access && !access.view.accounting && access.view.hr) router.replace('/hr')
+  }, [access, router])
 
   // If accountant view, show redirect
   if (viewMode === 'accountant') {
@@ -169,7 +176,7 @@ export default function ClientDashboard() {
     )
   }
 
-  // Osoba bez dostępu do księgowości (np. tylko Kadry): pulpit z jej modułami
+  // Osoba bez dostępu do księgowości (np. tylko Kadry): od razu do Kadr (przekierowanie w efekcie wyżej)
   if (!canAccounting) {
     return (
       <div className="space-y-6">
