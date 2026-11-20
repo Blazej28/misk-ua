@@ -224,6 +224,26 @@ export async function GET(request: NextRequest) {
         role: uc.role
       }))
 
+    // Superadmin (rola z bazy, nie e-mail) widzi na swojej liście wszystkie nieusunięte firmy platformy.
+    // Firmy, w których nie ma własnego wpisu, oznaczamy superadmin_access, żeby panel pokazał
+    // „Tryb superadmina”. Rola company_owner daje mu w panelu pełną edycję; serwer i tak przepuszcza
+    // superadmina w requireCompanyAccess / hasCompanyAccess. Inne role nic tu nie zyskują.
+    if (__s.user.role === 'super_admin' && userId === __s.user.id) {
+      const { data: all, error: allError } = await supabase
+        .from('companies')
+        .select('id, name, nip, regon, krs, address, street, city, postal_code, voivodeship, tax_form, vat_payer, status, created_at, updated_at')
+        .is('deleted_at', null)
+        .order('name', { ascending: true })
+        .limit(5000)
+      if (allError) {
+        console.error('[v0] Error fetching all companies for superadmin:', allError)
+        return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
+      }
+      const own = new Map(companies.map(c => [(c as unknown as { id: string }).id, c]))
+      const merged = (all ?? []).map(c => own.get(c.id) ?? { ...c, role: 'company_owner', superadmin_access: true })
+      return NextResponse.json({ success: true, companies: merged }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+
     return NextResponse.json({ success: true, companies })
 
   } catch (error) {

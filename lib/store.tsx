@@ -963,6 +963,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           accounting_records: c.accounting_records ?? null,
           vat_payer: c.vat_payer ?? true,
           status: c.status || 'active',
+          superadmin_access: c.superadmin_access === true,
           created_at: c.created_at || new Date().toISOString(),
           updated_at: c.updated_at || new Date().toISOString(),
         }))

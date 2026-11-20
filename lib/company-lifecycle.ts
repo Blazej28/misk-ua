@@ -13,7 +13,7 @@ import { getSessionUser, type SessionUser } from '@/lib/session'
 
 export const DEFAULT_RETENTION_DAYS = 30
 
-export type CompanyEventAction = 'deleted' | 'restored' | 'retention_set' | 'purged'
+export type CompanyEventAction = 'deleted' | 'restored' | 'retention_set' | 'purged' | 'superadmin_access'
 
 /** Zwraca użytkownika z rolą super_admin (sprawdzaną w bazie) albo odpowiedź 401/403. */
 export async function requireSuperAdmin(): Promise<

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, ChevronDown, Check, Search } from 'lucide-react'
+import { Building2, ChevronDown, Check, Search, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -50,6 +50,15 @@ export function CompanySwitcher() {
           <span className="font-medium max-w-[120px] truncate">
             {activeCompany ? activeCompany.name : 'Wybierz firmę'}
           </span>
+          {activeCompany?.superadmin_access && (
+            <span
+              className="flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+              title="Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku."
+            >
+              <ShieldCheck className="h-3 w-3" />
+              Tryb superadmina
+            </span>
+          )}
           <ChevronDown className="h-3 w-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -85,9 +94,12 @@ export function CompanySwitcher() {
                 onClick={() => handleSelectCompany(company)}
                 className="flex items-center justify-between cursor-pointer"
               >
-                <div className="flex flex-col">
-                  <span className="font-medium">{company.name}</span>
-                  <span className="text-xs text-muted-foreground">NIP: {company.nip}</span>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-medium truncate">{company.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    NIP: {company.nip}
+                    {company.superadmin_access && <span className="ml-1.5 text-amber-600 dark:text-amber-400">· superadmin</span>}
+                  </span>
                 </div>
                 {activeCompany && company.id === activeCompany.id && (
                   <Check className="h-4 w-4 text-primary" />
@@ -101,7 +113,10 @@ export function CompanySwitcher() {
           <>
             <DropdownMenuSeparator />
             <div className="px-2 py-1.5 text-xs text-muted-foreground">
-              Twoja rola: <span className="font-medium text-foreground">{roleLabels[activeRole]}</span>
+              Twoja rola:{' '}
+              <span className="font-medium text-foreground">
+                {activeCompany?.superadmin_access ? 'Superadmin (pełny dostęp)' : roleLabels[activeRole]}
+              </span>
             </div>
           </>
         )}

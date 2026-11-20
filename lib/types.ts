@@ -78,6 +78,8 @@ export interface Company {
   status: 'active' | 'inactive' | 'suspended'
   created_at: string
   updated_at: string
+  /** Superadmin widzi firmę, choć nie jest jej członkiem (tryb superadmina). */
+  superadmin_access?: boolean
 }
 
 export interface CompanyUser {

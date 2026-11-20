@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Loader2, Shield, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ModeSwitcher } from '@/components/mode-switcher'
 
 export default function NimdaLayout({
   children,
@@ -87,14 +88,9 @@ export default function NimdaLayout({
                 {currentUser?.name}
               </span>
               <ThemeToggle />
-              <Button 
-                variant="ghost" 
-                size="sm"
-                onClick={() => router.push('/')}
-                className="text-zinc-400 hover:text-white"
-              >
-                Wyjdź
-              </Button>
+              <div className="w-64 max-w-[55vw]">
+                <ModeSwitcher role={currentUser?.role} current="superadmin" variant="dark" />
+              </div>
             </div>
           </div>
         </div>
