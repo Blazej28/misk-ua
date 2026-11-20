@@ -1,12 +1,6 @@
 {
   "crons": [
-    {
-      "path": "/api/cron/ksef-sync",
-      "schedule": "0 5 * * *"
-    },
-    {
-      "path": "/api/cron/retention-reminders",
-      "schedule": "0 6 * * *"
-    }
+    { "path": "/api/cron/ksef-sync", "schedule": "0 5 * * *" },
+    { "path": "/api/cron/daily", "schedule": "0 7 * * *" }
   ]
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, Hash, Loader2, Package, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, Banknote, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { CompanyLogoCard } from '@/components/invoicing/company-logo-card'
+import { EmailSettingsTab } from '@/components/invoicing/email-settings-tab'
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -166,6 +167,9 @@ export default function InvoiceSettingsPage() {
             <TabsTrigger value="products">
               <Package className="mr-1.5 h-4 w-4" /> Katalog ({products.length})
             </TabsTrigger>
+            <TabsTrigger value="email">
+              <Mail className="mr-1.5 h-4 w-4" /> E-mail i przypomnienia
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="numbering" className="mt-4">
             {settings && (
@@ -182,6 +186,9 @@ export default function InvoiceSettingsPage() {
           </TabsContent>
           <TabsContent value="products" className="mt-4">
             <ProductsTab companyId={activeCompany.id} products={products} reload={load} />
+          </TabsContent>
+          <TabsContent value="email" className="mt-4">
+            <EmailSettingsTab companyId={activeCompany.id} />
           </TabsContent>
         </Tabs>
       )}

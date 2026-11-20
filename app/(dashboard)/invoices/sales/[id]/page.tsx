@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
+import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
 import {
   api,
   INVOICE_STATUS,
@@ -214,6 +215,9 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               <FileCode2 className="mr-2 h-4 w-4" /> XML FA(3)
             </Button>
           )}
+          {inv.status === 'issued' && (
+            <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />
+          )}
           <Button variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
           </Button>
@@ -267,6 +271,37 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm print:hidden">
           <p className="font-medium text-destructive">KSeF zgłosił błąd</p>
           <p className="mt-1 whitespace-pre-wrap">{inv.ksef_error}</p>
+        </div>
+      )}
+
+      {inv.status === 'issued' && (inv.last_emailed_at || (inv.payment_status !== 'paid' && inv.buyer_email)) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border p-3 text-sm text-muted-foreground print:hidden">
+          {inv.last_emailed_at && <span>Wysłano e-mailem {new Date(inv.last_emailed_at).toLocaleString('pl-PL')}</span>}
+          {!!inv.reminders_sent && (
+            <span>
+              Przypomnienia: {inv.reminders_sent}
+              {inv.last_reminder_at ? `, ostatnie ${new Date(inv.last_reminder_at).toLocaleDateString('pl-PL')}` : ''}
+            </span>
+          )}
+          {inv.payment_status !== 'paid' && inv.buyer_email && (
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() =>
+                act(
+                  'reminders',
+                  () =>
+                    api(`/api/invoicing/invoices/${id}/reminders`, {
+                      method: 'POST',
+                      body: JSON.stringify({ disabled: !inv.reminders_disabled }),
+                    }),
+                  inv.reminders_disabled ? 'Włączono przypomnienia' : 'Wyłączono przypomnienia dla tej faktury',
+                )
+              }
+            >
+              {inv.reminders_disabled ? 'Włącz automatyczne przypomnienia' : 'Wyłącz automatyczne przypomnienia'}
+            </button>
+          )}
         </div>
       )}
 

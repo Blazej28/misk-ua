@@ -112,6 +112,10 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   order_total?: number | null
   advance_amount?: number | null
   advance_invoices?: AdvanceRef[]
+  last_emailed_at?: string | null
+  last_reminder_at?: string | null
+  reminders_sent?: number
+  reminders_disabled?: boolean
   ksef_sent_at: string | null
   ksef_accepted_at: string | null
   has_xml?: boolean

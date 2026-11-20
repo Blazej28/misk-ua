@@ -1,0 +1,179 @@
+'use client'
+
+import { useState } from 'react'
+import { Link2, Loader2, Mail } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from './api'
+
+type Kind = 'invoice' | 'reminder' | 'demand'
+
+const KIND_LABEL: Record<Kind, string> = {
+  invoice: 'Faktura',
+  reminder: 'Przypomnienie o płatności',
+  demand: 'Wezwanie do zapłaty',
+}
+
+interface Prepared {
+  configured: boolean
+  to: string
+  cc: string
+  subject: string
+  body: string
+  link: string
+  history: { id: string; kind: Kind; to_email: string; subject: string; status: string; error: string | null; created_at: string }[]
+}
+
+/** Przyciski „E-mail” i „Link” na fakturze oraz okno wysyłki z historią. */
+export function InvoiceEmailActions({
+  invoiceId,
+  unpaid,
+  onSent,
+}: {
+  invoiceId: string
+  unpaid: boolean
+  onSent?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<Kind>('invoice')
+  const [loading, setLoading] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [p, setP] = useState<Prepared | null>(null)
+  const [form, setForm] = useState({ to: '', cc: '', subject: '', body: '' })
+
+  const prepare = async (k: Kind) => {
+    setKind(k)
+    setLoading(true)
+    try {
+      const r = await api<Prepared>(`/api/invoicing/invoices/${invoiceId}/email?kind=${k}`)
+      setP(r)
+      setForm(f => ({ to: f.to || r.to, cc: f.cc || r.cc, subject: r.subject, body: r.body }))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const openDialog = (k: Kind) => {
+    setOpen(true)
+    setForm({ to: '', cc: '', subject: '', body: '' })
+    void prepare(k)
+  }
+
+  const send = async () => {
+    setSending(true)
+    try {
+      await api(`/api/invoicing/invoices/${invoiceId}/email`, { method: 'POST', body: JSON.stringify({ kind, ...form }) })
+      toast.success(`Wysłano: ${KIND_LABEL[kind].toLowerCase()}`)
+      setOpen(false)
+      onSent?.()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const copyLink = async () => {
+    try {
+      const r = await api<{ url: string }>(`/api/invoicing/invoices/${invoiceId}/share`, { method: 'POST' })
+      await navigator.clipboard.writeText(r.url).catch(() => undefined)
+      toast.success('Skopiowano link do faktury', { description: r.url })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => openDialog('invoice')}>
+        <Mail className="mr-2 h-4 w-4" /> E-mail
+      </Button>
+      <Button variant="outline" onClick={copyLink} title="Publiczny link do podglądu faktury dla klienta">
+        <Link2 className="mr-2 h-4 w-4" /> Link
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Wyślij e-mail</DialogTitle>
+            <DialogDescription>
+              Wiadomość zawiera link do podglądu i wydruku faktury. Po przyjęciu w KSeF dołączamy też plik XML e-faktury.
+            </DialogDescription>
+          </DialogHeader>
+          {p && !p.configured && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              Wysyłka e-maili nie jest jeszcze włączona. Administrator musi dodać w Vercel zmienne RESEND_API_KEY i EMAIL_FROM.
+            </div>
+          )}
+          <div className="grid gap-3">
+            <div className="space-y-1.5">
+              <Label>Rodzaj wiadomości</Label>
+              <Select value={kind} onValueChange={v => prepare(v as Kind)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="invoice">{KIND_LABEL.invoice}</SelectItem>
+                  {unpaid && <SelectItem value="reminder">{KIND_LABEL.reminder}</SelectItem>}
+                  {unpaid && <SelectItem value="demand">{KIND_LABEL.demand}</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Do</Label>
+                <Input value={form.to} placeholder="adres@firma.pl" onChange={e => setForm({ ...form, to: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Kopia (opcjonalnie)</Label>
+                <Input value={form.cc} onChange={e => setForm({ ...form, cc: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Temat</Label>
+              <Input value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Treść</Label>
+              {loading ? (
+                <div className="flex h-40 items-center justify-center text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </div>
+              ) : (
+                <Textarea rows={10} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+              )}
+            </div>
+            {p && p.history.length > 0 && (
+              <details className="rounded-md border p-2 text-xs">
+                <summary className="cursor-pointer font-medium">Historia wysyłek ({p.history.length})</summary>
+                <ul className="mt-2 space-y-1">
+                  {p.history.map(h => (
+                    <li key={h.id} className={h.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
+                      {new Date(h.created_at).toLocaleString('pl-PL')} · {KIND_LABEL[h.kind] ?? h.kind} · {h.to_email}
+                      {h.status === 'failed' ? ` · błąd: ${h.error}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Anuluj
+            </Button>
+            <Button onClick={send} disabled={sending || loading || !form.to.trim()}>
+              {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
+              Wyślij
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
