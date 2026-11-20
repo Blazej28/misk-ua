@@ -24,6 +24,10 @@ function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const refCode = searchParams.get('ref')
+  // Rejestracja z zaproszenia: po założeniu konta wracamy na stronę zaproszenia
+  const nextParam = searchParams.get('next')
+  const joining = !!nextParam && nextParam.startsWith('/join')
+  const inviteEmail = searchParams.get('email') ?? ''
   const { clearSession } = useAuth()
   
   const [accountantInfo, setAccountantInfo] = useState<AccountantInfo | null>(null)
@@ -37,7 +41,7 @@ function RegisterForm() {
 
   const [formData, setFormData] = useState({
     name: '',
-    email: '',
+    email: inviteEmail,
     phone: '',
     password: '',
     confirmPassword: '',
@@ -117,7 +121,7 @@ function RegisterForm() {
         // Clear any existing session (both localStorage and React state) before redirecting to login
         clearSession()
         toast.success('Konto zostało utworzone!')
-        router.push('/login?registered=true')
+        router.push(joining ? `/login?registered=true&next=${encodeURIComponent(nextParam!)}` : '/login?registered=true')
       } else {
         const data = await response.json()
         setError(data.error || 'Nie udało się utworzyć konta')
@@ -288,6 +292,8 @@ function RegisterForm() {
                 </div>
               </div>
 
+              {!joining && (
+              <>
               {/* Company Info - NIP z przyciskiem GUS */}
               <div className="grid gap-2">
                 <Label htmlFor="nip">NIP firmy</Label>
@@ -426,6 +432,9 @@ function RegisterForm() {
                   Administrator zarzadza dokumentami, Wlasciciel ma pelny dostep do firmy
                 </p>
               </div>
+
+              </>
+              )}
 
               {/* Password */}
               <div className="grid gap-2">

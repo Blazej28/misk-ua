@@ -99,19 +99,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
   }
 
-  if (dbUser.role !== 'super_admin') {
-    const { data: access } = await supabase
-      .from('company_users')
-      .select('id')
-      .eq('user_id', dbUser.id)
-      .limit(1)
-    if (!access || access.length === 0) {
-      return NextResponse.json(
-        { error: 'Konto nie ma jeszcze dostępu do żadnej firmy. Skontaktuj się z biurem.', code: 'no_company' },
-        { status: 403 },
-      )
-    }
-  }
+  // Konto bez firmy też może się zalogować: trafi na stronę „Dołącz do firmy”,
+  // gdzie przyjmie zaproszenie albo poprosi właściciela o dostęp.
+  const { data: access } = await supabase
+    .from('company_users')
+    .select('id, companies!inner(deleted_at)')
+    .eq('user_id', dbUser.id)
+    .is('companies.deleted_at', null)
+    .limit(1)
+  const hasCompanies = !!access && access.length > 0
 
   attempts.delete(key)
 
@@ -127,6 +123,7 @@ export async function POST(request: NextRequest) {
     avatar: dbUser.avatar ?? dbUser.avatar_url ?? null,
     created_at: dbUser.created_at,
     updated_at: dbUser.updated_at,
+    has_companies: hasCompanies,
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
   res.cookies.set(SESSION_COOKIE, token, {

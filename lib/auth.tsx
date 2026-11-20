@@ -64,8 +64,9 @@ function clearStored() {
   }
 }
 
-function toUser(u: Partial<User> & { id: string; avatar?: string | null }): User {
+function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_companies?: boolean }): User {
   return {
+    has_companies: u.has_companies,
     id: u.id,
     email: u.email ?? '',
     name: u.name ?? '',

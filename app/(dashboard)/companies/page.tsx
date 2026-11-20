@@ -56,6 +56,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { DeleteCompanyButton } from '@/components/company/delete-company-button'
+import { TeamManager } from '@/components/team/team-manager'
 import {
   Select,
   SelectContent,
@@ -130,6 +131,7 @@ export default function CompaniesPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isEditCompanyDialogOpen, setIsEditCompanyDialogOpen] = useState(false)
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
+  const [teamCompanyId, setTeamCompanyId] = useState<string | null>(null)
   const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -648,6 +650,15 @@ export default function CompaniesPage() {
   if (selectedCompany) {
     return (
       <div className="space-y-6">
+        <Dialog open={!!teamCompanyId} onOpenChange={o => !o && setTeamCompanyId(null)}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Użytkownicy i zaproszenia</DialogTitle>
+              <DialogDescription>Zaproś osobę, zaakceptuj prośbę o dostęp lub zmień uprawnienia.</DialogDescription>
+            </DialogHeader>
+            {teamCompanyId && <TeamManager companyId={teamCompanyId} />}
+          </DialogContent>
+        </Dialog>
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -707,7 +718,7 @@ export default function CompaniesPage() {
                   }}
                 />
               )}
-              <Button onClick={() => setIsInviteDialogOpen(true)}>
+              <Button onClick={() => setTeamCompanyId(selectedCompany.id)}>
                 <UserPlus className="h-4 w-4 mr-2" />
                 Zaproś użytkownika
               </Button>

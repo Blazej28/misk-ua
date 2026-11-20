@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { forbidden, getTeamAccess } from '@/lib/team-server'
+import { grantError } from '@/lib/team-guard'
+import { cleanPermissions, isAssignableRole, isTeamRole } from '@/lib/team'
+
+async function loadMember(id: string) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('company_users')
+    .select('id, company_id, user_id, role')
+    .eq('id', id)
+    .maybeSingle()
+  return data
+}
+
+async function ownerCount(companyId: string) {
+  const supabase = createServiceRoleClient()
+  const { count } = await supabase
+    .from('company_users')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+    .eq('role', 'company_owner')
+  return count ?? 0
+}
+
+/** PATCH /api/team/members/[id] { role, permissions } → zmienia rolę i uprawnienia członka. */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  let body: { role?: string; permissions?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ success: false, error: 'Nieprawidłowe żądanie' }, { status: 400 })
+  }
+  const member = await loadMember(id)
+  if (!member) return NextResponse.json({ success: false, error: 'Nie znaleziono osoby' }, { status: 404 })
+  const { access, error } = await getTeamAccess(member.company_id)
+  if (error) return error
+  if (!access.canManage) return forbidden()
+
+  const isOwnerActor = access.isSuperAdmin || access.membership?.role === 'company_owner'
+  const role = body.role ?? member.role
+  if (!isTeamRole(role)) return NextResponse.json({ success: false, error: 'Nieznana rola' }, { status: 400 })
+
+  // Właściciela może zmieniać tylko właściciel lub superadmin; tak samo nadawać rolę właściciela
+  if ((member.role === 'company_owner' || role === 'company_owner') && !isOwnerActor) {
+    return forbidden('Rolę właściciela może zmienić tylko właściciel')
+  }
+  if (!isAssignableRole(role) && role !== 'company_owner') {
+    return NextResponse.json({ success: false, error: 'Nieznana rola' }, { status: 400 })
+  }
+  if (member.role === 'company_owner' && role !== 'company_owner' && (await ownerCount(member.company_id)) <= 1) {
+    return NextResponse.json(
+      { success: false, error: 'Firma musi mieć co najmniej jednego właściciela' },
+      { status: 400 },
+    )
+  }
+  const permissions = cleanPermissions(body.permissions)
+  const ge = grantError(access, role, permissions)
+  if (ge) return forbidden(ge)
+
+  const supabase = createServiceRoleClient()
+  const { error: upErr } = await supabase
+    .from('company_users')
+    .update({ role, permissions: role === 'company_owner' ? null : permissions })
+    .eq('id', id)
+  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  return NextResponse.json({ success: true })
+}
+
+/** DELETE /api/team/members/[id] → odbiera osobie dostęp do firmy. */
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const member = await loadMember(id)
+  if (!member) return NextResponse.json({ success: false, error: 'Nie znaleziono osoby' }, { status: 404 })
+  const { access, error } = await getTeamAccess(member.company_id)
+  if (error) return error
+  if (!access.canManage) return forbidden()
+
+  if (member.user_id === access.user.id) {
+    return NextResponse.json({ success: false, error: 'Nie możesz odebrać dostępu samemu sobie' }, { status: 400 })
+  }
+  const isOwnerActor = access.isSuperAdmin || access.membership?.role === 'company_owner'
+  if (member.role === 'company_owner') {
+    if (!isOwnerActor) return forbidden('Właściciela może usunąć tylko właściciel')
+    if ((await ownerCount(member.company_id)) <= 1) {
+      return NextResponse.json(
+        { success: false, error: 'Firma musi mieć co najmniej jednego właściciela' },
+        { status: 400 },
+      )
+    }
+  }
+  if (member.role === 'company_admin' && !isOwnerActor && access.membership?.role !== 'company_admin') {
+    return forbidden('Administratora może usunąć tylko właściciel lub administrator')
+  }
+
+  const supabase = createServiceRoleClient()
+  const { error: delErr } = await supabase.from('company_users').delete().eq('id', id)
+  if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  return NextResponse.json({ success: true })
+}

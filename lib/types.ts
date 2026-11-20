@@ -48,6 +48,8 @@ export interface User {
   phone?: string
   avatar_url?: string
   referred_by_code?: string
+  /** false = konto nie ma jeszcze dostępu do żadnej firmy (trafia na /join) */
+  has_companies?: boolean
   created_at: string
   updated_at: string
 }

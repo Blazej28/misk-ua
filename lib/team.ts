@@ -1,0 +1,71 @@
+/**
+ * Zespół firmy: role, szczegółowe uprawnienia, zaproszenia i prośby o dołączenie.
+ * Plik bez zależności serwerowych, używany i w API, i w UI.
+ */
+
+export const TEAM_ROLES = ['company_owner', 'company_admin', 'accountant', 'invoicer', 'viewer'] as const
+export type TeamRole = (typeof TEAM_ROLES)[number]
+
+/** Role, które można nadać zaproszeniem lub przy akceptacji prośby. */
+export const ASSIGNABLE_ROLES = ['company_admin', 'accountant', 'invoicer', 'viewer'] as const
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number]
+
+export const TEAM_ROLE_LABELS: Record<TeamRole, string> = {
+  company_owner: 'Właściciel',
+  company_admin: 'Administrator',
+  accountant: 'Księgowa',
+  invoicer: 'Fakturzysta',
+  viewer: 'Tylko podgląd',
+}
+
+export const TEAM_ROLE_HINTS: Record<TeamRole, string> = {
+  company_owner: 'Pełny dostęp, może usunąć firmę',
+  company_admin: 'Pełny dostęp oprócz usuwania firmy',
+  accountant: 'Księgowość firmy, bez zarządzania zespołem',
+  invoicer: 'Wystawia faktury',
+  viewer: 'Tylko przegląda dane',
+}
+
+export const PERMISSIONS = [
+  { key: 'invoices', label: 'Wystawianie faktur sprzedaży' },
+  { key: 'documents', label: 'Dodawanie faktur kosztowych i dokumentów' },
+  { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
+  { key: 'finance', label: 'Podatki, rozliczenia i bank' },
+  { key: 'hr', label: 'Kadry i płace' },
+  { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
+] as const
+export type Permission = (typeof PERMISSIONS)[number]['key']
+export const PERMISSION_KEYS = PERMISSIONS.map(p => p.key) as Permission[]
+
+export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
+  company_owner: [...PERMISSION_KEYS],
+  company_admin: [...PERMISSION_KEYS],
+  accountant: ['invoices', 'documents', 'ksef', 'finance', 'hr'],
+  invoicer: ['invoices', 'ksef'],
+  viewer: [],
+}
+
+export function isTeamRole(v: unknown): v is TeamRole {
+  return typeof v === 'string' && (TEAM_ROLES as readonly string[]).includes(v)
+}
+
+export function isAssignableRole(v: unknown): v is AssignableRole {
+  return typeof v === 'string' && (ASSIGNABLE_ROLES as readonly string[]).includes(v)
+}
+
+/** Zostawia tylko znane uprawnienia. */
+export function cleanPermissions(v: unknown): Permission[] {
+  if (!Array.isArray(v)) return []
+  return [...new Set(v.filter((p): p is Permission => (PERMISSION_KEYS as string[]).includes(p as string)))]
+}
+
+/** Uprawnienia członka: zapisane albo domyślne dla roli. Właściciel ma zawsze wszystko. */
+export function effectivePermissions(role: string, saved?: string[] | null): Permission[] {
+  if (role === 'company_owner') return [...PERMISSION_KEYS]
+  if (Array.isArray(saved)) return cleanPermissions(saved)
+  return isTeamRole(role) ? DEFAULT_PERMISSIONS[role] : []
+}
+
+export function roleLabel(role: string): string {
+  return isTeamRole(role) ? TEAM_ROLE_LABELS[role] : role
+}

@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/session'
+import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
+import { roleLabel } from '@/lib/team'
+
+export const dynamic = 'force-dynamic'
+
+function maskEmail(e: string) {
+  const [name, domain] = e.split('@')
+  if (!domain) return e
+  return `${name.slice(0, 2)}${'•'.repeat(Math.max(1, name.length - 2))}@${domain}`
+}
+
+async function load(token: string) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('company_invitations')
+    .select('id, company_id, kind, email, role, permissions, status, expires_at, companies:company_id (name, deleted_at)')
+    .eq('token', token)
+    .eq('kind', 'invite')
+    .maybeSingle()
+  return data as (InvitationRow & { companies: { name: string; deleted_at: string | null } | null }) | null
+}
+
+/** GET /api/join/[token] → podstawowe dane zaproszenia (bez logowania). */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params
+  const inv = await load(token)
+  if (!inv || !inv.companies || inv.companies.deleted_at) {
+    return NextResponse.json({ success: false, error: 'Zaproszenie nie istnieje' }, { status: 404 })
+  }
+  const user = await getSessionUser()
+  const expired = !!inv.expires_at && new Date(inv.expires_at) < new Date()
+  return NextResponse.json({
+    success: true,
+    company: inv.companies.name,
+    role: roleLabel(inv.role),
+    status: expired && inv.status === 'pending' ? 'expired' : inv.status,
+    email: user && user.email.toLowerCase() === (inv.email ?? '').toLowerCase() ? inv.email : maskEmail(inv.email ?? ''),
+    loggedInAs: user ? user.email : null,
+    emailMatches: !!user && user.email.toLowerCase() === (inv.email ?? '').toLowerCase(),
+  })
+}
+
+/** POST /api/join/[token] → przyjęcie zaproszenia przez zalogowaną osobę. */
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params
+  const user = await getSessionUser()
+  if (!user) return NextResponse.json({ success: false, error: 'Zaloguj się' }, { status: 401 })
+  const inv = await load(token)
+  if (!inv) return NextResponse.json({ success: false, error: 'Zaproszenie nie istnieje' }, { status: 404 })
+  const res = await acceptInvitation(inv, user)
+  if (!res.success) return NextResponse.json(res, { status: res.status })
+  return NextResponse.json(res)
+}

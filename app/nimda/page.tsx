@@ -28,6 +28,7 @@ import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
+import { TeamManager } from '@/components/team/team-manager'
 import { ConfirmationDialog, type ConfirmationState, initialConfirmationState, type ConfirmationVariant } from '@/components/nimda/confirmation-dialog'
 
 // ==================== TYPES ====================
@@ -83,6 +84,7 @@ export default function NimdaPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('companies')
   const [deletedCount, setDeletedCount] = useState(0)
+  const [teamCompany, setTeamCompany] = useState<{ id: string; name: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<'problems' | 'name' | 'newest' | 'most-problems'>('problems')
   const [filterStatus, setFilterStatus] = useState<'all' | 'problems' | 'no-accountant' | 'ok' | 'suspended'>('all')
@@ -1247,6 +1249,16 @@ export default function NimdaPage() {
           </TabsTrigger>
         </TabsList>
 
+        <Dialog open={!!teamCompany} onOpenChange={o => !o && setTeamCompany(null)}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Użytkownicy i zaproszenia: {teamCompany?.name}</DialogTitle>
+              <DialogDescription>Jako superadmin możesz zaprosić osobę, zaakceptować prośbę i zmienić uprawnienia.</DialogDescription>
+            </DialogHeader>
+            {teamCompany && <TeamManager companyId={teamCompany.id} />}
+          </DialogContent>
+        </Dialog>
+
         <TabsContent value="deleted" className="space-y-4" forceMount hidden={activeTab !== 'deleted'}>
           <DeletedCompaniesPanel onChanged={setDeletedCount} />
         </TabsContent>
@@ -1429,6 +1441,13 @@ export default function NimdaPage() {
                         <DropdownMenuContent align="end" className="bg-zinc-900 border-zinc-700">
                           <DropdownMenuLabel className="text-zinc-400">Akcje</DropdownMenuLabel>
                           <DropdownMenuSeparator className="bg-zinc-700" />
+                          <DropdownMenuItem
+                            className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                            onClick={() => setTeamCompany({ id: company.id, name: company.name })}
+                          >
+                            <Users className="h-4 w-4 mr-2" />
+                            Użytkownicy i zaproszenia
+                          </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
                             onClick={() => {

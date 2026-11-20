@@ -26,6 +26,12 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`)
     }
   }, [isAuthenticated, isLoading, router])
+
+  // Konto bez żadnej firmy: najpierw dołączenie do firmy (zaproszenie albo prośba)
+  const needsJoin = !!currentUser && currentUser.role !== 'super_admin' && currentUser.has_companies === false
+  useEffect(() => {
+    if (needsJoin) router.replace('/join')
+  }, [needsJoin, router])
   
   if (isLoading) {
     return (
@@ -38,7 +44,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     )
   }
   
-  if (!isAuthenticated) {
+  if (!isAuthenticated || needsJoin) {
     return null
   }
   

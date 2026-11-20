@@ -27,7 +27,8 @@ import {
 import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
 
-function getRedirectPath(user: { role?: string }): string {
+function getRedirectPath(user: { role?: string; has_companies?: boolean }): string {
+  if (user.role !== 'super_admin' && user.has_companies === false) return '/join'
   switch (user.role) {
     case 'super_admin':
       return '/nimda'

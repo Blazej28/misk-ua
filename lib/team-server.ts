@@ -1,0 +1,170 @@
+import crypto from 'crypto'
+import { NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getSessionUser, type SessionUser } from '@/lib/session'
+import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { effectivePermissions } from '@/lib/team'
+
+export const INVITE_TTL_DAYS = 14
+
+export function appUrl(): string {
+  return (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+}
+
+export function newInviteToken(): string {
+  return crypto.randomBytes(24).toString('base64url')
+}
+
+export function newCompanyUserId(): string {
+  return `cu-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
+}
+
+export interface TeamAccess {
+  user: SessionUser
+  company: { id: string; name: string; nip: string | null }
+  membership: { id: string; role: string; permissions: string[] | null } | null
+  isSuperAdmin: boolean
+  canManage: boolean
+}
+
+/**
+ * Sprawdza zalogowanego użytkownika i jego prawa w firmie.
+ * Zarządzać zespołem może właściciel, administrator, osoba z uprawnieniem „team” i superadmin.
+ */
+export async function getTeamAccess(
+  companyId: string | null | undefined,
+): Promise<{ access: TeamAccess; error?: undefined } | { access?: undefined; error: NextResponse }> {
+  const user = await getSessionUser()
+  if (!user) return { error: NextResponse.json({ success: false, error: 'Zaloguj się ponownie' }, { status: 401 }) }
+  if (!companyId) return { error: NextResponse.json({ success: false, error: 'Brak firmy' }, { status: 400 }) }
+
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase
+    .from('companies')
+    .select('id, name, nip, deleted_at')
+    .eq('id', companyId)
+    .maybeSingle()
+  const isSuperAdmin = user.role === 'super_admin'
+  if (!company || (company.deleted_at && !isSuperAdmin)) {
+    return { error: NextResponse.json({ success: false, error: 'Firma nie znaleziona' }, { status: 404 }) }
+  }
+
+  // Ta sama osoba może mieć kilka wierszy (np. właściciel i księgowa) – bierzemy najmocniejszy
+  const { data: rows } = await supabase
+    .from('company_users')
+    .select('id, role, permissions')
+    .eq('company_id', companyId)
+    .eq('user_id', user.id)
+  const order = ['company_owner', 'company_admin', 'accountant', 'invoicer', 'viewer']
+  const membership =
+    (rows ?? []).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0] ?? null
+
+  if (!membership && !isSuperAdmin) {
+    return { error: NextResponse.json({ success: false, error: 'Nie masz dostępu do tej firmy' }, { status: 403 }) }
+  }
+
+  const canManage =
+    isSuperAdmin ||
+    (!!membership && effectivePermissions(membership.role, membership.permissions).includes('team'))
+
+  return {
+    access: {
+      user,
+      company: { id: company.id, name: company.name, nip: company.nip },
+      membership,
+      isSuperAdmin,
+      canManage,
+    },
+  }
+}
+
+export function forbidden(msg = 'Tylko właściciel lub administrator firmy może to zrobić') {
+  return NextResponse.json({ success: false, error: msg }, { status: 403 })
+}
+
+/** Wysyła e-mail, jeśli wysyłka jest skonfigurowana. Zwraca true, gdy poszło. */
+export async function trySendEmail(to: string[], subject: string, text: string, button?: { label: string; url: string }) {
+  if (!emailConfigured() || to.length === 0) return false
+  const res = await sendEmail({ to, subject, text, html: textToHtml(text, button) })
+  if ('error' in res) {
+    console.error('[team] email failed:', res.error)
+    return false
+  }
+  return true
+}
+
+/** Adresy osób, które mogą zarządzać zespołem firmy (do powiadomień o prośbach). */
+export async function teamManagerEmails(companyId: string): Promise<string[]> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('company_users')
+    .select('role, permissions, users:user_id (email)')
+    .eq('company_id', companyId)
+  const emails = new Set<string>()
+  for (const r of (data ?? []) as unknown as { role: string; permissions: string[] | null; users: { email: string } | null }[]) {
+    if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('team')) emails.add(r.users.email)
+  }
+  return [...emails]
+}
+
+/** Wzorzec do .ilike() dopasowujący dokładnie podany tekst (bez wieloznaczników). */
+export function exactILike(s: string): string {
+  return s.replace(/[\\%_]/g, c => `\\${c}`)
+}
+
+export interface InvitationRow {
+  id: string
+  company_id: string
+  kind: 'invite' | 'request'
+  email: string | null
+  role: string
+  permissions: string[]
+  status: string
+  expires_at: string | null
+}
+
+/** Przyjęcie zaproszenia przez zalogowaną osobę (adres e-mail musi się zgadzać). */
+export async function acceptInvitation(
+  inv: InvitationRow,
+  user: SessionUser,
+): Promise<{ success: true; companyId: string } | { success: false; error: string; status: number }> {
+  if (inv.kind !== 'invite') return { success: false, error: 'To nie jest zaproszenie', status: 400 }
+  if (inv.status !== 'pending') {
+    return { success: false, error: 'To zaproszenie zostało już wykorzystane lub anulowane', status: 409 }
+  }
+  if (inv.expires_at && new Date(inv.expires_at) < new Date()) {
+    return { success: false, error: 'Zaproszenie wygasło. Poproś o nowe.', status: 410 }
+  }
+  if ((inv.email ?? '').toLowerCase() !== user.email.toLowerCase()) {
+    return {
+      success: false,
+      error: `To zaproszenie jest dla adresu ${inv.email}. Zaloguj się na to konto.`,
+      status: 403,
+    }
+  }
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase.from('companies').select('id, deleted_at').eq('id', inv.company_id).maybeSingle()
+  if (!company || company.deleted_at) return { success: false, error: 'Firma już nie istnieje', status: 404 }
+
+  const { data: existing } = await supabase
+    .from('company_users')
+    .select('id')
+    .eq('company_id', inv.company_id)
+    .eq('user_id', user.id)
+    .limit(1)
+  if (!existing || existing.length === 0) {
+    const { error } = await supabase.from('company_users').insert({
+      id: newCompanyUserId(),
+      company_id: inv.company_id,
+      user_id: user.id,
+      role: inv.role,
+      permissions: inv.permissions,
+    })
+    if (error) return { success: false, error: error.message, status: 500 }
+  }
+  await supabase
+    .from('company_invitations')
+    .update({ status: 'accepted', user_id: user.id, decided_by: user.id, decided_at: new Date().toISOString() })
+    .eq('id', inv.id)
+  return { success: true, companyId: inv.company_id }
+}
