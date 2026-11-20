@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { parseRef } from '@/lib/invoicing/payments'
+import { applyMatch, undoMatch, type BankTx } from '@/lib/bank/matching'
+
+export const dynamic = 'force-dynamic'
+
+async function load(id: string) {
+  const { data } = await createServiceRoleClient()
+    .from('bank_transactions')
+    .select('id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
+    .eq('id', id)
+    .maybeSingle()
+  if (!data) return null
+  return { ...data, amount: Number(data.amount), matched_amount: Number(data.matched_amount) } as BankTx
+}
+
+/**
+ * POST /api/invoicing/bank/transactions/[id]
+ *   { action: 'match', parts: [{ source, id, amount }] } — rozlicz wpłatę na faktury
+ *   { action: 'ignore' | 'restore' } — pomiń operację / przywróć do rozliczenia
+ */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const tx = await load((await params).id)
+  if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
+  const g = await guardCompany(tx.company_id)
+  if (g.error) return g.error
+  const body = (await request.json().catch(() => ({}))) as { action?: string; parts?: { source: string; id: string; amount: number }[] }
+  const supabase = createServiceRoleClient()
+  if (body.action === 'ignore' || body.action === 'restore') {
+    if (body.action === 'ignore' && tx.matched_amount > 0) return NextResponse.json({ error: 'Najpierw cofnij dopasowanie' }, { status: 400 })
+    const { error } = await supabase.from('bank_transactions').update({ status: body.action === 'ignore' ? 'ignored' : 'new' }).eq('id', tx.id)
+    if (error) return dbError(error.message)
+    return NextResponse.json({ ok: true })
+  }
+  if (body.action !== 'match') return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+  if (tx.amount <= 0) return NextResponse.json({ error: 'Dopasować można tylko wpływ' }, { status: 400 })
+  const parts = []
+  for (const p of body.parts ?? []) {
+    const ref = parseRef(p.source, p.id)
+    const amount = Math.round(Number(p.amount) * 100) / 100
+    if (!ref || !(amount > 0)) return NextResponse.json({ error: 'Nieprawidłowa pozycja dopasowania' }, { status: 400 })
+    // Faktura musi należeć do tej samej firmy
+    const { data: inv } = await supabase
+      .from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices')
+      .select('id')
+      .eq('id', ref.id)
+      .eq('company_id', tx.company_id)
+      .maybeSingle()
+    if (!inv) return NextResponse.json({ error: 'Faktura nie należy do tej firmy' }, { status: 400 })
+    parts.push({ ...ref, amount })
+  }
+  if (!parts.length) return NextResponse.json({ error: 'Wybierz fakturę' }, { status: 400 })
+  try {
+    const matched = await applyMatch(tx, parts, g.user.id)
+    return NextResponse.json({ ok: true, matched_amount: matched })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 })
+  }
+}
+
+/** DELETE /api/invoicing/bank/transactions/[id] — cofnij dopasowanie (usuwa wpłaty z tej operacji). */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const tx = await load((await params).id)
+  if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
+  const g = await guardCompany(tx.company_id)
+  if (g.error) return g.error
+  try {
+    await undoMatch(tx)
+    return NextResponse.json({ ok: true })
+  } catch (e) {
+    return dbError((e as Error).message)
+  }
+}

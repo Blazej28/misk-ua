@@ -31,6 +31,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if ('bank_name' in body) upd.bank_name = str(body.bank_name)
   if ('swift' in body) upd.swift = str(body.swift)?.toUpperCase() ?? null
   if ('currency' in body) upd.currency = (str(body.currency) ?? 'PLN').toUpperCase()
+  if ('online_banking_url' in body) {
+    const u = str(body.online_banking_url)
+    if (u && !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(u)) return NextResponse.json({ error: 'Adres bankowości musi zaczynać się od https://' }, { status: 400 })
+    upd.online_banking_url = u
+  }
 
   const supabase = createServiceRoleClient()
   if (body.is_default === true) {

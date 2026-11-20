@@ -1,0 +1,447 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Check, ExternalLink, EyeOff, Landmark, Loader2, Undo2, Upload } from 'lucide-react'
+import { toast } from 'sonner'
+import { useApp } from '@/lib/context'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Card, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { api } from '@/components/invoicing/api'
+import { BANKS, bankForAccount } from '@/lib/bank/banks'
+import type { Candidate } from '@/lib/bank/matching'
+
+interface Account {
+  id: string
+  name: string | null
+  account_number: string
+  bank_name: string | null
+  currency: string
+  is_default: boolean
+  online_banking_url: string | null
+}
+
+interface Tx {
+  id: string
+  bank_account_id: string | null
+  booking_date: string
+  amount: number
+  currency: string
+  counterparty_name: string | null
+  counterparty_account: string | null
+  title: string | null
+  status: 'new' | 'matched' | 'ignored'
+  matched_amount: number
+  candidates?: Candidate[]
+  payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null }[]
+}
+
+type Filter = 'todo' | 'matched' | 'ignored' | 'outgoing' | 'all'
+
+const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
+
+export default function BankStatementsPage() {
+  const { activeCompany } = useApp()
+  const cid = activeCompany?.id
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountId, setAccountId] = useState<string>('')
+  const [filter, setFilter] = useState<Filter>('todo')
+  const [rows, setRows] = useState<Tx[] | null>(null)
+  const [todo, setTodo] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [drag, setDrag] = useState(false)
+  const [bankDialog, setBankDialog] = useState(false)
+  const [bankChoice, setBankChoice] = useState('')
+  const [customUrl, setCustomUrl] = useState('')
+  const [matchTx, setMatchTx] = useState<Tx | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const account = accounts.find(a => a.id === accountId) ?? null
+  const detected = useMemo(() => bankForAccount(account?.account_number), [account])
+  const bankUrl = account?.online_banking_url || detected?.url || null
+  const hint = (account?.online_banking_url ? BANKS.find(b => account.online_banking_url?.startsWith(b.url)) : detected)?.exportHint
+
+  const loadAccounts = useCallback(async () => {
+    if (!cid) return
+    try {
+      const r = await api<{ bank_accounts: Account[] }>(`/api/invoicing/settings?company_id=${cid}`)
+      setAccounts(r.bank_accounts)
+      setAccountId(prev => prev || r.bank_accounts[0]?.id || '')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }, [cid])
+
+  const load = useCallback(async () => {
+    if (!cid) return
+    try {
+      const r = await api<{ transactions: Tx[]; todo: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}`)
+      setRows(r.transactions)
+      setTodo(r.todo)
+    } catch (e) {
+      toast.error((e as Error).message)
+      setRows([])
+    }
+  }, [cid, filter])
+
+  useEffect(() => {
+    loadAccounts()
+  }, [loadAccounts])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const openBank = () => {
+    if (bankUrl) window.open(bankUrl, '_blank', 'noopener,noreferrer')
+    else {
+      setBankChoice(detected?.key ?? '')
+      setCustomUrl('')
+      setBankDialog(true)
+    }
+  }
+
+  const saveBank = async () => {
+    if (!account) return
+    const url = bankChoice === 'other' ? customUrl.trim() : BANKS.find(b => b.key === bankChoice)?.url
+    if (!url) return toast.error('Wybierz bank albo wpisz adres')
+    try {
+      const bank = BANKS.find(b => b.key === bankChoice)
+      await api(`/api/invoicing/bank-accounts/${account.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ online_banking_url: url, ...(bank && !account.bank_name ? { bank_name: bank.name } : {}) }),
+      })
+      setAccounts(list => list.map(a => (a.id === account.id ? { ...a, online_banking_url: url } : a)))
+      setBankDialog(false)
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const upload = async (files: FileList | File[] | null) => {
+    const list = Array.from(files ?? [])
+    if (!list.length || !cid) return
+    setUploading(true)
+    try {
+      for (const file of list) {
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('company_id', cid)
+        if (accountId) fd.append('bank_account_id', accountId)
+        const res = await fetch('/api/invoicing/bank/import', { method: 'POST', body: fd })
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          toast.error(`${file.name}: ${j.error ?? 'błąd importu'}`)
+          continue
+        }
+        toast.success(
+          `${file.name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}. Dopasowano automatycznie ${j.matched} z ${j.incoming} wpływów.`,
+        )
+        for (const w of j.warnings ?? []) toast.warning(w)
+      }
+      setFilter('todo')
+      load()
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const act = async (tx: Tx, action: 'ignore' | 'restore' | 'undo') => {
+    setBusy(tx.id)
+    try {
+      if (action === 'undo') await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'DELETE' })
+      else await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action }) })
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const quickMatch = async (tx: Tx, c: Candidate) => {
+    setBusy(tx.id)
+    try {
+      await api(`/api/invoicing/bank/transactions/${tx.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'match', parts: [{ source: c.source, id: c.id, amount: c.amount }] }),
+      })
+      toast.success(`Rozliczono ${c.number ?? 'fakturę'}`)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  if (!activeCompany) return <div className="p-6 text-muted-foreground">Wybierz firmę.</div>
+
+  return (
+    <div className="space-y-6 p-4 md:p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="icon" asChild>
+          <Link href="/invoices/sales">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
+        <div>
+          <h1 className="text-2xl font-semibold">Wyciągi bankowe</h1>
+          <p className="text-sm text-muted-foreground">Wgraj wyciąg, a wpłaty same rozliczą faktury sprzedaży</p>
+        </div>
+      </div>
+
+      <Card>
+        <CardContent className="grid gap-4 p-4 md:grid-cols-[1fr_auto] md:items-end">
+          <div className="space-y-1">
+            <Label>Rachunek</Label>
+            {accounts.length ? (
+              <select className={selectCls} value={accountId} onChange={e => setAccountId(e.target.value)}>
+                {accounts.map(a => (
+                  <option key={a.id} value={a.id}>
+                    {(a.name || a.bank_name || bankForAccount(a.account_number)?.name || 'Rachunek') + ' · ' + a.account_number.replace(/(\d{2})(\d{4})(\d{4})(\d{4})(\d{4})(\d{4})(\d{4})/, '$1 $2 $3 $4 $5 $6 $7')}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Brak rachunków. Dodaj je w <Link href="/invoices/settings" className="underline">ustawieniach faktur</Link> (wyciąg wgrasz też bez tego).
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={openBank} disabled={!account}>
+              <Landmark className="mr-2 h-4 w-4" /> Pobierz z banku <ExternalLink className="ml-2 h-3 w-3" />
+            </Button>
+            {account?.online_banking_url && (
+              <Button variant="ghost" size="sm" onClick={() => { setBankChoice(BANKS.find(b => account.online_banking_url?.startsWith(b.url))?.key ?? 'other'); setCustomUrl(account.online_banking_url ?? ''); setBankDialog(true) }}>
+                Zmień bank
+              </Button>
+            )}
+          </div>
+          {hint && <p className="text-xs text-muted-foreground md:col-span-2">Jak pobrać wyciąg: {hint}. Zapisz plik i przeciągnij go poniżej.</p>}
+        </CardContent>
+      </Card>
+
+      <div
+        onDragOver={e => {
+          e.preventDefault()
+          setDrag(true)
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={e => {
+          e.preventDefault()
+          setDrag(false)
+          upload(e.dataTransfer.files)
+        }}
+        onClick={() => fileRef.current?.click()}
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition ${drag ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-primary/50'}`}
+      >
+        {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Upload className="h-6 w-6 text-muted-foreground" />}
+        <div className="font-medium">Przeciągnij tutaj wyciąg z banku</div>
+        <div className="text-sm text-muted-foreground">MT940 (.sta, .txt, .mt940), camt.053 (.xml) albo CSV z historii rachunku. Ponowne wgranie nie dubluje operacji.</div>
+        <input ref={fileRef} type="file" multiple accept=".csv,.txt,.sta,.mt940,.940,.xml,.exp" className="hidden" onChange={e => upload(e.target.files)} />
+      </div>
+
+      <Tabs value={filter} onValueChange={v => setFilter(v as Filter)}>
+        <TabsList>
+          <TabsTrigger value="todo">Do rozliczenia {todo ? `(${todo})` : ''}</TabsTrigger>
+          <TabsTrigger value="matched">Rozliczone</TabsTrigger>
+          <TabsTrigger value="ignored">Pominięte</TabsTrigger>
+          <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
+          <TabsTrigger value="all">Wszystkie</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {rows === null ? (
+        <div className="flex justify-center p-8">
+          <Loader2 className="h-5 w-5 animate-spin" />
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="p-6 text-center text-sm text-muted-foreground">{filter === 'todo' ? 'Wszystkie wpływy są rozliczone.' : 'Brak operacji.'}</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map(tx => {
+            const free = Math.round((tx.amount - tx.matched_amount) * 100) / 100
+            const top = tx.candidates?.[0]
+            return (
+              <Card key={tx.id}>
+                <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`font-semibold tabular-nums ${tx.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(tx.amount, tx.currency)}</span>
+                      <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
+                      {tx.status === 'matched' && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
+                      {tx.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
+                    </div>
+                    <div className="truncate text-sm font-medium">{tx.counterparty_name ?? '—'}</div>
+                    <div className="break-words text-sm text-muted-foreground">{tx.title ?? ''}</div>
+                    {tx.payments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {tx.payments.map((p, i) => (
+                          <Link key={i} href={p.invoice_id ? `/invoices/sales/${p.invoice_id}` : `/invoices/sales`} className="rounded bg-muted px-2 py-0.5 hover:underline">
+                            {p.number ?? 'faktura'}: {money(p.amount, tx.currency)}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {tx.amount > 0 && free > 0.005 && tx.status !== 'ignored' && (
+                      <>
+                        {top && top.score >= 30 && (
+                          <Button size="sm" onClick={() => quickMatch(tx, top)} disabled={busy === tx.id} title={top.reasons.join(', ')}>
+                            <Check className="mr-1 h-4 w-4" /> {top.number ?? 'Faktura'} ({money(top.amount, tx.currency)})
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" onClick={() => setMatchTx(tx)}>
+                          Dopasuj…
+                        </Button>
+                      </>
+                    )}
+                    {tx.matched_amount > 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'undo')} disabled={busy === tx.id}>
+                        <Undo2 className="mr-1 h-4 w-4" /> Cofnij
+                      </Button>
+                    )}
+                    {tx.status === 'new' && tx.matched_amount === 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'ignore')} disabled={busy === tx.id} title="Pomiń (np. wpłata własna, zwrot)">
+                        <EyeOff className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {tx.status === 'ignored' && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'restore')} disabled={busy === tx.id}>
+                        Przywróć
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <Dialog open={bankDialog} onOpenChange={setBankDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Twój bank</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <select className={selectCls} value={bankChoice} onChange={e => setBankChoice(e.target.value)}>
+              <option value="">Wybierz bank…</option>
+              {BANKS.map(b => (
+                <option key={b.key} value={b.key}>
+                  {b.name}
+                </option>
+              ))}
+              <option value="other">Inny (wpiszę adres)</option>
+            </select>
+            {bankChoice === 'other' && <Input placeholder="https://…" value={customUrl} onChange={e => setCustomUrl(e.target.value)} />}
+            <p className="text-xs text-muted-foreground">
+              Strona banku otworzy się w nowej karcie. Logujesz się tam jak zwykle, aplikacja nie widzi Twojego hasła ani konta.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button onClick={saveBank}>Zapisz i otwórz bank</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {matchTx && <MatchDialog tx={matchTx} onClose={() => setMatchTx(null)} onDone={() => { setMatchTx(null); load() }} />}
+    </div>
+  )
+}
+
+function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onDone: () => void }) {
+  const free = Math.round((tx.amount - tx.matched_amount) * 100) / 100
+  const cands = tx.candidates ?? []
+  const [sel, setSel] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+  const key = (c: Candidate) => `${c.source}:${c.id}`
+  const total = Object.values(sel).reduce((s, v) => s + (Number(v.replace(',', '.')) || 0), 0)
+
+  const toggle = (c: Candidate) =>
+    setSel(s => {
+      const n = { ...s }
+      if (n[key(c)] !== undefined) delete n[key(c)]
+      else {
+        const left = Math.max(0, free - Object.values(n).reduce((t, v) => t + (Number(v.replace(',', '.')) || 0), 0))
+        n[key(c)] = Math.min(left, c.remaining).toFixed(2)
+      }
+      return n
+    })
+
+  const save = async () => {
+    const parts = Object.entries(sel).map(([k, v]) => {
+      const [source, id] = k.split(':')
+      return { source, id, amount: Number(v.replace(',', '.')) }
+    })
+    setSaving(true)
+    try {
+      await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action: 'match', parts }) })
+      toast.success('Rozliczono wpłatę')
+      onDone()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            Dopasuj wpłatę {money(free, tx.currency)} · {tx.counterparty_name ?? ''}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{tx.title}</p>
+        {cands.length === 0 ? (
+          <p className="py-4 text-sm text-muted-foreground">Nie ma nieopłaconej faktury w tej walucie na kwotę do {money(free, tx.currency)}.</p>
+        ) : (
+          <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+            {cands.map(c => {
+              const on = sel[key(c)] !== undefined
+              return (
+                <div key={key(c)} className={`flex items-center gap-3 rounded-md border p-3 ${on ? 'border-primary' : ''}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggle(c)} className="h-4 w-4" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">
+                      {c.number ?? '—'} <span className="text-sm font-normal text-muted-foreground">{c.buyer_name}</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      zostało {money(c.remaining, c.currency)}
+                      {c.remainingNow !== c.remaining ? ` (bez kaucji ${money(c.remainingNow, c.currency)})` : ''}
+                      {c.due_date ? ` · termin ${c.due_date}` : ''} · {c.reasons.join(', ')}
+                    </div>
+                  </div>
+                  {on && (
+                    <Input className="w-28 text-right" value={sel[key(c)]} onChange={e => setSel(s => ({ ...s, [key(c)]: e.target.value }))} />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        <DialogFooter className="items-center gap-3">
+          <span className={`text-sm ${total > free + 0.005 ? 'text-destructive' : 'text-muted-foreground'}`}>
+            Wybrano {money(total, tx.currency)} z {money(free, tx.currency)}
+          </span>
+          <Button onClick={save} disabled={saving || total <= 0 || total > free + 0.005}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Rozlicz
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

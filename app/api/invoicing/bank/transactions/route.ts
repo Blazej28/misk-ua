@@ -1,0 +1,64 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { openInvoices, rankCandidates, type BankTx } from '@/lib/bank/matching'
+
+export const dynamic = 'force-dynamic'
+
+/** GET /api/invoicing/bank/transactions?company_id&status=todo|matched|ignored|outgoing|all — operacje z wyciągów. */
+export async function GET(request: NextRequest) {
+  const p = request.nextUrl.searchParams
+  const companyId = p.get('company_id')
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  const status = p.get('status') ?? 'todo'
+  const supabase = createServiceRoleClient()
+  let q = supabase
+    .from('bank_transactions')
+    .select('id, company_id, bank_account_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
+    .eq('company_id', companyId!)
+    .order('booking_date', { ascending: false })
+    .limit(300)
+  if (status === 'todo') q = q.eq('status', 'new').gt('amount', 0)
+  else if (status === 'outgoing') q = q.lt('amount', 0)
+  else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
+  const account = p.get('bank_account_id')
+  if (account) q = q.eq('bank_account_id', account)
+  const { data, error } = await q
+  if (error) return dbError(error.message)
+  const rows = ((data ?? []) as BankTx[]).map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
+
+  const { count: todo } = await supabase
+    .from('bank_transactions')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId!)
+    .eq('status', 'new')
+    .gt('amount', 0)
+
+  // Propozycje dla nierozliczonych wpływów
+  const needs = rows.filter(r => r.amount > 0 && r.amount - r.matched_amount > 0.005 && r.status !== 'ignored')
+  const invoices = needs.length ? await openInvoices(companyId!) : []
+  const withCandidates = rows.map(r => (needs.includes(r) ? { ...r, candidates: rankCandidates(r, invoices) } : r))
+
+  // Przy rozliczonych: na jakie faktury poszła wpłata
+  const matchedIds = rows.filter(r => r.matched_amount > 0).map(r => r.id)
+  let payments: Record<string, { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null }[]> = {}
+  if (matchedIds.length) {
+    const { data: pays } = await supabase
+      .from('sales_invoice_payments')
+      .select('bank_transaction_id, invoice_id, ksef_invoice_id, amount, sales_invoices(number), ksef_imported_invoices(invoice_number)')
+      .in('bank_transaction_id', matchedIds)
+    payments = {}
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const pRow of (pays ?? []) as any[]) {
+      const list = (payments[pRow.bank_transaction_id] ??= [])
+      list.push({
+        invoice_id: pRow.invoice_id,
+        ksef_invoice_id: pRow.ksef_invoice_id,
+        amount: Number(pRow.amount),
+        number: pRow.sales_invoices?.number ?? pRow.ksef_imported_invoices?.invoice_number ?? null,
+      })
+    }
+  }
+  return NextResponse.json({ transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [] })), todo: todo ?? 0 })
+}
