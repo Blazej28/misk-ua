@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { put } from '@vercel/blob'
+import { putPrivateFile } from '@/lib/storage/private-blob'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
 import { isAllowedTwilioMediaUrl } from '@/lib/whatsapp/twilio-security'
 
@@ -91,16 +91,13 @@ export async function POST(request: NextRequest) {
 
         const mediaBuffer = await response.arrayBuffer()
         const contentType = response.headers.get('content-type') || msg.media_content_type || 'image/jpeg'
-        const extension = contentType.split('/')[1] || 'jpg'
+        const extension = (contentType.split('/')[1] || 'jpg').replace(/[^a-z0-9]/gi, '').slice(0, 10) || 'bin'
         const filename = `whatsapp/migrated-${msg.id}-${Date.now()}.${extension}`
 
         console.log(`[v0] Migration: Downloaded ${mediaBuffer.byteLength} bytes, uploading to Blob as ${filename}`)
 
         // Upload do Vercel Blob
-        const blob = await put(filename, mediaBuffer, {
-          access: 'public',
-          contentType,
-        })
+        const blob = await putPrivateFile(filename, mediaBuffer, contentType)
 
         console.log(`[v0] Migration: Uploaded to Blob: ${blob.url}`)
 

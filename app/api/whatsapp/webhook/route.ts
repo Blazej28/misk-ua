@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { put } from '@vercel/blob'
+import { putPrivateFile } from '@/lib/storage/private-blob'
 import { getUnpaidTaxObligations } from '@/lib/tax-obligations'
 import { TaxType } from '@/lib/types'
 import { 
@@ -155,10 +155,7 @@ export async function POST(request: NextRequest) {
               const extension = getFileExtension(mediaContentType)
               fileName = `whatsapp-${messageSid}-${i}-${Date.now()}.${extension}`
               
-              const blob = await put(`whatsapp/${fileName}`, mediaBuffer, {
-                access: 'public',
-                contentType: mediaContentType || 'application/octet-stream',
-              })
+              const blob = await putPrivateFile(`whatsapp/${fileName}`, mediaBuffer, mediaContentType || 'application/octet-stream')
               storedUrl = blob.url
             }
           } catch (downloadError) {
