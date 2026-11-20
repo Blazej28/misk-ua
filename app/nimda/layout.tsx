@@ -78,17 +78,17 @@ export default function NimdaLayout({
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-3">
               <Shield className="h-6 w-6 text-amber-500" />
-              <span className="text-lg font-semibold text-white">Panel Super Admina</span>
-              <span className="text-xs bg-amber-500/20 text-amber-400 px-2 py-1 rounded-full">
+              <span className="text-lg font-semibold text-white hidden sm:inline">Panel Super Admina</span>
+              <span className="text-xs bg-amber-500/20 text-amber-400 px-2 py-1 rounded-full hidden sm:inline">
                 System
               </span>
             </div>
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-zinc-400">
+            <div className="flex items-center gap-2 sm:gap-4">
+              <span className="text-sm text-zinc-400 hidden md:inline">
                 {currentUser?.name}
               </span>
               <ThemeToggle />
-              <div className="w-64 max-w-[55vw]">
+              <div className="w-52 max-w-[48vw]">
                 <ModeSwitcher role={currentUser?.role} current="superadmin" variant="dark" />
               </div>
             </div>

@@ -1,13 +1,29 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Briefcase, Shield, User } from 'lucide-react'
+import { Briefcase, Check, ChevronsUpDown, Shield, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { canUseAccountantMode, writeViewMode, type ViewMode } from '@/lib/view-mode'
+
+type Mode = ViewMode | 'superadmin'
+
+const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = {
+  superadmin: { label: 'Panel superadmina', hint: 'Zarządzanie platformą', icon: Shield },
+  accountant: { label: 'Tryb księgowej', hint: 'Klienci, zatwierdzenia, podatki', icon: Briefcase },
+  client: { label: 'Tryb użytkownika', hint: 'Panel klienta firmy', icon: User },
+}
 
 /**
  * Przełącznik trybów bez wylogowania: Superadmin ↔ Księgowa ↔ Użytkownik.
+ * Jeden zwarty przycisk z listą rozwijaną, więc mieści się w menu bocznym i na telefonie.
  * Pokazuje tylko tryby, do których rola z bazy (z sesji serwera) daje prawo;
  * zwykły klient ma jeden tryb, więc nic się nie wyświetla.
  */
@@ -18,7 +34,7 @@ export function ModeSwitcher({
   variant = 'sidebar',
 }: {
   role: string | null | undefined
-  current: ViewMode | 'superadmin'
+  current: Mode
   /** W panelu (AppProvider) przekazujemy setViewMode; poza nim wystarczy zapis wyboru i przejście. */
   onSelect?: (mode: ViewMode) => void
   variant?: 'sidebar' | 'dark'
@@ -28,61 +44,60 @@ export function ModeSwitcher({
   const canAccountant = canUseAccountantMode(role)
   if (!isSuperAdmin && !canAccountant) return null
 
-  const go = (mode: ViewMode) => {
+  const available: Mode[] = [
+    ...(isSuperAdmin ? (['superadmin'] as Mode[]) : []),
+    ...(canAccountant ? (['accountant'] as Mode[]) : []),
+    'client',
+  ]
+
+  const choose = (mode: Mode) => {
+    if (mode === current) return
+    if (mode === 'superadmin') {
+      router.push('/nimda')
+      return
+    }
     writeViewMode(mode)
     onSelect?.(mode)
     router.push(mode === 'client' ? '/client' : '/')
   }
 
-  const base =
-    'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors'
-  const styles =
-    variant === 'dark'
-      ? { wrap: 'bg-zinc-800/80 border border-zinc-700', on: 'bg-zinc-100 text-zinc-900', off: 'text-zinc-400 hover:text-white' }
-      : {
-          wrap: 'bg-sidebar-accent/60 border border-sidebar-border',
-          on: 'bg-sidebar text-sidebar-foreground shadow-sm',
-          off: 'text-sidebar-foreground/60 hover:text-sidebar-foreground',
-        }
+  const Cur = MODES[current].icon
 
   return (
-    <div className={cn('flex gap-1 rounded-xl p-1', styles.wrap)} role="tablist" aria-label="Tryb panelu">
-      {isSuperAdmin && (
-        <Link
-          href="/nimda"
-          role="tab"
-          aria-selected={current === 'superadmin'}
-          className={cn(base, current === 'superadmin' ? styles.on : styles.off)}
-          title="Panel superadmina"
-        >
-          <Shield className="h-3.5 w-3.5 text-amber-500" />
-          Admin
-        </Link>
-      )}
-      {canAccountant && (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <button
           type="button"
-          role="tab"
-          aria-selected={current === 'accountant'}
-          onClick={() => go('accountant')}
-          className={cn(base, current === 'accountant' ? styles.on : styles.off)}
-          title="Tryb księgowej"
+          aria-label={`Tryb: ${MODES[current].label}. Zmień tryb`}
+          className={cn(
+            'flex w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors',
+            variant === 'dark'
+              ? 'border-zinc-700 bg-zinc-800/80 text-zinc-100 hover:bg-zinc-800'
+              : 'border-sidebar-border bg-sidebar-accent/50 text-sidebar-foreground hover:bg-sidebar-accent',
+          )}
         >
-          <Briefcase className="h-3.5 w-3.5" />
-          Księgowa
+          <Cur className={cn('h-4 w-4 shrink-0', current === 'superadmin' && 'text-amber-500')} />
+          <span className="min-w-0 flex-1 truncate">{MODES[current].label}</span>
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </button>
-      )}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={current === 'client'}
-        onClick={() => go('client')}
-        className={cn(base, current === 'client' ? styles.on : styles.off)}
-        title="Tryb użytkownika (panel klienta)"
-      >
-        <User className="h-3.5 w-3.5" />
-        Użytkownik
-      </button>
-    </div>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Przełącz tryb</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {available.map(mode => {
+          const M = MODES[mode]
+          return (
+            <DropdownMenuItem key={mode} onClick={() => choose(mode)} className="flex cursor-pointer items-center gap-2.5">
+              <M.icon className={cn('h-4 w-4 shrink-0', mode === 'superadmin' && 'text-amber-500')} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium">{M.label}</span>
+                <span className="text-xs text-muted-foreground">{M.hint}</span>
+              </span>
+              {mode === current && <Check className="h-4 w-4 shrink-0 text-primary" />}
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
