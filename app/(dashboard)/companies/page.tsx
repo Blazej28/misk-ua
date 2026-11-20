@@ -71,6 +71,25 @@ import { useAuth } from '@/lib/auth'
 import { mockCompanyUsers, mockUsers } from '@/lib/mock-data'
 import { toast } from 'sonner'
 import type { Company, CompanyUserRole } from '@/lib/types'
+import { TaxFormFields } from '@/components/company/tax-form-fields'
+import {
+  COMPANY_TAX_FORM_SHORT,
+  guessLegalForm,
+  isAccountingRecords,
+  isLegalForm,
+  normalizeTaxForm,
+  taxFormsFor,
+  type AccountingRecords,
+  type CompanyTaxForm,
+  type LegalForm,
+} from '@/lib/tax-forms'
+
+/** Ustawia rozpoznaną formę prawną, gdy jeszcze jej nie ma, i zeruje formę opodatkowania, jeśli do niej nie pasuje. */
+function withLegalForm<T extends { legal_form: LegalForm | null; tax_form: CompanyTaxForm }>(prev: T, guessed: LegalForm | null) {
+  if (prev.legal_form || !guessed) return {}
+  const fits = prev.tax_form === 'not_set' || taxFormsFor(guessed).includes(prev.tax_form)
+  return fits ? { legal_form: guessed } : { legal_form: guessed, tax_form: 'not_set' as CompanyTaxForm, ryczalt_rate: null, accounting_records: null }
+}
 
 interface CompanyWithRole extends Company {
   user_role: CompanyUserRole
@@ -160,7 +179,10 @@ export default function CompaniesPage() {
     city: '',
     postal_code: '',
     voivodeship: '',
-    tax_form: 'vat' as 'vat' | 'ryczalt' | 'kpir',
+    legal_form: null as LegalForm | null,
+    tax_form: 'not_set' as CompanyTaxForm,
+    ryczalt_rate: null as number | null,
+    accounting_records: null as AccountingRecords | null,
     vat_payer: true,
   })
   
@@ -174,7 +196,10 @@ export default function CompaniesPage() {
     city: '',
     postal_code: '',
     voivodeship: '',
-    tax_form: 'vat' as 'vat' | 'ryczalt' | 'kpir',
+    legal_form: null as LegalForm | null,
+    tax_form: 'not_set' as CompanyTaxForm,
+    ryczalt_rate: null as number | null,
+    accounting_records: null as AccountingRecords | null,
     vat_payer: true,
   })
 
@@ -335,6 +360,7 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
+          ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
         }))
         
         const sourceLabels: Record<string, string> = {
@@ -407,6 +433,9 @@ export default function CompaniesPage() {
           postalCode: newCompany.postal_code,
           voivodeship: newCompany.voivodeship,
           taxForm: newCompany.tax_form,
+          legalForm: newCompany.legal_form,
+          ryczaltRate: newCompany.ryczalt_rate,
+          accountingRecords: newCompany.accounting_records,
           vatPayer: newCompany.vat_payer,
           userId: currentUser.id,
           role: 'company_owner',
@@ -430,7 +459,7 @@ export default function CompaniesPage() {
 
         setNewCompany({
           name: '', nip: '', regon: '', krs: '', address: '', street: '',
-          city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
+          city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
         })
         setIsAddDialogOpen(false)
         toast.success('Firma została dodana')
@@ -551,7 +580,12 @@ export default function CompaniesPage() {
       city: companyToEdit.city || '',
       postal_code: companyToEdit.postal_code || '',
       voivodeship: companyToEdit.voivodeship || '',
-      tax_form: (companyToEdit.tax_form as 'vat' | 'ryczalt' | 'kpir') || 'vat',
+      legal_form: isLegalForm(companyToEdit.legal_form) ? companyToEdit.legal_form : guessLegalForm(companyToEdit.name),
+      tax_form: normalizeTaxForm(companyToEdit.tax_form),
+      ryczalt_rate: companyToEdit.ryczalt_rate != null ? Number(companyToEdit.ryczalt_rate) : null,
+      accounting_records: isAccountingRecords(companyToEdit.accounting_records)
+        ? companyToEdit.accounting_records
+        : companyToEdit.tax_form === 'kpir' ? 'kpir' : null,
       vat_payer: companyToEdit.vat_payer ?? true,
     })
     setIsEditCompanyDialogOpen(true)
@@ -583,6 +617,7 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
+          ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
         }))
         toast.success('Dane zostały pobrane z rejestru')
       } else {
@@ -1054,20 +1089,13 @@ export default function CompaniesPage() {
                 <Input value={editingCompany.address} onChange={(e) => setEditingCompany({ ...editingCompany, address: e.target.value })} />
               </div>
 
+              <TaxFormFields
+                idPrefix="edit-tax"
+                value={editingCompany}
+                onChange={(v) => setEditingCompany({ ...editingCompany, ...v })}
+              />
+
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Forma rozliczenia</Label>
-                  <Select value={editingCompany.tax_form} onValueChange={(value) => setEditingCompany({ ...editingCompany, tax_form: value as 'vat' | 'ryczalt' | 'kpir' })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="vat">VAT</SelectItem>
-                      <SelectItem value="ryczalt">Ryczałt</SelectItem>
-                      <SelectItem value="kpir">KPIR</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2">
                     <input
@@ -1119,7 +1147,7 @@ export default function CompaniesPage() {
         <Button onClick={() => {
           setNewCompany({
             name: '', nip: '', regon: '', krs: '', address: '', street: '',
-            city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
+            city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
           })
           setNipError(null)
           setSaveError(null)
@@ -1219,7 +1247,8 @@ export default function CompaniesPage() {
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Forma:</span>
                         <span className="font-medium">
-                          {company.tax_form === 'vat' ? 'VAT' : company.tax_form === 'ryczalt' ? 'Ryczałt' : 'KPIR'}
+                          {COMPANY_TAX_FORM_SHORT[normalizeTaxForm(company.tax_form)]}
+                          {company.tax_form === 'ryczalt' && company.ryczalt_rate != null && ` ${String(company.ryczalt_rate).replace('.', ',')}%`}
                         </span>
                       </div>
                     </div>
@@ -1247,7 +1276,7 @@ export default function CompaniesPage() {
               onClick={() => {
                 setNewCompany({
                   name: '', nip: '', regon: '', krs: '', address: '', street: '',
-                  city: '', postal_code: '', voivodeship: '', tax_form: 'vat', vat_payer: true,
+                  city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
                 })
                 setNipError(null)
                 setSaveError(null)
@@ -1344,18 +1373,13 @@ export default function CompaniesPage() {
               </div>
             </div>
 
+            <TaxFormFields
+              idPrefix="new-tax"
+              value={newCompany}
+              onChange={(v) => setNewCompany({ ...newCompany, ...v })}
+            />
+
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Forma opodatkowania</Label>
-                <Select value={newCompany.tax_form} onValueChange={(v: any) => setNewCompany({ ...newCompany, tax_form: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="vat">VAT</SelectItem>
-                    <SelectItem value="ryczalt">Ryczałt</SelectItem>
-                    <SelectItem value="kpir">KPiR</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
               <div className="space-y-2">
                 <Label>Płatnik VAT</Label>
                 <div className="flex items-center h-10 gap-2">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
+import { parseTaxFields } from '@/lib/tax-forms'
 
 interface CreateCompanyRequest {
   name: string
@@ -13,7 +14,9 @@ interface CreateCompanyRequest {
   street?: string
   voivodeship?: string
   legalForm?: string
-  taxForm?: 'vat' | 'ryczalt' | 'kpir'
+  taxForm?: string
+  ryczaltRate?: number | null
+  accountingRecords?: string | null
   vatPayer?: boolean
   userId: string  // ID użytkownika tworzącego firmę
   role?: string   // Rola użytkownika w firmie (domyślnie company_owner)
@@ -34,6 +37,17 @@ export async function POST(request: NextRequest) {
 
     // Usuń formatowanie z NIP
     const cleanNip = body.nip.replace(/[-\s]/g, '')
+
+    const tax = parseTaxFields({
+      legalForm: body.legalForm ?? null,
+      taxForm: body.taxForm ?? 'not_set',
+      ryczaltRate: body.ryczaltRate ?? null,
+      accountingRecords: body.accountingRecords ?? null,
+    })
+    if (tax.error) {
+      return NextResponse.json({ error: tax.error }, { status: 400 })
+    }
+    const taxFields = tax.fields
 
     const supabase = createServiceRoleClient()
 
@@ -84,7 +98,7 @@ export async function POST(request: NextRequest) {
         city: body.city || null,
         postal_code: body.postalCode || null,
         voivodeship: body.voivodeship || null,
-        tax_form: body.taxForm || 'vat',
+        ...taxFields,
         vat_payer: body.vatPayer !== undefined ? body.vatPayer : true,
         status: 'active',
       })
@@ -184,7 +198,10 @@ export async function GET(request: NextRequest) {
           city,
           postal_code,
           voivodeship,
+          legal_form,
           tax_form,
+          ryczalt_rate,
+          accounting_records,
           vat_payer,
           status,
           deleted_at,

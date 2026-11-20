@@ -64,6 +64,16 @@ export interface Company {
   city?: string
   postal_code?: string
   logo_url?: string
+  street?: string
+  voivodeship?: string
+  /** Forma prawna, patrz lib/tax-forms.ts (LegalForm) */
+  legal_form?: string | null
+  /** Forma opodatkowania dochodu, patrz lib/tax-forms.ts (CompanyTaxForm); stare rekordy mogą mieć 'vat' / 'kpir' */
+  tax_form?: string
+  ryczalt_rate?: number | string | null
+  /** Forma ewidencji, patrz lib/tax-forms.ts (AccountingRecords) */
+  accounting_records?: string | null
+  vat_payer?: boolean
   status: 'active' | 'inactive' | 'suspended'
   created_at: string
   updated_at: string
@@ -1025,14 +1035,29 @@ export interface IntentPattern {
 }
 
 // ==================== JDG MVP - ACCOUNTING PROFILE ====================
-export type TaxationForm = 'ryczalt' | 'kpir' | 'karta_podatkowa' | 'other' | 'not_set'
+export type TaxationForm =
+  | 'skala'
+  | 'liniowy'
+  | 'ryczalt'
+  | 'karta_podatkowa'
+  | 'cit_19'
+  | 'cit_9'
+  | 'estonski_cit'
+  | 'kpir'
+  | 'other'
+  | 'not_set'
 export type VatStatus = 'no_vat' | 'vat_active' | 'vat_exempt'
 export type BusinessType = 'services' | 'trade' | 'mixed' | 'other'
 
 export const TAXATION_FORM_LABELS: Record<TaxationForm, string> = {
-  ryczalt: 'Ryczałt',
-  kpir: 'KPiR (Książka Przychodów i Rozchodów)',
-  karta_podatkowa: 'Karta podatkowa',
+  skala: 'Skala podatkowa (12% / 32%)',
+  liniowy: 'Podatek liniowy 19%',
+  ryczalt: 'Ryczałt od przychodów ewidencjonowanych',
+  karta_podatkowa: 'Karta podatkowa (tylko kontynuacja)',
+  cit_19: 'CIT 19%',
+  cit_9: 'CIT 9% (mały podatnik)',
+  estonski_cit: 'Estoński CIT',
+  kpir: 'KPiR, forma nieokreślona (stara wartość)',
   other: 'Inna forma',
   not_set: 'Nie ustawiono',
 }
