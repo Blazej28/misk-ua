@@ -21,6 +21,7 @@ export interface ProjectRow {
   retention_percent: number | null
   status: 'active' | 'finished' | 'settled'
   totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number; overdue: number; overdueCount: number }
+  costs?: { count: number; net: number; gross: number; unpaid: number }
 }
 
 export const PROJECT_STATUS: Record<string, string> = {
@@ -59,7 +60,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold">Projekty</h2>
-          <p className="text-sm text-muted-foreground">Kilka faktur w jednej paczce, kaucja gwarancyjna i przypomnienie o jej zwrocie.</p>
+          <p className="text-sm text-muted-foreground">Faktury sprzedaży i koszty w jednej paczce, kaucja gwarancyjna i przypomnienie o jej zwrocie.</p>
         </div>
         <Button onClick={() => setOpen(true)}>
           <Plus className="mr-2 h-4 w-4" /> Nowy projekt
@@ -106,6 +107,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                 <th className="px-3 py-2 font-medium">Projekt</th>
                 <th className="px-3 py-2 font-medium">Faktury</th>
                 <th className="px-3 py-2 text-right font-medium">Brutto</th>
+                <th className="px-3 py-2 text-right font-medium">Koszty brutto</th>
                 <th className="px-3 py-2 text-right font-medium">Do zapłaty</th>
                 <th className="px-3 py-2 text-right font-medium">Zaległe płatności</th>
                 <th className="px-3 py-2 text-right font-medium">Kaucja do zwrotu</th>
@@ -124,6 +126,12 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                   </td>
                   <td className="px-3 py-2">{p.totals.count}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.gross)}</td>
+                  <td
+                    className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
+                    title={p.costs?.count ? `${p.costs.count} faktur kosztowych, netto ${money(p.costs.net)}` : undefined}
+                  >
+                    {p.costs?.count ? money(p.costs.gross) : '—'}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.remainingNow)}</td>
                   <td
                     className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${p.totals.overdue > 0 ? 'font-medium text-destructive' : ''}`}

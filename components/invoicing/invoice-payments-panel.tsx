@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from './api'
+import { ProjectSelect } from './project-select'
 
 export type InvoiceSource = 'app' | 'ksef'
 
@@ -70,8 +71,6 @@ export function paymentBadge(status: string, s?: Pick<Summary, 'retentionWithhel
   return { label: 'do zapłaty', className: 'bg-red-500/10 text-red-700 dark:text-red-400' }
 }
 
-const NEW_PROJECT = '__new__'
-
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Wpłaty (także częściowe), kaucja gwarancyjna i projekt faktury sprzedaży. */
@@ -89,7 +88,6 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const [retMode, setRetMode] = useState<'pct' | 'amount'>('pct')
   const [retValue, setRetValue] = useState('')
   const [retDue, setRetDue] = useState('')
-  const [newProject, setNewProject] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -180,10 +178,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       projectId ? 'Dołączono do projektu' : 'Odłączono od projektu',
     )
 
-  const createProject = async () => {
-    const name = (newProject ?? '').trim()
-    if (!name) return
-    setBusy('newProject')
+  const createProject = async (name: string) => {
     try {
       const { project } = await api<{ project: ProjectOption }>('/api/projects', {
         method: 'POST',
@@ -192,13 +187,11 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       setProjects(prev => [project, ...prev])
       await api('/api/invoicing/retention', { method: 'POST', body: JSON.stringify({ source, id, project_id: project.id }) })
       toast.success(`Utworzono projekt „${project.name}” i dołączono fakturę`)
-      setNewProject(null)
       await load()
       onChanged?.()
     } catch (e) {
       toast.error((e as Error).message)
-    } finally {
-      setBusy(null)
+      throw e
     }
   }
 
@@ -369,57 +362,24 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
           </p>
-          {newProject !== null ? (
-            <form
-              className="flex gap-2"
-              onSubmit={e => {
-                e.preventDefault()
-                createProject()
-              }}
-            >
-              <Input
-                autoFocus
-                className="min-w-0 flex-1"
-                value={newProject}
-                maxLength={200}
-                onChange={e => setNewProject(e.target.value)}
-                onKeyDown={e => e.key === 'Escape' && setNewProject(null)}
-                placeholder="Nazwa nowego projektu"
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <ProjectSelect
+                projects={projects}
+                value={inv.project_id}
+                disabled={busy === 'project'}
+                onChange={pid => setProject(pid ?? '')}
+                onCreate={createProject}
               />
-              <Button type="submit" size="sm" disabled={busy === 'newProject' || !newProject.trim()}>
-                {busy === 'newProject' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Dodaj
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setNewProject(null)}>
-                Anuluj
-              </Button>
-            </form>
-          ) : (
-            <div className="flex gap-2">
-              <select
-                className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
-                value={inv.project_id ?? ''}
-                disabled={busy === 'project' || busy === 'newProject'}
-                onChange={e => (e.target.value === NEW_PROJECT ? setNewProject('') : setProject(e.target.value))}
-              >
-                <option value="">— bez projektu —</option>
-                {projects.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value={NEW_PROJECT}>+ Dodaj projekt…</option>
-              </select>
-              {inv.project_id && (
-                <Button size="sm" variant="outline" asChild>
-                  <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
-                </Button>
-              )}
             </div>
-          )}
+            {inv.project_id && (
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
+              </Button>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground">
-            {newProject !== null
-              ? 'Projekt zostanie utworzony w tej firmie i od razu przypisany do faktury. Szczegóły (kaucja, termin) uzupełnisz w karcie projektu.'
-              : projects.length === 0
+            {projects.length === 0
                 ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
                 : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
           </p>

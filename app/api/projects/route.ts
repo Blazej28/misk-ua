@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { projectFields, projectInvoices, projectTotals, type Project } from '@/lib/invoicing/projects'
+import { costTotals, projectCosts, projectFields, projectInvoices, projectTotals, type Project } from '@/lib/invoicing/projects'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,9 +18,14 @@ export async function GET(request: NextRequest) {
     .order('created_at', { ascending: false })
   if (error) return dbError(error.message)
   const projects = (data ?? []) as Project[]
-  const invoices = await projectInvoices(projects.map(p => p.id))
+  const ids = projects.map(p => p.id)
+  const [invoices, costs] = await Promise.all([projectInvoices(ids), projectCosts(ids)])
   return NextResponse.json({
-    projects: projects.map(p => ({ ...p, totals: projectTotals(invoices.filter(i => i.project_id === p.id)) })),
+    projects: projects.map(p => ({
+      ...p,
+      totals: projectTotals(invoices.filter(i => i.project_id === p.id)),
+      costs: costTotals(costs.filter(c => c.project_id === p.id)),
+    })),
   })
 }
 

@@ -29,6 +29,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  * PATCH /api/ksef/inbox/[id]
  * Body (dowolne pola):
  *   review_status, payment_status, paid_amount, notes, category_id (kategoria kosztu, null = bez),
+ *   project_id (tylko faktura zakupowa: projekt tej samej firmy, null = koszt ogólny),
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -76,6 +77,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const { data: cat } = await supabase.from('invoice_categories').select('company_id').eq('id', String(body.category_id)).maybeSingle()
       if (!cat || cat.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 400 })
       update.category_id = String(body.category_id)
+    }
+  }
+
+  if (body.project_id !== undefined) {
+    if (invoice.subject_type !== 'Subject2') {
+      return NextResponse.json({ error: 'Projekt faktury sprzedaży zmienisz w sekcji Płatności' }, { status: 400 })
+    }
+    if (body.project_id === null || body.project_id === '') {
+      update.project_id = null
+    } else {
+      const { data: proj } = await supabase.from('projects').select('company_id').eq('id', String(body.project_id)).maybeSingle()
+      if (!proj || proj.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 400 })
+      update.project_id = String(body.project_id)
     }
   }
 
