@@ -588,29 +588,35 @@ export default function ClientDocumentsPage() {
     if (file) formData.append('file', file)
     formData.append('companyId', activeCompany.id)
     formData.append('documentType', docKind)
-    if (meta.name.trim()) formData.append('documentName', meta.name.trim())
+    // Przy kilku plikach nazwa, kwota, data i dane polisy są różne dla każdego — odczyta je AI z pliku
+    const single = uploadedFiles.length <= 1
+    if (single && meta.name.trim()) formData.append('documentName', meta.name.trim())
     if (meta.description.trim()) formData.append('description', meta.description.trim())
-    if (meta.amount.trim()) formData.append('amount', meta.amount.trim())
-    if (meta.docDate) formData.append('docDate', meta.docDate)
-    if (meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
+    if (single && meta.amount.trim()) formData.append('amount', meta.amount.trim())
+    if (single && meta.docDate) formData.append('docDate', meta.docDate)
+    if (single && meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
     if (meta.projectId) formData.append('projectId', meta.projectId)
     if (docKind === 'policy' && meta.addToPolicies && canFinance) {
       formData.append('addToPolicies', '1')
-      formData.append('policyNumber', meta.policyNumber.trim())
-      formData.append('insurerName', meta.insurerName.trim())
-      formData.append('policyStart', meta.policyStart)
-      formData.append('policyEnd', meta.policyEnd)
+      if (single) {
+        formData.append('policyNumber', meta.policyNumber.trim())
+        formData.append('insurerName', meta.insurerName.trim())
+        formData.append('policyStart', meta.policyStart)
+        formData.append('policyEnd', meta.policyEnd)
+      }
     }
     const response = await fetch('/api/documents/upload', { method: 'POST', body: formData })
     const data = await response.json().catch(() => ({}))
     if (!response.ok || !data.success) throw new Error(data.error || 'Nie udało się przesłać dokumentu')
     if (data.warning) toast.warning(data.warning)
+    if (data.policyMessage) toast.success(data.policyMessage)
     const d = data.document as DocumentRow | undefined
     if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
     if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
   }
 
   const isNote = docKind === 'note'
+  const multiFile = uploadedFiles.length > 1
   const isStatement = docKind === 'bank_statement'
   const canSubmit = uploadedFiles.length > 0 || (isNote && (meta.name.trim() || meta.description.trim()))
 
@@ -1313,11 +1319,18 @@ export default function ClientDocumentsPage() {
             ) : (
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
+                  {multiFile && (
+                    <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground sm:col-span-2">
+                      Wybrano {uploadedFiles.length} pliki: nazwę, kwotę, datę i kontrahenta odczytamy osobno z każdego pliku.
+                    </p>
+                  )}
+                  {!multiFile && (
                   <div className="space-y-1 sm:col-span-2">
                     <label className="text-xs text-muted-foreground">{isNote ? 'Tytuł notatki' : 'Nazwa (opcjonalnie, domyślnie nazwa pliku)'}</label>
                     <Input value={meta.name} maxLength={200} onChange={e => setMetaField('name', e.target.value)} />
                   </div>
-                  {!isNote && (
+                  )}
+                  {!isNote && !multiFile && (
                     <>
                       <div className="space-y-1">
                         <label className="text-xs text-muted-foreground">Kwota brutto</label>
@@ -1359,10 +1372,15 @@ export default function ClientDocumentsPage() {
                           <input type="checkbox" className="h-4 w-4" checked={meta.addToPolicies} onChange={e => setMetaField('addToPolicies', e.target.checked)} />
                           Dodaj też do „Moje polisy”
                         </label>
-                        {meta.addToPolicies && (
+                        {meta.addToPolicies && multiFile && (
+                          <p className="text-xs text-muted-foreground">
+                            Numer, ubezpieczyciela, okres i składkę odczytamy z każdego pliku. Kontynuację (ten sam numer) i aneks dopiszemy do istniejącej polisy zamiast tworzyć nową.
+                          </p>
+                        )}
+                        {meta.addToPolicies && !multiFile && (
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <Input placeholder="Numer polisy" value={meta.policyNumber} maxLength={100} onChange={e => setMetaField('policyNumber', e.target.value)} />
-                            <Input placeholder="Ubezpieczyciel" value={meta.insurerName} maxLength={200} onChange={e => setMetaField('insurerName', e.target.value)} />
+                            <Input placeholder="Numer polisy (z pliku)" value={meta.policyNumber} maxLength={100} onChange={e => setMetaField('policyNumber', e.target.value)} />
+                            <Input placeholder="Ubezpieczyciel (z pliku)" value={meta.insurerName} maxLength={200} onChange={e => setMetaField('insurerName', e.target.value)} />
                             <div className="space-y-1">
                               <label className="text-xs text-muted-foreground">Ochrona od</label>
                               <Input type="date" value={meta.policyStart} onChange={e => setMetaField('policyStart', e.target.value)} />
@@ -1371,7 +1389,9 @@ export default function ClientDocumentsPage() {
                               <label className="text-xs text-muted-foreground">Ochrona do</label>
                               <Input type="date" value={meta.policyEnd} onChange={e => setMetaField('policyEnd', e.target.value)} />
                             </div>
-                            <p className="text-xs text-muted-foreground sm:col-span-2">Kwota brutto zapisze się jako składka. Typ i szczegóły polisy uzupełnisz w „Moje polisy”.</p>
+                            <p className="text-xs text-muted-foreground sm:col-span-2">
+                              Puste pola odczytamy z pliku (numer, ubezpieczyciel, okres, składka, rodzaj). Kontynuację z tym samym numerem i aneks dopiszemy do istniejącej polisy zamiast tworzyć nową.
+                            </p>
                           </div>
                         )}
                       </>

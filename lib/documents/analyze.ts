@@ -29,6 +29,22 @@ const Result = z.object({
   company_role: z.enum(['buyer', 'seller', 'policyholder', 'addressee', 'none', 'unclear']).catch('unclear'),
   confidence: z.number().min(0).max(1).catch(0),
   reason: z.string().nullish(),
+  policy: z
+    .object({
+      number: z.string().nullish(),
+      insurer: z.string().nullish(),
+      type: z.enum(['oc_auto', 'ac_auto', 'oc_firm', 'life', 'property', 'health', 'other']).catch('other'),
+      start_date: z.string().nullish(),
+      end_date: z.string().nullish(),
+      premium: z.number().nullish(),
+      frequency: z.enum(['monthly', 'quarterly', 'annual', 'one_time']).catch('annual'),
+      insured_object: z.string().nullish(),
+      relation: z.enum(['new', 'renewal', 'annex']).catch('new'),
+      base_number: z.string().nullish(),
+      sum_insured: z.string().nullish(),
+    })
+    .nullish()
+    .catch(null),
 })
 type AiResult = z.infer<typeof Result>
 
@@ -43,6 +59,24 @@ export interface DocumentAnalysis {
   counterpartyNip: string | null
   number: string | null
   confidence: number | null
+  policy: PolicyData | null
+}
+
+/** Dane polisy odczytane z dokumentu (do „Moje polisy”). */
+export interface PolicyData {
+  number: string | null
+  insurer: string | null
+  type: 'oc_auto' | 'ac_auto' | 'oc_firm' | 'life' | 'property' | 'health' | 'other'
+  startDate: string | null
+  endDate: string | null
+  premium: number | null
+  frequency: 'monthly' | 'quarterly' | 'annual' | 'one_time'
+  insuredObject: string | null
+  /** new = nowa polisa, renewal = kontynuacja (nowy okres), annex = aneks / rozszerzenie istniejącej polisy */
+  relation: 'new' | 'renewal' | 'annex'
+  /** Numer polisy, której dotyczy aneks / kontynuacja, jeśli inny niż własny. */
+  baseNumber: string | null
+  sumInsured: string | null
 }
 
 const prompt = (company: { name: string; nip: string | null }) => `Jesteś asystentem polskiego biura rachunkowego. Odczytaj załączony dokument.
@@ -61,7 +95,19 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "authority": "zus" gdy dokument pochodzi z ZUS / dotyczy składek ZUS, "us" gdy z urzędu skarbowego, celno-skarbowego, gminy w sprawie podatku albo dotyczy podatku (PIT, CIT, VAT, PCC…); inaczej null,
  "company_role": rola firmy klienta w dokumencie: "buyer" | "seller" | "policyholder" | "addressee" | "none" (dokument dotyczy innego podmiotu) | "unclear" (nie da się stwierdzić),
  "confidence": pewność oceny company_role od 0 do 1,
- "reason": jedno krótkie zdanie po polsku, dlaczego tak oceniasz rolę firmy
+ "reason": jedno krótkie zdanie po polsku, dlaczego tak oceniasz rolę firmy,
+ "policy": TYLKO dla polisy, aneksu lub certyfikatu ubezpieczenia (inaczej null): {
+   "number": numer polisy,
+   "insurer": nazwa ubezpieczyciela,
+   "type": "oc_auto" (OC komunikacyjne) | "ac_auto" (AC) | "oc_firm" (OC działalności / zawodowe) | "life" | "property" (mienie) | "health" | "other",
+   "start_date", "end_date": okres ochrony "YYYY-MM-DD",
+   "premium": składka łączna w okresie (liczba),
+   "frequency": "annual" | "quarterly" | "monthly" | "one_time",
+   "insured_object": przedmiot ubezpieczenia (np. pojazd z nr rej., zakres OC) albo null,
+   "relation": "new" (nowa polisa) | "renewal" (kontynuacja / wznowienie na kolejny okres) | "annex" (aneks, rozszerzenie, zmiana sumy lub zakresu istniejącej polisy),
+   "base_number": numer polisy kontynuowanej lub zmienianej aneksem, jeśli dokument go podaje i jest inny niż "number", albo null,
+   "sum_insured": suma ubezpieczenia jako tekst (np. "2 000 000 PLN") albo null
+ }
 }
 Porównuj przede wszystkim NIP, potem nazwę. Paragon bez NIP nabywcy to "unclear". Nie zgaduj — brak danych to null.`
 
@@ -126,6 +172,7 @@ export async function analyzeDocument(opts: {
     counterpartyNip: null,
     number: null,
     confidence: null,
+    policy: null,
   })
   const { bytes, mime } = opts.file
   const isPdf = mime === 'application/pdf'
@@ -137,7 +184,7 @@ export async function analyzeDocument(opts: {
     const { text } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),
-      maxOutputTokens: 1_000,
+      maxOutputTokens: 1_500,
       messages: [
         {
           role: 'user',
@@ -170,6 +217,24 @@ export async function analyzeDocument(opts: {
       counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
       number: str(ai.number, 100),
       confidence: ai.confidence,
+      policy: ai.policy
+        ? {
+            number: str(ai.policy.number, 100),
+            insurer: str(ai.policy.insurer, 200),
+            type: ai.policy.type,
+            startDate: isoDate(ai.policy.start_date),
+            endDate: isoDate(ai.policy.end_date),
+            premium:
+              typeof ai.policy.premium === 'number' && Number.isFinite(ai.policy.premium) && ai.policy.premium >= 0 && ai.policy.premium < 1e10
+                ? Math.round(ai.policy.premium * 100) / 100
+                : null,
+            frequency: ai.policy.frequency,
+            insuredObject: str(ai.policy.insured_object, 300),
+            relation: ai.policy.relation,
+            baseNumber: str(ai.policy.base_number, 100),
+            sumInsured: str(ai.policy.sum_insured, 100),
+          }
+        : null,
     }
   } catch (e) {
     console.error('[documents/analyze] AI error', e instanceof Error ? e.message : e)

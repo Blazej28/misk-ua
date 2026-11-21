@@ -5,6 +5,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
+import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 60
@@ -82,26 +83,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Ten projekt nie należy do wybranej firmy.' }, { status: 400 })
     }
 
-    // Polisa: opcjonalnie od razu wpis w „Moje polisy” (wymaga uprawnienia do finansów)
+    // Polisa: opcjonalnie wpis w „Moje polisy” (wymaga uprawnienia do finansów).
+    // Pola z formularza są opcjonalne — brakujące uzupełnia odczyt AI z pliku.
     const addPolicy = documentType === 'policy' && formData.get('addToPolicies') === '1'
-    const policy = addPolicy
-      ? {
-          policy_number: text('policyNumber', 100),
-          insurer_name: text('insurerName', 200) ?? counterparty,
-          start_date: parseDate(formData.get('policyStart')),
-          end_date: parseDate(formData.get('policyEnd')),
-        }
-      : null
-    if (policy) {
-      if (!__g.access.permissions.includes('finance')) {
-        return NextResponse.json({ success: false, error: 'Nie masz uprawnień do „Moje polisy”. Odznacz dodawanie polisy.' }, { status: 403 })
-      }
-      if (!policy.policy_number || !policy.insurer_name || !policy.start_date || !policy.end_date) {
-        return NextResponse.json({ success: false, error: 'Do „Moje polisy” podaj numer polisy, ubezpieczyciela i okres ochrony.' }, { status: 400 })
-      }
-      if (policy.end_date < policy.start_date) {
-        return NextResponse.json({ success: false, error: 'Koniec ochrony nie może być przed jej początkiem.' }, { status: 400 })
-      }
+    const manualPolicy = {
+      number: text('policyNumber', 100),
+      insurer: text('insurerName', 200),
+      startDate: parseDate(formData.get('policyStart')) ?? null,
+      endDate: parseDate(formData.get('policyEnd')) ?? null,
+    }
+    if (addPolicy && !__g.access.permissions.includes('finance')) {
+      return NextResponse.json({ success: false, error: 'Nie masz uprawnień do „Moje polisy”. Odznacz dodawanie polisy.' }, { status: 403 })
+    }
+    if (addPolicy && manualPolicy.startDate && manualPolicy.endDate && manualPolicy.endDate < manualPolicy.startDate) {
+      return NextResponse.json({ success: false, error: 'Koniec ochrony nie może być przed jej początkiem.' }, { status: 400 })
     }
 
     const now = new Date()
@@ -237,35 +232,37 @@ export async function POST(request: NextRequest) {
         documentId: insertedDocument?.id
       })
 
-      // Wpis w „Moje polisy” powiązany z dokumentem
+      // Wpis w „Moje polisy”: nowa polisa, kontynuacja (ten sam numer) albo aneks — bez duplikatów
       let policyWarning: string | null = null
-      if (policy && insertedDocument) {
-        const today = new Date().toISOString().slice(0, 10)
-        const { data: pol, error: polError } = await supabase
-          .from('insurance_policies')
-          .insert({
-            company_id: companyId,
-            policy_number: policy.policy_number,
-            policy_type: 'other',
-            status: policy.end_date! < today ? 'expired' : 'active',
-            insurer_name: policy.insurer_name,
-            start_date: policy.start_date,
-            end_date: policy.end_date,
-            premium_amount: amount !== null ? Math.abs(amount) : 0,
-            premium_frequency: 'annual',
-            document_url: blob?.url ?? null,
-            notes: description,
-            source: 'upload',
-            created_by: __g.access.user.id,
-          })
-          .select('id')
-          .single()
-        if (polError || !pol) {
-          console.error('[documents] policy insert error', polError)
-          policyWarning = 'Dokument zapisany, ale nie udało się dodać polisy do „Moje polisy”.'
+      let policyMessage: string | null = null
+      if (addPolicy && insertedDocument) {
+        const ai = analysis?.policy
+        const result = await upsertPolicyFromDocument({
+          companyId,
+          userId: __g.access.user.id,
+          documentUrl: blob?.url ?? null,
+          documentName: insertedDocument.file_name,
+          description,
+          data: {
+            number: manualPolicy.number ?? ai?.number ?? null,
+            insurer: manualPolicy.insurer ?? ai?.insurer ?? counterparty ?? null,
+            type: ai?.type ?? 'other',
+            startDate: manualPolicy.startDate ?? ai?.startDate ?? null,
+            endDate: manualPolicy.endDate ?? ai?.endDate ?? null,
+            premium: amount !== null ? Math.abs(amount) : ai?.premium ?? null,
+            frequency: ai?.frequency ?? 'annual',
+            insuredObject: ai?.insuredObject ?? null,
+            relation: ai?.relation ?? 'new',
+            baseNumber: ai?.baseNumber ?? null,
+            sumInsured: ai?.sumInsured ?? null,
+          },
+        })
+        if (result.policyId) {
+          await supabase.from('documents').update({ insurance_policy_id: result.policyId }).eq('id', insertedDocument.id)
+          insertedDocument.insurance_policy_id = result.policyId
+          policyMessage = result.message
         } else {
-          await supabase.from('documents').update({ insurance_policy_id: pol.id }).eq('id', insertedDocument.id)
-          insertedDocument.insurance_policy_id = pol.id
+          policyWarning = result.message
         }
       }
 
@@ -273,6 +270,7 @@ export async function POST(request: NextRequest) {
         success: true,
         document: insertedDocument,
         warning: policyWarning,
+        policyMessage,
         message: 'Dokument został dodany.'
       })
       
