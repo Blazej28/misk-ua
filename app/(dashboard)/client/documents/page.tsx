@@ -44,7 +44,10 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCw,
+  Landmark,
 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { importMessage, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
 import { formatDate } from '@/lib/utils'
 import { toast } from 'sonner'
 
@@ -65,11 +68,54 @@ interface Document {
   updated_at: string
   source: string
   has_media?: boolean
+  /** Wgrany wyciąg bankowy (z bank_imports) — otwiera listę operacji zamiast podglądu pliku. */
+  bank?: { importId: string; total: number }
+}
+
+interface BankImport {
+  id: string
+  file_name: string | null
+  format: string
+  date_from: string | null
+  date_to: string | null
+  total_count: number
+  new_count: number
+  matched_count: number
+  account_number: string | null
+  created_at: string
+}
+
+const looksLikeStatement = (f: File) => STATEMENT_EXT.test(f.name) || /wyci[aą]g|statement|historia|mt940|camt/i.test(f.name)
+
+/** Wyciąg jako wiersz listy dokumentów. */
+function importToDocument(i: BankImport, companyId: string): Document {
+  const period = i.date_from && i.date_to ? `${formatDate(i.date_from)} – ${formatDate(i.date_to)}` : ''
+  const acc = i.account_number ? `rachunek …${i.account_number.slice(-4)}` : ''
+  const ops = `${i.total_count} operacji${i.new_count !== i.total_count ? ` (nowych ${i.new_count})` : ''}`
+  return {
+    id: `bank-${i.id}`,
+    company_id: companyId,
+    file_name: i.file_name || 'Wyciąg bankowy',
+    file_url: '',
+    file_type: i.format,
+    category: 'bank_statement',
+    status: 'processed',
+    message_body: [period, acc, ops].filter(Boolean).join(' · '),
+    created_at: i.created_at,
+    updated_at: i.created_at,
+    source: 'bank',
+    bank: { importId: i.id, total: i.total_count },
+  }
 }
 
 export default function ClientDocumentsPage() {
   const { activeCompany } = useApp()
+  const router = useRouter()
   const [documents, setDocuments] = useState<Document[]>([])
+  const [statements, setStatements] = useState<Document[]>([])
+  const [asStatements, setAsStatements] = useState(false)
+  const [previews, setPreviews] = useState<PdfPreview[]>([])
+  const [statementAccount, setStatementAccount] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
@@ -129,6 +175,27 @@ export default function ClientDocumentsPage() {
     fetchDocuments()
   }, [activeCompany])
 
+  // Wgrane wyciągi bankowe (bez uprawnienia do finansów API zwraca 403 — wtedy po prostu ich nie pokazujemy)
+  const loadStatements = async () => {
+    if (!activeCompany?.id) return
+    try {
+      const res = await fetch(`/api/invoicing/bank/imports?company_id=${encodeURIComponent(activeCompany.id)}`)
+      if (!res.ok) return setStatements([])
+      const j = (await res.json()) as { imports: BankImport[] }
+      setStatements(j.imports.map(i => importToDocument(i, activeCompany.id)))
+    } catch {
+      setStatements([])
+    }
+  }
+  useEffect(() => {
+    loadStatements()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCompany?.id])
+
+  const openStatement = (doc: Document) => {
+    if (doc.bank) router.push(`/invoices/bank?import=${doc.bank.importId}&filter=all`)
+  }
+
   // Funkcja do migracji mediów z Twilio do Vercel Blob
   const migrateMedia = async () => {
     setMigrating(true)
@@ -177,7 +244,8 @@ export default function ClientDocumentsPage() {
   }
 
   // Filter by search query and filters
-  const filteredDocuments = documents.filter(doc => {
+  const allDocuments = [...documents, ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
       doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -228,6 +296,7 @@ export default function ClientDocumentsPage() {
       'contract': 'Umowa',
       'other': 'Inne',
       'unknown': 'Nieznany',
+      'bank_statement': 'Wyciąg bankowy',
     }
     return categories[category] || category
   }
@@ -236,10 +305,14 @@ export default function ClientDocumentsPage() {
     if (source === 'whatsapp') {
       return <MessageSquare className="h-4 w-4 text-green-600" />
     }
+    if (source === 'bank') {
+      return <Landmark className="h-4 w-4 text-blue-600" />
+    }
     return <FileText className="h-4 w-4 text-muted-foreground" />
   }
 
   const openPreview = (doc: Document) => {
+    if (doc.bank) return openStatement(doc)
     setPreviewDoc(doc)
     setImageZoom(100)
     setImageRotation(0)
@@ -255,7 +328,47 @@ export default function ClientDocumentsPage() {
 
   const handleFileSelect = (files: FileList | null) => {
     if (!files) return
-    setUploadedFiles(Array.from(files))
+    const list = Array.from(files)
+    setUploadedFiles(list)
+    // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”) od razu zaznaczają import wyciągu
+    setAsStatements(list.some(looksLikeStatement))
+  }
+
+  /** Domyślny rachunek firmy — dla CSV bez numeru rachunku w pliku (jak na stronie Wyciągi bankowe). */
+  const defaultAccount = async () => {
+    if (statementAccount !== null || !activeCompany) return statementAccount
+    try {
+      const res = await fetch(`/api/invoicing/settings?company_id=${encodeURIComponent(activeCompany.id)}`)
+      const j = await res.json()
+      const accs = (j.bank_accounts ?? []) as { id: string; is_default: boolean }[]
+      const id = (accs.find(a => a.is_default) ?? accs[0])?.id ?? ''
+      setStatementAccount(id)
+      return id
+    } catch {
+      return ''
+    }
+  }
+
+  /** Import wyciągów: MT940/camt/CSV od razu, PDF przez podgląd. Zwraca pliki, które nie są wyciągami. */
+  const importStatements = async (files: File[]): Promise<File[]> => {
+    if (!activeCompany) return files
+    const rest: File[] = []
+    const account = await defaultAccount()
+    for (const file of files) {
+      if (!isPdf(file) && !STATEMENT_EXT.test(file.name)) {
+        rest.push(file)
+        continue
+      }
+      const r = await sendStatement(file, activeCompany.id, account || null)
+      if ('error' in r) toast.error(`${file.name}: ${r.error}`)
+      else if ('preview' in r) setPreviews(p => [...p, r.preview])
+      else {
+        toast.success(importMessage(file.name, r.result))
+        for (const w of r.result.warnings ?? []) toast.warning(w)
+      }
+    }
+    await loadStatements()
+    return rest
   }
 
   const handleUpload = async () => {
@@ -264,7 +377,14 @@ export default function ClientDocumentsPage() {
 
     setUploading(true)
     try {
-      for (const file of uploadedFiles) {
+      const docs = asStatements ? await importStatements(uploadedFiles) : uploadedFiles
+      if (!docs.length) {
+        setShowUploadModal(false)
+        setUploadedFiles([])
+        setAsStatements(false)
+        return
+      }
+      for (const file of docs) {
         const formData = new FormData()
         formData.append('file', file)
         formData.append('companyId', activeCompany.id)
@@ -285,7 +405,7 @@ export default function ClientDocumentsPage() {
       }
       
       // Success - show toast and reload
-      toast.success(`Przesłano ${uploadedFiles.length} dokument(y)`)
+      toast.success(`Przesłano ${docs.length} dokument(y)`)
       
       // Reset state
       setShowUploadModal(false)
@@ -341,7 +461,7 @@ export default function ClientDocumentsPage() {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{documents.length}</div>
+            <div className="text-2xl font-bold">{allDocuments.length}</div>
           </CardContent>
         </Card>
         <Card>
@@ -351,7 +471,7 @@ export default function ClientDocumentsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {documents.filter(d => d.status === 'processed').length}
+              {allDocuments.filter(d => d.status === 'processed').length}
             </div>
           </CardContent>
         </Card>
@@ -407,6 +527,7 @@ export default function ClientDocumentsPage() {
                 <option value="invoice">Faktura</option>
                 <option value="receipt">Paragon</option>
                 <option value="contract">Umowa</option>
+                <option value="bank_statement">Wyciąg bankowy</option>
                 <option value="other">Inne</option>
               </select>
 
@@ -418,6 +539,7 @@ export default function ClientDocumentsPage() {
                 <option value="">Wszystkie źródła</option>
                 <option value="whatsapp">WhatsApp</option>
                 <option value="upload">Upload</option>
+                <option value="bank">Wyciągi z banku</option>
               </select>
 
               <input 
@@ -517,8 +639,8 @@ export default function ClientDocumentsPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => openPreview(doc)}>
-                            <Eye className="h-4 w-4 mr-2" />
-                            Podgląd
+                            {doc.bank ? <Landmark className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
+                            {doc.bank ? 'Otwórz operacje' : 'Podgląd'}
                           </DropdownMenuItem>
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
@@ -748,9 +870,19 @@ export default function ClientDocumentsPage() {
                 multiple
                 hidden
                 onChange={(e) => handleFileSelect(e.target.files)}
-                accept="image/*,.pdf,.doc,.docx"
+                accept="image/*,.pdf,.doc,.docx,.csv,.txt,.sta,.mt940,.940,.xml,.exp"
               />
             </div>
+
+            <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={asStatements} onChange={e => setAsStatements(e.target.checked)} />
+              <span>
+                <span className="font-medium">To są wyciągi bankowe</span>
+                <span className="block text-muted-foreground">
+                  MT940, camt.053 (XML), CSV albo PDF z banku. Operacje trafią do Wyciągów bankowych i zostaną dopasowane do faktur. PDF pokażemy najpierw do sprawdzenia, a operacji, które już są, nie zapiszemy drugi raz.
+                </span>
+              </span>
+            </label>
 
             {/* Selected Files */}
             {uploadedFiles.length > 0 && (
@@ -789,6 +921,7 @@ export default function ClientDocumentsPage() {
                 onClick={() => {
                   setShowUploadModal(false)
                   setUploadedFiles([])
+                  setAsStatements(false)
                 }}
                 disabled={uploading}
               >
@@ -798,6 +931,20 @@ export default function ClientDocumentsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {previews[0] && activeCompany && (
+        <PdfPreviewDialog
+          key={previews[0].file_name + previews.length}
+          preview={previews[0]}
+          companyId={activeCompany.id}
+          accountId={statementAccount ?? ''}
+          onClose={() => setPreviews(p => p.slice(1))}
+          onSaved={() => {
+            setPreviews(p => p.slice(1))
+            loadStatements()
+          }}
+        />
+      )}
     </div>
   )
 }
