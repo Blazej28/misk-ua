@@ -19,6 +19,11 @@ export const DEFAULT_CATEGORIES: { name: string; color: (typeof CATEGORY_COLORS)
   { name: 'Najem i leasing', color: 'teal' },
   { name: 'Biuro i oprogramowanie', color: 'pink' },
   { name: 'Księgowość i usługi prawne', color: 'green' },
+  { name: 'Użyczenia / pożyczki', color: 'amber' },
+  { name: 'Opłaty bankowe', color: 'cyan' },
+  { name: 'ZUS', color: 'red' },
+  { name: 'PIT-4', color: 'orange' },
+  { name: 'Wynagrodzenia', color: 'violet' },
   { name: 'Inne koszty', color: 'slate' },
 ]
 
@@ -29,7 +34,7 @@ export function cleanCategory(body: Record<string, unknown>) {
   return { name, color, sort_order: Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.floor(n))) : undefined }
 }
 
-/** Lista kategorii firmy; przy pierwszym użyciu zakłada 8 domyślnych. */
+/** Lista kategorii firmy; przy pierwszym użyciu zakłada domyślne (DEFAULT_CATEGORIES). */
 export async function listCategories(companyId: string): Promise<InvoiceCategory[]> {
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase.from('companies').select('invoice_categories_seeded').eq('id', companyId).maybeSingle()
