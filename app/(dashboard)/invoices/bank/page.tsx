@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, Check, ExternalLink, EyeOff, FileText, Landmark, Loader2, Undo2, Upload } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ExternalLink, EyeOff, FileText, Landmark, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -269,6 +269,27 @@ function BankStatements() {
     }
   }
 
+  const [rematching, setRematching] = useState(false)
+  const rematch = async () => {
+    if (!cid) return
+    setRematching(true)
+    try {
+      const r = await api<{ checked: number; matched: number; matched_purchases: number; warnings: string[] }>(
+        '/api/invoicing/bank/rematch',
+        { method: 'POST', body: JSON.stringify({ company_id: cid }) },
+      )
+      if (!r.checked) toast.info('Brak nierozliczonych operacji do sprawdzenia.')
+      else if (!r.matched && !r.matched_purchases) toast.info(`Sprawdzono ${r.checked} nierozliczonych operacji. Nie znaleziono pewnych dopasowań — zobacz podpowiedzi przy operacjach.`)
+      else toast.success(`Sprawdzono ${r.checked} nierozliczonych operacji. Dopasowano ${r.matched} wpływów i ${r.matched_purchases} wydatków.`)
+      for (const w of r.warnings ?? []) toast.warning(w)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setRematching(false)
+    }
+  }
+
   if (!activeCompany) return <div className="p-6 text-muted-foreground">Wybierz firmę.</div>
 
   return (
@@ -338,8 +359,9 @@ function BankStatements() {
         <input ref={fileRef} type="file" multiple accept=".csv,.txt,.sta,.mt940,.940,.xml,.exp,.pdf,application/pdf" className="hidden" onChange={e => upload(e.target.files)} />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <Tabs value={filter} onValueChange={v => setFilter(v as Filter)}>
-        <TabsList>
+        <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="todo">Do rozliczenia {todo ? `(${todo})` : ''}</TabsTrigger>
           <TabsTrigger value="uncovered" className={uncovered ? 'text-amber-700 dark:text-amber-400' : ''}>
             Bez pokrycia {uncovered ? `(${uncovered})` : ''}
@@ -350,6 +372,11 @@ function BankStatements() {
           <TabsTrigger value="all">Wszystkie</TabsTrigger>
         </TabsList>
       </Tabs>
+        <Button variant="outline" size="sm" onClick={rematch} disabled={rematching || !cid} title="Sprawdza tylko operacje jeszcze nierozliczone. Rozliczone i pominięte zostają bez zmian.">
+          {rematching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+          Dopasuj ponownie
+        </Button>
+      </div>
 
       {filter === 'uncovered' && (
         <p className="text-sm text-muted-foreground">

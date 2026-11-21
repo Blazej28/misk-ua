@@ -77,54 +77,15 @@ export async function saveStatement(opts: {
     .select('id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
   if (error) return { error: error.message }
 
-  let matched = 0
-  let matchedPurchases = 0
   const errors: string[] = []
   const txs = ((inserted ?? []) as BankTx[]).map(raw => ({ ...raw, amount: Number(raw.amount), matched_amount: Number(raw.matched_amount) }))
+  let matched = 0
+  let matchedPurchases = 0
   if (opts.auto) {
-    let invoices = await openInvoices(companyId)
-    for (const tx of txs) {
-      if (tx.amount <= 0) continue
-      const pick = autoPick(tx, invoices)
-      if (!pick) continue
-      try {
-        tx.matched_amount = await applyMatch(tx, pick, opts.userId)
-        tx.status = 'matched'
-        matched++
-        // Zaktualizuj lokalnie zapłacone kwoty, żeby kolejna wpłata nie trafiła na tę samą fakturę
-        invoices = invoices.map(inv => {
-          const p = pick.find(x => x.source === inv.source && x.id === inv.id)
-          return p ? { ...inv, paid_amount: inv.paid_amount + p.amount } : inv
-        })
-      } catch (e) {
-        errors.push((e as Error).message)
-      }
-    }
-
-    // Wydatki → faktury zakupowe z KSeF
-    let purchases = txs.some(t => t.amount < 0) ? await openPurchaseInvoices(companyId) : []
-    let purchaseError = false
-    for (const tx of txs) {
-      if (tx.amount >= 0 || !purchases.length || purchaseError) continue
-      const pick = autoPickPurchase(tx, purchases)
-      if (!pick) continue
-      try {
-        tx.matched_amount = await applyPurchaseMatch(tx, pick, opts.userId)
-        tx.status = 'matched'
-        matchedPurchases++
-        purchases = purchases.map(inv => {
-          const p = pick.find(x => x.id === inv.id)
-          return p ? { ...inv, paid_amount: round2(inv.paid_amount + p.amount) } : inv
-        })
-      } catch (e) {
-        const msg = (e as Error).message
-        // Bez migracji 019 nie ma tabeli powiązań — nie próbujemy dalej
-        if (/purchase_invoice_payments|does not exist|schema cache/i.test(msg)) {
-          purchaseError = true
-          errors.push('Dopasowanie do faktur zakupowych wymaga uruchomienia w Supabase skryptu scripts/019-wyciag-faktury-zakupowe.sql')
-        } else errors.push(msg)
-      }
-    }
+    const r = await autoMatchTransactions(companyId, txs, opts.userId)
+    matched = r.matched
+    matchedPurchases = r.matchedPurchases
+    errors.push(...r.errors)
   }
   const newCount = txs.length
   const uncovered = newCount
@@ -146,5 +107,101 @@ export async function saveStatement(opts: {
       account_id: accountId,
       warnings: errors,
     },
+  }
+}
+
+/**
+ * Automatyczne dopasowanie operacji: wpływy → faktury sprzedaży, wydatki → faktury zakupowe z KSeF.
+ * Dopasowuje tylko pewne trafienia (autoPick / autoPickPurchase); resztę zostawia do ręcznego wyboru.
+ * Zmienia przekazane obiekty tx (matched_amount, status).
+ */
+export async function autoMatchTransactions(
+  companyId: string,
+  txs: BankTx[],
+  userId: string | null,
+): Promise<{ matched: number; matchedPurchases: number; errors: string[] }> {
+  let matched = 0
+  let matchedPurchases = 0
+  const errors: string[] = []
+
+  let invoices = txs.some(t => t.amount > 0) ? await openInvoices(companyId) : []
+  for (const tx of txs) {
+    if (tx.amount <= 0 || !invoices.length) continue
+    const pick = autoPick(tx, invoices)
+    if (!pick) continue
+    try {
+      tx.matched_amount = await applyMatch(tx, pick, userId)
+      tx.status = 'matched'
+      matched++
+      // Zaktualizuj lokalnie zapłacone kwoty, żeby kolejna wpłata nie trafiła na tę samą fakturę
+      invoices = invoices.map(inv => {
+        const p = pick.find(x => x.source === inv.source && x.id === inv.id)
+        return p ? { ...inv, paid_amount: inv.paid_amount + p.amount } : inv
+      })
+    } catch (e) {
+      errors.push((e as Error).message)
+    }
+  }
+
+  // Wydatki → faktury zakupowe z KSeF
+  let purchases = txs.some(t => t.amount < 0) ? await openPurchaseInvoices(companyId) : []
+  let purchaseError = false
+  for (const tx of txs) {
+    if (tx.amount >= 0 || !purchases.length || purchaseError) continue
+    const pick = autoPickPurchase(tx, purchases)
+    if (!pick) continue
+    try {
+      tx.matched_amount = await applyPurchaseMatch(tx, pick, userId)
+      tx.status = 'matched'
+      matchedPurchases++
+      purchases = purchases.map(inv => {
+        const p = pick.find(x => x.id === inv.id)
+        return p ? { ...inv, paid_amount: round2(inv.paid_amount + p.amount) } : inv
+      })
+    } catch (e) {
+      const msg = (e as Error).message
+      // Bez migracji 019 nie ma tabeli powiązań — nie próbujemy dalej
+      if (/purchase_invoice_payments|does not exist|schema cache/i.test(msg)) {
+        purchaseError = true
+        errors.push('Dopasowanie do faktur zakupowych wymaga uruchomienia w Supabase skryptu scripts/019-wyciag-faktury-zakupowe.sql')
+      } else errors.push(msg)
+    }
+  }
+  return { matched, matchedPurchases, errors }
+}
+
+const TX_COLS = 'id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount'
+
+/**
+ * „Dopasuj ponownie”: przechodzi tylko po operacjach jeszcze nierozliczonych (status 'new', nic nie dopasowano).
+ * Rozliczonych i pominiętych nie rusza. Wpływy i wydatki dopasowuje tak samo jak przy imporcie wyciągu.
+ */
+export async function rematchUnmatched(companyId: string, userId: string | null) {
+  const supabase = createServiceRoleClient()
+  const txs: BankTx[] = []
+  const PAGE = 1000
+  for (let from = 0; from < 10000; from += PAGE) {
+    const { data, error } = await supabase
+      .from('bank_transactions')
+      .select(TX_COLS)
+      .eq('company_id', companyId)
+      .eq('status', 'new')
+      .order('booking_date', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    const rows = ((data ?? []) as BankTx[])
+      .map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount ?? 0) }))
+      .filter(r => r.status === 'new' && r.matched_amount < 0.005)
+    txs.push(...rows)
+    if ((data ?? []).length < PAGE) break
+  }
+  const r = await autoMatchTransactions(companyId, txs, userId)
+  return {
+    checked: txs.length,
+    incoming: txs.filter(t => t.amount > 0).length,
+    outgoing: txs.filter(t => t.amount < 0).length,
+    matched: r.matched,
+    matched_purchases: r.matchedPurchases,
+    warnings: r.errors,
   }
 }
