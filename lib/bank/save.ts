@@ -7,6 +7,7 @@ import { autoPickPurchase } from './purchase-rank'
 import { notifyUncovered } from './coverage'
 import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
+import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
 
 /**
  * Zapisuje operacje z wyciągu (bez duplikatów), opcjonalnie dopasowuje wpłaty do faktur sprzedaży
@@ -28,14 +29,19 @@ export async function saveStatement(opts: {
   const { companyId, transactions } = opts
   const supabase = createServiceRoleClient()
 
-  // Konto: wybrane (tylko z tej firmy) albo rozpoznane po numerze z wyciągu
+  // Rachunek: z numeru na wyciągu (nowy numer od razu dopisujemy do rachunków firmy), a gdy wyciąg go nie ma — wybrany
   let accountId = opts.bankAccountId
   const { data: accounts } = await supabase.from('company_bank_accounts').select('id, account_number').eq('company_id', companyId)
   if (accountId && !(accounts ?? []).some(a => a.id === accountId)) accountId = null
+  let stmt: StatementAccount | null = null
   if (opts.account) {
-    const digits = opts.account.replace(/\D/g, '').slice(-26)
-    const hit = digits.length >= 10 ? (accounts ?? []).find(a => (a.account_number ?? '').replace(/\D/g, '').slice(-26) === digits) : undefined
-    if (hit) accountId = hit.id
+    stmt = await ensureStatementAccount(supabase, companyId, opts.account).catch(() => null)
+    if (stmt?.id) accountId = stmt.id
+    else {
+      const digits = opts.account.replace(/\D/g, '').slice(-26)
+      const hit = digits.length >= 10 ? (accounts ?? []).find(a => (a.account_number ?? '').replace(/\D/g, '').slice(-26) === digits) : undefined
+      if (hit) accountId = hit.id
+    }
   }
   const acc = accountKey(opts.account, (accounts ?? []).find(a => a.id === accountId)?.account_number)
 
@@ -87,17 +93,33 @@ export async function saveStatement(opts: {
 
   const errors: string[] = []
   const txs = ((inserted ?? []) as BankTx[]).map(raw => ({ ...raw, amount: Number(raw.amount), matched_amount: Number(raw.matched_amount) }))
+
+  // Przelewy między rachunkami firmy (zasilenia, przeksięgowania VAT) nie są przychodem ani kosztem:
+  // oznaczamy je i parujemy przed dopasowaniem do faktur, żeby nie trafiły na fakturę ani do „bez pokrycia”.
+  const sync = txs.length ? await syncCompanyAccounts(companyId).catch(e => ({ detected: [], changed: 0, error: (e as Error).message })) : null
+  const transferIds = new Set<string>()
+  if (sync && sync.changed && txs.length) {
+    for (let i = 0; i < txs.length; i += 300) {
+      const { data: tr } = await supabase
+        .from('bank_transactions')
+        .select('id')
+        .in('id', txs.slice(i, i + 300).map(t => t.id))
+        .in('transfer_kind', ['own', 'vat'])
+      for (const r of tr ?? []) transferIds.add(r.id)
+    }
+  }
+  const toMatch = txs.filter(t => !transferIds.has(t.id))
   let matched = 0
   let matchedPurchases = 0
   if (opts.auto) {
-    const r = await autoMatchTransactions(companyId, txs, opts.userId)
+    const r = await autoMatchTransactions(companyId, toMatch, opts.userId)
     matched = r.matched
     matchedPurchases = r.matchedPurchases
     errors.push(...r.errors)
   }
   const newCount = txs.length
   const uncovered = newCount
-    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs, currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
+    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs: toMatch, currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
     : null
   // Przelewy do US/ZUS: przypisanie do zobowiązań od księgowej, a bez zobowiązania – powiadomienie
   const tax = newCount ? await matchTaxPayments(companyId, { txIds: txs.map(t => t.id) }).catch(() => null) : null
@@ -118,6 +140,10 @@ export async function saveStatement(opts: {
       uncovered: uncovered ?? { count: 0, outgoing: 0, outgoingSum: 0, incoming: 0, incomingSum: 0 },
       import_id: imp.id,
       account_id: accountId,
+      transfers: transferIds.size,
+      new_account: stmt?.created ? { id: stmt.created.id, account_number: stmt.created.account_number, bank_name: stmt.created.bank_name, kind: stmt.created.kind } : null,
+      detected_accounts: (sync?.detected ?? []).map(a => ({ id: a.id, account_number: a.account_number, kind: a.kind })),
+      account_problem: stmt && !stmt.id && !stmt.check.valid && stmt.check.number ? `Numer rachunku z wyciągu ${stmt.check.number}: ${stmt.check.problem}. Wyciąg zapisano bez przypisania do nowego rachunku.` : null,
       warnings: errors,
     },
   }
@@ -191,18 +217,29 @@ const TX_COLS = 'id, company_id, booking_date, amount, currency, counterparty_na
  */
 export async function rematchUnmatched(companyId: string, userId: string | null) {
   const supabase = createServiceRoleClient()
+  // Najpierw rachunki firmy i przelewy własne — tych nie dopasowujemy do faktur
+  await syncCompanyAccounts(companyId).catch(() => null)
   const txs: BankTx[] = []
   const PAGE = 1000
-  for (let from = 0; from < 10000; from += PAGE) {
-    const { data, error } = await supabase
+  let cols = `${TX_COLS}, transfer_kind`
+  const page = (from: number) =>
+    supabase
       .from('bank_transactions')
-      .select(TX_COLS)
+      .select(cols)
       .eq('company_id', companyId)
       .eq('status', 'new')
       .order('booking_date', { ascending: true })
       .range(from, from + PAGE - 1)
+  for (let from = 0; from < 10000; from += PAGE) {
+    let { data, error } = await page(from)
+    if (error && /transfer_kind/.test(error.message) && cols !== TX_COLS) {
+      // Baza bez migracji 025
+      cols = TX_COLS
+      ;({ data, error } = await page(from))
+    }
     if (error) throw new Error(error.message)
-    const rows = ((data ?? []) as BankTx[])
+    const rows = ((data ?? []) as unknown as (BankTx & { transfer_kind?: string | null })[])
+      .filter(r => r.transfer_kind !== 'own' && r.transfer_kind !== 'vat')
       .map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount ?? 0) }))
       .filter(r => r.status === 'new' && r.matched_amount < 0.005)
     txs.push(...rows)

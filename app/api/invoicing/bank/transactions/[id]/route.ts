@@ -6,6 +6,7 @@ import { parseRef } from '@/lib/invoicing/payments'
 import { applyMatch, undoMatch, type BankTx } from '@/lib/bank/matching'
 import { applyPurchaseMatch, loadPurchase } from '@/lib/bank/purchase'
 import { parseSplitPayment } from '@/lib/bank/purchase-rank'
+import { syncCompanyAccounts } from '@/lib/bank/own-accounts'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,9 @@ async function load(id: string) {
  *   { action: 'match', parts: [{ source, id, amount }] } — rozlicz wpłatę na faktury sprzedaży (source 'app' | 'ksef')
  *     albo wydatek na faktury zakupowe z KSeF (source 'purchase')
  *   { action: 'ignore' | 'restore' } — pomiń operację / przywróć do rozliczenia
+ *   { action: 'transfer', counter_account_id? } — to przelew między rachunkami firmy (nie przychód ani koszt)
+ *   { action: 'not_transfer' } — to nie jest przelew własny (automat nie oznaczy go ponownie)
+ *   { action: 'auto_transfer' } — przywróć rozpoznawanie automatyczne
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const tx = await load((await params).id)
@@ -36,6 +40,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (body.action === 'ignore' && tx.matched_amount > 0) return NextResponse.json({ error: 'Najpierw cofnij dopasowanie' }, { status: 400 })
     const { error } = await supabase.from('bank_transactions').update({ status: body.action === 'ignore' ? 'ignored' : 'new' }).eq('id', tx.id)
     if (error) return dbError(error.message)
+    return NextResponse.json({ ok: true })
+  }
+  if (body.action === 'transfer' || body.action === 'not_transfer' || body.action === 'auto_transfer') {
+    if (body.action === 'transfer' && tx.matched_amount > 0) return NextResponse.json({ error: 'Najpierw cofnij dopasowanie do faktury' }, { status: 400 })
+    let counter: string | null = null
+    const wanted = (body as { counter_account_id?: unknown }).counter_account_id
+    if (body.action === 'transfer' && typeof wanted === 'string' && wanted) {
+      const { data: acc } = await supabase.from('company_bank_accounts').select('id').eq('id', wanted).eq('company_id', tx.company_id).maybeSingle()
+      if (!acc) return NextResponse.json({ error: 'Rachunek nie należy do tej firmy' }, { status: 400 })
+      counter = acc.id
+    }
+    const upd =
+      body.action === 'auto_transfer'
+        ? { transfer_manual: false, transfer_kind: null, counter_account_id: null, paired_tx_id: null }
+        : body.action === 'transfer'
+          ? { transfer_manual: true, transfer_kind: 'own', counter_account_id: counter, paired_tx_id: null }
+          : { transfer_manual: true, transfer_kind: 'none', counter_account_id: null, paired_tx_id: null }
+    // Druga strona dotychczasowej pary wraca do rozpoznania automatycznego
+    await supabase.from('bank_transactions').update({ paired_tx_id: null }).eq('paired_tx_id', tx.id).eq('company_id', tx.company_id)
+    const { error } = await supabase.from('bank_transactions').update(upd).eq('id', tx.id)
+    if (error) return dbError(error.message)
+    await syncCompanyAccounts(tx.company_id).catch(() => null)
     return NextResponse.json({ ok: true })
   }
   if (body.action !== 'match') return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })

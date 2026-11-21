@@ -56,6 +56,8 @@ export async function GET(request: NextRequest) {
   ])
   if (settings.error) return dbError(settings.error.message)
   if (accounts.error) return dbError(accounts.error.message)
+  // Rachunki oznaczone „to nie jest rachunek firmy” nie trafiają na faktury ani do wyboru
+  const bankAccounts = (accounts.data ?? []).filter((a: { status?: string }) => a.status !== 'rejected')
 
   const today = new Date().toISOString().slice(0, 10)
   // Wzór wykryty z faktur sprzedaży w KSeF — domyślny, dopóki ustawienia nie są zapisane
@@ -75,7 +77,7 @@ export async function GET(request: NextRequest) {
     last_place_of_issue: (lastPlace.data?.place_of_issue as string | undefined) ?? null,
     next_number: nextNumber,
     last_used_number: lastUsed,
-    bank_accounts: accounts.data ?? [],
+    bank_accounts: bankAccounts,
     company: {
       id: c.id,
       name: c.name,

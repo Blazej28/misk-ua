@@ -205,9 +205,11 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           })
           .catch(() => {})
         if (off) return
-        setAccounts(st.bank_accounts)
+        // Rachunek VAT nie trafia na fakturę (wpłaty przyjmuje rachunek główny lub dodatkowy)
+        const invoiceAccounts = st.bank_accounts.filter(a => (a as { kind?: string }).kind !== 'vat')
+        setAccounts(invoiceAccounts)
         setProducts(pr.products)
-        const def = st.bank_accounts.find(a => a.is_default) ?? st.bank_accounts[0]
+        const def = invoiceAccounts.find(a => a.is_default) ?? invoiceAccounts[0]
 
         const fromInvoice = (inv: SalesInvoice): Partial<Form> => ({
           sale_date: s(inv.sale_date),

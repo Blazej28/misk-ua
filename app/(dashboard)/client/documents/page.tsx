@@ -58,7 +58,7 @@ import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
 import { DocumentLinksDialog, money, type DocRecord, type PaymentInfo } from '@/components/documents/document-links-dialog'
 import { useRouter } from 'next/navigation'
-import { importMessage, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
+import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
 import { formatDate } from '@/lib/utils'
 import { toast } from 'sonner'
 
@@ -566,8 +566,7 @@ export default function ClientDocumentsPage() {
       if ('error' in r) toast.error(`${file.name}: ${r.error}`)
       else if ('preview' in r) setPreviews(p => [...p, r.preview])
       else {
-        toast.success(importMessage(file.name, r.result))
-        for (const w of r.result.warnings ?? []) toast.warning(w)
+        announceImport(file.name, r.result)
       }
     }
     await loadStatements()

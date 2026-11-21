@@ -11,8 +11,9 @@ import { settledPeriods } from '@/lib/tax/payments'
 export const dynamic = 'force-dynamic'
 
 /**
- * GET /api/invoicing/bank/transactions?company_id&status=todo|uncovered|matched|ignored|outgoing|all[&import_id]
- *  - todo: nierozliczone wpływy i wydatki,
+ * GET /api/invoicing/bank/transactions?company_id&status=todo|uncovered|matched|ignored|outgoing|transfers|all[&import_id][&bank_account_id]
+ *  - todo: nierozliczone wpływy i wydatki (bez przelewów między rachunkami firmy),
+ *  - transfers: przelewy własne i przeksięgowania VAT między rachunkami firmy,
  *  - uncovered: operacje bez pokrycia w fakturach (bez ZUS, podatków, wynagrodzeń, opłat bankowych…),
  *  - przy wpływach propozycje faktur sprzedaży, przy wydatkach — faktur zakupowych z KSeF.
  */
@@ -23,40 +24,59 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const status = p.get('status') ?? 'todo'
   const supabase = createServiceRoleClient()
-  let q = supabase
-    .from('bank_transactions')
-    .select('id, company_id, bank_account_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
-    .eq('company_id', companyId!)
-    .order('booking_date', { ascending: false })
-    .limit(300)
-  if (status === 'todo' || status === 'uncovered') q = q.eq('status', 'new')
-  else if (status === 'outgoing' || status === 'tax') q = q.lt('amount', 0)
-  else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
   const account = p.get('bank_account_id')
-  if (account) q = q.eq('bank_account_id', account)
   const importId = p.get('import_id')
-  if (importId) q = q.eq('import_id', importId)
-  const { data, error } = await q
+  // Kolumny przelewów własnych z migracji 025; bez niej lista działa jak dotąd
+  const BASE = 'id, company_id, bank_account_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount'
+  const query = (cols: string, withTransfers: boolean) => {
+    let q = supabase.from('bank_transactions').select(cols).eq('company_id', companyId!).order('booking_date', { ascending: false }).limit(300)
+    if (status === 'todo' || status === 'uncovered') q = q.eq('status', 'new')
+    else if (status === 'outgoing' || status === 'tax') q = q.lt('amount', 0)
+    else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
+    if (withTransfers) {
+      if (status === 'transfers') q = q.in('transfer_kind', ['own', 'vat'])
+      else if (status === 'todo' || status === 'uncovered' || status === 'outgoing') q = q.or('transfer_kind.is.null,transfer_kind.eq.none')
+    }
+    if (account) q = q.eq('bank_account_id', account)
+    if (importId) q = q.eq('import_id', importId)
+    return q
+  }
+  let hasTransfers = true
+  let res = await query(`${BASE}, transfer_kind, transfer_manual, counter_account_id, paired_tx_id`, true)
+  if (res.error && /transfer_kind|transfer_manual|counter_account_id|paired_tx_id/.test(res.error.message)) {
+    hasTransfers = false
+    if (status === 'transfers') return NextResponse.json({ transactions: [], todo: 0, uncovered: 0, transfers: 0 })
+    res = await query(BASE, false)
+  }
+  const { data, error } = res
   if (error) return dbError(error.message)
-  let rows = ((data ?? []) as BankTx[]).map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
+  let rows = ((data ?? []) as unknown as (BankTx & { transfer_kind?: string | null })[]).map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
   if (status === 'uncovered') rows = rows.filter(isUncovered)
   if (status === 'tax') rows = rows.filter(r => taxTxKind(r) && r.status !== 'ignored')
 
-  // Liczniki zakładek: nierozliczone i bez pokrycia
+  // Liczniki zakładek: nierozliczone, bez pokrycia i przelewy własne
   const { data: open } = await supabase
     .from('bank_transactions')
-    .select('amount, matched_amount, status, title, counterparty_name')
+    .select(hasTransfers ? 'amount, matched_amount, status, title, counterparty_name, transfer_kind' : 'amount, matched_amount, status, title, counterparty_name')
     .eq('company_id', companyId!)
     .eq('status', 'new')
     .limit(5000)
-  const openRows = (open ?? []).map(r => ({ ...r, id: '', amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
+  const isTr = (k: unknown) => k === 'own' || k === 'vat'
+  const openRows = ((open ?? []) as unknown as { amount: number; matched_amount: number; status: string; title: string | null; counterparty_name: string | null; transfer_kind?: string | null }[])
+    .filter(r => !isTr(r.transfer_kind))
+    .map(r => ({ ...r, id: '', amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
   const todo = openRows.length
   const uncovered = openRows.filter(isUncovered).length
+  let transfers = 0
+  if (hasTransfers) {
+    const { count } = await supabase.from('bank_transactions').select('id', { count: 'exact', head: true }).eq('company_id', companyId!).in('transfer_kind', ['own', 'vat'])
+    transfers = count ?? 0
+  }
 
   // Propozycje dla nierozliczonych wpływów
-  const needs = rows.filter(r => r.amount > 0 && r.amount - r.matched_amount > 0.005 && r.status !== 'ignored')
+  const needs = rows.filter(r => r.amount > 0 && r.amount - r.matched_amount > 0.005 && r.status !== 'ignored' && !isTr(r.transfer_kind))
   const invoices = needs.length ? await openInvoices(companyId!) : []
-  const needsOut = rows.filter(r => r.amount < 0 && Math.abs(r.amount) - r.matched_amount > 0.005 && r.status !== 'ignored')
+  const needsOut = rows.filter(r => r.amount < 0 && Math.abs(r.amount) - r.matched_amount > 0.005 && r.status !== 'ignored' && !isTr(r.transfer_kind))
   const purchases = needsOut.length ? await openPurchaseInvoices(companyId!) : []
   const withCandidates = rows.map(r => ({
     ...r,
@@ -138,5 +158,6 @@ export async function GET(request: NextRequest) {
     transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
     todo,
     uncovered,
+    transfers,
   })
 }

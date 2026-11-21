@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { ArrowLeft, Check, ExternalLink, EyeOff, Landmark, Loader2, RefreshCw, Undo2, Upload } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, Check, ExternalLink, EyeOff, Landmark, Loader2, RefreshCw, Undo2, Upload, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,8 @@ import { api } from '@/components/invoicing/api'
 import { BANKS, bankForAccount } from '@/lib/bank/banks'
 import type { Candidate } from '@/lib/bank/matching'
 import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
-import { importMessage, isPdf, PdfPreviewDialog, type ImportResult, type PdfPreview } from '@/components/bank/statement-import'
+import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPreview } from '@/components/bank/statement-import'
+import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 
 type AnyCandidate = Candidate | PurchaseCandidate
 const partyOf = (c: AnyCandidate) => (c.source === 'purchase' ? c.seller_name : c.buyer_name)
@@ -30,7 +31,12 @@ interface Account {
   currency: string
   is_default: boolean
   online_banking_url: string | null
+  kind?: AccountKind
+  status?: 'active' | 'rejected'
 }
+
+const accountLabel = (a: Account | undefined | null) =>
+  a ? `${a.name || (a.kind ? KIND_LABEL[a.kind] : null) || a.bank_name || bankForAccount(a.account_number)?.name || 'Rachunek'} ${tailOf(a.account_number)}` : 'nieznany rachunek'
 
 interface Tx {
   id: string
@@ -43,6 +49,10 @@ interface Tx {
   title: string | null
   status: 'new' | 'matched' | 'ignored'
   matched_amount: number
+  transfer_kind?: 'own' | 'vat' | 'none' | null
+  transfer_manual?: boolean
+  counter_account_id?: string | null
+  paired_tx_id?: string | null
   candidates?: AnyCandidate[]
   no_invoice_reason?: string | null
   /** Przelew do US/ZUS: zobowiązanie od księgowej (null = księgowa nie podała zobowiązania) */
@@ -51,8 +61,8 @@ interface Tx {
 }
 
 
-type Filter = 'todo' | 'uncovered' | 'tax' | 'matched' | 'ignored' | 'outgoing' | 'all'
-const FILTERS: Filter[] = ['todo', 'uncovered', 'tax', 'matched', 'ignored', 'outgoing', 'all']
+type Filter = 'todo' | 'uncovered' | 'tax' | 'matched' | 'ignored' | 'outgoing' | 'transfers' | 'all'
+const FILTERS: Filter[] = ['todo', 'uncovered', 'tax', 'matched', 'ignored', 'outgoing', 'transfers', 'all']
 
 const TAX_LABEL: Record<string, string> = { PIT4: 'PIT-4', ZUS_SPOLKA: 'ZUS wspólnicy' }
 const TAX_STATE: Record<string, { text: string; cls: string }> = {
@@ -84,6 +94,9 @@ function BankStatements() {
   const [rows, setRows] = useState<Tx[] | null>(null)
   const [todo, setTodo] = useState(0)
   const [uncovered, setUncovered] = useState(0)
+  const [transfers, setTransfers] = useState(0)
+  // Lista operacji: wszystkie rachunki albo jeden (wybór rachunku na górze strony)
+  const [viewAccount, setViewAccount] = useState<string>(() => sp.get('account') ?? '')
   const [uploading, setUploading] = useState(false)
   const [drag, setDrag] = useState(false)
   const [bankDialog, setBankDialog] = useState(false)
@@ -104,25 +117,29 @@ function BankStatements() {
     try {
       const r = await api<{ bank_accounts: Account[] }>(`/api/invoicing/settings?company_id=${cid}`)
       setAccounts(r.bank_accounts)
-      setAccountId(prev => prev || r.bank_accounts[0]?.id || '')
+      const fromUrl = sp.get('account')
+      setAccountId(prev => prev || (fromUrl && r.bank_accounts.some(a => a.id === fromUrl) ? fromUrl : '') || r.bank_accounts.find(a => a.is_default)?.id || r.bank_accounts[0]?.id || '')
     } catch (e) {
       toast.error((e as Error).message)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid])
 
   const load = useCallback(async () => {
     if (!cid) return
     try {
       const imp = importId ? `&import_id=${encodeURIComponent(importId)}` : ''
-      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}`)
+      const acc = viewAccount ? `&bank_account_id=${encodeURIComponent(viewAccount)}` : ''
+      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number; transfers?: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}${acc}`)
       setRows(r.transactions)
       setTodo(r.todo)
       setUncovered(r.uncovered ?? 0)
+      setTransfers(r.transfers ?? 0)
     } catch (e) {
       toast.error((e as Error).message)
       setRows([])
     }
-  }, [cid, filter, importId])
+  }, [cid, filter, importId, viewAccount])
 
   useEffect(() => {
     loadAccounts()
@@ -211,9 +228,9 @@ function BankStatements() {
           toast.error(`${file.name}: ${j.error ?? 'błąd importu'}`)
           continue
         }
-        toast.success(importMessage(file.name, j as ImportResult))
-        for (const w of j.warnings ?? []) toast.warning(w)
+        announceImport(file.name, j as ImportResult)
         const r = j as ImportResult
+        if (r.new_account || r.detected_accounts?.length) loadAccounts()
         if (r.uncovered?.count && r.import_id) uncoveredImports.push(r.import_id)
       }
       // Po wgraniu pokaż od razu operacje bez pokrycia (z jednego pliku — tylko z niego)
@@ -226,11 +243,13 @@ function BankStatements() {
     }
   }
 
-  const act = async (tx: Tx, action: 'ignore' | 'restore' | 'undo') => {
+  const act = async (tx: Tx, action: 'ignore' | 'restore' | 'undo' | 'transfer' | 'not_transfer' | 'auto_transfer') => {
     setBusy(tx.id)
     try {
       if (action === 'undo') await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'DELETE' })
       else await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action }) })
+      if (action === 'transfer') toast.success('Oznaczono jako przelew między rachunkami firmy')
+      if (action === 'not_transfer') toast.success('Operacja wraca do rozliczenia z fakturami')
       load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -290,6 +309,11 @@ function BankStatements() {
           <h1 className="text-2xl font-semibold">Wyciągi bankowe</h1>
           <p className="text-sm text-muted-foreground">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</p>
         </div>
+        <Button variant="outline" className="ml-auto" asChild>
+          <Link href="/invoices/bank/accounts">
+            <Wallet className="mr-2 h-4 w-4" /> Rachunki firmy
+          </Link>
+        </Button>
       </div>
 
       <Card>
@@ -300,13 +324,13 @@ function BankStatements() {
               <select className={selectCls} value={accountId} onChange={e => setAccountId(e.target.value)}>
                 {accounts.map(a => (
                   <option key={a.id} value={a.id}>
-                    {(a.name || a.bank_name || bankForAccount(a.account_number)?.name || 'Rachunek') + ' · ' + a.account_number.replace(/(\d{2})(\d{4})(\d{4})(\d{4})(\d{4})(\d{4})(\d{4})/, '$1 $2 $3 $4 $5 $6 $7')}
+                    {(a.name || a.bank_name || bankForAccount(a.account_number)?.name || 'Rachunek') + (a.kind ? ` (${KIND_LABEL[a.kind].toLowerCase()})` : '') + ' · ' + prettyAccount(a.account_number)}
                   </option>
                 ))}
               </select>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Brak rachunków. Dodaj je w <Link href="/invoices/settings" className="underline">ustawieniach faktur</Link> (wyciąg wgrasz też bez tego).
+                Brak rachunków. Wgraj wyciąg, a rachunek z wyciągu doda się sam, albo dodaj go w <Link href="/invoices/bank/accounts" className="underline">rachunkach firmy</Link>.
               </p>
             )}
           </div>
@@ -356,15 +380,33 @@ function BankStatements() {
           <TabsTrigger value="matched">Rozliczone</TabsTrigger>
           <TabsTrigger value="ignored">Pominięte</TabsTrigger>
           <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
+          <TabsTrigger value="transfers">Przelewy własne {transfers ? `(${transfers})` : ''}</TabsTrigger>
           <TabsTrigger value="all">Wszystkie</TabsTrigger>
         </TabsList>
       </Tabs>
+        <div className="flex flex-wrap items-center gap-2">
+        {accounts.length > 1 && (
+          <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={viewAccount} onChange={e => setViewAccount(e.target.value)} aria-label="Pokaż operacje z rachunku">
+            <option value="">Wszystkie rachunki</option>
+            {accounts.map(a => (
+              <option key={a.id} value={a.id}>
+                {accountLabel(a)}
+              </option>
+            ))}
+          </select>
+        )}
         <Button variant="outline" size="sm" onClick={rematch} disabled={rematching || !cid} title="Sprawdza tylko operacje jeszcze nierozliczone. Rozliczone i pominięte zostają bez zmian.">
           {rematching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
           Dopasuj ponownie
         </Button>
+        </div>
       </div>
 
+      {filter === 'transfers' && (
+        <p className="text-sm text-muted-foreground">
+          Przelewy między rachunkami tej firmy (zasilenia, przelewy własne, przeksięgowania VAT z płatności podzielonej), także między różnymi bankami. Nie są przychodem ani kosztem i nie wymagają faktury.
+        </p>
+      )}
       {filter === 'uncovered' && (
         <p className="text-sm text-muted-foreground">
           Wpływy bez faktury sprzedaży i wydatki bez faktury zakupowej. Pomijamy ZUS, podatki, wynagrodzenia, opłaty bankowe i przelewy własne. Dopasuj operację do faktury albo ją pomiń.
@@ -397,14 +439,18 @@ function BankStatements() {
         </div>
       ) : rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-muted-foreground">
-          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : 'Brak operacji.'}
+          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : filter === 'transfers' ? 'Nie znaleziono przelewów między rachunkami firmy.' : 'Brak operacji.'}
         </p>
       ) : (
         <div className="space-y-2">
           {rows.map(tx => {
             const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
             const top = tx.candidates?.[0]
-            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason
+            const isTransfer = tx.transfer_kind === 'own' || tx.transfer_kind === 'vat'
+            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason && !isTransfer
+            const self = accounts.find(a => a.id === tx.bank_account_id)
+            const other = accounts.find(a => a.id === tx.counter_account_id)
+            const cpCheck = tx.counterparty_account ? checkAccount(tx.counterparty_account) : null
             return (
               <Card key={tx.id}>
                 <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
@@ -414,7 +460,20 @@ function BankStatements() {
                       <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
                       {tx.status === 'matched' && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
                       {tx.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
-                      {tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
+                      {isTransfer && (
+                        <Badge variant="secondary" className="gap-1" title={tx.paired_tx_id ? 'Obie strony przelewu są w wyciągach' : 'Druga strona przelewu nie jest jeszcze w żadnym wyciągu'}>
+                          <ArrowRightLeft className="h-3 w-3" />
+                          {tx.transfer_kind === 'vat' ? 'przeksięgowanie VAT' : 'przelew własny'}: {tx.amount < 0 ? `${accountLabel(self)} → ${accountLabel(other)}` : `${accountLabel(other)} → ${accountLabel(self)}`}
+                          {tx.paired_tx_id ? ' · sparowany' : ''}
+                        </Badge>
+                      )}
+                      {!isTransfer && accounts.length > 1 && self && <span className="text-xs text-muted-foreground">{accountLabel(self)}</span>}
+                      {cpCheck && !cpCheck.valid && (
+                        <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-400" title={cpCheck.problem ?? ''}>
+                          <AlertTriangle className="h-3 w-3" /> błędny numer rachunku kontrahenta
+                        </Badge>
+                      )}
+                      {!isTransfer && tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
                         <Badge variant="outline" title="Ta operacja zwykle nie ma faktury">bez faktury: {tx.no_invoice_reason}</Badge>
                       )}
                       {tx.tax && (
@@ -460,7 +519,22 @@ function BankStatements() {
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && (
+                    {isTransfer && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'not_transfer')} disabled={busy === tx.id} title="To nie jest przelew między rachunkami firmy — wróci do rozliczenia z fakturami">
+                        To nie przelew własny
+                      </Button>
+                    )}
+                    {tx.transfer_manual && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'auto_transfer')} disabled={busy === tx.id} title="Przywróć rozpoznawanie automatyczne">
+                        Rozpoznaj automatycznie
+                      </Button>
+                    )}
+                    {!isTransfer && tx.status === 'new' && tx.matched_amount === 0 && accounts.length > 1 && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'transfer')} disabled={busy === tx.id} title="Przelew między rachunkami firmy (zasilenie, przelew własny) — nie przychód ani koszt">
+                        <ArrowRightLeft className="mr-1 h-4 w-4" /> Przelew własny
+                      </Button>
+                    )}
+                    {!isTransfer && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && (
                       <>
                         {top && top.score >= 30 && (
                           <Button size="sm" onClick={() => quickMatch(tx, top)} disabled={busy === tx.id} title={top.reasons.join(', ')}>

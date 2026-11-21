@@ -54,14 +54,49 @@ export interface ImportResult {
   uncovered?: { count: number; outgoing: number; incoming: number }
   import_id?: string
   warnings?: string[]
+  /** przelewy między rachunkami firmy (nie są przychodem ani kosztem) */
+  transfers?: number
+  /** rachunek dopisany do firmy przy tym wyciągu */
+  new_account?: { id: string; account_number: string; bank_name: string | null; kind: string } | null
+  /** rachunki firmy rozpoznane w operacjach (np. rachunek VAT) */
+  detected_accounts?: { id: string; account_number: string; kind: string }[]
+  /** numer rachunku z wyciągu jest błędny (suma kontrolna) */
+  account_problem?: string | null
 }
 
 /** Komunikat po zapisaniu wyciągu: ile nowych, ile dopasowano, ile zostało bez pokrycia. */
 export function importMessage(name: string, j: ImportResult) {
   const parts = [`${name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}.`]
   parts.push(`Dopasowano ${j.matched} z ${j.incoming} wpływów${j.outgoing ? ` i ${j.matched_purchases ?? 0} z ${j.outgoing} wydatków do faktur zakupowych` : ''}.`)
+  if (j.transfers) parts.push(`Przelewy między rachunkami firmy: ${j.transfers} (nie są przychodem ani kosztem).`)
   if (j.uncovered?.count) parts.push(`Bez pokrycia w fakturach: ${j.uncovered.count} (szczegóły w powiadomieniach).`)
   return parts.join(' ')
+}
+
+const tail = (n: string) => `…${n.slice(-6)}`
+const goAccounts = (id: string) => {
+  window.location.href = `/invoices/bank/accounts?rename=${encodeURIComponent(id)}`
+}
+
+/** Komunikaty po zapisaniu wyciągu, w tym „Dodano nowy rachunek” z przyciskiem nadania nazwy roboczej. */
+export function announceImport(name: string, j: ImportResult) {
+  toast.success(importMessage(name, j))
+  if (j.new_account) {
+    const a = j.new_account
+    toast.info(`Dodano nowy rachunek firmy ${tail(a.account_number)}${a.bank_name ? ` (${a.bank_name})` : ''}${a.kind === 'main' ? ' jako główny' : ''}.`, {
+      description: 'Nadaj mu nazwę roboczą i wskaż, czy to rachunek główny, dodatkowy czy VAT.',
+      duration: 15000,
+      action: { label: 'Nazwij rachunek', onClick: () => goAccounts(a.id) },
+    })
+  }
+  for (const d of j.detected_accounts ?? []) {
+    toast.info(`Rozpoznano rachunek firmy ${tail(d.account_number)}${d.kind === 'vat' ? ' (rachunek VAT)' : ''} w operacjach z wyciągu.`, {
+      duration: 15000,
+      action: { label: 'Sprawdź', onClick: () => goAccounts(d.id) },
+    })
+  }
+  if (j.account_problem) toast.warning(j.account_problem)
+  for (const w of j.warnings ?? []) toast.warning(w)
 }
 
 export interface PreviewTx {
@@ -124,8 +159,7 @@ export function PdfPreviewDialog({
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, file_hash: preview.file_hash, account: preview.account, transactions, exclude }),
       })
-      toast.success(importMessage(preview.file_name, j))
-      for (const w of j.warnings ?? []) toast.warning(w)
+      announceImport(preview.file_name, j)
       onSaved(j.uncovered?.count ? j.import_id ?? null : null)
     } catch (e) {
       toast.error((e as Error).message)
