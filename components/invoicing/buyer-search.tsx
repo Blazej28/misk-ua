@@ -117,7 +117,9 @@ export function BuyerSearch({ companyId, onPick }: { companyId: string; onPick: 
                     {[
                       b.nip ? `NIP ${b.nip}` : b.tax_id ? `${b.eu_code ?? ''}${b.tax_id}` : null,
                       b.city,
-                      `${b.invoices} ${b.invoices === 1 ? 'faktura' : b.invoices < 5 ? 'faktury' : 'faktur'}`,
+                      b.invoices > 0
+                        ? `${b.invoices} ${b.invoices === 1 ? 'faktura' : b.invoices < 5 ? 'faktury' : 'faktur'}`
+                        : 'z listy kontrahentów',
                     ]
                       .filter(Boolean)
                       .join(' · ')}
