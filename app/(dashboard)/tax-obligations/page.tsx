@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useApp } from '@/lib/context'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower, recentMonths } from '@/lib/months'
 import { api } from '@/components/invoicing/api'
+import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 
 type State = 'unpaid' | 'partial' | 'paid' | 'overpaid'
 
@@ -185,6 +186,12 @@ export default function TaxObligationsPage() {
     return <div className="flex h-[50vh] items-center justify-center text-muted-foreground">Wybierz firmę, aby zobaczyć zobowiązania podatkowe</div>
   }
 
+  // Okres rozliczony podatkowo: wszystkie wysłane zobowiązania zapłacone
+  const settled = new Set(
+    [...new Set((all ?? []).filter(o => o.sent_at).map(o => o.month))].filter(m =>
+      (all ?? []).filter(o => o.sent_at && o.month === m).every(o => o.payment_state === 'paid' || o.payment_state === 'overpaid'),
+    ),
+  )
   const sentAll = current.length > 0 && current.every(o => o.sent_at)
   const hasDraft = current.some(o => !o.sent_at)
   const open = (all ?? []).filter(o => o.sent_at && (o.payment_state === 'unpaid' || o.payment_state === 'partial'))
@@ -202,7 +209,8 @@ export default function TaxObligationsPage() {
             {activeCompany.name}: kwoty ZUS, VAT, CIT i PIT wyliczone przez księgową i ich zapłata z wyciągu
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {cid && <TaxInfoUpload companyId={cid} onDone={load} variant="default" />}
           <Button variant="outline" onClick={rematch} disabled={busy === 'match'}>
             {busy === 'match' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Dopasuj przelewy
@@ -231,7 +239,10 @@ export default function TaxObligationsPage() {
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-lg">Rozliczenie za {monthLabelLower(period)}</CardTitle>
+              <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+                Rozliczenie za {monthLabelLower(period)}
+                {settled.has(period) && <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">rozliczony podatkowo</Badge>}
+              </CardTitle>
               <CardDescription>
                 {canEdit
                   ? 'Wpisz kwoty z rozliczenia, zatwierdź i wyślij klientowi. Puste pola pomijamy, 0 oznacza „nic do zapłaty”.'
@@ -368,6 +379,9 @@ export default function TaxObligationsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{LABEL[o.tax_type] ?? o.tax_type}</span>
                         <span className="text-sm text-muted-foreground">za {monthLabelLower(o.month)}</span>
+                        {settled.has(o.month) && (
+                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">miesiąc rozliczony podatkowo</Badge>
+                        )}
                         <span className="ml-auto text-sm tabular-nums">
                           {pln(Number(o.paid_amount || 0))} z {pln(Number(o.amount))}
                         </span>

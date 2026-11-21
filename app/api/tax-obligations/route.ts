@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { isAccountantFor } from '@/lib/tax/access'
-import { matchTaxPayments, notifyTaxDue, recomputeObligations } from '@/lib/tax/payments'
+import { saveObligations } from '@/lib/tax/save'
 import { paymentState } from '@/lib/tax/match'
 
 export const dynamic = 'force-dynamic'
@@ -83,46 +83,9 @@ export async function POST(request: NextRequest) {
   }
   if (!clean.length) return NextResponse.json({ error: 'Wpisz co najmniej jedną kwotę' }, { status: 400 })
 
-  const supabase = createServiceRoleClient()
-  const now = new Date().toISOString()
-  const userId = g.access.user.id
-  const { data: existing } = await supabase
-    .from('tax_obligations')
-    .select('id, tax_type, amount, due_date, sent_at')
-    .eq('company_id', companyId!)
-    .eq('month', month)
-  const saved: { id: string; month: string; tax_type: string; amount: number; due_date: string | null; changed: boolean }[] = []
-  for (const it of clean) {
-    const prev = (existing ?? []).find(e => e.tax_type === it.tax_type)
-    const sendFields = send ? { approved: true, approved_by: userId, approved_at: now, sent_at: now, sent_by: userId } : {}
-    const changed = !prev || !prev.sent_at || Number(prev.amount) !== it.amount || (prev.due_date ?? null) !== it.due_date
-    if (prev) {
-      const { error } = await supabase
-        .from('tax_obligations')
-        .update({ ...it, ...sendFields, updated_at: now })
-        .eq('id', prev.id)
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      saved.push({ id: prev.id, month, ...it, changed })
-    } else {
-      const { data, error } = await supabase
-        .from('tax_obligations')
-        .insert({ company_id: companyId, month, ...it, ...sendFields, status: 'pending', paid_amount: 0, created_by_user_id: userId })
-        .select('id')
-        .single()
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      saved.push({ id: data.id, month, ...it, changed })
-    }
-  }
-  // Status po zmianie kwoty (np. nadpłata zamienia się w zapłatę częściową)
-  await recomputeObligations(saved.map(s => s.id))
-
-  let matched = 0
-  if (send) {
-    const toNotify = saved.filter(s => s.changed && s.amount > 0)
-    await notifyTaxDue(companyId!, toNotify).catch(() => null)
-    const r = await matchTaxPayments(companyId!).catch(() => null)
-    matched = r?.linked.length ?? 0
-  }
+  const r = await saveObligations({ companyId: companyId!, month, items: clean, send, userId: g.access.user.id })
+  if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
+  const { saved, matched } = r
   return NextResponse.json({ ok: true, saved: saved.length, sent: send, matched })
 }
 

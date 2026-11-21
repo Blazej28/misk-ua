@@ -6,6 +6,7 @@ import { openPurchaseInvoices } from '@/lib/bank/purchase'
 import { noInvoiceReason, rankPurchaseCandidates } from '@/lib/bank/purchase-rank'
 import { isUncovered } from '@/lib/bank/coverage'
 import { paymentState, taxTxKind } from '@/lib/tax/match'
+import { settledPeriods } from '@/lib/tax/payments'
 
 export const dynamic = 'force-dynamic'
 
@@ -106,7 +107,7 @@ export async function GET(request: NextRequest) {
   }
   // Przelewy do US/ZUS: zobowiązanie od księgowej, na które poszły, albo flaga „brak informacji od księgowej”
   const taxIds = rows.filter(r => taxTxKind(r)).map(r => r.id)
-  const taxInfo: Record<string, { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: string; paid_here: number } | null> = {}
+  const taxInfo: Record<string, { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: string; paid_here: number; settled?: boolean } | null> = {}
   if (taxIds.length) {
     // Tabela z migracji 024; bez niej nie pokazujemy powiązań
     const { data: tp } = await supabase
@@ -129,6 +130,9 @@ export async function GET(request: NextRequest) {
         paid_here: Number(t.amount),
       }
     }
+    const months = [...new Set(Object.values(taxInfo).filter(Boolean).map(t => t!.month))]
+    const settled = await settledPeriods(companyId!, months)
+    for (const t of Object.values(taxInfo)) if (t) t.settled = settled.has(t.month)
   }
   return NextResponse.json({
     transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),

@@ -75,3 +75,50 @@ describe('migracja 024', () => {
     for (const col of ['approved', 'sent_at', 'account_number']) expect(rb).toContain(`DROP COLUMN IF EXISTS ${col};`)
   })
 })
+
+import { parseTaxInfoLines, sameCompany, normalizePeriod, typeFromSymbol } from '@/lib/tax/info-pdf'
+
+describe('informacja podatkowa od księgowej (PDF)', () => {
+  // Tak model przepisuje dwa przykładowe dokumenty (FACHOWCY, 09/2026)
+  const vat = `H|FACHOWCY Sp. z o.o.||09/2026|2026-10-26|Daria Polejowska
+Z|podatek VAT|VAT-7|26M09|64248.00|2026-10-26|39 1010 0071 2222 6040 2265 5800|VAT-7`
+  const cit = `H|FACHOWCY Sp. z o.o.||09/2026|2026-10-26|Daria Polejowska
+Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|CIT-8`
+
+  it('odczytuje VAT z terminem i rachunkiem', () => {
+    const r = parseTaxInfoLines(vat)
+    expect(r.isTaxInfo).toBe(true)
+    expect(r.period).toBe('2026-09')
+    expect(r.author).toBe('Daria Polejowska')
+    expect(r.items).toEqual([
+      { tax_type: 'VAT', label: 'podatek VAT', symbol: 'VAT-7', period: '2026-09', amount: 64248, due_date: '2026-10-26', account_number: '39 1010 0071 2222 6040 2265 5800', title: 'VAT-7' },
+    ])
+  })
+
+  it('CIT bez terminu dostaje 20. następnego miesiąca', () => {
+    const r = parseTaxInfoLines(cit)
+    expect(r.items[0]).toMatchObject({ tax_type: 'CIT', amount: 11340, due_date: '2026-10-20' })
+  })
+
+  it('odczytany dokument pasuje do przelewów z wyciągu', () => {
+    const items = [...parseTaxInfoLines(vat).items, ...parseTaxInfoLines(cit).items]
+    const obs = items.map(i => ({ id: i.tax_type, month: i.period, tax_type: i.tax_type, amount: i.amount, paid_amount: 0, sent_at: 'x' }))
+    const t = (title: string, amount: number) => ({ id: title, title, amount, booking_date: '2026-10-27', counterparty_name: 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE' })
+    expect(pickObligation(t('N 6040226558 26M09 VAT-7 39 1010 (PRZELEW US VAT)', -64248), obs)?.id).toBe('VAT')
+    expect(pickObligation(t('N 6040226558 26M09 CIT-8 39 1010 (PRZELEW US VAT)', -11340), obs)?.id).toBe('CIT')
+  })
+
+  it('inne dokumenty i typy', () => {
+    expect(parseTaxInfoLines('X').isTaxInfo).toBe(false)
+    expect(typeFromSymbol('PIT-4R', 'zaliczka od wynagrodzeń')).toBe('PIT4')
+    expect(typeFromSymbol('DRA', 'składki ZUS')).toBe('ZUS')
+    expect(typeFromSymbol('PIT-5L', 'podatek dochodowy')).toBe('PIT')
+    expect(normalizePeriod('09/2026')).toBe('2026-09')
+  })
+
+  it('rozpoznaje firmę po nazwie lub NIP', () => {
+    expect(sameCompany({ company: 'FACHOWCY Sp. z o.o.', nip: null }, { name: 'Fachowcy spółka z o.o.' })).toBe(true)
+    expect(sameCompany({ company: 'FACHOWCY Sp. z o.o.', nip: null }, { name: 'Inna Firma S.A.' })).toBe(false)
+    expect(sameCompany({ company: 'X', nip: '6040226558' }, { name: 'Y', nip: '604-022-65-58' })).toBe(true)
+  })
+})

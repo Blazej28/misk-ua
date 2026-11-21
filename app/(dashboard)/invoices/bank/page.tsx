@@ -46,7 +46,7 @@ interface Tx {
   candidates?: AnyCandidate[]
   no_invoice_reason?: string | null
   /** Przelew do US/ZUS: zobowiązanie od księgowej (null = księgowa nie podała zobowiązania) */
-  tax?: { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: 'unpaid' | 'partial' | 'paid' | 'overpaid'; paid_here: number } | null
+  tax?: { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: 'unpaid' | 'partial' | 'paid' | 'overpaid'; paid_here: number; settled?: boolean } | null
   payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; purchase?: boolean; split_payment?: boolean }[]
 }
 
@@ -422,6 +422,11 @@ function BankStatements() {
                           {TAX_LABEL[tx.tax.tax_type] ?? tx.tax.tax_type} za {tx.tax.month}: {TAX_STATE[tx.tax.state]?.text}
                           {tx.tax.state === 'partial' ? ` (brakuje ${money(Math.round((tx.tax.amount - tx.tax.paid_amount) * 100) / 100)})` : ''}
                           {tx.tax.state === 'overpaid' ? ` (${money(Math.round((tx.tax.paid_amount - tx.tax.amount) * 100) / 100)})` : ''}
+                        </Badge>
+                      )}
+                      {tx.tax?.settled && (
+                        <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                          miesiąc {tx.tax.month.slice(5)}/{tx.tax.month.slice(0, 4)} rozliczony podatkowo
                         </Badge>
                       )}
                       {tx.tax === null && tx.status !== 'ignored' && (

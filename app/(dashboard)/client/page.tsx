@@ -43,6 +43,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { SettlementsHistory } from '@/components/client/settlements-history'
 import { useCompanyAccess } from '@/lib/use-company-access'
+import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 
 type TaxRow = {
   id: string
@@ -483,13 +484,21 @@ export default function ClientDashboard() {
       {/* Podatki */}
       <Card>
         <CardHeader className="pb-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <CardTitle className="text-lg flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />
             Podatki i składki do zapłaty
           </CardTitle>
+          {companyId && <TaxInfoUpload companyId={companyId} onDone={load} label="Wgraj informację od księgowej (PDF)" />}
+          </div>
           <CardDescription>
             Kwoty wyliczone przez księgową za okres: {monthLabelLower(month)} (płatne w następnym miesiącu)
           </CardDescription>
+          {(data?.taxes ?? []).length > 0 && (data?.taxes ?? []).every(t => t.status === 'paid') && (
+            <Badge variant="outline" className="mt-2 w-fit border-emerald-200 bg-emerald-50 text-emerald-700">
+              <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Miesiąc rozliczony podatkowo
+            </Badge>
+          )}
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-3">

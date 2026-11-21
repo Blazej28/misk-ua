@@ -17,7 +17,7 @@ export async function recomputeObligations(ids: string[]) {
   if (!ids.length) return
   const supabase = createServiceRoleClient()
   const [{ data: obs }, { data: pays }] = await Promise.all([
-    supabase.from('tax_obligations').select('id, amount, due_date').in('id', ids),
+    supabase.from('tax_obligations').select('id, company_id, month, amount, due_date, sent_at').in('id', ids),
     supabase.from('tax_obligation_payments').select('obligation_id, amount, payment_date').in('obligation_id', ids),
   ])
   for (const o of obs ?? []) {
@@ -34,6 +34,42 @@ export async function recomputeObligations(ids: string[]) {
       })
       .eq('id', o.id)
   }
+  // Okres, w którym wszystkie zobowiązania wysłane przez księgową są zapłacone, jest rozliczony podatkowo
+  const periods = new Map<string, { company_id: string; month: string }>()
+  for (const o of obs ?? []) if (o.sent_at) periods.set(`${o.company_id}|${o.month}`, { company_id: o.company_id, month: o.month })
+  for (const p of periods.values()) {
+    const { data: rows } = await supabase
+      .from('tax_obligations')
+      .select('status')
+      .eq('company_id', p.company_id)
+      .eq('month', p.month)
+      .not('sent_at', 'is', null)
+    const settled = (rows ?? []).length > 0 && (rows ?? []).every(r => r.status === 'paid')
+    await supabase
+      .from('monthly_checklists')
+      .update({ month_status: settled ? 'miesiac_zamkniety' : 'podatki_do_zaplaty', updated_at: new Date().toISOString() })
+      .eq('company_id', p.company_id)
+      .eq('month', p.month)
+      .in('month_status', settled ? ['rozliczenie_gotowe', 'podatki_do_zaplaty'] : ['miesiac_zamkniety'])
+  }
+}
+
+/** Okresy (YYYY-MM) firmy rozliczone podatkowo: wszystkie wysłane zobowiązania zapłacone. */
+export async function settledPeriods(companyId: string, months: string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  if (!months.length) return out
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('tax_obligations')
+    .select('month, status')
+    .eq('company_id', companyId)
+    .in('month', months)
+    .not('sent_at', 'is', null)
+  for (const m of months) {
+    const rows = (data ?? []).filter(r => r.month === m)
+    if (rows.length && rows.every(r => r.status === 'paid')) out.add(m)
+  }
+  return out
 }
 
 /**
