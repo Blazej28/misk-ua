@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
+import { ArrowLeft, Banknote, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -98,7 +98,7 @@ export default function InvoiceSettingsPage() {
   // Link z innej strony: /invoices/settings?tab=categories
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['numbering', 'accounts', 'products', 'email', 'categories'].includes(t)) setTab(t)
+    if (t && ['numbering', 'accounts', 'products', 'email', 'categories', 'import'].includes(t)) setTab(t)
   }, [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -180,6 +180,9 @@ export default function InvoiceSettingsPage() {
             <TabsTrigger value="categories">
               <Tags className="mr-1.5 h-4 w-4" /> Kategorie kosztów
             </TabsTrigger>
+            <TabsTrigger value="import">
+              <FileUp className="mr-1.5 h-4 w-4" /> Przeniesienie z innego programu
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="numbering" className="mt-4">
             {settings && (
@@ -202,6 +205,24 @@ export default function InvoiceSettingsPage() {
           </TabsContent>
           <TabsContent value="categories" className="mt-4">
             <CategoriesSettingsTab companyId={activeCompany.id} />
+          </TabsContent>
+          <TabsContent value="import" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Przenieś dane z innego programu</CardTitle>
+                <CardDescription>
+                  Fakturownia, fakturowo.pl, inFakt, wFirma i inne: starsze faktury (plik JPK), kontrahenci i produkty (CSV lub
+                  Excel). Duplikaty pomijamy, a import można cofnąć. Faktury trafiają do zakładki Archiwum w Fakturach.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild>
+                  <Link href="/invoices/import">
+                    <FileUp className="mr-2 h-4 w-4" /> Przenieś z innego programu
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
       )}

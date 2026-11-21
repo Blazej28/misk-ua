@@ -2,8 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, FileUp, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -99,11 +98,6 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
             Faktury przeniesione z poprzedniego programu. Tylko do wglądu: nie są wysyłane do KSeF i nie zmieniają numeracji.
           </p>
         </div>
-        <Button asChild>
-          <Link href="/invoices/import">
-            <FileUp className="mr-2 h-4 w-4" /> Przenieś z innego programu
-          </Link>
-        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +130,17 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          {q || year !== 'all' ? 'Brak faktur dla wybranych filtrów.' : 'Nie przeniesiono jeszcze faktur z innego programu.'}
+          {q || year !== 'all' ? (
+            'Brak faktur dla wybranych filtrów.'
+          ) : (
+            <>
+              Nie przeniesiono jeszcze faktur z innego programu. Zrobisz to w{' '}
+              <Link href="/invoices/settings?tab=import" className="underline">
+                Ustawieniach faktur
+              </Link>
+              .
+            </>
+          )}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-md border">
