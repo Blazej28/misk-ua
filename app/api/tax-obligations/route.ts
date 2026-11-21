@@ -1,204 +1,125 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import type { TaxObligation, TaxType, TaxObligationStatus, TaxAggregation } from '@/lib/types'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { isAccountantFor } from '@/lib/tax/access'
+import { saveObligations } from '@/lib/tax/save'
+import { paymentState } from '@/lib/tax/match'
 
-// GET /api/tax-obligations - pobierz zobowiązania podatkowe
+export const dynamic = 'force-dynamic'
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const TYPES = new Set(['VAT', 'PIT', 'PIT4', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK', 'OTHER'])
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * GET /api/tax-obligations?company_id&month=YYYY-MM
+ * Zobowiązania firmy (szkice widzi tylko księgowa) z przypisanymi przelewami z wyciągu.
+ */
 export async function GET(request: NextRequest) {
-  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { view: 'finance' })
-  if (__g.error) return __g.error
-  try {
-    const supabase = createServiceRoleClient()
-    const { searchParams } = new URL(request.url)
-    
-    const company_id = searchParams.get('company_id')
-    const month = searchParams.get('month')
-    const tax_type = searchParams.get('tax_type')
-    const aggregate = searchParams.get('aggregate') === 'true'
-    
-    let query = supabase
-      .from('tax_obligations')
-      .select('*, companies(id, name, nip)')
-      .order('due_date', { ascending: true })
-    
-    if (company_id) {
-      query = query.eq('company_id', company_id)
-    }
-    
-    if (month) {
-      query = query.eq('month', month)
-    }
-    
-    if (tax_type) {
-      query = query.eq('tax_type', tax_type)
-    }
-    
-    const { data: obligations, error } = await query
-    
-    if (error) {
-      console.error('[v0] Tax obligations fetch error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-    
-    // Jeśli aggregate=true, zwróć zagregowane dane
-    if (aggregate) {
-      const aggregations = aggregateTaxObligations(obligations || [])
-      return NextResponse.json({ 
-        aggregations,
-        total_pending: aggregations.reduce((sum, a) => sum + a.pending_amount, 0),
-        total_paid: aggregations.reduce((sum, a) => sum + a.total_paid, 0),
-      })
-    }
-    
-    return NextResponse.json({ obligations })
-    
-  } catch (error) {
-    console.error('[v0] Tax obligations error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
+  const sp = request.nextUrl.searchParams
+  const companyId = sp.get('company_id')
+  const g = await requireCompanyAccess(companyId, { view: 'finance' })
+  if (g.error) return g.error
+  const accountant = isAccountantFor(g.access)
+  const month = sp.get('month')
+  const supabase = createServiceRoleClient()
+  let q = supabase.from('tax_obligations').select('*').eq('company_id', companyId!).order('month', { ascending: false }).order('tax_type')
+  if (month && MONTH_RE.test(month)) q = q.eq('month', month)
+  if (!accountant) q = q.not('sent_at', 'is', null)
+  const { data, error } = await q.limit(500)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const ids = (data ?? []).map(o => o.id)
+  const { data: pays } = ids.length
+    ? await supabase
+        .from('tax_obligation_payments')
+        .select('id, obligation_id, bank_transaction_id, amount, payment_date, source, bank_transactions(title, counterparty_name, amount)')
+        .in('obligation_id', ids)
+        .order('payment_date')
+    : { data: [] }
+  const obligations = (data ?? []).map(o => {
+    const payments = (pays ?? []).filter(p => p.obligation_id === o.id)
+    return { ...o, payments, payment_state: paymentState(Number(o.amount), Number(o.paid_amount || 0)) }
+  })
+  return NextResponse.json({ obligations, can_edit: accountant })
 }
 
-// POST /api/tax-obligations - dodaj zobowiązanie podatkowe
+interface Item {
+  tax_type: string
+  amount: number | string
+  due_date?: string | null
+  account_number?: string | null
+  notes?: string | null
+}
+
+/**
+ * POST { company_id, month, items: [{ tax_type, amount, due_date, account_number?, notes? }], send?: boolean }
+ * Księgowa zapisuje kwoty z rozliczenia miesiąca. send=true: zatwierdza i wysyła klientowi
+ * (powiadomienie + „do zapłaty” na pulpicie), a potem dopasowuje przelewy z wyciągu.
+ */
 export async function POST(request: NextRequest) {
-  const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'finance' })
-  if (__g.error) return __g.error
-  try {
-    const supabase = createServiceRoleClient()
-    const body = await request.json()
-    
-    const { company_id, month, tax_type, amount, due_date, notes, created_by_user_id } = body
-    
-    if (!company_id || !month || !tax_type || amount === undefined || !due_date) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
-    }
-    
-    // Sprawdź czy zobowiązanie już istnieje (upsert)
-    const { data: existing } = await supabase
-      .from('tax_obligations')
-      .select('id')
-      .eq('company_id', company_id)
-      .eq('month', month)
-      .eq('tax_type', tax_type)
-      .single()
-    
-    if (existing) {
-      // Update existing
-      const { data, error } = await supabase
-        .from('tax_obligations')
-        .update({
-          amount,
-          due_date,
-          notes,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', existing.id)
-        .select()
-        .single()
-      
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
-      }
-      
-      return NextResponse.json({ obligation: data, updated: true })
-    }
-    
-    // Insert new
-    const { data, error } = await supabase
-      .from('tax_obligations')
-      .insert({
-        company_id,
-        month,
-        tax_type,
-        amount,
-        due_date,
-        notes,
-        created_by_user_id,
-        status: 'pending',
-      })
-      .select()
-      .single()
-    
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-    
-    return NextResponse.json({ obligation: data, created: true })
-    
-  } catch (error) {
-    console.error('[v0] Tax obligation create error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  const body = await request.json().catch(() => ({}))
+  const companyId: string | undefined = body.company_id
+  const g = await requireCompanyAccess(companyId, { permission: 'finance' })
+  if (g.error) return g.error
+  if (!isAccountantFor(g.access)) return NextResponse.json({ error: 'Kwoty podatków wpisuje i wysyła księgowa' }, { status: 403 })
+  const month: string = body.month ?? ''
+  if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
+  const items: Item[] = Array.isArray(body.items) ? body.items : []
+  const send = body.send === true
+  const clean = []
+  for (const it of items) {
+    if (!TYPES.has(it.tax_type)) return NextResponse.json({ error: `Nieznany typ: ${it.tax_type}` }, { status: 400 })
+    const amount = round2(Number(String(it.amount ?? '').replace(/\s/g, '').replace(',', '.')))
+    if (!Number.isFinite(amount) || amount < 0) return NextResponse.json({ error: `Nieprawidłowa kwota ${it.tax_type}` }, { status: 400 })
+    if (it.due_date && !DATE_RE.test(it.due_date)) return NextResponse.json({ error: `Nieprawidłowy termin ${it.tax_type}` }, { status: 400 })
+    clean.push({
+      tax_type: it.tax_type,
+      amount,
+      due_date: it.due_date || null,
+      account_number: it.account_number ? String(it.account_number).replace(/[^\d ]/g, '').trim().slice(0, 40) || null : null,
+      notes: it.notes ? String(it.notes).slice(0, 1000) : null,
+    })
   }
+  if (!clean.length) return NextResponse.json({ error: 'Wpisz co najmniej jedną kwotę' }, { status: 400 })
+
+  const r = await saveObligations({ companyId: companyId!, month, items: clean, send, userId: g.access.user.id })
+  if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
+  const { saved, matched } = r
+  return NextResponse.json({ ok: true, saved: saved.length, sent: send, matched })
 }
 
-// PATCH /api/tax-obligations - aktualizuj status płatności
+// PATCH { id, status?, paid_amount?, paid_at? } – ręczna zmiana zapłaty (np. zapłata spoza wyciągu)
 export async function PATCH(request: NextRequest) {
-  const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireRowCompanyAccess('tax_obligations', __b?.id, { permission: 'finance' })
-  if (__g.error) return __g.error
-  try {
-    const supabase = createServiceRoleClient()
-    const body = await request.json()
-    
-    const { id, status, paid_amount, paid_at } = body
-    
-    if (!id) {
-      return NextResponse.json({ error: 'Missing obligation ID' }, { status: 400 })
-    }
-    
-    const updateData: Partial<TaxObligation> = {
-      updated_at: new Date().toISOString(),
-    }
-    
-    if (status) updateData.status = status
-    if (paid_amount !== undefined) updateData.paid_amount = paid_amount
-    if (paid_at) updateData.paid_at = paid_at
-    
-    const { data, error } = await supabase
-      .from('tax_obligations')
-      .update(updateData)
-      .eq('id', id)
-      .select()
-      .single()
-    
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-    
-    return NextResponse.json({ obligation: data })
-    
-  } catch (error) {
-    console.error('[v0] Tax obligation update error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
+  const body = await request.json().catch(() => ({}))
+  const g = await requireRowCompanyAccess('tax_obligations', body?.id, { permission: 'finance' })
+  if (g.error) return g.error
+  if (!isAccountantFor(g.access)) return NextResponse.json({ error: 'Zapłatę ręcznie oznacza księgowa' }, { status: 403 })
+  const { id, status, paid_amount, paid_at } = body
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  if (status && ['pending', 'paid', 'overdue', 'partially_paid'].includes(status)) update.status = status
+  if (paid_amount !== undefined && Number.isFinite(Number(paid_amount))) update.paid_amount = round2(Number(paid_amount))
+  if (paid_at) update.paid_at = paid_at
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase.from('tax_obligations').update(update).eq('id', id).select().single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ obligation: data })
 }
 
-// Funkcja agregacji zobowiązań podatkowych
-function aggregateTaxObligations(obligations: TaxObligation[]): TaxAggregation[] {
-  const taxTypes: TaxType[] = ['VAT', 'PIT', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK', 'OTHER']
-  
-  return taxTypes.map(taxType => {
-    const typeObligations = obligations.filter(o => o.tax_type === taxType)
-    
-    const total_amount = typeObligations.reduce((sum, o) => sum + Number(o.amount), 0)
-    const total_paid = typeObligations.reduce((sum, o) => sum + Number(o.paid_amount || 0), 0)
-    const pending_amount = total_amount - total_paid
-    
-    const uniqueCompanies = new Set(typeObligations.map(o => o.company_id))
-    const paidCompanies = new Set(
-      typeObligations
-        .filter(o => o.status === 'paid')
-        .map(o => o.company_id)
-    )
-    
-    return {
-      tax_type: taxType,
-      total_amount,
-      total_paid,
-      pending_amount,
-      companies_count: uniqueCompanies.size,
-      companies_paid_count: paidCompanies.size,
-      obligations: typeObligations,
-    }
-  }).filter(a => a.total_amount > 0) // Usuń typy bez zobowiązań
+// DELETE ?id – usuwa zobowiązanie; przypisane przelewy wracają do nierozliczonych
+export async function DELETE(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get('id')
+  const g = await requireRowCompanyAccess('tax_obligations', id, { permission: 'finance' })
+  if (g.error) return g.error
+  if (!isAccountantFor(g.access)) return NextResponse.json({ error: 'Zobowiązania usuwa księgowa' }, { status: 403 })
+  const supabase = createServiceRoleClient()
+  const { data: pays } = await supabase.from('tax_obligation_payments').select('bank_transaction_id').eq('obligation_id', id!)
+  const txIds = (pays ?? []).map(p => p.bank_transaction_id)
+  if (txIds.length) {
+    await supabase.from('tax_obligation_payments').delete().eq('obligation_id', id!)
+    await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).in('id', txIds).eq('company_id', g.companyId!)
+  }
+  const { error } = await supabase.from('tax_obligations').delete().eq('id', id!)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true })
 }

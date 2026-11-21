@@ -118,6 +118,7 @@ export async function getUnpaidTaxObligations(
       .select('*')
       .in('company_id', companyIds)
       .eq('month', targetMonth)
+      .not('sent_at', 'is', null)
       .in('status', ['pending', 'overdue', 'partially_paid'] as TaxObligationStatus[])
     
     if (taxTypes) {

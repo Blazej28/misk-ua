@@ -68,16 +68,23 @@ const NO_INVOICE: { reason: string; re: RegExp }[] = [
   { reason: 'ZUS', re: /\bZUS\b|ZAK[ŁL]AD UBEZPIECZE[ŃN] SPO[ŁL]ECZNYCH|\bPUE ZUS\b/i },
   { reason: 'podatek', re: /URZ[ĄA]D SKARBOWY|\bUS\s+[A-ZŁŚŻŹĆŃÓ]|MIKRORACHUN|\/TI\/|\bPIT[- ]?\d|\bCIT[- ]?\d|\bVAT[- ]?7|\bJPK\b|PODATEK|\bPPE\b/i },
   { reason: 'wynagrodzenie', re: /WYNAGRODZ|\bPENSJA\b|\bP[ŁL]ACA\b|LISTA P[ŁL]AC|UMOWA ZLECEN|UMOWA O DZIE[ŁL]O/i },
-  { reason: 'opłata bankowa', re: /PROWIZJ|OP[ŁL]ATA ZA|OP[ŁL]ATA MIES|\bODSETKI\b|KAPITALIZACJ|PROW\. ?ZA|OPŁ\.|ABONAMENT ZA KONTO|PROWADZENIE RACHUNKU/i },
+  {
+    reason: 'opłata bankowa',
+    re: /PROWIZJ|OP[ŁL]ATA ZA|OP[ŁL]ATA MIES|OP[ŁL](ATA|\.)? ?(ZA )?(PRZEL|PRZELEW|POLECEN|ZLECEN|EXPRESS|ELIXIR|SORBNET|BLIK|SMS|KART|WYP[ŁL]AT|WP[ŁL]AT|PROWADZ|ZEW)|SPLIT[- ]?PAYMENT.{0,20}(OP[ŁL]|PROW)|\bODSETKI\b|KAPITALIZACJ|PROW\. ?ZA|OPŁ\.|ABONAMENT ZA KONTO|PROWADZENIE RACHUNKU/i,
+  },
   { reason: 'przelew własny', re: /PRZELEW W[ŁL]ASNY|MI[ĘE]DZY RACHUNKAMI|NA RACHUNEK W[ŁL]ASNY|\bLOKAT|ZASILENIE RACHUNKU|WYP[ŁL]ATA W[ŁL]ASNA|WP[ŁL]ATA W[ŁL]ASNA/i },
   { reason: 'rachunek VAT', re: /RACHUNEK VAT|PRZEKSI[ĘE]GOWANIE.{0,20}VAT|Z RACHUNKU VAT|NA RACHUNEK VAT/i },
 ]
+
+const BANK_FEE_TITLE = /^\s*(OP[ŁL](ATA|\.)|PROWIZJ|PROW\.)/i
 
 /** Powód, dla którego operacja nie potrzebuje faktury (null = powinna mieć fakturę). */
 export function noInvoiceReason(tx: Pick<TxLike, 'title' | 'counterparty_name'>): string | null {
   const text = `${tx.counterparty_name ?? ''} ${tx.title ?? ''}`
   // Przelew w podzielonej płatności zawsze dotyczy faktury
   if (parseSplitPayment(tx.title)) return null
+  // Operacja bez kontrahenta zaczynająca się od „OPŁATA” / „PROWIZJA” to opłata banku
+  if (!(tx.counterparty_name ?? '').trim() && BANK_FEE_TITLE.test(tx.title ?? '')) return 'opłata bankowa'
   for (const r of NO_INVOICE) if (r.re.test(text)) return r.reason
   return null
 }

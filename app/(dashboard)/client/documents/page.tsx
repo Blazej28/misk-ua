@@ -49,6 +49,9 @@ import {
   Link2,
   StickyNote,
   ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  Calculator,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -78,6 +81,10 @@ interface Document {
   has_media?: boolean
   /** Wgrany wyciąg bankowy (z bank_imports) — otwiera listę operacji zamiast podglądu pliku. */
   bank?: { importId: string; total: number }
+  /** Data, której dokument dotyczy (YYYY-MM-DD): wyciąg — koniec okresu, faktura — data wystawienia, inne — data dokumentu. */
+  doc_date?: string | null
+  /** Okres wyciągu do wyświetlenia w kolumnie „Dotyczy”. */
+  period?: { from: string; to: string } | null
   /** Dokument dodany w aplikacji (tabela documents): projekt, kwota, płatność. */
   record?: DocRecord
 }
@@ -98,8 +105,12 @@ interface DocumentRow {
   amount?: number | string | null
   currency?: string | null
   doc_date?: string | null
+  ai_issue_date?: string | null
   counterparty?: string | null
   insurance_policy_id?: string | null
+  verification_status?: 'ok' | 'to_verify' | null
+  verification_note?: string | null
+  tax_authority?: 'zus' | 'us' | null
   project?: { id: string; name: string } | null
   payment?: PaymentInfo | null
 }
@@ -132,6 +143,7 @@ function rowToDocument(r: DocumentRow): Document {
     created_at: r.created_at,
     updated_at: r.updated_at,
     source: 'upload',
+    doc_date: r.doc_date ?? r.ai_issue_date ?? null,
     record: {
       id: r.id,
       type,
@@ -143,9 +155,22 @@ function rowToDocument(r: DocumentRow): Document {
       counterparty: r.counterparty ?? null,
       payment: r.payment ? { ...r.payment, amount: r.payment.amount === undefined ? undefined : Number(r.payment.amount) } : null,
       policyId: r.insurance_policy_id ?? null,
+      verification: r.verification_status ?? null,
+      verificationNote: r.verification_note ?? null,
+      taxAuthority: r.tax_authority ?? null,
     },
   }
 }
+
+type SortKey = 'doc_desc' | 'doc_asc' | 'added_desc' | 'added_asc'
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'doc_desc', label: 'Data dokumentu: najnowsze' },
+  { value: 'doc_asc', label: 'Data dokumentu: najstarsze' },
+  { value: 'added_desc', label: 'Data dodania: najnowsze' },
+  { value: 'added_asc', label: 'Data dodania: najstarsze' },
+]
+/** Data, której dotyczy dokument; bez niej data dodania. */
+const docDateOf = (d: { doc_date?: string | null; created_at: string }) => (d.doc_date || d.created_at).slice(0, 10)
 
 const EMPTY_META = {
   name: '',
@@ -194,6 +219,8 @@ function importToDocument(i: BankImport, companyId: string): Document {
     updated_at: i.created_at,
     source: 'bank',
     bank: { importId: i.id, total: i.total_count },
+    doc_date: i.date_to ?? i.date_from,
+    period: i.date_from && i.date_to ? { from: i.date_from, to: i.date_to } : null,
   }
 }
 
@@ -224,6 +251,7 @@ export default function ClientDocumentsPage() {
   const [canFinance, setCanFinance] = useState(false)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
+  const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
   const [docKind, setDocKind] = useState<string>('invoice')
   const [meta, setMeta] = useState(EMPTY_META)
   const setMetaField = <K extends keyof typeof EMPTY_META>(k: K, v: (typeof EMPTY_META)[K]) => setMeta(m => ({ ...m, [k]: v }))
@@ -336,6 +364,17 @@ export default function ClientDocumentsPage() {
     toast.success(`Dodano projekt „${p.name}”`)
     return p
   }
+  const patchRecord = async (id: string, body: Record<string, unknown>, ok: string) => {
+    try {
+      const res = await fetch(`/api/documents/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się zapisać')
+      toast.success(ok)
+      await loadRecords()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
+    }
+  }
   const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
 
   const openStatement = (doc: Document) => {
@@ -390,7 +429,11 @@ export default function ClientDocumentsPage() {
   }
 
   // Filter by search query and filters
-  const allDocuments = [...documents, ...records, ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
+  const taxRecords = records.filter(d => d.record?.taxAuthority)
+  const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
+  const allDocuments = [...documents, ...records.filter(d => !d.record?.taxAuthority), ...statements]
+  const sortValue = (d: Document) => (sortBy.startsWith('doc') ? `${docDateOf(d)}|${d.created_at}` : d.created_at)
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
       doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -398,7 +441,8 @@ export default function ClientDocumentsPage() {
       (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (!!doc.record?.counterparty && doc.record.counterparty.toLowerCase().includes(searchQuery.toLowerCase()))
     
-    const matchesStatus = !filterStatus || doc.status === filterStatus
+    const matchesStatus =
+      !filterStatus || (filterStatus === 'to_verify' ? doc.record?.verification === 'to_verify' : doc.status === filterStatus)
     const matchesCategory = !filterCategory || doc.category === filterCategory
     const matchesSource = !filterSource || doc.source === filterSource
     const matchesProject =
@@ -406,7 +450,8 @@ export default function ClientDocumentsPage() {
     
     let matchesDate = true
     if (filterDateFrom || filterDateTo) {
-      const docDate = new Date(doc.created_at)
+      // Filtr dat dotyczy daty dokumentu (okres wyciągu, data wystawienia), a bez niej daty dodania
+      const docDate = new Date(docDateOf(doc))
       if (filterDateFrom) {
         const fromDate = new Date(filterDateFrom)
         matchesDate = matchesDate && docDate >= fromDate
@@ -419,7 +464,7 @@ export default function ClientDocumentsPage() {
     }
     
     return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesDate
-  })
+  }).sort((a, b) => (sortBy.endsWith('desc') ? sortValue(b).localeCompare(sortValue(a)) : sortValue(a).localeCompare(sortValue(b))))
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -543,26 +588,35 @@ export default function ClientDocumentsPage() {
     if (file) formData.append('file', file)
     formData.append('companyId', activeCompany.id)
     formData.append('documentType', docKind)
-    if (meta.name.trim()) formData.append('documentName', meta.name.trim())
+    // Przy kilku plikach nazwa, kwota, data i dane polisy są różne dla każdego — odczyta je AI z pliku
+    const single = uploadedFiles.length <= 1
+    if (single && meta.name.trim()) formData.append('documentName', meta.name.trim())
     if (meta.description.trim()) formData.append('description', meta.description.trim())
-    if (meta.amount.trim()) formData.append('amount', meta.amount.trim())
-    if (meta.docDate) formData.append('docDate', meta.docDate)
-    if (meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
+    if (single && meta.amount.trim()) formData.append('amount', meta.amount.trim())
+    if (single && meta.docDate) formData.append('docDate', meta.docDate)
+    if (single && meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
     if (meta.projectId) formData.append('projectId', meta.projectId)
     if (docKind === 'policy' && meta.addToPolicies && canFinance) {
       formData.append('addToPolicies', '1')
-      formData.append('policyNumber', meta.policyNumber.trim())
-      formData.append('insurerName', meta.insurerName.trim())
-      formData.append('policyStart', meta.policyStart)
-      formData.append('policyEnd', meta.policyEnd)
+      if (single) {
+        formData.append('policyNumber', meta.policyNumber.trim())
+        formData.append('insurerName', meta.insurerName.trim())
+        formData.append('policyStart', meta.policyStart)
+        formData.append('policyEnd', meta.policyEnd)
+      }
     }
     const response = await fetch('/api/documents/upload', { method: 'POST', body: formData })
     const data = await response.json().catch(() => ({}))
     if (!response.ok || !data.success) throw new Error(data.error || 'Nie udało się przesłać dokumentu')
     if (data.warning) toast.warning(data.warning)
+    if (data.policyMessage) toast.success(data.policyMessage)
+    const d = data.document as DocumentRow | undefined
+    if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
+    if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
   }
 
   const isNote = docKind === 'note'
+  const multiFile = uploadedFiles.length > 1
   const isStatement = docKind === 'bank_statement'
   const canSubmit = uploadedFiles.length > 0 || (isNote && (meta.name.trim() || meta.description.trim()))
 
@@ -659,6 +713,31 @@ export default function ClientDocumentsPage() {
         </Card>
       </div>
 
+      {(toVerifyCount > 0 || taxRecords.length > 0) && (
+        <div className="flex flex-col gap-2">
+          {toVerifyCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilterStatus('to_verify')}
+              className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-left text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {toVerifyCount === 1 ? '1 dokument wymaga' : `${toVerifyCount} dokumenty wymagają`} sprawdzenia, czy dotyczy firmy {activeCompany.name}. Pokaż
+            </button>
+          )}
+          {taxRecords.length > 0 && (
+            <button
+              type="button"
+              onClick={() => router.push('/client/taxes')}
+              className="flex items-center gap-2 rounded-md border p-3 text-left text-sm text-muted-foreground hover:bg-muted/50"
+            >
+              <Calculator className="h-4 w-4 shrink-0" />
+              Dokumenty ZUS i urzędów ({taxRecords.length}) są w sekcji „Podatki i ZUS”. Otwórz
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Filters & Search */}
       <Card>
         <CardContent className="pt-6">
@@ -683,6 +762,7 @@ export default function ClientDocumentsPage() {
                 className="px-3 py-2 rounded-md border bg-background text-sm"
               >
                 <option value="">Wszystkie statusy</option>
+                <option value="to_verify">Do weryfikacji</option>
                 <option value="processed">Przetworzony</option>
                 <option value="pending">Oczekuje</option>
                 <option value="identified">Rozpoznany</option>
@@ -713,6 +793,17 @@ export default function ClientDocumentsPage() {
                 <option value="whatsapp">WhatsApp</option>
                 <option value="upload">Dodane ręcznie</option>
                 <option value="bank">Wyciągi z banku</option>
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                aria-label="Sortowanie"
+              >
+                {SORTS.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
               </select>
 
               {projects.length > 0 && (
@@ -790,7 +881,16 @@ export default function ClientDocumentsPage() {
                   <TableHead>Źródło</TableHead>
                   <TableHead>Nazwa / Opis</TableHead>
                   <TableHead>Kategoria</TableHead>
-                  <TableHead>Data dodania</TableHead>
+                  <TableHead>
+                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'doc_desc' ? 'doc_asc' : 'doc_desc')}>
+                      Dotyczy {sortBy === 'doc_desc' ? '↓' : sortBy === 'doc_asc' ? '↑' : ''}
+                    </button>
+                  </TableHead>
+                  <TableHead>
+                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'added_desc' ? 'added_asc' : 'added_desc')}>
+                      Data dodania {sortBy === 'added_desc' ? '↓' : sortBy === 'added_asc' ? '↑' : ''}
+                    </button>
+                  </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
                 </TableRow>
@@ -799,7 +899,7 @@ export default function ClientDocumentsPage() {
                 {filteredDocuments.map((doc) => (
                   <TableRow 
                     key={doc.id} 
-                    className="cursor-pointer hover:bg-muted/50"
+                    className={`cursor-pointer ${doc.record?.verification === 'to_verify' ? 'bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50' : 'hover:bg-muted/50'}`}
                     onClick={() => openPreview(doc)}
                   >
                     <TableCell>
@@ -811,6 +911,12 @@ export default function ClientDocumentsPage() {
                         {doc.message_body && (
                           <span className="text-xs text-muted-foreground truncate max-w-[200px]">
                             {doc.message_body}
+                          </span>
+                        )}
+                        {doc.record?.verification === 'to_verify' && (
+                          <span className="mt-1 flex items-start gap-1 text-xs font-normal text-red-700 dark:text-red-400" title={doc.record.verificationNote ?? undefined}>
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                            <span className="line-clamp-2 max-w-[360px]">Do weryfikacji: {doc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
                           </span>
                         )}
                         {doc.record && (
@@ -842,7 +948,20 @@ export default function ClientDocumentsPage() {
                       </div>
                     </TableCell>
                     <TableCell>{getCategoryLabel(doc.category)}</TableCell>
-                    <TableCell>{formatDate(doc.created_at)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {doc.period ? (
+                        <span title={`${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}>
+                          {doc.period.from.slice(0, 7) === doc.period.to.slice(0, 7)
+                            ? new Date(doc.period.to).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+                            : `${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}
+                        </span>
+                      ) : doc.doc_date ? (
+                        formatDate(doc.doc_date)
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(doc.created_at)}</TableCell>
                     <TableCell>{getStatusBadge(doc.status)}</TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
@@ -862,6 +981,19 @@ export default function ClientDocumentsPage() {
                               Projekt i płatność
                             </DropdownMenuItem>
                           )}
+                          {doc.record?.verification === 'to_verify' && (
+                            <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { verification_status: 'ok' }, 'Potwierdzono, że dokument dotyczy firmy')}>
+                              <CheckCircle2 className="h-4 w-4 mr-2" />
+                              Dotyczy firmy — potwierdź
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record &&
+                            (['zus', 'us'] as const).map(a => (
+                              <DropdownMenuItem key={a} onClick={() => patchRecord(doc.record!.id, { tax_authority: a }, 'Przeniesiono do „Podatki i ZUS”')}>
+                                <Calculator className="h-4 w-4 mr-2" />
+                                {a === 'zus' ? 'Przenieś do Podatki: ZUS' : 'Przenieś do Podatki: urząd'}
+                              </DropdownMenuItem>
+                            ))}
                           {doc.record?.policyId && (
                             <DropdownMenuItem onClick={() => router.push('/client/insurance')}>
                               <ShieldCheck className="h-4 w-4 mr-2" />
@@ -1187,11 +1319,18 @@ export default function ClientDocumentsPage() {
             ) : (
               <div className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
+                  {multiFile && (
+                    <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground sm:col-span-2">
+                      Wybrano {uploadedFiles.length} pliki: nazwę, kwotę, datę i kontrahenta odczytamy osobno z każdego pliku.
+                    </p>
+                  )}
+                  {!multiFile && (
                   <div className="space-y-1 sm:col-span-2">
                     <label className="text-xs text-muted-foreground">{isNote ? 'Tytuł notatki' : 'Nazwa (opcjonalnie, domyślnie nazwa pliku)'}</label>
                     <Input value={meta.name} maxLength={200} onChange={e => setMetaField('name', e.target.value)} />
                   </div>
-                  {!isNote && (
+                  )}
+                  {!isNote && !multiFile && (
                     <>
                       <div className="space-y-1">
                         <label className="text-xs text-muted-foreground">Kwota brutto</label>
@@ -1233,10 +1372,15 @@ export default function ClientDocumentsPage() {
                           <input type="checkbox" className="h-4 w-4" checked={meta.addToPolicies} onChange={e => setMetaField('addToPolicies', e.target.checked)} />
                           Dodaj też do „Moje polisy”
                         </label>
-                        {meta.addToPolicies && (
+                        {meta.addToPolicies && multiFile && (
+                          <p className="text-xs text-muted-foreground">
+                            Numer, ubezpieczyciela, okres i składkę odczytamy z każdego pliku. Kontynuację (ten sam numer) i aneks dopiszemy do istniejącej polisy zamiast tworzyć nową.
+                          </p>
+                        )}
+                        {meta.addToPolicies && !multiFile && (
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <Input placeholder="Numer polisy" value={meta.policyNumber} maxLength={100} onChange={e => setMetaField('policyNumber', e.target.value)} />
-                            <Input placeholder="Ubezpieczyciel" value={meta.insurerName} maxLength={200} onChange={e => setMetaField('insurerName', e.target.value)} />
+                            <Input placeholder="Numer polisy (z pliku)" value={meta.policyNumber} maxLength={100} onChange={e => setMetaField('policyNumber', e.target.value)} />
+                            <Input placeholder="Ubezpieczyciel (z pliku)" value={meta.insurerName} maxLength={200} onChange={e => setMetaField('insurerName', e.target.value)} />
                             <div className="space-y-1">
                               <label className="text-xs text-muted-foreground">Ochrona od</label>
                               <Input type="date" value={meta.policyStart} onChange={e => setMetaField('policyStart', e.target.value)} />
@@ -1245,7 +1389,9 @@ export default function ClientDocumentsPage() {
                               <label className="text-xs text-muted-foreground">Ochrona do</label>
                               <Input type="date" value={meta.policyEnd} onChange={e => setMetaField('policyEnd', e.target.value)} />
                             </div>
-                            <p className="text-xs text-muted-foreground sm:col-span-2">Kwota brutto zapisze się jako składka. Typ i szczegóły polisy uzupełnisz w „Moje polisy”.</p>
+                            <p className="text-xs text-muted-foreground sm:col-span-2">
+                              Puste pola odczytamy z pliku (numer, ubezpieczyciel, okres, składka, rodzaj). Kontynuację z tym samym numerem i aneks dopiszemy do istniejącej polisy zamiast tworzyć nową.
+                            </p>
                           </div>
                         )}
                       </>
