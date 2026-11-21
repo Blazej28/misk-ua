@@ -14,21 +14,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
 import { CollapsibleStats } from './collapsible-stats'
+import { ListHeader, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
 
-function StatCard({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
-  return (
-    <div className={`rounded-lg border p-3 ${danger ? 'border-destructive/40 bg-destructive/5' : 'bg-card'}`}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-xl font-semibold tabular-nums ${danger ? 'text-destructive' : ''}`}>{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  )
-}
 
 const money = (v: number, c: string) =>
   new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + c
@@ -216,50 +208,50 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Faktury sprzedaży</h1>
-          <p className="text-muted-foreground">Wystawione w aplikacji i pobrane z KSeF, z jedną numeracją</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <ListHeader
+        title="Faktury sprzedaży"
+        subtitle="Wystawione w aplikacji i pobrane z KSeF"
+        actions={
+          <>
           {selected.size > 0 && (
-            <Button variant="secondary" onClick={sendSelected} disabled={sending}>
+            <Button variant="secondary" size="sm" onClick={sendSelected} disabled={sending}>
               {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
               Wyślij do KSeF ({selected.size})
             </Button>
           )}
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/recurring">
               <Repeat className="mr-2 h-4 w-4" /> Cykliczne
             </Link>
           </Button>
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/bank">
               <Landmark className="mr-2 h-4 w-4" /> Wyciąg bankowy
             </Link>
           </Button>
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/vat">
               <FileSpreadsheet className="mr-2 h-4 w-4" /> VAT i JPK
             </Link>
           </Button>
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/import">
               <FileUp className="mr-2 h-4 w-4" /> Przenieś z innego programu
             </Link>
           </Button>
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/settings">
               <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
             </Link>
           </Button>
-          <Button asChild>
+          <Button size="sm" asChild>
             <Link href="/invoices/new">
               <Plus className="mr-2 h-4 w-4" /> Nowa faktura
             </Link>
           </Button>
-        </div>
-      </div>
+                  </>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker value={month} onChange={setMonth} />
@@ -270,7 +262,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         storageKey="sales"
         summary={`${stats.count} faktur · ${money(stats.gross, 'PLN')} brutto · do zapłaty ${money(stats.due, 'PLN')}`}
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatGrid>
           <StatCard label="Faktury" value={String(stats.count)} hint={stats.drafts ? `+ ${stats.drafts} szkic(e)` : undefined} />
           <StatCard label="Sprzedaż brutto" value={money(stats.gross, 'PLN')} hint={`netto ${money(stats.net, 'PLN')}`} />
           <StatCard label="VAT należny" value={money(stats.vat, 'PLN')} />
@@ -280,7 +272,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             hint={stats.overdueCount ? `po terminie: ${money(stats.overdue, 'PLN')} (${stats.overdueCount})` : 'nic po terminie'}
             danger={stats.overdueCount > 0}
           />
-        </div>
+        </StatGrid>
         {stats.foreign > 0 && (
           <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
         )}
@@ -329,8 +321,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table className="[&_td]:px-2 [&_th]:px-2 2xl:[&_td]:px-3 2xl:[&_th]:px-3">
+        <div className="@container overflow-hidden rounded-lg border">
+          <Table className="[&_td]:px-2 [&_th]:px-2 @min-[76rem]:[&_td]:px-3 @min-[76rem]:[&_th]:px-3">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
@@ -341,10 +333,10 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                   />
                 </TableHead>
                 <TableHead>Numer</TableHead>
-                <TableHead className="hidden 2xl:table-cell">Data</TableHead>
+                <TableHead className="hidden @min-[76rem]:table-cell">Data</TableHead>
                 <TableHead>Nabywca</TableHead>
-                <TableHead className="hidden text-right 2xl:table-cell">Netto</TableHead>
-                <TableHead className="hidden text-right 2xl:table-cell">VAT</TableHead>
+                <TableHead className="hidden text-right @min-[76rem]:table-cell">Netto</TableHead>
+                <TableHead className="hidden text-right @min-[76rem]:table-cell">VAT</TableHead>
                 <TableHead className="text-right">Razem</TableHead>
                 <TableHead>Projekt</TableHead>
                 <TableHead>Płatność</TableHead>
@@ -368,12 +360,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         <Checkbox checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} aria-label="Zaznacz" />
                       )}
                     </TableCell>
-                    <TableCell className="max-w-[10rem] font-medium 2xl:max-w-[14rem]">
+                    <TableCell className="max-w-[10rem] font-medium @min-[76rem]:max-w-[14rem]">
                       <Link href={href} onClick={stop} className="block truncate hover:underline" title={r.number ?? undefined}>
                         {r.number ?? 'szkic'}
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                        <span className="text-xs font-normal text-muted-foreground 2xl:hidden">{fmtDate(r.issue_date)}</span>
+                        <span className="text-xs font-normal text-muted-foreground @min-[76rem]:hidden">{fmtDate(r.issue_date)}</span>
                           {r.source === 'ksef' && (
                             <Badge variant="outline" className="px-1.5 py-0 text-[10px]" title="Wystawiona poza aplikacją, pobrana z KSeF">
                               z KSeF
@@ -386,17 +378,17 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           )}
                       </div>
                     </TableCell>
-                    <TableCell className="hidden whitespace-nowrap 2xl:table-cell">{fmtDate(r.issue_date)}</TableCell>
-                    <TableCell className="max-w-[10rem] text-sm 2xl:max-w-[16rem]">
+                    <TableCell className="hidden whitespace-nowrap @min-[76rem]:table-cell">{fmtDate(r.issue_date)}</TableCell>
+                    <TableCell className="max-w-[10rem] text-sm @min-[76rem]:max-w-[16rem]">
                       <div className="truncate" title={r.buyer_name ?? undefined}>{r.buyer_name}</div>
                       <div className="text-muted-foreground">{r.buyer_nip ?? r.buyer_tax_id ?? ''}</div>
                     </TableCell>
-                    <TableCell className="hidden whitespace-nowrap text-right 2xl:table-cell">{money(r.net_total, r.currency)}</TableCell>
-                    <TableCell className="hidden whitespace-nowrap text-right 2xl:table-cell">{money(r.vat_total, r.currency)}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.net_total, r.currency)}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.vat_total, r.currency)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right font-bold">{money(r.gross_total, r.currency)}</TableCell>
-                    <TableCell onClick={stop} className="w-[9rem] 2xl:w-[10.5rem]">
+                    <TableCell onClick={stop} className="w-[9rem] @min-[76rem]:w-[10.5rem]">
                       {r.status === 'issued' && r.kind !== 'PRO' ? (
-                        <div className="w-[8.5rem] 2xl:w-[10rem]">
+                        <div className="w-[8.5rem] @min-[76rem]:w-[10rem]">
                           <ProjectSelect
                             compact
                             projects={projects}

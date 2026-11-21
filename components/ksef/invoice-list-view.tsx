@@ -15,6 +15,10 @@ import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
 import { InvoiceTable } from './invoice-table'
 import { CollapsibleStats } from '@/components/invoicing/collapsible-stats'
+import { ListHeader, StatCard, StatGrid } from '@/components/invoicing/list-layout'
+import { Input } from '@/components/ui/input'
+
+const plnFmt = (n: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceImportModal } from './invoice-import-modal'
@@ -42,6 +46,7 @@ interface SummaryData {
   totalGross: number
   totalSales: number
   totalPurchases: number
+  totalUnpaid?: number
 }
 
 export function InvoiceListView({
@@ -417,27 +422,46 @@ export function InvoiceListView({
 
   return (
     <div className="space-y-4">
-      {/* Header with Actions */}
-      <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">{title}</h1>
-          <p className="text-muted-foreground">{subtitle}</p>
+      {fixedSubjectType ? (
+        <ListHeader
+          title={title}
+          subtitle={subtitle}
+          actions={
+            <>
+              {fixedSubjectType === 'Subject2' && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/invoices/cost">
+                    <Plus className="mr-2 h-4 w-4" /> Dodaj fakturę kosztową
+                  </Link>
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
+                <Download className="mr-2 h-4 w-4" /> Eksportuj CSV
+              </Button>
+              <Button size="sm" onClick={() => setImportModalOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" /> Importuj z KSeF
+              </Button>
+            </>
+          }
+        />
+      ) : (
+        <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">{title}</h1>
+            <p className="text-muted-foreground">{subtitle}</p>
+          </div>
+          <div className="flex gap-2 w-full md:w-auto">
+            <Button onClick={() => setImportModalOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Importuj z KSeF
+            </Button>
+            <Button variant="outline" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
+              <Download className="mr-2 h-4 w-4" />
+              Eksportuj CSV
+            </Button>
+          </div>
         </div>
-        <div className="flex gap-2 w-full md:w-auto">
-          <Button onClick={() => setImportModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Importuj z KSeF
-          </Button>
-          <Button
-            variant="outline"
-            onClick={handleExport}
-            disabled={invoices.length === 0 && selectedInvoices.size === 0}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            Eksportuj CSV
-          </Button>
-        </div>
-      </div>
+      )}
 
       {/* Pasek miesięcy — w tym samym miejscu co w Sprzedaży (zaraz pod tytułem) */}
       {fixedSubjectType && (
@@ -474,30 +498,64 @@ export function InvoiceListView({
       )}
 
       {/* Summary Cards */}
-      <CollapsibleStats
-        storageKey={fixedSubjectType ?? 'ksef'}
-        summary={`${summary.totalCount} faktur · ${Number(summary.totalGross ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł brutto`}
-      >
+      {fixedSubjectType ? (
+        <CollapsibleStats
+          storageKey={fixedSubjectType}
+          summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalGross)} brutto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
+        >
+          <StatGrid>
+            <StatCard label="Faktury" value={String(summary.totalCount)} />
+            <StatCard
+              label={fixedSubjectType === 'Subject2' ? 'Zakupy brutto' : 'Sprzedaż brutto'}
+              value={plnFmt(summary.totalGross)}
+              hint={`netto ${plnFmt(summary.totalNet)}`}
+            />
+            <StatCard label={fixedSubjectType === 'Subject2' ? 'VAT naliczony' : 'VAT należny'} value={plnFmt(summary.totalVat)} />
+            <StatCard label="Do zapłaty" value={plnFmt(summary.totalUnpaid ?? 0)} />
+          </StatGrid>
+        </CollapsibleStats>
+      ) : (
         <InvoiceSummaryCards
           totalCount={summary.totalCount}
           totalSales={summary.totalSales}
           totalPurchases={summary.totalPurchases}
           totalVat={summary.totalVat}
         />
-      </CollapsibleStats>
+      )}
 
       {/* Filters */}
+      {fixedSubjectType ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            placeholder="Szukaj: numer, sprzedawca, NIP, nr KSeF"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          <Select value={status || 'all'} onValueChange={v => setStatus(v === 'all' ? '' : v)}>
+            <SelectTrigger className="sm:w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">wszystkie</SelectItem>
+              <SelectItem value="imported">zaimportowane</SelectItem>
+              <SelectItem value="processed">przetworzone</SelectItem>
+              <SelectItem value="exported">wyeksportowane</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : (
       <InvoiceFilters
-        hideDates={!!fixedSubjectType}
-        onSearchChange={setSearch}
-        onSubjectTypeChange={setSubjectType}
-        onStatusChange={setStatus}
-        onDateFromChange={setDateFrom}
-        onDateToChange={setDateTo}
-        onReset={handleReset}
-        hasActiveFilters={hasActiveFilters}
-        hideSubjectType={!!fixedSubjectType}
-      />
+          hideDates={!!fixedSubjectType}
+          onSearchChange={setSearch}
+          onSubjectTypeChange={setSubjectType}
+          onStatusChange={setStatus}
+          onDateFromChange={setDateFrom}
+          onDateToChange={setDateTo}
+          onReset={handleReset}
+          hasActiveFilters={hasActiveFilters}
+          hideSubjectType={!!fixedSubjectType}
+        />
+      )}
 
       {/* Table */}
       <InvoiceTable

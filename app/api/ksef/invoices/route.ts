@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
     applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
       .order(sortBy, { ascending, nullsFirst: false })
       .range(from, from + pageSize - 1),
-    applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount')).limit(10000),
+    applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount, payment_status, paid_amount')).limit(10000),
   ])
 
   if (list.error) {
@@ -69,9 +69,10 @@ export async function GET(request: NextRequest) {
   }
 
   const totalCount = list.count ?? 0
-  const summary = { totalCount, totalNet: 0, totalVat: 0, totalGross: 0, totalSales: 0, totalPurchases: 0 }
-  for (const r of (sums.data ?? []) as { subject_type: string; net_amount: number; vat_amount: number; gross_amount: number }[]) {
+  const summary = { totalCount, totalNet: 0, totalVat: 0, totalGross: 0, totalSales: 0, totalPurchases: 0, totalUnpaid: 0 }
+  for (const r of (sums.data ?? []) as { subject_type: string; net_amount: number; vat_amount: number; gross_amount: number; payment_status: string | null; paid_amount: number | null }[]) {
     const gross = Number(r.gross_amount) || 0
+    if (r.payment_status !== 'paid') summary.totalUnpaid += Math.max(0, gross - (Number(r.paid_amount) || 0))
     summary.totalNet += Number(r.net_amount) || 0
     summary.totalVat += Number(r.vat_amount) || 0
     summary.totalGross += gross

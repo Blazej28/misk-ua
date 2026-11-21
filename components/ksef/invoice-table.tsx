@@ -128,8 +128,8 @@ export function InvoiceTable({
   }
 
   return (
-    <div className="rounded-lg border border-border overflow-hidden">
-      <Table>
+    <div className="@container rounded-lg border border-border overflow-hidden">
+      <Table className={fixedSubjectType ? '[&_td]:px-2 [&_th]:px-2 @min-[76rem]:[&_td]:px-3 @min-[76rem]:[&_th]:px-3' : undefined}>
         <TableHeader>
           <TableRow className="bg-muted/50">
             <TableHead className="w-12">
@@ -142,8 +142,8 @@ export function InvoiceTable({
             <TableHead>Data</TableHead>
             {showSeller && <TableHead>{fixedSubjectType ? 'Sprzedawca' : 'Sprzedawca / NIP'}</TableHead>}
             {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
-            <TableHead className={`text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>
-            <TableHead className={`text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>VAT</TableHead>
+            <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>
+            <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>VAT</TableHead>
             <TableHead className="text-right font-bold">Razem</TableHead>
             {showCategory && <TableHead>{showProject ? 'Kategoria / projekt' : 'Kategoria'}</TableHead>}
             {showType && <TableHead>Typ</TableHead>}
@@ -179,12 +179,12 @@ export function InvoiceTable({
                     }
                   />
                 </TableCell>
-                <TableCell className="max-w-[9.5rem] font-medium 2xl:max-w-[11rem]">
+                <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
                   <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{formatDate(invoice.issue_date)}</TableCell>
                 {showSeller && (
-                  <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] 2xl:max-w-[15rem]' : 'max-w-[340px]'}`}>
+                  <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] @min-[76rem]:max-w-[15rem]' : 'max-w-[340px]'}`}>
                     <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
                     <div className="text-muted-foreground">{invoice.seller_nip}</div>
                   </TableCell>
@@ -195,10 +195,10 @@ export function InvoiceTable({
                     <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
                   </TableCell>
                 )}
-                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>
+                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
                   {formatCurrency(invoice.net_amount)} zł
                 </TableCell>
-                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden 2xl:table-cell' : ''}`}>
+                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
                   {formatCurrency(invoice.vat_amount)} zł
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right font-bold">
