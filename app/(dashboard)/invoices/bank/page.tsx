@@ -75,6 +75,7 @@ interface PreviewTx {
   counterparty_account: string | null
   title: string | null
   bank_ref: string | null
+  duplicate?: boolean
 }
 
 interface PdfPreview {
@@ -84,6 +85,8 @@ interface PdfPreview {
   closing_balance: number | null
   transactions: PreviewTx[]
   warnings: string[]
+  file_hash?: string
+  duplicates?: number
 }
 
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
@@ -209,6 +212,7 @@ function BankStatements() {
             toast.error(`${file.name}: PDF jest za duży (maks. 4 MB)`)
             continue
           }
+          if (accountId) fd.append('bank_account_id', accountId)
           const res = await fetch('/api/invoicing/bank/pdf-preview', { method: 'POST', body: fd })
           const j = await res.json().catch(() => ({}))
           if (!res.ok) {
@@ -629,7 +633,8 @@ function PdfPreviewDialog({
   onClose: () => void
   onSaved: (uncoveredImport: string | null) => void
 }) {
-  const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: true, amountText: t.amount.toFixed(2) })))
+  // Operacje, które już są w systemie, są domyślnie odznaczone
+  const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: !t.duplicate, amountText: t.amount.toFixed(2) })))
   const [saving, setSaving] = useState(false)
   const chosen = rows.filter(r => r.on)
   const amountOf = (r: { amountText: string }) => Number(r.amountText.replace(/\s/g, '').replace(',', '.'))
@@ -642,10 +647,14 @@ function PdfPreviewDialog({
   const save = async () => {
     setSaving(true)
     try {
-      const transactions = chosen.map(({ on: _on, amountText, ...t }) => ({ ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) }))
+      // Wysyłamy całą listę (odznaczone w oryginalnej postaci) i indeksy odznaczonych, żeby klucze duplikatów zgadzały się z podglądem
+      const transactions = rows.map(({ on, amountText, duplicate: _d, ...t }, i) =>
+        on ? { ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) } : (({ duplicate: _x, ...o }) => o)(preview.transactions[i]),
+      )
+      const exclude = rows.flatMap((r, i) => (r.on ? [] : [i]))
       const j = await api<ImportResult>('/api/invoicing/bank/import', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, account: preview.account, transactions }),
+        body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, file_hash: preview.file_hash, account: preview.account, transactions, exclude }),
       })
       toast.success(importMessage(preview.file_name, j))
       for (const w of j.warnings ?? []) toast.warning(w)
@@ -699,7 +708,10 @@ function PdfPreviewDialog({
                 onChange={e => set(i, { amountText: e.target.value })}
               />
               <div className="col-span-2 col-start-2 min-w-0 md:col-span-1 md:col-start-auto">
-                <div className="break-words text-sm font-medium">{r.counterparty_name ?? '—'}</div>
+                <div className="break-words text-sm font-medium">
+                  {r.duplicate && <Badge variant="outline" className="mr-2 border-amber-400 text-amber-700 dark:text-amber-300">już jest w systemie</Badge>}
+                  {r.counterparty_name ?? '—'}
+                </div>
                 <div className="break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.title ?? ''}</div>
               </div>
             </div>

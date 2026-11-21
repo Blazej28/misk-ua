@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { dedupeKey, type ParsedTx } from './parse'
+import type { ParsedTx } from './parse'
+import { accountKey, assignKeys } from './dedupe'
 import { applyMatch, autoPick, openInvoices, type BankTx } from './matching'
 import { applyPurchaseMatch, openPurchaseInvoices } from './purchase'
 import { autoPickPurchase } from './purchase-rank'
@@ -19,6 +20,9 @@ export async function saveStatement(opts: {
   bankAccountId: string | null
   transactions: ParsedTx[]
   auto: boolean
+  fileHash?: string | null
+  /** Indeksy operacji, których użytkownik nie chce zapisać (odznaczone w podglądzie). Klucze liczone są z całej listy. */
+  exclude?: Set<number>
 }): Promise<{ error: string } | { error?: undefined; result: Record<string, unknown> }> {
   const { companyId, transactions } = opts
   const supabase = createServiceRoleClient()
@@ -32,8 +36,9 @@ export async function saveStatement(opts: {
     const hit = digits.length >= 10 ? (accounts ?? []).find(a => (a.account_number ?? '').replace(/\D/g, '').slice(-26) === digits) : undefined
     if (hit) accountId = hit.id
   }
+  const acc = accountKey(opts.account, (accounts ?? []).find(a => a.id === accountId)?.account_number)
 
-  const dates = transactions.map(t => t.booking_date).sort()
+  const dates = transactions.filter((_, i) => !opts.exclude?.has(i)).map(t => t.booking_date).sort()
   const { data: imp, error: impErr } = await supabase
     .from('bank_imports')
     .insert({
@@ -43,20 +48,22 @@ export async function saveStatement(opts: {
       format: opts.format,
       date_from: dates[0],
       date_to: dates[dates.length - 1],
-      total_count: transactions.length,
+      total_count: transactions.length - (opts.exclude?.size ?? 0),
       created_by: opts.userId,
+      ...(opts.fileHash ? { file_hash: opts.fileHash } : {}),
+      ...(acc !== '-' ? { account_number: acc } : {}),
     })
     .select('id')
     .single()
   if (impErr) return { error: impErr.message }
 
-  // Duplikaty w obrębie pliku (identyczne operacje tego samego dnia) dostają kolejny numer
-  const seen = new Map<string, number>()
-  const rows = transactions.map(t => {
-    let key = dedupeKey(t, accountId)
-    const n = (seen.get(key) ?? 0) + 1
-    seen.set(key, n)
-    if (n > 1) key += `#${n}`
+  // Klucz: rachunek + data + kwota + waluta + numer kolejny (lib/bank/dedupe.ts) — ponowne wgranie
+  // tego samego okresu w dowolnym formacie nie dubluje operacji, bo baza odrzuca istniejące klucze.
+  const keys = assignKeys(acc, transactions)
+  const chosen = transactions.map((t, i) => ({ t, i })).filter(x => !opts.exclude?.has(x.i))
+  if (!chosen.length) return { error: 'Brak operacji do zapisania' }
+  const rows = chosen.map(({ t, i }) => {
+    const key = keys[i]
     return {
       company_id: companyId,
       import_id: imp.id,
@@ -95,9 +102,9 @@ export async function saveStatement(opts: {
   return {
     result: {
       format: opts.format,
-      total: transactions.length,
+      total: chosen.length,
       new: newCount,
-      duplicates: transactions.length - newCount,
+      duplicates: chosen.length - newCount,
       incoming: txs.filter(t => t.amount > 0).length,
       outgoing: txs.filter(t => t.amount < 0).length,
       matched,

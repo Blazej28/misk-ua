@@ -293,14 +293,3 @@ export function parseCsv(text: string): ParsedStatement {
   if (!out.length) warnings.push('W pliku CSV nie znaleziono operacji z datą i kwotą')
   return { format: 'csv', account: null, transactions: out, warnings }
 }
-
-/** Klucz do pomijania duplikatów przy ponownym wgraniu (ten sam wyciąg lub nakładające się okresy). */
-export function dedupeKey(t: ParsedTx, accountId: string | null) {
-  const base = [accountId ?? '', t.booking_date, t.amount.toFixed(2), t.bank_ref ?? '', (t.title ?? '').slice(0, 120), t.counterparty_account ?? ''].join('|')
-  let h = 0x811c9dc5
-  for (let i = 0; i < base.length; i++) {
-    h ^= base.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return `${t.booking_date}:${t.amount.toFixed(2)}:${h.toString(16)}:${base.length}`
-}

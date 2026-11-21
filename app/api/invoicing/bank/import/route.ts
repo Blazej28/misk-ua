@@ -3,6 +3,8 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { decodeStatement, parseStatement } from '@/lib/bank/parse'
 import { sanitizeTx, PDF_MAX_TX } from '@/lib/bank/pdf'
 import { saveStatement } from '@/lib/bank/save'
+import { fileHash, previousUpload } from '@/lib/bank/dedupe'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -10,8 +12,10 @@ export const maxDuration = 60
 /**
  * POST /api/invoicing/bank/import
  *  - multipart: file, company_id, bank_account_id?, auto=1 — wgranie wyciągu MT940 / camt.053 / CSV,
- *  - JSON: { company_id, bank_account_id?, file_name, account?, transactions[], auto? } — zatwierdzenie
- *    podglądu wyciągu PDF (operacje odczytane wcześniej przez /bank/pdf-preview i sprawdzone przez użytkownika).
+ *  - JSON: { company_id, bank_account_id?, file_name, file_hash?, account?, transactions[], exclude?: number[], auto? }
+ *    — zatwierdzenie podglądu wyciągu PDF. transactions to cała lista z podglądu (także odznaczone wiersze),
+ *    a exclude to indeksy odznaczonych — dzięki temu klucze duplikatów są takie same jak w podglądzie.
+ * Duplikaty (ten sam rachunek, data, kwota, waluta) są pomijane przez bazę — patrz lib/bank/dedupe.ts.
  */
 export async function POST(request: NextRequest) {
   if ((request.headers.get('content-type') ?? '').includes('application/json')) return importConfirmedPdf(request)
@@ -33,6 +37,8 @@ export async function POST(request: NextRequest) {
   if (!parsed.transactions.length) {
     return NextResponse.json({ error: parsed.warnings[0] ?? 'W pliku nie znaleziono operacji' }, { status: 400 })
   }
+  const hash = fileHash(buf)
+  const before = await previousUpload(createServiceRoleClient(), companyId, hash)
   const r = await saveStatement({
     companyId,
     userId: g.user.id,
@@ -42,9 +48,11 @@ export async function POST(request: NextRequest) {
     bankAccountId: String(form.get('bank_account_id') ?? '') || null,
     transactions: parsed.transactions,
     auto: form.get('auto') !== '0',
+    fileHash: hash,
   })
   if (r.error !== undefined) return dbError(r.error)
-  const warnings = [...parsed.warnings, ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
+  const again = before ? [`Ten sam plik był już wgrany ${before}. Operacje, które już były, pominięto.`] : []
+  const warnings = [...again, ...parsed.warnings, ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
   return NextResponse.json({ ...r.result, warnings })
 }
 
@@ -59,8 +67,22 @@ async function importConfirmedPdf(request: NextRequest) {
   if (body.transactions.length > PDF_MAX_TX) {
     return NextResponse.json({ error: `Za dużo operacji naraz (maks. ${PDF_MAX_TX})` }, { status: 400 })
   }
-  const { transactions, skipped } = sanitizeTx(body.transactions)
-  if (!transactions.length) return NextResponse.json({ error: 'Żadna operacja nie ma poprawnej daty i kwoty' }, { status: 400 })
+  // Każdy wiersz osobno, żeby indeksy „exclude” wskazywały te same operacje co w podglądzie
+  const excludeIn = new Set<number>(Array.isArray(body.exclude) ? body.exclude.filter((n: unknown) => Number.isInteger(n)) : [])
+  const transactions: ReturnType<typeof sanitizeTx>['transactions'] = []
+  const exclude = new Set<number>()
+  let skipped = 0
+  ;(body.transactions as unknown[]).forEach((row, i) => {
+    const t = sanitizeTx([row]).transactions[0]
+    if (!t) {
+      if (!excludeIn.has(i)) skipped++
+      return
+    }
+    if (excludeIn.has(i)) exclude.add(transactions.length)
+    transactions.push(t)
+  })
+  if (transactions.length === exclude.size) return NextResponse.json({ error: 'Żadna zaznaczona operacja nie ma poprawnej daty i kwoty' }, { status: 400 })
+  const hash = typeof body.file_hash === 'string' && /^[0-9a-f]{64}$/.test(body.file_hash) ? body.file_hash : null
   const r = await saveStatement({
     companyId,
     userId: g.user.id,
@@ -69,7 +91,9 @@ async function importConfirmedPdf(request: NextRequest) {
     account: typeof body.account === 'string' ? body.account : null,
     bankAccountId: typeof body.bank_account_id === 'string' && body.bank_account_id ? body.bank_account_id : null,
     transactions,
+    exclude,
     auto: body.auto !== false,
+    fileHash: hash,
   })
   if (r.error !== undefined) return dbError(r.error)
   const warnings = [...(skipped ? [`Pominięto ${skipped} niepoprawnych wierszy`] : []), ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
