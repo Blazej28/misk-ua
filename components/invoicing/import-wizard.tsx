@@ -194,8 +194,8 @@ export function ImportWizard({ companyId }: { companyId: string }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <Link href="/invoices" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
-          <ArrowLeft className="h-4 w-4" /> Faktury
+        <Link href="/invoices/settings?tab=import" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="h-4 w-4" /> Ustawienia faktur
         </Link>
         <h1 className="text-3xl font-bold">Przenieś dane z innego programu</h1>
         <p className="text-muted-foreground">
