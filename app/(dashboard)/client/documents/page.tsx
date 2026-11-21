@@ -81,6 +81,10 @@ interface Document {
   has_media?: boolean
   /** Wgrany wyciąg bankowy (z bank_imports) — otwiera listę operacji zamiast podglądu pliku. */
   bank?: { importId: string; total: number }
+  /** Data, której dokument dotyczy (YYYY-MM-DD): wyciąg — koniec okresu, faktura — data wystawienia, inne — data dokumentu. */
+  doc_date?: string | null
+  /** Okres wyciągu do wyświetlenia w kolumnie „Dotyczy”. */
+  period?: { from: string; to: string } | null
   /** Dokument dodany w aplikacji (tabela documents): projekt, kwota, płatność. */
   record?: DocRecord
 }
@@ -101,6 +105,7 @@ interface DocumentRow {
   amount?: number | string | null
   currency?: string | null
   doc_date?: string | null
+  ai_issue_date?: string | null
   counterparty?: string | null
   insurance_policy_id?: string | null
   verification_status?: 'ok' | 'to_verify' | null
@@ -138,6 +143,7 @@ function rowToDocument(r: DocumentRow): Document {
     created_at: r.created_at,
     updated_at: r.updated_at,
     source: 'upload',
+    doc_date: r.doc_date ?? r.ai_issue_date ?? null,
     record: {
       id: r.id,
       type,
@@ -155,6 +161,16 @@ function rowToDocument(r: DocumentRow): Document {
     },
   }
 }
+
+type SortKey = 'doc_desc' | 'doc_asc' | 'added_desc' | 'added_asc'
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'doc_desc', label: 'Data dokumentu: najnowsze' },
+  { value: 'doc_asc', label: 'Data dokumentu: najstarsze' },
+  { value: 'added_desc', label: 'Data dodania: najnowsze' },
+  { value: 'added_asc', label: 'Data dodania: najstarsze' },
+]
+/** Data, której dotyczy dokument; bez niej data dodania. */
+const docDateOf = (d: { doc_date?: string | null; created_at: string }) => (d.doc_date || d.created_at).slice(0, 10)
 
 const EMPTY_META = {
   name: '',
@@ -203,6 +219,8 @@ function importToDocument(i: BankImport, companyId: string): Document {
     updated_at: i.created_at,
     source: 'bank',
     bank: { importId: i.id, total: i.total_count },
+    doc_date: i.date_to ?? i.date_from,
+    period: i.date_from && i.date_to ? { from: i.date_from, to: i.date_to } : null,
   }
 }
 
@@ -233,6 +251,7 @@ export default function ClientDocumentsPage() {
   const [canFinance, setCanFinance] = useState(false)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
+  const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
   const [docKind, setDocKind] = useState<string>('invoice')
   const [meta, setMeta] = useState(EMPTY_META)
   const setMetaField = <K extends keyof typeof EMPTY_META>(k: K, v: (typeof EMPTY_META)[K]) => setMeta(m => ({ ...m, [k]: v }))
@@ -413,7 +432,8 @@ export default function ClientDocumentsPage() {
   // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
   const taxRecords = records.filter(d => d.record?.taxAuthority)
   const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
-  const allDocuments = [...documents, ...records.filter(d => !d.record?.taxAuthority), ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const allDocuments = [...documents, ...records.filter(d => !d.record?.taxAuthority), ...statements]
+  const sortValue = (d: Document) => (sortBy.startsWith('doc') ? `${docDateOf(d)}|${d.created_at}` : d.created_at)
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
       doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -430,7 +450,8 @@ export default function ClientDocumentsPage() {
     
     let matchesDate = true
     if (filterDateFrom || filterDateTo) {
-      const docDate = new Date(doc.created_at)
+      // Filtr dat dotyczy daty dokumentu (okres wyciągu, data wystawienia), a bez niej daty dodania
+      const docDate = new Date(docDateOf(doc))
       if (filterDateFrom) {
         const fromDate = new Date(filterDateFrom)
         matchesDate = matchesDate && docDate >= fromDate
@@ -443,7 +464,7 @@ export default function ClientDocumentsPage() {
     }
     
     return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesDate
-  })
+  }).sort((a, b) => (sortBy.endsWith('desc') ? sortValue(b).localeCompare(sortValue(a)) : sortValue(a).localeCompare(sortValue(b))))
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -768,6 +789,17 @@ export default function ClientDocumentsPage() {
                 <option value="bank">Wyciągi z banku</option>
               </select>
 
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="px-3 py-2 rounded-md border bg-background text-sm"
+                aria-label="Sortowanie"
+              >
+                {SORTS.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+
               {projects.length > 0 && (
                 <select
                   value={filterProject}
@@ -843,7 +875,16 @@ export default function ClientDocumentsPage() {
                   <TableHead>Źródło</TableHead>
                   <TableHead>Nazwa / Opis</TableHead>
                   <TableHead>Kategoria</TableHead>
-                  <TableHead>Data dodania</TableHead>
+                  <TableHead>
+                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'doc_desc' ? 'doc_asc' : 'doc_desc')}>
+                      Dotyczy {sortBy === 'doc_desc' ? '↓' : sortBy === 'doc_asc' ? '↑' : ''}
+                    </button>
+                  </TableHead>
+                  <TableHead>
+                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'added_desc' ? 'added_asc' : 'added_desc')}>
+                      Data dodania {sortBy === 'added_desc' ? '↓' : sortBy === 'added_asc' ? '↑' : ''}
+                    </button>
+                  </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
                 </TableRow>
@@ -901,7 +942,20 @@ export default function ClientDocumentsPage() {
                       </div>
                     </TableCell>
                     <TableCell>{getCategoryLabel(doc.category)}</TableCell>
-                    <TableCell>{formatDate(doc.created_at)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {doc.period ? (
+                        <span title={`${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}>
+                          {doc.period.from.slice(0, 7) === doc.period.to.slice(0, 7)
+                            ? new Date(doc.period.to).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+                            : `${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}
+                        </span>
+                      ) : doc.doc_date ? (
+                        formatDate(doc.doc_date)
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(doc.created_at)}</TableCell>
                     <TableCell>{getStatusBadge(doc.status)}</TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
