@@ -28,6 +28,9 @@ function RegisterForm() {
   const nextParam = searchParams.get('next')
   const joining = !!nextParam && nextParam.startsWith('/join')
   const inviteEmail = searchParams.get('email') ?? ''
+  // Token zaproszenia: z parametru invite albo z adresu powrotu /join/<token>
+  const inviteToken = searchParams.get('invite') ?? nextParam?.match(/^\/join\/([^/?#]+)/)?.[1] ?? null
+  const [invite, setInvite] = useState<{ email: string; company: string } | null>(null)
   const { clearSession } = useAuth()
   
   const [accountantInfo, setAccountantInfo] = useState<AccountantInfo | null>(null)
@@ -54,6 +57,20 @@ function RegisterForm() {
     postalCode: '',
     role: 'administrator' as 'administrator' | 'owner',
   })
+
+  // Rejestracja z zaproszenia: e-mail musi być ten z zaproszenia (blokujemy pole; serwer też to sprawdza)
+  useEffect(() => {
+    if (!inviteToken) return
+    fetch(`/api/join/${encodeURIComponent(inviteToken)}`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => {
+        if (j.success && j.registerEmail) {
+          setInvite({ email: j.registerEmail, company: j.company })
+          setFormData(prev => ({ ...prev, email: j.registerEmail }))
+        }
+      })
+      .catch(() => undefined)
+  }, [inviteToken])
 
   // Validate referral code on load
   useEffect(() => {
@@ -108,6 +125,8 @@ function RegisterForm() {
       const payload = {
         ...formData,
         referralCode: refCode,
+        inviteToken: inviteToken ?? undefined,
+        email: invite ? invite.email : formData.email,
       }
       console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
       
@@ -271,10 +290,17 @@ function RegisterForm() {
                     placeholder="jan@example.com"
                     value={formData.email}
                     onChange={handleChange}
-                    className="pl-10"
+                    readOnly={!!invite}
+                    aria-readonly={!!invite}
+                    className={invite ? 'pl-10 bg-muted text-muted-foreground cursor-not-allowed' : 'pl-10'}
                     required
                   />
                 </div>
+                {invite && (
+                  <p className="text-xs text-muted-foreground">
+                    Adres z zaproszenia do firmy {invite.company}. Nie można go zmienić, żeby konto trafiło do właściwej firmy.
+                  </p>
+                )}
               </div>
 
               <div className="grid gap-2">

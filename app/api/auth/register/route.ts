@@ -10,7 +10,8 @@ export async function POST(request: NextRequest) {
       companyName, nip, regon, krs, 
       address, city, postalCode,
       role, // 'administrator' lub 'owner'
-      referralCode 
+      referralCode,
+      inviteToken,
     } = body
 
     console.log('[v0] Register API - received data:', { name, email, companyName, nip, role, referralCode })
@@ -31,6 +32,26 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createServiceRoleClient()
+
+    // Rejestracja z linku zaproszenia: adres musi być dokładnie ten, na który wysłano zaproszenie,
+    // inaczej konto nie połączy się z firmą (i nie da się „przejąć” zaproszenia innym adresem).
+    if (inviteToken) {
+      const { data: inv } = await supabase
+        .from('company_invitations')
+        .select('email, status, expires_at')
+        .eq('token', String(inviteToken))
+        .eq('kind', 'invite')
+        .maybeSingle()
+      if (!inv || inv.status !== 'pending' || (inv.expires_at && new Date(inv.expires_at) < new Date())) {
+        return NextResponse.json({ error: 'Zaproszenie jest nieaktywne lub wygasło. Poproś o nowy link.' }, { status: 400 })
+      }
+      if (String(email).trim().toLowerCase() !== String(inv.email ?? '').trim().toLowerCase()) {
+        return NextResponse.json(
+          { error: 'Przy rejestracji z zaproszenia trzeba użyć adresu e-mail, na który przyszło zaproszenie.' },
+          { status: 400 },
+        )
+      }
+    }
 
     // Check if user already exists
     const { data: existingUser } = await supabase

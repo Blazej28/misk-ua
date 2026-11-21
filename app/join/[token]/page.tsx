@@ -102,7 +102,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
                       <Link href={`/login?next=${encodeURIComponent(self)}`}>Zaloguj się</Link>
                     </Button>
                     <Button asChild variant="outline">
-                      <Link href={`/register?next=${encodeURIComponent(self)}`}>Załóż konto</Link>
+                      <Link href={`/register?next=${encodeURIComponent(self)}&invite=${encodeURIComponent(token)}`}>Załóż konto</Link>
                     </Button>
                   </div>
                 </>

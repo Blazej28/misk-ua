@@ -40,6 +40,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     email: user && user.email.toLowerCase() === (inv.email ?? '').toLowerCase() ? inv.email : maskEmail(inv.email ?? ''),
     loggedInAs: user ? user.email : null,
     emailMatches: !!user && user.email.toLowerCase() === (inv.email ?? '').toLowerCase(),
+    // Pełny adres tylko dla rejestracji z tego linku (niezalogowany, zaproszenie aktywne): formularz wpisuje go
+    // i blokuje, a /api/auth/register i tak odrzuci inny adres. Link trafia tylko na zaproszony e-mail.
+    registerEmail: !user && inv.status === 'pending' && !expired ? inv.email : null,
   })
 }
 
