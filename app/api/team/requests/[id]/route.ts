@@ -47,11 +47,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (body.action !== 'approve') {
     return NextResponse.json({ success: false, error: 'Nieznana akcja' }, { status: 400 })
   }
-  if (!isAssignableRole(body.role)) {
+  // Lista ról jak w superadminie: przypisywalne + Właściciel (grantError pilnuje, kto może go nadać)
+  if (!isAssignableRole(body.role) && body.role !== 'company_owner') {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = cleanPermissions(body.permissions)
+  const permissions = role === 'company_owner' ? [] : cleanPermissions(body.permissions)
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
   if (!req.user_id) return NextResponse.json({ success: false, error: 'Prośba bez konta' }, { status: 400 })

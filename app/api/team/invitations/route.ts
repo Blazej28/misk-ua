@@ -22,11 +22,12 @@ export async function POST(request: NextRequest) {
   if (!EMAIL_RE.test(email)) {
     return NextResponse.json({ success: false, error: 'Podaj poprawny adres e-mail' }, { status: 400 })
   }
-  if (!isAssignableRole(body.role)) {
+  // Lista ról jak w superadminie: przypisywalne + Właściciel (grantError pilnuje, kto może go nadać)
+  if (!isAssignableRole(body.role) && body.role !== 'company_owner') {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = cleanPermissions(body.permissions)
+  const permissions = role === 'company_owner' ? [] : cleanPermissions(body.permissions)
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 

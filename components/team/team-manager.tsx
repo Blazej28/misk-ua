@@ -427,7 +427,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(editor.mode === 'edit' && isOwnerActor
+                      {(isOwnerActor
                         ? (['company_owner', ...roleChoices] as TeamRole[])
                         : roleChoices
                       ).map(r => (
