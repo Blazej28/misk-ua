@@ -75,6 +75,19 @@ const TAX_STATE: Record<string, { text: string; cls: string }> = {
 const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
+/** Operacja z proponowaną fakturą (przycisk z numerem faktury) — do zatwierdzenia jednym kliknięciem. */
+function hasSuggestion(tx: Tx) {
+  const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
+  const isTransfer = tx.transfer_kind === 'own' || tx.transfer_kind === 'vat'
+  const top = tx.candidates?.[0]
+  return !isTransfer && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && !!top && top.score >= 30
+}
+
+/** Operacje z propozycją faktury na początku; poza tym kolejność bez zmian (data). */
+function sortSuggestedFirst(list: Tx[]) {
+  return [...list.filter(hasSuggestion), ...list.filter(t => !hasSuggestion(t))]
+}
+
 export default function BankStatementsPage() {
   return (
     <Suspense>
@@ -443,11 +456,12 @@ function BankStatements() {
         </p>
       ) : (
         <div className="space-y-2">
-          {rows.map(tx => {
+          {sortSuggestedFirst(rows).map(tx => {
             const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
             const top = tx.candidates?.[0]
             const isTransfer = tx.transfer_kind === 'own' || tx.transfer_kind === 'vat'
-            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason && !isTransfer
+            const suggested = hasSuggestion(tx)
+            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason && !isTransfer && !suggested
             const self = accounts.find(a => a.id === tx.bank_account_id)
             const other = accounts.find(a => a.id === tx.counter_account_id)
             const cpCheck = tx.counterparty_account ? checkAccount(tx.counterparty_account) : null
@@ -491,6 +505,11 @@ function BankStatements() {
                       {tx.tax === null && tx.status !== 'ignored' && (
                         <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400" title="Księgowa nie wpisała kwoty tego podatku lub składki w zakładce Zobowiązania podatkowe">
                           brak informacji od księgowej o zobowiązaniu podatkowym
+                        </Badge>
+                      )}
+                      {suggested && top && (
+                        <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300" title={`Proponowana faktura ${top.number ?? ''}: ${top.reasons.join(', ')}. Kliknij przycisk z numerem faktury, żeby zatwierdzić.`}>
+                          propozycja dopasowania
                         </Badge>
                       )}
                       {needsInvoice && (
