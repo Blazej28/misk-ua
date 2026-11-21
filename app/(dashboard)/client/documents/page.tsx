@@ -375,6 +375,33 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
   }
+  // Informacja podatkowa od księgowej, dodana wcześniej: odczyt kwot do zapłaty i dopasowanie przelewów
+  const readTaxInfo = async (id: string, force = false): Promise<void> => {
+    const t = toast.loading('Czytam informację podatkową…')
+    try {
+      const res = await fetch('/api/tax-obligations/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany?.id, document_id: id, force }),
+      })
+      const j = await res.json().catch(() => ({}))
+      toast.dismiss(t)
+      if (res.status === 409 && j.mismatch) {
+        toast.error(j.error, { duration: 15000, action: { label: 'Zapisz mimo to', onClick: () => void readTaxInfo(id, true) } })
+        return
+      }
+      if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
+      const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
+      toast.success(
+        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
+        { duration: 10000 },
+      )
+      await loadRecords()
+    } catch (e) {
+      toast.dismiss(t)
+      toast.error(e instanceof Error ? e.message : 'Nie udało się odczytać dokumentu')
+    }
+  }
   const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
 
   const openStatement = (doc: Document) => {
@@ -610,7 +637,15 @@ export default function ClientDocumentsPage() {
     if (data.warning) toast.warning(data.warning)
     if (data.policyMessage) toast.success(data.policyMessage)
     const d = data.document as DocumentRow | undefined
-    if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
+    const ti = data.taxInfo as { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null | undefined
+    if (ti?.items?.length) {
+      toast.success(
+        `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej. Do zapłaty: ${ti.items
+          .map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`)
+          .join(', ')}.${ti.matched ? ` Przypisano przelewy z wyciągu: ${ti.matched}.` : ''}`,
+        { duration: 10000 },
+      )
+    } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
     if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
   }
 
@@ -993,6 +1028,12 @@ export default function ClientDocumentsPage() {
                                 {a === 'zus' ? 'Przenieś do Podatki: ZUS' : 'Przenieś do Podatki: urząd'}
                               </DropdownMenuItem>
                             ))}
+                          {doc.record && canFinance && /\.pdf$/i.test(doc.record.name || doc.file_name || '') && (
+                            <DropdownMenuItem onClick={() => readTaxInfo(doc.record!.id)}>
+                              <Calculator className="h-4 w-4 mr-2" />
+                              Informacja podatkowa: odczytaj kwoty do zapłaty
+                            </DropdownMenuItem>
+                          )}
                           {doc.record?.policyId && (
                             <DropdownMenuItem onClick={() => router.push('/client/insurance')}>
                               <ShieldCheck className="h-4 w-4 mr-2" />

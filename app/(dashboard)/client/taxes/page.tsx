@@ -89,6 +89,34 @@ export default function ClientTaxesPage() {
     }
   }
 
+  // Informacja podatkowa od księgowej: odczyt kwot do zapłaty i dopasowanie przelewów
+  const readTaxInfo = async (d: TaxDoc, force = false): Promise<void> => {
+    setBusy(d.id)
+    try {
+      const res = await fetch('/api/tax-obligations/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany?.id, document_id: d.id, force }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (res.status === 409 && j.mismatch) {
+        toast.error(j.error, { duration: 15000, action: { label: 'Zapisz mimo to', onClick: () => void readTaxInfo(d, true) } })
+        return
+      }
+      if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
+      const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
+      toast.success(
+        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
+        { duration: 10000 },
+      )
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się odczytać dokumentu')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const shownDocs = useMemo(() => docs.filter(d => !filter || d.tax_authority === filter), [docs, filter])
   const shownTxs = useMemo(() => txs.filter(t => !filter || t.authority === filter), [txs, filter])
   const paid = (a: TaxAuthority) =>
@@ -190,6 +218,12 @@ export default function ClientTaxesPage() {
                               {d.verification_status === 'to_verify' && (
                                 <Button size="sm" variant="outline" disabled={busy === d.id} onClick={() => patch(d.id, { verification_status: 'ok' }, 'Potwierdzono, że dokument dotyczy firmy')}>
                                   Dotyczy firmy
+                                </Button>
+                              )}
+                              {canFinance && /\.pdf$/i.test(d.file_name) && (
+                                <Button size="sm" variant="outline" disabled={busy === d.id} title="Informacja podatkowa od księgowej: odczytaj kwoty do zapłaty i dopasuj przelewy" onClick={() => readTaxInfo(d)}>
+                                  {busy === d.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
+                                  Odczytaj kwoty do zapłaty
                                 </Button>
                               )}
                               {d.file_url && (
