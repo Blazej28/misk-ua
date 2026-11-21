@@ -49,6 +49,9 @@ import {
   Link2,
   StickyNote,
   ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  Calculator,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -100,6 +103,9 @@ interface DocumentRow {
   doc_date?: string | null
   counterparty?: string | null
   insurance_policy_id?: string | null
+  verification_status?: 'ok' | 'to_verify' | null
+  verification_note?: string | null
+  tax_authority?: 'zus' | 'us' | null
   project?: { id: string; name: string } | null
   payment?: PaymentInfo | null
 }
@@ -143,6 +149,9 @@ function rowToDocument(r: DocumentRow): Document {
       counterparty: r.counterparty ?? null,
       payment: r.payment ? { ...r.payment, amount: r.payment.amount === undefined ? undefined : Number(r.payment.amount) } : null,
       policyId: r.insurance_policy_id ?? null,
+      verification: r.verification_status ?? null,
+      verificationNote: r.verification_note ?? null,
+      taxAuthority: r.tax_authority ?? null,
     },
   }
 }
@@ -336,6 +345,17 @@ export default function ClientDocumentsPage() {
     toast.success(`Dodano projekt „${p.name}”`)
     return p
   }
+  const patchRecord = async (id: string, body: Record<string, unknown>, ok: string) => {
+    try {
+      const res = await fetch(`/api/documents/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się zapisać')
+      toast.success(ok)
+      await loadRecords()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
+    }
+  }
   const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
 
   const openStatement = (doc: Document) => {
@@ -390,7 +410,10 @@ export default function ClientDocumentsPage() {
   }
 
   // Filter by search query and filters
-  const allDocuments = [...documents, ...records, ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
+  const taxRecords = records.filter(d => d.record?.taxAuthority)
+  const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
+  const allDocuments = [...documents, ...records.filter(d => !d.record?.taxAuthority), ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
       doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -398,7 +421,8 @@ export default function ClientDocumentsPage() {
       (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (!!doc.record?.counterparty && doc.record.counterparty.toLowerCase().includes(searchQuery.toLowerCase()))
     
-    const matchesStatus = !filterStatus || doc.status === filterStatus
+    const matchesStatus =
+      !filterStatus || (filterStatus === 'to_verify' ? doc.record?.verification === 'to_verify' : doc.status === filterStatus)
     const matchesCategory = !filterCategory || doc.category === filterCategory
     const matchesSource = !filterSource || doc.source === filterSource
     const matchesProject =
@@ -560,6 +584,9 @@ export default function ClientDocumentsPage() {
     const data = await response.json().catch(() => ({}))
     if (!response.ok || !data.success) throw new Error(data.error || 'Nie udało się przesłać dokumentu')
     if (data.warning) toast.warning(data.warning)
+    const d = data.document as DocumentRow | undefined
+    if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
+    if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
   }
 
   const isNote = docKind === 'note'
@@ -659,6 +686,31 @@ export default function ClientDocumentsPage() {
         </Card>
       </div>
 
+      {(toVerifyCount > 0 || taxRecords.length > 0) && (
+        <div className="flex flex-col gap-2">
+          {toVerifyCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilterStatus('to_verify')}
+              className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-left text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {toVerifyCount === 1 ? '1 dokument wymaga' : `${toVerifyCount} dokumenty wymagają`} sprawdzenia, czy dotyczy firmy {activeCompany.name}. Pokaż
+            </button>
+          )}
+          {taxRecords.length > 0 && (
+            <button
+              type="button"
+              onClick={() => router.push('/client/taxes')}
+              className="flex items-center gap-2 rounded-md border p-3 text-left text-sm text-muted-foreground hover:bg-muted/50"
+            >
+              <Calculator className="h-4 w-4 shrink-0" />
+              Dokumenty ZUS i urzędów ({taxRecords.length}) są w sekcji „Podatki i ZUS”. Otwórz
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Filters & Search */}
       <Card>
         <CardContent className="pt-6">
@@ -683,6 +735,7 @@ export default function ClientDocumentsPage() {
                 className="px-3 py-2 rounded-md border bg-background text-sm"
               >
                 <option value="">Wszystkie statusy</option>
+                <option value="to_verify">Do weryfikacji</option>
                 <option value="processed">Przetworzony</option>
                 <option value="pending">Oczekuje</option>
                 <option value="identified">Rozpoznany</option>
@@ -799,7 +852,7 @@ export default function ClientDocumentsPage() {
                 {filteredDocuments.map((doc) => (
                   <TableRow 
                     key={doc.id} 
-                    className="cursor-pointer hover:bg-muted/50"
+                    className={`cursor-pointer ${doc.record?.verification === 'to_verify' ? 'bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50' : 'hover:bg-muted/50'}`}
                     onClick={() => openPreview(doc)}
                   >
                     <TableCell>
@@ -811,6 +864,12 @@ export default function ClientDocumentsPage() {
                         {doc.message_body && (
                           <span className="text-xs text-muted-foreground truncate max-w-[200px]">
                             {doc.message_body}
+                          </span>
+                        )}
+                        {doc.record?.verification === 'to_verify' && (
+                          <span className="mt-1 flex items-start gap-1 text-xs font-normal text-red-700 dark:text-red-400" title={doc.record.verificationNote ?? undefined}>
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                            <span className="line-clamp-2 max-w-[360px]">Do weryfikacji: {doc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
                           </span>
                         )}
                         {doc.record && (
@@ -862,6 +921,19 @@ export default function ClientDocumentsPage() {
                               Projekt i płatność
                             </DropdownMenuItem>
                           )}
+                          {doc.record?.verification === 'to_verify' && (
+                            <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { verification_status: 'ok' }, 'Potwierdzono, że dokument dotyczy firmy')}>
+                              <CheckCircle2 className="h-4 w-4 mr-2" />
+                              Dotyczy firmy — potwierdź
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record &&
+                            (['zus', 'us'] as const).map(a => (
+                              <DropdownMenuItem key={a} onClick={() => patchRecord(doc.record!.id, { tax_authority: a }, 'Przeniesiono do „Podatki i ZUS”')}>
+                                <Calculator className="h-4 w-4 mr-2" />
+                                {a === 'zus' ? 'Przenieś do Podatki: ZUS' : 'Przenieś do Podatki: urząd'}
+                              </DropdownMenuItem>
+                            ))}
                           {doc.record?.policyId && (
                             <DropdownMenuItem onClick={() => router.push('/client/insurance')}>
                               <ShieldCheck className="h-4 w-4 mr-2" />

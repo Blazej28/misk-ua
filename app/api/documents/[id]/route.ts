@@ -6,7 +6,7 @@ import { parseAmount, parseDate, projectInCompany, syncTxCoverage } from '@/lib/
 export const dynamic = 'force-dynamic'
 
 /**
- * PATCH /api/documents/:id — body { project_id?, bank_transaction_id?, amount?, doc_date?, counterparty? }
+ * PATCH /api/documents/:id — body { project_id?, bank_transaction_id?, amount?, doc_date?, counterparty?, verification_status?, tax_authority? }
  * Przypisanie dokumentu do projektu i podpięcie płatności (operacji z wyciągu tej samej firmy).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -40,6 +40,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if ('counterparty' in body) {
     patch.counterparty = typeof body.counterparty === 'string' && body.counterparty.trim() ? body.counterparty.trim().slice(0, 300) : null
+  }
+
+  if ('verification_status' in body) {
+    // Potwierdzenie „dotyczy firmy” albo ponowne oznaczenie do weryfikacji
+    if (body.verification_status !== 'ok' && body.verification_status !== 'to_verify') return jsonError(400, 'Nieprawidłowy status weryfikacji')
+    patch.verification_status = body.verification_status
+    if (body.verification_status === 'ok') patch.verification_note = `Potwierdzone ręcznie (${new Date().toISOString().slice(0, 10)})`
+  }
+  if ('tax_authority' in body) {
+    // Przeniesienie do „Podatki i ZUS” albo z powrotem do dokumentów
+    const t = body.tax_authority
+    if (t !== null && t !== 'zus' && t !== 'us') return jsonError(400, 'Nieprawidłowa sekcja')
+    patch.tax_authority = t
   }
 
   const prevTx = (doc.bank_transaction_id as string | null) ?? null

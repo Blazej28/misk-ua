@@ -22,6 +22,11 @@ export interface DocRecord {
   counterparty: string | null
   payment: PaymentInfo | null
   policyId: string | null
+  /** Czy dokument dotyczy firmy: 'to_verify' = do sprawdzenia (czerwony). */
+  verification?: 'ok' | 'to_verify' | null
+  verificationNote?: string | null
+  /** Dokument ZUS / urzędu — jest w „Podatki i ZUS”. */
+  taxAuthority?: 'zus' | 'us' | null
 }
 
 export interface PaymentInfo {

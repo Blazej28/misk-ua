@@ -3,6 +3,11 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
+import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
+import { taxAuthorityFromText } from '@/lib/taxes/classify'
+
+// Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
+export const maxDuration = 60
 
 // Max file size: 15MB
 const MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -151,6 +156,19 @@ export async function POST(request: NextRequest) {
     }
     }
 
+    // Czy dokument dotyczy tej firmy i czy to ZUS / urząd (plik czyta AI; notatka tylko po tekście)
+    let analysis: DocumentAnalysis | null = null
+    if (file) {
+      const { data: company } = await supabase.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
+      analysis = await analyzeDocument({
+        file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name },
+        company: { name: company?.name ?? '', nip: company?.nip ?? null },
+        hint: [documentName, description, counterparty],
+      })
+    }
+    const taxAuthority = analysis ? analysis.authority : taxAuthorityFromText(documentName, description, counterparty)
+    const finalAmount = amount ?? analysis?.amount ?? null
+
     const cleanup = async () => {
       if (!blob) return
       try {
@@ -177,10 +195,21 @@ export async function POST(request: NextRequest) {
         uploaded_by: __g.access.user.id,
         month: month || (docDate ? docDate.slice(0, 7) : `${year}-${monthNum}`),
         project_id: projectId,
-        amount,
-        currency: amount === null ? null : currency,
-        doc_date: docDate,
-        counterparty,
+        // Puste pola uzupełnia odczyt AI (pomaga w podpowiedziach płatności)
+        amount: finalAmount,
+        currency: finalAmount === null ? null : amount !== null ? currency : analysis?.currency ?? currency,
+        doc_date: docDate ?? analysis?.date ?? null,
+        counterparty: counterparty ?? analysis?.counterparty ?? null,
+        verification_status: analysis?.verification ?? null,
+        verification_note: analysis?.note ?? null,
+        tax_authority: taxAuthority,
+        ai_invoice_number: analysis?.number ?? null,
+        ai_issue_date: analysis?.date ?? null,
+        ai_contractor_nip: analysis?.counterpartyNip ?? null,
+        ai_contractor_name: analysis?.counterparty ?? null,
+        ai_gross_amount: analysis?.amount ?? null,
+        ai_currency: analysis?.currency ?? null,
+        ai_confidence: analysis?.confidence ?? null,
         is_test_data: false,
         test_batch_id: null,
         created_at: new Date().toISOString(),

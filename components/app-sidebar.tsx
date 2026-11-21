@@ -284,6 +284,7 @@ export function AppSidebar() {
       items: [
         { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'finance' },
+        { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
       ],
     },
