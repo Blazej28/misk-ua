@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
+import { CloudUpload, FileSpreadsheet, FileText, FileUp, Landmark, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -241,6 +241,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           <Button variant="outline" asChild>
             <Link href="/invoices/vat">
               <FileSpreadsheet className="mr-2 h-4 w-4" /> VAT i JPK
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/invoices/import">
+              <FileUp className="mr-2 h-4 w-4" /> Przenieś z innego programu
             </Link>
           </Button>
           <Button variant="outline" asChild>

@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InvoiceListView } from '@/components/ksef/invoice-list-view'
 import { SalesInvoiceList } from '@/components/invoicing/sales-invoice-list'
 import { ProjectsList } from '@/components/invoicing/projects-list'
+import { ArchivedInvoiceList } from '@/components/invoicing/archived-invoice-list'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
@@ -23,9 +24,10 @@ export default function InvoicesPage() {
 function InvoicesTabs() {
   const { activeCompany } = useApp()
   const param = useSearchParams().get('tab')
-  const [tab, setTab] = useState(param === 'projects' || param === 'purchases' ? param : 'sales')
+  const known = (p: string | null) => (p === 'projects' || p === 'purchases' || p === 'archive' ? p : 'sales')
+  const [tab, setTab] = useState(known(param))
   useEffect(() => {
-    setTab(param === 'projects' || param === 'purchases' ? param : 'sales')
+    setTab(known(param))
   }, [param])
   // Zakładka w adresie — „Wstecz” z podglądu faktury wraca do tej samej zakładki
   const changeTab = (v: string) => {
@@ -48,6 +50,7 @@ function InvoicesTabs() {
             <TabsTrigger value="sales">Sprzedaż (wystawione)</TabsTrigger>
             <TabsTrigger value="purchases">Zakupy</TabsTrigger>
             <TabsTrigger value="projects">Projekty</TabsTrigger>
+            <TabsTrigger value="archive">Archiwum</TabsTrigger>
           </TabsList>
           <TabsContent value="sales">
             {activeCompany ? (
@@ -59,6 +62,13 @@ function InvoicesTabs() {
           <TabsContent value="projects">
             {activeCompany ? (
               <ProjectsList companyId={activeCompany.id} />
+            ) : (
+              <p className="text-muted-foreground">Wybierz firmę.</p>
+            )}
+          </TabsContent>
+          <TabsContent value="archive">
+            {activeCompany ? (
+              <ArchivedInvoiceList companyId={activeCompany.id} />
             ) : (
               <p className="text-muted-foreground">Wybierz firmę.</p>
             )}

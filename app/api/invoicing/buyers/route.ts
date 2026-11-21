@@ -18,13 +18,15 @@ export interface BuyerSuggestion {
   email: string | null
   invoices: number
   last_date: string | null
-  source: 'app' | 'ksef'
+  source: 'app' | 'ksef' | 'contacts'
 }
 
 /**
  * GET /api/invoicing/buyers?company_id=…&q=…
  * Kontrahenci z historii faktur sprzedaży (wystawionych w aplikacji i pobranych z KSeF),
  * od najczęściej / ostatnio używanych. Dane z aplikacji mają pierwszeństwo (mają adres).
+ * Do tego kontrahenci zaimportowani z innego programu (invoice_contractors): uzupełniają adres / e-mail
+ * znanych nabywców, a przy wyszukiwaniu pojawiają się także ci, którym nic jeszcze nie wystawiono.
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
@@ -52,11 +54,18 @@ export async function GET(request: NextRequest) {
     .not('buyer_name', 'is', null)
     .order('issue_date', { ascending: false })
     .limit(1000)
+  let c = supabase
+    .from('invoice_contractors')
+    .select('name, nip, tax_id, address, postal_code, city, country, email')
+    .eq('company_id', companyId!)
+    .order('name')
+    .limit(safe ? 50 : 500)
   if (safe) {
+    c = c.or(`name.ilike.%${safe}%,nip.ilike.%${safe}%,tax_id.ilike.%${safe}%`)
     a = a.or(`buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,buyer_tax_id.ilike.%${safe}%`)
     k = k.or(`buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,buyer_identifier_value.ilike.%${safe}%`)
   }
-  const [ra, rk] = await Promise.all([a, k])
+  const [ra, rk, rc] = await Promise.all([a, k, c])
   if (ra.error) return dbError(ra.error.message)
 
   const map = new Map<string, BuyerSuggestion>()
@@ -113,6 +122,34 @@ export async function GET(request: NextRequest) {
       invoices: 1,
       last_date: r.issue_date,
       source: 'ksef',
+    })
+  }
+  // Tabela kontrahentów może jeszcze nie istnieć (przed migracją 025) — wtedy ją pomijamy
+  for (const r of rc.error ? [] : (rc.data ?? [])) {
+    const key = keyOf(r.nip, r.nip ? null : r.tax_id, r.name)
+    const ex = map.get(key)
+    if (ex) {
+      ex.address ??= r.address
+      ex.postal_code ??= r.postal_code
+      ex.city ??= r.city
+      ex.email ??= r.email
+      continue
+    }
+    map.set(key, {
+      key,
+      id_type: r.nip ? 'NIP' : r.tax_id ? 'OTHER' : 'NONE',
+      nip: r.nip,
+      eu_code: null,
+      tax_id: r.nip ? null : r.tax_id,
+      name: r.name,
+      address: r.address,
+      postal_code: r.postal_code,
+      city: r.city,
+      country: r.country && /^[A-Z]{2}$/.test(r.country) ? r.country : 'PL',
+      email: r.email,
+      invoices: 0,
+      last_date: null,
+      source: 'contacts',
     })
   }
   const buyers = [...map.values()]
