@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +13,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
+import { CollapsibleStats } from './collapsible-stats'
+import { ProjectSelect, type ProjectChoice } from './project-select'
+import { createCompanyProject } from './purchase-project-picker'
+
+const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
+const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
+
+function StatCard({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
+  return (
+    <div className={`rounded-lg border p-3 ${danger ? 'border-destructive/40 bg-destructive/5' : 'bg-card'}`}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`text-xl font-semibold tabular-nums ${danger ? 'text-destructive' : ''}`}>{value}</p>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
 
 const money = (v: number, c: string) =>
   new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + c
@@ -28,6 +45,71 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [unpaid, setUnpaid] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [sending, setSending] = useState(false)
+  const [projects, setProjects] = useState<ProjectChoice[]>([])
+  const router = useRouter()
+
+  useEffect(() => {
+    let off = false
+    api<{ projects: ProjectChoice[] }>(`/api/projects?company_id=${companyId}`)
+      .then(r => !off && setProjects(r.projects.map(p => ({ id: p.id, name: p.name }))))
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [companyId])
+
+  const assignProject = (r: SalesInvoiceListRow, projectId: string | null) =>
+    api('/api/invoicing/retention', {
+      method: 'POST',
+      body: JSON.stringify({ source: r.source === 'ksef' ? 'ksef' : 'app', id: r.id, project_id: projectId }),
+    })
+  const setRowProject = (r: SalesInvoiceListRow, projectId: string | null) =>
+    setRows(prev => prev.map(x => (x.id === r.id && x.source === r.source ? { ...x, project_id: projectId } : x)))
+
+  const changeProject = async (r: SalesInvoiceListRow, projectId: string | null) => {
+    const prev = r.project_id ?? null
+    setRowProject(r, projectId)
+    try {
+      await assignProject(r, projectId)
+      toast.success(projectId ? 'Dołączono do projektu' : 'Odłączono od projektu')
+    } catch (e) {
+      setRowProject(r, prev)
+      toast.error((e as Error).message)
+    }
+  }
+
+  const createProjectFor = async (r: SalesInvoiceListRow, name: string) => {
+    try {
+      const p = await createCompanyProject(companyId, name)
+      setProjects(list => [p, ...list])
+      await assignProject(r, p.id)
+      setRowProject(r, p.id)
+      toast.success(`Utworzono projekt „${p.name}” i dołączono fakturę`)
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
+    }
+  }
+
+  const stats = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    const real = rows.filter(r => r.status === 'issued' && r.kind !== 'PRO')
+    const pln = real.filter(r => (r.currency || 'PLN') === 'PLN')
+    const r2 = (n: number) => Math.round(n * 100) / 100
+    const left = (r: SalesInvoiceListRow) => (r.payment_status === 'paid' ? 0 : Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0)))
+    const overdue = pln.filter(r => left(r) > 0 && r.due_date && r.due_date < today)
+    return {
+      count: real.length,
+      drafts: rows.filter(r => r.status === 'draft').length,
+      foreign: real.length - pln.length,
+      net: r2(pln.reduce((s, r) => s + Number(r.net_total), 0)),
+      vat: r2(pln.reduce((s, r) => s + Number(r.vat_total), 0)),
+      gross: r2(pln.reduce((s, r) => s + Number(r.gross_total), 0)),
+      due: r2(pln.reduce((s, r) => s + left(r), 0)),
+      overdue: r2(overdue.reduce((s, r) => s + left(r), 0)),
+      overdueCount: overdue.length,
+    }
+  }, [rows])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -179,6 +261,26 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         <UnpaidToggle value={unpaid} onChange={setUnpaid} />
       </div>
 
+      <CollapsibleStats
+        storageKey="sales"
+        summary={`${stats.count} faktur · ${money(stats.gross, 'PLN')} brutto · do zapłaty ${money(stats.due, 'PLN')}`}
+      >
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatCard label="Faktury" value={String(stats.count)} hint={stats.drafts ? `+ ${stats.drafts} szkic(e)` : undefined} />
+          <StatCard label="Sprzedaż brutto" value={money(stats.gross, 'PLN')} hint={`netto ${money(stats.net, 'PLN')}`} />
+          <StatCard label="VAT należny" value={money(stats.vat, 'PLN')} />
+          <StatCard
+            label="Do zapłaty"
+            value={money(stats.due, 'PLN')}
+            hint={stats.overdueCount ? `po terminie: ${money(stats.overdue, 'PLN')} (${stats.overdueCount})` : 'nic po terminie'}
+            danger={stats.overdueCount > 0}
+          />
+        </div>
+        {stats.foreign > 0 && (
+          <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
+        )}
+      </CollapsibleStats>
+
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />
         <Select value={status} onValueChange={setStatus}>
@@ -222,8 +324,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
+        <div className="overflow-hidden rounded-lg border">
+          <Table className="[&_td]:px-2 [&_th]:px-2 2xl:[&_td]:px-3 2xl:[&_th]:px-3">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
@@ -234,52 +336,75 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                   />
                 </TableHead>
                 <TableHead>Numer</TableHead>
-                <TableHead>Data</TableHead>
+                <TableHead className="hidden 2xl:table-cell">Data</TableHead>
                 <TableHead>Nabywca</TableHead>
-                <TableHead className="text-right">Brutto</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead className="hidden text-right 2xl:table-cell">Netto</TableHead>
+                <TableHead className="hidden text-right 2xl:table-cell">VAT</TableHead>
+                <TableHead className="text-right">Razem</TableHead>
+                <TableHead>Projekt</TableHead>
                 <TableHead>Płatność</TableHead>
-                <TableHead>KSeF</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map(r => {
                 const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
+                const href = r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`
+                const stop = (e: React.SyntheticEvent) => e.stopPropagation()
                 return (
-                  <TableRow key={`${r.source}-${r.id}`} className={r.status === 'cancelled' ? 'opacity-50' : ''}>
-                    <TableCell>
+                  <TableRow
+                    key={`${r.source}-${r.id}`}
+                    className={`cursor-pointer ${r.status === 'cancelled' ? 'opacity-50' : ''}`}
+                    onClick={() => router.push(href)}
+                  >
+                    <TableCell onClick={stop}>
                       {sendable(r) && (
                         <Checkbox checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} aria-label="Zaznacz" />
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium">
-                      <Link
-                        href={r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`}
-                        className="hover:underline"
-                      >
+                    <TableCell className="max-w-[10rem] font-medium 2xl:max-w-[14rem]">
+                      <Link href={href} onClick={stop} className="block truncate hover:underline" title={r.number ?? undefined}>
                         {r.number ?? 'szkic'}
                       </Link>
-                      {r.source === 'ksef' && (
-                        <Badge variant="outline" className="ml-2" title="Wystawiona poza aplikacją, pobrana z KSeF">
-                          z KSeF
-                        </Badge>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        <span className="text-xs font-normal text-muted-foreground 2xl:hidden">{fmtDate(r.issue_date)}</span>
+                          {r.source === 'ksef' && (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[10px]" title="Wystawiona poza aplikacją, pobrana z KSeF">
+                              z KSeF
+                            </Badge>
+                          )}
+                          {KIND_BADGE[r.kind] && (
+                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                              {KIND_BADGE[r.kind]}
+                            </Badge>
+                          )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden whitespace-nowrap 2xl:table-cell">{fmtDate(r.issue_date)}</TableCell>
+                    <TableCell className="max-w-[10rem] text-sm 2xl:max-w-[16rem]">
+                      <div className="truncate" title={r.buyer_name ?? undefined}>{r.buyer_name}</div>
+                      <div className="text-muted-foreground">{r.buyer_nip ?? r.buyer_tax_id ?? ''}</div>
+                    </TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-right 2xl:table-cell">{money(r.net_total, r.currency)}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-right 2xl:table-cell">{money(r.vat_total, r.currency)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-bold">{money(r.gross_total, r.currency)}</TableCell>
+                    <TableCell onClick={stop} className="w-[9rem] 2xl:w-[10.5rem]">
+                      {r.status === 'issued' && r.kind !== 'PRO' ? (
+                        <div className="w-[8.5rem] 2xl:w-[10rem]">
+                          <ProjectSelect
+                            compact
+                            projects={projects}
+                            value={r.project_id ?? null}
+                            onChange={pid => changeProject(r, pid)}
+                            onCreate={name => createProjectFor(r, name)}
+                          />
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
                       )}
-                      {r.kind === 'KOR' && <Badge variant="secondary" className="ml-2">korekta</Badge>}
-                      {r.kind === 'ZAL' && <Badge variant="secondary" className="ml-2">zaliczkowa</Badge>}
-                      {r.kind === 'ROZ' && <Badge variant="secondary" className="ml-2">końcowa</Badge>}
-                      {r.kind === 'PRO' && <Badge variant="secondary" className="ml-2">proforma</Badge>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{r.issue_date}</TableCell>
-                    <TableCell className="max-w-[260px]">
-                      <div className="truncate">{r.buyer_name}</div>
-                      <div className="text-xs text-muted-foreground">{r.buyer_nip ?? r.buyer_tax_id ?? ''}</div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">{money(r.gross_total, r.currency)}</TableCell>
-                    <TableCell>
-                      <Badge variant={r.status === 'issued' ? 'default' : 'outline'}>{INVOICE_STATUS[r.status]}</Badge>
-                    </TableCell>
-                    <TableCell>
+                    <TableCell onClick={stop}>
                       {r.status === 'issued' && (
                         <button
                           type="button"
@@ -300,12 +425,17 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     </TableCell>
                     <TableCell>
                       {r.status === 'issued' && r.kind !== 'PRO' ? (
-                        <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>
-                          {ks.label}
+                        <Badge
+                          variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}
+                          title={r.ksef_error ?? undefined}
+                        >
+                          {r.ksef_status === 'accepted' ? 'w KSeF' : ks.label}
                         </Badge>
-                      ) : null}
+                      ) : (
+                        <Badge variant="outline">{INVOICE_STATUS[r.status]}</Badge>
+                      )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={stop}>
                       {deletable(r) && (
                         <Button
                           variant="ghost"

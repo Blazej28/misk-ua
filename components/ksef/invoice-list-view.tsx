@@ -14,6 +14,7 @@ import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
 import { InvoiceTable } from './invoice-table'
+import { CollapsibleStats } from '@/components/invoicing/collapsible-stats'
 import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceImportModal } from './invoice-import-modal'
@@ -473,12 +474,17 @@ export function InvoiceListView({
       )}
 
       {/* Summary Cards */}
-      <InvoiceSummaryCards
-        totalCount={summary.totalCount}
-        totalSales={summary.totalSales}
-        totalPurchases={summary.totalPurchases}
-        totalVat={summary.totalVat}
-      />
+      <CollapsibleStats
+        storageKey={fixedSubjectType ?? 'ksef'}
+        summary={`${summary.totalCount} faktur · ${Number(summary.totalGross ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł brutto`}
+      >
+        <InvoiceSummaryCards
+          totalCount={summary.totalCount}
+          totalSales={summary.totalSales}
+          totalPurchases={summary.totalPurchases}
+          totalVat={summary.totalVat}
+        />
+      </CollapsibleStats>
 
       {/* Filters */}
       <InvoiceFilters
