@@ -44,11 +44,12 @@ Wypisz WSZYSTKIE operacje z tych stron, w kolejności z dokumentu, niczego nie p
 Odpowiedz wyłącznie liniami tekstu, bez komentarzy i bez bloków kodu. Pola oddzielaj znakiem |, a znak | wewnątrz tekstu zamień na /.
 Każda operacja to jedna linia:
 T|data RRRR-MM-DD|kwota|waluta|kontrahent|rachunek kontrahenta|tytuł|numer referencyjny
-- data: data księgowania (gdy brak, data operacji).
+- data: data księgowania (gdy brak, data operacji). Rok przepisz dokładnie z dokumentu; gdy w wierszu jest tylko dzień i miesiąc, weź rok z okresu wyciągu. Uważaj, by nie zamienić dnia z miesiącem.
 - kwota: wpływ (uznanie, "Ma") dodatnia, wydatek (obciążenie, "Winien") ujemna; kropka dziesiętna, bez separatorów tysięcy.
 - kontrahent: nadawca wpływu albo odbiorca wydatku; puste pole, gdy brak. Tytuł z numerami faktur, jeśli są.
 Dodatkowo, jeśli występują na tych stronach:
 A|numer rachunku, którego dotyczy wyciąg
+P|początek okresu wyciągu RRRR-MM-DD|koniec okresu RRRR-MM-DD
 O|saldo początkowe
 C|saldo końcowe
 Pomiń wiersze sald, sum i podsumowań — to nie są operacje.
@@ -85,17 +86,19 @@ interface ChunkResult {
   account: string | null
   opening: number | null
   closing: number | null
+  period: { from: string; to: string } | null
   rows: unknown[]
 }
 
 /** Parsuje odpowiedź modelu w formacie linii T|…, A|…, O|…, C|…, X. */
 export function parseAiLines(text: string): ChunkResult {
-  const r: ChunkResult = { notStatement: false, account: null, opening: null, closing: null, rows: [] }
+  const r: ChunkResult = { notStatement: false, account: null, opening: null, closing: null, period: null, rows: [] }
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim().replace(/^[-*]\s*/, '')
     const f = line.split('|').map(x => x.trim())
     if (f[0] === 'X' && f.length === 1) r.notStatement = true
     else if (f[0] === 'A') r.account = r.account ?? (f[1] || null)
+    else if (f[0] === 'P' && /^\d{4}-\d{2}-\d{2}$/.test(f[1] ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(f[2] ?? '') && f[1] <= f[2]) r.period = r.period ?? { from: f[1], to: f[2] }
     else if (f[0] === 'O') r.opening = r.opening ?? num(f[1])
     else if (f[0] === 'C') r.closing = num(f[1]) ?? r.closing
     else if (f[0] === 'T' && f.length >= 3) {
@@ -172,6 +175,8 @@ export interface PdfPreview extends Omit<ParsedStatement, 'format'> {
   format: 'pdf'
   opening_balance: number | null
   closing_balance: number | null
+  /** Okres wyciągu z nagłówka PDF (jeśli AI go odczytało). */
+  period: { from: string; to: string } | null
 }
 
 export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
@@ -180,7 +185,7 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
   const parts = await Promise.all(chunks.map(c => readChunk(c, signal)))
   const warnings: string[] = []
   if (parts.every(p => p.notStatement || !p.rows.length) && parts.some(p => p.notStatement)) {
-    return { format: 'pdf', account: null, transactions: [], opening_balance: null, closing_balance: null, warnings: ['Ten PDF nie wygląda na wyciąg bankowy'] }
+    return { format: 'pdf', account: null, transactions: [], opening_balance: null, closing_balance: null, period: null, warnings: ['Ten PDF nie wygląda na wyciąg bankowy'] }
   }
   const { transactions, skipped } = sanitizeTx(parts.flatMap(p => p.rows))
   if (skipped) warnings.push(`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`)
@@ -194,5 +199,6 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
   }
   const accRaw = parts.find(p => p.account)?.account
   const acc = accRaw?.replace(/[\s-]/g, '').toUpperCase() || null
-  return { format: 'pdf', account: acc, transactions, opening_balance: ob, closing_balance: cb, warnings }
+  const period = parts.find(p => p.period)?.period ?? null
+  return { format: 'pdf', account: acc, transactions, opening_balance: ob, closing_balance: cb, period, warnings }
 }

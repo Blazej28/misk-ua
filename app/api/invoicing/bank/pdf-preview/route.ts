@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { checkPdf, parsePdfStatement, PDF_MAX_BYTES } from '@/lib/bank/pdf'
-import { accountKey, assignKeys, existingKeys, fileHash, previousUpload } from '@/lib/bank/dedupe'
+import { accountKey, assignKeys, existingKeys, fileHash, previousUpload, similarExisting } from '@/lib/bank/dedupe'
+import { checkDates, dateWarnings, periodFromFileName } from '@/lib/bank/dates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -28,10 +29,14 @@ export async function POST(request: NextRequest) {
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
   try {
-    const preview = await parsePdfStatement(buf)
-    if (!preview.transactions.length) {
-      return NextResponse.json({ error: preview.warnings[0] ?? 'W PDF nie znaleziono operacji' }, { status: 422 })
+    const parsed = await parsePdfStatement(buf)
+    if (!parsed.transactions.length) {
+      return NextResponse.json({ error: parsed.warnings[0] ?? 'W PDF nie znaleziono operacji' }, { status: 422 })
     }
+    // Daty spoza okresu wyciągu (zły rok, zamieniony dzień z miesiącem) — poprawa albo „do weryfikacji”
+    const period = parsed.period ?? periodFromFileName(file.name)
+    const dates = checkDates(parsed.transactions, period)
+    const preview = { ...parsed, period, transactions: dates.transactions }
     // Ten sam rachunek co przy zapisie: z wyciągu, a gdy go nie ma — wybrany rachunek firmy
     const supabase = createServiceRoleClient()
     const selected = String(form.get('bank_account_id') ?? '')
@@ -41,11 +46,16 @@ export async function POST(request: NextRequest) {
     const have = await existingKeys(supabase, companyId, keys).catch(() => new Set<string>())
     const hash = fileHash(buf)
     const before = await previousUpload(supabase, companyId, hash)
-    const transactions = preview.transactions.map((t, i) => ({ ...t, duplicate: have.has(keys[i]) }))
+    // Ta sama operacja zapisana wcześniej z inną datą (pomyłka odczytu roku albo dnia/miesiąca)
+    const similar = await similarExisting(supabase, companyId, acc, preview.transactions, have, keys).catch(() => new Set<number>())
+    // Identyczny plik był już wgrany: wszystko z niego jest w systemie (różnice to tylko pomyłki ponownego odczytu)
+    const transactions = preview.transactions.map((t, i) => ({ ...t, duplicate: !!before || have.has(keys[i]) || similar.has(i) }))
     const dup = transactions.filter(t => t.duplicate).length
     const warnings = [
-      ...(before ? [`Ten plik był już wgrany ${before}.`] : []),
-      ...(dup ? [`${dup} z ${transactions.length} operacji już jest w systemie — są odznaczone i nie zostaną zapisane drugi raz.`] : []),
+      ...(before ? [`Ten plik był już wgrany ${before} — wszystkie operacje są odznaczone, żeby nie zapisać ich drugi raz.`] : []),
+      ...(!before && dup ? [`${dup} z ${transactions.length} operacji już jest w systemie — są odznaczone i nie zostaną zapisane drugi raz.`] : []),
+      ...(!before && similar.size ? [`${similar.size} z nich jest w systemie z inną datą (pomyłka roku albo dnia z miesiącem) — też są odznaczone.`] : []),
+      ...dateWarnings(dates, period),
       ...preview.warnings,
     ]
     return NextResponse.json({ ...preview, transactions, warnings, duplicates: dup, file_hash: hash, file_name: file.name.slice(0, 200) })

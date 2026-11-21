@@ -12,10 +12,13 @@ export interface BankInfo {
 }
 
 export const BANKS: BankInfo[] = [
+  // PKO ma dwa serwisy: iPKO (mniejsze firmy, JDG, klienci indywidualni) i iPKO biznes (firmy z umową na iPKO biznes).
+  // Wejście na zły serwis kończy się stroną błędu logowania, więc przy pierwszym użyciu pytamy, z którego korzystasz.
+  { key: 'pko-ipko', name: 'PKO Bank Polski (iPKO)', codes: ['1020'], url: 'https://www.ipko.pl', exportHint: 'Moje finanse → Historia → Pobierz / Eksportuj → MT940, CSV albo PDF' },
   { key: 'pko', name: 'PKO Bank Polski (iPKO biznes)', codes: ['1020'], url: 'https://www.ipkobiznes.pl', exportHint: 'Historia rachunku → Eksportuj → MT940 lub CSV' },
   { key: 'pekao', name: 'Bank Pekao (PekaoBiznes24)', codes: ['1240'], url: 'https://www.pekaobiznes24.pl', exportHint: 'Rachunki → Historia → Eksport (MT940 / CSV)' },
   { key: 'mbank', name: 'mBank', codes: ['1140'], url: 'https://online.mbank.pl', exportHint: 'Historia → Eksportuj → CSV lub MT940' },
-  { key: 'santander', name: 'Santander Bank Polska (iBiznes24)', codes: ['1090'], url: 'https://www.ibiznes24.pl', exportHint: 'Historia → Eksport → MT940 / CSV' },
+  { key: 'santander', name: 'Erste Bank Polska, dawniej Santander (iBiznes24)', codes: ['1090'], url: 'https://www.ibiznes24.pl', exportHint: 'Historia → Eksport → MT940 / CSV' },
   { key: 'ing', name: 'ING Bank Śląski (ING Business)', codes: ['1050'], url: 'https://ingbusiness.pl', exportHint: 'Historia → Eksportuj → MT940 lub CSV' },
   { key: 'bnp', name: 'BNP Paribas (GOonline Biznes)', codes: ['1600', '2030', '1750'], url: 'https://goonline.bnpparibas.pl', exportHint: 'Historia → Pobierz → MT940 / CSV' },
   { key: 'millennium', name: 'Bank Millennium (Millenet)', codes: ['1160'], url: 'https://www.bankmillennium.pl', exportHint: 'Historia → Eksport → CSV / MT940' },

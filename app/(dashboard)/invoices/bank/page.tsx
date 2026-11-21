@@ -122,7 +122,6 @@ function BankStatements() {
 
   const account = accounts.find(a => a.id === accountId) ?? null
   const detected = useMemo(() => bankForAccount(account?.account_number), [account])
-  const bankUrl = account?.online_banking_url || detected?.url || null
   const hint = (account?.online_banking_url ? BANKS.find(b => account.online_banking_url?.startsWith(b.url)) : detected)?.exportHint
 
   const loadAccounts = useCallback(async () => {
@@ -182,7 +181,8 @@ function BankStatements() {
   }
 
   const openBank = () => {
-    if (bankUrl) window.open(bankUrl, '_blank', 'noopener,noreferrer')
+    // Zapisany adres otwieramy od razu; bez niego najpierw potwierdzenie banku/serwisu (np. iPKO czy iPKO biznes)
+    if (account?.online_banking_url) window.open(account.online_banking_url, '_blank', 'noopener,noreferrer')
     else {
       setBankChoice(detected?.key ?? '')
       setCustomUrl('')
@@ -604,6 +604,11 @@ function BankStatements() {
               <option value="other">Inny (wpiszę adres)</option>
             </select>
             {bankChoice === 'other' && <Input placeholder="https://…" value={customUrl} onChange={e => setCustomUrl(e.target.value)} />}
+            {bankChoice.startsWith('pko') && (
+              <p className="text-xs text-muted-foreground">
+                PKO ma dwa serwisy: <b>iPKO</b> (www.ipko.pl) dla większości małych firm i JDG oraz <b>iPKO biznes</b> (www.ipkobiznes.pl) dla firm z osobną umową na iPKO biznes. Wybierz ten, w którym się logujesz — zapamiętamy go dla tego rachunku.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Strona banku otworzy się w nowej karcie. Logujesz się tam jak zwykle, aplikacja nie widzi Twojego hasła ani konta.
             </p>

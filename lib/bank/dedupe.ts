@@ -69,3 +69,56 @@ export async function previousUpload(supabase: Db, companyId: string, hash: stri
   if (error || !data?.length) return null // brak kolumny przed migracją 022 → po prostu bez tej informacji
   return String(data[0].created_at).slice(0, 10)
 }
+
+const swapDM = (d: string) => {
+  const [y, m, day] = d.split('-')
+  return Number(day) <= 12 ? `${y}-${day}-${m}` : null
+}
+const shiftYear = (d: string, by: number) => `${Number(d.slice(0, 4)) + by}${d.slice(4)}`
+
+/**
+ * Operacje, których klucz jest nowy, ale ta sama kwota na tym samym rachunku jest już zapisana
+ * z datą różniącą się tylko rokiem (±1) albo zamianą dnia z miesiącem — typowa pomyłka odczytu PDF.
+ * Zwraca indeksy takich operacji.
+ */
+export async function similarExisting(
+  supabase: Db,
+  companyId: string,
+  acc: string,
+  txs: Pick<ParsedTx, 'booking_date' | 'amount' | 'currency'>[],
+  have: Set<string>,
+  keys: string[],
+): Promise<Set<number>> {
+  const out = new Set<number>()
+  const todo = txs.map((t, i) => ({ t, i })).filter(({ i }) => !have.has(keys[i]))
+  if (!todo.length) return out
+  const amounts = [...new Set(todo.map(({ t }) => t.amount))]
+  const rows: { booking_date: string; amount: number | string; currency: string; dedupe_key: string | null }[] = []
+  for (let i = 0; i < amounts.length; i += 200) {
+    const { data, error } = await supabase
+      .from('bank_transactions')
+      .select('booking_date, amount, currency, dedupe_key')
+      .eq('company_id', companyId)
+      .in('amount', amounts.slice(i, i + 200))
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+  }
+  const sameAcc = (k: string | null) => !k || acc === '-' || k.startsWith(`v2|${acc}|`) || k.startsWith('v2|-|')
+  const used = new Set<number>()
+  for (const { t, i } of todo) {
+    const alts = [swapDM(t.booking_date), shiftYear(t.booking_date, -1), shiftYear(t.booking_date, 1)].filter(Boolean) as string[]
+    const j = rows.findIndex(
+      (r, idx) =>
+        !used.has(idx) &&
+        Number(r.amount) === t.amount &&
+        (r.currency || 'PLN').toUpperCase() === t.currency.toUpperCase() &&
+        alts.includes(String(r.booking_date)) &&
+        sameAcc(r.dedupe_key),
+    )
+    if (j >= 0) {
+      used.add(j)
+      out.add(i)
+    }
+  }
+  return out
+}

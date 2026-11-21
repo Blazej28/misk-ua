@@ -108,6 +108,8 @@ export interface PreviewTx {
   title: string | null
   bank_ref: string | null
   duplicate?: boolean
+  /** Data spoza okresu wyciągu — do weryfikacji, domyślnie odznaczona. */
+  suspicious?: boolean
 }
 
 export interface PdfPreview {
@@ -137,7 +139,7 @@ export function PdfPreviewDialog({
   onSaved: (uncoveredImport: string | null) => void
 }) {
   // Operacje, które już są w systemie, są domyślnie odznaczone
-  const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: !t.duplicate, amountText: t.amount.toFixed(2) })))
+  const [rows, setRows] = useState(() => preview.transactions.map(t => ({ ...t, on: !t.duplicate && !t.suspicious, amountText: t.amount.toFixed(2) })))
   const [saving, setSaving] = useState(false)
   const chosen = rows.filter(r => r.on)
   const amountOf = (r: { amountText: string }) => Number(r.amountText.replace(/\s/g, '').replace(',', '.'))
@@ -151,8 +153,8 @@ export function PdfPreviewDialog({
     setSaving(true)
     try {
       // Wysyłamy całą listę (odznaczone w oryginalnej postaci) i indeksy odznaczonych, żeby klucze duplikatów zgadzały się z podglądem
-      const transactions = rows.map(({ on, amountText, duplicate: _d, ...t }, i) =>
-        on ? { ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) } : (({ duplicate: _x, ...o }) => o)(preview.transactions[i]),
+      const transactions = rows.map(({ on, amountText, duplicate: _d, suspicious: _s, ...t }, i) =>
+        on ? { ...t, amount: Number(amountText.replace(/\s/g, '').replace(',', '.')) } : (({ duplicate: _x, suspicious: _y, ...o }) => o)(preview.transactions[i]),
       )
       const exclude = rows.flatMap((r, i) => (r.on ? [] : [i]))
       const j = await api<ImportResult>('/api/invoicing/bank/import', {
@@ -212,6 +214,7 @@ export function PdfPreviewDialog({
               <div className="col-span-2 col-start-2 min-w-0 md:col-span-1 md:col-start-auto">
                 <div className="break-words text-sm font-medium">
                   {r.duplicate && <Badge variant="outline" className="mr-2 border-amber-400 text-amber-700 dark:text-amber-300">już jest w systemie</Badge>}
+                  {r.suspicious && <Badge variant="outline" className="mr-2 border-red-400 text-red-700 dark:text-red-300">do weryfikacji: data spoza okresu</Badge>}
                   {r.counterparty_name ?? '—'}
                 </div>
                 <div className="break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.title ?? ''}</div>
