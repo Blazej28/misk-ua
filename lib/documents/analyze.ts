@@ -50,6 +50,8 @@ type AiResult = z.infer<typeof Result>
 
 export interface DocumentAnalysis {
   verification: 'ok' | 'to_verify'
+  /** Rodzaj dokumentu wg AI (null, gdy nie odczytano) */
+  kind?: AiResult['kind'] | null
   note: string
   authority: TaxAuthority | null
   amount: number | null
@@ -209,6 +211,7 @@ export async function analyzeDocument(opts: {
     return {
       verification,
       note,
+      kind: ai.kind,
       authority,
       amount,
       currency,

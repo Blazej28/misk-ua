@@ -6,9 +6,10 @@ import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
-export const maxDuration = 60
+export const maxDuration = 120
 
 // Max file size: 15MB
 const MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -266,9 +267,32 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Informacja podatkowa od księgowej (PDF, dowolny wybrany typ): zobowiązania, „Do zapłaty”, dopasowanie przelewów
+      let taxInfo: { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null = null
+      if (
+        file &&
+        insertedDocument &&
+        __g.access.permissions.includes('finance') &&
+        looksLikeTaxInfo({ mime: file.type, kind: analysis?.kind, authority: taxAuthority, texts: [file.name, documentName, description] })
+      ) {
+        const r = await importTaxInfoPdf({
+          companyId,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          fileName: file.name,
+          userId: __g.access.user.id,
+          documentId: insertedDocument.id,
+        }).catch(() => null)
+        if (r?.ok) {
+          taxInfo = { items: r.items, matched: r.matched }
+          const { data: fresh } = await supabase.from('documents').select('*').eq('id', insertedDocument.id).maybeSingle()
+          if (fresh) Object.assign(insertedDocument, fresh)
+        } else if (r && r.mismatch) policyWarning = r.error
+      }
+
       return NextResponse.json({
         success: true,
         document: insertedDocument,
+        taxInfo,
         warning: policyWarning,
         policyMessage,
         message: 'Dokument został dodany.'

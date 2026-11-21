@@ -122,3 +122,14 @@ Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|
     expect(sameCompany({ company: 'X', nip: '6040226558' }, { name: 'Y', nip: '604-022-65-58' })).toBe(true)
   })
 })
+
+describe('informacja podatkowa dodana w „Moje dokumenty”', () => {
+  it('rozpoznaje kandydata niezależnie od wybranego typu dokumentu', async () => {
+    vi.mock('@/lib/tax/info-pdf-ai', () => ({ readTaxInfoPdf: vi.fn() }))
+    const { looksLikeTaxInfo } = await import('@/lib/tax/import')
+    expect(looksLikeTaxInfo({ mime: 'application/pdf', texts: ['informacja podatkowa 09.2026 CIT fachowcy.pdf'] })).toBe(true)
+    expect(looksLikeTaxInfo({ mime: 'application/pdf', authority: 'us', texts: ['skan.pdf'] })).toBe(true)
+    expect(looksLikeTaxInfo({ mime: 'application/pdf', kind: 'invoice', texts: ['FV 12/2026.pdf'] })).toBe(false)
+    expect(looksLikeTaxInfo({ mime: 'image/jpeg', texts: ['informacja podatkowa.jpg'] })).toBe(false)
+  })
+})
