@@ -45,7 +45,15 @@ import {
   ZoomOut,
   RotateCw,
   Landmark,
+  FolderKanban,
+  Link2,
+  StickyNote,
+  ShieldCheck,
 } from 'lucide-react'
+import { Textarea } from '@/components/ui/textarea'
+import type { ProjectChoice } from '@/components/invoicing/project-select'
+import { ProjectSelect } from '@/components/invoicing/project-select'
+import { DocumentLinksDialog, money, type DocRecord, type PaymentInfo } from '@/components/documents/document-links-dialog'
 import { useRouter } from 'next/navigation'
 import { importMessage, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
 import { formatDate } from '@/lib/utils'
@@ -70,6 +78,87 @@ interface Document {
   has_media?: boolean
   /** Wgrany wyciąg bankowy (z bank_imports) — otwiera listę operacji zamiast podglądu pliku. */
   bank?: { importId: string; total: number }
+  /** Dokument dodany w aplikacji (tabela documents): projekt, kwota, płatność. */
+  record?: DocRecord
+}
+
+interface DocumentRow {
+  id: string
+  company_id: string
+  file_name: string
+  file_url: string | null
+  mime_type: string | null
+  document_type: string | null
+  status: string
+  description: string | null
+  source: string | null
+  created_at: string
+  updated_at: string
+  project_id?: string | null
+  amount?: number | string | null
+  currency?: string | null
+  doc_date?: string | null
+  counterparty?: string | null
+  insurance_policy_id?: string | null
+  project?: { id: string; name: string } | null
+  payment?: PaymentInfo | null
+}
+
+/** Rodzaje dokumentów do wyboru przy dodawaniu. */
+const DOC_KINDS: { value: string; label: string }[] = [
+  { value: 'invoice', label: 'Faktura (spoza KSeF)' },
+  { value: 'receipt', label: 'Paragon' },
+  { value: 'policy', label: 'Polisa ubezpieczeniowa' },
+  { value: 'note', label: 'Notatka' },
+  { value: 'contract', label: 'Umowa' },
+  { value: 'other', label: 'Inny dokument' },
+  { value: 'bank_statement', label: 'Wyciąg bankowy' },
+]
+
+/** Dokument z tabeli documents jako wiersz listy. */
+function rowToDocument(r: DocumentRow): Document {
+  const type = r.document_type || 'other'
+  const amount = r.amount === null || r.amount === undefined || r.amount === '' ? null : Number(r.amount)
+  return {
+    id: r.id,
+    company_id: r.company_id,
+    file_name: r.file_name,
+    file_url: r.file_url || '',
+    file_type: r.mime_type === 'application/pdf' ? 'pdf' : r.mime_type || '',
+    media_content_type: r.mime_type || undefined,
+    category: type,
+    status: r.status,
+    message_body: r.description || undefined,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    source: 'upload',
+    record: {
+      id: r.id,
+      type,
+      name: r.file_name,
+      projectId: r.project_id ?? null,
+      amount,
+      currency: r.currency ?? null,
+      docDate: r.doc_date ?? null,
+      counterparty: r.counterparty ?? null,
+      payment: r.payment ? { ...r.payment, amount: r.payment.amount === undefined ? undefined : Number(r.payment.amount) } : null,
+      policyId: r.insurance_policy_id ?? null,
+    },
+  }
+}
+
+const EMPTY_META = {
+  name: '',
+  description: '',
+  amount: '',
+  docDate: '',
+  counterparty: '',
+  projectId: null as string | null,
+  addToPolicies: true,
+  policyNumber: '',
+  insurerName: '',
+  policyStart: '',
+  policyEnd: '',
 }
 
 interface BankImport {
@@ -113,7 +202,6 @@ export default function ClientDocumentsPage() {
   const router = useRouter()
   const [documents, setDocuments] = useState<Document[]>([])
   const [statements, setStatements] = useState<Document[]>([])
-  const [asStatements, setAsStatements] = useState(false)
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const [statementAccount, setStatementAccount] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -131,6 +219,14 @@ export default function ClientDocumentsPage() {
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
+  const [records, setRecords] = useState<Document[]>([])
+  const [projects, setProjects] = useState<ProjectChoice[]>([])
+  const [canFinance, setCanFinance] = useState(false)
+  const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
+  const [filterProject, setFilterProject] = useState<string>('')
+  const [docKind, setDocKind] = useState<string>('invoice')
+  const [meta, setMeta] = useState(EMPTY_META)
+  const setMetaField = <K extends keyof typeof EMPTY_META>(k: K, v: (typeof EMPTY_META)[K]) => setMeta(m => ({ ...m, [k]: v }))
 
   // Handle ?upload=1 parameter
   useEffect(() => {
@@ -180,6 +276,7 @@ export default function ClientDocumentsPage() {
     if (!activeCompany?.id) return
     try {
       const res = await fetch(`/api/invoicing/bank/imports?company_id=${encodeURIComponent(activeCompany.id)}`)
+      setCanFinance(res.ok)
       if (!res.ok) return setStatements([])
       const j = (await res.json()) as { imports: BankImport[] }
       setStatements(j.imports.map(i => importToDocument(i, activeCompany.id)))
@@ -191,6 +288,55 @@ export default function ClientDocumentsPage() {
     loadStatements()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCompany?.id])
+
+  // Dokumenty dodane w aplikacji (faktury spoza KSeF, paragony, polisy, notatki…)
+  const loadRecords = async () => {
+    if (!activeCompany?.id) return
+    try {
+      const res = await fetch(`/api/documents/list?companyId=${encodeURIComponent(activeCompany.id)}`)
+      if (!res.ok) return setRecords([])
+      const j = (await res.json()) as { documents: DocumentRow[] }
+      const list = j.documents.map(rowToDocument)
+      setRecords(list)
+      setLinksDoc(cur => (cur ? list.find(d => d.id === cur.id)?.record ?? cur : cur))
+    } catch {
+      setRecords([])
+    }
+  }
+  const loadProjects = async () => {
+    if (!activeCompany?.id) return
+    try {
+      const res = await fetch(`/api/projects?company_id=${encodeURIComponent(activeCompany.id)}`)
+      if (!res.ok) return setProjects([])
+      const j = (await res.json()) as { projects: ProjectChoice[] }
+      setProjects(j.projects.map(p => ({ id: p.id, name: p.name })))
+    } catch {
+      setProjects([])
+    }
+  }
+  useEffect(() => {
+    loadRecords()
+    loadProjects()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCompany?.id])
+
+  const createProject = async (name: string): Promise<ProjectChoice> => {
+    const res = await fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: activeCompany?.id, name }),
+    })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok || !j.project) {
+      toast.error(j.error || 'Nie udało się dodać projektu')
+      throw new Error(j.error || 'project')
+    }
+    const p = { id: j.project.id as string, name: j.project.name as string }
+    setProjects(list => [p, ...list])
+    toast.success(`Dodano projekt „${p.name}”`)
+    return p
+  }
+  const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
 
   const openStatement = (doc: Document) => {
     if (doc.bank) router.push(`/invoices/bank?import=${doc.bank.importId}&filter=all`)
@@ -244,16 +390,19 @@ export default function ClientDocumentsPage() {
   }
 
   // Filter by search query and filters
-  const allDocuments = [...documents, ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const allDocuments = [...documents, ...records, ...statements].sort((a, b) => b.created_at.localeCompare(a.created_at))
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
       doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase()))
+      (doc.message_body && doc.message_body.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (!!doc.record?.counterparty && doc.record.counterparty.toLowerCase().includes(searchQuery.toLowerCase()))
     
     const matchesStatus = !filterStatus || doc.status === filterStatus
     const matchesCategory = !filterCategory || doc.category === filterCategory
     const matchesSource = !filterSource || doc.source === filterSource
+    const matchesProject =
+      !filterProject || (filterProject === 'none' ? !doc.record?.projectId : doc.record?.projectId === filterProject)
     
     let matchesDate = true
     if (filterDateFrom || filterDateTo) {
@@ -269,7 +418,7 @@ export default function ClientDocumentsPage() {
       }
     }
     
-    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesDate
+    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesDate
   })
 
   const getStatusBadge = (status: string) => {
@@ -282,6 +431,8 @@ export default function ClientDocumentsPage() {
         return <Badge className="bg-red-100 text-red-700">Odrzucony</Badge>
       case 'identified':
         return <Badge className="bg-blue-100 text-blue-700">Rozpoznany</Badge>
+      case 'received':
+        return <Badge className="bg-blue-100 text-blue-700">Przyjęty</Badge>
       case 'received_from_whatsapp':
         return <Badge className="bg-green-100 text-green-700">Odebrany z WhatsApp</Badge>
       default:
@@ -297,17 +448,23 @@ export default function ClientDocumentsPage() {
       'other': 'Inne',
       'unknown': 'Nieznany',
       'bank_statement': 'Wyciąg bankowy',
+      'policy': 'Polisa',
+      'note': 'Notatka',
+      'sales_invoice': 'Faktura sprzedaży',
+      'cost_invoice': 'Faktura kosztowa',
     }
     return categories[category] || category
   }
 
-  const getSourceIcon = (source: string) => {
+  const getSourceIcon = (source: string, category?: string) => {
     if (source === 'whatsapp') {
       return <MessageSquare className="h-4 w-4 text-green-600" />
     }
     if (source === 'bank') {
       return <Landmark className="h-4 w-4 text-blue-600" />
     }
+    if (category === 'note') return <StickyNote className="h-4 w-4 text-amber-600" />
+    if (category === 'policy') return <ShieldCheck className="h-4 w-4 text-indigo-600" />
     return <FileText className="h-4 w-4 text-muted-foreground" />
   }
 
@@ -330,8 +487,9 @@ export default function ClientDocumentsPage() {
     if (!files) return
     const list = Array.from(files)
     setUploadedFiles(list)
-    // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”) od razu zaznaczają import wyciągu
-    setAsStatements(list.some(looksLikeStatement))
+    // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”) od razu ustawiają rodzaj „Wyciąg bankowy”
+    if (list.some(looksLikeStatement)) setDocKind('bank_statement')
+    else if (docKind === 'bank_statement') setDocKind('invoice')
   }
 
   /** Domyślny rachunek firmy — dla CSV bez numeru rachunku w pliku (jak na stronie Wyciągi bankowe). */
@@ -371,50 +529,63 @@ export default function ClientDocumentsPage() {
     return rest
   }
 
-  const handleUpload = async () => {
-    if (uploadedFiles.length === 0) return
+  const resetUpload = () => {
+    setShowUploadModal(false)
+    setUploadedFiles([])
+    setDocKind('invoice')
+    setMeta(EMPTY_META)
+  }
+
+  /** Jeden dokument (plik albo notatka bez pliku) z danymi z formularza. */
+  const uploadDocument = async (file: File | null) => {
     if (!activeCompany) return
+    const formData = new FormData()
+    if (file) formData.append('file', file)
+    formData.append('companyId', activeCompany.id)
+    formData.append('documentType', docKind)
+    if (meta.name.trim()) formData.append('documentName', meta.name.trim())
+    if (meta.description.trim()) formData.append('description', meta.description.trim())
+    if (meta.amount.trim()) formData.append('amount', meta.amount.trim())
+    if (meta.docDate) formData.append('docDate', meta.docDate)
+    if (meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
+    if (meta.projectId) formData.append('projectId', meta.projectId)
+    if (docKind === 'policy' && meta.addToPolicies && canFinance) {
+      formData.append('addToPolicies', '1')
+      formData.append('policyNumber', meta.policyNumber.trim())
+      formData.append('insurerName', meta.insurerName.trim())
+      formData.append('policyStart', meta.policyStart)
+      formData.append('policyEnd', meta.policyEnd)
+    }
+    const response = await fetch('/api/documents/upload', { method: 'POST', body: formData })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || !data.success) throw new Error(data.error || 'Nie udało się przesłać dokumentu')
+    if (data.warning) toast.warning(data.warning)
+  }
+
+  const isNote = docKind === 'note'
+  const isStatement = docKind === 'bank_statement'
+  const canSubmit = uploadedFiles.length > 0 || (isNote && (meta.name.trim() || meta.description.trim()))
+
+  const handleUpload = async () => {
+    if (!canSubmit || !activeCompany) return
 
     setUploading(true)
     try {
-      const docs = asStatements ? await importStatements(uploadedFiles) : uploadedFiles
-      if (!docs.length) {
-        setShowUploadModal(false)
-        setUploadedFiles([])
-        setAsStatements(false)
+      if (isStatement) {
+        const rest = await importStatements(uploadedFiles)
+        if (rest.length) toast.error(`Te pliki nie wyglądają na wyciągi: ${rest.map(f => f.name).join(', ')}. Wybierz dla nich inny rodzaj dokumentu.`)
+        resetUpload()
         return
       }
-      for (const file of docs) {
-        const formData = new FormData()
-        formData.append('file', file)
-        formData.append('companyId', activeCompany.id)
-        formData.append('companyName', activeCompany.name)
-        
-        const response = await fetch('/api/documents/upload', {
-          method: 'POST',
-          body: formData,
-        })
-        
-        const data = await response.json()
-        
-        if (!response.ok || !data.success) {
-          throw new Error(data.error || 'Nie udało się przesłać dokumentu')
-        }
-        
-        console.log('[v0] Document uploaded successfully:', data.document?.id)
+      if (!uploadedFiles.length) {
+        await uploadDocument(null)
+        toast.success('Notatka zapisana')
+      } else {
+        for (const file of uploadedFiles) await uploadDocument(file)
+        toast.success(`Przesłano ${uploadedFiles.length} dokument(y)`)
       }
-      
-      // Success - show toast and reload
-      toast.success(`Przesłano ${docs.length} dokument(y)`)
-      
-      // Reset state
-      setShowUploadModal(false)
-      setUploadedFiles([])
-      
-      // Reload documents after short delay
-      setTimeout(() => {
-        window.location.reload()
-      }, 500)
+      resetUpload()
+      await loadRecords()
     } catch (error) {
       console.error('[v0] Upload error:', error)
       toast.error(error instanceof Error ? error.message : 'Nie udało się przesłać dokumentu')
@@ -527,6 +698,8 @@ export default function ClientDocumentsPage() {
                 <option value="invoice">Faktura</option>
                 <option value="receipt">Paragon</option>
                 <option value="contract">Umowa</option>
+                <option value="policy">Polisa</option>
+                <option value="note">Notatka</option>
                 <option value="bank_statement">Wyciąg bankowy</option>
                 <option value="other">Inne</option>
               </select>
@@ -538,9 +711,23 @@ export default function ClientDocumentsPage() {
               >
                 <option value="">Wszystkie źródła</option>
                 <option value="whatsapp">WhatsApp</option>
-                <option value="upload">Upload</option>
+                <option value="upload">Dodane ręcznie</option>
                 <option value="bank">Wyciągi z banku</option>
               </select>
+
+              {projects.length > 0 && (
+                <select
+                  value={filterProject}
+                  onChange={(e) => setFilterProject(e.target.value)}
+                  className="px-3 py-2 rounded-md border bg-background text-sm"
+                >
+                  <option value="">Wszystkie projekty</option>
+                  <option value="none">Bez projektu</option>
+                  {projects.map(p => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              )}
 
               <input 
                 type="date"
@@ -558,7 +745,7 @@ export default function ClientDocumentsPage() {
                 placeholder="Do"
               />
 
-              {(filterStatus || filterCategory || filterSource || filterDateFrom || filterDateTo) && (
+              {(filterStatus || filterCategory || filterSource || filterProject || filterDateFrom || filterDateTo) && (
                 <Button 
                   variant="outline"
                   size="sm"
@@ -566,6 +753,7 @@ export default function ClientDocumentsPage() {
                     setFilterStatus('')
                     setFilterCategory('')
                     setFilterSource('')
+                    setFilterProject('')
                     setFilterDateFrom('')
                     setFilterDateTo('')
                   }}
@@ -615,7 +803,7 @@ export default function ClientDocumentsPage() {
                     onClick={() => openPreview(doc)}
                   >
                     <TableCell>
-                      {getSourceIcon(doc.source)}
+                      {getSourceIcon(doc.source, doc.category)}
                     </TableCell>
                     <TableCell className="font-medium">
                       <div className="flex flex-col">
@@ -623,6 +811,32 @@ export default function ClientDocumentsPage() {
                         {doc.message_body && (
                           <span className="text-xs text-muted-foreground truncate max-w-[200px]">
                             {doc.message_body}
+                          </span>
+                        )}
+                        {doc.record && (
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal">
+                            {doc.record.amount !== null && (
+                              <span className="text-muted-foreground">{money(doc.record.amount, doc.record.currency ?? 'PLN')}</span>
+                            )}
+                            {doc.record.counterparty && <span className="text-muted-foreground">· {doc.record.counterparty}</span>}
+                            {doc.record.projectId && (
+                              <Badge variant="outline" className="gap-1 font-normal">
+                                <FolderKanban className="h-3 w-3" />
+                                {projectName(doc.record.projectId)}
+                              </Badge>
+                            )}
+                            {doc.record.payment && (
+                              <Badge className="gap-1 bg-green-100 font-normal text-green-700 hover:bg-green-100">
+                                <Link2 className="h-3 w-3" />
+                                Opłacony{doc.record.payment.booking_date ? ` ${formatDate(doc.record.payment.booking_date)}` : ''}
+                              </Badge>
+                            )}
+                            {doc.record.policyId && (
+                              <Badge variant="outline" className="gap-1 font-normal">
+                                <ShieldCheck className="h-3 w-3" />
+                                W „Moje polisy”
+                              </Badge>
+                            )}
                           </span>
                         )}
                       </div>
@@ -642,6 +856,18 @@ export default function ClientDocumentsPage() {
                             {doc.bank ? <Landmark className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
                             {doc.bank ? 'Otwórz operacje' : 'Podgląd'}
                           </DropdownMenuItem>
+                          {doc.record && (
+                            <DropdownMenuItem onClick={() => setLinksDoc(doc.record!)}>
+                              <Link2 className="h-4 w-4 mr-2" />
+                              Projekt i płatność
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record?.policyId && (
+                            <DropdownMenuItem onClick={() => router.push('/client/insurance')}>
+                              <ShieldCheck className="h-4 w-4 mr-2" />
+                              Otwórz w „Moje polisy”
+                            </DropdownMenuItem>
+                          )}
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
                               <ExternalLink className="h-4 w-4 mr-2" />
@@ -705,6 +931,56 @@ export default function ClientDocumentsPage() {
                     {formatDate(previewDoc.created_at)}
                   </p>
                 </div>
+                {previewDoc.record?.amount !== null && previewDoc.record?.amount !== undefined && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Kwota</p>
+                    <p className="font-medium">{money(previewDoc.record.amount, previewDoc.record.currency ?? 'PLN')}</p>
+                  </div>
+                )}
+                {previewDoc.record?.docDate && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Data dokumentu</p>
+                    <p className="font-medium">{formatDate(previewDoc.record.docDate)}</p>
+                  </div>
+                )}
+                {previewDoc.record?.counterparty && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Kontrahent</p>
+                    <p className="font-medium truncate">{previewDoc.record.counterparty}</p>
+                  </div>
+                )}
+                {previewDoc.record && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Projekt</p>
+                    <p className="font-medium truncate">{projectName(previewDoc.record.projectId) ?? '—'}</p>
+                  </div>
+                )}
+                {previewDoc.record && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Płatność</p>
+                    <p className="font-medium">
+                      {previewDoc.record.payment
+                        ? `Podpięta${previewDoc.record.payment.booking_date ? ` (${formatDate(previewDoc.record.payment.booking_date)})` : ''}`
+                        : 'Brak'}
+                    </p>
+                  </div>
+                )}
+                {previewDoc.record && (
+                  <div className="flex items-end">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const r = previewDoc.record!
+                        closePreview()
+                        setLinksDoc(r)
+                      }}
+                    >
+                      <Link2 className="h-4 w-4 mr-1" />
+                      Projekt i płatność
+                    </Button>
+                  </div>
+                )}
                 {previewDoc.sender_phone && (
                   <div>
                     <p className="text-xs text-muted-foreground">Nadawca</p>
@@ -719,8 +995,10 @@ export default function ClientDocumentsPage() {
               {/* Treść wiadomości (jeśli istnieje) */}
               {previewDoc.message_body && (
                 <div className="p-4 bg-green-50 border border-green-200 rounded-lg flex-shrink-0">
-                  <p className="text-xs text-green-700 mb-1 font-medium">Treść wiadomości WhatsApp:</p>
-                  <p className="text-sm text-green-900">{previewDoc.message_body}</p>
+                  <p className="text-xs text-green-700 mb-1 font-medium">
+                    {previewDoc.source === 'whatsapp' ? 'Treść wiadomości WhatsApp:' : previewDoc.category === 'note' ? 'Treść notatki:' : 'Opis:'}
+                  </p>
+                  <p className="text-sm text-green-900 whitespace-pre-wrap">{previewDoc.message_body}</p>
                 </div>
               )}
 
@@ -850,52 +1128,136 @@ export default function ClientDocumentsPage() {
       </Dialog>
 
       {/* Upload Modal */}
-      <Dialog open={showUploadModal} onOpenChange={setShowUploadModal}>
-        <DialogContent>
+      <Dialog open={showUploadModal} onOpenChange={open => (open ? setShowUploadModal(true) : !uploading && resetUpload())}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Dodaj dokument</DialogTitle>
           </DialogHeader>
-          
+
           <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="docKind">Rodzaj dokumentu</label>
+              <select
+                id="docKind"
+                value={docKind}
+                onChange={e => setDocKind(e.target.value)}
+                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              >
+                {DOC_KINDS.map(k => (
+                  <option key={k.value} value={k.value}>{k.label}</option>
+                ))}
+              </select>
+            </div>
+
             {/* File Input */}
-            <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-8 text-center cursor-pointer hover:border-muted-foreground/50 transition"
+            <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 text-center cursor-pointer hover:border-muted-foreground/50 transition"
               onClick={() => document.getElementById('fileInput')?.click()}
             >
               <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-              <p className="font-medium">Kliknij aby wybrać pliki</p>
-              <p className="text-sm text-muted-foreground">Lub przeciągnij pliki tutaj</p>
+              <p className="font-medium">{isNote ? 'Załącz plik (opcjonalnie)' : 'Kliknij aby wybrać pliki'}</p>
+              <p className="text-sm text-muted-foreground">
+                {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 15 MB)'}
+              </p>
               <input
                 id="fileInput"
                 type="file"
-                multiple
+                multiple={!isNote}
                 hidden
                 onChange={(e) => handleFileSelect(e.target.files)}
-                accept="image/*,.pdf,.doc,.docx,.csv,.txt,.sta,.mt940,.940,.xml,.exp"
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.sta,.mt940,.940,.xml,.exp"
               />
             </div>
 
-            <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
-              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={asStatements} onChange={e => setAsStatements(e.target.checked)} />
-              <span>
-                <span className="font-medium">To są wyciągi bankowe</span>
-                <span className="block text-muted-foreground">
-                  MT940, camt.053 (XML), CSV albo PDF z banku. Operacje trafią do Wyciągów bankowych i zostaną dopasowane do faktur. PDF pokażemy najpierw do sprawdzenia, a operacji, które już są, nie zapiszemy drugi raz.
-                </span>
-              </span>
-            </label>
-
             {/* Selected Files */}
             {uploadedFiles.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Wybrane pliki:</p>
-                <div className="space-y-1">
-                  {uploadedFiles.map((file) => (
-                    <div key={file.name} className="text-sm text-muted-foreground flex items-center gap-2">
-                      <FileText className="h-4 w-4" />
-                      {file.name}
-                    </div>
-                  ))}
+              <div className="space-y-1">
+                {uploadedFiles.map((file) => (
+                  <div key={file.name} className="text-sm text-muted-foreground flex items-center gap-2">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{file.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {isStatement ? (
+              <p className="rounded-md border p-3 text-sm text-muted-foreground">
+                MT940, camt.053 (XML), CSV albo PDF z banku. Operacje trafią do Wyciągów bankowych i zostaną dopasowane do faktur. PDF pokażemy najpierw do sprawdzenia, a operacji, które już są, nie zapiszemy drugi raz.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs text-muted-foreground">{isNote ? 'Tytuł notatki' : 'Nazwa (opcjonalnie, domyślnie nazwa pliku)'}</label>
+                    <Input value={meta.name} maxLength={200} onChange={e => setMetaField('name', e.target.value)} />
+                  </div>
+                  {!isNote && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">Kwota brutto</label>
+                        <Input inputMode="decimal" placeholder="np. 123,45" value={meta.amount} onChange={e => setMetaField('amount', e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">Data dokumentu</label>
+                        <Input type="date" value={meta.docDate} onChange={e => setMetaField('docDate', e.target.value)} />
+                      </div>
+                      <div className="space-y-1 sm:col-span-2">
+                        <label className="text-xs text-muted-foreground">{docKind === 'policy' ? 'Ubezpieczyciel / kontrahent' : 'Kontrahent'}</label>
+                        <Input value={meta.counterparty} maxLength={300} onChange={e => setMetaField('counterparty', e.target.value)} />
+                      </div>
+                    </>
+                  )}
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs text-muted-foreground">Projekt</label>
+                    <ProjectSelect
+                      projects={projects}
+                      value={meta.projectId}
+                      onChange={id => setMetaField('projectId', id)}
+                      onCreate={async name => {
+                        const p = await createProject(name)
+                        setMetaField('projectId', p.id)
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs text-muted-foreground">{isNote ? 'Treść notatki' : 'Opis (opcjonalnie)'}</label>
+                    <Textarea rows={isNote ? 5 : 2} maxLength={5000} value={meta.description} onChange={e => setMetaField('description', e.target.value)} />
+                  </div>
                 </div>
+
+                {docKind === 'policy' && (
+                  <div className="space-y-3 rounded-md border p-3">
+                    {canFinance ? (
+                      <>
+                        <label className="flex items-center gap-2 text-sm font-medium">
+                          <input type="checkbox" className="h-4 w-4" checked={meta.addToPolicies} onChange={e => setMetaField('addToPolicies', e.target.checked)} />
+                          Dodaj też do „Moje polisy”
+                        </label>
+                        {meta.addToPolicies && (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Input placeholder="Numer polisy" value={meta.policyNumber} maxLength={100} onChange={e => setMetaField('policyNumber', e.target.value)} />
+                            <Input placeholder="Ubezpieczyciel" value={meta.insurerName} maxLength={200} onChange={e => setMetaField('insurerName', e.target.value)} />
+                            <div className="space-y-1">
+                              <label className="text-xs text-muted-foreground">Ochrona od</label>
+                              <Input type="date" value={meta.policyStart} onChange={e => setMetaField('policyStart', e.target.value)} />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-xs text-muted-foreground">Ochrona do</label>
+                              <Input type="date" value={meta.policyEnd} onChange={e => setMetaField('policyEnd', e.target.value)} />
+                            </div>
+                            <p className="text-xs text-muted-foreground sm:col-span-2">Kwota brutto zapisze się jako składka. Typ i szczegóły polisy uzupełnisz w „Moje polisy”.</p>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Polisa zapisze się w dokumentach. Do „Moje polisy” może ją dodać osoba z dostępem do finansów.</p>
+                    )}
+                  </div>
+                )}
+
+                <p className="text-xs text-muted-foreground">
+                  Płatność z wyciągu podepniesz po zapisaniu: menu ⋯ przy dokumencie, „Projekt i płatność”.
+                </p>
               </div>
             )}
 
@@ -904,13 +1266,15 @@ export default function ClientDocumentsPage() {
               <Button 
                 className="flex-1"
                 onClick={handleUpload}
-                disabled={uploadedFiles.length === 0 || uploading}
+                disabled={!canSubmit || uploading}
               >
                 {uploading ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                     Wysyłanie...
                   </>
+                ) : isNote ? (
+                  'Zapisz notatkę'
                 ) : (
                   'Wyślij dokumenty'
                 )}
@@ -918,11 +1282,7 @@ export default function ClientDocumentsPage() {
               <Button 
                 variant="outline"
                 className="flex-1"
-                onClick={() => {
-                  setShowUploadModal(false)
-                  setUploadedFiles([])
-                  setAsStatements(false)
-                }}
+                onClick={resetUpload}
                 disabled={uploading}
               >
                 Anuluj
@@ -931,6 +1291,18 @@ export default function ClientDocumentsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {linksDoc && (
+        <DocumentLinksDialog
+          key={linksDoc.id}
+          doc={linksDoc}
+          projects={projects}
+          canFinance={canFinance}
+          onCreateProject={createProject}
+          onClose={() => setLinksDoc(null)}
+          onChanged={loadRecords}
+        />
+      )}
 
       {previews[0] && activeCompany && (
         <PdfPreviewDialog

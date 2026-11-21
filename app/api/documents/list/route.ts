@@ -20,18 +20,22 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Pobierz dokumenty z tabeli documents
-    let query = supabase
-      .from('documents')
-      .select('*')
-      .eq('company_id', companyId)
-      .order('created_at', { ascending: false })
-
-    if (month && month !== 'all') {
-      query = query.eq('month', month)
+    // Pobierz dokumenty z tabeli documents (z projektem i podpiętą płatnością)
+    const run = (select: string) => {
+      let query = supabase
+        .from('documents')
+        .select(select)
+        .eq('company_id', companyId)
+        .order('created_at', { ascending: false })
+      if (month && month !== 'all') query = query.eq('month', month)
+      return query
     }
 
-    const { data: documents, error } = await query
+    let { data: documents, error } = await run(
+      '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title)',
+    )
+    // Baza bez migracji 023 nie zna project_id / bank_transaction_id
+    if (error) ({ data: documents, error } = await run('*'))
 
     if (error) {
       console.error('[documents/list] Error fetching documents:', error)
@@ -43,9 +47,15 @@ export async function GET(request: NextRequest) {
 
     console.log('[documents/list] Fetched', documents?.length || 0, 'documents for company:', companyId)
 
+    // Szczegóły operacji z wyciągu widzi tylko osoba z dostępem do finansów
+    const canFinance = __g.access.permissions.includes('finance')
+    const rows = ((documents ?? []) as unknown as Record<string, unknown>[]).map(d =>
+      canFinance || !d.payment ? d : { ...d, payment: { id: (d.payment as { id: string }).id } },
+    )
+
     return NextResponse.json({
       success: true,
-      documents: documents || [],
+      documents: rows,
     })
 
   } catch (error) {

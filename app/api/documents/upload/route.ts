@@ -2,6 +2,7 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
 
 // Max file size: 15MB
 const MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -27,20 +28,42 @@ export async function POST(request: NextRequest) {
   
   try {
     const formData = await request.formData()
-    const file = formData.get('file') as File | null
+    const rawFile = formData.get('file')
+    const file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null
     const companyId = formData.get('companyId') as string | null
-    const documentName = formData.get('documentName') as string | null
-    const documentType = formData.get('documentType') as string | null
-    const description = formData.get('description') as string | null
-    const uploadedBy = formData.get('uploadedBy') as string | null
-    const month = formData.get('month') as string | null
+    const text = (k: string, max = 500) => {
+      const v = formData.get(k)
+      return typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null
+    }
+    const documentName = text('documentName', 200)
+    const rawType = text('documentType', 40)
+    const documentType = rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
+    const description = text('description', 5000)
+    const month = text('month', 7)
+    const counterparty = text('counterparty', 300)
+    const projectId = text('projectId', 64)
+    const amount = parseAmount(formData.get('amount'))
+    const currency = (text('currency', 3) ?? 'PLN').toUpperCase()
+    const docDate = parseDate(formData.get('docDate'))
 
-    // Validate required fields
-    if (!file) {
+    // Notatka może być bez pliku; pozostałe dokumenty wymagają pliku
+    if (!file && documentType !== 'note') {
       return NextResponse.json(
         { success: false, error: 'Wybierz plik przed dodaniem dokumentu.' },
         { status: 400 }
       )
+    }
+    if (!file && !documentName && !description) {
+      return NextResponse.json({ success: false, error: 'Wpisz tytuł albo treść notatki.' }, { status: 400 })
+    }
+    if (Number.isNaN(amount)) {
+      return NextResponse.json({ success: false, error: 'Nieprawidłowa kwota.' }, { status: 400 })
+    }
+    if (docDate === undefined) {
+      return NextResponse.json({ success: false, error: 'Nieprawidłowa data dokumentu.' }, { status: 400 })
+    }
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      return NextResponse.json({ success: false, error: 'Nieprawidłowa waluta.' }, { status: 400 })
     }
 
     if (!companyId) {
@@ -50,6 +73,39 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (projectId && !(await projectInCompany(projectId, companyId))) {
+      return NextResponse.json({ success: false, error: 'Ten projekt nie należy do wybranej firmy.' }, { status: 400 })
+    }
+
+    // Polisa: opcjonalnie od razu wpis w „Moje polisy” (wymaga uprawnienia do finansów)
+    const addPolicy = documentType === 'policy' && formData.get('addToPolicies') === '1'
+    const policy = addPolicy
+      ? {
+          policy_number: text('policyNumber', 100),
+          insurer_name: text('insurerName', 200) ?? counterparty,
+          start_date: parseDate(formData.get('policyStart')),
+          end_date: parseDate(formData.get('policyEnd')),
+        }
+      : null
+    if (policy) {
+      if (!__g.access.permissions.includes('finance')) {
+        return NextResponse.json({ success: false, error: 'Nie masz uprawnień do „Moje polisy”. Odznacz dodawanie polisy.' }, { status: 403 })
+      }
+      if (!policy.policy_number || !policy.insurer_name || !policy.start_date || !policy.end_date) {
+        return NextResponse.json({ success: false, error: 'Do „Moje polisy” podaj numer polisy, ubezpieczyciela i okres ochrony.' }, { status: 400 })
+      }
+      if (policy.end_date < policy.start_date) {
+        return NextResponse.json({ success: false, error: 'Koniec ochrony nie może być przed jej początkiem.' }, { status: 400 })
+      }
+    }
+
+    const now = new Date()
+    const year = now.getFullYear()
+    const monthNum = String(now.getMonth() + 1).padStart(2, '0')
+    let blob: { pathname: string; url: string } | null = null
+    let storagePath: string | null = null
+
+    if (file) {
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
@@ -67,12 +123,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Create storage path
-    const now = new Date()
-    const year = now.getFullYear()
-    const monthNum = String(now.getMonth() + 1).padStart(2, '0')
     const timestamp = Date.now()
     const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const storagePath = `documents/${companyId}/${year}/${monthNum}/${timestamp}-${safeFileName}`
+    storagePath = `documents/${companyId}/${year}/${monthNum}/${timestamp}-${safeFileName}`
 
     console.log('[documents] selected file', {
       name: file.name,
@@ -81,7 +134,6 @@ export async function POST(request: NextRequest) {
     })
 
     // Upload to Vercel Blob
-    let blob
     try {
       // Store jest prywatny: plik oddaje /api/files/... po sprawdzeniu dostępu do firmy
       blob = await putPrivateFile(storagePath, file, file.type)
@@ -97,22 +149,38 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       )
     }
+    }
+
+    const cleanup = async () => {
+      if (!blob) return
+      try {
+        const { del } = await import('@vercel/blob')
+        await del(blob.pathname)
+      } catch (cleanupError) {
+        console.error('[documents] failed to cleanup orphaned file', cleanupError)
+      }
+    }
 
     // Insert record into database
     try {
       const documentRecord = {
         company_id: companyId,
-        file_name: documentName || file.name,
-        original_file_name: file.name,
-        document_type: documentType || 'other',
-        description: description || null,
+        file_name: documentName || file?.name || 'Notatka',
+        original_file_name: file?.name ?? null,
+        document_type: documentType,
+        description: description,
         file_path: storagePath,
-        file_url: blob.url,
-        mime_type: file.type,
-        file_size: file.size,
+        file_url: blob?.url ?? null,
+        mime_type: file?.type ?? null,
+        file_size: file?.size ?? null,
         status: 'received',
-        uploaded_by: uploadedBy || null,
-        month: month || `${year}-${monthNum}`,
+        uploaded_by: __g.access.user.id,
+        month: month || (docDate ? docDate.slice(0, 7) : `${year}-${monthNum}`),
+        project_id: projectId,
+        amount,
+        currency: amount === null ? null : currency,
+        doc_date: docDate,
+        counterparty,
         is_test_data: false,
         test_batch_id: null,
         created_at: new Date().toISOString(),
@@ -128,14 +196,7 @@ export async function POST(request: NextRequest) {
       if (dbError) {
         console.error('[documents] database insert error', dbError)
         
-        // Try to clean up the uploaded file
-        try {
-          const { del } = await import('@vercel/blob')
-          await del(blob.pathname)
-          console.log('[documents] cleaned up orphaned file after db error')
-        } catch (cleanupError) {
-          console.error('[documents] failed to cleanup orphaned file', cleanupError)
-        }
+        await cleanup()
         
         return NextResponse.json(
           { success: false, error: 'Nie udało się zapisać dokumentu w bazie.' },
@@ -147,22 +208,49 @@ export async function POST(request: NextRequest) {
         documentId: insertedDocument?.id
       })
 
+      // Wpis w „Moje polisy” powiązany z dokumentem
+      let policyWarning: string | null = null
+      if (policy && insertedDocument) {
+        const today = new Date().toISOString().slice(0, 10)
+        const { data: pol, error: polError } = await supabase
+          .from('insurance_policies')
+          .insert({
+            company_id: companyId,
+            policy_number: policy.policy_number,
+            policy_type: 'other',
+            status: policy.end_date! < today ? 'expired' : 'active',
+            insurer_name: policy.insurer_name,
+            start_date: policy.start_date,
+            end_date: policy.end_date,
+            premium_amount: amount !== null ? Math.abs(amount) : 0,
+            premium_frequency: 'annual',
+            document_url: blob?.url ?? null,
+            notes: description,
+            source: 'upload',
+            created_by: __g.access.user.id,
+          })
+          .select('id')
+          .single()
+        if (polError || !pol) {
+          console.error('[documents] policy insert error', polError)
+          policyWarning = 'Dokument zapisany, ale nie udało się dodać polisy do „Moje polisy”.'
+        } else {
+          await supabase.from('documents').update({ insurance_policy_id: pol.id }).eq('id', insertedDocument.id)
+          insertedDocument.insurance_policy_id = pol.id
+        }
+      }
+
       return NextResponse.json({
         success: true,
         document: insertedDocument,
+        warning: policyWarning,
         message: 'Dokument został dodany.'
       })
       
     } catch (dbError) {
       console.error('[documents] database insert error', dbError)
       
-      // Try to clean up the uploaded file
-      try {
-        const { del } = await import('@vercel/blob')
-        await del(blob.pathname)
-      } catch (cleanupError) {
-        console.error('[documents] failed to cleanup orphaned file', cleanupError)
-      }
+      await cleanup()
       
       return NextResponse.json(
         { success: false, error: 'Nie udało się zapisać dokumentu w bazie.' },

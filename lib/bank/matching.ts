@@ -193,6 +193,8 @@ export async function applyMatch(tx: BankTx, parts: { source: InvoiceSource; id:
 /** Cofa dopasowanie: usuwa wpłaty (sprzedaż) albo zapłaty faktur zakupowych utworzone z tej operacji. */
 export async function undoMatch(tx: BankTx) {
   const supabase = createServiceRoleClient()
+  // Cofnięcie dopasowania odpina też dokumenty (paragony, polisy…) podpięte do tej operacji
+  await supabase.from('documents').update({ bank_transaction_id: null }).eq('bank_transaction_id', tx.id)
   if (tx.amount < 0) {
     await undoPurchaseMatch(tx)
     await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).eq('id', tx.id)
