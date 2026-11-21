@@ -34,6 +34,7 @@ export interface SalesInvoiceListRow {
   proforma_id?: string | null
   /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
   source?: 'app' | 'ksef'
+  project_id?: string | null
 }
 
 export interface AdvanceRef {

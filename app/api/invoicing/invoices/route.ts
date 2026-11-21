@@ -7,7 +7,7 @@ import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInp
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS: string =
-  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, created_at'
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
   if (!wantsKsef) return NextResponse.json({ invoices: own })
   let kq = supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, imported_at')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, project_id, imported_at')
     .eq('company_id', companyId!)
     .eq('subject_type', 'Subject1')
     .neq('review_status', 'hidden')
@@ -107,6 +107,7 @@ export async function GET(request: NextRequest) {
       ksef_number: r.ksef_number,
       ksef_error: null,
       corrected_invoice_id: null,
+      project_id: r.project_id ?? null,
       created_at: r.imported_at,
       source: 'ksef' as const,
     }))
