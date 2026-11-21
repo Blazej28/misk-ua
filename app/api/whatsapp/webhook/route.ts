@@ -961,6 +961,7 @@ async function handleMonthlyPaymentsQuery(
       .select('*')
       .eq('company_id', matchedCompany.id)
       .eq('month', currentMonth)
+      .not('sent_at', 'is', null)
       .neq('status', 'paid')
 
     // Get insurance policies with payments or expiring this month

@@ -5,6 +5,7 @@ import { applyMatch, autoPick, openInvoices, type BankTx } from './matching'
 import { applyPurchaseMatch, openPurchaseInvoices } from './purchase'
 import { autoPickPurchase } from './purchase-rank'
 import { notifyUncovered } from './coverage'
+import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
 
 /**
@@ -98,6 +99,9 @@ export async function saveStatement(opts: {
   const uncovered = newCount
     ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs, currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
     : null
+  // Przelewy do US/ZUS: przypisanie do zobowiązań od księgowej, a bez zobowiązania – powiadomienie
+  const tax = newCount ? await matchTaxPayments(companyId, { txIds: txs.map(t => t.id) }).catch(() => null) : null
+  if (tax?.missing.length) await notifyMissingTaxInfo(companyId, tax.missing).catch(() => null)
   await supabase.from('bank_imports').update({ new_count: newCount, matched_count: matched + matchedPurchases }).eq('id', imp.id)
   return {
     result: {
@@ -109,6 +113,8 @@ export async function saveStatement(opts: {
       outgoing: txs.filter(t => t.amount < 0).length,
       matched,
       matched_purchases: matchedPurchases,
+      tax_matched: tax?.linked.length ?? 0,
+      tax_missing_info: tax?.missing.length ?? 0,
       uncovered: uncovered ?? { count: 0, outgoing: 0, outgoingSum: 0, incoming: 0, incomingSum: 0 },
       import_id: imp.id,
       account_id: accountId,

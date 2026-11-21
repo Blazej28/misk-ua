@@ -5,6 +5,7 @@ import { openInvoices, rankCandidates, type BankTx } from '@/lib/bank/matching'
 import { openPurchaseInvoices } from '@/lib/bank/purchase'
 import { noInvoiceReason, rankPurchaseCandidates } from '@/lib/bank/purchase-rank'
 import { isUncovered } from '@/lib/bank/coverage'
+import { paymentState, taxTxKind } from '@/lib/tax/match'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     .order('booking_date', { ascending: false })
     .limit(300)
   if (status === 'todo' || status === 'uncovered') q = q.eq('status', 'new')
-  else if (status === 'outgoing') q = q.lt('amount', 0)
+  else if (status === 'outgoing' || status === 'tax') q = q.lt('amount', 0)
   else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
   const account = p.get('bank_account_id')
   if (account) q = q.eq('bank_account_id', account)
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest) {
   if (error) return dbError(error.message)
   let rows = ((data ?? []) as BankTx[]).map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
   if (status === 'uncovered') rows = rows.filter(isUncovered)
+  if (status === 'tax') rows = rows.filter(r => taxTxKind(r) && r.status !== 'ignored')
 
   // Liczniki zakładek: nierozliczone i bez pokrycia
   const { data: open } = await supabase
@@ -102,5 +104,35 @@ export async function GET(request: NextRequest) {
       })
     }
   }
-  return NextResponse.json({ transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [] })), todo, uncovered })
+  // Przelewy do US/ZUS: zobowiązanie od księgowej, na które poszły, albo flaga „brak informacji od księgowej”
+  const taxIds = rows.filter(r => taxTxKind(r)).map(r => r.id)
+  const taxInfo: Record<string, { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: string; paid_here: number } | null> = {}
+  if (taxIds.length) {
+    // Tabela z migracji 024; bez niej nie pokazujemy powiązań
+    const { data: tp } = await supabase
+      .from('tax_obligation_payments')
+      .select('bank_transaction_id, amount, tax_obligations(id, tax_type, month, amount, paid_amount)')
+      .in('bank_transaction_id', taxIds)
+      .eq('company_id', companyId!)
+    for (const id of taxIds) taxInfo[id] = null
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const t of (tp ?? []) as any[]) {
+      const o = t.tax_obligations
+      if (!o) continue
+      taxInfo[t.bank_transaction_id] = {
+        obligation_id: o.id,
+        tax_type: o.tax_type,
+        month: o.month,
+        amount: Number(o.amount),
+        paid_amount: Number(o.paid_amount || 0),
+        state: paymentState(Number(o.amount), Number(o.paid_amount || 0)),
+        paid_here: Number(t.amount),
+      }
+    }
+  }
+  return NextResponse.json({
+    transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
+    todo,
+    uncovered,
+  })
 }

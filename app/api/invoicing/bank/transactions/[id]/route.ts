@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { unlinkPayment } from '@/lib/tax/payments'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { parseRef } from '@/lib/invoicing/payments'
@@ -71,6 +72,9 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const g = await guardCompany(tx.company_id, 'finance')
   if (g.error) return g.error
   try {
+    // Przelew do US/ZUS przypisany do zobowiązania od księgowej
+    const un = await unlinkPayment(tx.company_id, tx.id)
+    if (un.ok) return NextResponse.json({ ok: true })
     await undoMatch(tx)
     return NextResponse.json({ ok: true })
   } catch (e) {

@@ -41,9 +41,10 @@ export async function GET(request: NextRequest) {
       .maybeSingle(),
     supabase
       .from('tax_obligations')
-      .select('id, tax_type, amount, due_date, status, paid_amount, notes')
+      .select('id, tax_type, amount, due_date, status, paid_amount, notes, account_number')
       .eq('company_id', companyId!)
       .eq('month', month)
+      .not('sent_at', 'is', null)
       .order('due_date', { ascending: true }),
     supabase
       .from('sales_invoices')
@@ -77,6 +78,21 @@ export async function GET(request: NextRequest) {
       .limit(500),
   ])
 
+  // „Do zapłaty”: wszystkie wysłane przez księgową, jeszcze nie zapłacone w całości (z każdego okresu)
+  let due: unknown[] = []
+  if (access.finance) {
+    const { data: dueRows } = await supabase
+      .from('tax_obligations')
+      .select('id, month, tax_type, amount, paid_amount, due_date, status, account_number, notes')
+      .eq('company_id', companyId!)
+      .not('sent_at', 'is', null)
+      .neq('status', 'paid')
+      .gt('amount', 0)
+      .order('due_date', { ascending: true })
+      .limit(50)
+    due = (dueRows ?? []).filter(r => Number(r.amount) - Number(r.paid_amount || 0) > 0.005)
+  }
+
   let items: { id: string; name: string; category: string; status: string }[] = []
   const checklist = checklistRes.data ?? null
   if (checklist) {
@@ -106,6 +122,7 @@ export async function GET(request: NextRequest) {
     checklist,
     items,
     taxes: access.finance ? taxesRes.data ?? [] : [],
+    due,
     sales: access.invoices
       ? {
           count: sales.length,

@@ -51,7 +51,11 @@ type TaxRow = {
   due_date: string
   status: 'pending' | 'paid' | 'overdue' | 'partially_paid'
   paid_amount: number | null
+  account_number?: string | null
+  notes?: string | null
 }
+
+type DueRow = TaxRow & { month: string }
 
 type MonthSummary = {
   month: string
@@ -62,6 +66,7 @@ type MonthSummary = {
   } | null
   items: { id: string; name: string; category: string; status: string }[]
   taxes: TaxRow[]
+  due?: DueRow[]
   sales: {
     count: number
     gross: number
@@ -79,7 +84,7 @@ type TaxGroup = 'zus' | 'vat' | 'pit'
 const TAX_GROUPS: { key: TaxGroup; label: string; types: string[] }[] = [
   { key: 'zus', label: 'ZUS', types: ['ZUS', 'ZUS_SPOLKA'] },
   { key: 'vat', label: 'VAT', types: ['VAT'] },
-  { key: 'pit', label: 'PIT', types: ['PIT', 'CIT'] },
+  { key: 'pit', label: 'PIT / CIT', types: ['PIT', 'PIT4', 'CIT'] },
 ]
 
 const DONE_ITEM = new Set(['added', 'approved', 'not_applicable'])
@@ -99,6 +104,9 @@ const pln = (v: number, currency = 'PLN') =>
   (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency })
 
 const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
+
+const DUE_LABEL: Record<string, string> = { ZUS: 'ZUS', ZUS_SPOLKA: 'ZUS wspólnicy', VAT: 'VAT', CIT: 'CIT', PIT: 'PIT', PIT4: 'PIT-4 (wynagrodzenia)', PPK: 'PPK', OTHER: 'Inne' }
+const left = (r: TaxRow) => Math.round((Number(r.amount) - Number(r.paid_amount || 0)) * 100) / 100
 
 export default function ClientDashboard() {
   const { activeCompany, viewMode, setViewMode } = useApp()
@@ -219,12 +227,17 @@ export default function ClientDashboard() {
   const taxes = TAX_GROUPS.map(g => {
     const rows = (data?.taxes ?? []).filter(t => g.types.includes(t.tax_type))
     const amount = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0)
+    const paidAmount = rows.reduce((s, r) => s + (Number(r.paid_amount) || 0), 0)
     const due = rows.map(r => r.due_date).sort()[0] ?? null
     const paid = rows.length > 0 && rows.every(r => r.status === 'paid')
     const overdue = rows.some(r => r.status === 'overdue')
-    return { ...g, rows, amount, due, paid, overdue, set: rows.length > 0 && amount > 0 }
+    const partial = !paid && paidAmount > 0.005
+    const account = rows.find(r => r.account_number)?.account_number ?? null
+    return { ...g, rows, amount, paidAmount, due, paid, partial, overdue, account, set: rows.length > 0 }
   })
   const modalTax = taxes.find(t => t.key === openPaymentModal)
+  const dueRows = data?.due ?? []
+  const dueTotal = Math.round(dueRows.reduce((s, r) => s + left(r), 0) * 100) / 100
 
   const confirmComplete = async () => {
     setConfirming(true)
@@ -434,6 +447,39 @@ export default function ClientDashboard() {
 
       {view.finance && (
       <>
+      {/* Do zapłaty: kwoty wysłane przez księgową, jeszcze niezapłacone */}
+      {dueRows.length > 0 && (
+        <Card className="border-orange-200 bg-orange-50/50 dark:border-orange-500/30 dark:bg-orange-500/10">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <BanknoteIcon className="h-5 w-5 text-orange-600" />
+              Do zapłaty: {pln(dueTotal)}
+            </CardTitle>
+            <CardDescription>Podatki i składki wyliczone i zatwierdzone przez księgową</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-xl border bg-card">
+              {dueRows.map(r => {
+                const overdue = r.due_date && r.due_date < new Date().toISOString().slice(0, 10)
+                return (
+                  <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                    <span className="font-semibold">{DUE_LABEL[r.tax_type] ?? r.tax_type}</span>
+                    <span className="text-sm text-muted-foreground">za {monthLabelLower(r.month)}</span>
+                    <span className="ml-auto font-bold tabular-nums">{pln(left(r))}</span>
+                    <span className={`w-full text-xs sm:w-auto ${overdue ? 'font-medium text-red-600' : 'text-muted-foreground'}`}>
+                      termin {plDate(r.due_date)}
+                      {overdue ? ' (po terminie)' : ''}
+                      {Number(r.paid_amount) > 0.005 ? ` · zapłacono ${pln(Number(r.paid_amount))} z ${pln(Number(r.amount))}` : ''}
+                    </span>
+                    {r.account_number && <span className="w-full font-mono text-xs text-muted-foreground">rachunek: {r.account_number}</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Podatki */}
       <Card>
         <CardHeader className="pb-3">
@@ -442,7 +488,7 @@ export default function ClientDashboard() {
             Podatki i składki do zapłaty
           </CardTitle>
           <CardDescription>
-            Kwoty wyliczone przez księgową, płatne w miesiącu: {monthLabelLower(month)}
+            Kwoty wyliczone przez księgową za okres: {monthLabelLower(month)} (płatne w następnym miesiącu)
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -452,7 +498,11 @@ export default function ClientDashboard() {
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold">{t.label}</span>
                   {t.paid ? (
-                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">Opłacone</Badge>
+                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                      {t.paidAmount > t.amount + 0.005 ? 'Nadpłata' : 'Opłacone'}
+                    </Badge>
+                  ) : t.partial ? (
+                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">Zapłacone częściowo</Badge>
                   ) : t.overdue ? (
                     <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Po terminie</Badge>
                   ) : t.set ? (
@@ -464,6 +514,13 @@ export default function ClientDashboard() {
                 {t.set ? (
                   <>
                     <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">{pln(t.amount)}</p>
+                    {(t.partial || t.paidAmount > t.amount + 0.005) && (
+                      <p className="text-xs text-muted-foreground">
+                        Zapłacono {pln(t.paidAmount)}
+                        {t.partial ? `, brakuje ${pln(t.amount - t.paidAmount)}` : `, nadpłata ${pln(t.paidAmount - t.amount)}`}
+                      </p>
+                    )}
+                    {t.rows.find(r => r.notes)?.notes && <p className="mt-1 text-xs text-muted-foreground">{t.rows.find(r => r.notes)?.notes}</p>}
                     <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
                       <Clock className="h-4 w-4" />
                       <span>Termin: {plDate(t.due)}</span>
@@ -638,8 +695,8 @@ export default function ClientDashboard() {
               <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-500/30 dark:bg-sky-500/10">
                 <p className="mb-1 text-sm text-muted-foreground">Kwota do zapłaty</p>
                 <div className="flex items-center justify-between">
-                  <p className="text-2xl font-bold tabular-nums">{pln(modalTax.amount)}</p>
-                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copy('amount', modalTax.amount.toFixed(2).replace('.', ','))}>
+                  <p className="text-2xl font-bold tabular-nums">{pln(Math.max(0, modalTax.amount - modalTax.paidAmount))}</p>
+                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copy('amount', Math.max(0, modalTax.amount - modalTax.paidAmount).toFixed(2).replace('.', ','))}>
                     {copiedField === 'amount' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
                   </Button>
                 </div>
@@ -649,6 +706,18 @@ export default function ClientDashboard() {
                 <p className="mb-1 text-sm text-muted-foreground">Termin płatności</p>
                 <p className="font-semibold">{plDate(modalTax.due)}</p>
               </div>
+
+              {modalTax.account && (
+                <div>
+                  <p className="mb-1 text-sm text-muted-foreground">Rachunek od księgowej</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-sm font-semibold">{modalTax.account}</p>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copy('account', modalTax.account!.replace(/\s/g, ''))}>
+                      {copiedField === 'account' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
                 {modalTax.key === 'zus' ? (
