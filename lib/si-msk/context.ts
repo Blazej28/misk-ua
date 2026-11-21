@@ -75,7 +75,8 @@ export async function buildCompanyData(
         .from('tax_obligations')
         .select('tax_type, month, amount, due_date, status')
         .eq('company_id', companyId)
-        .in('status', ['pending', 'overdue'])
+        .not('sent_at', 'is', null)
+        .in('status', ['pending', 'overdue', 'partially_paid'])
         .order('due_date')
         .limit(8)
       if (error) throw error

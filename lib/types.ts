@@ -119,6 +119,7 @@ export interface CompanyPhone {
 export type TaxType = 
   | 'VAT' 
   | 'PIT' 
+  | 'PIT4'          // PIT-4R: zaliczki od wynagrodzeń pracowników
   | 'CIT' 
   | 'ZUS'           // ZUS pracownicy
   | 'ZUS_SPOLKA'    // ZUS wspólnicy/właściciele
@@ -132,8 +133,9 @@ export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_pa
 export const TAX_TYPE_LABELS: Record<TaxType, string> = {
   VAT: 'VAT',
   PIT: 'PIT',
+  PIT4: 'PIT-4 (wynagrodzenia)',
   CIT: 'CIT',
-  ZUS: 'ZUS Pracownicy',
+  ZUS: 'ZUS',
   ZUS_SPOLKA: 'ZUS Wspólnicy',
   PPK: 'PPK',
   PPE: 'PPE',
@@ -163,6 +165,9 @@ export interface TaxObligation {
   approved: boolean
   approved_by?: string
   approved_at?: string
+  sent_at?: string | null
+  sent_by?: string | null
+  account_number?: string | null
   created_at: string
   updated_at: string
   created_by_user_id?: string
@@ -970,7 +975,7 @@ export interface NotificationHistory {
 }
 
 // ==================== CLIENT NOTIFICATIONS (Panel) ====================
-export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered'
+export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info'
 export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {

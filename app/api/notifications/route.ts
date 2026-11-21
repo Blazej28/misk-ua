@@ -8,6 +8,8 @@ const NOTIFICATION_AREA: Record<string, ViewArea> = {
   missing_documents: 'documents',
   retention_reminder: 'invoices',
   bank_uncovered: 'invoices',
+  tax_due: 'finance',
+  tax_missing_info: 'finance',
 }
 const areaOf = (type: string | null | undefined): ViewArea => NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
 

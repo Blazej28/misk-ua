@@ -45,12 +45,22 @@ interface Tx {
   matched_amount: number
   candidates?: AnyCandidate[]
   no_invoice_reason?: string | null
+  /** Przelew do US/ZUS: zobowiązanie od księgowej (null = księgowa nie podała zobowiązania) */
+  tax?: { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: 'unpaid' | 'partial' | 'paid' | 'overpaid'; paid_here: number; settled?: boolean } | null
   payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; purchase?: boolean; split_payment?: boolean }[]
 }
 
 
-type Filter = 'todo' | 'uncovered' | 'matched' | 'ignored' | 'outgoing' | 'all'
-const FILTERS: Filter[] = ['todo', 'uncovered', 'matched', 'ignored', 'outgoing', 'all']
+type Filter = 'todo' | 'uncovered' | 'tax' | 'matched' | 'ignored' | 'outgoing' | 'all'
+const FILTERS: Filter[] = ['todo', 'uncovered', 'tax', 'matched', 'ignored', 'outgoing', 'all']
+
+const TAX_LABEL: Record<string, string> = { PIT4: 'PIT-4', ZUS_SPOLKA: 'ZUS wspólnicy' }
+const TAX_STATE: Record<string, { text: string; cls: string }> = {
+  paid: { text: 'zapłacone w całości', cls: 'border-emerald-300 text-emerald-700 dark:text-emerald-400' },
+  partial: { text: 'zapłacone częściowo', cls: 'border-amber-400 text-amber-700 dark:text-amber-400' },
+  overpaid: { text: 'nadpłata', cls: 'border-sky-300 text-sky-700 dark:text-sky-400' },
+  unpaid: { text: 'nieopłacone', cls: '' },
+}
 
 const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
@@ -126,6 +136,20 @@ function BankStatements() {
   useEffect(() => {
     load()
   }, [load])
+
+  const rematchTaxes = async () => {
+    if (!cid) return
+    setBusy('tax')
+    try {
+      const r = await api<{ linked: number; missing: number }>('/api/tax-obligations/payments', { method: 'POST', body: JSON.stringify({ company_id: cid }) })
+      toast.success(r.linked ? `Przypisano ${r.linked} przelewów do zobowiązań` : 'Brak nowych przelewów do przypisania')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const openBank = () => {
     if (bankUrl) window.open(bankUrl, '_blank', 'noopener,noreferrer')
@@ -328,6 +352,7 @@ function BankStatements() {
           <TabsTrigger value="uncovered" className={uncovered ? 'text-amber-700 dark:text-amber-400' : ''}>
             Bez pokrycia {uncovered ? `(${uncovered})` : ''}
           </TabsTrigger>
+          <TabsTrigger value="tax">Podatki i ZUS</TabsTrigger>
           <TabsTrigger value="matched">Rozliczone</TabsTrigger>
           <TabsTrigger value="ignored">Pominięte</TabsTrigger>
           <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
@@ -345,6 +370,18 @@ function BankStatements() {
           Wpływy bez faktury sprzedaży i wydatki bez faktury zakupowej. Pomijamy ZUS, podatki, wynagrodzenia, opłaty bankowe i przelewy własne. Dopasuj operację do faktury albo ją pomiń.
         </p>
       )}
+      {filter === 'tax' && (
+        <div className="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            Przelewy do urzędu skarbowego i ZUS porównujemy z kwotami, które wyliczyła i wysłała księgowa: czy zapłacono w całości, częściowo, czy z nadpłatą.
+            Gdy księgowa nie podała kwoty, przelew ma oznaczenie „brak informacji od księgowej”.
+          </p>
+          <Button size="sm" variant="outline" className="shrink-0" onClick={rematchTaxes} disabled={busy === 'tax'}>
+            {busy === 'tax' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}
+            Dopasuj do zobowiązań
+          </Button>
+        </div>
+      )}
       {importId && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
           Pokazuję operacje z jednego wyciągu.
@@ -360,7 +397,7 @@ function BankStatements() {
         </div>
       ) : rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-muted-foreground">
-          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : 'Brak operacji.'}
+          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : 'Brak operacji.'}
         </p>
       ) : (
         <div className="space-y-2">
@@ -379,6 +416,23 @@ function BankStatements() {
                       {tx.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
                       {tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
                         <Badge variant="outline" title="Ta operacja zwykle nie ma faktury">bez faktury: {tx.no_invoice_reason}</Badge>
+                      )}
+                      {tx.tax && (
+                        <Badge variant="outline" className={TAX_STATE[tx.tax.state]?.cls} title={`Zobowiązanie od księgowej: ${money(tx.tax.amount)}, zapłacono ${money(tx.tax.paid_amount)}`}>
+                          {TAX_LABEL[tx.tax.tax_type] ?? tx.tax.tax_type} za {tx.tax.month}: {TAX_STATE[tx.tax.state]?.text}
+                          {tx.tax.state === 'partial' ? ` (brakuje ${money(Math.round((tx.tax.amount - tx.tax.paid_amount) * 100) / 100)})` : ''}
+                          {tx.tax.state === 'overpaid' ? ` (${money(Math.round((tx.tax.paid_amount - tx.tax.amount) * 100) / 100)})` : ''}
+                        </Badge>
+                      )}
+                      {tx.tax?.settled && (
+                        <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                          miesiąc {tx.tax.month.slice(5)}/{tx.tax.month.slice(0, 4)} rozliczony podatkowo
+                        </Badge>
+                      )}
+                      {tx.tax === null && tx.status !== 'ignored' && (
+                        <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400" title="Księgowa nie wpisała kwoty tego podatku lub składki w zakładce Zobowiązania podatkowe">
+                          brak informacji od księgowej o zobowiązaniu podatkowym
+                        </Badge>
                       )}
                       {needsInvoice && (
                         <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400">
