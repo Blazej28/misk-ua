@@ -122,13 +122,21 @@ export async function matchTaxPayments(companyId: string, opts: { txIds?: string
 
   const linked: { tx: TaxTxLike; obligation: Row; amount: number }[] = []
   const missing: TaxTxLike[] = []
-  for (const tx of todo) {
+  // Najpierw przelewy o kwocie równej pozostałej części zobowiązania, potem reszta
+  // (inaczej mniejszy przelew z tym samym tytułem mógłby „zająć” zobowiązanie przed właściwym)
+  const remaining = (tx: TaxTxLike) => round2(Math.abs(tx.amount) - (tx.matched_amount ?? 0))
+  const isExact = (tx: TaxTxLike) => {
+    const ob = pickObligation(tx, obligations)
+    return !!ob && Math.abs(round2(ob.amount - ob.paid_amount) - remaining(tx)) < 0.01
+  }
+  const exactFirst = [...todo.filter(isExact), ...todo.filter(t => !isExact(t))]
+  for (const tx of exactFirst) {
     const ob = pickObligation(tx, obligations) as Row | null
     if (!ob) {
       missing.push(tx)
       continue
     }
-    const amount = round2(Math.abs(tx.amount) - (tx.matched_amount ?? 0))
+    const amount = remaining(tx)
     const { error: insErr } = await supabase.from('tax_obligation_payments').insert({
       company_id: companyId,
       obligation_id: ob.id,
