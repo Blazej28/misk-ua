@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
     if (withTransfers) {
       if (status === 'transfers') q = q.in('transfer_kind', ['own', 'vat'])
-      else if (status === 'todo' || status === 'uncovered' || status === 'outgoing') q = q.or('transfer_kind.is.null,transfer_kind.eq.none')
+      else if (status === 'todo' || status === 'uncovered' || status === 'outgoing' || status === 'tax') q = q.or('transfer_kind.is.null,transfer_kind.eq.none')
     }
     if (account) q = q.eq('bank_account_id', account)
     if (importId) q = q.eq('import_id', importId)
@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
     }
   }
   // Przelewy do US/ZUS: zobowiązanie od księgowej, na które poszły, albo flaga „brak informacji od księgowej”
-  const taxIds = rows.filter(r => taxTxKind(r)).map(r => r.id)
+  const taxIds = rows.filter(r => taxTxKind(r) && r.transfer_kind !== 'own' && r.transfer_kind !== 'vat').map(r => r.id)
   const taxInfo: Record<string, { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: string; paid_here: number; settled?: boolean } | null> = {}
   if (taxIds.length) {
     // Tabela z migracji 024; bez niej nie pokazujemy powiązań

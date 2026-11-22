@@ -78,20 +78,32 @@ export async function settledPeriods(companyId: string, months: string[]): Promi
  */
 export async function matchTaxPayments(companyId: string, opts: { txIds?: string[] } = {}) {
   const supabase = createServiceRoleClient()
-  let q = supabase
-    .from('bank_transactions')
-    .select('id, amount, matched_amount, booking_date, title, counterparty_name, status')
-    .eq('company_id', companyId)
-    .eq('status', 'new')
-    .lt('amount', 0)
-    .limit(3000)
-  if (opts.txIds) {
-    if (!opts.txIds.length) return { linked: [], missing: [] as TaxTxLike[] }
-    q = q.in('id', opts.txIds)
+  if (opts.txIds && !opts.txIds.length) return { linked: [], missing: [] as TaxTxLike[] }
+  // Strony po 1000 (limit odpowiedzi bazy); przelewy własne (np. z rachunku VAT) pomijamy
+  const txRows: (TaxTxLike & { transfer_kind?: string | null })[] = []
+  let cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status, transfer_kind'
+  for (let from = 0; from < 50000; from += 1000) {
+    let q = supabase
+      .from('bank_transactions')
+      .select(cols)
+      .eq('company_id', companyId)
+      .eq('status', 'new')
+      .lt('amount', 0)
+      .order('id')
+      .range(from, from + 999)
+    if (opts.txIds) q = q.in('id', opts.txIds.slice(0, 1000))
+    const { data, error } = await q
+    if (error && cols.includes('transfer_kind') && /transfer_kind/.test(error.message)) {
+      cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status' // baza bez migracji 025
+      from -= 1000
+      continue
+    }
+    if (error) throw new Error(error.message)
+    txRows.push(...((data ?? []) as unknown as (TaxTxLike & { transfer_kind?: string | null })[]))
+    if ((data ?? []).length < 1000 || opts.txIds) break
   }
-  const { data: txRows, error } = await q
-  if (error) throw new Error(error.message)
-  const txs = ((txRows ?? []) as TaxTxLike[])
+  const txs = txRows
+    .filter(t => t.transfer_kind !== 'own' && t.transfer_kind !== 'vat')
     .map(t => ({ ...t, amount: Number(t.amount), matched_amount: Number(t.matched_amount || 0) }))
     .filter(t => taxTxKind(t) && Math.abs(t.amount) - (t.matched_amount ?? 0) > 0.005)
   if (!txs.length) return { linked: [], missing: [] as TaxTxLike[] }
@@ -110,13 +122,21 @@ export async function matchTaxPayments(companyId: string, opts: { txIds?: string
 
   const linked: { tx: TaxTxLike; obligation: Row; amount: number }[] = []
   const missing: TaxTxLike[] = []
-  for (const tx of todo) {
+  // Najpierw przelewy o kwocie równej pozostałej części zobowiązania, potem reszta
+  // (inaczej mniejszy przelew z tym samym tytułem mógłby „zająć” zobowiązanie przed właściwym)
+  const remaining = (tx: TaxTxLike) => round2(Math.abs(tx.amount) - (tx.matched_amount ?? 0))
+  const isExact = (tx: TaxTxLike) => {
+    const ob = pickObligation(tx, obligations)
+    return !!ob && Math.abs(round2(ob.amount - ob.paid_amount) - remaining(tx)) < 0.01
+  }
+  const exactFirst = [...todo.filter(isExact), ...todo.filter(t => !isExact(t))]
+  for (const tx of exactFirst) {
     const ob = pickObligation(tx, obligations) as Row | null
     if (!ob) {
       missing.push(tx)
       continue
     }
-    const amount = round2(Math.abs(tx.amount) - (tx.matched_amount ?? 0))
+    const amount = remaining(tx)
     const { error: insErr } = await supabase.from('tax_obligation_payments').insert({
       company_id: companyId,
       obligation_id: ob.id,

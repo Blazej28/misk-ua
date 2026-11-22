@@ -52,6 +52,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Calculator,
+  Trash2,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -158,6 +159,9 @@ function rowToDocument(r: DocumentRow): Document {
       verification: r.verification_status ?? null,
       verificationNote: r.verification_note ?? null,
       taxAuthority: r.tax_authority ?? null,
+      taxInfo: r.verification_note?.startsWith('Informacja podatkowa od księgowej')
+        ? r.verification_note.replace('Informacja podatkowa od księgowej: ', 'Odczytano: ')
+        : null,
     },
   }
 }
@@ -375,6 +379,19 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
   }
+  const deleteRecord = async (id: string, name: string) => {
+    if (!window.confirm(`Usunąć dokument „${name}”? Plik zostanie usunięty na stałe.`)) return
+    try {
+      const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się usunąć dokumentu')
+      toast.success(j.removedObligations ? `Usunięto dokument i ${j.removedObligations} zobowiązań z niego odczytanych` : 'Usunięto dokument')
+      await loadRecords()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się usunąć dokumentu')
+    }
+  }
+
   // Informacja podatkowa od księgowej, dodana wcześniej: odczyt kwot do zapłaty i dopasowanie przelewów
   const readTaxInfo = async (id: string, force = false): Promise<void> => {
     const t = toast.loading('Czytam informację podatkową…')
@@ -459,7 +476,8 @@ export default function ClientDocumentsPage() {
   // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
   const taxRecords = records.filter(d => d.record?.taxAuthority)
   const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
-  const allDocuments = [...documents, ...records.filter(d => !d.record?.taxAuthority), ...statements]
+  // Dokumenty ZUS i urzędów są też w „Podatki i ZUS”, ale zostają na liście (z oznaczeniem)
+  const allDocuments = [...documents, ...records, ...statements]
   const sortValue = (d: Document) => (sortBy.startsWith('doc') ? `${docDateOf(d)}|${d.created_at}` : d.created_at)
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
@@ -638,14 +656,18 @@ export default function ClientDocumentsPage() {
     if (data.policyMessage) toast.success(data.policyMessage)
     const d = data.document as DocumentRow | undefined
     const ti = data.taxInfo as { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null | undefined
+    if (data.duplicate) {
+      toast.info(data.message, { duration: 12000 })
+      return
+    }
     if (ti?.items?.length) {
       toast.success(
-        `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej. Do zapłaty: ${ti.items
+        `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej, jest w „Moje dokumenty” i w „Podatki i ZUS”. Do zapłaty: ${ti.items
           .map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`)
           .join(', ')}.${ti.matched ? ` Przypisano przelewy z wyciągu: ${ti.matched}.` : ''}`,
         { duration: 10000 },
       )
-    } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'} przeniesiony do „Podatki i ZUS”`)
+    } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'}, jest na liście z oznaczeniem „Podatki” i w sekcji „Podatki i ZUS”`)
     if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
   }
 
@@ -766,7 +788,7 @@ export default function ClientDocumentsPage() {
               className="flex items-center gap-2 rounded-md border p-3 text-left text-sm text-muted-foreground hover:bg-muted/50"
             >
               <Calculator className="h-4 w-4 shrink-0" />
-              Dokumenty ZUS i urzędów ({taxRecords.length}) są w sekcji „Podatki i ZUS”. Otwórz
+              Dokumenty ZUS i urzędów ({taxRecords.length}) są na liście poniżej z oznaczeniem „Podatki” i dodatkowo w sekcji „Podatki i ZUS”. Otwórz
             </button>
           )}
         </div>
@@ -955,6 +977,25 @@ export default function ClientDocumentsPage() {
                         )}
                         {doc.record && (
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal">
+                            {doc.record.taxAuthority && (
+                              <Badge
+                                className="cursor-pointer gap-1 bg-violet-100 font-normal text-violet-800 hover:bg-violet-200 dark:bg-violet-500/15 dark:text-violet-300"
+                                title="Otwórz „Podatki i ZUS”"
+                                onClick={e => {
+                                  e.stopPropagation()
+                                  router.push('/client/taxes')
+                                }}
+                              >
+                                <Calculator className="h-3 w-3" />
+                                Podatki: {doc.record.taxAuthority === 'zus' ? 'ZUS' : 'urząd'}
+                              </Badge>
+                            )}
+                            {doc.record.taxInfo && (
+                              <Badge variant="outline" className="gap-1 border-emerald-300 font-normal text-emerald-700 dark:text-emerald-400">
+                                <CheckCircle2 className="h-3 w-3" />
+                                {doc.record.taxInfo}
+                              </Badge>
+                            )}
                             {doc.record.amount !== null && (
                               <span className="text-muted-foreground">{money(doc.record.amount, doc.record.currency ?? 'PLN')}</span>
                             )}
@@ -1059,6 +1100,12 @@ export default function ClientDocumentsPage() {
                             >
                               <Download className="h-4 w-4 mr-2" />
                               Pobierz
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record && (
+                            <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => deleteRecord(doc.record!.id, doc.file_name)}>
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Usuń
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuContent>

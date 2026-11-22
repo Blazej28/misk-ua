@@ -123,6 +123,36 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Ten sam plik już dodany (ta sama nazwa i rozmiar): nie dodajemy drugiej kopii
+    const { data: dup } = await supabase
+      .from('documents')
+      .select('*')
+      .eq('company_id', companyId)
+      .eq('original_file_name', file.name)
+      .eq('file_size', file.size)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    if (dup) {
+      let taxInfo: { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null = null
+      // Informacja podatkowa, której wcześniej nie odczytano: odczytujemy ją teraz
+      const processed = typeof dup.verification_note === 'string' && dup.verification_note.startsWith('Informacja podatkowa od księgowej')
+      if (!processed && __g.access.permissions.includes('finance') && looksLikeTaxInfo({ mime: file.type, authority: dup.tax_authority, texts: [file.name, documentName, description] })) {
+        const r = await importTaxInfoPdf({ companyId, bytes: new Uint8Array(await file.arrayBuffer()), fileName: file.name, userId: __g.access.user.id, documentId: dup.id }).catch(() => null)
+        if (r?.ok) taxInfo = { items: r.items, matched: r.matched }
+      }
+      const added = new Date(dup.created_at).toLocaleDateString('pl-PL')
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        document: dup,
+        taxInfo,
+        message: `${file.name}: ten plik już jest w „Moje dokumenty” (dodany ${added}${dup.tax_authority ? ', oznaczenie „Podatki”' : ''}). Nie dodano drugiej kopii.${
+          taxInfo?.items.length ? ` Odczytano kwoty do zapłaty: ${taxInfo.items.map(i => `${i.tax_type} ${i.period}`).join(', ')}.` : ''
+        }`,
+      })
+    }
+
     // Create storage path
     const timestamp = Date.now()
     const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
