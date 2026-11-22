@@ -27,6 +27,8 @@ export interface DocRecord {
   verificationNote?: string | null
   /** Dokument ZUS / urzędu — jest w „Podatki i ZUS”. */
   taxAuthority?: 'zus' | 'us' | null
+  /** Informacja podatkowa od księgowej odczytana do zobowiązań (np. „Do zapłaty: VAT 09/2026”) */
+  taxInfo?: string | null
 }
 
 export interface PaymentInfo {

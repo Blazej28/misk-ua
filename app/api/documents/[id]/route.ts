@@ -80,3 +80,66 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   return NextResponse.json({ success: true, document: data })
 }
+
+/**
+ * DELETE /api/documents/:id — usuwa dokument z „Moje dokumenty” (wpis i plik).
+ * Informacja podatkowa od księgowej: gdy to ostatnia kopia, usuwa też utworzone z niej zobowiązania
+ * (przypisane przelewy wracają do nierozliczonych).
+ */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents' })
+  if (g.error) return g.error
+  const companyId = g.companyId
+  if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
+  const supabase = createServiceRoleClient()
+  const { data: doc } = await supabase
+    .from('documents')
+    .select('id, file_name, original_file_name, file_size, file_path, bank_transaction_id, verification_note')
+    .eq('id', id)
+    .single()
+  if (!doc) return jsonError(404, 'Nie znaleziono')
+
+  // Zobowiązania z informacji podatkowej: tylko gdy nie zostaje inna kopia tego samego pliku
+  let removedObligations = 0
+  const fromTaxInfo = typeof doc.verification_note === 'string' && doc.verification_note.startsWith('Informacja podatkowa od księgowej')
+  if (fromTaxInfo && doc.original_file_name) {
+    const { count } = await supabase
+      .from('documents')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .eq('original_file_name', doc.original_file_name)
+      .neq('id', id)
+    if (!count && g.access.permissions.includes('finance')) {
+      const { data: obs } = await supabase
+        .from('tax_obligations')
+        .select('id')
+        .eq('company_id', companyId)
+        .like('notes', `%(PDF: ${doc.original_file_name.slice(0, 120).replace(/[%_]/g, '')})%`)
+      const ids = (obs ?? []).map(o => o.id)
+      if (ids.length) {
+        const { data: pays } = await supabase.from('tax_obligation_payments').select('bank_transaction_id').in('obligation_id', ids)
+        const txIds = (pays ?? []).map(p => p.bank_transaction_id)
+        if (txIds.length) {
+          await supabase.from('tax_obligation_payments').delete().in('obligation_id', ids)
+          await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).in('id', txIds).eq('company_id', companyId)
+        }
+        await supabase.from('tax_obligations').delete().in('id', ids)
+        removedObligations = ids.length
+      }
+    }
+  }
+
+  const { error } = await supabase.from('documents').delete().eq('id', id)
+  if (error) return jsonError(500, 'Nie udało się usunąć dokumentu')
+  if (doc.bank_transaction_id) await syncTxCoverage(doc.bank_transaction_id)
+  if (doc.file_path) {
+    try {
+      const { del } = await import('@vercel/blob')
+      await del(doc.file_path)
+    } catch {
+      // plik mógł już nie istnieć; wpis jest usunięty
+    }
+  }
+  return NextResponse.json({ success: true, removedObligations })
+}
