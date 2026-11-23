@@ -203,7 +203,7 @@ interface BankImport {
   created_at: string
 }
 
-const looksLikeStatement = (f: File) => STATEMENT_EXT.test(f.name) || /wyci[aą]g|statement|historia|mt940|camt/i.test(f.name)
+const looksLikeStatement = (f: File) => STATEMENT_EXT.test(f.name) || /wyci[aą]g|statement|historia|history_|zestawienie[ _]operacji|mt940|camt/i.test(f.name)
 
 /** Wyciąg jako wiersz listy dokumentów. */
 function importToDocument(i: BankImport, companyId: string): Document {
@@ -218,7 +218,7 @@ function importToDocument(i: BankImport, companyId: string): Document {
     file_type: i.format,
     category: 'bank_statement',
     status: 'processed',
-    message_body: [period, acc, ops].filter(Boolean).join(' · '),
+    message_body: [i.format === 'history' ? 'Historia rachunku (wstępnie, przed wyciągiem)' : '', period, acc, ops].filter(Boolean).join(' · '),
     created_at: i.created_at,
     updated_at: i.created_at,
     source: 'bank',

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
-import { checkPdf, parsePdfStatement, PDF_MAX_BYTES } from '@/lib/bank/pdf'
-import { accountKey, assignKeys, existingKeys, fileHash, previousUpload, similarExisting } from '@/lib/bank/dedupe'
+import { checkPdf, parsePdfStatement, PdfUserError, PDF_MAX_BYTES } from '@/lib/bank/pdf'
+import { accountKey, assignKeys, existingKeys, fileHash, nearDuplicates, previousUpload, similarExisting } from '@/lib/bank/dedupe'
 import { checkDates, dateWarnings, periodFromFileName } from '@/lib/bank/dates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (file.size > PDF_MAX_BYTES) return NextResponse.json({ error: 'PDF jest za duży (maks. 4 MB)' }, { status: 400 })
 
   const buf = new Uint8Array(await file.arrayBuffer())
-  const invalid = checkPdf(buf)
+  const invalid = checkPdf(buf, { forStatement: true })
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
   try {
@@ -48,18 +48,24 @@ export async function POST(request: NextRequest) {
     const before = await previousUpload(supabase, companyId, hash)
     // Ta sama operacja zapisana wcześniej z inną datą (pomyłka odczytu roku albo dnia/miesiąca)
     const similar = await similarExisting(supabase, companyId, acc, preview.transactions, have, keys).catch(() => new Set<number>())
+    // Ta sama operacja z historii rachunku i z wyciągu z datą przesuniętą o kilka dni (data operacji / waluty)
+    const near = await nearDuplicates(supabase, companyId, acc, preview.transactions, keys, have, { onlyHistory: preview.source !== 'history' }).catch(
+      () => new Set<number>(),
+    )
+    for (const i of near) similar.add(i)
     // Identyczny plik był już wgrany: wszystko z niego jest w systemie (różnice to tylko pomyłki ponownego odczytu)
     const transactions = preview.transactions.map((t, i) => ({ ...t, duplicate: !!before || have.has(keys[i]) || similar.has(i) }))
     const dup = transactions.filter(t => t.duplicate).length
     const warnings = [
       ...(before ? [`Ten plik był już wgrany ${before} — wszystkie operacje są odznaczone, żeby nie zapisać ich drugi raz.`] : []),
       ...(!before && dup ? [`${dup} z ${transactions.length} operacji już jest w systemie — są odznaczone i nie zostaną zapisane drugi raz.`] : []),
-      ...(!before && similar.size ? [`${similar.size} z nich jest w systemie z inną datą (pomyłka roku albo dnia z miesiącem) — też są odznaczone.`] : []),
+      ...(!before && similar.size ? [`${similar.size} z nich jest w systemie z inną datą (np. z historii rachunku albo pomyłka odczytu daty) — też są odznaczone.`] : []),
       ...dateWarnings(dates, period),
       ...preview.warnings,
     ]
     return NextResponse.json({ ...preview, transactions, warnings, duplicates: dup, file_hash: hash, file_name: file.name.slice(0, 200) })
   } catch (e) {
+    if (e instanceof PdfUserError) return NextResponse.json({ error: e.message }, { status: 422 })
     console.error('[bank pdf-preview]', (e as Error).message)
     return NextResponse.json({ error: 'Nie udało się odczytać PDF. Spróbuj ponownie albo wgraj wyciąg w MT940/CSV.' }, { status: 502 })
   }

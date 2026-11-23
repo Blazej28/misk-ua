@@ -1,6 +1,7 @@
 import { generateText } from 'ai'
 import { z } from 'zod'
 import { cleanNip, taxAuthorityFromText, type TaxAuthority } from '@/lib/taxes/classify'
+import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
 
 /**
  * Odczyt dokumentu przez AI (Vercel AI Gateway) przy dodawaniu w „Moje dokumenty”:
@@ -182,7 +183,10 @@ export async function analyzeDocument(opts: {
   if (bytes.length > MAX_BYTES) return fallback('Plik jest za duży do automatycznego sprawdzenia — sprawdź, czy dotyczy firmy')
 
   try {
-    const data = isPdf ? await firstPages(bytes) : bytes
+    // PDF zabezpieczony przed edycją (np. z banku): AI widzi w nim puste strony, więc dostaje odszyfrowany tekst
+    const plain = isPdf && isEncryptedPdf(bytes) ? await pdfPlainText(bytes, MAX_PDF_PAGES) : null
+    if (isPdf && isEncryptedPdf(bytes) && !plain) return fallback('PDF jest zabezpieczony i nie ma tekstu do odczytu — sprawdź, czy dotyczy firmy')
+    const data = plain ? null : isPdf ? await firstPages(bytes) : bytes
     const { text } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),
@@ -190,10 +194,12 @@ export async function analyzeDocument(opts: {
       messages: [
         {
           role: 'user',
-          content: [
-            isPdf ? { type: 'file', data, mediaType: 'application/pdf' } : { type: 'image', image: data, mediaType: mime },
-            { type: 'text', text: prompt(opts.company) },
-          ],
+          content: plain
+            ? [{ type: 'text', text: `${prompt(opts.company)}\n\nTekst dokumentu:\n\n${plain.slice(0, 60_000)}` }]
+            : [
+                isPdf ? { type: 'file', data: data!, mediaType: 'application/pdf' } : { type: 'image', image: data!, mediaType: mime },
+                { type: 'text', text: prompt(opts.company) },
+              ],
         },
       ],
     })

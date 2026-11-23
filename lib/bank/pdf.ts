@@ -1,10 +1,14 @@
 import { generateText } from 'ai'
 import { z } from 'zod'
 import type { ParsedStatement, ParsedTx } from './parse'
+import { isEncryptedPdf, pageToLines, PdfPasswordError, readPdfText } from '@/lib/pdf/text'
+import { isPkoHistory, parsePkoHistory } from './pko-history'
 
 /**
- * Wyciąg w PDF: plik idzie do modelu AI (przez Vercel AI Gateway), który zwraca listę operacji.
- * Wynik NIE jest zapisywany od razu — użytkownik ogląda podgląd i dopiero go zatwierdza.
+ * Wyciąg w PDF. Wynik NIE jest zapisywany od razu — użytkownik ogląda podgląd i dopiero go zatwierdza.
+ *  - „Historia rachunku” z PKO BP (iPKO) — odczyt bez AI, z warstwy tekstowej (lib/bank/pko-history.ts),
+ *  - PDF zabezpieczony tylko przed edycją — tekst odszyfrowany pustym hasłem idzie do AI jako tekst,
+ *  - pozostałe — plik idzie do modelu AI (przez Vercel AI Gateway), który zwraca listę operacji.
  */
 
 export const PDF_MAX_BYTES = 4 * 1024 * 1024 // limit treści żądania na Vercel to ~4,5 MB
@@ -13,17 +17,28 @@ export const PDF_MAX_TX = 1000
 
 const MODEL = process.env.BANK_PDF_MODEL || 'anthropic/claude-haiku-5.5'
 
-/** Szybka walidacja pliku przed wysłaniem do AI. Zwraca komunikat błędu albo null. */
-export function checkPdf(buf: Uint8Array): string | null {
+/** Błąd z komunikatem dla użytkownika (np. PDF z hasłem do otwarcia, za dużo stron). */
+export class PdfUserError extends Error {}
+
+/**
+ * Szybka walidacja pliku przed wysłaniem do AI. Zwraca komunikat błędu albo null.
+ * Z opcją forStatement zaszyfrowany PDF i liczba stron są sprawdzane później (parsePdfStatement).
+ */
+export function checkPdf(buf: Uint8Array, opts: { forStatement?: boolean } = {}): string | null {
   const head = new TextDecoder('latin1').decode(buf.subarray(0, 1024))
   if (!head.includes('%PDF-')) return 'To nie jest plik PDF'
   if (buf.length > PDF_MAX_BYTES) return 'PDF jest za duży (maks. 4 MB). Podziel wyciąg na krótsze okresy.'
+  if (opts.forStatement) return null
   const body = new TextDecoder('latin1').decode(buf)
   if (/\/Encrypt\b/.test(body)) return 'PDF jest zabezpieczony hasłem. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.'
-  const pages = (body.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length
-  if (pages > PDF_MAX_PAGES) return `PDF ma ${pages} stron (maks. ${PDF_MAX_PAGES}). Podziel wyciąg na krótsze okresy.`
-  return null
+  return tooManyPages(countPages(buf))
 }
+
+/** Za dużo stron do odczytu przez AI — komunikat albo null. */
+function tooManyPages(n: number): string | null {
+  return n > PDF_MAX_PAGES ? `PDF ma ${n} stron (maks. ${PDF_MAX_PAGES}). Podziel wyciąg na krótsze okresy.` : null
+}
+const countPages = (buf: Uint8Array) => (new TextDecoder('latin1').decode(buf).match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length
 
 const txSchema = z.object({
   booking_date: z.string().describe('Data księgowania w formacie RRRR-MM-DD'),
@@ -116,7 +131,7 @@ export function parseAiLines(text: string): ChunkResult {
   return r
 }
 
-async function readChunk(chunk: Uint8Array, signal: AbortSignal): Promise<ChunkResult> {
+async function readChunk(chunk: Uint8Array | string, signal: AbortSignal): Promise<ChunkResult> {
   const { text } = await generateText({
     model: MODEL,
     abortSignal: signal,
@@ -124,10 +139,13 @@ async function readChunk(chunk: Uint8Array, signal: AbortSignal): Promise<ChunkR
     messages: [
       {
         role: 'user',
-        content: [
-          { type: 'file', data: chunk, mediaType: 'application/pdf' },
-          { type: 'text', text: PROMPT },
-        ],
+        content:
+          typeof chunk === 'string'
+            ? [{ type: 'text', text: `${PROMPT}\n\nTekst stron dokumentu (kolumny rozdzielone podwójną spacją):\n\n${chunk}` }]
+            : [
+                { type: 'file', data: chunk, mediaType: 'application/pdf' },
+                { type: 'text', text: PROMPT },
+              ],
       },
     ],
   })
@@ -177,10 +195,44 @@ export interface PdfPreview extends Omit<ParsedStatement, 'format'> {
   closing_balance: number | null
   /** Okres wyciągu z nagłówka PDF (jeśli AI go odczytało). */
   period: { from: string; to: string } | null
+  /** 'history' — historia rachunku / zestawienie operacji (nie wyciąg), odczytana bez AI. */
+  source?: 'history' | 'ai'
 }
 
+const HISTORY_NOTE =
+  'To historia rachunku (zestawienie operacji), nie wyciąg. Operacje możesz zapisać już teraz — gdy później wgrasz wyciąg za ten okres, te same operacje nie zapiszą się drugi raz.'
+
 export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
-  const chunks = await splitPdf(buf)
+  const encrypted = isEncryptedPdf(buf)
+  // Warstwa tekstowa: rozpoznanie historii rachunku PKO i tekst zabezpieczonych PDF
+  let text: Awaited<ReturnType<typeof readPdfText>> | null = null
+  try {
+    text = await readPdfText(buf, 300)
+  } catch (e) {
+    if (e instanceof PdfPasswordError) throw new PdfUserError('PDF wymaga hasła do otwarcia. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.')
+    if (encrypted) throw e
+  }
+  if (text && isPkoHistory(text.pages)) {
+    const h = parsePkoHistory(text.pages)
+    const { transactions, skipped } = sanitizeTx(h.transactions)
+    const warnings = [HISTORY_NOTE, ...h.warnings, ...(skipped ? [`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`] : [])]
+    return { format: 'pdf', source: 'history', account: h.account, transactions, opening_balance: null, closing_balance: null, period: h.period, warnings }
+  }
+
+  let chunks: (Uint8Array | string)[]
+  if (encrypted) {
+    // Zaszyfrowany PDF (tylko blokada edycji): AI nie odczyta pliku, więc dostaje tekst stron
+    const pages = (text?.pages ?? []).map(p => pageToLines(p).join('\n'))
+    if (!pages.join('').trim()) throw new PdfUserError('Nie udało się odczytać tekstu z zabezpieczonego PDF. Pobierz z banku wersję bez zabezpieczeń albo wyciąg w MT940/CSV.')
+    const tooMany = tooManyPages(pages.length)
+    if (tooMany) throw new PdfUserError(tooMany)
+    chunks = []
+    for (let i = 0; i < pages.length; i += PAGES_PER_CHUNK) chunks.push(pages.slice(i, i + PAGES_PER_CHUNK).join('\n\n--- następna strona ---\n\n'))
+  } else {
+    const tooMany = tooManyPages(countPages(buf))
+    if (tooMany) throw new PdfUserError(tooMany)
+    chunks = await splitPdf(buf)
+  }
   const signal = AbortSignal.timeout(AI_TIMEOUT_MS)
   const parts = await Promise.all(chunks.map(c => readChunk(c, signal)))
   const warnings: string[] = []
@@ -200,5 +252,5 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
   const accRaw = parts.find(p => p.account)?.account
   const acc = accRaw?.replace(/[\s-]/g, '').toUpperCase() || null
   const period = parts.find(p => p.period)?.period ?? null
-  return { format: 'pdf', account: acc, transactions, opening_balance: ob, closing_balance: cb, period, warnings }
+  return { format: 'pdf', source: 'ai', account: acc, transactions, opening_balance: ob, closing_balance: cb, period, warnings }
 }

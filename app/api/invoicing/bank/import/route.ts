@@ -3,7 +3,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { decodeStatement, parseStatement } from '@/lib/bank/parse'
 import { sanitizeTx, PDF_MAX_TX } from '@/lib/bank/pdf'
 import { saveStatement } from '@/lib/bank/save'
-import { fileHash, previousUpload } from '@/lib/bank/dedupe'
+import { accountKey, assignKeys, existingKeys, fileHash, nearDuplicates, previousUpload } from '@/lib/bank/dedupe'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -38,20 +38,36 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.warnings[0] ?? 'W pliku nie znaleziono operacji' }, { status: 400 })
   }
   const hash = fileHash(buf)
-  const before = await previousUpload(createServiceRoleClient(), companyId, hash)
+  const supabase = createServiceRoleClient()
+  const before = await previousUpload(supabase, companyId, hash)
+  // Operacje zapisane wcześniej z historii rachunku (zestawienia) mogą mieć w wyciągu datę przesuniętą o kilka dni —
+  // takich nie zapisujemy drugi raz
+  const bankAccountId = String(form.get('bank_account_id') ?? '') || null
+  const { data: accounts } = await supabase.from('company_bank_accounts').select('id, account_number').eq('company_id', companyId)
+  const acc = accountKey(parsed.account, (accounts ?? []).find(a => a.id === bankAccountId)?.account_number)
+  const keys = assignKeys(acc, parsed.transactions)
+  const have = await existingKeys(supabase, companyId, keys).catch(() => new Set<string>())
+  const fromHistory = await nearDuplicates(supabase, companyId, acc, parsed.transactions, keys, have, { onlyHistory: true }).catch(() => new Set<number>())
+  if (fromHistory.size === parsed.transactions.length) {
+    return NextResponse.json({ error: 'Wszystkie operacje z tego wyciągu są już zapisane (z historii rachunku).' }, { status: 400 })
+  }
   const r = await saveStatement({
     companyId,
     userId: g.user.id,
     fileName: file.name,
     format: parsed.format,
     account: parsed.account,
-    bankAccountId: String(form.get('bank_account_id') ?? '') || null,
+    bankAccountId,
     transactions: parsed.transactions,
+    exclude: fromHistory,
     auto: form.get('auto') !== '0',
     fileHash: hash,
   })
   if (r.error !== undefined) return dbError(r.error)
-  const again = before ? [`Ten sam plik był już wgrany ${before}. Operacje, które już były, pominięto.`] : []
+  const again = [
+    ...(before ? [`Ten sam plik był już wgrany ${before}. Operacje, które już były, pominięto.`] : []),
+    ...(fromHistory.size ? [`${fromHistory.size} operacji było już zapisanych z historii rachunku (z datą różniącą się o kilka dni) — pominięto je.`] : []),
+  ]
   const warnings = [...again, ...parsed.warnings, ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
   return NextResponse.json({ ...r.result, warnings })
 }
@@ -87,7 +103,7 @@ async function importConfirmedPdf(request: NextRequest) {
     companyId,
     userId: g.user.id,
     fileName: typeof body.file_name === 'string' ? body.file_name : 'wyciag.pdf',
-    format: 'pdf',
+    format: body.source === 'history' ? 'history' : 'pdf',
     account: typeof body.account === 'string' ? body.account : null,
     bankAccountId: typeof body.bank_account_id === 'string' && body.bank_account_id ? body.bank_account_id : null,
     transactions,

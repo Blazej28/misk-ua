@@ -121,6 +121,8 @@ export interface PdfPreview {
   warnings: string[]
   file_hash?: string
   duplicates?: number
+  /** 'history' — historia rachunku / zestawienie operacji (odczyt bez AI). */
+  source?: 'history' | 'ai'
 }
 
 export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
@@ -159,7 +161,7 @@ export function PdfPreviewDialog({
       const exclude = rows.flatMap((r, i) => (r.on ? [] : [i]))
       const j = await api<ImportResult>('/api/invoicing/bank/import', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, file_hash: preview.file_hash, account: preview.account, transactions, exclude }),
+        body: JSON.stringify({ company_id: companyId, bank_account_id: accountId || null, file_name: preview.file_name, file_hash: preview.file_hash, account: preview.account, source: preview.source, transactions, exclude }),
       })
       announceImport(preview.file_name, j)
       onSaved(j.uncovered?.count ? j.import_id ?? null : null)
@@ -179,7 +181,9 @@ export function PdfPreviewDialog({
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Operacje odczytała sztuczna inteligencja. Porównaj je z wyciągiem, popraw kwoty lub daty i odznacz to, czego nie chcesz zapisać.
+          {preview.source === 'history'
+            ? 'Operacje odczytane z historii rachunku (liczba i sumy zgodne z podsumowaniem banku). Odznacz to, czego nie chcesz zapisać.'
+            : 'Operacje odczytała sztuczna inteligencja. Porównaj je z wyciągiem, popraw kwoty lub daty i odznacz to, czego nie chcesz zapisać.'}
           {preview.account ? ` Rachunek z wyciągu: ${preview.account}.` : ''}
         </p>
         {preview.warnings.map((w, i) => (
