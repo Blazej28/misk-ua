@@ -1,5 +1,5 @@
 import { buildSchedule, parseAbsences } from './schedule'
-import { computeBill } from './bill'
+import { computeBill, computeTaskOrderBill } from './bill'
 import type { MonthRow } from './rows'
 import type { Worker } from './types'
 
@@ -11,6 +11,11 @@ export const dailyLimit = (r: Pick<MonthRow, 'mode' | 'max_daily'>) => (r.mode =
 
 /** Lista obecności i rachunek jednej osoby za miesiąc (wspólne dla ekranu i wydruku). */
 export function computeRow(period: string, r: MonthRow, w: Worker, payDate: string) {
+  // umowa o dzieło: kwota zamiast godzin, bez listy obecności
+  if (w.contract_type === 'task_order') {
+    const schedule = buildSchedule({ period, hours: 0, mode: 'even', maxDaily: 8, minDaily: RANDOM_MIN_DAILY, seed: w.id, startTime: r.start_time, absences: [] })
+    return { schedule, bill: computeTaskOrderBill({ amount: r.amount ?? 0, pit2: w.pit2 }) }
+  }
   const schedule = buildSchedule({
     period,
     hours: r.hours,

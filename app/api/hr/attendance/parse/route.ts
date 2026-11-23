@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
     .select('id, first_name, last_name, default_hours')
     .eq('company_id', body.company_id)
     .eq('active', true)
+    .neq('contract_type', 'b2b') // podwykonawcy B2B nie trafiają na listy ani rachunki
   if (!workers?.length) return jsonError(400, 'Najpierw dodaj osoby do kartoteki')
   const result = await parseWithAi(text, workers, workingDaysInMonth(period) * 8)
   return NextResponse.json(result)

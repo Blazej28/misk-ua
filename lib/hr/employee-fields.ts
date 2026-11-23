@@ -19,7 +19,7 @@ export const EMPLOYEE_TEXT_FIELDS = [
 export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date'] as const
 
 export const EMPLOYEE_STATUSES = ['active', 'on_leave', 'terminated', 'suspended'] as const
-export const EMPLOYEE_CONTRACT_TYPES = ['employment_contract', 'civil_law', 'other'] as const
+export const EMPLOYEE_CONTRACT_TYPES = ['employment_contract', 'civil_law', 'task_order', 'b2b', 'other'] as const
 
 export type EmployeeInput = Record<string, string | null>
 

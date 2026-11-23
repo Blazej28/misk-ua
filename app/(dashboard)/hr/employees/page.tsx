@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge'
 import { Plus, Search, Mail, Phone } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
+import { contractLabel } from '@/lib/hr/contract-types'
 import { ContractEnd } from '@/components/hr/contract-end'
 
 const statusBadgeColor: Record<string, string> = {
@@ -139,7 +140,7 @@ export default function EmployeesPage() {
                         {employee.first_name} {employee.last_name}
                       </TableCell>
                       <TableCell>{employee.position || '-'}</TableCell>
-                      <TableCell>{employee.department || '-'}</TableCell>
+                      <TableCell>{employee.department || contractLabel(employee.contract_type)}</TableCell>
                       <TableCell>-</TableCell>
                       <TableCell>
                         <a href={`mailto:${employee.email}`} className="text-blue-600 hover:underline">
@@ -169,7 +170,10 @@ export default function EmployeesPage() {
                         {c.first_name} {c.last_name}
                       </TableCell>
                       <TableCell>{c.position || '-'}</TableCell>
-                      <TableCell>Umowa zlecenie{c.contract_number ? ` ${c.contract_number}` : ''}</TableCell>
+                      <TableCell>
+                        {contractLabel(c.contract_type)}
+                        {c.contract_number ? ` ${c.contract_number}` : ''}
+                      </TableCell>
                       <TableCell>
                         <ContractEnd end={c.contract_end} />
                       </TableCell>

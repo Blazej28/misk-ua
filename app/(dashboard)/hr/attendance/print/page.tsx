@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { MONTHS_PL, defaultIssueDate, parsePeriod } from '@/lib/hr/attendance/calendar'
 import { computeRow, dailyLimit } from '@/lib/hr/attendance/compute'
 import { billNumber, type MonthResponse } from '@/lib/hr/attendance/types'
+import { hasAttendanceList, hasBill, inMonthlySheet } from '@/lib/hr/contract-types'
 import { AttendanceSheet, BillSheet, PRINT_CSS } from '@/components/hr/attendance-sheets'
 
 export default function AttendancePrintPage() {
@@ -47,13 +48,17 @@ function PrintView() {
     const m = data.month
     const issue = m.issue_date || defaultIssueDate(period)
     const byId = new Map(data.workers.map(w => [w.id, w]))
+    let billIndex = 0
     return m.rows
       .filter(r => byId.has(r.worker_id))
       .map(r => ({ r, w: byId.get(r.worker_id)! }))
+      .filter(({ w }) => inMonthlySheet(w.contract_type))
       .sort((a, b) => a.w.last_name.localeCompare(b.w.last_name, 'pl') || a.w.first_name.localeCompare(b.w.first_name, 'pl'))
-      .map(({ r, w }, i) => {
+      .map(({ r, w }) => {
         const { schedule, bill } = computeRow(period, r, w, issue)
-        return { w, schedule, bill, maxDaily: dailyLimit(r), number: billNumber(m.first_number + i, issue) }
+        // rachunki numerowane tylko wśród osób, które je dostają (bez umów o pracę)
+        const number = hasBill(w.contract_type) ? billNumber(m.first_number + billIndex++, issue) : ''
+        return { w, schedule, bill, maxDaily: dailyLimit(r), number }
       })
       .filter(it => !onlyWorker || it.w.id === onlyWorker)
   }, [data, period, onlyWorker])
@@ -96,7 +101,7 @@ function PrintView() {
       {!items.length && <p className="text-muted-foreground print:hidden">Brak zapisanych osób w tym miesiącu.</p>}
 
       {docs !== 'bills' &&
-        items.map(it => (
+        items.filter(it => hasAttendanceList(it.w.contract_type)).map(it => (
           <AttendanceSheet
             key={`l-${it.w.id}`}
             worker={it.w}
@@ -108,7 +113,7 @@ function PrintView() {
           />
         ))}
       {docs !== 'lists' &&
-        items.map(it => (
+        items.filter(it => hasBill(it.w.contract_type)).map(it => (
           <BillSheet
             key={`b-${it.w.id}`}
             worker={it.w}

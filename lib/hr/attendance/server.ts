@@ -1,3 +1,4 @@
+import { CONTRACT_TYPES } from '@/lib/hr/contract-types'
 import { z } from 'zod'
 
 const date = z
@@ -30,6 +31,7 @@ export const workerSchema = z.object({
   mother_name: text(100),
   address: text(300),
   position: text(100),
+  contract_type: z.enum(CONTRACT_TYPES).default('civil_law'),
   contract_number: text(100),
   contract_date: date,
   contract_start: date,
@@ -69,4 +71,4 @@ export function birthDateFromPesel(pesel: string | null | undefined): string | n
 }
 
 export const WORKER_COLUMNS =
-  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, position, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes'
+  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, position, contract_type, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes'

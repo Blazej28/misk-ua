@@ -1735,7 +1735,7 @@ export interface Employee {
   city?: string
   postal_code?: string
   status: 'active' | 'on_leave' | 'terminated' | 'suspended'
-  contract_type: 'employment_contract' | 'civil_law' | 'other'
+  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b' | 'other'
   notes?: string
   created_by?: string
   created_at: string
@@ -1748,7 +1748,7 @@ export interface EmploymentContract {
   company_id: string
   employee_id: string
   contract_number: string
-  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'other'
+  contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b' | 'other'
   start_date: string // Date
   end_date?: string // Date
   is_permanent: boolean

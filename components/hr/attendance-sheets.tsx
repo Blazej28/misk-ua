@@ -36,6 +36,7 @@ export function AttendanceSheet({
   monthName: string
   employer: string
 }) {
+  const uop = worker.contract_type === 'employment_contract'
   return (
     <section className="a4-sheet text-[10.5px] leading-tight">
       <h2 className="mb-2 text-center text-[15px] font-bold tracking-wide">LISTA OBECNOŚCI – {monthName.toUpperCase()}</h2>
@@ -48,7 +49,7 @@ export function AttendanceSheet({
             <td className={cell}>{worker.position ?? ''}</td>
           </tr>
           <tr>
-            <td className={`${cell} font-semibold`}>Zleceniodawca:</td>
+            <td className={`${cell} font-semibold`}>{uop ? 'Pracodawca:' : 'Zleceniodawca:'}</td>
             <td className={cell}>{employer}</td>
             <td className={`${cell} font-semibold`}>Miesiąc:</td>
             <td className={cell}>{monthName}</td>
@@ -105,7 +106,7 @@ export function AttendanceSheet({
       </div>
       <p className="mt-2">Oświadczam, że powyższe dane są zgodne ze stanem faktycznym.</p>
       <div className="mt-10 grid grid-cols-2 gap-10 text-center text-[10px] text-neutral-600">
-        <div className="border-t border-dotted border-neutral-500 pt-1">podpis zleceniobiorcy</div>
+        <div className="border-t border-dotted border-neutral-500 pt-1">{uop ? 'podpis pracownika' : 'podpis zleceniobiorcy'}</div>
         <div className="border-t border-dotted border-neutral-500 pt-1">podpis osoby zatwierdzającej</div>
       </div>
     </section>
@@ -147,6 +148,8 @@ export function BillSheet({
     ['DO WYPŁATY:', bill.toPay],
   ]
   const contractDate = worker.contract_date ? plDate(worker.contract_date) : ''
+  const dzielo = worker.contract_type === 'task_order'
+  const party = dzielo ? 'Wykonawca' : 'Zleceniobiorca'
   return (
     <section className="a4-sheet text-[12px] leading-snug">
       <div className="text-right">
@@ -158,7 +161,7 @@ export function BillSheet({
         numer {number} z dnia {plDate(issue)}
       </div>
 
-      <div className="mt-6 font-semibold">Zleceniobiorca:</div>
+      <div className="mt-6 font-semibold">{party}:</div>
       <div className="pl-6">
         <div className="font-semibold">{fullName(worker)}</div>
         <div>
@@ -176,9 +179,11 @@ export function BillSheet({
         <div>{employer}</div>
         <div>{employerAddress}</div>
       </div>
-      <div className="mt-3 font-semibold">Za wykonane prace zgodnie z:</div>
+      <div className="mt-3 font-semibold">{dzielo ? 'Za wykonanie dzieła zgodnie z:' : 'Za wykonane prace zgodnie z:'}</div>
       <div className="pl-6">
-        <div>umową numer {worker.contract_number ?? '……………'} (umowa zlecenie, na czas określony)</div>
+        <div>
+          umową numer {worker.contract_number ?? '……………'} ({dzielo ? 'umowa o dzieło' : 'umowa zlecenie, na czas określony'})
+        </div>
         <div>z dnia {contractDate}</div>
       </div>
       <div className="mt-3">
@@ -207,7 +212,7 @@ export function BillSheet({
       </div>
       <div className="mt-12 flex justify-end">
         <div className="w-72 border-t border-dotted border-neutral-500 pt-1 text-center text-[10px] text-neutral-600">
-          (data i podpis zleceniobiorcy)
+          (data i podpis {dzielo ? 'wykonawcy' : 'zleceniobiorcy'})
         </div>
       </div>
     </section>
