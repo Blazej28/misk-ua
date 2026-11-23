@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { cleanVehicleInput } from '@/lib/vehicles/input'
+import { consumption, inspectionState, lastOdometer, oilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
+import { vehicleCosts } from '@/lib/vehicles/costs'
+import { todayInPoland } from '@/lib/insurance/reminders'
+
+type Ctx = { params: Promise<{ id: string }> }
+
+/** GET /api/vehicles/[id]?year=2026|all — auto, wpisy, spalanie i koszty (z fakturami, dokumentami i polisami). */
+export async function GET(request: NextRequest, { params }: Ctx) {
+  const { id } = await params
+  const g = await requireRowCompanyAccess('vehicles', id, { view: 'documents' })
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const yearParam = new URL(request.url).searchParams.get('year') ?? todayInPoland().slice(0, 4)
+  const range = /^\d{4}$/.test(yearParam) ? { from: `${yearParam}-01-01`, to: `${yearParam}-12-31` } : undefined
+  const [v, evs, ks, docs, pols] = await Promise.all([
+    supabase.from('vehicles').select('*').eq('id', id).single(),
+    supabase.from('vehicle_events').select('*').eq('vehicle_id', id).order('event_date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('ksef_imported_invoices').select('id, issue_date, seller_name, invoice_number, gross_amount, currency').eq('vehicle_id', id),
+    supabase.from('documents').select('id, doc_date, created_at, file_name, counterparty, amount, currency, file_url').eq('vehicle_id', id),
+    supabase.from('insurance_policies').select('id, start_date, end_date, policy_number, policy_type, insurer_name, premium_amount').eq('vehicle_id', id),
+  ])
+  if (v.error || !v.data) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 404 })
+  const vehicle = v.data as Vehicle
+  const events = (evs.data ?? []) as VehicleEvent[]
+  const today = todayInPoland()
+  const odo = lastOdometer(vehicle, events)
+  return NextResponse.json({
+    vehicle: { ...vehicle, lastOdometer: odo },
+    events,
+    consumption: consumption(events),
+    oil: oilStatus(vehicle, odo, today),
+    inspection: inspectionState(vehicle.inspection_due_date, today),
+    costs: vehicleCosts({ events, ksef: (ks.data ?? []) as never[], documents: (docs.data ?? []) as never[], policies: (pols.data ?? []) as never[] }, range),
+    policies: pols.data ?? [],
+    year: range ? yearParam : 'all',
+  })
+}
+
+/** PATCH /api/vehicles/[id] — zmiana danych auta. Nowa data przeglądu / wymiana oleju zerują przypomnienia. */
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const { id } = await params
+  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'finance' })
+  if (g.error) return g.error
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const { fields, error: invalid } = cleanVehicleInput(b, true)
+  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
+  if ('archived' in b) fields.archived_at = b.archived ? new Date().toISOString() : null
+  if ('inspection_due_date' in fields) Object.assign(fields, { inspection_reminder_month_sent_at: null, inspection_reminder_week_sent_at: null })
+  if ('last_oil_change_km' in fields || 'last_oil_change_date' in fields || 'oil_interval_km' in fields || 'oil_interval_months' in fields) fields.oil_reminder_sent_at = null
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase.from('vehicles').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
+  if (error) {
+    if (error.code === '23505') return NextResponse.json({ error: 'Auto o tym numerze jest już w kartotece' }, { status: 400 })
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  return NextResponse.json({ vehicle: data })
+}

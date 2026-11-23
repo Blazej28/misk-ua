@@ -6,12 +6,14 @@ import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insur
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runContractReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
+import { runVehicleReminders } from '@/lib/vehicles/reminders'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
  * faktury cykliczne, przypomnienia o płatności, o zwrocie kaucji, o kończących się polisach
  * i dzienne zestawienie faktur zakupowych do zapłaty (7 dni przed terminem i po terminie),
- * a także przypomnienia o kończących się umowach zlecenia (Kadry, 30 i 7 dni przed).
+ * a także przypomnienia o kończących się umowach zlecenia (Kadry, 30 i 7 dni przed)
+ * oraz o przeglądach i wymianie oleju aut (Pojazdy).
  * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.)
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
  */
@@ -31,6 +33,7 @@ export async function GET(request: NextRequest) {
   const policyPayments = await runPaymentConfirmationReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
-  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, closedMonths })
+  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, vehicles, closedMonths })
 }

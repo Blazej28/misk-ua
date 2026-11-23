@@ -1,5 +1,11 @@
 
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { looksLikeFuelMessage } from '@/lib/vehicles/core'
+import { assignVehicleByReply, companyHasVehicles, recordRefuel } from '@/lib/vehicles/service'
+import { sendWhatsAppFromServer } from '@/lib/whatsapp/server-send'
+
+// Odczyt tankowania (AI) dzieje się po odpowiedzi do Twilio, w after()
+export const maxDuration = 90
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -119,6 +125,7 @@ export async function POST(request: NextRequest) {
       storedUrl: string
       contentType: string
       fileName: string
+      bytes?: Uint8Array
     }> = []
     
     if (numMedia > 0) {
@@ -140,6 +147,7 @@ export async function POST(request: NextRequest) {
         
         let storedUrl = twilioMediaUrl
         let fileName = `document-${i}`
+        let bytes: Uint8Array | undefined
         
         if (accountSidEnv && authToken) {
           try {
@@ -158,6 +166,7 @@ export async function POST(request: NextRequest) {
               
               const blob = await putPrivateFile(`whatsapp/${fileName}`, mediaBuffer, mediaContentType || 'application/octet-stream')
               storedUrl = blob.url
+              bytes = new Uint8Array(mediaBuffer)
             }
           } catch (downloadError) {
             console.error(`[v0] Media ${i}: Download error:`, downloadError)
@@ -169,6 +178,7 @@ export async function POST(request: NextRequest) {
           storedUrl,
           contentType: mediaContentType || 'application/octet-stream',
           fileName,
+          bytes,
         })
       }
     }
@@ -226,6 +236,40 @@ export async function POST(request: NextRequest) {
       console.error('[v0] Error saving message:', dbError)
     }
     
+    // ==================== POJAZDY: TANKOWANIE ====================
+    // Firma z autami: zdjęcie licznika / paragon za paliwo → tankowanie (odczyt AI po odpowiedzi, wynik przychodzi osobną wiadomością).
+    // Odpowiedź numerem rejestracyjnym przypina ostatnie tankowanie bez auta.
+    let vehicleReply: string | null = null
+    if (user && billingCompany && (await companyHasVehicles(billingCompany.id).catch(() => false))) {
+      const fuelHint = looksLikeFuelMessage(body)
+      const images = mediaFiles.filter(m => m.bytes && m.storedUrl.startsWith('/api/files/'))
+      if (images.length > 0) {
+        if (fuelHint) vehicleReply = `${user.name?.split(' ')[0] ? user.name.split(' ')[0] + ', ' : ''}odczytuję tankowanie, za chwilę odpiszę z wynikiem.`
+        const company = billingCompany
+        after(async () => {
+          try {
+            const r = await recordRefuel({
+              companyId: company.id,
+              userId: user.id,
+              source: 'whatsapp',
+              phone: phoneNumber,
+              forced: fuelHint,
+              files: images.map(m => ({ bytes: m.bytes!, mime: m.contentType, name: m.fileName, url: m.storedUrl, role: 'auto' as const })),
+            })
+            if (!r.handled) return
+            if (savedMessage?.id) {
+              await supabase.from('whatsapp_messages').update({ document_type: 'vehicle_fuel', processed: true, processed_at: new Date().toISOString() }).eq('id', savedMessage.id)
+            }
+            await sendWhatsAppFromServer({ to: from, body: r.message, companyId: company.id, companyName: company.name, userName: user.name })
+          } catch (e) {
+            console.error('[whatsapp/webhook] tankowanie:', e instanceof Error ? e.message : e)
+          }
+        })
+      } else if (body.trim()) {
+        vehicleReply = await assignVehicleByReply(billingCompany.id, phoneNumber, body).catch(() => null)
+      }
+    }
+
     // ==================== AI PATTERN PIPELINE ====================
     
     // Create response using AI pattern matching
@@ -233,7 +277,9 @@ export async function POST(request: NextRequest) {
     let intentResult: IntentMatchResult | null = null
     
     try {
-      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
+      const result = vehicleReply
+        ? { response: vehicleReply, intentResult: null }
+        : await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
       responseMessage = result.response
       intentResult = result.intentResult
     } catch (responseError) {

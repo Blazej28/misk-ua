@@ -1,0 +1,45 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { cleanEventInput } from '@/lib/vehicles/input'
+import { applyServiceEvent } from '@/lib/vehicles/apply'
+
+type Ctx = { params: Promise<{ eventId: string }> }
+
+/** PATCH /api/vehicles/events/[eventId] — poprawki wpisu (np. przebieg odczytany przez AI) albo przypisanie auta. */
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const { eventId } = await params
+  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents' })
+  if (g.error) return g.error
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const { fields, error: invalid } = cleanEventInput(b, true)
+  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
+  const supabase = createServiceRoleClient()
+  if ('vehicle_id' in b) {
+    if (b.vehicle_id === null) fields.vehicle_id = null
+    else {
+      const { data: v } = await supabase.from('vehicles').select('company_id').eq('id', String(b.vehicle_id)).maybeSingle()
+      if (!v || v.company_id !== g.companyId) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
+      fields.vehicle_id = String(b.vehicle_id)
+    }
+  }
+  const { data, error } = await supabase.from('vehicle_events').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', eventId).select('*').single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (data.vehicle_id && data.status === 'done') await applyServiceEvent(data.vehicle_id, data, null)
+  // Paragon / faktura idą za autem
+  if (fields.vehicle_id) {
+    if (data.document_id) await supabase.from('documents').update({ vehicle_id: fields.vehicle_id }).eq('id', data.document_id)
+    if (data.ksef_invoice_id) await supabase.from('ksef_imported_invoices').update({ vehicle_id: fields.vehicle_id }).eq('id', data.ksef_invoice_id)
+  }
+  return NextResponse.json({ event: data })
+}
+
+/** DELETE — usuwa wpis z historii auta. Paragon w „Moje dokumenty” i faktura z KSeF zostają. */
+export async function DELETE(_request: NextRequest, { params }: Ctx) {
+  const { eventId } = await params
+  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents' })
+  if (g.error) return g.error
+  const { error } = await createServiceRoleClient().from('vehicle_events').delete().eq('id', eventId)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true })
+}
