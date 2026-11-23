@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanEventInput } from '@/lib/vehicles/input'
-import { applyServiceEvent } from '@/lib/vehicles/apply'
+import { applyServiceEvent, documentFields } from '@/lib/vehicles/apply'
 
 type Ctx = { params: Promise<{ eventId: string }> }
 
@@ -15,6 +15,11 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { fields, error: invalid } = cleanEventInput(b, true)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
   const supabase = createServiceRoleClient()
+  if (b.document_id !== undefined) {
+    const df = await documentFields(String(g.companyId), b.document_id)
+    if (!df) return NextResponse.json({ error: 'Nie znaleziono dokumentu' }, { status: 400 })
+    Object.assign(fields, df)
+  }
   if ('vehicle_id' in b) {
     if (b.vehicle_id === null) fields.vehicle_id = null
     else {

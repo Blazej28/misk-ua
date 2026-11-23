@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Archive, ArrowLeft, Fuel, Gauge, Image as ImageIcon, Loader2, Pencil, Plus, Receipt, Trash2, Wrench } from 'lucide-react'
+import { Archive, ArrowLeft, FileText, Fuel, Gauge, Image as ImageIcon, Link2, Loader2, Pencil, Plus, Receipt, Shield, Trash2, Unlink, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +15,7 @@ import { VehicleFormDialog } from '@/components/vehicles/vehicle-form-dialog'
 import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { VehicleEventDialog } from '@/components/vehicles/event-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
+import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
 import { EVENT_LABEL, FUEL_LABEL, type ConsumptionPoint, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { COST_GROUP_LABEL, type CostGroup, type CostLine } from '@/lib/vehicles/costs'
 
@@ -25,7 +26,20 @@ interface Detail {
   oil: OilStatus
   inspection: { state: 'ok' | 'soon' | 'overdue' | 'unknown'; daysLeft: number | null }
   costs: { lines: CostLine[]; totals: Record<CostGroup, number>; total: number }
-  policies: { id: string; policy_number: string; insurer_name: string | null; start_date: string; end_date: string; premium_amount: number | null }[]
+  policies: {
+    id: string
+    policy_number: string
+    insurer_name: string | null
+    start_date: string
+    end_date: string
+    premium_amount: number | null
+    document_url: string | null
+    document_name: string | null
+    payment_confirmation_url: string | null
+    payment_confirmation_name: string | null
+  }[]
+  documents: { id: string; file_name: string | null; original_file_name: string | null; counterparty: string | null; amount: number | null; doc_date: string | null; created_at: string; file_url: string | null }[]
+  invoices: { id: string; invoice_number: string | null; seller_name: string | null; gross_amount: number | null; issue_date: string | null }[]
   year: string
 }
 
@@ -43,6 +57,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const [refuelOpen, setRefuelOpen] = useState(false)
   const [eventOpen, setEventOpen] = useState(false)
   const [editEvent, setEditEvent] = useState<VehicleEvent | null>(null)
+  const [attachOpen, setAttachOpen] = useState(false)
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/vehicles/${id}?year=${year}`)
@@ -61,6 +76,13 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
       toast.success('Usunięto wpis')
       load()
     } else toast.error('Nie usunięto wpisu')
+  }
+  const detach = async (param: 'document_id' | 'ksef_invoice_id', docId: string) => {
+    const res = await fetch(`/api/vehicles/${id}/documents?${param}=${docId}`, { method: 'DELETE' })
+    if (res.ok) {
+      toast.success('Odpięto od auta (dokument zostaje w systemie)')
+      load()
+    } else toast.error('Nie odpięto')
   }
   const archive = async () => {
     if (!d) return
@@ -150,8 +172,9 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
       <Tabs defaultValue="history">
         <TabsList className="flex-wrap">
           <TabsTrigger value="history">Historia</TabsTrigger>
-          <TabsTrigger value="costs">Koszty</TabsTrigger>
+          <TabsTrigger value="docs">Dokumenty ({d.documents.length + d.invoices.length + d.events.filter(e => e.receipt_url && !e.document_id && !e.ksef_invoice_id).length})</TabsTrigger>
           <TabsTrigger value="policies">Polisy ({d.policies.length})</TabsTrigger>
+          <TabsTrigger value="costs">Koszty</TabsTrigger>
         </TabsList>
 
         <TabsContent value="history">
@@ -296,18 +319,45 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         <TabsContent value="policies">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Polisy auta</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Shield className="h-4 w-4" /> Polisy auta
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {d.policies.length === 0 && <p className="text-muted-foreground">Brak polis. Polisa z numerem rejestracyjnym auta przypisze się sama; możesz też wybrać auto w „Moje polisy”.</p>}
-              {d.policies.map(p => (
-                <div key={p.id} className="flex flex-wrap justify-between gap-2 rounded-md border p-2">
-                  <span>
-                    {p.policy_number} · {p.insurer_name} · {pl(p.start_date)}–{pl(p.end_date)}
-                  </span>
-                  <span className="font-medium">{money(p.premium_amount)} zł</span>
-                </div>
-              ))}
+              {d.policies.map(p => {
+                const active = p.end_date >= new Date().toISOString().slice(0, 10)
+                return (
+                  <div key={p.id} className="space-y-1 rounded-md border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">
+                        {p.policy_number} · {p.insurer_name}
+                      </span>
+                      <Badge variant={active ? 'default' : 'secondary'}>{active ? 'aktywna' : 'wygasła'}</Badge>
+                    </div>
+                    <div className="text-muted-foreground">
+                      {pl(p.start_date)}–{pl(p.end_date)} · składka {money(p.premium_amount)} zł
+                    </div>
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {p.document_url ? (
+                        <a href={p.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                          <FileText className="h-3.5 w-3.5" /> Polisa{p.document_name ? ` (${p.document_name})` : ''}
+                        </a>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Brak pliku polisy</span>
+                      )}
+                      {p.payment_confirmation_url && (
+                        <a href={p.payment_confirmation_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                          <Receipt className="h-3.5 w-3.5" /> Potwierdzenie płatności
+                        </a>
+                      )}
+                      <Link href="/client/insurance" className="text-xs text-primary hover:underline">
+                        Otwórz w „Moje polisy”
+                      </Link>
+                    </div>
+                  </div>
+                )
+              })}
               <Button variant="link" asChild className="h-auto p-0">
                 <Link href="/client/insurance">
                   <Plus className="mr-1 h-3 w-3" /> Moje polisy
@@ -316,10 +366,105 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="docs" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Faktury za serwis, opony i paliwo, protokoły przeglądów i inne pliki auta. Dokumenty są też w „Moje dokumenty”.</p>
+            <Button size="sm" onClick={() => setAttachOpen(true)}>
+              <Link2 className="mr-2 h-4 w-4" /> Podepnij dokument
+            </Button>
+          </div>
+          <Card>
+            <CardContent className="overflow-x-auto p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Dokument</TableHead>
+                    <TableHead>Źródło</TableHead>
+                    <TableHead className="text-right">Kwota</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {d.documents.length + d.invoices.length === 0 && !d.events.some(e => e.receipt_url) && (
+                    <TableRow>
+                      <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                        Brak dokumentów. Podepnij fakturę z KSeF, plik z „Moje dokumenty” albo dodaj nowy plik.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {d.invoices.map(r => (
+                    <TableRow key={`k-${r.id}`}>
+                      <TableCell className="whitespace-nowrap">{r.issue_date ? pl(r.issue_date) : '—'}</TableCell>
+                      <TableCell>
+                        <Link href={`/ksef/${r.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                          <Receipt className="h-3.5 w-3.5" /> {r.seller_name} {r.invoice_number}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">Faktura KSeF</TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{money(r.gross_amount)} zł</TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" title="Odepnij od auta" onClick={() => detach('ksef_invoice_id', r.id)}>
+                          <Unlink className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {d.documents.map(r => (
+                    <TableRow key={`d-${r.id}`}>
+                      <TableCell className="whitespace-nowrap">{pl((r.doc_date ?? r.created_at).slice(0, 10))}</TableCell>
+                      <TableCell>
+                        {r.file_url ? (
+                          <a href={r.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                            <FileText className="h-3.5 w-3.5" /> {r.file_name ?? r.original_file_name}
+                          </a>
+                        ) : (
+                          (r.file_name ?? r.original_file_name)
+                        )}
+                        {r.counterparty && <div className="text-xs text-muted-foreground">{r.counterparty}</div>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">Moje dokumenty</TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{r.amount !== null ? `${money(r.amount)} zł` : '—'}</TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" title="Odepnij od auta" onClick={() => detach('document_id', r.id)}>
+                          <Unlink className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {d.events
+                    .filter(e => (e.receipt_url && !e.document_id && !e.ksef_invoice_id) || e.odometer_photo_url)
+                    .map(e => (
+                      <TableRow key={`e-${e.id}`}>
+                        <TableCell className="whitespace-nowrap">{pl(e.event_date)}</TableCell>
+                        <TableCell className="space-x-3">
+                          {e.receipt_url && !e.document_id && !e.ksef_invoice_id && (
+                            <a href={e.receipt_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                              <Receipt className="h-3.5 w-3.5" /> {e.receipt_name ?? 'Paragon / faktura'}
+                            </a>
+                          )}
+                          {e.odometer_photo_url && (
+                            <a href={e.odometer_photo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                              <ImageIcon className="h-3.5 w-3.5" /> Zdjęcie licznika
+                            </a>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">Wpis: {EVENT_LABEL[e.kind]}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{e.amount !== null ? `${money(e.amount)} zł` : '—'}</TableCell>
+                        <TableCell />
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
 
       <VehicleFormDialog open={editOpen} onOpenChange={setEditOpen} companyId={activeCompany.id} vehicle={v} onSaved={() => load()} />
       <RefuelDialog open={refuelOpen} onOpenChange={setRefuelOpen} companyId={activeCompany.id} vehicles={[v]} vehicleId={v.id} onSaved={load} />
+      <AttachDocumentDialog open={attachOpen} onOpenChange={setAttachOpen} vehicleId={v.id} onSaved={load} />
       <VehicleEventDialog open={eventOpen} onOpenChange={setEventOpen} vehicleId={v.id} event={editEvent} onSaved={load} />
     </div>
   )

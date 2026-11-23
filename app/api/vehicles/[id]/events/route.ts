@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanEventInput } from '@/lib/vehicles/input'
-import { applyServiceEvent } from '@/lib/vehicles/apply'
+import { applyServiceEvent, documentFields } from '@/lib/vehicles/apply'
 
 /** POST /api/vehicles/[id]/events — ręczny wpis: tankowanie, olej, przegląd, serwis, opony, inny koszt. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +13,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { fields, error: invalid } = cleanEventInput(b, false)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
   const supabase = createServiceRoleClient()
+  if (b.document_id !== undefined) {
+    const df = await documentFields(String(g.companyId), b.document_id)
+    if (!df) return NextResponse.json({ error: 'Nie znaleziono dokumentu' }, { status: 400 })
+    Object.assign(fields, df)
+  }
   const { data, error } = await supabase
     .from('vehicle_events')
     .insert({ ...fields, status: 'done', vehicle_id: id, company_id: g.companyId, source: 'manual', created_by: g.access.user.id })
