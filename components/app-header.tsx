@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, LogOut, Settings } from 'lucide-react'
+import { Search, LogOut, Settings, ReceiptText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -20,10 +20,13 @@ import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
 import { MessagesIndicator } from '@/components/messages-indicator'
 import Link from 'next/link'
+import { useCompanyAccess } from '@/lib/use-company-access'
 
 // App Header component for the dashboard
 export function AppHeader() {
-  const { currentUser } = useApp()
+  const { currentUser, viewMode, activeCompany } = useApp()
+  const access = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
+  const canInvoiceSettings = viewMode === 'client' && !!access?.view.invoices
   const { logout } = useAuth()
   const initials = (currentUser?.name ?? '')
     .split(' ')
@@ -88,6 +91,22 @@ export function AppHeader() {
               <span className="text-xs font-normal text-muted-foreground">{currentUser.email}</span>
             </div>
           </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {/* Ustawienia także w menu konta: na telefonie ikona zębatki jest ukryta */}
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/settings">
+              <Settings className="h-4 w-4 mr-2" />
+              Ustawienia
+            </Link>
+          </DropdownMenuItem>
+          {canInvoiceSettings && (
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/settings/invoices">
+              <ReceiptText className="h-4 w-4 mr-2" />
+              Ustawienia faktur
+            </Link>
+          </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem 
             onClick={logout}

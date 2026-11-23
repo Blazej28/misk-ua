@@ -714,7 +714,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 {accounts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     Brak kont.{' '}
-                    <Link href="/invoices/settings" className="text-primary hover:underline">
+                    <Link href="/settings/invoices" className="text-primary hover:underline">
                       Dodaj w ustawieniach faktur
                     </Link>
                   </p>

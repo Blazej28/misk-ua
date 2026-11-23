@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -16,6 +16,8 @@ export default function SettingsPage() {
   const access = useCompanyAccess(activeCompany?.id)
   // Ustawienia programu widzi tylko administrator firmy (serwer i tak sprawdza rolę przy zapisie)
   const isCompanyAdmin = !!access && (access.isSuperAdmin || isTeamAdminRole(access.role))
+  // Ustawienia faktur: dla osób z dostępem do faktur w wybranej firmie (wcześniej w menu bocznym)
+  const canInvoices = isClient && !!activeCompany && !!access?.view.invoices
   
   const settingsCards = [
     {
@@ -28,6 +30,18 @@ export default function SettingsPage() {
       href: '/companies',
       badge: activeCompany?.name,
     },
+    ...(canInvoices
+      ? [
+          {
+            id: 'invoices',
+            title: 'Ustawienia faktur',
+            description: 'Numeracja i domyślne, konta bankowe, katalog, e-mail i przypomnienia, kategorie kosztów, przeniesienie z innego programu',
+            icon: ReceiptText,
+            href: '/settings/invoices',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
     {
       id: 'integrations',
       title: 'Integracje',
