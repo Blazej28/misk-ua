@@ -577,9 +577,9 @@ export default function ClientDocumentsPage() {
     if (!files) return
     const list = Array.from(files)
     setUploadedFiles(list)
-    // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”) od razu ustawiają rodzaj „Wyciąg bankowy”
+    // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”, „Zestawienie operacji…”) od razu ustawiają rodzaj
+    // „Wyciąg bankowy”. Rodzaju wybranego przez użytkownika nigdy nie zmieniamy z powrotem.
     if (list.some(looksLikeStatement)) setDocKind('bank_statement')
-    else if (docKind === 'bank_statement') setDocKind('invoice')
   }
 
   /** Domyślny rachunek firmy — dla CSV bez numeru rachunku w pliku (jak na stronie Wyciągi bankowe). */
