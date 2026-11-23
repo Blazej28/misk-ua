@@ -9,8 +9,7 @@ import { useApp } from '@/lib/context'
 import { api } from '@/components/invoicing/api'
 import { Button } from '@/components/ui/button'
 import { MONTHS_PL, defaultIssueDate, parsePeriod } from '@/lib/hr/attendance/calendar'
-import { buildSchedule, parseAbsences } from '@/lib/hr/attendance/schedule'
-import { computeBill } from '@/lib/hr/attendance/bill'
+import { computeRow, dailyLimit } from '@/lib/hr/attendance/compute'
 import { billNumber, type MonthResponse } from '@/lib/hr/attendance/types'
 import { AttendanceSheet, BillSheet, PRINT_CSS } from '@/components/hr/attendance-sheets'
 
@@ -32,6 +31,7 @@ function PrintView() {
   const sp = useSearchParams()
   const period = sp.get('period') ?? ''
   const docs = (sp.get('docs') ?? 'all') as 'all' | 'lists' | 'bills'
+  const onlyWorker = sp.get('worker')
   const { activeCompany } = useApp()
   const [data, setData] = useState<MonthResponse | null>(null)
 
@@ -52,28 +52,11 @@ function PrintView() {
       .map(r => ({ r, w: byId.get(r.worker_id)! }))
       .sort((a, b) => a.w.last_name.localeCompare(b.w.last_name, 'pl') || a.w.first_name.localeCompare(b.w.first_name, 'pl'))
       .map(({ r, w }, i) => {
-        const schedule = buildSchedule({
-          period,
-          hours: r.hours,
-          mode: r.mode,
-          maxDaily: r.max_daily,
-          startTime: r.start_time,
-          absences: parseAbsences(r.absences),
-          contractStart: w.contract_start,
-          contractEnd: w.contract_end,
-        })
-        const bill = computeBill({
-          hours: schedule.total,
-          rate: Number(w.hourly_rate),
-          birthDate: w.birth_date,
-          payDate: issue,
-          pit2: w.pit2,
-          sickness: w.sickness_insurance,
-          student: w.student,
-        })
-        return { w, schedule, bill, maxDaily: r.max_daily, number: billNumber(m.first_number + i, issue) }
+        const { schedule, bill } = computeRow(period, r, w, issue)
+        return { w, schedule, bill, maxDaily: dailyLimit(r), number: billNumber(m.first_number + i, issue) }
       })
-  }, [data, period])
+      .filter(it => !onlyWorker || it.w.id === onlyWorker)
+  }, [data, period, onlyWorker])
 
   if (!data)
     return (

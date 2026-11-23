@@ -7,11 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList } from 'lucide-react'
 import Link from 'next/link'
+import type { Worker } from '@/lib/hr/attendance/types'
+import { endingContracts } from '@/lib/hr/attendance/contracts'
 
 export default function HRDashboard() {
   const { activeCompany } = useApp()
   const [employees, setEmployees] = useState<Employee[]>([])
   const [alerts, setAlerts] = useState<HRAlert[]>([])
+  const [contractors, setContractors] = useState<Worker[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -20,12 +23,14 @@ export default function HRDashboard() {
     // Fetch employees and alerts
     const fetchData = async () => {
       try {
-        const [empRes, alertRes] = await Promise.all([
+        const [empRes, alertRes, workRes] = await Promise.all([
           fetch(`/api/hr/employees?companyId=${activeCompany.id}`),
           fetch(`/api/hr/alerts?companyId=${activeCompany.id}&status=active`),
+          fetch(`/api/hr/attendance/workers?companyId=${encodeURIComponent(activeCompany.id)}`),
         ])
 
         if (empRes.ok) setEmployees(await empRes.json())
+        if (workRes.ok) setContractors((await workRes.json()).workers ?? [])
         if (alertRes.ok) setAlerts(await alertRes.json())
       } catch (error) {
         console.error('[v0] Error fetching HR data:', error)
@@ -37,7 +42,10 @@ export default function HRDashboard() {
     fetchData()
   }, [activeCompany])
 
-  const activeEmployees = employees.filter(e => e.status === 'active').length
+  // Zleceniobiorcy z kartoteki list obecności liczą się razem z pracownikami
+  const activeEmployees = employees.filter(e => e.status === 'active').length + contractors.filter(c => c.active).length
+  const totalEmployees = employees.length + contractors.length
+  const ending = endingContracts(contractors)
   const onLeaveEmployees = employees.filter(e => e.status === 'on_leave').length
 
   if (loading) {
@@ -52,7 +60,7 @@ export default function HRDashboard() {
           <h1 className="text-4xl font-bold">HR i Kadry</h1>
           <p className="text-muted-foreground mt-2">Zarządzaj pracownikami, umowami i wymaganiami HR</p>
         </div>
-        <Link href="/hr/employees/new">
+        <Link href="/hr/attendance?tab=workers&add=1">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
             Dodaj pracownika
@@ -67,7 +75,7 @@ export default function HRDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Pracownicy razem</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{employees.length}</div>
+            <div className="text-2xl font-bold">{totalEmployees}</div>
           </CardContent>
         </Card>
 
@@ -94,10 +102,30 @@ export default function HRDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Alerty</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">{alerts.length}</div>
+            <div className="text-2xl font-bold text-orange-600">{alerts.length + ending.length}</div>
           </CardContent>
         </Card>
       </div>
+
+      {ending.length > 0 && (
+        <Card className="border-amber-300">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-600" />
+              Kończące się umowy
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            {ending.map(e => (
+              <Link key={e.worker.id} href={`/hr/attendance?tab=workers&edit=${e.worker.id}`} className="block hover:underline">
+                {e.worker.last_name} {e.worker.first_name}:{' '}
+                {e.days < 0 ? 'umowa wygasła' : e.days === 0 ? 'kończy się dziś' : `kończy się za ${e.days} dni`} (
+                {e.worker.contract_end!.split('-').reverse().join('.')})
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Alerts Section */}
       {alerts.length > 0 && (

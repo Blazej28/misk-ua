@@ -11,7 +11,7 @@ ID|godziny|tryb|nieobecności
 
 - ID: identyfikator z kartoteki (dokładnie jak w liście). Jeśli osoby nie ma w kartotece, napisz BRAK|<tekst z wiadomości>.
 - godziny: liczba godzin w miesiącu (kropka dziesiętna). Gdy podano „pełny etat”/„cały miesiąc”, wpisz PELNY.
-- tryb: "even" gdy użytkownik chce godziny rozłożone równo / po kilka godzin dziennie, w przeciwnym razie "full".
+- tryb: "even" gdy użytkownik chce godziny rozłożone równo / po tyle samo godzin dziennie, "full" gdy chce pełne dni po 8 h od początku miesiąca, w przeciwnym razie "random" (losowo 2–10 h dziennie).
 - nieobecności: dni miesiąca z typem, np. "5-9 urlop, 12 wolne, 20-21 choroba" (typy: urlop, wolne, choroba, nieobecnosc). Puste, gdy brak.
   Gdy podano datę rozpoczęcia pracy w trakcie miesiąca („od 15-go”), oznacz dni wcześniejsze jako "1-14 wolne".
 Jeśli użytkownik napisał coś w stylu „wszyscy 160” albo „reszta 80”, zastosuj to do pozostałych osób z kartoteki, które nie zostały wymienione osobno.
@@ -51,7 +51,7 @@ export async function parseWithAi(
         f[0] = w.id
       }
       const hours = /^pe/i.test(f[1]) ? fullHours : Number(f[1].replace(',', '.'))
-      const r = monthRowSchema.safeParse({ worker_id: f[0], hours, mode: f[2] === 'even' ? 'even' : 'full', absences: f[3] ?? '' })
+      const r = monthRowSchema.safeParse({ worker_id: f[0], hours, mode: f[2] === 'even' || f[2] === 'full' ? f[2] : 'random', absences: f[3] ?? '' })
       if (r.success && !rows.some(x => x.worker_id === r.data.worker_id)) rows.push(r.data)
     }
     if (rows.length > 0 || unmatched.length > 0) return { rows, unmatched, usedAi: true }

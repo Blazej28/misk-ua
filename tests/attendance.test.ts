@@ -100,3 +100,23 @@ describe('odczyt bez AI', () => {
     expect(r.unmatched).toEqual(['Kowalski 10'])
   })
 })
+
+describe('układ losowy 2–10 h', () => {
+  for (const [hours, period] of [[160, '2026-10'], [80, '2026-11'], [48, '2026-12'], [200, '2026-10'], [3, '2026-10']] as const) {
+    it(`${hours} h w ${period}: suma się zgadza, dni od 2 do 10 h, bez weekendów i świąt`, () => {
+      const s = buildSchedule({ period, hours, mode: 'random', maxDaily: 10, minDaily: 2, seed: 'osoba-1' })
+      expect(s.total).toBe(hours)
+      const work = s.days.filter(d => d.hours > 0)
+      expect(work.every(d => d.kind === 'work' && d.hours <= 10 && (hours < 2 || d.hours >= 2))).toBe(true)
+      expect(s.days.filter(d => d.kind === 'weekend' || d.kind === 'holiday').every(d => d.hours === 0)).toBe(true)
+    })
+  }
+  it('powtarzalny dla tej samej osoby, inny dla innej', () => {
+    const a = buildSchedule({ period: '2026-10', hours: 80, mode: 'random', maxDaily: 10, seed: 'a' }).days.map(d => d.hours)
+    const a2 = buildSchedule({ period: '2026-10', hours: 80, mode: 'random', maxDaily: 10, seed: 'a' }).days.map(d => d.hours)
+    const b = buildSchedule({ period: '2026-10', hours: 80, mode: 'random', maxDaily: 10, seed: 'b' }).days.map(d => d.hours)
+    expect(a).toEqual(a2)
+    expect(a).not.toEqual(b)
+    expect(new Set(a.filter(h => h > 0)).size).toBeGreaterThan(1)
+  })
+})

@@ -1,0 +1,100 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { effectivePermissions } from '@/lib/team'
+import { daysUntil, todayInPoland } from '@/lib/insurance/reminders'
+
+/**
+ * Przypomnienia o kończącej się umowie zlecenia (kartoteka list obecności): 30 i 7 dni przed końcem.
+ * Wołane z codziennego crona. Każde przypomnienie idzie raz: dzwonek w aplikacji i e-mail do osób
+ * z uprawnieniem „hr”. Zmiana daty końca umowy zeruje znaczniki (PATCH kartoteki).
+ */
+import { CONTRACT_REMINDER_DAYS } from './reminder-days'
+export { CONTRACT_REMINDER_DAYS }
+
+export function dueContractReminder(
+  w: { contract_end: string | null; contract_reminder_month_sent_at?: string | null; contract_reminder_week_sent_at?: string | null },
+  today: string,
+): 'month' | 'week' | null {
+  if (!w.contract_end) return null
+  const d = daysUntil(w.contract_end, today)
+  if (d < 0) return null
+  if (d <= CONTRACT_REMINDER_DAYS.week) return w.contract_reminder_week_sent_at ? null : 'week'
+  if (d <= CONTRACT_REMINDER_DAYS.month) return w.contract_reminder_month_sent_at ? null : 'month'
+  return null
+}
+
+export function contractReminderMessage(
+  w: { first_name: string; last_name: string; contract_number?: string | null; contract_end: string },
+  today: string,
+) {
+  const d = daysUntil(w.contract_end, today)
+  const when = d === 0 ? 'dziś' : d === 1 ? 'jutro' : `za ${d} dni`
+  const end = w.contract_end.split('-').reverse().join('.')
+  const who = `${w.first_name} ${w.last_name}`
+  return {
+    title: `Umowa kończy się ${when}: ${who}`,
+    body: `Umowa zlecenie${w.contract_number ? ` nr ${w.contract_number}` : ''} z ${who} kończy się ${end} (${when}). Przedłuż umowę albo przygotuj nową.`,
+  }
+}
+
+async function hrEmails(companyId: string): Promise<string[]> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('company_users').select('role, permissions, users:user_id (email)').eq('company_id', companyId)
+  const emails = new Set<string>()
+  for (const r of (data ?? []) as unknown as { role: string; permissions: string[] | null; users: { email: string } | null }[]) {
+    if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('hr')) emails.add(r.users.email)
+  }
+  return [...emails]
+}
+
+export async function runContractReminders(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const limit = new Date(Date.parse(today + 'T12:00:00Z') + CONTRACT_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .select('id, company_id, first_name, last_name, contract_number, contract_end, contract_reminder_month_sent_at, contract_reminder_week_sent_at')
+    .eq('active', true)
+    .gte('contract_end', today)
+    .lte('contract_end', limit)
+    .limit(500)
+  if (error) throw new Error(error.message)
+  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const emailCache = new Map<string, string[]>()
+  for (const w of data ?? []) {
+    if (deadline && Date.now() > deadline) break
+    const kind = dueContractReminder(w, today)
+    if (!kind) continue
+    const { title, body } = contractReminderMessage(w as { first_name: string; last_name: string; contract_number: string | null; contract_end: string }, today)
+    const link = `/hr/attendance?tab=workers&edit=${w.id}`
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: w.company_id,
+      title,
+      body,
+      type: 'contract_reminder',
+      status: 'unread',
+      metadata: { worker_id: w.id, end_date: w.contract_end, kind, link },
+    })
+    if (insErr) {
+      console.error('[contract-reminders] insert failed:', insErr.message)
+      continue
+    }
+    const now = new Date().toISOString()
+    const stamp =
+      kind === 'week'
+        ? { contract_reminder_week_sent_at: now, contract_reminder_month_sent_at: w.contract_reminder_month_sent_at ?? now }
+        : { contract_reminder_month_sent_at: now }
+    await supabase.from('attendance_workers').update(stamp).eq('id', w.id)
+    out.sent++
+    if (emailConfigured()) {
+      if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
+      const to = emailCache.get(w.company_id) ?? []
+      if (to.length) {
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        if ('error' in res) console.error('[contract-reminders] email failed:', res.error)
+        else out.emailed++
+      }
+    }
+  }
+  return out
+}

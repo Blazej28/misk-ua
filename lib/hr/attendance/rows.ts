@@ -4,7 +4,7 @@ import { z } from 'zod'
 export const monthRowSchema = z.object({
   worker_id: z.string().uuid(),
   hours: z.coerce.number().min(0).max(744),
-  mode: z.enum(['full', 'even']).default('full'),
+  mode: z.enum(['full', 'even', 'random']).default('random'),
   absences: z.string().max(300).default(''),
   start_time: z.string().regex(/^\d{1,2}:\d{2}$/).default('08:00'),
   max_daily: z.coerce.number().min(1).max(24).default(8),
@@ -69,7 +69,7 @@ export function parseSimple(text: string, workers: WorkerLite[]): { rows: Partia
     rows.push({
       worker_id: w.id,
       hours,
-      mode: /r[oó]wno|po\s*\d+\s*h?\s*dziennie/i.test(line) ? 'even' : 'full',
+      mode: /r[oó]wno|po\s*\d+\s*h?\s*dziennie/i.test(line) ? 'even' : /po\s*8|pe[lł]ne\s*dni/i.test(line) ? 'full' : 'random',
       absences: abs.join(', '),
     })
   }

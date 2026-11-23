@@ -1,0 +1,36 @@
+import { buildSchedule, parseAbsences } from './schedule'
+import { computeBill } from './bill'
+import type { MonthRow } from './rows'
+import type { Worker } from './types'
+
+export const RANDOM_MIN_DAILY = 2
+export const RANDOM_MAX_DAILY = 10
+
+/** Limit dzienny wiersza: w układzie losowym 10 h, w pozostałych to, co zapisano (domyślnie 8 h). */
+export const dailyLimit = (r: Pick<MonthRow, 'mode' | 'max_daily'>) => (r.mode === 'random' ? RANDOM_MAX_DAILY : r.max_daily)
+
+/** Lista obecności i rachunek jednej osoby za miesiąc (wspólne dla ekranu i wydruku). */
+export function computeRow(period: string, r: MonthRow, w: Worker, payDate: string) {
+  const schedule = buildSchedule({
+    period,
+    hours: r.hours,
+    mode: r.mode,
+    maxDaily: dailyLimit(r),
+    minDaily: RANDOM_MIN_DAILY,
+    seed: w.id,
+    startTime: r.start_time,
+    absences: parseAbsences(r.absences),
+    contractStart: w.contract_start,
+    contractEnd: w.contract_end,
+  })
+  const bill = computeBill({
+    hours: schedule.total,
+    rate: Number(w.hourly_rate),
+    birthDate: w.birth_date,
+    payDate,
+    pit2: w.pit2,
+    sickness: w.sickness_insurance,
+    student: w.student,
+  })
+  return { schedule, bill }
+}

@@ -17,6 +17,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Plus, Search, Mail, Phone } from 'lucide-react'
 import Link from 'next/link'
+import type { Worker } from '@/lib/hr/attendance/types'
 
 const statusBadgeColor: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
@@ -29,6 +30,7 @@ export default function EmployeesPage() {
   const { activeCompany } = useApp()
   const [employees, setEmployees] = useState<Employee[]>([])
   const [search, setSearch] = useState('')
+  const [contractors, setContractors] = useState<Worker[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -40,10 +42,14 @@ export default function EmployeesPage() {
           companyId: activeCompany.id,
           search: search,
         })
-        const res = await fetch(`/api/hr/employees?${query}`)
+        const [res, workRes] = await Promise.all([
+          fetch(`/api/hr/employees?${query}`),
+          fetch(`/api/hr/attendance/workers?companyId=${encodeURIComponent(activeCompany.id)}`),
+        ])
         if (res.ok) {
           setEmployees(await res.json())
         }
+        if (workRes.ok) setContractors((await workRes.json()).workers ?? [])
       } catch (error) {
         console.error('[v0] Error fetching employees:', error)
       } finally {
@@ -55,6 +61,10 @@ export default function EmployeesPage() {
     return () => clearTimeout(timer)
   }, [activeCompany, search])
 
+  const q = search.trim().toLowerCase()
+  const shownContractors = contractors.filter(c => !q || `${c.first_name} ${c.last_name}`.toLowerCase().includes(q))
+  const total = employees.length + shownContractors.length
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -63,7 +73,7 @@ export default function EmployeesPage() {
           <h1 className="text-3xl font-bold">Pracownicy</h1>
           <p className="text-muted-foreground">Zarządzaj bazą pracowników firmy</p>
         </div>
-        <Link href="/hr/employees/new">
+        <Link href="/hr/attendance?tab=workers&add=1">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
             Nowy pracownik
@@ -92,7 +102,7 @@ export default function EmployeesPage() {
       {/* Employees Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Lista pracowników ({employees.length})</CardTitle>
+          <CardTitle>Lista pracowników ({total})</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -114,7 +124,7 @@ export default function EmployeesPage() {
                       Ładowanie...
                     </TableCell>
                   </TableRow>
-                ) : employees.length === 0 ? (
+                ) : total === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-4">
                       Brak pracowników
@@ -149,6 +159,25 @@ export default function EmployeesPage() {
                     </TableRow>
                   ))
                 )}
+                {!loading &&
+                  shownContractors.map(c => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">
+                        {c.first_name} {c.last_name}
+                      </TableCell>
+                      <TableCell>{c.position || '-'}</TableCell>
+                      <TableCell>Umowa zlecenie{c.contract_number ? ` ${c.contract_number}` : ''}</TableCell>
+                      <TableCell>-</TableCell>
+                      <TableCell>
+                        <Badge className={statusBadgeColor[c.active ? 'active' : 'terminated']}>{c.active ? 'Aktywny' : 'Nieaktywny'}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Link href={`/hr/attendance?tab=workers&edit=${c.id}`}>
+                          <Button variant="ghost" size="sm">Edytuj</Button>
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
               </TableBody>
             </Table>
           </div>

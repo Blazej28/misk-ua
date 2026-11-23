@@ -3,6 +3,8 @@
  *  - tryb „full”: kolejne dni robocze po (domyślnie) 8 h od początku miesiąca, aż do limitu;
  *    pozostałe dni robocze to „Dzień wolny – harmonogram (limit X h)”.
  *  - tryb „even”: godziny rozłożone równo na wszystkie dostępne dni robocze (co 15 minut).
+ *  - tryb „random”: nieregularnie, losowo od 2 do 10 h dziennie (pełne godziny), suma zgodna z limitem;
+ *    losowanie jest powtarzalne (ziarno: osoba + miesiąc), więc ponowny wydruk daje ten sam układ.
  * Weekendy, święta, urlopy/dni wolne i dni poza okresem umowy ustawiają się same.
  */
 import { WEEKDAYS_PL, daysInMonth, iso, parsePeriod, polishHolidays, weekday } from './calendar'
@@ -29,7 +31,10 @@ export interface DayRow {
 export interface ScheduleInput {
   period: string
   hours: number
-  mode?: 'full' | 'even'
+  mode?: 'full' | 'even' | 'random'
+  /** Ziarno losowania dla trybu „random” – ta sama osoba i miesiąc dają zawsze ten sam układ. */
+  seed?: string
+  minDaily?: number
   maxDaily?: number
   startTime?: string
   absences?: Absence[]
@@ -124,7 +129,9 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
 
   const cap = maxDaily * 4
   const quarters = new Array<number>(available.length).fill(0)
-  if (input.mode === 'even' && available.length > 0) {
+  if (input.mode === 'random' && available.length > 0) {
+    randomFill(quarters, target, cap, Math.max(1, Math.min(maxDaily, input.minDaily ?? 2)) * 4, rng(`${input.seed ?? ''}|${input.period}`))
+  } else if (input.mode === 'even' && available.length > 0) {
     const base = Math.floor(target / available.length)
     const extra = target % available.length
     for (let i = 0; i < available.length; i++) quarters[i] = Math.min(cap, base + (i < extra ? 1 : 0))
@@ -163,4 +170,60 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
 
 export function fmtHours(h: number) {
   return Number.isInteger(h) ? String(h) : h.toLocaleString('pl-PL', { maximumFractionDigits: 2 })
+}
+
+/** Prosty powtarzalny generator liczb losowych (mulberry32) z ziarnem z tekstu. */
+export function rng(seed: string) {
+  let h = 1779033703 ^ seed.length
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * Losowy rozkład (w kwadransach): wybiera losowo część dni, każdy dostaje od `min` do `cap`,
+ * pozostałe godziny dokładane po pełnej godzinie w losowe dni. Gdy limit nie mieści się
+ * w dniach po `cap`, wszystkie dni dostają `cap` (reszta wraca jako „missing”).
+ */
+function randomFill(q: number[], target: number, cap: number, min: number, rand: () => number) {
+  const n = q.length
+  if (target <= 0) return
+  if (target >= n * cap) {
+    q.fill(cap)
+    return
+  }
+  if (target <= min) {
+    q[Math.floor(rand() * n)] = target
+    return
+  }
+  const kMin = Math.max(1, Math.ceil(target / cap))
+  const kMax = Math.max(kMin, Math.min(n, Math.floor(target / min)))
+  // liczba dni pracy: losowo, ale zwykle bliżej środka przedziału
+  const k = kMin + Math.round(((rand() + rand()) / 2) * (kMax - kMin))
+  const idx = Array.from({ length: n }, (_, i) => i)
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[idx[i], idx[j]] = [idx[j], idx[i]]
+  }
+  const chosen = idx.slice(0, k)
+  for (const i of chosen) q[i] = min
+  let left = target - k * min
+  // dokładanie po godzinie (4 kwadranse), ostatnia reszta w kwadransach
+  let guard = 0
+  while (left > 0 && guard++ < 100000) {
+    const open = chosen.filter(i => q[i] < cap)
+    if (!open.length) break
+    const i = open[Math.floor(rand() * open.length)]
+    const add = Math.min(4, left, cap - q[i])
+    q[i] += add
+    left -= add
+  }
 }
