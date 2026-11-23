@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Printer, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,9 @@ const LOCKED = ['queued', 'sending', 'processing', 'accepted']
 export default function SalesInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
+  // Powrót tam, skąd otwarto fakturę (np. ?back=/invoices/bank); tylko ścieżki w aplikacji
+  const backParam = useSearchParams().get('back')
+  const backHref = backParam && backParam.startsWith('/') && !backParam.startsWith('//') ? backParam : '/invoices'
   const [data, setData] = useState<{
     invoice: SalesInvoice
     items: SalesInvoiceItem[]
@@ -160,7 +163,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/invoices">
+            <Link href={backHref}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>

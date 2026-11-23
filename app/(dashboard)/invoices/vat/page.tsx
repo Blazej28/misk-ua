@@ -181,7 +181,7 @@ export default function VatJpkPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/invoices/sales">
+            <Link href="/invoices?tab=sales">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
