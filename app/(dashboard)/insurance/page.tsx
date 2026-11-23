@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
 import { 
   Plus, Search, Filter, Download, Eye, MoreHorizontal, AlertTriangle, Loader2,
   Shield, Calendar, Banknote, Phone, Mail, FileText, TrendingUp, AlertCircle
@@ -42,6 +43,7 @@ export default function InsurancePoliciesPage() {
     agent_phone: '',
     agent_email: '',
     notes: '',
+    reminders_enabled: true,
   })
 
   // Pobierz polisy
@@ -68,8 +70,8 @@ export default function InsurancePoliciesPage() {
   // Dodaj polisę
   const handleAddPolicy = async () => {
     if (!activeCompany) return
-    if (!formData.policy_number || !formData.policy_type || !formData.insurer_name) {
-      toast.error('Uzupełnij wymagane pola')
+    if (!formData.policy_number.trim() || !formData.policy_type || !formData.insurer_name.trim() || !formData.end_date) {
+      toast.error('Uzupełnij numer polisy, ubezpieczyciela i datę końca')
       return
     }
 
@@ -84,6 +86,7 @@ export default function InsurancePoliciesPage() {
         }),
       })
 
+      const result = await response.json().catch(() => ({}))
       if (response.ok) {
         toast.success('Polisa dodana pomyślnie')
         setIsAddOpen(false)
@@ -102,10 +105,11 @@ export default function InsurancePoliciesPage() {
           agent_phone: '',
           agent_email: '',
           notes: '',
+          reminders_enabled: true,
         })
         await fetchPolicies()
       } else {
-        toast.error('Błąd dodania polisy')
+        toast.error(result.error || 'Nie udało się dodać polisy')
       }
     } catch (error) {
       console.error('Error adding policy:', error)
@@ -147,7 +151,7 @@ export default function InsurancePoliciesPage() {
     active: policies.filter(p => p.status === 'active').length,
     expiringSoon: policies.filter(p => p.status === 'expiring_soon').length,
     expired: policies.filter(p => p.status === 'expired').length,
-    totalPremium: policies.reduce((sum, p) => sum + (p.premium_amount || 0), 0),
+    totalPremium: policies.reduce((sum, p) => sum + (Number(p.premium_amount) || 0), 0),
   }
 
   if (!activeCompany) {
@@ -308,7 +312,7 @@ export default function InsurancePoliciesPage() {
                         <td className={`py-3 px-4 font-medium ${dateColor}`}>
                           {endDate.toLocaleDateString('pl-PL')}
                         </td>
-                        <td className="py-3 px-4">{policy.premium_amount.toLocaleString('pl-PL')} PLN</td>
+                        <td className="py-3 px-4">{Number(policy.premium_amount).toLocaleString('pl-PL')} PLN</td>
                         <td className="py-3 px-4 text-sm">
                           {policy.agent_name && (
                             <div className="space-y-1">
@@ -406,7 +410,7 @@ export default function InsurancePoliciesPage() {
               </div>
 
               <div>
-                <Label>Data początku *</Label>
+                <Label>Data początku</Label>
                 <Input
                   type="date"
                   value={formData.start_date}
@@ -427,7 +431,7 @@ export default function InsurancePoliciesPage() {
                 <Input
                   type="number"
                   value={formData.premium_amount}
-                  onChange={(e) => setFormData({ ...formData, premium_amount: parseFloat(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, premium_amount: parseFloat(e.target.value) || 0 })}
                 />
               </div>
               <div>
@@ -458,7 +462,7 @@ export default function InsurancePoliciesPage() {
                 <Input
                   type="number"
                   value={formData.next_payment_amount}
-                  onChange={(e) => setFormData({ ...formData, next_payment_amount: parseFloat(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, next_payment_amount: parseFloat(e.target.value) || 0 })}
                 />
               </div>
             </div>
@@ -484,6 +488,18 @@ export default function InsurancePoliciesPage() {
                   onChange={(e) => setFormData({ ...formData, agent_email: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+              <div>
+                <Label htmlFor="admin-policy-reminders">Przypomnij o końcu polisy</Label>
+                <p className="text-xs text-muted-foreground mt-1">Miesiąc i tydzień przed datą końca (w aplikacji i e-mailem)</p>
+              </div>
+              <Switch
+                id="admin-policy-reminders"
+                checked={formData.reminders_enabled}
+                onCheckedChange={(v) => setFormData({ ...formData, reminders_enabled: v })}
+              />
             </div>
 
             {/* Notatki */}
