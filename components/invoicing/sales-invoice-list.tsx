@@ -35,6 +35,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [ksef, setKsef] = useState('all')
   const [month, setMonth] = useState(currentMonth())
   const [unpaid, setUnpaid] = useState(false)
+  // „Bez projektu” — faktury do ręcznego przypisania (link z powiadomienia: ?bez_projektu=1)
+  const [noProject, setNoProject] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [sending, setSending] = useState(false)
   const [projects, setProjects] = useState<ProjectChoice[]>([])
@@ -116,13 +118,21 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       }
       if (unpaid) p.set('payment', 'unpaid')
       const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
-      setRows(r.invoices)
+      // Filtr przy wczytaniu: przypisana faktura zostaje na liście do odświeżenia
+      setRows(noProject ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [companyId, status, ksef, q, month, unpaid])
+  }, [companyId, status, ksef, q, month, unpaid, noProject])
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('bez_projektu') === '1') {
+      setNoProject(true)
+      setMonth('all')
+    }
+  }, [])
 
   useEffect(() => {
     const t = setTimeout(load, 250)
@@ -251,6 +261,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker value={month} onChange={setMonth} />
         <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+        <Button type="button" variant={noProject ? 'default' : 'outline'} size="sm" className="h-9" onClick={() => setNoProject(v => !v)}>
+          {noProject ? 'Pokazuję bez projektu' : 'Pokaż bez projektu'}
+        </Button>
       </div>
 
       <CollapsibleStats
@@ -310,7 +323,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center">
           <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
-          <p className="mt-2 font-medium">{month !== 'all' || unpaid ? 'Brak faktur dla wybranych filtrów' : 'Brak faktur'}</p>
+          <p className="mt-2 font-medium">{month !== 'all' || unpaid || noProject ? 'Brak faktur dla wybranych filtrów' : 'Brak faktur'}</p>
           <p className="text-sm text-muted-foreground">
             Wystaw fakturę przyciskiem „Nowa faktura”. Faktury sprzedaży pobrane z KSeF też pojawią się tutaj.
           </p>
