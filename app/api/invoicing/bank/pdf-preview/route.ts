@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null)
   if (!form) return NextResponse.json({ error: 'Wyślij plik PDF' }, { status: 400 })
   const companyId = String(form.get('company_id') ?? '')
-  const g = await guardCompany(companyId, 'finance')
+  const g = await guardCompany(companyId, 'bank')
   if (g.error) return g.error
   const file = form.get('file')
   if (!(file instanceof File)) return NextResponse.json({ error: 'Brak pliku' }, { status: 400 })

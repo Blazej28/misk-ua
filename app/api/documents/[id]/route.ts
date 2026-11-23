@@ -59,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   let nextTx = prevTx
   if ('bank_transaction_id' in body) {
     // Operacje z wyciągu są w module Finanse — podpięcie płatności wymaga tego uprawnienia
-    if (!g.access.permissions.includes('finance')) return jsonError(403, 'Nie masz uprawnień do wyciągów bankowych')
+    if (!g.access.permissions.includes('bank')) return jsonError(403, 'Nie masz uprawnień do wyciągów bankowych')
     nextTx = typeof body.bank_transaction_id === 'string' && body.bank_transaction_id ? body.bank_transaction_id : null
     if (nextTx) {
       const { data: tx } = await supabase.from('bank_transactions').select('id').eq('id', nextTx).eq('company_id', companyId).maybeSingle()

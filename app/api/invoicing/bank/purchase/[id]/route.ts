@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { toPurchase } from '@/lib/bank/purchase'
 import { rankPurchaseCandidates } from '@/lib/bank/purchase-rank'
 
@@ -24,6 +25,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const g = await guardCompany(row.company_id)
   if (g.error) return g.error
   const inv = toPurchase(row)
+  // Szczegóły operacji z wyciągów tylko z uprawnieniem „Rachunki bankowe i wyciągi”
+  const acc = await requireCompanyAccess(row.company_id)
+  const canBank = !acc.error && acc.access.permissions.includes('bank')
 
   const { data: pays, error: payErr } = await supabase
     .from('purchase_invoice_payments')
@@ -35,7 +39,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   let candidates: unknown[] = []
   const remaining = Math.max(0, inv.gross - inv.paid_amount)
-  if (migrated && remaining > 0.005) {
+  if (canBank && migrated && remaining > 0.005) {
     const from = inv.issue_date ? new Date(Date.parse(inv.issue_date) - 30 * 86400000).toISOString().slice(0, 10) : '2000-01-01'
     const { data: txs } = await supabase
       .from('bank_transactions')
@@ -69,7 +73,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       split_payment: !!p.split_payment,
       vat_amount: p.vat_amount === null ? null : Number(p.vat_amount),
       bank_transaction_id: p.bank_transaction_id,
-      tx: p.bank_transactions ?? null,
+      tx: canBank ? p.bank_transactions ?? null : null,
     })),
     candidates,
   })

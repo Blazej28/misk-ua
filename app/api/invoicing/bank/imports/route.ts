@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 /** GET /api/invoicing/bank/imports?company_id — wgrane wyciągi bankowe firmy (do listy w „Moje dokumenty”). */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, undefined, 'finance')
+  const g = await guardCompany(companyId, undefined, 'bank')
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('bank_imports')

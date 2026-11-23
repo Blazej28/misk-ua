@@ -32,7 +32,8 @@ export const PERMISSIONS = [
   { key: 'invoices', label: 'Wystawianie faktur sprzedaży' },
   { key: 'documents', label: 'Dodawanie faktur kosztowych i dokumentów' },
   { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
-  { key: 'finance', label: 'Podatki, rozliczenia i bank' },
+  { key: 'finance', label: 'Podatki, rozliczenia, JPK i polisy' },
+  { key: 'bank', label: 'Rachunki bankowe i wyciągi' },
   { key: 'hr', label: 'Kadry i płace' },
   { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
 ] as const
@@ -42,7 +43,7 @@ export const PERMISSION_KEYS = PERMISSIONS.map(p => p.key) as Permission[]
 export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   company_owner: [...PERMISSION_KEYS],
   company_admin: [...PERMISSION_KEYS],
-  accountant: ['invoices', 'documents', 'ksef', 'finance', 'hr'],
+  accountant: ['invoices', 'documents', 'ksef', 'finance', 'bank', 'hr'],
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
   viewer: [],
@@ -74,12 +75,13 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'accounting': cokolwiek z księgowości (faktury, koszty, podatki, dokumenty), bez Kadr
  * - 'invoices': faktury sprzedaży, produkty, magazyn, projekty
  * - 'documents': dokumenty i faktury kosztowe
- * - 'finance': podatki, rozliczenia, bank, JPK, polisy
+ * - 'finance': podatki, rozliczenia, JPK, polisy
+ * - 'bank': rachunki firmy, wyciągi i operacje bankowe (osobne pole, da się je odebrać nawet Administratorowi)
  * - 'hr': Kadry
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'hr' | 'team'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'hr' | 'team'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -93,13 +95,15 @@ export function canView(role: string | null | undefined, permissions: readonly s
   if (role === 'viewer') return true
   switch (area) {
     case 'accounting':
-      return has('invoices') || has('documents') || has('ksef') || has('finance')
+      return has('invoices') || has('documents') || has('ksef') || has('finance') || has('bank')
     case 'invoices':
       return has('invoices') || has('ksef')
     case 'documents':
       return has('documents') || has('invoices') || has('ksef')
     case 'finance':
       return has('finance')
+    case 'bank':
+      return has('bank')
   }
 }
 

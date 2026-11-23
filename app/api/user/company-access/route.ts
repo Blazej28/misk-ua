@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
         invoices: canView(role, p, 'invoices'),
         documents: canView(role, p, 'documents'),
         finance: canView(role, p, 'finance'),
+        bank: canView(role, p, 'bank'),
         hr: canView(role, p, 'hr'),
         team: canView(role, p, 'team'),
       },

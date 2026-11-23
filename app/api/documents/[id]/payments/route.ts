@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const g = await requireRowCompanyAccess('documents', id, { permission: 'documents' })
   if (g.error) return g.error
-  if (!g.access.permissions.includes('finance')) return jsonError(403, 'Nie masz uprawnień do wyciągów bankowych')
+  if (!g.access.permissions.includes('bank')) return jsonError(403, 'Nie masz uprawnień do wyciągów bankowych')
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
 

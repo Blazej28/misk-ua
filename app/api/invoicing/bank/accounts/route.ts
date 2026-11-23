@@ -14,7 +14,7 @@ export const maxDuration = 60
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, undefined, 'finance')
+  const g = await guardCompany(companyId, undefined, 'bank')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   let sync: Awaited<ReturnType<typeof syncCompanyAccounts>>

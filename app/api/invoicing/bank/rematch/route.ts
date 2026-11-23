@@ -12,7 +12,7 @@ export const maxDuration = 60
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { company_id?: string }
-  const g = await guardCompany(body.company_id, 'finance')
+  const g = await guardCompany(body.company_id, 'bank')
   if (g.error) return g.error
   try {
     const result = await rematchUnmatched(body.company_id!, g.user.id)

@@ -71,7 +71,7 @@ describe('POST /api/invoicing/bank/rematch', () => {
     const { POST } = await import('@/app/api/invoicing/bank/rematch/route')
     const res = await POST(post({ company_id: 'B' }))
     expect(res.status).toBe(403)
-    expect(guard).toHaveBeenCalledWith('B', 'finance')
+    expect(guard).toHaveBeenCalledWith('B', 'bank')
     expect(applied).toEqual([])
   })
 

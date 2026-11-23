@@ -47,8 +47,8 @@ export async function GET(request: NextRequest) {
 
     console.log('[documents/list] Fetched', documents?.length || 0, 'documents for company:', companyId)
 
-    // Szczegóły operacji z wyciągu widzi tylko osoba z dostępem do finansów
-    const canFinance = __g.access.permissions.includes('finance')
+    // Szczegóły operacji z wyciągu widzi tylko osoba z uprawnieniem „Rachunki bankowe i wyciągi”
+    const canFinance = __g.access.permissions.includes('bank')
     const rows = ((documents ?? []) as unknown as Record<string, unknown>[]).map(d =>
       canFinance || !d.payment ? d : { ...d, payment: { id: (d.payment as { id: string }).id } },
     )
