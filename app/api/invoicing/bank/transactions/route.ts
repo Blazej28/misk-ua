@@ -54,17 +54,27 @@ export async function GET(request: NextRequest) {
   if (status === 'uncovered') rows = rows.filter(isUncovered)
   if (status === 'tax') rows = rows.filter(r => taxTxKind(r) && r.status !== 'ignored')
 
-  // Liczniki zakładek: nierozliczone, bez pokrycia i przelewy własne
-  const { data: open } = await supabase
-    .from('bank_transactions')
-    .select(hasTransfers ? 'amount, matched_amount, status, title, counterparty_name, transfer_kind' : 'amount, matched_amount, status, title, counterparty_name')
-    .eq('company_id', companyId!)
-    .eq('status', 'new')
-    .limit(5000)
+  // Liczniki zakładek: nierozliczone, bez pokrycia i przelewy własne.
+  // Supabase zwraca najwyżej 1000 wierszy na zapytanie, więc pobieramy stronami (stała kolejność po id),
+  // a przelewy własne odfiltrowujemy już w bazie. Inaczej liczniki liczyły przypadkowy wycinek i skakały.
   const isTr = (k: unknown) => k === 'own' || k === 'vat'
-  const openRows = ((open ?? []) as unknown as { amount: number; matched_amount: number; status: string; title: string | null; counterparty_name: string | null; transfer_kind?: string | null }[])
-    .filter(r => !isTr(r.transfer_kind))
-    .map(r => ({ ...r, id: '', amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
+  type OpenRow = { amount: number; matched_amount: number; status: string; title: string | null; counterparty_name: string | null }
+  const openRows: (OpenRow & { id: string })[] = []
+  const PAGE = 1000
+  for (let from = 0; from < 50000; from += PAGE) {
+    let oq = supabase
+      .from('bank_transactions')
+      .select('id, amount, matched_amount, status, title, counterparty_name')
+      .eq('company_id', companyId!)
+      .eq('status', 'new')
+    if (hasTransfers) oq = oq.or('transfer_kind.is.null,transfer_kind.eq.none')
+    const { data: page, error: pageErr } = await oq.order('id', { ascending: true }).range(from, from + PAGE - 1)
+    if (pageErr) break
+    for (const r of (page ?? []) as unknown as (OpenRow & { id: string })[]) {
+      openRows.push({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) })
+    }
+    if (!page || page.length < PAGE) break
+  }
   const todo = openRows.length
   const uncovered = openRows.filter(isUncovered).length
   let transfers = 0
