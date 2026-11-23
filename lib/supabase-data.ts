@@ -1,6 +1,7 @@
 'use server'
 
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { normalizePhone } from '@/lib/phone'
 import type { User, Company, CompanyUser, CompanyUserRole, UserRole } from '@/lib/types'
 
 // ==================== USERS ====================
@@ -76,7 +77,7 @@ export async function createUser(user: Partial<User> & { password_hash?: string 
       email: user.email,
       name: user.name,
       role: user.role || 'client',
-      phone: user.phone || null,
+      phone: normalizePhone(user.phone) ?? (user.phone || null),
       avatar_url: user.avatar_url || null,
       password_hash: user.password_hash || null,
       referral_code: user.referral_code || null,
@@ -102,6 +103,7 @@ export async function updateUser(userId: string, updates: Partial<User>): Promis
     .from('users')
     .update({
       ...updates,
+      ...('phone' in updates ? { phone: normalizePhone(updates.phone) ?? (updates.phone || null) } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId)

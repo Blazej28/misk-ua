@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { MyWhatsAppNumberButton } from '@/components/whatsapp/my-number-button'
 import { 
   MessageSquare,
   Send,
@@ -741,6 +742,7 @@ export default function WhatsAppPage() {
                 Wyczyść filtr
               </Button>
             )}
+            <MyWhatsAppNumberButton />
             <Button variant="outline" size="sm" onClick={fetchMessages} className="h-8 text-xs">
               <RefreshCw className="h-3 w-3 mr-1" />
               Odśwież

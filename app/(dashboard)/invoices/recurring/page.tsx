@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Play, Repeat, Trash2 } from 'lucide-react'
+import { ArrowLeft, Coins, Gauge, Loader2, Play, Repeat, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,10 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/components/invoicing/api'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { PricingForm } from '@/components/billing/pricing-form'
+import { UsagePicker, USAGE_OPTIONS } from '@/components/billing/usage-picker'
+import { useCompanyFromQuery } from '@/lib/use-company-from-query'
 
 interface Schedule {
   id: string
@@ -29,6 +33,9 @@ interface Schedule {
   template_invoice_id: string | null
   template: { id: string; number: string | null; buyer_name: string | null; gross_total: number; currency: string } | null
   last_invoice: { id: string; number: string | null } | null
+  usage_company_id: string | null
+  usage_items: string[] | null
+  usage_company: { id: string; name: string } | null
 }
 
 const FREQ: Record<Schedule['frequency'], string> = {
@@ -39,7 +46,18 @@ const FREQ: Record<Schedule['frequency'], string> = {
 }
 
 export default function RecurringInvoicesPage() {
+  return (
+    <Suspense fallback={null}>
+      <RecurringInvoices />
+    </Suspense>
+  )
+}
+
+function RecurringInvoices() {
   const { activeCompany } = useApp()
+  useCompanyFromQuery()
+  const [showPricing, setShowPricing] = useState(false)
+  const [usageEdit, setUsageEdit] = useState<{ s: Schedule; companyId: string | null; items: string[] } | null>(null)
   const [rows, setRows] = useState<Schedule[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -90,6 +108,12 @@ export default function RecurringInvoicesPage() {
     }
   }
 
+  const saveUsage = async () => {
+    if (!usageEdit) return
+    await update(usageEdit.s, { usage_company_id: usageEdit.companyId, usage_items: usageEdit.items } as Partial<Schedule>)
+    setUsageEdit(null)
+  }
+
   if (!activeCompany) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę.</div>
 
   return (
@@ -106,7 +130,16 @@ export default function RecurringInvoicesPage() {
             Nowy harmonogram ustawisz przyciskiem „Cyklicznie” na wystawionej fakturze. Faktury powstają codziennie rano.
           </p>
         </div>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => setShowPricing(v => !v)}>
+          <Coins className="mr-2 h-4 w-4" /> Cennik zużycia
+        </Button>
       </div>
+      {showPricing && (
+        <div className="rounded-lg border p-4">
+          <p className="mb-3 text-sm font-medium">Cennik zużycia (doliczany do faktur cyklicznych z włączonym zużyciem)</p>
+          <PricingForm companyId={activeCompany.id} />
+        </div>
+      )}
       {rows === null ? (
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
@@ -140,6 +173,11 @@ export default function RecurringInvoicesPage() {
                       {!s.auto_issue && <Badge variant="outline">szkic</Badge>}
                       {s.auto_ksef && <Badge variant="secondary">KSeF</Badge>}
                       {s.auto_email && <Badge variant="secondary">e-mail</Badge>}
+                      {s.usage_company && (s.usage_items?.length ?? 0) > 0 && (
+                        <Badge variant="secondary" title={(s.usage_items ?? []).map(k => USAGE_OPTIONS.find(o => o.key === k)?.label ?? k).join(', ')}>
+                          + zużycie: {s.usage_company.name}
+                        </Badge>
+                      )}
                     </div>
                     {s.last_error && <p className="mt-1 text-xs text-destructive">{s.last_error}</p>}
                   </TableCell>
@@ -182,6 +220,14 @@ export default function RecurringInvoicesPage() {
                     <Button variant="ghost" size="icon" title="Utwórz teraz" disabled={!s.active || busy === s.id} onClick={() => runNow(s)}>
                       {busy === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Doliczanie zużycia"
+                      onClick={() => setUsageEdit({ s, companyId: s.usage_company_id, items: s.usage_items ?? [] })}
+                    >
+                      <Gauge className="h-4 w-4" />
+                    </Button>
                     <Button variant="ghost" size="icon" title="Usuń" onClick={() => remove(s)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -192,6 +238,28 @@ export default function RecurringInvoicesPage() {
           </Table>
         </div>
       )}
+      <Dialog open={!!usageEdit} onOpenChange={o => !o && setUsageEdit(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Doliczanie zużycia</DialogTitle>
+            <DialogDescription>{usageEdit?.s.name}</DialogDescription>
+          </DialogHeader>
+          {usageEdit && (
+            <UsagePicker
+              companyId={usageEdit.companyId}
+              items={usageEdit.items}
+              excludeCompanyId={activeCompany.id}
+              onChange={v => setUsageEdit({ ...usageEdit, ...v })}
+            />
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUsageEdit(null)}>
+              Anuluj
+            </Button>
+            <Button onClick={saveUsage}>Zapisz</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

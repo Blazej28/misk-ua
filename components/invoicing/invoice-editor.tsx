@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Plus, RefreshCw, Save, Search, Send, Trash2 } from 'lucide-react'
@@ -123,11 +123,13 @@ export interface InvoiceEditorProps {
   initialKind?: string
   /** Faktura końcowa do tej zaliczki: kopiuje nabywcę i zamówienie */
   fromAdvanceId?: string
+  /** Nowa faktura dla nabywcy o tym NIP (np. abonament z „Rozliczeń aplikacji”) */
+  initialBuyerNip?: string
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | null>(null)
@@ -389,6 +391,17 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     // Faktury z KSeF nie mają adresu w historii — uzupełniamy go z rejestru po NIP
     if (b.id_type === 'NIP' && b.nip && !b.address) void lookupNip(b.nip, true)
   }
+
+  // Nabywca z adresu (?nabywca=NIP): wpisujemy NIP i pobieramy dane z rejestru po wczytaniu formularza
+  const prefilledNip = useRef(false)
+  useEffect(() => {
+    const nip = (initialBuyerNip ?? '').replace(/\D/g, '')
+    if (loading || prefilledNip.current || invoiceId || correctId || nip.length !== 10) return
+    prefilledNip.current = true
+    setF(p => ({ ...p, buyer_id_type: 'NIP', buyer_nip: nip }))
+    void lookupNip(nip)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, initialBuyerNip, invoiceId, correctId])
 
   const lookupNip = async (nipArg?: string, onlyMissing = false) => {
     const nip = (nipArg ?? f.buyer_nip).replace(/\D/g, '')

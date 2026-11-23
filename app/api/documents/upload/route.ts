@@ -192,6 +192,7 @@ export async function POST(request: NextRequest) {
         file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name },
         company: { name: company?.name ?? '', nip: company?.nip ?? null },
         hint: [documentName, description, counterparty],
+        companyId,
       })
     }
     const taxAuthority = analysis ? analysis.authority : taxAuthorityFromText(documentName, description, counterparty)

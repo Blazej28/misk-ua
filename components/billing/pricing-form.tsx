@@ -1,0 +1,94 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Loader2, Save } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/components/invoicing/api'
+
+const FIELDS = [
+  { key: 'sales_invoice_price', label: 'Faktura sprzedaży', unit: 'zł / szt.' },
+  { key: 'cost_invoice_price', label: 'Faktura kosztowa', unit: 'zł / szt.' },
+  { key: 'whatsapp_in_price', label: 'Wiadomość WhatsApp odebrana', unit: 'zł / szt.' },
+  { key: 'whatsapp_out_price', label: 'Wiadomość WhatsApp wysłana', unit: 'zł / szt.' },
+  { key: 'ai_1k_tokens_price', label: 'Tokeny AI', unit: 'zł / 1000 tokenów' },
+] as const
+
+type Key = (typeof FIELDS)[number]['key']
+
+/**
+ * Cennik zużycia firmy wystawiającej faktury cykliczne (ceny netto).
+ * Pozycja z ceną 0 nie trafia na fakturę.
+ */
+export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved?: () => void }) {
+  const [values, setValues] = useState<Record<Key, string> | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    api<{ pricing: Record<Key, number> }>(`/api/billing/pricing?company_id=${encodeURIComponent(companyId)}`)
+      .then(r => {
+        if (cancelled) return
+        const v = {} as Record<Key, string>
+        for (const f of FIELDS) v[f.key] = String(r.pricing[f.key] ?? 0)
+        setValues(v)
+      })
+      .catch(e => toast.error((e as Error).message))
+    return () => {
+      cancelled = true
+    }
+  }, [companyId])
+
+  const save = async () => {
+    if (!values) return
+    setSaving(true)
+    try {
+      await api('/api/billing/pricing', { method: 'PUT', body: JSON.stringify({ company_id: companyId, ...values }) })
+      toast.success('Zapisano cennik')
+      onSaved?.()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!values) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie cennika…
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {FIELDS.map(f => (
+          <div key={f.key} className="space-y-1.5">
+            <Label htmlFor={`price-${f.key}`} className="text-xs">
+              {f.label}
+            </Label>
+            <Input
+              id={`price-${f.key}`}
+              inputMode="decimal"
+              value={values[f.key]}
+              onChange={e => setValues({ ...values, [f.key]: e.target.value })}
+            />
+            <p className="text-[11px] text-muted-foreground">{f.unit} netto</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" onClick={save} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Zapisz cennik
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          Stały abonament to pozycja na fakturze wzorcowej. Zużycie z poprzedniego miesiąca dochodzi jako osobne pozycje; cena 0 = pozycja pominięta.
+        </p>
+      </div>
+    </div>
+  )
+}

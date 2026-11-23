@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { loadSchedule, scheduleFields } from '../shared'
+import { loadSchedule, scheduleFields, usageCompanyError } from '../shared'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +14,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (g.error) return g.error
   const f = scheduleFields((await request.json().catch(() => ({}))) as Record<string, unknown>, true)
   if ('error' in f) return NextResponse.json({ error: f.error }, { status: 400 })
+  const ue = await usageCompanyError(f)
+  if (ue) return NextResponse.json({ error: ue }, { status: 403 })
   if (f.name === null) delete f.name
   const { data, error } = await createServiceRoleClient().from('recurring_invoices').update(f).eq('id', id).select().single()
   if (error) return dbError(error.message)

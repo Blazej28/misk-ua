@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
       // Krok 1: Klasyfikacja dokumentu
       console.log('[v0] Starting document classification...')
       
-      const { output: classification } = await generateText({
+      const { output: classification, usage: __usage_classification } = await generateText({
         model: 'openai/gpt-4o',
         output: Output.object({
           schema: classificationSchema,
@@ -126,6 +127,7 @@ Provide your classification with confidence score (0-1) and brief reasoning.`,
           },
         ],
       })
+      await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_classification })
 
       console.log('[v0] Classification result:', classification)
 
@@ -136,7 +138,7 @@ Provide your classification with confidence score (0-1) and brief reasoning.`,
         if (classification.document_class === 'invoice') {
           console.log('[v0] Extracting invoice data...')
           
-          const { output: invoiceData } = await generateText({
+          const { output: invoiceData, usage: __usage_invoiceData } = await generateText({
             model: 'openai/gpt-4o',
             output: Output.object({
               schema: invoiceExtractionSchema,
@@ -164,6 +166,7 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
               },
             ],
           })
+          await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_invoiceData })
           
           extractedData = invoiceData
           console.log('[v0] Invoice data extracted')
@@ -171,7 +174,7 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
         } else if (classification.document_class === 'receipt') {
           console.log('[v0] Extracting receipt data...')
           
-          const { output: receiptData } = await generateText({
+          const { output: receiptData, usage: __usage_receiptData } = await generateText({
             model: 'openai/gpt-4o',
             output: Output.object({
               schema: receiptExtractionSchema,
@@ -199,6 +202,7 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
               },
             ],
           })
+          await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_receiptData })
           
           extractedData = receiptData
           console.log('[v0] Receipt data extracted')

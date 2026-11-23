@@ -1,4 +1,5 @@
 import { generateText } from 'ai'
+import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
 import { cleanNip } from './validators'
 import { intOrNull, normalizeCosts, pctOrNull, round2, type CostTerm } from './contract-terms'
@@ -157,6 +158,7 @@ export function toReading(ai: z.infer<typeof Ai>): ContractReading {
 export async function analyzeContract(opts: {
   file: { bytes: Uint8Array; mime: string }
   company: { name: string; nip: string | null }
+  companyId?: string | null
 }): Promise<Pick<ContractReading, 'ai_status' | 'ai_note'> & Partial<ContractReading>> {
   const { bytes, mime } = opts.file
   const isPdf = mime === 'application/pdf'
@@ -170,7 +172,7 @@ export async function analyzeContract(opts: {
   }
   for (const model of MODELS) {
     try {
-      const { text } = await generateText({
+      const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
         maxOutputTokens: 2_500,
@@ -184,6 +186,7 @@ export async function analyzeContract(opts: {
           },
         ],
       })
+      await recordAiTokens({ companyId: opts.companyId, source: 'contracts', model: String(model), usage })
       const ai = parse(text)
       if (ai) return toReading(ai)
     } catch (e) {

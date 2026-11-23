@@ -1,4 +1,5 @@
 import { generateText } from 'ai'
+import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
 import { cleanNip, taxAuthorityFromText, type TaxAuthority } from '@/lib/taxes/classify'
 import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
@@ -163,6 +164,8 @@ export async function analyzeDocument(opts: {
   file: { bytes: Uint8Array; mime: string; name: string }
   company: { name: string; nip: string | null }
   hint?: (string | null | undefined)[]
+  /** Firma, której liczymy zużycie tokenów AI */
+  companyId?: string | null
 }): Promise<DocumentAnalysis> {
   const fromText = taxAuthorityFromText(opts.file.name, ...(opts.hint ?? []))
   const fallback = (note: string): DocumentAnalysis => ({
@@ -188,7 +191,7 @@ export async function analyzeDocument(opts: {
     const plain = isPdf && isEncryptedPdf(bytes) ? await pdfPlainText(bytes, MAX_PDF_PAGES) : null
     if (isPdf && isEncryptedPdf(bytes) && !plain) return fallback('PDF jest zabezpieczony i nie ma tekstu do odczytu — sprawdź, czy dotyczy firmy')
     const data = plain ? null : isPdf ? await firstPages(bytes) : bytes
-    const { text } = await generateText({
+    const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),
       maxOutputTokens: 1_500,
@@ -204,6 +207,7 @@ export async function analyzeDocument(opts: {
         },
       ],
     })
+    await recordAiTokens({ companyId: opts.companyId, source: 'documents', model: MODEL, usage })
     const ai = parseJson(text)
     if (!ai) return fallback('Nie udało się odczytać dokumentu — sprawdź, czy dotyczy firmy')
     const { verification, note } = decide(ai, opts.company.nip)

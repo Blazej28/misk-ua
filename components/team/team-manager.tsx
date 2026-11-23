@@ -9,6 +9,7 @@ import {
   Mail,
   MoreHorizontal,
   Pencil,
+  Phone,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -47,6 +48,7 @@ interface Member {
   user_id: string
   name: string
   email: string
+  phone: string | null
   last_login_at: string | null
   role: string
   permissions: Permission[]
@@ -112,6 +114,25 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [busy, setBusy] = useState(false)
   const [createdLink, setCreatedLink] = useState<{ link: string; email: string; emailSent: boolean } | null>(null)
+  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string } | null>(null)
+
+  const savePhone = async () => {
+    if (!phoneEdit) return
+    setBusy(true)
+    try {
+      await call(`/api/team/members/${phoneEdit.member.id}/phone`, {
+        method: 'PUT',
+        body: JSON.stringify({ phone: phoneEdit.phone }),
+      })
+      toast.success(phoneEdit.phone.trim() ? 'Zapisano numer WhatsApp' : 'Usunięto numer WhatsApp')
+      setPhoneEdit(null)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -282,6 +303,17 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   {m.email}
                   {m.last_login_at ? ` · ostatnio ${fmt(m.last_login_at)}` : ' · jeszcze się nie logował(a)'}
                 </div>
+                <button
+                  type="button"
+                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:cursor-default"
+                  disabled={!data.canManage && !m.is_me}
+                  onClick={() => setPhoneEdit({ member: m, phone: m.phone ?? '' })}
+                  title="Numer, z którego osoba pisze do aplikacji przez WhatsApp"
+                >
+                  <Phone className="h-3 w-3" />
+                  {m.phone ? `WhatsApp: ${m.phone}` : 'brak numeru WhatsApp'}
+                  {(data.canManage || m.is_me) && <Pencil className="h-3 w-3 opacity-60" />}
+                </button>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {m.permissions.length === 0 ? (
                     <span className="text-xs text-muted-foreground">tylko podgląd</span>
@@ -476,6 +508,39 @@ export function TeamManager({ companyId }: { companyId: string }) {
             <Button onClick={saveEditor} disabled={busy || (editor?.mode === 'invite' && !editor.email.includes('@'))}>
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {editor?.mode === 'invite' ? 'Wyślij zaproszenie' : editor?.mode === 'approve' ? 'Dodaj do firmy' : 'Zapisz'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Numer WhatsApp konta */}
+      <Dialog open={!!phoneEdit} onOpenChange={o => !o && setPhoneEdit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Numer WhatsApp: {phoneEdit?.member.name}</DialogTitle>
+            <DialogDescription>
+              Z tego numeru osoba pisze do aplikacji przez WhatsApp. Wiadomości przypisujemy do jej konta i firmy. Jeden numer może
+              mieć tylko jedno konto.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="member-phone">Numer telefonu</Label>
+            <Input
+              id="member-phone"
+              type="tel"
+              placeholder="+48 600 123 456"
+              value={phoneEdit?.phone ?? ''}
+              onChange={e => phoneEdit && setPhoneEdit({ ...phoneEdit, phone: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">Puste pole usuwa numer.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPhoneEdit(null)} disabled={busy}>
+              Anuluj
+            </Button>
+            <Button onClick={savePhone} disabled={busy}>
+              {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Zapisz
             </Button>
           </DialogFooter>
         </DialogContent>

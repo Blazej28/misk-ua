@@ -2,6 +2,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured } from '@/lib/email/send'
 import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
 import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invoice-service'
+import { getPricing, getUsage, previousMonth, usageLines, cleanUsageItems } from '@/lib/billing/usage'
+import { getVatRate } from './vat'
 import {
   appBaseUrl,
   companyTemplates,
@@ -73,6 +75,8 @@ type Schedule = Record<string, unknown> & {
   auto_issue: boolean
   auto_ksef: boolean
   auto_email: boolean
+  usage_company_id?: string | null
+  usage_items?: string[] | null
 }
 
 /** Tworzy jedną fakturę z harmonogramu (na dzień next_run) i przesuwa harmonogram. */
@@ -93,6 +97,47 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
   if (!tpl) return fail('Faktura wzorcowa została usunięta')
 
   const issueDate = s.next_run
+  const templateItems = (items ?? []).map(i => ({
+    product_id: i.product_id,
+    name: i.name,
+    pkwiu: i.pkwiu,
+    gtu: i.gtu,
+    unit: i.unit,
+    quantity: i.quantity,
+    unit_price: i.unit_price,
+    discount_pct: i.discount_pct,
+    vat_rate: i.vat_rate,
+  }))
+
+  // Zużycie firmy-klienta za poprzedni miesiąc (faktury, WhatsApp, tokeny AI) jako dodatkowe pozycje.
+  // Ceny z cennika wystawcy są netto; stawka VAT jak w pierwszej pozycji wzoru (abonament).
+  const usageItems = cleanUsageItems(s.usage_items)
+  let usageNote: string | null = null
+  if (s.usage_company_id && usageItems.length > 0) {
+    try {
+      const month = previousMonth(issueDate)
+      const [usage, pricing] = await Promise.all([getUsage(s.usage_company_id, month), getPricing(s.company_id)])
+      const vat = String(items?.[0]?.vat_rate ?? '23')
+      const gross = tpl.calc_from === 'gross'
+      for (const l of usageLines(usageItems, usage, pricing, month)) {
+        const price = gross ? Math.round(l.unit_price * (1 + getVatRate(vat).percent / 100) * 10000) / 10000 : l.unit_price
+        templateItems.push({
+          product_id: null,
+          name: l.name,
+          pkwiu: null,
+          gtu: null,
+          unit: l.unit,
+          quantity: l.quantity,
+          unit_price: price,
+          discount_pct: 0,
+          vat_rate: vat,
+        })
+      }
+    } catch (e) {
+      usageNote = `Nie doliczono zużycia: ${(e as Error).message}`
+    }
+  }
+
   const input: InvoiceInput = {
     ...(tpl as unknown as InvoiceInput),
     company_id: s.company_id,
@@ -104,17 +149,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     paid_amount: 0,
     corrected_invoice_id: null,
     // Kurs waluty z dnia poprzedzającego nową sprzedaż trzeba pobrać ponownie — zostawiamy wzorcowy tylko dla szkicu
-    items: (items ?? []).map(i => ({
-      product_id: i.product_id,
-      name: i.name,
-      pkwiu: i.pkwiu,
-      gtu: i.gtu,
-      unit: i.unit,
-      quantity: i.quantity,
-      unit_price: i.unit_price,
-      discount_pct: i.discount_pct,
-      vat_rate: i.vat_rate,
-    })),
+    items: templateItems,
   }
   const issueNow = s.auto_issue && tpl.currency === 'PLN'
   const built = buildInvoice(input, issueNow)
@@ -132,7 +167,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
   }
 
   let number: string | undefined
-  let note: string | null = null
+  let note: string | null = usageNote
   if (issueNow) {
     const r = await issueInvoice(created.id)
     if ('error' in r) note = `Utworzono szkic, nie wystawiono: ${r.error}`
