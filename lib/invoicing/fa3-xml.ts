@@ -70,6 +70,8 @@ export interface Fa3Invoice {
   split_payment?: boolean
   reverse_charge?: boolean
   cash_method?: boolean
+  self_billing?: boolean
+  margin_procedure?: string | null
   notes?: string | null
   corrected_number?: string | null
   corrected_issue_date?: string | null
@@ -131,7 +133,7 @@ function summary(inv: Fa3Invoice): string {
     out += el(`P_13_${grp}`, amt(v.net)) + el(`P_14_${grp}`, amt(v.vat))
     if (foreign) out += el(`P_14_${grp}W`, amt(v.vatPln))
   }
-  for (const grp of ['6_1', '6_2', '6_3', '7', '8', '9', '10']) {
+  for (const grp of ['6_1', '6_2', '6_3', '7', '8', '9', '10', '11']) {
     const v = g.get(grp)
     if (v) out += el(`P_13_${grp}`, amt(v.net))
   }
@@ -212,7 +214,7 @@ function line(it: Fa3Item, no: number, gross: boolean): string {
     (gross ? el('P_9B', dec(price, 8)) : el('P_9A', dec(price, 8))) +
     (discountAmount ? el('P_10', dec(discountAmount, 2)) : '') +
     (gross ? el('P_11A', amt(it.gross)) : el('P_11', amt(it.net))) +
-    el('P_12', getVatRate(it.vat_rate).code) +
+    (getVatRate(it.vat_rate).code === 'marza' ? '' : el('P_12', getVatRate(it.vat_rate).code)) +
     el('GTU', it.gtu) +
     (it.is_before ? el('StanPrzed', '1') : '') +
     '</FaWiersz>'
@@ -236,6 +238,13 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   const reverse = !!inv.reverse_charge || items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'oo')
   const sale = inv.sale_date && inv.sale_date !== inv.issue_date ? inv.sale_date : null
   const ordered = [...items.filter(i => i.is_before), ...items.filter(i => !i.is_before)]
+
+  const MARGIN_TAG: Record<string, string> = { travel: 'P_PMarzy_2', used: 'P_PMarzy_3_1', art: 'P_PMarzy_3_2', antiques: 'P_PMarzy_3_3' }
+  const anyMargin = items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'marza')
+  const margin =
+    anyMargin && inv.margin_procedure && MARGIN_TAG[inv.margin_procedure]
+      ? `<PMarzy><P_PMarzy>1</P_PMarzy>${el(MARGIN_TAG[inv.margin_procedure], '1')}</PMarzy>`
+      : '<PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy>'
 
   const exemption = anyZw && inv.exemption_basis
     ? `<P_19>1</P_19>${el(inv.exemption_type === 'dyrektywa' ? 'P_19B' : inv.exemption_type === 'inna' ? 'P_19C' : 'P_19A', inv.exemption_basis)}`
@@ -300,15 +309,15 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     el('P_15', amt(inv.gross_total)) +
     '<Adnotacje>' +
     el('P_16', inv.cash_method ? '1' : '2') +
-    el('P_17', '2') +
+    el('P_17', inv.self_billing ? '1' : '2') +
     el('P_18', reverse ? '1' : '2') +
     el('P_18A', inv.split_payment ? '1' : '2') +
     `<Zwolnienie>${exemption}</Zwolnienie>` +
     '<NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu>' +
     el('P_23', '2') +
-    '<PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy>' +
+    margin +
     '</Adnotacje>' +
-    el('RodzajFaktury', isKor ? 'KOR' : isZal ? 'ZAL' : isRoz ? 'ROZ' : 'VAT') +
+    el('RodzajFaktury', isKor ? 'KOR' : isZal ? 'ZAL' : isRoz ? 'ROZ' : inv.kind === 'UPR' ? 'UPR' : 'VAT') +
     correction +
     (isRoz ? advances(inv) : '') +
     (isZal ? '' : ordered.map((it, i) => line(it, i + 1, inv.calc_from === 'gross')).join('')) +
@@ -333,6 +342,13 @@ export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
   if (inv.kind !== 'KOR' && !items.some(i => !i.is_before)) errors.push('Brak pozycji')
   if (inv.kind === 'ZAL' && !Number(inv.order_total)) errors.push('Brak wartości zamówienia (faktura zaliczkowa)')
   if (inv.kind === 'ROZ' && !(inv.advance_invoices ?? []).length) errors.push('Brak faktur zaliczkowych do rozliczenia')
+  if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'marza') && !inv.margin_procedure)
+    errors.push('Wybierz rodzaj procedury marży')
+  if (inv.kind === 'UPR') {
+    const limit = inv.currency === 'PLN' ? 450 : 100
+    if (Number(inv.gross_total) > limit) errors.push(`Faktura uproszczona może opiewać na najwyżej ${limit} ${inv.currency === 'PLN' ? 'zł' : 'EUR'}`)
+    if (inv.buyer_id_type !== 'NIP') errors.push('Faktura uproszczona wymaga NIP nabywcy')
+  }
   if (inv.kind === 'KOR' && (!inv.corrected_number || !inv.corrected_issue_date)) errors.push('Brak danych faktury korygowanej')
   if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw') && !inv.exemption_basis)
     errors.push('Brak podstawy zwolnienia z VAT')

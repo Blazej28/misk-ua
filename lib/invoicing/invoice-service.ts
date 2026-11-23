@@ -60,6 +60,8 @@ export interface InvoiceInput {
   split_payment?: boolean
   reverse_charge?: boolean
   cash_method?: boolean
+  self_billing?: boolean
+  margin_procedure?: string | null
   notes?: string | null
   corrected_invoice_id?: string | null
   correction_type?: 'amount' | 'non_amount' | null
@@ -252,6 +254,10 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     split_payment: !!input.split_payment,
     reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo'),
     cash_method: !!input.cash_method,
+    self_billing: !!input.self_billing,
+    margin_procedure: ['travel', 'used', 'art', 'antiques'].includes(String(input.margin_procedure))
+      ? String(input.margin_procedure)
+      : null,
     notes: str(input.notes),
     corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,
     correction_type: isCorrection ? (input.correction_type === 'non_amount' ? 'non_amount' : 'amount') : null,

@@ -126,6 +126,8 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   split_payment: boolean
   reverse_charge: boolean
   cash_method: boolean
+  self_billing?: boolean
+  margin_procedure?: string | null
   notes: string | null
   corrected_number: string | null
   corrected_issue_date: string | null

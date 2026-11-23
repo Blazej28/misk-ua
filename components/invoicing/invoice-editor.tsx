@@ -73,6 +73,9 @@ type Form = {
   exemption_type: string
   exemption_basis: string
   split_payment: boolean
+  cash_method: boolean
+  self_billing: boolean
+  margin_procedure: string
   notes: string
   correction_type: 'amount' | 'non_amount'
   correction_reason: string
@@ -174,14 +177,17 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     exemption_type: 'ustawa',
     exemption_basis: '',
     split_payment: false,
+    cash_method: false,
+    self_billing: false,
+    margin_procedure: '',
     notes: '',
     correction_type: 'amount',
     correction_reason: '',
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
   const isCorrection = !!correctId || existing?.kind === 'KOR'
-  const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ' | 'PRO'>(
-    initialKind === 'ZAL' || initialKind === 'ROZ' || initialKind === 'PRO' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
+  const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ' | 'PRO' | 'UPR'>(
+    initialKind === 'ZAL' || initialKind === 'ROZ' || initialKind === 'PRO' || initialKind === 'UPR' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
   )
   const [advanceAmount, setAdvanceAmount] = useState('')
   const [advanceOptions, setAdvanceOptions] = useState<AdvanceRow[]>([])
@@ -239,6 +245,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           exemption_type: inv.exemption_type || 'ustawa',
           exemption_basis: s(inv.exemption_basis),
           split_payment: !!inv.split_payment,
+          cash_method: !!inv.cash_method,
+          self_billing: !!inv.self_billing,
+          margin_procedure: s(inv.margin_procedure),
           notes: s(inv.notes),
         })
 
@@ -247,7 +256,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           if (off) return
           setExisting(r.invoice)
           setProjectId(r.invoice.project_id ?? '')
-          if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ' || r.invoice.kind === 'PRO') setKind(r.invoice.kind)
+          if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ' || r.invoice.kind === 'PRO' || r.invoice.kind === 'UPR') setKind(r.invoice.kind)
           setAdvanceAmount(s(r.invoice.advance_amount))
           setAdvanceIds((r.invoice.advance_invoices ?? []).map(a => a.id))
           setF(p => ({
@@ -560,6 +569,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   <SelectItem value="VAT">Faktura VAT</SelectItem>
                   <SelectItem value="ZAL">Faktura zaliczkowa</SelectItem>
                   <SelectItem value="ROZ">Faktura końcowa (rozlicza zaliczki)</SelectItem>
+                  <SelectItem value="UPR">Faktura uproszczona (do 450 zł)</SelectItem>
                   <SelectItem value="PRO">Faktura proforma</SelectItem>
                 </SelectContent>
               </Select>
@@ -570,6 +580,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               {kind === 'ROZ' &&
                 'Wpisz pozycje całego zamówienia i zaznacz zaliczki. Faktura pokaże kwotę pozostałą do zapłaty.'}
               {kind === 'VAT' && 'Zwykła faktura sprzedaży.'}
+              {kind === 'UPR' && 'Faktura do 450 zł brutto (100 EUR), wymaga NIP nabywcy.'}
               {kind === 'PRO' && 'Dokument do zapłaty z góry. Nie jest fakturą VAT, nie trafia do KSeF ani do rejestrów VAT. Po wpłacie zamienisz ją na fakturę jednym kliknięciem.'}
             </p>
             {isAdvance && (
@@ -728,6 +739,30 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Checkbox checked={f.split_payment} onCheckedChange={v => set('split_payment', !!v)} />
               Mechanizm podzielonej płatności
             </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={f.cash_method} onCheckedChange={v => set('cash_method', !!v)} />
+              Metoda kasowa (rozliczenie VAT po otrzymaniu zapłaty)
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={f.self_billing} onCheckedChange={v => set('self_billing', !!v)} />
+              Samofakturowanie (fakturę wystawia nabywca)
+            </label>
+            {items.some(i => i.vat_rate === 'marza') && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Procedura marży</Label>
+                <Select value={f.margin_procedure || undefined} onValueChange={v => set('margin_procedure', v)}>
+                  <SelectTrigger className="max-w-sm">
+                    <SelectValue placeholder="Wybierz procedurę" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="travel">biura podróży</SelectItem>
+                    <SelectItem value="used">towary używane</SelectItem>
+                    <SelectItem value="art">dzieła sztuki</SelectItem>
+                    <SelectItem value="antiques">przedmioty kolekcjonerskie i antyki</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </CardContent>
         </Card>
 

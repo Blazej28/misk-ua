@@ -18,6 +18,7 @@ export type VatRateCode =
   | 'oo'
   | 'np I'
   | 'np II'
+  | 'marza'
 
 export interface VatRateDef {
   code: VatRateCode
@@ -26,7 +27,7 @@ export interface VatRateDef {
   /** Stawka procentowa używana do liczenia podatku */
   percent: number
   /** Numer grupy podsumowania FA(3): P_13_<group> (i P_14_<group> dla stawek z podatkiem) */
-  group: '1' | '2' | '3' | '4' | '6_1' | '6_2' | '6_3' | '7' | '8' | '9' | '10'
+  group: '1' | '2' | '3' | '4' | '6_1' | '6_2' | '6_3' | '7' | '8' | '9' | '10' | '11'
   /** Czy pozycja z tą stawką niesie kwotę podatku */
   taxed: boolean
   /** Krótki opis dla użytkownika */
@@ -50,6 +51,7 @@ export const VAT_RATES: VatRateDef[] = [
     taxed: false,
     hint: 'Usługi dla podatnika z UE, rozliczane przez nabywcę',
   },
+  { code: 'marza', label: 'marża (procedura marży)', percent: 0, group: '11', taxed: false, hint: 'Sprzedaż w procedurze marży: bez wykazywania VAT na fakturze' },
   { code: 'oo', label: 'oo (odwrotne obciążenie)', percent: 0, group: '10', taxed: false, hint: 'Podatek rozlicza nabywca' },
   { code: '22', label: '22% (dawna)', percent: 22, group: '1', taxed: true },
   { code: '7', label: '7% (dawna)', percent: 7, group: '2', taxed: true },

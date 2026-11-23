@@ -147,6 +147,10 @@ export async function buildVatRegister(
     if (r.currency !== 'PLN' && !rate) row.warnings.push('Brak kursu waluty')
     for (const b of (r.vat_breakdown ?? []) as { rate: string; net: number; vat: number; vat_pln?: number }[]) {
       const g = getVatRate(b.rate).group
+      if (g === '11') {
+        row.margin = round2((row.margin ?? 0) + round2(Number(b.net) * rate))
+        continue
+      }
       const map = GROUP_TO_K[g]
       if (!map) continue
       if (map.warn) row.warnings.push(map.warn)
