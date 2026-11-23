@@ -100,4 +100,14 @@ describe('zestawienia', () => {
     expect(p.rows[1]).toMatchObject({ id: 'p2', margin: 0, marginPct: null })
     expect(p.totals).toMatchObject({ revenue: 10000, costs: 5000, margin: 5000, marginPct: 50 })
   })
+
+  it('kolejność projektów: w trakcie na górze, w grupie alfabetycznie (polskie litery)', () => {
+    const mk = (id: string, name: string, status: string) => ({ id, name, status, buyer_name: null, start_date: null, end_date: null })
+    const p = projectProfitability(
+      [mk('a', 'Żerań', 'active'), mk('b', 'Almar', 'finished'), mk('c', 'Łódź', 'active'), mk('d', 'invest', 'active'), mk('e', 'Bemowo', 'settled')],
+      [],
+      [],
+    )
+    expect(p.rows.map(r => r.id)).toEqual(['d', 'c', 'a', 'b', 'e'])
+  })
 })
