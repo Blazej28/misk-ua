@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/lib/context'
+import { isSendEnter } from '@/lib/send-on-enter'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -187,7 +188,7 @@ export default function SiMskPage() {
                 rows={2}
                 maxLength={status?.maxQuestionChars ?? 2000}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (isSendEnter(e)) {
                     e.preventDefault()
                     ask(input)
                   }
