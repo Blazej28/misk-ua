@@ -1,6 +1,54 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { countUnread } from '@/lib/messages/counts'
 import { escapeData, type SiSection } from '@/lib/si-msk/scope'
+import { todayInPoland } from '@/lib/insurance/reminders'
+
+export function pln(n: number) {
+  return `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+}
+
+export function addDays(day: string, n: number): string {
+  return new Date(Date.parse(day + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Poprzedni miesiąc względem dnia YYYY-MM-DD: [rok, miesiąc, etykieta]. */
+export function prevMonth(today: string): [number, number, string] {
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7))
+  return m === 1 ? [y - 1, 12, 'poprzedni miesiąc'] : [y, m - 1, 'poprzedni miesiąc']
+}
+
+export interface InvoiceLike {
+  issue_date: string | null
+  due_date: string | null
+  gross: number | string | null
+  payment_status: string | null
+  paid_amount: number | string | null
+}
+
+/** Podsumowanie faktur: bieżący i poprzedni miesiąc, rok, nieopłacone i po terminie (brutto, PLN). */
+export function summarizeInvoices(rows: InvoiceLike[], today: string, verb: string): string[] {
+  const monthStart = today.slice(0, 8) + '01'
+  const [py, pm] = prevMonth(today)
+  const prevStart = `${py}-${String(pm).padStart(2, '0')}-01`
+  const yearStart = today.slice(0, 4) + '-01-01'
+  const gross = (r: InvoiceLike) => Number(r.gross || 0)
+  const left = (r: InvoiceLike) => Math.max(0, gross(r) - Number(r.paid_amount || 0))
+  const sum = (xs: InvoiceLike[], f = gross) => xs.reduce((n, r) => n + f(r), 0)
+  const d = (r: InvoiceLike) => r.issue_date ?? ''
+  const month = rows.filter(r => d(r) >= monthStart && d(r) <= today)
+  const prev = rows.filter(r => d(r) >= prevStart && d(r) < monthStart)
+  const year = rows.filter(r => d(r) >= yearStart && d(r) <= today)
+  const unpaid = rows.filter(r => r.payment_status !== 'paid' && left(r) > 0.005)
+  const overdue = unpaid.filter(r => r.due_date && r.due_date < today)
+  return [
+    `${verb} w bieżącym miesiącu (od ${monthStart} do dziś): ${month.length} szt., brutto ${pln(sum(month))}`,
+    `${verb} w poprzednim miesiącu: ${prev.length} szt., brutto ${pln(sum(prev))}`,
+    `${verb} od początku roku: ${year.length} szt., brutto ${pln(sum(year))}`,
+    `Nieopłacone: ${unpaid.length} szt., pozostało ${pln(sum(unpaid, left))}`,
+    `Po terminie płatności: ${overdue.length} szt., pozostało ${pln(sum(overdue, left))}`,
+  ]
+}
 
 /**
  * Buduje blok danych firmy dla SI MSK – po stronie serwera, tylko z sekcji dozwolonych dla roli.
@@ -16,11 +64,11 @@ export async function buildCompanyData(
 ): Promise<{ companyName: string; block: string }> {
   const { data: company } = await supabase.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
   const companyName = (company?.name as string) || 'Firma'
-  const today = now.toISOString().slice(0, 10)
+  const today = todayInPoland(now)
   const monthStart = today.slice(0, 8) + '01'
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}-01-01`
   const lines: string[] = [`Firma: ${escapeData(companyName)}${company?.nip ? `, NIP ${escapeData(company.nip)}` : ''}`]
 
-  const pln = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
   const safe = async (title: string, fn: () => Promise<string[]>) => {
     try {
       lines.push('', `## ${title}`, ...(await fn()))
@@ -30,31 +78,49 @@ export async function buildCompanyData(
   }
 
   if (sections.includes('sales')) {
-    await safe('Faktury sprzedaży', async () => {
-      const { data, error } = await supabase
-        .from('sales_invoices')
-        .select('issue_date, due_date, gross_total, payment_status, status')
-        .eq('company_id', companyId)
-        .neq('status', 'draft')
-        .neq('status', 'cancelled')
-        .gte('issue_date', `${now.getFullYear() - 1}-01-01`)
-        .limit(5000)
-      if (error) throw error
-      const rows = (data ?? []) as { issue_date: string; due_date: string | null; gross_total: number | null; payment_status: string | null }[]
-      const month = rows.filter(r => r.issue_date >= monthStart)
-      const unpaid = rows.filter(r => r.payment_status !== 'paid')
-      const overdue = unpaid.filter(r => r.due_date && r.due_date < today)
-      const sum = (xs: typeof rows) => xs.reduce((n, r) => n + Number(r.gross_total || 0), 0)
-      return [
-        `Wystawione w tym miesiącu: ${month.length} szt., brutto ${pln(sum(month))}`,
-        `Nieopłacone: ${unpaid.length} szt., brutto ${pln(sum(unpaid))}`,
-        `Po terminie płatności: ${overdue.length} szt., brutto ${pln(sum(overdue))}`,
-      ]
+    await safe('Faktury sprzedaży (te same co w zakładce Sprzedaż: wystawione w aplikacji + pobrane z KSeF)', async () => {
+      const [app, ksef] = await Promise.all([
+        supabase
+          .from('sales_invoices')
+          .select('issue_date, due_date, gross_total, payment_status, paid_amount, ksef_number, status')
+          .eq('company_id', companyId)
+          .neq('status', 'draft')
+          .neq('status', 'cancelled')
+          .gte('issue_date', yearAgo)
+          .limit(5000),
+        supabase
+          .from('ksef_imported_invoices')
+          .select('issue_date, due_date, gross_amount, payment_status, paid_amount, ksef_number')
+          .eq('company_id', companyId)
+          .eq('subject_type', 'Subject1')
+          .neq('review_status', 'hidden')
+          .gte('issue_date', yearAgo)
+          .limit(5000),
+      ])
+      if (app.error && ksef.error) throw app.error
+      const own = (app.data ?? []).map(r => ({ ...r, gross: r.gross_total }))
+      const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
+      const fromKsef = (ksef.data ?? [])
+        .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
+        .map(r => ({ ...r, gross: r.gross_amount }))
+      return summarizeInvoices([...own, ...fromKsef] as InvoiceLike[], today, 'Wystawione')
     })
   }
 
   if (sections.includes('costs')) {
-    await safe('Dokumenty i koszty', async () => {
+    await safe('Faktury zakupowe (te same co w zakładce Zakupy: pobrane z KSeF)', async () => {
+      const { data, error } = await supabase
+        .from('ksef_imported_invoices')
+        .select('issue_date, due_date, gross_amount, payment_status, paid_amount')
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject2')
+        .neq('review_status', 'hidden')
+        .gte('issue_date', yearAgo)
+        .limit(5000)
+      if (error) throw error
+      return summarizeInvoices((data ?? []).map(r => ({ ...r, gross: r.gross_amount })) as InvoiceLike[], today, 'Otrzymane')
+    })
+    await safe('Dokumenty dodane ręcznie', async () => {
       const { data, error } = await supabase
         .from('documents')
         .select('status, created_at')
@@ -62,44 +128,66 @@ export async function buildCompanyData(
         .gte('created_at', monthStart)
         .limit(5000)
       if (error) throw error
-      const byStatus = new Map<string, number>()
-      for (const d of data ?? []) byStatus.set(String(d.status), (byStatus.get(String(d.status)) ?? 0) + 1)
-      const parts = [...byStatus.entries()].map(([s, n]) => `${escapeData(s)}: ${n}`).join(', ')
-      return [`Dokumenty dodane w tym miesiącu: ${(data ?? []).length}${parts ? ` (${parts})` : ''}`]
+      return [`Dokumenty dodane w tym miesiącu: ${(data ?? []).length}`]
     })
   }
 
   if (sections.includes('taxes')) {
-    await safe('Podatki i zobowiązania', async () => {
+    await safe('VAT (z rejestrów VAT, jak w zakładce Rejestry VAT i JPK)', async () => {
+      const { buildVatRegister } = await import('@/lib/jpk/vat-register')
+      const { loadJpkSettings } = await import('@/lib/jpk/jpk-service')
+      const settings = await loadJpkSettings(companyId).catch(() => null)
+      const basis = settings?.jpk_tax_basis === 'issue' ? 'issue' : 'sale'
+      const out: string[] = []
+      for (const [y, m, label] of [prevMonth(today), [Number(today.slice(0, 4)), Number(today.slice(5, 7)), 'bieżący miesiąc (niepełny)']] as [number, number, string][]) {
+        const reg = await buildVatRegister(companyId, y, m, basis)
+        const diff = reg.taxDue - reg.taxDeductible
+        out.push(
+          `${String(m).padStart(2, '0')}.${y} – ${label}: VAT należny ${pln(reg.taxDue)}, naliczony do odliczenia ${pln(reg.taxDeductible)}, ` +
+            (diff >= 0 ? `różnica do zapłaty ok. ${pln(diff)}` : `nadwyżka ok. ${pln(-diff)}`) +
+            ` (bez przeniesień z poprzednich okresów; ostateczna kwota w deklaracji od księgowej)`,
+        )
+      }
+      return out
+    })
+    await safe('Podatki i ZUS do zapłaty (zatwierdzone przez księgową)', async () => {
       const { data, error } = await supabase
         .from('tax_obligations')
-        .select('tax_type, month, amount, due_date, status')
+        .select('tax_type, month, amount, paid_amount, due_date, status')
         .eq('company_id', companyId)
         .not('sent_at', 'is', null)
         .in('status', ['pending', 'overdue', 'partially_paid'])
         .order('due_date')
-        .limit(8)
+        .limit(10)
       if (error) throw error
-      if (!data?.length) return ['Brak nieopłaconych zobowiązań w aplikacji']
-      return data.map(
-        t => `- ${escapeData(t.tax_type)} za ${escapeData(t.month)}: ${pln(Number(t.amount || 0))}, termin ${escapeData(t.due_date)}${t.status === 'overdue' ? ' (PO TERMINIE)' : ''}`,
-      )
+      if (!data?.length) return ['Brak nieopłaconych zobowiązań przekazanych przez księgową']
+      return data.map(t => {
+        const left = Number(t.amount || 0) - Number(t.paid_amount || 0)
+        const late = t.status === 'overdue' || (t.due_date && t.due_date < today)
+        return `- ${escapeData(t.tax_type)} za ${escapeData(t.month)}: do zapłaty ${pln(left)}, termin ${escapeData(t.due_date)}${late ? ' (PO TERMINIE)' : ''}`
+      })
     })
   }
 
   if (sections.includes('hr')) {
-    await safe('Kadry', async () => {
-      const in30 = new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10)
-      const [emp, contracts, absences] = await Promise.all([
+    await safe('Kadry (te same osoby co w Kadry → Pracownicy, razem ze zleceniobiorcami)', async () => {
+      const in30 = addDays(today, 30)
+      const [emp, workers, contracts, absences] = await Promise.all([
         supabase.from('employees').select('status').eq('company_id', companyId).limit(5000),
+        supabase.from('attendance_workers').select('active, contract_end').eq('company_id', companyId).limit(5000),
         supabase.from('employment_contracts').select('end_date').eq('company_id', companyId).gte('end_date', today).lte('end_date', in30).limit(1000),
         supabase.from('absences').select('status').eq('company_id', companyId).lte('start_date', today).gte('end_date', today).limit(1000),
       ])
-      if (emp.error) throw emp.error
-      const active = (emp.data ?? []).filter(e => !e.status || e.status === 'active').length
+      if (emp.error && workers.error) throw emp.error
+      const e = emp.data ?? []
+      const w = workers.data ?? []
+      const activeEmp = e.filter(x => x.status === 'active').length
+      const activeW = w.filter(x => x.active).length
+      const endingW = w.filter(x => x.active && x.contract_end && x.contract_end >= today && x.contract_end <= in30).length
       return [
-        `Pracownicy (aktywni): ${active} z ${(emp.data ?? []).length}`,
-        `Umowy kończące się w ciągu 30 dni: ${contracts.error ? 'brak danych' : (contracts.data ?? []).length}`,
+        `Osoby razem: ${e.length + w.length} (pracownicy na etacie: ${e.length}, zleceniobiorcy z kartoteki: ${w.length})`,
+        `Aktywni: ${activeEmp + activeW} (etat: ${activeEmp}, zlecenia: ${activeW})`,
+        `Umowy kończące się w ciągu 30 dni: ${(contracts.data ?? []).length + endingW}`,
         `Osoby nieobecne dzisiaj: ${absences.error ? 'brak danych' : (absences.data ?? []).length}`,
       ]
     })
