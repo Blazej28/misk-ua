@@ -65,7 +65,6 @@ import {
 import { useApp } from '@/lib/context'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
-import { useDataStore } from '@/lib/store'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import type { ViewArea } from '@/lib/team'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -74,12 +73,6 @@ import { Badge } from '@/components/ui/badge'
 export function AppSidebar() {
   const pathname = usePathname()
   const { currentUser, viewMode, setViewMode, activeCompany, activeRole, userCompanies } = useApp()
-  const { approvals, whatsappMessages, documents } = useDataStore()
-  
-  // Calculate dynamic badges
-  const pendingApprovals = approvals.filter(a => a.status === 'pending').length
-  const unreadWhatsApp = whatsappMessages.filter(m => !m.is_read && m.ai_processed).length
-  const missingDocs = documents.filter(d => d.status === 'missing' && d.company_id === activeCompany?.id).length
   
   // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (odświeżane co minutę)
   const [messageCounts, setMessageCounts] = useState<{ unread: number; to_sign: number } | null>(null)
@@ -113,150 +106,41 @@ export function AppSidebar() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
-  const accountantNavItems = [
-    { 
-      title: 'Panel księgowej', 
-      icon: LayoutDashboard, 
-      href: '/',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Moi klienci', 
-      icon: Users, 
-      href: '/invoices/contractors',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Do zatwierdzenia', 
-      icon: CheckSquare, 
-      href: '/approvals',
-      badge: pendingApprovals > 0 ? pendingApprovals : null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Zobowiązania podatkowe', 
-      icon: Calculator, 
-      href: '/tax-obligations',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Wszystkie dokumenty', 
-      icon: FolderOpen, 
-      href: '/all-documents',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Faktury', 
-      icon: FileText, 
-      href: '/invoices',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Projekty', 
-      icon: FolderKanban, 
-      href: '/invoices/projects',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Faktury z KSeF', 
-      icon: FileDown, 
-      href: '/ksef',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'WhatsApp', 
-      icon: MessageSquare, 
-      href: '/whatsapp',
-      badge: unreadWhatsApp > 0 ? unreadWhatsApp : null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    { 
-      title: 'Centrum AI', 
-      icon: Bot, 
-      href: '/ai-center',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    {
-      title: 'Wiadomości',
-      icon: Mail,
-      href: '/messages',
-      badge: messageBadge,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    {
-      title: 'SI MSK',
-      icon: Sparkles,
-      href: '/si-msk',
-      badge: null,
-      section: 'KSIĘGOWOŚĆ',
-    },
-    // KADRY section
-    {
-      title: 'Kadry',
-      icon: Users2,
-      href: '/hr',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Pracownicy',
-      icon: Users,
-      href: '/hr/employees',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Umowy',
-      icon: FileText,
-      href: '/hr/contracts',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Listy obecności i rachunki',
-      icon: ClipboardList,
-      href: '/hr/attendance',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Nieobecności',
-      icon: CalendarDays,
-      href: '/hr/absences',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Płace',
-      icon: Receipt,
-      href: '/hr/payroll',
-      badge: null,
-      section: 'KADRY',
-    },
-    {
-      title: 'Dokumenty kadrowe',
-      icon: FolderOpen,
-      href: '/hr/documents',
-      badge: null,
-      section: 'KADRY',
-    },
-    // KOMUNIKACJA section
-    {
-      title: 'Powiadomienia',
-      icon: Bell,
-      href: '/client/notifications',
-      badge: null,
-      section: 'KOMUNIKACJA',
-    },
+  // Menu księgowej w czterech grupach. Pozycje prowadzą tylko do działających ekranów.
+  const accountantNavItems: { title: string; icon: LucideIcon; href: string; badge: number | null; section: string }[] = [
+    { title: 'Panel księgowej', icon: LayoutDashboard, href: '/', badge: null, section: 'KSIĘGOWOŚĆ' },
+    { title: 'Moi klienci', icon: Building2, href: '/companies', badge: null, section: 'KSIĘGOWOŚĆ' },
+    { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals', badge: null, section: 'KSIĘGOWOŚĆ' },
+    { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef', badge: null, section: 'KSIĘGOWOŚĆ' },
+    { title: 'Wszystkie dokumenty', icon: FolderOpen, href: '/all-documents', badge: null, section: 'KSIĘGOWOŚĆ' },
+    { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists', badge: null, section: 'KSIĘGOWOŚĆ' },
+    // Faktury, bank i podatki aktywnej firmy
+    { title: 'Faktury', icon: FileText, href: '/invoices', badge: null, section: 'FAKTURY I PODATKI' },
+    { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', badge: null, section: 'FAKTURY I PODATKI' },
+    { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', badge: null, section: 'FAKTURY I PODATKI' },
+    { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', badge: null, section: 'FAKTURY I PODATKI' },
+    { title: 'Zobowiązania podatkowe', icon: Calculator, href: '/tax-obligations', badge: null, section: 'FAKTURY I PODATKI' },
+    // Kontakt z klientami
+    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge, section: 'KOMUNIKACJA' },
+    { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp', badge: null, section: 'KOMUNIKACJA' },
+    { title: 'Centrum AI', icon: Bot, href: '/ai-center', badge: null, section: 'KOMUNIKACJA' },
+    { title: 'SI MSK', icon: Sparkles, href: '/si-msk', badge: null, section: 'KOMUNIKACJA' },
+    { title: 'Powiadomienia', icon: Bell, href: '/client/notifications', badge: null, section: 'KOMUNIKACJA' },
+    // Kadry
+    { title: 'Kadry', icon: Users2, href: '/hr', badge: null, section: 'KADRY' },
+    { title: 'Pracownicy', icon: Users, href: '/hr/employees', badge: null, section: 'KADRY' },
+    { title: 'Umowy', icon: FileText, href: '/hr/contracts', badge: null, section: 'KADRY' },
+    { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', badge: null, section: 'KADRY' },
+    { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences', badge: null, section: 'KADRY' },
+    { title: 'Płace', icon: Receipt, href: '/hr/payroll', badge: null, section: 'KADRY' },
+    { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', badge: null, section: 'KADRY' },
   ]
+  const accountantSections = ['KSIĘGOWOŚĆ', 'FAKTURY I PODATKI', 'KOMUNIKACJA', 'KADRY']
+  // Podświetlamy jedną pozycję: najdłuższy adres pasujący do bieżącej strony (także podstrony)
+  const activeAccountantHref = accountantNavItems
+    .map(item => item.href)
+    .filter(href => pathname === href || (href !== '/' && pathname.startsWith(href + '/')))
+    .sort((a, b) => b.length - a.length)[0]
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
@@ -439,21 +323,21 @@ export function AppSidebar() {
         <SidebarGroup className="pb-0">
           <ModeSwitcher role={currentUser?.role} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>
-        {viewMode === 'accountant' && (
-          <>
-            <SidebarGroup>
+        {viewMode === 'accountant' &&
+          accountantSections.map((section, idx) => (
+            <SidebarGroup key={section} className={idx > 0 ? 'pt-0' : undefined}>
               <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
-                KSIĘGOWOŚĆ
+                {section}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {accountantNavItems
-                    .filter(item => item.section === 'KSIĘGOWOŚĆ')
+                    .filter(item => item.section === section)
                     .map((item) => (
                       <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton 
-                          asChild 
-                          isActive={pathname === item.href}
+                        <SidebarMenuButton
+                          asChild
+                          isActive={item.href === activeAccountantHref}
                           className="nav-item justify-between"
                         >
                           <Link href={item.href}>
@@ -461,11 +345,11 @@ export function AppSidebar() {
                               <item.icon className="h-4 w-4" />
                               {item.title}
                             </span>
-                            {item.badge && (
+                            {item.badge ? (
                               <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
                                 {item.badge}
                               </Badge>
-                            )}
+                            ) : null}
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -473,44 +357,8 @@ export function AppSidebar() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+          ))}
 
-            <SidebarSeparator />
-
-            <SidebarGroup>
-              <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
-                KADRY
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {accountantNavItems
-                    .filter(item => item.section === 'KADRY')
-                    .map((item) => (
-                      <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton 
-                          asChild 
-                          isActive={pathname === item.href}
-                          className="nav-item justify-between"
-                        >
-                          <Link href={item.href}>
-                            <span className="flex items-center gap-3">
-                              <item.icon className="h-4 w-4" />
-                              {item.title}
-                            </span>
-                            {item.badge && (
-                              <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
-                                {item.badge}
-                              </Badge>
-                            )}
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
-        )}
-        
         {viewMode === 'client' && (
           <SidebarGroup>
             <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">

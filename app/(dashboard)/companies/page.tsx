@@ -1143,9 +1143,9 @@ export default function CompaniesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Moje firmy</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{viewMode === 'accountant' ? 'Moi klienci' : 'Moje firmy'}</h1>
           <p className="text-muted-foreground">
-            Zarządzaj firmami i użytkownikami
+            {viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}
           </p>
         </div>
         <Button onClick={() => {

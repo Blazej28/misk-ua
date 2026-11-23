@@ -55,7 +55,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         <div className="contents print:hidden">
           <AppSidebar />
         </div>
-        <SidebarInset className="dashboard-inset">
+        <SidebarInset className="dashboard-inset min-w-0">
           <div className="contents print:hidden">
             <AppHeader />
           </div>
