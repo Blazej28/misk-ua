@@ -4,7 +4,7 @@ import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
 import { runRecurringInvoices } from '@/lib/invoicing/recurring'
 import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insurance/reminders'
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
-import { runContractReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runMedicalReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 
 /**
@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
   const policyPayments = await runPaymentConfirmationReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
-  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, closedMonths })
+  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, closedMonths })
 }

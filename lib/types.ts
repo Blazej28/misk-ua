@@ -975,7 +975,7 @@ export interface NotificationHistory {
 }
 
 // ==================== CLIENT NOTIFICATIONS (Panel) ====================
-export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder' | 'payment_due'
+export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder' | 'payment_due' | 'contract_reminder' | 'medical_reminder'
 export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {

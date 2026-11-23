@@ -9,6 +9,8 @@ import { daysUntil, todayInPoland } from '@/lib/insurance/reminders'
  * z uprawnieniem „hr”. Zmiana daty końca umowy zeruje znaczniki (PATCH kartoteki).
  */
 import { CONTRACT_REMINDER_DAYS } from './reminder-days'
+import { contractLabel } from '@/lib/hr/contract-types'
+import { MEDICAL_REMINDER_DAYS, dueMedicalReminder, medicalReminderMessage } from './medical'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -24,7 +26,7 @@ export function dueContractReminder(
 }
 
 export function contractReminderMessage(
-  w: { first_name: string; last_name: string; contract_number?: string | null; contract_end: string },
+  w: { first_name: string; last_name: string; contract_number?: string | null; contract_end: string; contract_type?: string | null },
   today: string,
 ) {
   const d = daysUntil(w.contract_end, today)
@@ -33,7 +35,7 @@ export function contractReminderMessage(
   const who = `${w.first_name} ${w.last_name}`
   return {
     title: `Umowa kończy się ${when}: ${who}`,
-    body: `Umowa zlecenie${w.contract_number ? ` nr ${w.contract_number}` : ''} z ${who} kończy się ${end} (${when}). Przedłuż umowę albo przygotuj nową.`,
+    body: `${contractLabel(w.contract_type)}${w.contract_number ? ` nr ${w.contract_number}` : ''} z ${who} kończy się ${end} (${when}). Przedłuż umowę albo przygotuj nową.`,
   }
 }
 
@@ -52,7 +54,7 @@ export async function runContractReminders(deadline?: number, today = todayInPol
   const limit = new Date(Date.parse(today + 'T12:00:00Z') + CONTRACT_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
   const { data, error } = await supabase
     .from('attendance_workers')
-    .select('id, company_id, first_name, last_name, contract_number, contract_end, contract_reminder_month_sent_at, contract_reminder_week_sent_at')
+    .select('id, company_id, first_name, last_name, contract_type, contract_number, contract_end, contract_reminder_month_sent_at, contract_reminder_week_sent_at')
     .eq('active', true)
     .gte('contract_end', today)
     .lte('contract_end', limit)
@@ -65,7 +67,7 @@ export async function runContractReminders(deadline?: number, today = todayInPol
     if (deadline && Date.now() > deadline) break
     const kind = dueContractReminder(w, today)
     if (!kind) continue
-    const { title, body } = contractReminderMessage(w as { first_name: string; last_name: string; contract_number: string | null; contract_end: string }, today)
+    const { title, body } = contractReminderMessage(w as { first_name: string; last_name: string; contract_number: string | null; contract_end: string; contract_type: string }, today)
     const link = `/hr/attendance?tab=workers&edit=${w.id}`
     const { error: insErr } = await supabase.from('client_notifications').insert({
       company_id: w.company_id,
@@ -92,6 +94,59 @@ export async function runContractReminders(deadline?: number, today = todayInPol
       if (to.length) {
         const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
         if ('error' in res) console.error('[contract-reminders] email failed:', res.error)
+        else out.emailed++
+      }
+    }
+  }
+  return out
+}
+
+/** Przypomnienia o kończącej się ważności badań lekarskich: 30 i 7 dni przed, dzwonek + e-mail do osób z „hr”. */
+export async function runMedicalReminders(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const limit = new Date(Date.parse(today + 'T12:00:00Z') + MEDICAL_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .select('id, company_id, first_name, last_name, medical_exam_valid_until, medical_reminder_month_sent_at, medical_reminder_week_sent_at')
+    .eq('active', true)
+    .gte('medical_exam_valid_until', today)
+    .lte('medical_exam_valid_until', limit)
+    .limit(500)
+  if (error) throw new Error(error.message)
+  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const emailCache = new Map<string, string[]>()
+  for (const w of data ?? []) {
+    if (deadline && Date.now() > deadline) break
+    const kind = dueMedicalReminder(w, today)
+    if (!kind) continue
+    const { title, body } = medicalReminderMessage(w as { first_name: string; last_name: string; medical_exam_valid_until: string }, today)
+    const link = `/hr/attendance?tab=workers&edit=${w.id}`
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: w.company_id,
+      title,
+      body,
+      type: 'medical_reminder',
+      status: 'unread',
+      metadata: { worker_id: w.id, valid_until: w.medical_exam_valid_until, kind, link },
+    })
+    if (insErr) {
+      console.error('[medical-reminders] insert failed:', insErr.message)
+      continue
+    }
+    const now = new Date().toISOString()
+    const stamp =
+      kind === 'week'
+        ? { medical_reminder_week_sent_at: now, medical_reminder_month_sent_at: w.medical_reminder_month_sent_at ?? now }
+        : { medical_reminder_month_sent_at: now }
+    await supabase.from('attendance_workers').update(stamp).eq('id', w.id)
+    out.sent++
+    if (emailConfigured()) {
+      if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
+      const to = emailCache.get(w.company_id) ?? []
+      if (to.length) {
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        if ('error' in res) console.error('[medical-reminders] email failed:', res.error)
         else out.emailed++
       }
     }

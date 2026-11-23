@@ -50,6 +50,7 @@ export const KIND_LABELS: Record<string, string> = {
   pit2: 'PIT-2',
   statement: 'Oświadczenie',
   id: 'Dokument tożsamości',
+  medical: 'Orzeczenie lekarskie',
   other: 'Inny',
 }
 
