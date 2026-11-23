@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/components/invoicing/api'
+import { AccountMoney } from '@/components/bank/account-money'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 
 interface Stats {
@@ -227,18 +228,17 @@ function BankAccounts() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={a.kind === 'main' ? 'default' : 'secondary'}>{KIND_LABEL[a.kind]}</Badge>
                       <Badge variant="outline">{SOURCE_LABEL[a.source]}</Badge>
-                      {a.check.valid ? (
-                        <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> numer poprawny
-                        </span>
-                      ) : (
+                      {!a.check.valid && (
                         <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" title={a.check.problem ?? ''}>
                           <AlertTriangle className="h-3.5 w-3.5" /> {a.check.problem}
                         </span>
                       )}
                     </div>
                     <div>
-                      <div className="font-mono text-sm tabular-nums break-all">{prettyAccount(a.account_number)}</div>
+                      <div className="flex items-center gap-1.5 font-mono text-sm tabular-nums break-all">
+                        {prettyAccount(a.account_number)}
+                        {a.check.valid && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-label="Numer poprawny (suma kontrolna)" />}
+                      </div>
                       <div className="text-xs text-muted-foreground">{a.bank_name || a.check.bank || 'bank nierozpoznany'} · {a.currency}</div>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
@@ -273,27 +273,12 @@ function BankAccounts() {
                         ))}
                       </select>
                     </div>
-                    {a.kind !== 'vat' && s.inBreak && s.outBreak ? (
-                      <NetVatGross currency={a.currency} inflow={s.inflow} outflow={s.outflow} inBreak={s.inBreak} outBreak={s.outBreak} />
-                    ) : null}
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                      {(a.kind === 'vat' || !s.inBreak) && (
-                        <>
-                          <span className="text-muted-foreground">Wpływy</span>
-                          <span className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(s.inflow, a.currency)}</span>
-                          <span className="text-muted-foreground">Wydatki</span>
-                          <span className="text-right tabular-nums">{money(s.outflow, a.currency)}</span>
-                        </>
-                      )}
-                      <span className="text-muted-foreground">Przelewy własne: przyszło</span>
-                      <span className="text-right tabular-nums">{money(s.transfersIn, a.currency)}</span>
-                      <span className="text-muted-foreground">Przelewy własne: wyszło</span>
-                      <span className="text-right tabular-nums">{money(s.transfersOut, a.currency)}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {s.count ? `${s.count} operacji z wyciągów, ${s.first} – ${s.last}` : a.source === 'detected' ? 'Brak wyciągu z tego rachunku. Widzimy go tylko jako drugą stronę przelewów.' : 'Brak operacji z wyciągów.'}
-                      {s.imports ? ` · wyciągów: ${s.imports}` : ''}
-                    </div>
+                    <AccountMoney kind={a.kind} currency={a.currency} stats={s} />
+                    {!s.count && (
+                      <p className="text-xs text-muted-foreground">
+                        {a.source === 'detected' ? 'Brak wyciągu z tego rachunku. Widzimy go tylko jako drugą stronę przelewów.' : 'Brak operacji z wyciągów.'}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       {s.count > 0 && (
                         <Button size="sm" variant="outline" asChild>
@@ -435,55 +420,3 @@ function BankAccounts() {
   )
 }
 
-/** Wpływy i wydatki rachunku głównego / dodatkowego rozbite na netto, VAT i brutto. */
-function NetVatGross({ currency, inflow, outflow, inBreak, outBreak }: { currency: string; inflow: number; outflow: number; inBreak: Split; outBreak: Split }) {
-  const n = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const row = (label: string, total: number, b: Split, cls: string) => (
-    <>
-      <tr>
-        <td className="py-1 text-muted-foreground">{label}</td>
-        <td className="py-1 text-right tabular-nums">{n(b.net)}</td>
-        <td className="py-1 text-right tabular-nums">{n(b.vat)}</td>
-        <td className={`py-1 text-right font-medium tabular-nums ${cls}`}>{n(b.gross)}</td>
-      </tr>
-      {b.unsplit > 0.005 && (
-        <tr className="text-xs text-muted-foreground">
-          <td className="pb-1 pl-3" colSpan={3}>
-            bez rozbicia (operacje bez faktury)
-          </td>
-          <td className="pb-1 text-right tabular-nums">{n(b.unsplit)}</td>
-        </tr>
-      )}
-      {b.unsplit > 0.005 && (
-        <tr className="text-xs text-muted-foreground">
-          <td className="pb-1 pl-3" colSpan={3}>
-            razem {label.toLowerCase()}
-          </td>
-          <td className="pb-1 text-right tabular-nums">{n(total)}</td>
-        </tr>
-      )}
-    </>
-  )
-  const fromTitle = inBreak.fromTitle + outBreak.fromTitle
-  return (
-    <div className="space-y-1">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-xs text-muted-foreground">
-            <th className="text-left font-normal">{currency}</th>
-            <th className="text-right font-normal">Netto</th>
-            <th className="text-right font-normal">VAT</th>
-            <th className="text-right font-normal">Brutto</th>
-          </tr>
-        </thead>
-        <tbody>
-          {row('Wpływy', inflow, inBreak, 'text-emerald-700 dark:text-emerald-400')}
-          {row('Wydatki', outflow, outBreak, '')}
-        </tbody>
-      </table>
-      <p className="text-xs text-muted-foreground">
-        Netto i VAT z faktur, z którymi rozliczono operacje{fromTitle > 0.005 ? ', a przy płatności podzielonej bez faktury z kwoty VAT w tytule przelewu' : ''}.
-      </p>
-    </div>
-  )
-}
