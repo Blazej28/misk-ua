@@ -520,14 +520,14 @@ export function InvoiceListView({
       {fixedSubjectType ? (
         <CollapsibleStats
           storageKey={fixedSubjectType}
-          summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalGross)} brutto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
+          summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalNet)} netto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
         >
           <StatGrid>
             <StatCard label="Faktury" value={String(summary.totalCount)} />
             <StatCard
-              label={fixedSubjectType === 'Subject2' ? 'Zakupy brutto' : 'Sprzedaż brutto'}
-              value={plnFmt(summary.totalGross)}
-              hint={`netto ${plnFmt(summary.totalNet)}`}
+              label={fixedSubjectType === 'Subject2' ? 'Zakupy netto' : 'Sprzedaż netto'}
+              value={plnFmt(summary.totalNet)}
+              hint={`brutto ${plnFmt(summary.totalGross)}`}
             />
             <StatCard label={fixedSubjectType === 'Subject2' ? 'VAT naliczony' : 'VAT należny'} value={plnFmt(summary.totalVat)} />
             <StatCard label="Do zapłaty" value={plnFmt(summary.totalUnpaid ?? 0)} />
