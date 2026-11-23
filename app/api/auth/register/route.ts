@@ -1,3 +1,4 @@
+import { normalizePhone } from '@/lib/phone'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
@@ -147,7 +148,7 @@ export async function POST(request: NextRequest) {
         id: userId,
         email,
         name,
-        phone: phone || null,
+        phone: normalizePhone(phone) ?? (phone || null),
         role: userRole,
         password_hash: passwordHash,
         referred_by_code: referralCode || null,

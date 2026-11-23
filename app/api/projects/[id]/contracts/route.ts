@@ -85,7 +85,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (dlErr || !file) return dbError(dlErr?.message ?? 'Nie znaleziono wysłanego pliku')
     const bytes = new Uint8Array(await file.arrayBuffer())
     const { data: company } = await supabase.from('companies').select('name, nip').eq('id', p.company_id).maybeSingle()
-    const reading = await analyzeContract({ file: { bytes, mime }, company: { name: company?.name ?? '', nip: company?.nip ?? null } })
+    const reading = await analyzeContract({ file: { bytes, mime }, company: { name: company?.name ?? '', nip: company?.nip ?? null }, companyId: p.company_id })
     const { data, error } = await supabase
       .from('project_contracts')
       .insert({

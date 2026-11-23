@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
   const analysis = await analyzeDocument({
     file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name },
     company: { name: company?.name ?? '', nip: company?.nip ?? null },
+    companyId,
   })
   const p = analysis.policy
   const extracted = p

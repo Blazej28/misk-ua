@@ -1,0 +1,205 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, FilePlus2, Loader2, Receipt, RefreshCw, Repeat } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { PricingForm } from '@/components/billing/pricing-form'
+
+interface Usage {
+  sales_invoices: number
+  cost_invoices: number
+  whatsapp_in: number
+  whatsapp_out: number
+  ai_tokens: number
+}
+interface Row {
+  company: { id: string; name: string; nip: string | null }
+  usage: Usage
+  amount: number | null
+  schedule: { id: string; name: string; active: boolean; next_run: string } | null
+}
+interface Overview {
+  month: string
+  seller: { id: string; name: string; nip: string | null } | null
+  rows: Row[]
+}
+
+const thisMonth = () => new Date().toISOString().slice(0, 7)
+const prevMonth = () => {
+  const d = new Date()
+  d.setUTCDate(1)
+  d.setUTCMonth(d.getUTCMonth() - 1)
+  return d.toISOString().slice(0, 7)
+}
+const pl = (n: number) => n.toLocaleString('pl-PL')
+
+/**
+ * Rozliczenia aplikacji (superadmin): firma VTask wystawia faktury wszystkim firmom w aplikacji.
+ * Tu jest cennik zużycia, licznik każdej firmy w miesiącu i skróty do faktur cyklicznych.
+ */
+export default function BillingOverviewPage() {
+  const [month, setMonth] = useState(prevMonth())
+  const [data, setData] = useState<Overview | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const r = await fetch(`/api/billing/overview?month=${month}`, { cache: 'no-store' })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || `Błąd ${r.status}`)
+      setData(j)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [month])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const seller = data?.seller ?? null
+  const totals = (data?.rows ?? []).reduce(
+    (a, r) => ({
+      wa: a.wa + r.usage.whatsapp_in + r.usage.whatsapp_out,
+      tokens: a.tokens + r.usage.ai_tokens,
+      amount: a.amount + (r.amount ?? 0),
+    }),
+    { wa: 0, tokens: 0, amount: 0 },
+  )
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 text-zinc-100 md:p-8">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+            <ArrowLeft className="h-4 w-4" /> Panel
+          </Link>
+          <h1 className="text-2xl font-bold">Rozliczenia aplikacji</h1>
+          <p className="text-sm text-zinc-400">
+            {seller ? (
+              <>
+                Wystawca: <span className="text-zinc-200">{seller.name}</span>
+                {seller.nip ? ` · NIP ${seller.nip}` : ''}
+              </>
+            ) : (
+              'Nie znaleziono firmy wystawiającej (VTask) w aplikacji'
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="month"
+            value={month}
+            max={thisMonth()}
+            onChange={e => e.target.value && setMonth(e.target.value)}
+            className="h-9 w-40 border-zinc-700 bg-zinc-900"
+            aria-label="Miesiąc"
+          />
+          <Button variant="outline" size="sm" onClick={load} className="border-zinc-700 bg-zinc-900">
+            <RefreshCw className="mr-2 h-4 w-4" /> Odśwież
+          </Button>
+          {seller && (
+            <Button variant="outline" size="sm" asChild className="border-zinc-700 bg-zinc-900">
+              <Link href={`/invoices/recurring?firma=${seller.id}`}>
+                <Repeat className="mr-2 h-4 w-4" /> Faktury cykliczne VTask
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {seller && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+          <p className="mb-3 text-sm font-medium">Cennik zużycia {seller.name}</p>
+          <PricingForm companyId={seller.id} onSaved={load} />
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          ['Wiadomości WhatsApp', pl(totals.wa)],
+          ['Tokeny AI', pl(totals.tokens)],
+          ['Zużycie do zafakturowania (netto)', `${totals.amount.toFixed(2)} zł`],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+            <p className="text-xs text-zinc-400">{label}</p>
+            <p className="text-xl font-semibold">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-zinc-800">
+        <table className="w-full min-w-[860px] text-sm">
+          <thead className="bg-zinc-900 text-left text-xs text-zinc-400">
+            <tr>
+              <th className="p-3">Firma</th>
+              <th className="p-3 text-right">Faktury sprzedaży</th>
+              <th className="p-3 text-right">Faktury kosztowe</th>
+              <th className="p-3 text-right">WhatsApp odebrane</th>
+              <th className="p-3 text-right">WhatsApp wysłane</th>
+              <th className="p-3 text-right">Tokeny AI</th>
+              <th className="p-3 text-right">Zużycie netto</th>
+              <th className="p-3">Faktura cykliczna</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !data ? (
+              <tr>
+                <td colSpan={8} className="p-6 text-center text-zinc-400">
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" /> Liczenie zużycia…
+                </td>
+              </tr>
+            ) : (
+              (data?.rows ?? []).map(r => (
+                <tr key={r.company.id} className="border-t border-zinc-800">
+                  <td className="p-3">
+                    <p className="font-medium">{r.company.name}</p>
+                    {r.company.nip && <p className="text-xs text-zinc-500">NIP {r.company.nip}</p>}
+                  </td>
+                  <td className="p-3 text-right">{pl(r.usage.sales_invoices)}</td>
+                  <td className="p-3 text-right">{pl(r.usage.cost_invoices)}</td>
+                  <td className="p-3 text-right">{pl(r.usage.whatsapp_in)}</td>
+                  <td className="p-3 text-right">{pl(r.usage.whatsapp_out)}</td>
+                  <td className="p-3 text-right">{pl(r.usage.ai_tokens)}</td>
+                  <td className="p-3 text-right">{r.amount === null ? '—' : `${r.amount.toFixed(2)} zł`}</td>
+                  <td className="p-3">
+                    {r.company.id === seller?.id ? (
+                      <span className="text-xs text-zinc-500">wystawca</span>
+                    ) : r.schedule ? (
+                      <Badge variant={r.schedule.active ? 'secondary' : 'outline'}>
+                        {r.schedule.active ? `następna ${r.schedule.next_run}` : 'wstrzymana'}
+                      </Badge>
+                    ) : seller && r.company.nip ? (
+                      <Button variant="outline" size="sm" asChild className="h-7 border-zinc-700 bg-zinc-900 text-xs">
+                        <Link href={`/invoices/new?firma=${seller.id}&nabywca=${r.company.nip.replace(/\D/g, '')}`}>
+                          <FilePlus2 className="mr-1 h-3.5 w-3.5" /> Wystaw abonament
+                        </Link>
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-zinc-500">brak NIP</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-300">
+        <Receipt className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
+        <p>
+          Jak to działa: wystaw firmie pierwszą fakturę z pozycją abonamentu („Wystaw abonament”), potem na tej fakturze kliknij
+          „Cyklicznie”. Firma-nabywca jest podpowiadana po NIP, a każda kolejna faktura dolicza zużycie z poprzedniego miesiąca według
+          cennika powyżej.
+        </p>
+      </div>
+    </div>
+  )
+}

@@ -7,7 +7,8 @@ import {
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
-  Pause, Play, Bell, Key, AlertCircle, Archive
+  Pause, Play, Bell, Key, AlertCircle, Archive,
+  Receipt,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -1185,6 +1186,22 @@ export default function NimdaPage() {
                 <div>
                   <p className="text-lg font-bold text-white">SI MSK</p>
                   <p className="text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/nimda/rozliczenia">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-emerald-500/20">
+                  <Receipt className="h-6 w-6 text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-white">Rozliczenia aplikacji</p>
+                  <p className="text-sm text-zinc-400">Zużycie firm, cennik, faktury VTask</p>
                 </div>
               </div>
             </CardContent>

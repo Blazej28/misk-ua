@@ -11,6 +11,8 @@ import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
+import { UsagePicker } from '@/components/billing/usage-picker'
+import { useApp } from '@/lib/context'
 
 const addMonth = (iso: string) => {
   const d = new Date(iso + 'T12:00:00Z')
@@ -19,8 +21,25 @@ const addMonth = (iso: string) => {
 }
 
 /** Przycisk „Cyklicznie” na fakturze: tworzy harmonogram powielania tej faktury. */
-export function RecurringButton({ invoiceId, issueDate, dueDate }: { invoiceId: string; issueDate: string; dueDate: string | null }) {
+export function RecurringButton({
+  invoiceId,
+  issueDate,
+  dueDate,
+  buyerNip,
+}: {
+  invoiceId: string
+  issueDate: string
+  dueDate: string | null
+  buyerNip?: string | null
+}) {
   const router = useRouter()
+  const { userCompanies, activeCompany } = useApp()
+  // Nabywca jest firmą w aplikacji (np. klient VTask)? Od razu podpowiadamy doliczanie jej zużycia.
+  const buyerCompany = buyerNip ? userCompanies.find(c => c.nip && c.nip.replace(/\D/g, '') === buyerNip.replace(/\D/g, '')) : undefined
+  const [usage, setUsage] = useState<{ companyId: string | null; items: string[] }>({
+    companyId: buyerCompany && buyerCompany.id !== activeCompany?.id ? buyerCompany.id : null,
+    items: buyerCompany && buyerCompany.id !== activeCompany?.id ? ['sales_invoices', 'cost_invoices', 'whatsapp_in', 'whatsapp_out', 'ai_tokens'] : [],
+  })
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const paymentDays = dueDate
@@ -44,7 +63,7 @@ export function RecurringButton({ invoiceId, issueDate, dueDate }: { invoiceId: 
   const save = async () => {
     setSaving(true)
     try {
-      await api('/api/invoicing/recurring', { method: 'POST', body: JSON.stringify({ ...f, invoice_id: invoiceId }) })
+      await api('/api/invoicing/recurring', { method: 'POST', body: JSON.stringify({ ...f, invoice_id: invoiceId, usage_company_id: usage.companyId, usage_items: usage.items }) })
       toast.success('Ustawiono fakturę cykliczną')
       setOpen(false)
       router.push('/invoices/recurring')
@@ -61,7 +80,7 @@ export function RecurringButton({ invoiceId, issueDate, dueDate }: { invoiceId: 
         <Repeat className="mr-2 h-4 w-4" /> Cyklicznie
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Faktura cykliczna</DialogTitle>
             <DialogDescription>
@@ -128,6 +147,9 @@ export function RecurringButton({ invoiceId, issueDate, dueDate }: { invoiceId: 
               <Switch checked={f.auto_email} disabled={!f.auto_issue} onCheckedChange={v => set('auto_email', v)} />
               Wysyłaj e-mailem do nabywcy
             </label>
+            <div className="sm:col-span-2">
+              <UsagePicker companyId={usage.companyId} items={usage.items} onChange={setUsage} excludeCompanyId={activeCompany?.id} />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>

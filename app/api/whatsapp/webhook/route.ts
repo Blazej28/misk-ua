@@ -1,5 +1,6 @@
 
 import { NextRequest, NextResponse } from 'next/server'
+import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { getUnpaidTaxObligations } from '@/lib/tax-obligations'
@@ -183,6 +184,10 @@ export async function POST(request: NextRequest) {
     if (user && user.companies.length > 0) {
       matchedCompany = matchCompanyFromMessage(body, user.companies)
     }
+    // Licznik zużycia: wiadomość zawsze przypisujemy do firmy (nawet gdy AI dopiero dopytuje o firmę).
+    // Jedna firma = ta firma, kilka = ostatnio używana z tego numeru, bez historii = pierwsza z listy.
+    const billingCompany =
+      matchedCompany ?? (user && user.companies.length > 0 ? await defaultCompanyForPhone(supabase, phoneNumber, user.companies) : null)
     
     // Prepare raw payload for storage
     const rawPayload: Record<string, string> = {}
@@ -209,8 +214,8 @@ export async function POST(request: NextRequest) {
         status: 'received',
         user_phone: phoneNumber,
         user_name: user?.name || null,
-        company_id: matchedCompany?.id || null,
-        company_name: matchedCompany?.name || null,
+        company_id: billingCompany?.id || null,
+        company_name: billingCompany?.name || null,
         raw_payload: rawPayload,
         processed: false
       })
@@ -263,8 +268,8 @@ export async function POST(request: NextRequest) {
         status: 'sent',
         user_phone: phoneNumber,
         user_name: user?.name || null,
-        company_id: matchedCompany?.id || null,
-        company_name: matchedCompany?.name || null
+        company_id: billingCompany?.id || null,
+        company_name: billingCompany?.name || null
       })
       .then(({ error }) => {
         if (error) console.error('[v0] Error saving outgoing message:', error)
@@ -734,20 +739,26 @@ async function handlePaymentDeadlines(
  */
 async function findUserByPhone(phone: string): Promise<UserWithCompanies | null> {
   const supabase = createServiceRoleClient()
-  const normalizedPhone = phone.startsWith('+') ? phone : `+${phone}`
-  const phoneWithoutPlus = phone.replace('+', '')
-  
-  const { data: user, error: userError } = await supabase
+  const e164 = normalizePhone(phone)
+  if (!e164) return null
+
+  // Numer konta (users.phone) w kilku zapisach; przy duplikacie bierzemy ostatnio logowane konto
+  const { data: candidates } = await supabase
     .from('users')
-    .select('id, name, email, phone')
-    .or(`phone.eq.${normalizedPhone},phone.eq.${phoneWithoutPlus}`)
-    .single()
-  
-  if (userError || !user) {
-    console.log('[v0] User not found for phone:', phone)
+    .select('id, name, email, phone, last_login_at')
+    .in('phone', phoneVariants(e164))
+    .order('last_login_at', { ascending: false, nullsFirst: false })
+    .limit(5)
+  if (candidates && candidates.length > 1) {
+    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano ostatnio logowane')
+  }
+  const found = candidates?.[0]
+  if (!found) {
+    console.log('[whatsapp/webhook] nie znaleziono konta dla numeru')
     return null
   }
-  
+  const user = { id: found.id, name: found.name, email: found.email, phone: found.phone }
+
   const { data: companyUsers } = await supabase
     .from('company_users')
     .select('company_id, role')
@@ -773,6 +784,28 @@ async function findUserByPhone(phone: string): Promise<UserWithCompanies | null>
   })
   
   return { ...user, companies: companiesWithRoles }
+}
+
+async function defaultCompanyForPhone(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  phone: string,
+  companies: { id: string; name: string }[],
+): Promise<{ id: string; name: string } | null> {
+  if (companies.length === 1) return { id: companies[0].id, name: companies[0].name }
+  const e164 = normalizePhone(phone)
+  if (e164) {
+    const { data } = await supabase
+      .from('whatsapp_messages')
+      .select('company_id')
+      .in('user_phone', phoneVariants(e164))
+      .not('company_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    const last = data?.[0]?.company_id
+    const c = companies.find(x => x.id === last)
+    if (c) return { id: c.id, name: c.name }
+  }
+  return companies[0] ? { id: companies[0].id, name: companies[0].name } : null
 }
 
 /**

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { scheduleFields } from './shared'
+import { scheduleFields, usageCompanyError } from './shared'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,9 +23,13 @@ export async function GET(request: NextRequest) {
     ? await supabase.from('sales_invoices').select('id, number, buyer_name, gross_total, currency').in('id', ids)
     : { data: [] }
   const byId = new Map((invs ?? []).map(i => [i.id, i]))
+  const cids = [...new Set((data ?? []).map(r => r.usage_company_id).filter(Boolean))] as string[]
+  const { data: comps } = cids.length ? await supabase.from('companies').select('id, name').in('id', cids) : { data: [] }
+  const compById = new Map((comps ?? []).map(c => [c.id, c]))
   return NextResponse.json({
     schedules: (data ?? []).map(r => ({
       ...r,
+      usage_company: compById.get(r.usage_company_id) ?? null,
       template: byId.get(r.template_invoice_id) ?? null,
       last_invoice: byId.get(r.last_invoice_id) ?? null,
     })),
@@ -47,6 +51,8 @@ export async function POST(request: NextRequest) {
   if (inv.kind !== 'VAT') return NextResponse.json({ error: 'Cyklicznie można powielać zwykłą fakturę VAT' }, { status: 400 })
   const f = scheduleFields(body)
   if ('error' in f) return NextResponse.json({ error: f.error }, { status: 400 })
+  const ue = await usageCompanyError(f)
+  if (ue) return NextResponse.json({ error: ue }, { status: 403 })
   const { data, error } = await supabase
     .from('recurring_invoices')
     .insert({

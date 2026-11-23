@@ -1,4 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { cleanUsageItems } from '@/lib/billing/usage'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -30,6 +32,11 @@ export function scheduleFields(b: Record<string, unknown>, partial = false) {
     out.sale_date_mode = ['issue', 'prev_month_end', 'month_end'].includes(String(b.sale_date_mode)) ? b.sale_date_mode : 'issue'
   if (has('payment_days')) out.payment_days = Math.min(Math.max(Math.round(Number(b.payment_days ?? 14)) || 0, 0), 365)
   for (const k of ['auto_issue', 'auto_ksef', 'auto_email', 'active']) if (k in b) out[k] = !!b[k]
+  if (has('usage_company_id')) {
+    const c = typeof b.usage_company_id === 'string' ? b.usage_company_id.trim() : ''
+    out.usage_company_id = c || null
+  }
+  if (has('usage_items')) out.usage_items = cleanUsageItems(b.usage_items)
   if (!partial && !('auto_issue' in b)) out.auto_issue = true
   if (!partial && !out.name) delete out.name
   return out as Record<string, unknown> & { name?: string | null }
@@ -38,4 +45,15 @@ export function scheduleFields(b: Record<string, unknown>, partial = false) {
 export async function loadSchedule(id: string) {
   const { data } = await createServiceRoleClient().from('recurring_invoices').select('*').eq('id', id).maybeSingle()
   return data
+}
+
+/**
+ * Doliczanie zużycia firmy-klienta: wystawca musi mieć dostęp także do tej firmy
+ * (superadmin ma do wszystkich), żeby nie podglądać zużycia cudzych firm.
+ */
+export async function usageCompanyError(f: Record<string, unknown>): Promise<string | null> {
+  const id = f.usage_company_id
+  if (typeof id !== 'string' || !id) return null
+  const g = await requireCompanyAccess(id)
+  return g.error ? 'Nie masz dostępu do firmy, której zużycie chcesz doliczać' : null
 }

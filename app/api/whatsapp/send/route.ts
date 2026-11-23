@@ -17,6 +17,8 @@ const getTwilioClient = () => {
 
 // Send WhatsApp message
 export async function POST(request: NextRequest) {
+  let __userId: string | null = null
+  let __allowed: string[] | null = null
   {
     // Wysłać wiadomość można tylko do numeru z rozmowy firmy, do której użytkownik ma dostęp
     const __u = await requireUser()
@@ -25,6 +27,8 @@ export async function POST(request: NextRequest) {
     const __to = String(__b?.to ?? '')
     const __wa = __to.startsWith('whatsapp:') ? __to : `whatsapp:${__to}`
     const __ids = await companyIdsForUser(__u.user)
+    __userId = __u.user.id
+    __allowed = __ids
     if (__ids !== null) {
       const { data: __hit } = __ids.length
         ? await createServiceRoleClient()
@@ -82,11 +86,8 @@ export async function POST(request: NextRequest) {
     
     const result = await client.messages.create(messageOptions)
     
-    console.log('[v0] WhatsApp message sent:', {
-      sid: result.sid,
-      to: to,
-      status: result.status
-    })
+    // Zapis wysłanej wiadomości (historia rozmowy i licznik zużycia firmy)
+    await saveOutgoing({ to: toWhatsApp, from: fromWhatsApp, body: message, sid: result.sid, status: result.status, mediaUrl, userId: __userId, allowed: __allowed })
     
     return NextResponse.json({
       success: true,
@@ -100,6 +101,48 @@ export async function POST(request: NextRequest) {
       { error: error instanceof Error ? error.message : 'Failed to send message' },
       { status: 500 }
     )
+  }
+}
+
+async function saveOutgoing(m: {
+  to: string
+  from: string
+  body: string
+  sid: string
+  status: string
+  mediaUrl?: string
+  userId: string | null
+  allowed: string[] | null
+}) {
+  try {
+    const supabase = createServiceRoleClient()
+    // Firma = firma ostatniej wiadomości z tym numerem (spośród firm, do których wysyłający ma dostęp)
+    let q = supabase
+      .from('whatsapp_messages')
+      .select('company_id, company_name, user_name, user_phone')
+      .or(`from_number.eq."${m.to.replace(/"/g, '')}",to_number.eq."${m.to.replace(/"/g, '')}"`)
+      .not('company_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (m.allowed !== null) q = q.in('company_id', m.allowed)
+    const { data } = await q
+    const last = data?.[0]
+    await supabase.from('whatsapp_messages').insert({
+      message_sid: m.sid,
+      from_number: m.from,
+      to_number: m.to,
+      body: m.body,
+      media_url: m.mediaUrl ?? null,
+      direction: 'outgoing',
+      status: m.status || 'sent',
+      user_phone: last?.user_phone ?? m.to.replace('whatsapp:', ''),
+      user_name: last?.user_name ?? null,
+      company_id: last?.company_id ?? null,
+      company_name: last?.company_name ?? null,
+      processed: true,
+    })
+  } catch (e) {
+    console.error('[whatsapp/send] nie zapisano wysłanej wiadomości', e)
   }
 }
 
