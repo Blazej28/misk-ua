@@ -19,6 +19,7 @@ import { Plus, Search, Mail, Phone } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { contractLabel } from '@/lib/hr/contract-types'
+import { medicalStatus, medicalText } from '@/lib/hr/attendance/medical'
 import { ContractEnd } from '@/components/hr/contract-end'
 
 const statusBadgeColor: Record<string, string> = {
@@ -180,6 +181,16 @@ export default function EmployeesPage() {
                       <TableCell>-</TableCell>
                       <TableCell>
                         <Badge className={statusBadgeColor[c.active ? 'active' : 'terminated']}>{c.active ? 'Aktywny' : 'Nieaktywny'}</Badge>
+                        {c.active &&
+                          (() => {
+                            const ms = medicalStatus(c)
+                            if (ms.status !== 'missing' && ms.status !== 'expired' && ms.status !== 'expiring') return null
+                            return (
+                              <div className={`mt-1 text-xs ${ms.status === 'expiring' ? 'text-amber-600' : 'text-rose-600'}`}>
+                                {medicalText(ms, c.medical_exam_valid_until)}
+                              </div>
+                            )
+                          })()}
                       </TableCell>
                       <TableCell className="text-right">
                         <Link href={`/hr/attendance?tab=workers&edit=${c.id}`}>

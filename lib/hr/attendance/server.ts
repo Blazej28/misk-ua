@@ -43,6 +43,8 @@ export const workerSchema = z.object({
   default_hours: z.coerce.number().min(0).max(744).nullable().optional(),
   active: z.boolean().default(true),
   notes: text(1000),
+  medical_exam_date: date,
+  medical_exam_valid_until: date,
 })
 export type WorkerInput = z.infer<typeof workerSchema>
 
@@ -71,4 +73,4 @@ export function birthDateFromPesel(pesel: string | null | undefined): string | n
 }
 
 export const WORKER_COLUMNS =
-  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, position, contract_type, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes'
+  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, position, contract_type, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes, medical_exam_date, medical_exam_valid_until'

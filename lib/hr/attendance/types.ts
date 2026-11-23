@@ -25,6 +25,8 @@ export interface Worker {
   default_hours: number | null
   active: boolean
   notes: string | null
+  medical_exam_date: string | null
+  medical_exam_valid_until: string | null
 }
 
 export interface AttendanceMonth {

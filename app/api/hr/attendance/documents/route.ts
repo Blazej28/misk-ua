@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 /** Pliki zleceniobiorców leżą w tym samym prywatnym magazynie co załączniki faktur, pod hr/<firma>/<osoba>/. */
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
-const KINDS = ['contract', 'annex', 'pit2', 'statement', 'id', 'other']
+const KINDS = ['contract', 'annex', 'pit2', 'statement', 'id', 'medical', 'other']
 
 function safeName(name: string) {
   const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')

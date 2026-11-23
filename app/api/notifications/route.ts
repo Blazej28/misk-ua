@@ -12,6 +12,8 @@ const NOTIFICATION_AREA: Record<string, ViewArea> = {
   tax_missing_info: 'finance',
   policy_reminder: 'finance',
   payment_due: 'invoices',
+  contract_reminder: 'hr',
+  medical_reminder: 'hr',
 }
 const areaOf = (type: string | null | undefined): ViewArea => NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
 

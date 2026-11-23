@@ -2,7 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { moduleFlags, moduleLabel, type ModuleFlags, type ModuleKey } from '@/lib/modules'
 
 /**
- * Moduły włączone w firmie. Gdy kolumny jeszcze nie ma (przed migracją 039) albo zapytanie
+ * Moduły włączone w firmie. Gdy kolumny jeszcze nie ma (przed migracją 040) albo zapytanie
  * się nie uda, wszystko jest włączone – wyłączenie modułu nigdy nie może zablokować firmy przez błąd.
  */
 export async function getCompanyModules(companyId: string): Promise<ModuleFlags> {

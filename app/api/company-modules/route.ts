@@ -50,7 +50,7 @@ export async function PUT(request: NextRequest) {
     .eq('id', companyId!)
   if (error) {
     const missing = /disabled_modules|schema cache|column/i.test(error.message)
-    return jsonError(500, missing ? 'Brak kolumny w bazie. Uruchom skrypt scripts/039-moduly-firmy.sql.' : 'Nie udało się zapisać ustawień')
+    return jsonError(500, missing ? 'Brak kolumny w bazie. Uruchom skrypt scripts/040-moduly-firmy.sql.' : 'Nie udało się zapisać ustawień')
   }
   return NextResponse.json({ success: true, modules: moduleFlags(disabled) }, { headers: { 'Cache-Control': 'no-store' } })
 }
