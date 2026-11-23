@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   FileText,
@@ -42,7 +43,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { SettlementsHistory } from '@/components/client/settlements-history'
-import { useCompanyAccess } from '@/lib/use-company-access'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 
 type TaxRow = {
@@ -130,6 +131,7 @@ export default function ClientDashboard() {
   const access = useCompanyAccess(companyId)
   const view = access?.view ?? { accounting: false, invoices: false, documents: false, finance: false, hr: false, team: false }
   const canAccounting = view.accounting
+  const hrOn = moduleOn(access, 'hr')
 
   const load = useCallback(async () => {
     if (!companyId || !canAccounting) return
@@ -156,7 +158,7 @@ export default function ClientDashboard() {
 
   // Rola bez księgowości, ale z Kadrami (np. Kadry): pulpitem są Kadry
   useEffect(() => {
-    if (access && !access.view.accounting && access.view.hr) router.replace('/hr')
+    if (access && !access.view.accounting && access.view.hr && moduleOn(access, 'hr')) router.replace('/hr')
   }, [access, router])
 
   // If accountant view, show redirect
@@ -197,7 +199,7 @@ export default function ClientDashboard() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Panel klienta</p>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{activeCompany.name}</h1>
         </div>
-        {view.hr ? (
+        {view.hr && hrOn ? (
           <Link
             href="/hr"
             className="group flex items-center gap-4 rounded-2xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
@@ -577,22 +579,24 @@ export default function ClientDashboard() {
       </Card>
 
       {/* Polisy */}
-      <Card>
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-          <div className="flex flex-1 items-center gap-3">
-            <div className="rounded-xl bg-sky-50 p-2.5 dark:bg-sky-500/10">
-              <Shield className="h-5 w-5 text-sky-600" />
+      <ModuleOnly module="insurance">
+        <Card>
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-1 items-center gap-3">
+              <div className="rounded-xl bg-sky-50 p-2.5 dark:bg-sky-500/10">
+                <Shield className="h-5 w-5 text-sky-600" />
+              </div>
+              <div>
+                <p className="text-sm font-medium">Polisy ubezpieczeniowe</p>
+                <p className="text-xs text-muted-foreground">OC, AC, firma, życie</p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-medium">Polisy ubezpieczeniowe</p>
-              <p className="text-xs text-muted-foreground">OC, AC, firma, życie</p>
-            </div>
-          </div>
-          <Button size="sm" variant="outline" asChild>
-            <Link href="/client/insurance">Zobacz polisy</Link>
-          </Button>
-        </CardContent>
-      </Card>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/client/insurance">Zobacz polisy</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </ModuleOnly>
       </>
       )}
 

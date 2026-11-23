@@ -43,7 +43,7 @@ describe('SI MSK: dane tylko z obszarów roli', () => {
   })
   it('trasa bierze firmę i rolę z serwera, nie z żądania', () => {
     const src = read('app/api/si-msk/chat/route.ts')
-    expect(src).toContain('requireCompanyAccess(companyId)')
+    expect(src).toContain("requireCompanyAccess(companyId, { module: 'si_msk' })")
     expect(src).toContain('siSectionsFor(access.role, access.permissions, access.isSuperAdmin)')
     expect(src).not.toMatch(/body\??\.(role|permissions|sections|system)/)
   })
@@ -225,7 +225,7 @@ describe('SI MSK: „nie wiem”, zgłoszenia i oceny', () => {
   it('ocenić można tylko własną odpowiedź w firmie, do której ma się dostęp', () => {
     const src = read('app/api/si-msk/feedback/route.ts')
     expect(src).toContain('row.user_id !== u.user.id')
-    expect(src).toContain('requireCompanyAccess(row.company_id)')
+    expect(src).toContain("requireCompanyAccess(row.company_id, { module: 'si_msk' })")
   })
   it('panel zgłoszeń tylko dla superadmina', () => {
     expect(read('app/api/nimda/si-msk/route.ts').match(/requireSuperAdminUser\(\)/g)?.length).toBe(2)

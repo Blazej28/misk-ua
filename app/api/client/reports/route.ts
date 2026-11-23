@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { getCompanyModules } from '@/lib/modules/server'
 import { loadCostItems, loadProjectRevenues } from '@/lib/reports/data'
 import { expensesByCategory, expensesByScope, filterByScope, overheadForYear, projectProfitability } from '@/lib/reports/cost-spread'
 
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
   // Zestawienia tylko z uprawnieniem „Zestawienia” (domyślnie Właściciel)
-  const g = await guardCompany(companyId, undefined, 'reports')
+  const g = await guardCompany(companyId, undefined, 'reports', 'reports')
   if (g.error) return g.error
 
   const today = new Date().toISOString().slice(0, 10)
@@ -48,15 +49,17 @@ export async function GET(request: NextRequest) {
       projects.map(p => p.id),
     )
     const cats = categories.map(c => ({ id: c.id, name: c.name, color: c.color }))
-    const scope = sp.get('scope') || 'all'
+    // Moduł „Projekty i zakresy” wyłączony: bez opłacalności projektów i filtra zakresów
+    const projectsOn = (await getCompanyModules(companyId!)).projects
+    const scope = projectsOn ? sp.get('scope') || 'all' : 'all'
     const scoped = filterByScope(items, scope)
     return NextResponse.json({
       period: { from, to, year, scope },
       categories,
-      scopes,
+      scopes: projectsOn ? scopes : [],
       expenses: expensesByCategory(scoped, cats, from, to),
-      expensesByScope: expensesByScope(scoped, scopes, from, to),
-      projects: projectProfitability(projects, revenues, items),
+      expensesByScope: projectsOn ? expensesByScope(scoped, scopes, from, to) : null,
+      projects: projectsOn ? projectProfitability(projects, revenues, items) : [],
       overhead: overheadForYear(scoped, cats, year, today.slice(0, 7)),
     })
   } catch (e) {

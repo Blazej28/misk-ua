@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> }
 /** GET /api/hr/employees/[id] — dane jednego pracownika */
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('employees', id, { permission: 'hr' })
+  const g = await requireRowCompanyAccess('employees', id, { permission: 'hr', module: 'hr' })
   if (g.error) return g.error
   try {
     const supabase = createServiceRoleClient()
@@ -25,7 +25,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
 /** PATCH /api/hr/employees/[id] — zmiana danych pracownika (bez zmiany firmy) */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('employees', id, { permission: 'hr' })
+  const g = await requireRowCompanyAccess('employees', id, { permission: 'hr', module: 'hr' })
   if (g.error) return g.error
   try {
     const parsed = sanitizeEmployeeInput(await request.json().catch(() => ({})), { partial: true })

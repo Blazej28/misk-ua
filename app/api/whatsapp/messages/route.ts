@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companyIdsForUser, jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,13 +15,18 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   let ids: string[] | null
   if (companyId) {
-    const g = await requireCompanyAccess(companyId)
+    const g = await requireCompanyAccess(companyId, { module: 'whatsapp' })
     if (g.error) return g.error
     ids = [companyId]
   } else {
     const u = await requireUser()
     if (u.error) return u.error
     ids = await companyIdsForUser(u.user)
+    // Firmy z wyłączonym modułem WhatsApp nie pokazują się na wspólnej liście
+    if (ids && ids.length) {
+      const off = await companiesWithModuleDisabled(ids, 'whatsapp')
+      ids = ids.filter(id => !off.has(id))
+    }
   }
   if (ids && ids.length === 0) return NextResponse.json({ success: true, messages: [], users: [], companyUsers: [] })
 

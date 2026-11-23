@@ -1,0 +1,73 @@
+/**
+ * Moduły dodatkowe programu, które właściciel firmy może wyłączyć w Ustawieniach programu.
+ *
+ * Rdzeń (zawsze włączony): faktury sprzedaży i zakupu, KSeF, produkty i usługi, dokumenty,
+ * wyciągi bankowe i rachunki, podatki i ZUS, rejestry VAT/JPK, wiadomości, powiadomienia, dostępy firmy.
+ *
+ * W bazie trzymamy listę WYŁĄCZONYCH modułów (companies.disabled_modules), więc każdy
+ * nowy moduł i każda istniejąca firma mają domyślnie wszystko włączone.
+ */
+export const MODULES = [
+  {
+    key: 'recurring',
+    label: 'Faktury cykliczne',
+    hint: 'Harmonogramy faktur wystawianych co miesiąc. Wyłączenie wstrzymuje też automatyczne wystawianie.',
+  },
+  {
+    key: 'projects',
+    label: 'Projekty i zakresy',
+    hint: 'Projekty, umowy, budżety i zakresy prac. Znika też pole „Projekt” i podział pozycji przy fakturach.',
+  },
+  { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
+  {
+    key: 'hr',
+    label: 'Kadry i płace',
+    hint: 'Pracownicy, umowy, listy obecności i rachunki, nieobecności, listy płac.',
+  },
+  { key: 'reports', label: 'Zestawienia', hint: 'Wydatki według kategorii, opłacalność projektów, koszty ogólne.' },
+  { key: 'insurance', label: 'Polisy', hint: 'Polisy ubezpieczeniowe firmy z przypomnieniami o płatnościach.' },
+  { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
+  { key: 'si_msk', label: 'SI MSK', hint: 'Asystent SI odpowiadający na pytania o dane firmy.' },
+  { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
+] as const
+
+export type ModuleKey = (typeof MODULES)[number]['key']
+export const MODULE_KEYS = MODULES.map(m => m.key) as ModuleKey[]
+
+export type ModuleFlags = Record<ModuleKey, boolean>
+
+export function isModuleKey(v: unknown): v is ModuleKey {
+  return typeof v === 'string' && (MODULE_KEYS as string[]).includes(v)
+}
+
+/** Z listy wyłączonych (z bazy) robi mapę włączony/wyłączony; nieznane wpisy są pomijane. */
+export function moduleFlags(disabled: readonly string[] | null | undefined): ModuleFlags {
+  const off = new Set(disabled ?? [])
+  return Object.fromEntries(MODULE_KEYS.map(k => [k, !off.has(k)])) as ModuleFlags
+}
+
+/** Czyści listę wyłączonych modułów z żądania (tylko znane klucze, bez powtórzeń). */
+export function cleanDisabledModules(v: unknown): ModuleKey[] {
+  if (!Array.isArray(v)) return []
+  return [...new Set(v.filter(isModuleKey))]
+}
+
+export function moduleLabel(key: ModuleKey): string {
+  return MODULES.find(m => m.key === key)?.label ?? key
+}
+
+/** Moduł, do którego należy strona aplikacji (do ukrywania menu i blokady strony). */
+const PAGE_MODULES: [RegExp, ModuleKey][] = [
+  [/^\/invoices\/recurring(\/|$)/, 'recurring'],
+  [/^\/invoices\/projects(\/|$)/, 'projects'],
+  [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
+  [/^\/hr(\/|$)/, 'hr'],
+  [/^\/client\/reports(\/|$)/, 'reports'],
+  [/^\/(client\/)?insurance(\/|$)/, 'insurance'],
+  [/^\/si-msk(\/|$)/, 'si_msk'],
+  [/^\/(client\/)?(vehicles|pojazdy)(\/|$)/, 'vehicles'],
+]
+
+export function moduleForPath(pathname: string): ModuleKey | null {
+  return PAGE_MODULES.find(([re]) => re.test(pathname))?.[1] ?? null
+}

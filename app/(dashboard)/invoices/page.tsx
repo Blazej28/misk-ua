@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InvoiceListView } from '@/components/ksef/invoice-list-view'
 import { SalesInvoiceList } from '@/components/invoicing/sales-invoice-list'
@@ -21,11 +22,14 @@ export default function InvoicesPage() {
 function InvoicesTabs() {
   const { activeCompany } = useApp()
   const param = useSearchParams().get('tab')
-  const known = (p: string | null) => (p === 'projects' || p === 'purchases' || p === 'archive' ? p : 'sales')
+  // Moduł „Projekty i zakresy” wyłączony w firmie: bez zakładki Projekty
+  const projectsOn = useModuleEnabled(activeCompany?.id, 'projects')
+  const known = (p: string | null) =>
+    (p === 'projects' && projectsOn) || p === 'purchases' || p === 'archive' ? (p as string) : 'sales'
   const [tab, setTab] = useState(known(param))
   useEffect(() => {
     setTab(known(param))
-  }, [param])
+  }, [param, projectsOn])
   // Zakładka w adresie — „Wstecz” z podglądu faktury wraca do tej samej zakładki
   const changeTab = (v: string) => {
     setTab(v)
@@ -46,7 +50,7 @@ function InvoicesTabs() {
           <TabsList className="mb-6">
             <TabsTrigger value="sales">Sprzedaż (wystawione)</TabsTrigger>
             <TabsTrigger value="purchases">Zakupy</TabsTrigger>
-            <TabsTrigger value="projects">Projekty</TabsTrigger>
+            {projectsOn && <TabsTrigger value="projects">Projekty</TabsTrigger>}
             <TabsTrigger value="archive">Archiwum</TabsTrigger>
           </TabsList>
           <TabsContent value="sales">
@@ -57,7 +61,7 @@ function InvoicesTabs() {
             )}
           </TabsContent>
           <TabsContent value="projects">
-            {activeCompany ? (
+            {activeCompany && projectsOn ? (
               <ProjectsList companyId={activeCompany.id} />
             ) : (
               <p className="text-muted-foreground">Wybierz firmę.</p>

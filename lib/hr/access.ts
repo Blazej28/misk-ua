@@ -6,7 +6,7 @@ import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
  * (rola Kadry, Księgowa, Administrator, Właściciel albo zaznaczone ręcznie).
  */
 export function requireHrAccess(companyId: string | null | undefined) {
-  return requireCompanyAccess(companyId, { permission: 'hr' })
+  return requireCompanyAccess(companyId, { permission: 'hr', module: 'hr' })
 }
 
 /** To samo dla listy płac wskazanej po id: firma brana z bazy, nie z żądania. */

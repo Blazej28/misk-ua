@@ -4,14 +4,15 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { useApp } from '@/lib/context'
-import { useCompanyAccess } from '@/lib/use-company-access'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import { Card, CardContent } from '@/components/ui/card'
 import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
+import { ModulesSettings } from '@/components/modules/modules-settings'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
- * (Właściciel, Administrator, superadmin). Kategorie kosztów i zakresy; kolejne sekcje dochodzą tutaj.
+ * (Właściciel, Administrator, superadmin). Moduły dodatkowe, kategorie kosztów i zakresy.
  */
 export default function ProgramSettingsPage() {
   const { activeCompany } = useApp()
@@ -58,12 +59,24 @@ export default function ProgramSettingsPage() {
           </CardContent>
         </Card>
       ) : (
-        <section id="kategorie" className="scroll-mt-20 space-y-3">
-          <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
-          <CategoriesSettingsTab companyId={activeCompany.id} />
-        </section>
+        <>
+          <section id="moduly" className="scroll-mt-20 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Moduły programu</h2>
+              <p className="text-sm text-muted-foreground">
+                Wyłącz to, czego firma nie używa: moduł zniknie z menu i formularzy. Dane nie są usuwane, wracają po ponownym włączeniu.
+                Faktury, zakupy, KSeF, dokumenty, bank i podatki są zawsze włączone.
+              </p>
+            </div>
+            <ModulesSettings companyId={activeCompany.id} access={access} />
+          </section>
+          <section id="kategorie" className="scroll-mt-20 space-y-3">
+            <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
+            <CategoriesSettingsTab companyId={activeCompany.id} />
+          </section>
+        </>
       )}
-      {activeCompany && isAdmin && (
+      {activeCompany && isAdmin && moduleOn(access, 'projects') && (
         <section id="zakresy" className="scroll-mt-20 space-y-3">
           <h2 className="text-lg font-semibold">Zakresy</h2>
           <CategoriesSettingsTab companyId={activeCompany.id} kind="scopes" />

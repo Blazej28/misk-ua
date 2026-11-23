@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: __id } = await params
-  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr' })
+  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr', module: 'hr' })
   if (__g.error) return __g.error
   try {
     const { id } = await params
@@ -37,7 +37,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: __id } = await params
-  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr' })
+  const __g = await requireRowCompanyAccess('payroll_lists', __id, { permission: 'hr', module: 'hr' })
   if (__g.error) return __g.error
   try {
     const { id } = await params

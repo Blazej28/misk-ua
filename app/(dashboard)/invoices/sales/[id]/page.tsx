@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -245,7 +246,9 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             </Button>
           )}
           {inv.status === 'issued' && inv.kind === 'VAT' && (
-            <RecurringButton invoiceId={id} issueDate={inv.issue_date} dueDate={inv.due_date} buyerNip={inv.buyer_nip} />
+            <ModuleOnly module="recurring">
+              <RecurringButton invoiceId={id} issueDate={inv.issue_date} dueDate={inv.due_date} buyerNip={inv.buyer_nip} />
+            </ModuleOnly>
           )}
           {inv.status === 'issued' && inv.kind !== 'PRO' && inv.payment_status !== 'paid' && inv.due_date && inv.due_date < new Date().toISOString().slice(0, 10) && (
             <Button variant="outline" asChild>

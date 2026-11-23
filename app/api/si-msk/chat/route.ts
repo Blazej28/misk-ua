@@ -27,7 +27,7 @@ async function usage(supabase: ReturnType<typeof createServiceRoleClient>, compa
 /** GET /api/si-msk/chat?companyId= – zakres danych dla mojej roli i pozostały limit na dziś. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
-  const g = await requireCompanyAccess(companyId)
+  const g = await requireCompanyAccess(companyId, { module: 'si_msk' })
   if (g.error) return g.error
   if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   const sections = siSectionsFor(g.access.role, g.access.permissions, g.access.isSuperAdmin)
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const companyId = typeof body?.companyId === 'string' ? body.companyId : null
-  const g = await requireCompanyAccess(companyId)
+  const g = await requireCompanyAccess(companyId, { module: 'si_msk' })
   if (g.error) return g.error
   if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'SI MSK jest chwilowo wyłączona')
