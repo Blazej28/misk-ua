@@ -24,6 +24,17 @@ interface Stats {
   last: string | null
   imports: number
   lastImport: string | null
+  /** wpływy i wydatki rozbite na netto / VAT / brutto (z faktur lub kwoty VAT w tytule MPP) */
+  inBreak?: Split
+  outBreak?: Split
+}
+
+interface Split {
+  net: number
+  vat: number
+  gross: number
+  unsplit: number
+  fromTitle: number
 }
 
 interface Account {
@@ -262,11 +273,18 @@ function BankAccounts() {
                         ))}
                       </select>
                     </div>
+                    {a.kind !== 'vat' && s.inBreak && s.outBreak ? (
+                      <NetVatGross currency={a.currency} inflow={s.inflow} outflow={s.outflow} inBreak={s.inBreak} outBreak={s.outBreak} />
+                    ) : null}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                      <span className="text-muted-foreground">Wpływy</span>
-                      <span className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(s.inflow, a.currency)}</span>
-                      <span className="text-muted-foreground">Wydatki</span>
-                      <span className="text-right tabular-nums">{money(s.outflow, a.currency)}</span>
+                      {(a.kind === 'vat' || !s.inBreak) && (
+                        <>
+                          <span className="text-muted-foreground">Wpływy</span>
+                          <span className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(s.inflow, a.currency)}</span>
+                          <span className="text-muted-foreground">Wydatki</span>
+                          <span className="text-right tabular-nums">{money(s.outflow, a.currency)}</span>
+                        </>
+                      )}
                       <span className="text-muted-foreground">Przelewy własne: przyszło</span>
                       <span className="text-right tabular-nums">{money(s.transfersIn, a.currency)}</span>
                       <span className="text-muted-foreground">Przelewy własne: wyszło</span>
@@ -413,6 +431,59 @@ function BankAccounts() {
 
         </>
       )}
+    </div>
+  )
+}
+
+/** Wpływy i wydatki rachunku głównego / dodatkowego rozbite na netto, VAT i brutto. */
+function NetVatGross({ currency, inflow, outflow, inBreak, outBreak }: { currency: string; inflow: number; outflow: number; inBreak: Split; outBreak: Split }) {
+  const n = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const row = (label: string, total: number, b: Split, cls: string) => (
+    <>
+      <tr>
+        <td className="py-1 text-muted-foreground">{label}</td>
+        <td className="py-1 text-right tabular-nums">{n(b.net)}</td>
+        <td className="py-1 text-right tabular-nums">{n(b.vat)}</td>
+        <td className={`py-1 text-right font-medium tabular-nums ${cls}`}>{n(b.gross)}</td>
+      </tr>
+      {b.unsplit > 0.005 && (
+        <tr className="text-xs text-muted-foreground">
+          <td className="pb-1 pl-3" colSpan={3}>
+            bez rozbicia (operacje bez faktury)
+          </td>
+          <td className="pb-1 text-right tabular-nums">{n(b.unsplit)}</td>
+        </tr>
+      )}
+      {b.unsplit > 0.005 && (
+        <tr className="text-xs text-muted-foreground">
+          <td className="pb-1 pl-3" colSpan={3}>
+            razem {label.toLowerCase()}
+          </td>
+          <td className="pb-1 text-right tabular-nums">{n(total)}</td>
+        </tr>
+      )}
+    </>
+  )
+  const fromTitle = inBreak.fromTitle + outBreak.fromTitle
+  return (
+    <div className="space-y-1">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th className="text-left font-normal">{currency}</th>
+            <th className="text-right font-normal">Netto</th>
+            <th className="text-right font-normal">VAT</th>
+            <th className="text-right font-normal">Brutto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row('Wpływy', inflow, inBreak, 'text-emerald-700 dark:text-emerald-400')}
+          {row('Wydatki', outflow, outBreak, '')}
+        </tbody>
+      </table>
+      <p className="text-xs text-muted-foreground">
+        Netto i VAT z faktur, z którymi rozliczono operacje{fromTitle > 0.005 ? ', a przy płatności podzielonej bez faktury z kwoty VAT w tytule przelewu' : ''}.
+      </p>
     </div>
   )
 }

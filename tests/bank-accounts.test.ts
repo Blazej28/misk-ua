@@ -139,3 +139,24 @@ describe('operacje rozliczone z fakturą', () => {
     expect(computeTransfers([tx('1', 'm', -1472, VAT, { matched_amount: 1472 })], accounts)).toEqual([])
   })
 })
+
+import { splitPayment, vatFromTitle } from '@/lib/bank/accounts'
+
+describe('netto / VAT / brutto', () => {
+  it('dzieli zapłatę proporcjonalnie do faktury', () => {
+    expect(splitPayment(1230, { net: 1000, vat: 230, gross: 1230 })).toEqual({ net: 1000, vat: 230, gross: 1230 })
+    expect(splitPayment(615, { net: 1000, vat: 230, gross: 1230 })).toEqual({ net: 500, vat: 115, gross: 615 })
+    expect(splitPayment(-1230, { net: 1000, vat: 230, gross: 1230 })).toEqual({ net: 1000, vat: 230, gross: 1230 })
+  })
+  it('płatność podzielona: z rachunku poszło samo netto', () => {
+    expect(splitPayment(1000, { net: 1000, vat: 230, gross: 1230 }, { splitPayment: true })).toEqual({ net: 1000, vat: 0, gross: 1000 })
+  })
+  it('faktura zwolniona z VAT', () => {
+    expect(splitPayment(500, { net: 500, vat: 0, gross: 500 })).toEqual({ net: 500, vat: 0, gross: 500 })
+  })
+  it('VAT z tytułu przelewu MPP', () => {
+    expect(vatFromTitle('Kwota VAT:1472,00 ID Dostawcy:6040226558 Nr faktury FMPP/178/11/2025')).toBe(1472)
+    expect(vatFromTitle('/VAT/27 115,46/IDC/6040226558/INV/FV 1/2026/TXT/x')).toBe(27115.46)
+    expect(vatFromTitle('FAKTURA VAT 01/12/2025')).toBeNull()
+  })
+})

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { checkAccount } from '@/lib/bank/accounts'
+import { checkAccount, splitPayment, vatFromTitle, type Breakdown } from '@/lib/bank/accounts'
 import { companyAccounts, loadTxs, syncCompanyAccounts } from '@/lib/bank/own-accounts'
 import { round2 } from '@/lib/bank/text'
 
@@ -32,10 +32,13 @@ export async function GET(request: NextRequest) {
     supabase.from('bank_imports').select('bank_account_id, created_at, date_to').eq('company_id', companyId!).limit(5000),
   ])
 
-  const stats = new Map<string, { count: number; inflow: number; outflow: number; transfersIn: number; transfersOut: number; first: string | null; last: string | null; imports: number; lastImport: string | null }>()
+  // Netto / VAT / brutto z faktur, z którymi rozliczono operacje (sprzedaż, KSeF, zakupy)
+  const paid = await invoiceBreakdowns(supabase, txs.filter(t => (t.matched_amount ?? 0) > 0).map(t => t.id))
+
+  const stats = new Map<string, Stats>()
   const st = (id: string) => {
     let s = stats.get(id)
-    if (!s) stats.set(id, (s = { count: 0, inflow: 0, outflow: 0, transfersIn: 0, transfersOut: 0, first: null, last: null, imports: 0, lastImport: null }))
+    if (!s) stats.set(id, (s = emptyStats()))
     return s
   }
   const isTr = (k: string | null) => k === 'own' || k === 'vat'
@@ -50,8 +53,11 @@ export async function GET(request: NextRequest) {
     if (isTr(t.transfer_kind)) {
       if (t.amount > 0) s.transfersIn = round2(s.transfersIn + t.amount)
       else s.transfersOut = round2(s.transfersOut - t.amount)
-    } else if (t.amount > 0) s.inflow = round2(s.inflow + t.amount)
-    else s.outflow = round2(s.outflow - t.amount)
+    } else {
+      if (t.amount > 0) s.inflow = round2(s.inflow + t.amount)
+      else s.outflow = round2(s.outflow - t.amount)
+      addBreakdown(t.amount > 0 ? s.inBreak : s.outBreak, t.amount, t.title, paid.get(t.id) ?? [])
+    }
   }
   for (const i of imports.data ?? []) {
     if (!i.bank_account_id) continue
@@ -89,7 +95,7 @@ export async function GET(request: NextRequest) {
     accounts: accounts.map(a => ({
       ...a,
       check: checkAccount(a.account_number),
-      stats: stats.get(a.id) ?? { count: 0, inflow: 0, outflow: 0, transfersIn: 0, transfersOut: 0, first: null, last: null, imports: 0, lastImport: null },
+      stats: stats.get(a.id) ?? emptyStats(),
     })),
     flows: flows.slice(0, 500),
     flow_count: flows.length,
@@ -97,4 +103,89 @@ export async function GET(request: NextRequest) {
     invalid_counterparty: invalidCounterparty,
     detected: sync.detected.map(a => a.id),
   })
+}
+
+interface Split extends Breakdown {
+  /** kwota bez rozbicia: operacja bez faktury i bez kwoty VAT w tytule */
+  unsplit: number
+  /** część rozbita na podstawie kwoty VAT z tytułu przelewu (płatność podzielona), a nie faktury */
+  fromTitle: number
+}
+interface Stats {
+  count: number
+  inflow: number
+  outflow: number
+  transfersIn: number
+  transfersOut: number
+  first: string | null
+  last: string | null
+  imports: number
+  lastImport: string | null
+  inBreak: Split
+  outBreak: Split
+}
+const emptySplit = (): Split => ({ net: 0, vat: 0, gross: 0, unsplit: 0, fromTitle: 0 })
+const emptyStats = (): Stats => ({ count: 0, inflow: 0, outflow: 0, transfersIn: 0, transfersOut: 0, first: null, last: null, imports: 0, lastImport: null, inBreak: emptySplit(), outBreak: emptySplit() })
+
+/** Dolicza operację: część rozliczona fakturami wg faktur, reszta wg kwoty VAT z tytułu albo „bez rozbicia”. */
+function addBreakdown(acc: Split, amount: number, title: string | null, parts: Breakdown[]) {
+  const total = round2(Math.abs(amount))
+  let covered = 0
+  for (const b of parts) {
+    const g = Math.min(b.gross, round2(total - covered))
+    if (g <= 0) break
+    const scale = b.gross > 0 ? g / b.gross : 0
+    const vat = round2(b.vat * scale)
+    acc.vat = round2(acc.vat + vat)
+    acc.net = round2(acc.net + g - vat)
+    acc.gross = round2(acc.gross + g)
+    covered = round2(covered + g)
+  }
+  const rest = round2(total - covered)
+  if (rest <= 0.005) return
+  const vat = covered === 0 ? vatFromTitle(title) : null
+  if (vat !== null && vat < rest) {
+    acc.vat = round2(acc.vat + vat)
+    acc.net = round2(acc.net + rest - vat)
+    acc.gross = round2(acc.gross + rest)
+    acc.fromTitle = round2(acc.fromTitle + rest)
+  } else acc.unsplit = round2(acc.unsplit + rest)
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any
+const num = (v: unknown) => Number(v ?? 0) || 0
+
+/** Rozbicie zapłat na netto i VAT wg faktur, po operacjach z wyciągu. Tabele bez migracji pomijamy. */
+async function invoiceBreakdowns(supabase: Db, ids: string[]): Promise<Map<string, Breakdown[]>> {
+  const out = new Map<string, Breakdown[]>()
+  const push = (id: string, b: Breakdown) => (out.get(id) ?? out.set(id, []).get(id)!).push(b)
+  for (let i = 0; i < ids.length; i += 300) {
+    const chunk = ids.slice(i, i + 300)
+    const [sales, purchases] = await Promise.all([
+      supabase
+        .from('sales_invoice_payments')
+        .select('bank_transaction_id, amount, sales_invoices(net_total, vat_total, gross_total), ksef_imported_invoices(net_amount, vat_amount, gross_amount)')
+        .in('bank_transaction_id', chunk),
+      supabase
+        .from('purchase_invoice_payments')
+        .select('bank_transaction_id, amount, split_payment, ksef_imported_invoices(net_amount, vat_amount, gross_amount)')
+        .in('bank_transaction_id', chunk),
+    ])
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of (sales.data ?? []) as any[]) {
+      const inv = r.sales_invoices
+        ? { net: num(r.sales_invoices.net_total), vat: num(r.sales_invoices.vat_total), gross: num(r.sales_invoices.gross_total) }
+        : r.ksef_imported_invoices
+          ? { net: num(r.ksef_imported_invoices.net_amount), vat: num(r.ksef_imported_invoices.vat_amount), gross: num(r.ksef_imported_invoices.gross_amount) }
+          : null
+      if (inv) push(r.bank_transaction_id, splitPayment(num(r.amount), inv))
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of (purchases.data ?? []) as any[]) {
+      const k = r.ksef_imported_invoices
+      if (k) push(r.bank_transaction_id, splitPayment(num(r.amount), { net: num(k.net_amount), vat: num(k.vat_amount), gross: num(k.gross_amount) }, { splitPayment: !!r.split_payment }))
+    }
+  }
+  return out
 }

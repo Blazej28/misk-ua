@@ -262,3 +262,38 @@ export function transferLabel(kind: TransferKind | null | undefined): string | n
   if (kind === 'own') return 'przelew własny'
   return null
 }
+
+// ---------------------------------------------------------------- netto / VAT / brutto
+
+export interface InvoiceTotals {
+  net: number
+  vat: number
+  gross: number
+}
+
+export interface Breakdown {
+  net: number
+  vat: number
+  gross: number
+}
+
+/**
+ * Część zapłaty przypadająca na netto i VAT faktury (proporcjonalnie do brutto).
+ * Przy płatności podzielonej, gdy z tego rachunku poszło samo netto (VAT z rachunku VAT), VAT = 0.
+ */
+export function splitPayment(paid: number, inv: InvoiceTotals, opts: { splitPayment?: boolean } = {}): Breakdown {
+  const p = round2(Math.abs(paid))
+  const gross = Math.abs(inv.gross)
+  if (!(gross > 0)) return { net: p, vat: 0, gross: p }
+  if (opts.splitPayment && Math.abs(p - round2(gross - Math.abs(inv.vat))) < 0.01) return { net: p, vat: 0, gross: p }
+  const vat = round2((p * Math.abs(inv.vat)) / gross)
+  return { net: round2(p - vat), vat, gross: p }
+}
+
+/** Kwota VAT z tytułu przelewu w płatności podzielonej: „Kwota VAT:1472,00” (PKO) albo „/VAT/1472,00/”. */
+export function vatFromTitle(title: string | null | undefined): number | null {
+  const m = (title ?? '').match(/KWOTA VAT\s*:\s*([\d\s]+(?:[.,]\d{1,2})?)|\/VAT\/\s*([\d\s]+(?:[.,]\d{1,2})?)/i)
+  if (!m) return null
+  const v = Number((m[1] ?? m[2]).replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(v) && v > 0 ? round2(v) : null
+}
