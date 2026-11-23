@@ -15,24 +15,26 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const me = access.user.id
   const supabase = createServiceRoleClient()
 
-  const [{ data: members }, { data: msgs }, { data: atts }, { data: sigs }, { data: roles }] = await Promise.all([
+  const [{ data: members }, msgs, { data: atts }, { data: sigs }, { data: roles }] = await Promise.all([
     supabase.from('message_thread_members').select('user_id').eq('thread_id', id),
-    supabase.from('messages').select('id, sender_id, body, created_at').eq('thread_id', id).order('created_at').limit(1000),
+    loadMessages(supabase, id),
     supabase.from('message_attachments').select('*').eq('thread_id', id),
     supabase.from('message_signatures').select('id, attachment_id, user_id, status, note, signed_file_name, signed_file_path, created_at').eq('thread_id', id),
     supabase.from('company_users').select('user_id, role').eq('company_id', thread.company_id),
   ])
   const memberIds = (members ?? []).map(m => m.user_id)
-  const names = await userNames([...memberIds, ...(msgs ?? []).map(m => m.sender_id)])
+  const names = await userNames([...memberIds, ...msgs.map(m => m.sender_id)])
   const roleOf = (uid: string) => (roles ?? []).filter(r => r.user_id === uid).map(r => roleLabel(r.role))
 
-  const messages = (msgs ?? []).map(m => ({
+  const byId = new Map(msgs.map(m => [m.id, m]))
+  const messages = msgs.map(m => ({
     id: m.id,
     sender_id: m.sender_id,
     sender: names[m.sender_id]?.name ?? 'Użytkownik',
     mine: m.sender_id === me,
     body: m.body,
     created_at: m.created_at,
+    reply_to: quoteOf(m.reply_to_id ? byId.get(m.reply_to_id) : undefined, names, me, (atts ?? []) as { message_id: string; file_name: string }[]),
     attachments: (atts ?? [])
       .filter(a => a.message_id === m.id)
       .map(a => {
@@ -77,4 +79,36 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )
+}
+
+type MsgRow = { id: string; sender_id: string; body: string; created_at: string; reply_to_id?: string | null }
+
+/** Wiadomości rozmowy; przed migracją 037 (brak kolumny reply_to_id) czytamy bez cytatów. */
+async function loadMessages(supabase: ReturnType<typeof createServiceRoleClient>, threadId: string): Promise<MsgRow[]> {
+  const withReply = await supabase
+    .from('messages')
+    .select('id, sender_id, body, created_at, reply_to_id')
+    .eq('thread_id', threadId)
+    .order('created_at')
+    .limit(1000)
+  if (!withReply.error) return (withReply.data ?? []) as MsgRow[]
+  const plain = await supabase.from('messages').select('id, sender_id, body, created_at').eq('thread_id', threadId).order('created_at').limit(1000)
+  return (plain.data ?? []) as MsgRow[]
+}
+
+/** Krótki cytat do pokazania nad odpowiedzią (tylko z tej samej rozmowy – mapa zawiera jej wiadomości). */
+function quoteOf(
+  m: MsgRow | undefined,
+  names: Record<string, { name: string }>,
+  me: string,
+  atts: { message_id: string; file_name: string }[],
+) {
+  if (!m) return null
+  const files = atts.filter(a => a.message_id === m.id).map(a => a.file_name)
+  return {
+    id: m.id,
+    sender: m.sender_id === me ? 'Ty' : names[m.sender_id]?.name ?? 'Użytkownik',
+    body: (m.body ?? '').slice(0, 200),
+    files,
+  }
 }
