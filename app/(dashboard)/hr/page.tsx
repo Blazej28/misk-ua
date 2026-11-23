@@ -52,7 +52,7 @@ export default function HRDashboard() {
           <h1 className="text-4xl font-bold">HR i Kadry</h1>
           <p className="text-muted-foreground mt-2">Zarządzaj pracownikami, umowami i wymaganiami HR</p>
         </div>
-        <Link href="/hr/employees">
+        <Link href="/hr/employees/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
             Dodaj pracownika
