@@ -4,7 +4,7 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) })
 
 import { cleanPolicyInput, cleanFileUrl } from '@/lib/insurance/policy-input'
 import { fillEmpty } from '@/components/insurance/policy-files'
-import { dueReminder, daysUntil, reminderMessage, todayInPoland } from '@/lib/insurance/reminders'
+import { dueReminder, daysUntil, reminderMessage, todayInPoland, paymentReminderMessage } from '@/lib/insurance/reminders'
 
 describe('cleanPolicyInput (Dodaj polisę)', () => {
   const clientForm = {
@@ -44,10 +44,13 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     expect(cleanPolicyInput({ ...clientForm, start_date: '2027-02-01' }).error).toContain('wcześniejsza')
   })
 
-  it('plik z potwierdzeniem płatności jest wymagany (samo zaznaczenie nie wystarcza)', () => {
+  it('potwierdzenie płatności: plik albo „dołączę później (do 7 dni)”', () => {
     const { payment_confirmation_url: _, ...noPayment } = clientForm
     expect(cleanPolicyInput(noPayment, false, 'c1').error).toContain('potwierdzenie przelewu')
-    expect(cleanPolicyInput({ ...noPayment, payment_later: true }, false, 'c1').error).toContain('potwierdzenie przelewu')
+    const later = cleanPolicyInput({ ...noPayment, payment_later: true }, false, 'c1')
+    expect(later.error).toBeUndefined()
+    expect(later.fields.payment_due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(daysUntil(String(later.fields.payment_due_date), todayInPoland())).toBe(7)
     const ok = cleanPolicyInput({ ...noPayment, payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf' }, false, 'c1')
     expect(ok.error).toBeUndefined()
     expect(ok.fields.payment_confirmed_at).toBeTruthy()
@@ -124,5 +127,20 @@ describe('jeden PDF: polisa + potwierdzenie', () => {
       { label: 'Inne', bytes: new Uint8Array([1, 2]), mime: 'image/webp' },
     ])
     expect((await PDFDocument.load(out)).getPageCount()).toBe(4)
+  })
+})
+
+describe('przypomnienie o potwierdzeniu płatności', () => {
+  const p = { policy_number: 'OC/1', insurer_name: 'PZU', payment_due_date: '2026-11-30' }
+  it('przed terminem: ile dni zostało', () => {
+    const m = paymentReminderMessage(p, '2026-11-23')
+    expect(m.overdue).toBe(false)
+    expect(m.title).toContain('zostało 7 dni')
+    expect(paymentReminderMessage(p, '2026-11-30').title).toContain('ostatni dzień')
+  })
+  it('po terminie: ostrzeżenie', () => {
+    const m = paymentReminderMessage(p, '2026-12-01')
+    expect(m.overdue).toBe(true)
+    expect(m.title).toContain('Minął termin')
   })
 })
