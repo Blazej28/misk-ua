@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  CornerUpLeft,
   CheckCircle2,
   FileSignature,
   FileText,
@@ -69,6 +70,7 @@ interface Message {
   body: string
   created_at: string
   attachments: Attachment[]
+  reply_to?: { id: string; sender: string; body: string; files: string[] } | null
 }
 interface ThreadDetail {
   thread: { id: string; subject: string }
@@ -333,12 +335,34 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
   const [needsSignature, setNeedsSignature] = useState(false)
   const [sending, setSending] = useState(false)
   const [signing, setSigning] = useState<Attachment | null>(null)
+  const [replyTo, setReplyTo] = useState<Message | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [detail?.messages.length])
+
+  // inna rozmowa = bez cytatu
+  useEffect(() => {
+    setReplyTo(null)
+  }, [detail?.thread.id])
+
+  const startReply = (m: Message) => {
+    setReplyTo(m)
+    inputRef.current?.focus()
+  }
+
+  // kliknięcie cytatu przewija do oryginału i na chwilę go podświetla
+  const jumpTo = (id: string) => {
+    const el = document.getElementById(`msg-${id}`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFlash(id)
+    window.setTimeout(() => setFlash(f => (f === id ? null : f)), 1600)
+  }
 
   if (props.loading && !detail) {
     return (
@@ -357,6 +381,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
     const fd = new FormData()
     fd.set('body', body)
     fd.set('needsSignature', String(needsSignature && files.length > 0))
+    if (replyTo) fd.set('replyToId', replyTo.id)
     files.forEach(f => fd.append('files', f))
     try {
       const r = await fetch(`/api/messages/threads/${detail.thread.id}/messages`, { method: 'POST', body: fd })
@@ -365,6 +390,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
       setBody('')
       setFiles([])
       setNeedsSignature(false)
+      setReplyTo(null)
       props.onChanged()
     } catch (e) {
       toast.error((e as Error).message)
@@ -389,11 +415,35 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
 
       <div className="max-h-[60vh] min-h-[240px] space-y-4 overflow-y-auto px-4 py-4">
         {detail.messages.map(m => (
-          <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+          <div
+            key={m.id}
+            id={`msg-${m.id}`}
+            className={`group flex items-center gap-1 ${m.mine ? 'flex-row-reverse' : ''}`}
+          >
+            <div
+              className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted'} ${
+                flash === m.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
+              }`}
+              onDoubleClick={() => startReply(m)}
+            >
               <div className={`mb-0.5 text-xs ${m.mine ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
                 {m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
               </div>
+              {m.reply_to && (
+                <button
+                  type="button"
+                  onClick={() => jumpTo(m.reply_to!.id)}
+                  className={`mb-1.5 block w-full rounded-md border-l-4 px-2 py-1 text-left text-xs ${
+                    m.mine ? 'border-primary-foreground/60 bg-primary-foreground/15' : 'border-primary/60 bg-background/70'
+                  }`}
+                  title="Pokaż cytowaną wiadomość"
+                >
+                  <span className="block font-semibold">{m.reply_to.sender}</span>
+                  <span className="line-clamp-2 whitespace-pre-wrap break-words opacity-90">
+                    {m.reply_to.body || (m.reply_to.files.length ? `📎 ${m.reply_to.files.join(', ')}` : 'wiadomość')}
+                  </span>
+                </button>
+              )}
               {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
               {m.attachments.length > 0 && (
                 <div className="mt-2 space-y-2">
@@ -403,19 +453,48 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => startReply(m)}
+              className="shrink-0 rounded-full p-1.5 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+              aria-label="Odpowiedz z cytatem"
+              title="Odpowiedz"
+            >
+              <CornerUpLeft className="h-4 w-4" />
+            </button>
           </div>
         ))}
         <div ref={endRef} />
       </div>
 
       <div className="space-y-2 border-t px-4 py-3">
+        {replyTo && (
+          <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
+            <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => jumpTo(replyTo.id)}>
+              <span className="block font-semibold">Odpowiedź do: {replyTo.mine ? 'Ty' : replyTo.sender}</span>
+              <span className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">
+                {replyTo.body || (replyTo.attachments.length ? `📎 ${replyTo.attachments.map(a => a.file_name).join(', ')}` : 'wiadomość')}
+              </span>
+            </button>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Anuluj cytat" className="text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         <Textarea
+          ref={inputRef}
           value={body}
           onChange={e => setBody(e.target.value)}
           placeholder="Napisz odpowiedź… (Enter – wyślij, Shift+Enter – nowa linia)"
           rows={2}
           maxLength={10000}
           onKeyDown={e => {
+            if (e.key === 'Escape' && replyTo) {
+              e.preventDefault()
+              setReplyTo(null)
+              return
+            }
             if (isSendEnter(e)) {
               e.preventDefault()
               if (!sending) send()

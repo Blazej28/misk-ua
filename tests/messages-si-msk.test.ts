@@ -258,3 +258,24 @@ describe('SI MSK: tylko Właściciel i Księgowa', () => {
     expect(src).toContain('canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)')
   })
 })
+
+describe('Wiadomości: odpowiedź z cytatem', () => {
+  it('cytat tylko z tej samej rozmowy', () => {
+    const svc = read('lib/messages/service.ts')
+    expect(svc).toMatch(/from\('messages'\)\.select\('id'\)\.eq\('id', raw\)\.eq\('thread_id', threadId\)/)
+    const route = read('app/api/messages/threads/[id]/messages/route.ts')
+    expect(route).toContain("resolveReplyTo(id, fd.get('replyToId'))")
+    expect(route).toContain("replyToId === 'invalid'")
+  })
+  it('bez migracji 037 rozmowa nadal się wczytuje, a wiadomość bez cytatu zapisuje', () => {
+    expect(read('app/api/messages/threads/[id]/route.ts')).toContain("select('id, sender_id, body, created_at').eq('thread_id', threadId)")
+    expect(read('lib/messages/service.ts')).toContain('...(input.replyToId ? { reply_to_id: input.replyToId } : {})')
+    expect(read('lib/messages/service.ts')).toContain('/reply_to_id/.test(error.message')
+  })
+  it('migracja 037 z rollbackiem, tylko dodaje kolumnę', () => {
+    const sql = read('scripts/037-wiadomosci-cytaty.sql')
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS reply_to_id UUID REFERENCES public.messages(id) ON DELETE SET NULL')
+    expect(sql).not.toMatch(/\bDROP\b/)
+    expect(read('scripts/037-wiadomosci-cytaty-ROLLBACK.sql')).toContain('DROP COLUMN IF EXISTS reply_to_id')
+  })
+})

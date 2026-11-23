@@ -9,6 +9,20 @@ export interface NewMessageInput {
   body: string
   files: File[]
   needsSignature: boolean
+  /** cytowana wiadomość (musi być z tej samej rozmowy – sprawdza resolveReplyTo) */
+  replyToId?: string | null
+}
+
+/**
+ * Cytowana wiadomość musi istnieć w TEJ SAMEJ rozmowie (nie da się zacytować cudzej rozmowy ani firmy).
+ * Zwraca id albo null, gdy brak / nie pasuje.
+ */
+export async function resolveReplyTo(threadId: string, raw: unknown): Promise<string | null | 'invalid'> {
+  if (raw === null || raw === undefined || raw === '') return null
+  if (typeof raw !== 'string' || !/^[0-9a-f-]{36}$/.test(raw)) return 'invalid'
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('messages').select('id').eq('id', raw).eq('thread_id', threadId).maybeSingle()
+  return data ? (data.id as string) : 'invalid'
 }
 
 /** Zapisuje pliki w Blob, potem wiadomość i załączniki. Zwraca id wiadomości. */
@@ -25,11 +39,16 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
     return { error: 'Nie udało się przesłać pliku' }
   }
 
-  const { data: msg, error } = await supabase
+  const base = { thread_id: input.threadId, company_id: input.companyId, sender_id: input.senderId, body: input.body }
+  // kolumna z migracji 037; bez cytatu nie wysyłamy jej wcale, a bez kolumny zapisujemy wiadomość bez cytatu
+  let { data: msg, error } = await supabase
     .from('messages')
-    .insert({ thread_id: input.threadId, company_id: input.companyId, sender_id: input.senderId, body: input.body })
+    .insert({ ...base, ...(input.replyToId ? { reply_to_id: input.replyToId } : {}) })
     .select('id, created_at')
     .single()
+  if (error && input.replyToId && /reply_to_id/.test(error.message ?? '')) {
+    ;({ data: msg, error } = await supabase.from('messages').insert(base).select('id, created_at').single())
+  }
   if (error || !msg) {
     console.error('[messages] insert error:', error?.message)
     return { error: 'Nie udało się zapisać wiadomości' }
