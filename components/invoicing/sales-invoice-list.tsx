@@ -17,6 +17,7 @@ import { CollapsibleStats } from './collapsible-stats'
 import { ListHeader, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
+import { useModuleEnabled } from '@/lib/use-company-access'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -41,6 +42,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [sending, setSending] = useState(false)
   const [projects, setProjects] = useState<ProjectChoice[]>([])
   const router = useRouter()
+  // Moduły wyłączone w firmie: bez kolumny „Projekt” i przycisku „Cykliczne”
+  const projectsOn = useModuleEnabled(companyId, 'projects')
+  const recurringOn = useModuleEnabled(companyId, 'recurring')
 
   useEffect(() => {
     let off = false
@@ -119,13 +123,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       if (unpaid) p.set('payment', 'unpaid')
       const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
       // Filtr przy wczytaniu: przypisana faktura zostaje na liście do odświeżenia
-      setRows(noProject ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
+      setRows(noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [companyId, status, ksef, q, month, unpaid, noProject])
+  }, [companyId, status, ksef, q, month, unpaid, noProject, projectsOn])
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('bez_projektu') === '1') {
@@ -229,11 +233,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
               Wyślij do KSeF ({selected.size})
             </Button>
           )}
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/invoices/recurring">
-              <Repeat className="mr-2 h-4 w-4" /> Cykliczne
-            </Link>
-          </Button>
+          {recurringOn && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/invoices/recurring">
+                <Repeat className="mr-2 h-4 w-4" /> Cykliczne
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" asChild>
             <Link href="/invoices/bank">
               <Landmark className="mr-2 h-4 w-4" /> Wyciąg bankowy
@@ -261,9 +267,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker value={month} onChange={setMonth} />
         <UnpaidToggle value={unpaid} onChange={setUnpaid} />
-        <Button type="button" variant={noProject ? 'default' : 'outline'} size="sm" className="h-9" onClick={() => setNoProject(v => !v)}>
-          {noProject ? 'Pokazuję bez projektu' : 'Pokaż bez projektu'}
-        </Button>
+        {projectsOn && (
+          <Button type="button" variant={noProject ? 'default' : 'outline'} size="sm" className="h-9" onClick={() => setNoProject(v => !v)}>
+            {noProject ? 'Pokazuję bez projektu' : 'Pokaż bez projektu'}
+          </Button>
+        )}
       </div>
 
       <CollapsibleStats
@@ -346,7 +354,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 <TableHead className="hidden text-right @min-[76rem]:table-cell">Netto</TableHead>
                 <TableHead className="hidden text-right @min-[76rem]:table-cell">VAT</TableHead>
                 <TableHead className="text-right">Razem</TableHead>
-                <TableHead>Projekt</TableHead>
+                {projectsOn && <TableHead>Projekt</TableHead>}
                 <TableHead>Płatność</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10" />
@@ -394,6 +402,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.net_total, r.currency)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.vat_total, r.currency)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right font-bold">{money(r.gross_total, r.currency)}</TableCell>
+                    {projectsOn && (
                     <TableCell onClick={stop} className="w-[9rem] @min-[76rem]:w-[10.5rem]">
                       {r.status === 'issued' && r.kind !== 'PRO' ? (
                         <div className="w-[8.5rem] @min-[76rem]:w-[10rem]">
@@ -409,6 +418,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </TableCell>
+                    )}
                     <TableCell onClick={stop}>
                       {r.status === 'issued' && (
                         <button

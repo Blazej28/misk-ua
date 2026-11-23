@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -1433,18 +1434,20 @@ export default function ClientDocumentsPage() {
                       </div>
                     </>
                   )}
-                  <div className="space-y-1 sm:col-span-2">
-                    <label className="text-xs text-muted-foreground">Projekt</label>
-                    <ProjectSelect
-                      projects={projects}
-                      value={meta.projectId}
-                      onChange={id => setMetaField('projectId', id)}
-                      onCreate={async name => {
-                        const p = await createProject(name)
-                        setMetaField('projectId', p.id)
-                      }}
-                    />
-                  </div>
+                  <ModuleOnly module="projects">
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-xs text-muted-foreground">Projekt</label>
+                      <ProjectSelect
+                        projects={projects}
+                        value={meta.projectId}
+                        onChange={id => setMetaField('projectId', id)}
+                        onCreate={async name => {
+                          const p = await createProject(name)
+                          setMetaField('projectId', p.id)
+                        }}
+                      />
+                    </div>
+                  </ModuleOnly>
                   <div className="space-y-1 sm:col-span-2">
                     <label className="text-xs text-muted-foreground">{isNote ? 'Treść notatki' : 'Opis (opcjonalnie)'}</label>
                     <Textarea rows={isNote ? 5 : 2} maxLength={5000} value={meta.description} onChange={e => setMetaField('description', e.target.value)} />

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 /** GET /api/invoicing/recurring?company_id=… — harmonogramy faktur cyklicznych. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, undefined, 'recurring')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     .eq('id', String(body.invoice_id ?? ''))
     .maybeSingle()
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury wzorcowej' }, { status: 404 })
-  const g = await guardCompany(inv.company_id, 'invoices')
+  const g = await guardCompany(inv.company_id, 'invoices', undefined, 'recurring')
   if (g.error) return g.error
   if (inv.kind !== 'VAT') return NextResponse.json({ error: 'Cyklicznie można powielać zwykłą fakturę VAT' }, { status: 400 })
   const f = scheduleFields(body)

@@ -16,7 +16,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
  */
 export async function POST(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireCompanyAccess(__b?.companyId, { permission: 'invoices' })
+  const __g = await requireCompanyAccess(__b?.companyId, { permission: 'invoices', module: 'whatsapp' })
   if (__g.error) return __g.error
   try {
     const { messageId, message, phoneNumber, companyId, userId, contractors } = await request.json()

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { emailConfigured } from '@/lib/email/send'
 import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
 import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invoice-service'
@@ -234,7 +235,10 @@ export async function runRecurringInvoices(deadline: number, today = new Date().
     .lte('next_run', today)
     .order('next_run')
     .limit(200)
+  // Firmy z wyłączonymi fakturami cyklicznymi: harmonogramy czekają, aż moduł zostanie włączony
+  const paused = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'recurring')
   for (const row of data ?? []) {
+    if (paused.has(row.company_id as string)) continue
     let s = row as Schedule
     out.schedules++
     for (let i = 0; i < 3 && s.next_run <= today && Date.now() < deadline; i++) {

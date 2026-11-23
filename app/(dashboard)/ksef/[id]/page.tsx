@@ -11,6 +11,7 @@ import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-p
 import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spread-picker'
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -85,6 +86,8 @@ export default function KsefInvoicePreviewPage({
     }
   }
   const [meta, setMeta] = useState<Meta | null>(null)
+  // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
+  const projectsOn = useModuleEnabled(meta?.company_id, 'projects')
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -153,7 +156,7 @@ export default function KsefInvoicePreviewPage({
               onChange={v => setMeta(m => (m ? { ...m, category_id: v } : m))}
             />
           )}
-          {!meta.cost_split && (
+          {projectsOn && !meta.cost_split && (
             <InvoiceCategoryPicker kind="scopes" invoiceId={id} companyId={meta.company_id} initial={meta.scope_id ?? null} />
           )}
           <InvoiceCategoryPicker kind="vehicles" invoiceId={id} companyId={meta.company_id} initial={meta.vehicle_id ?? null} />
@@ -164,13 +167,15 @@ export default function KsefInvoicePreviewPage({
             split={!!meta.cost_split}
             initial={meta}
           />
-          <PurchaseProjectPicker
-            invoiceId={id}
-            companyId={meta.company_id}
-            initial={meta.project_id ?? null}
-            split={!!meta.cost_split}
-            onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
-          />
+          {projectsOn && (
+            <PurchaseProjectPicker
+              invoiceId={id}
+              companyId={meta.company_id}
+              initial={meta.project_id ?? null}
+              split={!!meta.cost_split}
+              onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
+            />
+          )}
           <PurchaseBankPanel id={id} />
         </div>
       )}

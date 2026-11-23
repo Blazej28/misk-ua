@@ -10,7 +10,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const s = await loadSchedule(id)
   if (!s) return NextResponse.json({ error: 'Nie znaleziono harmonogramu' }, { status: 404 })
-  const g = await guardCompany(s.company_id, 'invoices')
+  const g = await guardCompany(s.company_id, 'invoices', undefined, 'recurring')
   if (g.error) return g.error
   const f = scheduleFields((await request.json().catch(() => ({}))) as Record<string, unknown>, true)
   if ('error' in f) return NextResponse.json({ error: f.error }, { status: 400 })
@@ -27,7 +27,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const s = await loadSchedule(id)
   if (!s) return NextResponse.json({ error: 'Nie znaleziono harmonogramu' }, { status: 404 })
-  const g = await guardCompany(s.company_id, 'invoices')
+  const g = await guardCompany(s.company_id, 'invoices', undefined, 'recurring')
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('recurring_invoices').delete().eq('id', id)
   if (error) return dbError(error.message)

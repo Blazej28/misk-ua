@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { effectivePermissions } from '@/lib/team'
 import { INSURANCE_POLICY_TYPE_LABELS, type InsurancePolicyType } from '@/lib/types'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 
 /**
  * Przypomnienia o kończącej się polisie: 30 dni (miesiąc) i 7 dni (tydzień) przed datą końca.
@@ -85,8 +86,10 @@ export async function runPolicyReminders(deadline?: number, today = todayInPolan
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
 
+  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
   for (const p of data ?? []) {
     if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(p.company_id as string)) continue
     const kind = dueReminder(p, today)
     if (!kind) continue
     const { title, body } = reminderMessage(p, today)
@@ -161,8 +164,10 @@ export async function runPaymentConfirmationReminders(deadline?: number, today =
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
+  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
   for (const p of data ?? []) {
     if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(p.company_id as string)) continue
     const m = paymentReminderMessage(p, today)
     const { error: insErr } = await supabase.from('client_notifications').insert({
       company_id: p.company_id,

@@ -19,6 +19,7 @@ import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
+import { useModuleEnabled } from '@/lib/use-company-access'
 
 interface Settings {
   default_payment_days: number
@@ -138,6 +139,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [products, setProducts] = useState<Product[]>([])
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [projectId, setProjectId] = useState('')
+  // Moduł „Projekty” wyłączony w firmie: pole znika (zapisany projekt faktury zostaje bez zmian)
+  const projectsOn = useModuleEnabled(companyId, 'projects')
   const [existing, setExisting] = useState<SalesInvoice | null>(null)
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
@@ -994,6 +997,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             <CardTitle className="text-base">Uwagi</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
+            {projectsOn && (
             <div className="space-y-1.5">
               <Label>Projekt</Label>
               <Select
@@ -1033,6 +1037,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 )}
               </p>
             </div>
+            )}
             <Textarea rows={4} value={f.notes} onChange={e => set('notes', e.target.value)} />
           </CardContent>
         </Card>

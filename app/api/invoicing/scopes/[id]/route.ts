@@ -26,7 +26,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const s = await load(id)
   if (!s) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 404 })
-  const g = await guardCompanyAdmin(s.company_id)
+  const g = await guardCompanyAdmin(s.company_id, 'projects')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const c = cleanCategory(body)
@@ -56,7 +56,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params
   const s = await load(id)
   if (!s) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 404 })
-  const g = await guardCompanyAdmin(s.company_id)
+  const g = await guardCompanyAdmin(s.company_id, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const sp = request.nextUrl.searchParams

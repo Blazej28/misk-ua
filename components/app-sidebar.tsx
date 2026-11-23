@@ -67,7 +67,8 @@ import { useApp } from '@/lib/context'
 import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
-import { useCompanyAccess } from '@/lib/use-company-access'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { moduleForPath } from '@/lib/modules'
 import type { ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -102,7 +103,7 @@ export function AppSidebar() {
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
   ]
-  const accountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
+  const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
     {
       id: 'acc-docs',
       title: 'Dokumenty',
@@ -152,6 +153,15 @@ export function AppSidebar() {
       ],
     },
   ]
+  // Moduły dodatkowe wyłączone w wybranej firmie znikają z menu (Ustawienia programu → Moduły)
+  const moduleAccess = useCompanyAccess(activeCompany?.id)
+  const moduleVisible = (href: string) => {
+    const m = moduleForPath(href)
+    return !m || moduleOn(moduleAccess, m)
+  }
+  const accountantNavGroups = allAccountantNavGroups
+    .map(group => ({ ...group, items: group.items.filter(item => moduleVisible(item.href)) }))
+    .filter(group => group.items.length > 0)
   // Podświetlamy jedną pozycję: najdłuższy adres pasujący do bieżącej strony (także podstrony)
   const activeAccountantHref = [...accountantTopItems, ...accountantNavGroups.flatMap(g => g.items)]
     .map(item => item.href)
@@ -219,11 +229,13 @@ export function AppSidebar() {
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => !item.area || (companyAccess?.view[item.area] ?? false)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href)),
     }))
     .filter(group => group.items.length > 0)
   const visibleTopItems = clientTopItems.filter(item =>
-    item.siMsk
+    !moduleVisible(item.href)
+      ? false
+      : item.siMsk
       ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
       : !item.area || (companyAccess?.view[item.area] ?? false),
   )

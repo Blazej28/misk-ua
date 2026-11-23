@@ -6,7 +6,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 // This automatically shows blue checkmarks on sender's phone
 export async function POST(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId)
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId, { module: 'whatsapp' })
   if (__g.error) return __g.error
   try {
     const { messageId, messageSid } = await request.json()

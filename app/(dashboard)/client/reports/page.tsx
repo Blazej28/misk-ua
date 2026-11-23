@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { BarChart3, Building, FolderKanban, Loader2, PieChart, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
@@ -225,9 +226,11 @@ export default function ClientReportsPage() {
           <TabsTrigger value="expenses" className="gap-1.5">
             <PieChart className="h-4 w-4" /> Wydatki
           </TabsTrigger>
-          <TabsTrigger value="projects" className="gap-1.5">
-            <FolderKanban className="h-4 w-4" /> Opłacalność projektów
-          </TabsTrigger>
+          <ModuleOnly module="projects">
+            <TabsTrigger value="projects" className="gap-1.5">
+              <FolderKanban className="h-4 w-4" /> Opłacalność projektów
+            </TabsTrigger>
+          </ModuleOnly>
           <TabsTrigger value="overhead" className="gap-1.5">
             <Building className="h-4 w-4" /> Koszty ogólne na miesiąc
           </TabsTrigger>

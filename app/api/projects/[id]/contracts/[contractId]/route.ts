@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
   if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
-  const g = await guardCompany(x.project.company_id)
+  const g = await guardCompany(x.project.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   if (request.nextUrl.searchParams.get('download') && x.contract.storage_path) {
     const supabase = createServiceRoleClient()
@@ -47,7 +47,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
   if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
-  const g = await guardCompany(x.project.company_id, 'invoices')
+  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const merged = { ...x.contract, ...body }
@@ -99,7 +99,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
   if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
-  const g = await guardCompany(x.project.company_id, 'invoices')
+  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('project_contracts').delete().eq('id', contractId)

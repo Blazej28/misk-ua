@@ -27,7 +27,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const p = await loadProject(id)
   if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
-  const g = await guardCompany(p.company_id)
+  const g = await guardCompany(p.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const [invoices, costs] = await Promise.all([projectInvoices([id]), projectCosts([id])])
@@ -65,7 +65,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params
   const p = await loadProject(id)
   if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
-  const g = await guardCompany(p.company_id, 'invoices')
+  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
@@ -114,7 +114,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const p = await loadProject(id)
   if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
-  const g = await guardCompany(p.company_id, 'invoices')
+  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('projects').delete().eq('id', id)

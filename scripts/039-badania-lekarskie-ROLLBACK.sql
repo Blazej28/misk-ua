@@ -1,4 +1,4 @@
--- Wycofanie 039. Skany orzeczeń zostają jako „inne”, powiadomienia o badaniach i umowach przechodzą na „reminder”.
+-- Wycofanie 040. Skany orzeczeń zostają jako „inne”, powiadomienia o badaniach i umowach przechodzą na „reminder”.
 BEGIN;
 UPDATE public.attendance_worker_documents SET kind = 'other' WHERE kind = 'medical';
 ALTER TABLE public.attendance_worker_documents DROP CONSTRAINT IF EXISTS attendance_worker_documents_kind_check;

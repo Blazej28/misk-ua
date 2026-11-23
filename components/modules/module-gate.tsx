@@ -1,0 +1,49 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { PowerOff } from 'lucide-react'
+import { useApp } from '@/lib/context'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { moduleForPath, moduleLabel } from '@/lib/modules'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+
+/**
+ * Strona modułu wyłączonego w wybranej firmie (np. wejście z zakładki albo starego linku)
+ * pokazuje informację zamiast treści. Serwer i tak odrzuca zapytania tego modułu.
+ */
+export function ModuleGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const { activeCompany } = useApp()
+  const module = moduleForPath(pathname ?? '')
+  const access = useCompanyAccess(module ? activeCompany?.id : null)
+  if (!module || moduleOn(access, module)) return <>{children}</>
+
+  const canEdit = !!access && (access.isSuperAdmin || access.role === 'company_owner')
+  return (
+    <div className="mx-auto max-w-xl py-10">
+      <Card>
+        <CardContent className="flex items-start gap-4 p-6">
+          <div className="rounded-xl bg-muted p-2.5">
+            <PowerOff className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <div className="space-y-2">
+            <p className="font-semibold">Moduł „{moduleLabel(module)}” jest wyłączony</p>
+            <p className="text-sm text-muted-foreground">
+              W firmie {activeCompany?.name ?? ''} ten moduł nie jest używany. Dane nie zostały usunięte – wrócą po ponownym
+              włączeniu modułu.
+            </p>
+            {canEdit ? (
+              <Button asChild size="sm">
+                <Link href="/settings/program#moduly">Włącz w Ustawieniach programu</Link>
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">Włączyć go może właściciel firmy w Ustawieniach programu.</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
