@@ -354,7 +354,7 @@ export default function AttendancePage() {
           </div>
           <TabsList>
             <TabsTrigger value="month">
-              <ClipboardList className="mr-2 h-4 w-4" /> {periodLabel(period)}
+              <ClipboardList className="mr-2 h-4 w-4" /> Godziny i wydruk
             </TabsTrigger>
             <TabsTrigger value="workers">
               <Users className="mr-2 h-4 w-4" /> Kartoteka ({workers.length})

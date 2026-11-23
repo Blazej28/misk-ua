@@ -53,6 +53,22 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ url: data.signedUrl })
   }
 
+  // ?companyId=…&kind=contract → pliki wszystkich osób firmy (np. umowy na stronie Umowy)
+  const companyId = sp.get('companyId')
+  if (companyId && !sp.get('workerId')) {
+    const auth = await requireHrAccess(companyId)
+    if (auth.error) return auth.error
+    let q = supabase
+      .from('attendance_worker_documents')
+      .select('id, worker_id, name, kind, mime_type, size_bytes, created_at')
+      .eq('company_id', companyId)
+    const kind = sp.get('kind')
+    if (kind && KINDS.includes(kind)) q = q.eq('kind', kind)
+    const { data, error } = await q.order('created_at', { ascending: false }).limit(1000)
+    if (error) return jsonError(500, 'Nie udało się wczytać dokumentów')
+    return NextResponse.json({ files: data ?? [] })
+  }
+
   const workerId = sp.get('workerId')
   const g = await workerAccess(workerId)
   if (g.error) return g.error

@@ -21,7 +21,30 @@ interface Generated {
   bill_number: string
 }
 
-const KIND_LABELS: Record<string, string> = {
+/** Wysyła plik prosto do magazynu (podpisany adres) i zapisuje go w dokumentach osoby. */
+export async function uploadWorkerFile(workerId: string, file: File, kind: string) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Plik może mieć najwyżej 20 MB')
+  const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents', {
+    method: 'POST',
+    body: JSON.stringify({ worker_id: workerId, action: 'prepare', file_name: file.name, size: file.size }),
+  })
+  const { error } = await createClient()
+    .storage.from('invoice-attachments')
+    .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
+  if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
+  await api('/api/hr/attendance/documents', {
+    method: 'POST',
+    body: JSON.stringify({ worker_id: workerId, action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type, size: file.size, kind }),
+  })
+}
+
+/** Otwiera plik w nowej karcie (podpisany link na 5 minut). */
+export async function openWorkerFile(id: string) {
+  const { url } = await api<{ url: string }>(`/api/hr/attendance/documents?id=${id}&download=1`)
+  window.open(url, '_blank')
+}
+
+export const KIND_LABELS: Record<string, string> = {
   contract: 'Umowa',
   annex: 'Aneks',
   pit2: 'PIT-2',
@@ -61,18 +84,7 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
     if (file.size > 20 * 1024 * 1024) return toast.error('Plik może mieć najwyżej 20 MB')
     setBusy(true)
     try {
-      const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents', {
-        method: 'POST',
-        body: JSON.stringify({ worker_id: workerId, action: 'prepare', file_name: file.name, size: file.size }),
-      })
-      const { error } = await createClient()
-        .storage.from('invoice-attachments')
-        .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
-      if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
-      await api('/api/hr/attendance/documents', {
-        method: 'POST',
-        body: JSON.stringify({ worker_id: workerId, action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type, size: file.size, kind }),
-      })
+      await uploadWorkerFile(workerId, file, kind)
       toast.success('Dodano dokument')
       await load()
     } catch (e) {
