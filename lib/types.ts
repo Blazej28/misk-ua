@@ -1571,6 +1571,7 @@ export interface InsurancePolicy {
   status: InsurancePolicyStatus
   insurer_name: string            // Nazwa towarzystwa ubezpieczeniowego (np. PZU, ERGO Hestia)
   insured_object?: string         // Przedmiot ubezpieczenia (np. nr rejestracyjny auta, adres nieruchomości)
+  vehicle_id?: string | null      // Auto z modułu Pojazdy (koszt polisy liczy się w kosztach auta)
   start_date: string              // Data początku polisy (YYYY-MM-DD)
   end_date: string                // Data końca polisy / wygaśnięcia (YYYY-MM-DD)
   premium_amount: number          // Składka roczna (brutto)

@@ -56,7 +56,7 @@ export function reminderMessage(
   return { title, body }
 }
 
-async function financeEmails(companyId: string): Promise<string[]> {
+export async function financeEmails(companyId: string): Promise<string[]> {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')

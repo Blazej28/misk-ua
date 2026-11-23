@@ -1,0 +1,24 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { cleanEventInput } from '@/lib/vehicles/input'
+import { applyServiceEvent } from '@/lib/vehicles/apply'
+
+/** POST /api/vehicles/[id]/events — ręczny wpis: tankowanie, olej, przegląd, serwis, opony, inny koszt. */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'documents', module: 'vehicles' })
+  if (g.error) return g.error
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const { fields, error: invalid } = cleanEventInput(b, false)
+  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('vehicle_events')
+    .insert({ ...fields, status: 'done', vehicle_id: id, company_id: g.companyId, source: 'manual', created_by: g.access.user.id })
+    .select('*')
+    .single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await applyServiceEvent(id, data, typeof b.next_inspection_date === 'string' ? b.next_inspection_date : null)
+  return NextResponse.json({ event: data })
+}

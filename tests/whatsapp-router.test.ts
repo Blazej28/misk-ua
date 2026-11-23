@@ -54,7 +54,7 @@ describe('rodzaj dokumentu', () => {
 describe('router', () => {
   it('pomoc ma najwyższy priorytet, a moduł może się dopisać', async () => {
     ensureWhatsAppActions()
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'message', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual(['help', 'message', 'fuel', 'document'])
     const r = await routeWhatsApp(ctx('pomoc'))
     expect(r?.intent).toBe('help')
 

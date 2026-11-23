@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Layers, Tags } from 'lucide-react'
+import { Car, Layers, Tags } from 'lucide-react'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from './category-ui'
@@ -19,27 +19,38 @@ export function InvoiceCategoryPicker({
   companyId: string
   initial: string | null
   onChange?: (categoryId: string | null) => void
-  /** categories: kategoria kosztu (category_id); scopes: zakres prac (scope_id) */
-  kind?: 'categories' | 'scopes'
+  /** categories: kategoria kosztu (category_id); scopes: zakres prac (scope_id); vehicles: auto (vehicle_id, moduł Pojazdy) */
+  kind?: 'categories' | 'scopes' | 'vehicles'
 }) {
   const isCat = kind === 'categories'
-  const field = isCat ? 'category_id' : 'scope_id'
-  const noneLabel = isCat ? 'Bez kategorii' : 'Bez zakresu'
+  const isVeh = kind === 'vehicles'
+  const field = isCat ? 'category_id' : isVeh ? 'vehicle_id' : 'scope_id'
+  const noneLabel = isCat ? 'Bez kategorii' : isVeh ? 'Bez auta' : 'Bez zakresu'
+  const label = isCat ? 'Kategoria kosztu' : isVeh ? 'Auto' : 'Zakres'
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [value, setValue] = useState(initial ?? 'none')
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let off = false
-    fetch(`/api/invoicing/${kind}?company_id=${companyId}`)
-      .then(r => (r.ok ? r.json() : { categories: [] }))
-      .then(d => {
-        if (!off) setCategories(d.categories ?? [])
+    const url = isVeh ? `/api/vehicles?company_id=${companyId}&archived=1` : `/api/invoicing/${kind}?company_id=${companyId}`
+    fetch(url)
+      .then(r => (r.ok ? r.json() : {}))
+      .then((d: { vehicles?: unknown[]; categories?: CategoryRow[] }) => {
+        if (off) return
+        setLoaded(true)
+        if (isVeh) {
+          const vs = (d.vehicles ?? []) as { id: string; registration: string; make: string | null; model: string | null; archived_at: string | null }[]
+          setCategories(
+            vs.map((v, i) => ({ id: v.id, name: [v.registration, v.make, v.model].filter(Boolean).join(' '), color: 'slate', sort_order: i, archived: !!v.archived_at })),
+          )
+        } else setCategories(d.categories ?? [])
       })
       .catch(() => {})
     return () => {
       off = true
     }
-  }, [companyId, kind])
+  }, [companyId, kind, isVeh])
 
   const change = async (v: string) => {
     const prev = value
@@ -50,8 +61,8 @@ export function InvoiceCategoryPicker({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ [field]: v === 'none' ? null : v }),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (isCat ? 'Nie zapisano kategorii' : 'Nie zapisano zakresu'))
-      toast.success(isCat ? 'Zapisano kategorię' : 'Zapisano zakres')
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Nie zapisano: ${label.toLowerCase()}`)
+      toast.success(isCat ? 'Zapisano kategorię' : isVeh ? 'Przypisano do auta' : 'Zapisano zakres')
       onChange?.(v === 'none' ? null : v)
     } catch (e) {
       setValue(prev)
@@ -59,11 +70,14 @@ export function InvoiceCategoryPicker({
     }
   }
 
+  // Firma bez aut: wybór auta nie jest potrzebny
+  if (isVeh && (!loaded || categories.length === 0)) return null
+
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 print:hidden">
       <span className="flex items-center gap-2 text-sm font-medium">
-        {isCat ? <Tags className="h-4 w-4 text-muted-foreground" /> : <Layers className="h-4 w-4 text-muted-foreground" />}{' '}
-        {isCat ? 'Kategoria kosztu' : 'Zakres'}
+        {isCat ? <Tags className="h-4 w-4 text-muted-foreground" /> : isVeh ? <Car className="h-4 w-4 text-muted-foreground" /> : <Layers className="h-4 w-4 text-muted-foreground" />}{' '}
+        {label}
       </span>
       <Select value={value} onValueChange={change}>
         <SelectTrigger className="h-9 w-[16rem]">
@@ -81,8 +95,8 @@ export function InvoiceCategoryPicker({
           ))}
         </SelectContent>
       </Select>
-      <Link href={isCat ? '/settings/program#kategorie' : '/settings/program#zakresy'} className="text-xs text-primary hover:underline">
-        {isCat ? 'Edytuj kategorie' : 'Edytuj zakresy'}
+      <Link href={isCat ? '/settings/program#kategorie' : isVeh ? '/client/vehicles' : '/settings/program#zakresy'} className="text-xs text-primary hover:underline">
+        {isCat ? 'Edytuj kategorie' : isVeh ? 'Pojazdy' : 'Edytuj zakresy'}
       </Link>
     </div>
   )

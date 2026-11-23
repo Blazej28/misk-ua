@@ -26,6 +26,7 @@ interface Meta {
   company_id: string
   category_id?: string | null
   scope_id?: string | null
+  vehicle_id?: string | null
   project_id?: string | null
   cost_split?: boolean
   cost_spread?: string | null
@@ -158,6 +159,7 @@ export default function KsefInvoicePreviewPage({
           {projectsOn && !meta.cost_split && (
             <InvoiceCategoryPicker kind="scopes" invoiceId={id} companyId={meta.company_id} initial={meta.scope_id ?? null} />
           )}
+          <InvoiceCategoryPicker kind="vehicles" invoiceId={id} companyId={meta.company_id} initial={meta.vehicle_id ?? null} />
           <InvoiceCostSpreadPicker
             invoiceId={id}
             companyId={meta.company_id}
