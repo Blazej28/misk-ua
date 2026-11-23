@@ -251,7 +251,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/invoices/settings">
+            <Link href="/settings/invoices">
               <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
             </Link>
           </Button>

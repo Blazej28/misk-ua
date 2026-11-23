@@ -135,7 +135,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
           ) : (
             <>
               Nie przeniesiono jeszcze faktur z innego programu. Zrobisz to w{' '}
-              <Link href="/invoices/settings?tab=import" className="underline">
+              <Link href="/settings/invoices?tab=import" className="underline">
                 Ustawieniach faktur
               </Link>
               .

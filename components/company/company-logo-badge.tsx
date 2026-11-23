@@ -30,7 +30,7 @@ export function CompanyLogoBadge({ companyId, companyName }: { companyId?: strin
   if (!logo) return null
   return (
     <Link
-      href="/invoices/settings"
+      href="/settings/invoices"
       title={companyName ? `Logo: ${companyName}` : 'Logo firmy'}
       className="sidebar-brand-text mt-4 flex group-data-[collapsible=icon]:hidden h-14 items-center justify-center rounded-xl bg-white p-2 shadow-sm ring-1 ring-black/5"
     >
