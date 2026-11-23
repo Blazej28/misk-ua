@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { LOCKED_KSEF_STATUSES } from '@/lib/invoicing/invoice-service'
@@ -13,6 +14,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
   const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
+  after(() => checkCompanyIfClosed(inv.company_id))
   if (LOCKED_KSEF_STATUSES.includes(inv.ksef_status)) {
     return NextResponse.json(
       { error: 'Faktury przyjętej przez KSeF nie można anulować. Wystaw fakturę korygującą do zera.' },

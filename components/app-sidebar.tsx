@@ -107,41 +107,71 @@ export function AppSidebar() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
-  // Menu księgowej w czterech grupach. Pozycje prowadzą tylko do działających ekranów.
-  const accountantNavItems: { title: string; icon: LucideIcon; href: string; badge: number | null; section: string }[] = [
-    { title: 'Panel księgowej', icon: LayoutDashboard, href: '/', badge: null, section: 'KSIĘGOWOŚĆ' },
-    { title: 'Moi klienci', icon: Building2, href: '/companies', badge: null, section: 'KSIĘGOWOŚĆ' },
-    { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals', badge: null, section: 'KSIĘGOWOŚĆ' },
-    { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef', badge: null, section: 'KSIĘGOWOŚĆ' },
-    { title: 'Wszystkie dokumenty', icon: FolderOpen, href: '/all-documents', badge: null, section: 'KSIĘGOWOŚĆ' },
-    { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists', badge: null, section: 'KSIĘGOWOŚĆ' },
-    // Faktury, bank i podatki aktywnej firmy
-    { title: 'Faktury', icon: FileText, href: '/invoices', badge: null, section: 'FAKTURY I PODATKI' },
-    { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', badge: null, section: 'FAKTURY I PODATKI' },
-    { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', badge: null, section: 'FAKTURY I PODATKI' },
-    { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', badge: null, section: 'FAKTURY I PODATKI' },
-    { title: 'Zobowiązania podatkowe', icon: Calculator, href: '/tax-obligations', badge: null, section: 'FAKTURY I PODATKI' },
-    // Kontakt z klientami
-    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge, section: 'KOMUNIKACJA' },
-    { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp', badge: null, section: 'KOMUNIKACJA' },
-    { title: 'Centrum AI', icon: Bot, href: '/ai-center', badge: null, section: 'KOMUNIKACJA' },
-    { title: 'SI MSK', icon: Sparkles, href: '/si-msk', badge: null, section: 'KOMUNIKACJA' },
-    { title: 'Powiadomienia', icon: Bell, href: '/client/notifications', badge: null, section: 'KOMUNIKACJA' },
-    // Kadry
-    { title: 'Kadry', icon: Users2, href: '/hr', badge: null, section: 'KADRY' },
-    { title: 'Pracownicy', icon: Users, href: '/hr/employees', badge: null, section: 'KADRY' },
-    { title: 'Umowy', icon: FileText, href: '/hr/contracts', badge: null, section: 'KADRY' },
-    { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', badge: null, section: 'KADRY' },
-    { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences', badge: null, section: 'KADRY' },
-    { title: 'Płace', icon: Receipt, href: '/hr/payroll', badge: null, section: 'KADRY' },
-    { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', badge: null, section: 'KADRY' },
+  // Menu księgowej: najczęstsze pozycje na górze, reszta w rozwijanych grupach (jak u klienta)
+  type AccountantNavItem = { title: string; icon: LucideIcon; href: string; badge?: number | null }
+  const accountantTopItems: AccountantNavItem[] = [
+    { title: 'Panel księgowej', icon: LayoutDashboard, href: '/' },
+    { title: 'Moi klienci', icon: Building2, href: '/companies' },
+    { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
+    { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
+    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
   ]
-  const accountantSections = ['KSIĘGOWOŚĆ', 'FAKTURY I PODATKI', 'KOMUNIKACJA', 'KADRY']
+  const accountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
+    {
+      id: 'acc-docs',
+      title: 'Dokumenty',
+      icon: FolderOpen,
+      items: [
+        { title: 'Dokumenty firmy', icon: FolderOpen, href: '/client/documents' },
+        { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
+        { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals' },
+        { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' },
+      ],
+    },
+    {
+      id: 'acc-fin',
+      title: 'Faktury i podatki',
+      icon: FileText,
+      items: [
+        { title: 'Faktury', icon: FileText, href: '/invoices' },
+        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
+        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
+        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
+      ],
+    },
+    {
+      id: 'acc-com',
+      title: 'Komunikacja',
+      icon: MessageSquare,
+      items: [
+        { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
+        { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
+        { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
+        { title: 'SI MSK', icon: Sparkles, href: '/si-msk' },
+      ],
+    },
+    {
+      id: 'acc-hr',
+      title: 'Kadry i płace',
+      icon: Users2,
+      items: [
+        { title: 'Kadry', icon: Users2, href: '/hr' },
+        { title: 'Pracownicy', icon: Users, href: '/hr/employees' },
+        { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
+        { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
+        { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
+        { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
+        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
+      ],
+    },
+  ]
   // Podświetlamy jedną pozycję: najdłuższy adres pasujący do bieżącej strony (także podstrony)
-  const activeAccountantHref = accountantNavItems
+  const activeAccountantHref = [...accountantTopItems, ...accountantNavGroups.flatMap(g => g.items)]
     .map(item => item.href)
     .filter(href => pathname === href || (href !== '/' && pathname.startsWith(href + '/')))
     .sort((a, b) => b.length - a.length)[0]
+  const activeAccountantGroupId = accountantNavGroups.find(g => g.items.some(i => i.href === activeAccountantHref))?.id
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
@@ -279,15 +309,16 @@ export function AppSidebar() {
   )?.id
 
   // Grupa z bieżącą stroną otwiera się sama; pozostałe użytkownik rozwija ręcznie
+  const activeGroupId = viewMode === 'accountant' ? activeAccountantGroupId : activeClientGroupId
   const [openClientGroups, setOpenClientGroups] = useState<string[]>(
-    activeClientGroupId ? [activeClientGroupId] : [],
+    activeGroupId ? [activeGroupId] : [],
   )
   useEffect(() => {
-    if (!activeClientGroupId) return
+    if (!activeGroupId) return
     setOpenClientGroups(prev =>
-      prev.includes(activeClientGroupId) ? prev : [...prev, activeClientGroupId],
+      prev.includes(activeGroupId) ? prev : [...prev, activeGroupId],
     )
-  }, [activeClientGroupId])
+  }, [activeGroupId])
   const toggleClientGroup = (id: string, open: boolean) => {
     setOpenClientGroups(prev =>
       open ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(g => g !== id),
@@ -325,41 +356,73 @@ export function AppSidebar() {
         <SidebarGroup className="pb-0">
           <ModeSwitcher role={currentUser?.role} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>
-        {viewMode === 'accountant' &&
-          accountantSections.map((section, idx) => (
-            <SidebarGroup key={section} className={idx > 0 ? 'pt-0' : undefined}>
-              <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
-                {section}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {accountantNavItems
-                    .filter(item => item.section === section)
-                    .map((item) => (
-                      <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={item.href === activeAccountantHref}
-                          className="nav-item justify-between"
-                        >
-                          <Link href={item.href}>
-                            <span className="flex items-center gap-3">
-                              <item.icon className="h-4 w-4" />
-                              {item.title}
-                            </span>
-                            {item.badge ? (
-                              <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
-                                {item.badge}
-                              </Badge>
-                            ) : null}
-                          </Link>
-                        </SidebarMenuButton>
+        {viewMode === 'accountant' && (
+          <SidebarGroup>
+            <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
+              Biuro rachunkowe
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1">
+                {accountantTopItems.map((item) => (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton asChild isActive={item.href === activeAccountantHref} className="nav-item">
+                      <Link href={item.href}>
+                        <item.icon className="h-4 w-4" />
+                        <span className="flex-1 truncate">{item.title}</span>
+                        {item.badge ? (
+                          <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                            {item.badge}
+                          </Badge>
+                        ) : null}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+                {accountantNavGroups.map((group) => {
+                  const isOpen = openClientGroups.includes(group.id)
+                  const hasActive = group.id === activeAccountantGroupId
+                  return (
+                    <Collapsible
+                      key={group.id}
+                      asChild
+                      open={isOpen}
+                      onOpenChange={(open) => toggleClientGroup(group.id, open)}
+                    >
+                      <SidebarMenuItem>
+                        <CollapsibleTrigger asChild>
+                          <SidebarMenuButton
+                            className="nav-item nav-group"
+                            data-has-active={hasActive && !isOpen ? 'true' : undefined}
+                          >
+                            <group.icon className="h-4 w-4" />
+                            <span className="flex-1 truncate">{group.title}</span>
+                            <ChevronRight
+                              className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
+                            />
+                          </SidebarMenuButton>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <SidebarMenuSub className="nav-sub">
+                            {group.items.map((item) => (
+                              <SidebarMenuSubItem key={item.href}>
+                                <SidebarMenuSubButton asChild isActive={item.href === activeAccountantHref} className="nav-subitem">
+                                  <Link href={item.href}>
+                                    <item.icon className="h-4 w-4" />
+                                    <span>{item.title}</span>
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        </CollapsibleContent>
                       </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+                    </Collapsible>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         {viewMode === 'client' && (
           <SidebarGroup>

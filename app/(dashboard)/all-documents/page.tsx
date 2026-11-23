@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -187,6 +188,9 @@ export default function AllDocumentsPage() {
             Dokumenty przysłane przez WhatsApp ze wszystkich firm
           </p>
         </div>
+        <Button asChild>
+          <Link href="/client/documents">Dodaj dokument do firmy</Link>
+        </Button>
       </div>
 
       {/* Statystyki */}

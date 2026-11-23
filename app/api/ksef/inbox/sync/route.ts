@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { syncCompanyInvoices } from '@/lib/ksef/sync-company'
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
     to: body.date_to,
     subjects: mode === 'days' ? 'auto' : 'both',
   })
+  if (result.created > 0) after(() => checkCompanyIfClosed(companyId))
   const httpStatus = result.rateLimited ? 429 : result.noPermission ? 403 : result.status === 'error' ? 502 : 200
   return NextResponse.json(result, { status: httpStatus })
 }

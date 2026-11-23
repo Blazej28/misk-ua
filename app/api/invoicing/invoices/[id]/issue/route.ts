@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { buildInvoice, issueInvoice, type InvoiceInput } from '@/lib/invoicing/invoice-service'
@@ -13,6 +14,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
   const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
+  after(() => checkCompanyIfClosed(inv.company_id))
   if (inv.status !== 'draft') return NextResponse.json({ error: 'Faktura jest już wystawiona' }, { status: 409 })
 
   const supabase = createServiceRoleClient()

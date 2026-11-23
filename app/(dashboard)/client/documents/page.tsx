@@ -229,7 +229,7 @@ function importToDocument(i: BankImport, companyId: string): Document {
 }
 
 export default function ClientDocumentsPage() {
-  const { activeCompany } = useApp()
+  const { activeCompany, viewMode } = useApp()
   const router = useRouter()
   const [documents, setDocuments] = useState<Document[]>([])
   const [statements, setStatements] = useState<Document[]>([])
@@ -721,7 +721,7 @@ export default function ClientDocumentsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Moje dokumenty
+            {viewMode === 'accountant' ? 'Dokumenty firmy' : 'Moje dokumenty'}
           </h1>
           <p className="text-muted-foreground">
             Dokumenty firmy {activeCompany.name}

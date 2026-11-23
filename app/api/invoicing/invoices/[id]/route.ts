@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -59,6 +60,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
   const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
+  after(() => checkCompanyIfClosed(inv.company_id))
   if (inv.status === 'cancelled') return NextResponse.json({ error: 'Faktura jest anulowana' }, { status: 409 })
   if (LOCKED_KSEF_STATUSES.includes(inv.ksef_status)) {
     return NextResponse.json(
@@ -128,6 +130,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
   const g = await guardCompany(inv.company_id, 'invoices')
   if (g.error) return g.error
+  after(() => checkCompanyIfClosed(inv.company_id))
   // Usunąć można szkic i fakturę, która nie trafiła do KSeF. Faktury w KSeF (lub w trakcie wysyłki)
   // zmienia się tylko korektą.
   if (inv.status !== 'draft' && LOCKED_KSEF_STATUSES.includes(inv.ksef_status)) {

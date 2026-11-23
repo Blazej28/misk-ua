@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
@@ -44,6 +45,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, 'documents'))) {
     return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
   }
+  after(() => checkCompanyIfClosed(invoice.company_id))
 
   const body = await request.json().catch(() => ({}))
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }

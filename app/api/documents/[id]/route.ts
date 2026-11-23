@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { parseAmount, parseDate, projectInCompany, syncTxCoverage } from '@/lib/documents/payment'
@@ -15,6 +16,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
+  after(() => checkCompanyIfClosed(companyId))
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
@@ -92,6 +94,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
+  after(() => checkCompanyIfClosed(companyId))
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase
     .from('documents')

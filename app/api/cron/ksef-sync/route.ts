@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { syncCompanyInvoices, type SyncResult } from '@/lib/ksef/sync-company'
 import { runDueDateBackfill } from '@/lib/invoicing/purchase-due'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 
 /**
  * GET /api/cron/ksef-sync — automatyczne pobieranie faktur z KSeF (etap 1).
@@ -48,6 +49,11 @@ export async function GET(request: NextRequest) {
     } catch (e: unknown) {
       results.push({ companyId: row.company_id, status: 'error', fetched: 0, created: 0, message: (e as Error)?.message })
     }
+  }
+
+  // Nowe faktury w zamkniętych miesiącach: zgłoś księgowej
+  for (const r of results) {
+    if (r.created > 0 && Date.now() - started < TIME_BUDGET_MS + 10_000) await checkCompanyIfClosed(r.companyId)
   }
 
   const dueDates = await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: (e as Error).message }))

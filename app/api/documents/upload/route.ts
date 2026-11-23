@@ -1,5 +1,6 @@
 import { putPrivateFile } from '@/lib/storage/private-blob'
-import { type NextRequest, NextResponse } from 'next/server'
+import { type NextRequest, NextResponse, after } from 'next/server'
+import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
@@ -31,6 +32,7 @@ export async function POST(request: NextRequest) {
   const __fd = await request.clone().formData().catch(() => null)
   const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, { permission: 'documents' })
   if (__g.error) return __g.error
+  after(() => checkCompanyIfClosed((__fd?.get('companyId') as string | null) ?? null))
   const supabase = createServiceRoleClient()
   
   try {
