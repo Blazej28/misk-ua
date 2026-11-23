@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BookCopy, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
+import { BookCopy, Scale, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -135,6 +135,7 @@ export function AppSidebar() {
         { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
         { title: 'Pełna księgowość (spółki)', icon: BookCopy, href: '/ksiegowosc' },
+        { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
       ],
     },
     {
