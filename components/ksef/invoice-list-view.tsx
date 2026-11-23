@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 
 const plnFmt = (n: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
+import { api } from '@/components/invoicing/api'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceImportModal } from './invoice-import-modal'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
@@ -195,15 +196,33 @@ export function InvoiceListView({
   }, [withCategories, activeCompany?.id])
 
   const changeProject = async (invoice: KsefImportedInvoice, projectId: string | null) => {
-    const prev = invoice.project_id ?? null
-    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: projectId } : i)))
+    const prev = { project_id: invoice.project_id ?? null, cost_split: !!invoice.cost_split }
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: projectId, cost_split: false } : i)))
     try {
       await savePurchaseProject(invoice.id, projectId)
       toast.success(projectId ? 'Przypisano koszt do projektu' : 'Ustawiono jako koszt ogólny')
     } catch (e) {
-      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: prev } : i)))
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, ...prev } : i)))
       toast.error((e as Error).message)
     }
+  }
+
+  // „KILKA”: pozycje faktury z osobnym projektem i kategorią (startują z dotychczasowymi)
+  const splitInvoice = async (invoice: KsefImportedInvoice) => {
+    try {
+      await api(`/api/ksef/inbox/${invoice.id}/lines`, { method: 'POST' })
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: null, cost_split: true } : i)))
+      toast.success('Przypisz projekt i kategorię każdej pozycji faktury')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const createProject = async (name: string) => {
+    if (!activeCompany?.id) throw new Error('Wybierz firmę')
+    const p = await createCompanyProject(activeCompany.id, name)
+    setProjects(list => [p, ...list])
+    return p
   }
 
   const createProjectFor = async (invoice: KsefImportedInvoice, name: string) => {
@@ -212,7 +231,7 @@ export function InvoiceListView({
       const p = await createCompanyProject(activeCompany.id, name)
       setProjects(list => [p, ...list])
       await savePurchaseProject(invoice.id, p.id)
-      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: p.id } : i)))
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, project_id: p.id, cost_split: false } : i)))
       toast.success(`Utworzono projekt „${p.name}” i przypisano koszt`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -585,6 +604,8 @@ export function InvoiceListView({
         projects={withCategories ? projects : undefined}
         onProjectChange={withCategories ? changeProject : undefined}
         onProjectCreate={withCategories ? createProjectFor : undefined}
+        onSplit={withCategories ? splitInvoice : undefined}
+        onCreateProject={withCategories ? createProject : undefined}
         onDueDateChange={withCategories ? changeDueDate : undefined}
         groupBySeller={groupBySeller}
         invoices={invoices}

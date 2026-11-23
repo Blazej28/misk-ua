@@ -11,6 +11,7 @@ export interface ProjectChoice {
 }
 
 const NEW = '__new__'
+const SPLIT = '__split__'
 
 /**
  * Lista projektów z opcją „+ Dodaj projekt…”: po wyborze pokazuje pole na nazwę,
@@ -24,6 +25,8 @@ export function ProjectSelect({
   emptyLabel = '— bez projektu —',
   compact = false,
   disabled = false,
+  split,
+  onSplit,
 }: {
   projects: ProjectChoice[]
   value: string | null
@@ -32,6 +35,10 @@ export function ProjectSelect({
   emptyLabel?: string
   compact?: boolean
   disabled?: boolean
+  /** Faktura podzielona na pozycje: pokazuje wybrane „KILKA” */
+  split?: boolean
+  /** Gdy podane: opcja „KILKA” (każda pozycja faktury z osobnym projektem) */
+  onSplit?: () => void | Promise<unknown>
 }) {
   const [name, setName] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -81,13 +88,19 @@ export function ProjectSelect({
 
   return (
     <select
-      className={`${h} w-full min-w-0 truncate rounded-md border bg-background px-2 ${value ? '' : 'text-muted-foreground'}`}
-      value={value ?? ''}
+      className={`${h} w-full min-w-0 truncate rounded-md border bg-background px-2 ${value || split ? '' : 'text-muted-foreground'}`}
+      value={split ? SPLIT : (value ?? '')}
       disabled={disabled || saving}
       onClick={e => e.stopPropagation()}
-      onChange={e => (e.target.value === NEW ? setName('') : onChange(e.target.value || null))}
+      onChange={e => {
+        const v = e.target.value
+        if (v === NEW) setName('')
+        else if (v === SPLIT) onSplit?.()
+        else onChange(v || null)
+      }}
     >
       <option value="">{emptyLabel}</option>
+      {onSplit && <option value={SPLIT}>KILKA (wg pozycji)</option>}
       {projects.map(p => (
         <option key={p.id} value={p.id}>
           {p.name}

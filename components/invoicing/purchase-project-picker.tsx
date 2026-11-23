@@ -6,6 +6,8 @@ import { FolderKanban } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from './api'
 import { ProjectSelect, type ProjectChoice } from './project-select'
+import type { CategoryRow } from './category-ui'
+import { InvoiceLinesSplit } from '@/components/ksef/invoice-lines-split'
 
 /** Zapisuje projekt faktury zakupowej (null = koszt ogólny). */
 export async function savePurchaseProject(invoiceId: string, projectId: string | null) {
@@ -22,10 +24,35 @@ export async function createCompanyProject(companyId: string, name: string) {
 }
 
 /** Przypisanie faktury zakupowej do projektu albo pozostawienie jej jako koszt ogólny. */
-export function PurchaseProjectPicker({ invoiceId, companyId, initial }: { invoiceId: string; companyId: string; initial: string | null }) {
+export function PurchaseProjectPicker({
+  invoiceId,
+  companyId,
+  initial,
+  split = false,
+  onSplitChange,
+}: {
+  invoiceId: string
+  companyId: string
+  initial: string | null
+  /** Faktura podzielona na pozycje („KILKA”) */
+  split?: boolean
+  onSplitChange?: (split: boolean) => void
+}) {
   const [projects, setProjects] = useState<ProjectChoice[]>([])
+  const [categories, setCategories] = useState<CategoryRow[]>([])
   const [value, setValue] = useState<string | null>(initial)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!split) return
+    let off = false
+    api<{ categories: CategoryRow[] }>(`/api/invoicing/categories?company_id=${companyId}`)
+      .then(r => !off && setCategories(r.categories))
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [companyId, split])
 
   useEffect(() => {
     let off = false
@@ -43,6 +70,7 @@ export function PurchaseProjectPicker({ invoiceId, companyId, initial }: { invoi
     setBusy(true)
     try {
       await savePurchaseProject(invoiceId, pid)
+      onSplitChange?.(false)
       toast.success(pid ? 'Przypisano koszt do projektu' : 'Ustawiono jako koszt ogólny')
     } catch (e) {
       setValue(prev)
@@ -58,6 +86,7 @@ export function PurchaseProjectPicker({ invoiceId, companyId, initial }: { invoi
       setProjects(prev => [p, ...prev])
       await savePurchaseProject(invoiceId, p.id)
       setValue(p.id)
+      onSplitChange?.(false)
       toast.success(`Utworzono projekt „${p.name}” i przypisano koszt`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -65,19 +94,56 @@ export function PurchaseProjectPicker({ invoiceId, companyId, initial }: { invoi
     }
   }
 
+  const splitNow = async () => {
+    setBusy(true)
+    try {
+      await api(`/api/ksef/inbox/${invoiceId}/lines`, { method: 'POST' })
+      setValue(null)
+      onSplitChange?.(true)
+      toast.success('Przypisz projekt i kategorię każdej pozycji faktury')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 print:hidden">
+    <div className="space-y-2 rounded-lg border p-3 print:hidden">
+    <div className="flex flex-wrap items-center gap-3">
       <span className="flex items-center gap-2 text-sm font-medium">
         <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
       </span>
       <div className="w-full sm:w-[20rem]">
-        <ProjectSelect projects={projects} value={value} onChange={change} onCreate={create} emptyLabel="Koszt ogólny (bez projektu)" disabled={busy} />
+        <ProjectSelect
+          projects={projects}
+          value={value}
+          onChange={change}
+          onCreate={create}
+          emptyLabel="Koszt ogólny (bez projektu)"
+          disabled={busy}
+          split={split}
+          onSplit={onSplitChange ? splitNow : undefined}
+        />
       </div>
-      {value && (
+      {value && !split && (
         <Link href={`/invoices/projects/${value}`} className="text-xs text-primary hover:underline">
           Otwórz projekt
         </Link>
       )}
+    </div>
+    {split && (
+      <InvoiceLinesSplit
+        invoiceId={invoiceId}
+        categories={categories}
+        projects={projects}
+        onCreateProject={async name => {
+          const p = await createCompanyProject(companyId, name)
+          setProjects(prev => [p, ...prev])
+          return p
+        }}
+      />
+    )}
     </div>
   )
 }

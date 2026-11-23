@@ -24,6 +24,7 @@ interface Meta {
   company_id: string
   category_id?: string | null
   project_id?: string | null
+  cost_split?: boolean
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -138,8 +139,14 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
-          <InvoiceCategoryPicker invoiceId={id} companyId={meta.company_id} initial={meta.category_id ?? null} />
-          <PurchaseProjectPicker invoiceId={id} companyId={meta.company_id} initial={meta.project_id ?? null} />
+          {!meta.cost_split && <InvoiceCategoryPicker invoiceId={id} companyId={meta.company_id} initial={meta.category_id ?? null} />}
+          <PurchaseProjectPicker
+            invoiceId={id}
+            companyId={meta.company_id}
+            initial={meta.project_id ?? null}
+            split={!!meta.cost_split}
+            onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
+          />
           <PurchaseBankPanel id={id} />
         </div>
       )}

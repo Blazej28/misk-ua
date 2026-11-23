@@ -98,6 +98,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!proj || proj.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 400 })
       update.project_id = String(body.project_id)
     }
+    // Jeden projekt dla całej faktury kończy podział na pozycje („KILKA”)
+    if (invoice.cost_split) {
+      const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', id)
+      if (del.error) return NextResponse.json({ error: del.error.message }, { status: 400 })
+      update.cost_split = false
+    }
   }
 
   if (body.booking) {

@@ -31,6 +31,19 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServiceRoleClient()
 
+  const categoryParam = sp.get('category')
+  let splitIds: string[] = []
+  if (categoryParam && categoryParam !== 'all' && categoryParam !== 'none') {
+    if (!/^[0-9a-f-]{36}$/i.test(categoryParam)) return NextResponse.json({ error: 'Zła kategoria' }, { status: 400 })
+    const { data } = await supabase
+      .from('invoice_line_allocations')
+      .select('invoice_id')
+      .eq('company_id', companyId)
+      .eq('category_id', categoryParam)
+      .limit(2000)
+    splitIds = [...new Set((data ?? []).map(r => r.invoice_id as string))]
+  }
+
   // Wspólne filtry dla listy i podsumowania
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const applyFilters = (q: any) => {
@@ -41,8 +54,13 @@ export async function GET(request: NextRequest) {
     if (status && status !== 'all') q = q.eq('status', status)
     if (sp.get('payment') === 'unpaid') q = q.neq('payment_status', 'paid')
     const category = sp.get('category')
-    if (category === 'none') q = q.is('category_id', null)
-    else if (category && category !== 'all') q = q.eq('category_id', category)
+    if (category === 'none') q = q.is('category_id', null).eq('cost_split', false)
+    else if (category && category !== 'all') {
+      // Także faktury podzielone na pozycje, których któraś pozycja ma tę kategorię
+      q = splitIds.length
+        ? q.or(`and(category_id.eq.${category},cost_split.eq.false),id.in.(${splitIds.join(',')})`)
+        : q.eq('category_id', category).eq('cost_split', false)
+    }
     const dateFrom = sp.get('dateFrom')
     if (dateFrom) q = q.gte('issue_date', dateFrom)
     const dateTo = sp.get('dateTo')

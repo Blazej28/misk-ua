@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { groupLinesByInvoiceProject } from './line-allocations-core'
 import { addYearsMonths, paymentSummary, recalcPayments, tableFor, toTarget, TARGET_COLUMNS, type InvoiceRef, type PaymentTarget } from './payments'
 
 export interface Project {
@@ -106,19 +107,46 @@ export interface ProjectCost {
   vat_amount: number
   gross_amount: number
   payment_status: string | null
+  /** Faktura podzielona na pozycje („KILKA”): kwoty to suma pozycji tego projektu */
+  split?: boolean
+  /** Nazwy pozycji przypisanych do projektu (tylko przy podziale) */
+  lines?: string[]
 }
 
-/** Faktury zakupowe (koszty) przypisane do projektów. Bez projektu = koszt ogólny firmy. */
+const COST_COLUMNS = 'id, project_id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, payment_status'
+
+/**
+ * Faktury zakupowe (koszty) przypisane do projektów. Bez projektu = koszt ogólny firmy.
+ * Faktura podzielona na pozycje trafia do każdego projektu z sumą swoich pozycji.
+ */
 export async function projectCosts(projectIds: string[]): Promise<ProjectCost[]> {
   if (!projectIds.length) return []
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
-    .from('ksef_imported_invoices')
-    .select('id, project_id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, payment_status')
-    .in('project_id', projectIds)
-    .eq('subject_type', 'Subject2')
-    .order('issue_date', { ascending: true })
-  return (data ?? []) as ProjectCost[]
+  const [whole, parts] = await Promise.all([
+    supabase.from('ksef_imported_invoices').select(COST_COLUMNS).in('project_id', projectIds).eq('subject_type', 'Subject2'),
+    supabase
+      .from('invoice_line_allocations')
+      .select('invoice_id, project_id, name, net_amount, gross_amount, ksef_imported_invoices!inner(' + COST_COLUMNS + ', cost_split)')
+      .in('project_id', projectIds)
+      .eq('ksef_imported_invoices.cost_split', true),
+  ])
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const partRows = (parts.data ?? []) as any[]
+  const invById = new Map<string, Record<string, unknown>>()
+  for (const r of partRows) invById.set(r.invoice_id, r.ksef_imported_invoices)
+  const split: ProjectCost[] = groupLinesByInvoiceProject(partRows).map(g => {
+    const inv = invById.get(g.invoice_id) as unknown as ProjectCost
+    return {
+      ...inv,
+      project_id: g.project_id,
+      net_amount: g.net,
+      gross_amount: g.gross,
+      vat_amount: round2(g.gross - g.net),
+      split: true,
+      lines: g.names,
+    }
+  })
+  return [...((whole.data ?? []) as ProjectCost[]), ...split].sort((a, b) => String(a.issue_date ?? '').localeCompare(String(b.issue_date ?? '')))
 }
 
 export function costTotals(costs: ProjectCost[]) {
