@@ -2,16 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadCostItems, loadProjectRevenues } from '@/lib/reports/data'
-import { expensesByCategory, overheadForYear, projectProfitability } from '@/lib/reports/cost-spread'
+import { expensesByCategory, expensesByScope, filterByScope, overheadForYear, projectProfitability } from '@/lib/reports/cost-spread'
 
 export const dynamic = 'force-dynamic'
 
 const isDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 
 /**
- * GET /api/client/reports?company_id=…&from=YYYY-MM-DD&to=YYYY-MM-DD&year=YYYY
+ * GET /api/client/reports?company_id=…&from=YYYY-MM-DD&to=YYYY-MM-DD&year=YYYY&scope=all|none|<id>
  * Zestawienia panelu klienta (kwoty netto):
- *  - expenses: wydatki według kategorii w okresie from..to (po dacie faktury),
+ *  - expenses / expensesByScope: wydatki według kategorii / zakresu w okresie from..to (po dacie faktury),
+ *    scope zawęża wydatki i koszty ogólne do jednego zakresu (opłacalność projektów zawsze liczy całość),
  *  - projects: opłacalność projektów (przychody, koszty, marża; cały czas trwania projektu),
  *  - overhead: koszty ogólne (bez projektu) rozłożone na miesiące roku i średnia miesięczna.
  */
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabase = createServiceRoleClient()
-    const [{ items, categories }, projectsRes] = await Promise.all([
+    const [{ items, categories, scopes }, projectsRes] = await Promise.all([
       // Wszystkie koszty: marża projektu obejmuje cały projekt, a koszty rozłożone mogą zaczynać się lata wcześniej
       loadCostItems(companyId!, '2000-01-01'),
       supabase
@@ -46,12 +47,16 @@ export async function GET(request: NextRequest) {
       projects.map(p => p.id),
     )
     const cats = categories.map(c => ({ id: c.id, name: c.name, color: c.color }))
+    const scope = sp.get('scope') || 'all'
+    const scoped = filterByScope(items, scope)
     return NextResponse.json({
-      period: { from, to, year },
+      period: { from, to, year, scope },
       categories,
-      expenses: expensesByCategory(items, cats, from, to),
+      scopes,
+      expenses: expensesByCategory(scoped, cats, from, to),
+      expensesByScope: expensesByScope(scoped, scopes, from, to),
       projects: projectProfitability(projects, revenues, items),
-      overhead: overheadForYear(items, cats, year, today.slice(0, 7)),
+      overhead: overheadForYear(scoped, cats, year, today.slice(0, 7)),
     })
   } catch (e) {
     return dbError((e as Error).message)

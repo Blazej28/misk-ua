@@ -8,7 +8,7 @@ import { linesFromFa, type LineAllocation } from '@/lib/invoicing/line-allocatio
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const LINE_COLUMNS = 'line_no, name, quantity, unit, vat_rate, net_amount, gross_amount, project_id, category_id'
+const LINE_COLUMNS = 'line_no, name, quantity, unit, vat_rate, net_amount, gross_amount, project_id, category_id, scope_id'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -19,7 +19,7 @@ async function load(ctx: Ctx, write: boolean) {
   const supabase = createServiceRoleClient()
   const { data: invoice } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, company_id, ksef_number, xml_content, due_date, subject_type, project_id, category_id, cost_split, net_amount, gross_amount')
+    .select('id, company_id, ksef_number, xml_content, due_date, subject_type, project_id, category_id, scope_id, cost_split, net_amount, gross_amount')
     .eq('id', id)
     .maybeSingle()
   if (!invoice) return { error: NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 }) }
@@ -47,7 +47,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   if (saved.length) return NextResponse.json({ cost_split: !!invoice.cost_split, lines: saved })
   try {
     const xml = await ensureInvoiceXml(invoice)
-    const lines = linesFromFa(parseFaXml(xml).lines, invoice).map(l => ({ ...l, project_id: null, category_id: null }))
+    const lines = linesFromFa(parseFaXml(xml).lines, invoice).map(l => ({ ...l, project_id: null, category_id: null, scope_id: null }))
     return NextResponse.json({ cost_split: !!invoice.cost_split, lines })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 })
@@ -76,6 +76,7 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
       invoice_id: invoice.id,
       project_id: invoice.project_id ?? null,
       category_id: invoice.category_id ?? null,
+      scope_id: invoice.scope_id ?? null,
     }))
     const { error } = await supabase.from('invoice_line_allocations').upsert(rows, { onConflict: 'invoice_id,line_no', ignoreDuplicates: true })
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
@@ -89,7 +90,7 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   return NextResponse.json({ cost_split: true, lines })
 }
 
-/** PATCH — body { line_no, project_id?, category_id? } (null = koszt ogólny / bez kategorii). */
+/** PATCH — body { line_no, project_id?, category_id?, scope_id? } (null = koszt ogólny / bez kategorii). */
 export async function PATCH(request: NextRequest, ctx: Ctx) {
   const r = await load(ctx, true)
   if (r.error) return r.error
@@ -105,6 +106,15 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
       const { data: p } = await supabase.from('projects').select('company_id').eq('id', String(body.project_id)).maybeSingle()
       if (!p || p.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 400 })
       update.project_id = String(body.project_id)
+    }
+  }
+  if (body.scope_id !== undefined) {
+    if (body.scope_id === null || body.scope_id === '') update.scope_id = null
+    else {
+      const { data: sc } = await supabase.from('invoice_scopes').select('company_id, archived_at').eq('id', String(body.scope_id)).maybeSingle()
+      if (!sc || sc.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 400 })
+      if (sc.archived_at) return NextResponse.json({ error: 'Ten zakres jest zarchiwizowany' }, { status: 400 })
+      update.scope_id = String(body.scope_id)
     }
   }
   if (body.category_id !== undefined) {

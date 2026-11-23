@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
+import { DictSelect } from '@/components/invoicing/dict-select'
 import { api } from '@/components/invoicing/api'
 import type { LineAllocation } from '@/lib/invoicing/line-allocations-core'
 
@@ -13,16 +14,19 @@ const money = (n: number) => Number(n ?? 0).toLocaleString('pl-PL', { minimumFra
 
 /**
  * Pozycje faktury zakupowej podzielonej na projekty („KILKA”):
- * każda pozycja ma własny projekt (pusto = koszt ogólny) i własną kategorię.
+ * każda pozycja ma własny projekt (pusto = koszt ogólny), własną kategorię i zakres.
  */
 export function InvoiceLinesSplit({
   invoiceId,
   categories,
+  scopes = [],
   projects,
   onCreateProject,
 }: {
   invoiceId: string
   categories: CategoryRow[]
+  /** Zakresy firmy; lista „Zakres” przy pozycji pokazuje się, gdy firma ma zakresy */
+  scopes?: CategoryRow[]
   projects: ProjectChoice[]
   onCreateProject: (name: string) => Promise<ProjectChoice>
 }) {
@@ -42,7 +46,7 @@ export function InvoiceLinesSplit({
     }
   }, [invoiceId])
 
-  const save = async (line: LineAllocation, patch: Partial<Pick<LineAllocation, 'project_id' | 'category_id'>>) => {
+  const save = async (line: LineAllocation, patch: Partial<Pick<LineAllocation, 'project_id' | 'category_id' | 'scope_id'>>) => {
     const prev = lines
     setLines(ls => ls?.map(l => (l.line_no === line.line_no ? { ...l, ...patch } : l)) ?? ls)
     setBusy(line.line_no)
@@ -129,6 +133,11 @@ export function InvoiceLinesSplit({
                 </SelectContent>
               </Select>
             </div>
+            {scopes.length > 0 && (
+              <div className="w-[10rem] shrink-0">
+                <DictSelect items={scopes} value={l.scope_id} noneLabel="Bez zakresu" disabled={busy === l.line_no} onChange={v => save(l, { scope_id: v })} />
+              </div>
+            )}
             <div className="w-[10rem] shrink-0">
               <ProjectSelect
                 compact

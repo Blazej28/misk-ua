@@ -106,6 +106,8 @@ export interface CostItem {
   start: string
   net: number
   category_id: string | null
+  /** Zakres prac (invoice_scopes); brak = bez zakresu */
+  scope_id?: string | null
   project_id: string | null
   spread: SpreadSetting & { source: 'invoice' | 'category' | 'default' }
 }
@@ -117,15 +119,40 @@ export interface CategoryInfo {
 }
 
 export const NO_CATEGORY = { id: 'none', name: 'Bez kategorii', color: 'slate' }
+export const NO_SCOPE = { id: 'none', name: 'Bez zakresu', color: 'slate' }
+
+/** Koszty z wybranym zakresem: 'all' = wszystkie, 'none' = bez zakresu, id = ten zakres. */
+export function filterByScope(items: CostItem[], scope: string | null | undefined): CostItem[] {
+  if (!scope || scope === 'all') return items
+  if (scope === 'none') return items.filter(it => !it.scope_id)
+  return items.filter(it => it.scope_id === scope)
+}
+
+/** Wydatki według zakresu w okresie (po dacie faktury), netto, od największej. */
+export function expensesByScope(items: CostItem[], scopes: CategoryInfo[], from: string, to: string) {
+  return expensesBy(items, scopes, from, to, it => it.scope_id ?? null, NO_SCOPE)
+}
 
 /** Wydatki według kategorii w okresie (po dacie faktury), netto, od największej. */
 export function expensesByCategory(items: CostItem[], categories: CategoryInfo[], from: string, to: string) {
-  const byId = new Map(categories.map(c => [c.id, c]))
+  return expensesBy(items, categories, from, to, it => it.category_id, NO_CATEGORY)
+}
+
+function expensesBy(
+  items: CostItem[],
+  groups: CategoryInfo[],
+  from: string,
+  to: string,
+  key: (it: CostItem) => string | null,
+  none: CategoryInfo,
+) {
+  const byId = new Map(groups.map(c => [c.id, c]))
   const rows = new Map<string, { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number }>()
   const invoices = new Set<string>()
   for (const it of items) {
     if (it.date < from || it.date > to) continue
-    const cat = (it.category_id && byId.get(it.category_id)) || NO_CATEGORY
+    const k = key(it)
+    const cat = (k && byId.get(k)) || none
     const r = rows.get(cat.id) ?? { id: cat.id, name: cat.name, color: cat.color, net: 0, count: 0, project: 0, overhead: 0 }
     r.net += it.net
     r.count += 1

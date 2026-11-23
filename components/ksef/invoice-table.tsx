@@ -22,6 +22,7 @@ import {
 import { Fragment, useMemo, useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
+import { DictSelect } from '@/components/invoicing/dict-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
 import { InvoiceLinesSplit } from './invoice-lines-split'
@@ -62,6 +63,9 @@ interface InvoiceTableProps {
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
   categories?: CategoryRow[]
   onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
+  /** Gdy podane i niepuste: pod kategorią wybór zakresu prac */
+  scopes?: CategoryRow[]
+  onScopeChange?: (invoice: KsefImportedInvoice, scopeId: string | null) => void
   /** Gdy podane: pod kategorią wybór projektu (pusto = koszt ogólny) z „+ Dodaj projekt…” */
   projects?: ProjectChoice[]
   onProjectChange?: (invoice: KsefImportedInvoice, projectId: string | null) => void
@@ -87,6 +91,8 @@ export function InvoiceTable({
   onTogglePaid,
   categories,
   onCategoryChange,
+  scopes,
+  onScopeChange,
   projects,
   onProjectChange,
   onProjectCreate,
@@ -290,6 +296,9 @@ export function InvoiceTable({
             </SelectContent>
           </Select>
           )}
+          {!split && !!scopes?.length && !!onScopeChange && (
+            <DictSelect items={scopes} value={invoice.scope_id} noneLabel="Bez zakresu" onChange={v => onScopeChange(invoice, v)} />
+          )}
           {showProject && (
             <div className="w-[10rem]">
               <ProjectSelect
@@ -356,7 +365,7 @@ export function InvoiceTable({
     {open && (
       <TableRow className="bg-muted/20 hover:bg-muted/20">
         <TableCell colSpan={cols} className="pt-0 whitespace-normal">
-          <InvoiceLinesSplit invoiceId={invoice.id} categories={categories ?? []} projects={projects ?? []} onCreateProject={onCreateProject!} />
+          <InvoiceLinesSplit invoiceId={invoice.id} categories={categories ?? []} scopes={scopes ?? []} projects={projects ?? []} onCreateProject={onCreateProject!} />
         </TableCell>
       </TableRow>
     )}

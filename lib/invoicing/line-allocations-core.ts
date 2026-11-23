@@ -11,6 +11,8 @@ export interface LineAllocation {
   gross_amount: number
   project_id: string | null
   category_id: string | null
+  /** Zakres prac (invoice_scopes) */
+  scope_id?: string | null
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
