@@ -64,6 +64,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { useApp } from '@/lib/context'
+import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -76,27 +77,11 @@ export function AppSidebar() {
   const pathname = usePathname()
   const { currentUser, viewMode, setViewMode, activeCompany, activeRole, userCompanies } = useApp()
   
-  // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (odświeżane co minutę)
-  const [messageCounts, setMessageCounts] = useState<{ unread: number; to_sign: number } | null>(null)
+  // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (wspólny licznik z nagłówkiem)
+  const messageCounts = useUnreadMessages(activeCompany?.id)
   useEffect(() => {
-    const companyId = activeCompany?.id
-    if (!companyId) {
-      setMessageCounts(null)
-      return
-    }
-    let cancelled = false
-    const load = () =>
-      fetch(`/api/messages/unread?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-        .then(r => (r.ok ? r.json() : null))
-        .then(d => !cancelled && d && setMessageCounts({ unread: d.unread ?? 0, to_sign: d.to_sign ?? 0 }))
-        .catch(() => {})
-    load()
-    const t = setInterval(load, 60_000)
-    return () => {
-      cancelled = true
-      clearInterval(t)
-    }
-  }, [activeCompany?.id, pathname])
+    refreshUnreadMessages()
+  }, [pathname])
   const messageBadge = messageCounts && messageCounts.unread + messageCounts.to_sign > 0 ? messageCounts.unread + messageCounts.to_sign : null
 
   const getInitials = (name: string) => {
@@ -376,7 +361,7 @@ export function AppSidebar() {
                         <item.icon className="h-4 w-4" />
                         <span className="flex-1 truncate">{item.title}</span>
                         {item.badge ? (
-                          <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                          <Badge variant="secondary" className="bg-red-600 text-white text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
                             {item.badge}
                           </Badge>
                         ) : null}
@@ -448,7 +433,7 @@ export function AppSidebar() {
                         <item.icon className="h-4 w-4" />
                         <span className="flex-1 truncate">{item.title}</span>
                         {item.badge ? (
-                          <Badge variant="secondary" className="bg-sidebar-primary text-sidebar-primary-foreground text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
+                          <Badge variant="secondary" className="bg-red-600 text-white text-xs px-1.5 py-0.5 min-w-[20px] justify-center">
                             {item.badge}
                           </Badge>
                         ) : null}
