@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BookCopy, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
+import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -98,6 +98,7 @@ export function AppSidebar() {
   const accountantTopItems: AccountantNavItem[] = [
     { title: 'Panel księgowej', icon: LayoutDashboard, href: '/' },
     { title: 'Moi klienci', icon: Building2, href: '/companies' },
+    { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
@@ -123,6 +124,7 @@ export function AppSidebar() {
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
         { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
       ],
     },
