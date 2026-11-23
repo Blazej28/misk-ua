@@ -11,6 +11,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
+import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from '@/components/insurance/policy-files'
 import { 
   Plus, Search, Filter, Download, Eye, MoreHorizontal, AlertTriangle, Loader2,
   Shield, Calendar, Banknote, Phone, Mail, FileText, TrendingUp, AlertCircle
@@ -25,6 +27,10 @@ export default function InsurancePoliciesPage() {
   const [policies, setPolicies] = useState<InsurancePolicy[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [fileBusy, setFileBusy] = useState(false)
+  const [policyFile, setPolicyFile] = useState<PolicyFile | null>(null)
+  const [paymentFile, setPaymentFile] = useState<PolicyFile | null>(null)
+  const [paymentLater, setPaymentLater] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<InsurancePolicyType | 'all'>('all')
   const [filterStatus, setFilterStatus] = useState<InsurancePolicyStatus | 'all'>('all')
@@ -71,7 +77,11 @@ export default function InsurancePoliciesPage() {
   const handleAddPolicy = async () => {
     if (!activeCompany) return
     if (!formData.policy_number.trim() || !formData.policy_type || !formData.insurer_name.trim() || !formData.end_date) {
-      toast.error('Uzupełnij numer polisy, ubezpieczyciela i datę końca')
+      toast.error('Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
+      return
+    }
+    if (!paymentFile && !paymentLater) {
+      toast.error('Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”')
       return
     }
 
@@ -82,7 +92,12 @@ export default function InsurancePoliciesPage() {
         body: JSON.stringify({
           ...formData,
           company_id: activeCompany.id,
-          source: 'manual',
+          source: policyFile ? 'upload' : 'manual',
+          document_url: policyFile?.url ?? null,
+          document_name: policyFile?.name ?? null,
+          payment_confirmation_url: paymentFile?.url ?? null,
+          payment_confirmation_name: paymentFile?.name ?? null,
+          payment_later: !paymentFile && paymentLater,
         }),
       })
 
@@ -107,6 +122,9 @@ export default function InsurancePoliciesPage() {
           notes: '',
           reminders_enabled: true,
         })
+        setPolicyFile(null)
+        setPaymentFile(null)
+        setPaymentLater(false)
         await fetchPolicies()
       } else {
         toast.error(result.error || 'Nie udało się dodać polisy')
@@ -333,9 +351,25 @@ export default function InsurancePoliciesPage() {
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          <Badge variant={policy.status === 'active' ? 'default' : policy.status === 'expiring_soon' ? 'secondary' : 'destructive'}>
-                            {INSURANCE_POLICY_STATUS_LABELS[policy.status]}
-                          </Badge>
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge variant={policy.status === 'active' ? 'default' : policy.status === 'expiring_soon' ? 'secondary' : 'destructive'}>
+                              {INSURANCE_POLICY_STATUS_LABELS[policy.status]}
+                            </Badge>
+                            {policy.payment_confirmation_url ? (
+                              <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="text-xs text-green-700 hover:underline">
+                                Zapłacona (potwierdzenie)
+                              </a>
+                            ) : (
+                              <>
+                                <Badge variant="destructive">Brak potwierdzenia płatności</Badge>
+                                <AttachPaymentButton
+                                  companyId={activeCompany.id}
+                                  policyId={policy.id}
+                                  onDone={f => setPolicies(ps => ps.map(p => (p.id === policy.id ? { ...p, payment_confirmation_url: f.url, payment_confirmation_name: f.name } : p)))}
+                                />
+                              </>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex gap-2">
@@ -364,10 +398,25 @@ export default function InsurancePoliciesPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj nową polisę ubezpieczeniową</DialogTitle>
-            <DialogDescription>Uzupełnij dane polisy</DialogDescription>
+            <DialogDescription>Dodaj plik polisy, a AI uzupełni puste pola. Możesz też wpisać dane ręcznie.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            <PolicyFileField
+              companyId={activeCompany.id}
+              kind="policy"
+              label="Plik polisy"
+              value={policyFile}
+              onChange={setPolicyFile}
+              onBusyChange={setFileBusy}
+              onExtracted={ex =>
+                setFormData(f => {
+                  const r = fillEmpty(f, ex, { policy_type: 'oc_auto', premium_frequency: 'annual' })
+                  if (r.filled) toast.success(`AI uzupełniło ${r.filled} pól z pliku — sprawdź je przed zapisem`)
+                  return r.form
+                })
+              }
+            />
             {/* Dane polisy */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -513,12 +562,31 @@ export default function InsurancePoliciesPage() {
               />
             </div>
 
+            <div className="space-y-2 rounded-md border p-3">
+              <PolicyFileField
+                companyId={activeCompany.id}
+                kind="payment"
+                label="Potwierdzenie płatności"
+                hint="Wymagane: przelew, potwierdzenie z banku albo zdjęcie paragonu"
+                required={!paymentLater}
+                value={paymentFile}
+                onChange={setPaymentFile}
+                onBusyChange={setFileBusy}
+              />
+              {!paymentFile && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
+                  Dołączę potwierdzenie później (polisa będzie oznaczona „Brak potwierdzenia płatności”)
+                </label>
+              )}
+            </div>
+
             {/* Przyciski */}
             <div className="flex gap-2 pt-4 border-t">
               <Button variant="outline" onClick={() => setIsAddOpen(false)} className="flex-1">
                 Anuluj
               </Button>
-              <Button onClick={handleAddPolicy} className="flex-1 bg-blue-600 hover:bg-blue-700">
+              <Button onClick={handleAddPolicy} disabled={fileBusy} className="flex-1 bg-blue-600 hover:bg-blue-700">
                 <Plus className="h-4 w-4 mr-2" />
                 Dodaj polisę
               </Button>

@@ -10,7 +10,9 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff } from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
+import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from '@/components/insurance/policy-files'
+import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff, FileText, Receipt } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 import type { InsurancePolicy, InsurancePolicyType } from '@/lib/types'
@@ -22,6 +24,10 @@ export default function ClientInsurancePage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [fileBusy, setFileBusy] = useState(false)
+  const [policyFile, setPolicyFile] = useState<PolicyFile | null>(null)
+  const [paymentFile, setPaymentFile] = useState<PolicyFile | null>(null)
+  const [paymentLater, setPaymentLater] = useState(false)
   const emptyForm = () => ({
     policy_number: '',
     policy_type: 'oc_auto' as InsurancePolicyType,
@@ -57,7 +63,11 @@ export default function ClientInsurancePage() {
   const handleAddPolicy = async () => {
     if (!activeCompany) return
     if (!formData.policy_number.trim() || !formData.insurer_name.trim() || !formData.end_date) {
-      toast.error('Uzupełnij numer polisy, ubezpieczyciela i datę końca')
+      toast.error(policyFile ? 'AI nie odczytało wszystkiego z pliku — uzupełnij numer polisy, ubezpieczyciela i datę końca' : 'Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
+      return
+    }
+    if (!paymentFile && !paymentLater) {
+      toast.error('Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”')
       return
     }
 
@@ -69,7 +79,12 @@ export default function ClientInsurancePage() {
         body: JSON.stringify({
           ...formData,
           company_id: activeCompany.id,
-          source: 'manual',
+          source: policyFile ? 'upload' : 'manual',
+          document_url: policyFile?.url ?? null,
+          document_name: policyFile?.name ?? null,
+          payment_confirmation_url: paymentFile?.url ?? null,
+          payment_confirmation_name: paymentFile?.name ?? null,
+          payment_later: !paymentFile && paymentLater,
         }),
       })
       const data = await response.json().catch(() => ({}))
@@ -78,6 +93,9 @@ export default function ClientInsurancePage() {
         toast.success('Polisa dodana pomyślnie')
         setIsAddOpen(false)
         setFormData(emptyForm())
+        setPolicyFile(null)
+        setPaymentFile(null)
+        setPaymentLater(false)
         await fetchPolicies()
       } else {
         toast.error(data.error || 'Nie udało się dodać polisy')
@@ -104,7 +122,18 @@ export default function ClientInsurancePage() {
     }
   }
 
+  const onExtracted = (ex: Parameters<typeof fillEmpty>[1]) => {
+    const base = emptyForm()
+    setFormData(f => {
+      const r = fillEmpty(f, ex, { policy_type: base.policy_type, start_date: base.start_date })
+      if (r.filled) toast.success(`AI uzupełniło ${r.filled} pól z pliku — sprawdź je przed zapisem`)
+      else toast.info('Pola były już wypełnione — dane z pliku nie zmieniły formularza')
+      return r.form
+    })
+  }
+
   const expiringSoon = policies.filter(p => p.status === 'expiring_soon').length
+  const unpaid = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled').length
 
   if (!activeCompany) {
     return <Alert><AlertDescription>Wybierz firmę</AlertDescription></Alert>
@@ -128,6 +157,15 @@ export default function ClientInsurancePage() {
           <AlertTriangle className="h-4 w-4 text-yellow-600" />
           <AlertDescription className="text-yellow-800">
             {expiringSoon} polis wygasa w ciągu 30 dni
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {unpaid > 0 && (
+        <Alert className="border-red-200 bg-red-50">
+          <Receipt className="h-4 w-4 text-red-600" />
+          <AlertDescription className="text-red-800">
+            {unpaid === 1 ? '1 polisa nie ma' : `${unpaid} polis nie ma`} potwierdzenia płatności. Dołącz je na karcie polisy.
           </AlertDescription>
         </Alert>
       )}
@@ -188,6 +226,30 @@ export default function ClientInsurancePage() {
                     )}
                   </div>
 
+                  <div className="space-y-2 pt-2 border-t text-sm">
+                    {policy.document_url && (
+                      <a href={policy.document_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline">
+                        <FileText className="h-4 w-4" /> {policy.document_name || 'Plik polisy'}
+                      </a>
+                    )}
+                    {policy.payment_confirmation_url ? (
+                      <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-green-700 hover:underline">
+                        <Receipt className="h-4 w-4" /> Potwierdzenie płatności{policy.payment_confirmation_name ? `: ${policy.payment_confirmation_name}` : ''}
+                      </a>
+                    ) : (
+                      <div className="space-y-2">
+                        <Badge variant="destructive">Brak potwierdzenia płatności</Badge>
+                        <div>
+                          <AttachPaymentButton
+                            companyId={activeCompany.id}
+                            policyId={policy.id}
+                            onDone={f => setPolicies(ps => ps.map(p => (p.id === policy.id ? { ...p, payment_confirmation_url: f.url, payment_confirmation_name: f.name } : p)))}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {policy.agent_name && (
                     <div className="pt-2 border-t">
                       <p className="text-xs font-medium mb-2">Agent ubezpieczeniowy</p>
@@ -218,12 +280,23 @@ export default function ClientInsurancePage() {
       )}
 
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj polisę</DialogTitle>
+            <DialogDescription>Dodaj plik polisy, a AI uzupełni puste pola. Możesz też wpisać dane ręcznie.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            <PolicyFileField
+              companyId={activeCompany.id}
+              kind="policy"
+              label="Plik polisy"
+              value={policyFile}
+              onChange={setPolicyFile}
+              onExtracted={onExtracted}
+              onBusyChange={setFileBusy}
+            />
+
             <div>
               <Label>Numer polisy *</Label>
               <Input
@@ -305,11 +378,30 @@ export default function ClientInsurancePage() {
               />
             </div>
 
+            <div className="space-y-2 rounded-md border p-3">
+              <PolicyFileField
+                companyId={activeCompany.id}
+                kind="payment"
+                label="Potwierdzenie płatności"
+                hint="Wymagane: przelew, potwierdzenie z banku albo zdjęcie paragonu"
+                required={!paymentLater}
+                value={paymentFile}
+                onChange={setPaymentFile}
+                onBusyChange={setFileBusy}
+              />
+              {!paymentFile && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
+                  Dołączę potwierdzenie później (polisa będzie oznaczona „Brak potwierdzenia płatności”)
+                </label>
+              )}
+            </div>
+
             <div className="flex gap-2 pt-4">
               <Button variant="outline" onClick={() => setIsAddOpen(false)} className="flex-1">
                 Anuluj
               </Button>
-              <Button onClick={handleAddPolicy} disabled={isSaving} className="flex-1 bg-blue-600">
+              <Button onClick={handleAddPolicy} disabled={isSaving || fileBusy} className="flex-1 bg-blue-600">
                 {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Dodaj
               </Button>

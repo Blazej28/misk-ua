@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
 
-import { cleanPolicyInput } from '@/lib/insurance/policy-input'
+import { cleanPolicyInput, cleanFileUrl } from '@/lib/insurance/policy-input'
+import { fillEmpty } from '@/components/insurance/policy-files'
 import { dueReminder, daysUntil, reminderMessage, todayInPoland } from '@/lib/insurance/reminders'
 
 describe('cleanPolicyInput (Dodaj polisę)', () => {
@@ -14,6 +15,7 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     end_date: '2027-01-31',
     premium_amount: '',
     source: 'manual',
+    payment_later: true,
   }
 
   it('formularz klienta bez daty początku: przyjmuje dzisiejszą datę', () => {
@@ -40,6 +42,40 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
   it('wymaga daty końca i poprawnej kolejności dat', () => {
     expect(cleanPolicyInput({ ...clientForm, end_date: '' }).error).toContain('data końca')
     expect(cleanPolicyInput({ ...clientForm, start_date: '2027-02-01' }).error).toContain('wcześniejsza')
+  })
+
+  it('potwierdzenie płatności jest wymagane, chyba że „dołączę później”', () => {
+    const { payment_later: _, ...noPayment } = clientForm
+    expect(cleanPolicyInput(noPayment, false, 'c1').error).toContain('potwierdzenie płatności')
+    const ok = cleanPolicyInput({ ...noPayment, payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf' }, false, 'c1')
+    expect(ok.error).toBeUndefined()
+    expect(ok.fields.payment_confirmed_at).toBeTruthy()
+  })
+
+  it('plik tylko z katalogu tej firmy', () => {
+    expect(cleanFileUrl('/api/files/documents/c1/polisy/a.pdf', 'c1')).toBe('/api/files/documents/c1/polisy/a.pdf')
+    expect(cleanFileUrl('/api/files/documents/c2/polisy/a.pdf', 'c1')).toBeNull()
+    expect(cleanFileUrl('https://evil.example/a.pdf', 'c1')).toBeNull()
+    expect(cleanFileUrl('/api/files/documents/c1/../c2/a.pdf', 'c1')).toBeNull()
+    expect(cleanPolicyInput({ ...clientForm, payment_confirmation_url: '/api/files/documents/c2/x.pdf' }, false, 'c1').error).toContain('Nieprawidłowy plik')
+  })
+
+  it('edycja: dołączenie potwierdzenia później', () => {
+    const r = cleanPolicyInput({ id: 'p1', payment_confirmation_url: '/api/files/documents/c1/polisy/p.pdf', payment_confirmation_name: 'p.pdf' }, true, 'c1')
+    expect(r.error).toBeUndefined()
+    expect(r.fields.payment_confirmation_url).toBe('/api/files/documents/c1/polisy/p.pdf')
+    expect(r.fields.payment_confirmation_name).toBe('p.pdf')
+    expect(r.fields).not.toHaveProperty('policy_number')
+  })
+
+  it('AI uzupełnia tylko puste pola formularza', () => {
+    const form = { policy_number: 'MOJ/1', policy_type: 'oc_auto', insurer_name: '', start_date: '2026-11-23', end_date: '', premium_amount: '' }
+    const r = fillEmpty(form, {
+      policy_number: 'AI/9', policy_type: 'oc_firm', insurer_name: 'Allianz', insured_object: null,
+      start_date: '2026-12-01', end_date: '2027-11-30', premium_amount: 1234.5, premium_frequency: 'annual',
+    }, { policy_type: 'oc_auto', start_date: '2026-11-23' })
+    expect(r.form).toEqual({ policy_number: 'MOJ/1', policy_type: 'oc_firm', insurer_name: 'Allianz', start_date: '2026-12-01', end_date: '2027-11-30', premium_amount: '1234.5' })
+    expect(r.filled).toBe(5)
   })
 
   it('edycja: tylko przesłane pola', () => {
