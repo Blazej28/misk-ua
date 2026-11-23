@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
+import { InvoiceLinesSplit } from './invoice-lines-split'
 
 /** Dzisiejsza data lokalnie (YYYY-MM-DD). */
 const localToday = () => {
@@ -65,6 +66,10 @@ interface InvoiceTableProps {
   projects?: ProjectChoice[]
   onProjectChange?: (invoice: KsefImportedInvoice, projectId: string | null) => void
   onProjectCreate?: (invoice: KsefImportedInvoice, name: string) => Promise<unknown>
+  /** Gdy podane: w wyborze projektu opcja „KILKA” — pod fakturą lista pozycji z osobnym projektem i kategorią */
+  onSplit?: (invoice: KsefImportedInvoice) => Promise<unknown>
+  /** Tworzy projekt (bez przypisania) — dla pozycji faktury podzielonej */
+  onCreateProject?: (name: string) => Promise<ProjectChoice>
   /** Gdy podane: pod datą wystawienia pole terminu płatności (zakupy) */
   onDueDateChange?: (invoice: KsefImportedInvoice, dueDate: string | null) => void
   /** Wiersze nagłówków grup według kontrahenta (widok „do zapłaty”) */
@@ -85,6 +90,8 @@ export function InvoiceTable({
   projects,
   onProjectChange,
   onProjectCreate,
+  onSplit,
+  onCreateProject,
   onDueDateChange,
   groupBySeller = false,
 }: InvoiceTableProps) {
@@ -116,6 +123,16 @@ export function InvoiceTable({
   const showType = !fixedSubjectType
   const cols = 8 + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const canSplit = showProject && !!onSplit && !!onCreateProject
+  // Faktury „KILKA” z zwiniętą listą pozycji
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const toggleLines = (id: string) =>
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -177,9 +194,12 @@ export function InvoiceTable({
     }
   }
 
-  const renderRow = (invoice: KsefImportedInvoice) => (
+  const renderRow = (invoice: KsefImportedInvoice) => {
+    const split = canSplit && !!invoice.cost_split
+    const open = split && !collapsed.has(invoice.id)
+    return (
+    <Fragment key={invoice.id}>
     <TableRow
-      key={invoice.id}
       className="cursor-pointer hover:bg-muted/50 transition-colors"
       onClick={() => onRowClick(invoice)}
     >
@@ -237,6 +257,17 @@ export function InvoiceTable({
       </TableCell>
       {showCategory && (
         <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
+          {split ? (
+            <button
+              type="button"
+              onClick={() => toggleLines(invoice.id)}
+              className="flex h-8 w-[10rem] items-center gap-1 rounded-md border border-dashed px-2 text-left text-xs text-muted-foreground hover:bg-muted"
+              title={open ? 'Zwiń pozycje' : 'Pokaż pozycje'}
+            >
+              {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
+              Kategorie wg pozycji
+            </button>
+          ) : (
           <Select
             value={invoice.category_id ?? 'none'}
             onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
@@ -258,6 +289,7 @@ export function InvoiceTable({
               ))}
             </SelectContent>
           </Select>
+          )}
           {showProject && (
             <div className="w-[10rem]">
               <ProjectSelect
@@ -267,6 +299,8 @@ export function InvoiceTable({
                 emptyLabel="Koszt ogólny"
                 onChange={pid => onProjectChange!(invoice, pid)}
                 onCreate={name => onProjectCreate!(invoice, name)}
+                split={split}
+                onSplit={canSplit ? () => onSplit!(invoice) : undefined}
               />
             </div>
           )}
@@ -319,7 +353,16 @@ export function InvoiceTable({
         </DropdownMenu>
       </TableCell>
     </TableRow>
-  )
+    {open && (
+      <TableRow className="bg-muted/20 hover:bg-muted/20">
+        <TableCell colSpan={cols} className="pt-0 whitespace-normal">
+          <InvoiceLinesSplit invoiceId={invoice.id} categories={categories ?? []} projects={projects ?? []} onCreateProject={onCreateProject!} />
+        </TableCell>
+      </TableRow>
+    )}
+    </Fragment>
+    )
+  }
 
   return (
     <div className="@container rounded-lg border border-border overflow-hidden">

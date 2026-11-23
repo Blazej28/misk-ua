@@ -57,6 +57,8 @@ interface Cost {
   net_amount: number
   gross_amount: number
   payment_status: string | null
+  split?: boolean
+  lines?: string[]
 }
 
 const invLink = (i: Inv) => (i.source === 'app' ? `/invoices/sales/${i.id}` : `/ksef/${i.id}?from=invoices`)
@@ -318,11 +320,16 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
               </thead>
               <tbody>
                 {data.costs.map(c => (
-                  <tr key={c.id} className="border-t">
+                  <tr key={c.id + (c.split ? ':split' : '')} className="border-t">
                     <td className="px-3 py-2">
                       <Link href={`/ksef/${c.id}?from=invoices`} className="font-medium text-primary hover:underline">
                         {c.invoice_number ?? 'bez numeru'}
                       </Link>
+                      {c.split && (
+                        <div className="mt-0.5 line-clamp-2 max-w-[18rem] text-xs text-muted-foreground" title={c.lines?.join('\n')}>
+                          <span className="font-medium">Część faktury:</span> {c.lines?.length === 1 ? c.lines[0] : `${c.lines?.length ?? 0} poz. — ${c.lines?.join(', ')}`}
+                        </div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">{c.issue_date}</td>
                     <td className="max-w-[16rem] px-3 py-2">
@@ -342,6 +349,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right">
+                      {!c.split && (
                       <Button
                         size="icon"
                         variant="ghost"
@@ -363,6 +371,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                       >
                         <X className="h-4 w-4" />
                       </Button>
+                      )}
                     </td>
                   </tr>
                 ))}

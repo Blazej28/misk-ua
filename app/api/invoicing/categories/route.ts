@@ -15,14 +15,29 @@ export async function GET(request: NextRequest) {
   try {
     const categories = await listCategories(companyId!)
     const supabase = createServiceRoleClient()
-    const { data } = await supabase
-      .from('ksef_imported_invoices')
-      .select('category_id')
-      .eq('company_id', companyId!)
-      .not('category_id', 'is', null)
-      .limit(20000)
-    const counts = new Map<string, number>()
-    for (const r of data ?? []) counts.set(r.category_id as string, (counts.get(r.category_id as string) ?? 0) + 1)
+    const [{ data }, { data: lines }] = await Promise.all([
+      supabase
+        .from('ksef_imported_invoices')
+        .select('id, category_id')
+        .eq('company_id', companyId!)
+        .not('category_id', 'is', null)
+        .eq('cost_split', false)
+        .limit(20000),
+      // Faktury podzielone na pozycje liczą się w każdej kategorii swoich pozycji
+      supabase
+        .from('invoice_line_allocations')
+        .select('invoice_id, category_id')
+        .eq('company_id', companyId!)
+        .not('category_id', 'is', null)
+        .limit(20000),
+    ])
+    const sets = new Map<string, Set<string>>()
+    for (const r of [...(data ?? []).map(d => ({ invoice_id: d.id as string, category_id: d.category_id as string })), ...(lines ?? [])]) {
+      const k = r.category_id as string
+      if (!sets.has(k)) sets.set(k, new Set())
+      sets.get(k)!.add(r.invoice_id as string)
+    }
+    const counts = new Map([...sets].map(([k, v]) => [k, v.size]))
     return NextResponse.json({ categories: categories.map(c => ({ ...c, invoice_count: counts.get(c.id) ?? 0 })) })
   } catch (e) {
     return dbError((e as Error).message)

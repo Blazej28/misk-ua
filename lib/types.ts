@@ -1610,6 +1610,7 @@ export interface KsefImportedInvoice {
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
   project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)
+  cost_split?: boolean // „KILKA”: projekt i kategoria przypisane do każdej pozycji osobno (invoice_line_allocations)
   
   // Metadata from KSeF
   issue_date?: string // Data wystawienia (YYYY-MM-DD)
