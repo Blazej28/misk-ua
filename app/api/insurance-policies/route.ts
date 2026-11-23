@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
   try {
     const body = (await request.json()) as Record<string, unknown>
-    const { fields, error: invalid } = cleanPolicyInput(body)
+    const { fields, error: invalid } = cleanPolicyInput(body, false, String(body.company_id ?? ''))
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
     const { data, error } = await supabase
@@ -104,7 +104,7 @@ export async function PATCH(request: NextRequest) {
     const body = (await request.json()) as Record<string, unknown>
     const id = body.id as string | undefined
     if (!id) return NextResponse.json({ error: 'id jest wymagane' }, { status: 400 })
-    const { fields, error: invalid } = cleanPolicyInput(body, true)
+    const { fields, error: invalid } = cleanPolicyInput(body, true, __g.companyId)
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
     const updates: Record<string, unknown> = { ...fields, updated_at: new Date().toISOString() }

@@ -9,7 +9,8 @@ export const PREMIUM_FREQUENCIES = ['monthly', 'quarterly', 'annual', 'one_time'
 const SOURCES = ['manual', 'whatsapp', 'upload', 'ai'] as const
 const STATUSES = ['active', 'expiring_soon', 'expired', 'cancelled'] as const
 
-const TEXT_FIELDS = ['policy_number', 'insurer_name', 'insured_object', 'agent_name', 'agent_phone', 'agent_email', 'document_url', 'notes'] as const
+const TEXT_FIELDS = ['policy_number', 'insurer_name', 'insured_object', 'agent_name', 'agent_phone', 'agent_email', 'notes', 'document_name', 'payment_confirmation_name'] as const
+const FILE_FIELDS = ['document_url', 'payment_confirmation_url'] as const
 const DATE_FIELDS = ['start_date', 'end_date', 'next_payment_date'] as const
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -36,14 +37,37 @@ function oneOf<T extends readonly string[]>(v: unknown, list: T): T[number] | nu
 export type PolicyFields = Record<string, string | number | boolean | null>
 
 /**
+ * Plik polisy / potwierdzenia: tylko plik tej firmy w prywatnym Blob (/api/files/documents/<firma>/...),
+ * żeby nie dało się podpiąć cudzego pliku. Bez znanej firmy przyjmujemy dowolny plik z /api/files/documents/.
+ */
+export function cleanFileUrl(v: unknown, companyId?: string | null): string | null {
+  const s = text(v)
+  if (!s || s.includes('..')) return null
+  const prefix = companyId ? `/api/files/documents/${companyId}/` : '/api/files/documents/'
+  return s.startsWith(prefix) ? s : null
+}
+
+/**
  * Zwraca tylko znane pola w poprawnej postaci. `partial` = edycja (pomija pola, których nie ma w żądaniu).
  */
-export function cleanPolicyInput(body: Record<string, unknown>, partial = false): { fields: PolicyFields; error?: string } {
+export function cleanPolicyInput(
+  body: Record<string, unknown>,
+  partial = false,
+  companyId?: string | null,
+): { fields: PolicyFields; error?: string } {
   const out: PolicyFields = {}
   const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k)
 
   for (const k of TEXT_FIELDS) if (!partial || has(k)) out[k] = text(body[k])
   for (const k of DATE_FIELDS) if (!partial || has(k)) out[k] = date(body[k])
+  for (const k of FILE_FIELDS) {
+    if (partial && !has(k)) continue
+    out[k] = cleanFileUrl(body[k], companyId)
+    if (text(body[k]) && !out[k]) return { fields: out, error: 'Nieprawidłowy plik — dodaj go ponownie' }
+  }
+  if (!partial || has('payment_confirmation_url')) out.payment_confirmed_at = out.payment_confirmation_url ? new Date().toISOString() : null
+  if (out.document_url === null && (!partial || has('document_url'))) out.document_name = null
+  if (out.payment_confirmation_url === null && (!partial || has('payment_confirmation_url'))) out.payment_confirmation_name = null
 
   if (!partial || has('premium_amount')) out.premium_amount = money(body.premium_amount) ?? 0
   if (!partial || has('next_payment_amount')) out.next_payment_amount = money(body.next_payment_amount)
@@ -63,6 +87,11 @@ export function cleanPolicyInput(body: Record<string, unknown>, partial = false)
   if ((!partial || has('end_date')) && !out.end_date) missing.push('data końca polisy')
   if (partial && has('start_date') && !out.start_date) missing.push('data początku')
   if (missing.length) return { fields: out, error: `Uzupełnij: ${missing.join(', ')}` }
+
+  // Nowa polisa: potwierdzenie płatności wymagane, chyba że użytkownik świadomie odłoży je na później
+  if (!partial && !out.payment_confirmation_url && body.payment_later !== true) {
+    return { fields: out, error: 'Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”' }
+  }
 
   if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date)) {
     return { fields: out, error: 'Data końca polisy nie może być wcześniejsza niż data początku' }

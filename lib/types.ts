@@ -1585,6 +1585,10 @@ export interface InsurancePolicy {
   reminders_enabled?: boolean     // Przypomnienia 30 i 7 dni przed końcem
   reminder_month_sent_at?: string | null
   reminder_week_sent_at?: string | null
+  document_name?: string | null
+  payment_confirmation_url?: string | null   // Potwierdzenie płatności składki (plik)
+  payment_confirmation_name?: string | null
+  payment_confirmed_at?: string | null
   source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
   created_by?: string
   created_at: string
