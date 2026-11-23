@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
+import { canUseSiMsk, SI_MSK_FORBIDDEN } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
   if (!row || row.user_id !== u.user.id) return jsonError(404, 'Nie znaleziono odpowiedzi')
   const g = await requireCompanyAccess(row.company_id)
   if (g.error) return g.error
+  if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
 
   const patch: Record<string, unknown> = { rated_at: new Date().toISOString() }
   if (rating !== undefined) patch.rating = rating

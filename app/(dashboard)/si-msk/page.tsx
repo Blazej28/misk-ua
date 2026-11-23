@@ -35,14 +35,19 @@ export default function SiMskPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [forbidden, setForbidden] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setMessages([])
+    setForbidden(null)
     if (!companyId) return
     fetch(`/api/si-msk/chat?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => d && setStatus(d))
+      .then(async r => {
+        if (r.status === 403) return setForbidden((await r.json().catch(() => ({}))).error || 'Brak dostępu do SI MSK')
+        const d = r.ok ? await r.json() : null
+        if (d) setStatus(d)
+      })
       .catch(() => {})
   }, [companyId])
 
@@ -80,6 +85,14 @@ export default function SiMskPage() {
     return (
       <div className="flex h-[50vh] items-center justify-center">
         <p className="text-muted-foreground">Wybierz firmę, aby porozmawiać z SI MSK</p>
+      </div>
+    )
+  }
+
+  if (forbidden) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center px-4 text-center">
+        <p className="text-muted-foreground">{forbidden}.</p>
       </div>
     )
   }

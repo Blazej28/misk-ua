@@ -163,7 +163,7 @@ describe('menu: Wiadomości i SI MSK dla każdej roli', () => {
   it('pozycje bez obszaru (widzi je każda rola)', () => {
     const src = read('components/app-sidebar.tsx')
     expect(src).toMatch(/\{ title: 'Wiadomości', icon: Mail, href: '\/messages', badge: messageBadge \}/)
-    expect(src).toMatch(/\{ title: 'SI MSK', icon: Sparkles, href: '\/si-msk' \}/)
+    expect(src).toContain("href: '/si-msk', siMsk: true")
     expect(fs.existsSync(path.join(root, 'app/(dashboard)/messages/page.tsx'))).toBe(true)
     expect(fs.existsSync(path.join(root, 'app/(dashboard)/si-msk/page.tsx'))).toBe(true)
   })
@@ -237,5 +237,24 @@ describe('SI MSK: „nie wiem”, zgłoszenia i oceny', () => {
     expect(sql).toContain('REVOKE ALL ON public.ai_assistant_answers FROM anon, authenticated')
     expect(sql).not.toMatch(/\bDROP\b/)
     expect(read('scripts/036-si-msk-oceny-ROLLBACK.sql')).toContain('DROP TABLE IF EXISTS public.ai_assistant_answers;')
+  })
+})
+
+describe('SI MSK: tylko Właściciel i Księgowa', () => {
+  it('canUseSiMsk', async () => {
+    const { canUseSiMsk } = await import('@/lib/si-msk/scope')
+    expect(canUseSiMsk('company_owner')).toBe(true)
+    expect(canUseSiMsk('accountant')).toBe(true)
+    for (const r of ['company_admin', 'hr', 'invoicer', 'viewer', null]) expect(canUseSiMsk(r)).toBe(false)
+    expect(canUseSiMsk(null, true)).toBe(true)
+  })
+  it('serwer sprawdza rolę w czacie (GET i POST) i w ocenach', () => {
+    expect(read('app/api/si-msk/chat/route.ts').match(/canUseSiMsk\(g\.access\.role, g\.access\.isSuperAdmin\)/g)?.length).toBe(2)
+    expect(read('app/api/si-msk/feedback/route.ts')).toContain('canUseSiMsk(g.access.role, g.access.isSuperAdmin)')
+  })
+  it('menu klienta pokazuje SI MSK tylko tym rolom', () => {
+    const src = read('components/app-sidebar.tsx')
+    expect(src).toContain("{ title: 'SI MSK', icon: Sparkles, href: '/si-msk', siMsk: true }")
+    expect(src).toContain('canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)')
   })
 })

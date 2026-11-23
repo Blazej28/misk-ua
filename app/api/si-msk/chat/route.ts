@@ -3,7 +3,7 @@ import { generateText } from 'ai'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
-import { ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
+import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const g = await requireCompanyAccess(companyId)
   if (g.error) return g.error
+  if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   const sections = siSectionsFor(g.access.role, g.access.permissions, g.access.isSuperAdmin)
   const used = await usage(createServiceRoleClient(), companyId!, g.access.user.id)
   return NextResponse.json(
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
   const companyId = typeof body?.companyId === 'string' ? body.companyId : null
   const g = await requireCompanyAccess(companyId)
   if (g.error) return g.error
+  if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'SI MSK jest chwilowo wyłączona')
 
   const hist = sanitizeHistory(body?.messages)

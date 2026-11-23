@@ -8,6 +8,15 @@ import { canView, roleLabel, type Permission } from '@/lib/team'
  * bo tych danych po prostu nie ma w zapytaniu do modelu.
  */
 
+/** Kto może korzystać z SI MSK: tylko Właściciel i Księgowa w danej firmie (oraz superadmin). */
+export const SI_MSK_ROLES = ['company_owner', 'accountant'] as const
+
+export function canUseSiMsk(role: string | null | undefined, isSuperAdmin = false): boolean {
+  return isSuperAdmin || (SI_MSK_ROLES as readonly string[]).includes(role ?? '')
+}
+
+export const SI_MSK_FORBIDDEN = 'SI MSK jest dostępna tylko dla Właściciela i Księgowej firmy'
+
 export type SiSection = 'sales' | 'costs' | 'taxes' | 'hr' | 'messages'
 
 export const SI_SECTION_LABELS: Record<SiSection, string> = {
