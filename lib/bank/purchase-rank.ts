@@ -56,12 +56,25 @@ export interface SplitPayment {
 
 export function parseSplitPayment(title: string | null | undefined): SplitPayment | null {
   const t = (title ?? '').replace(/\s+/g, ' ')
-  const m = t.match(/\/VAT\/\s*([\d ]+(?:[.,]\d{1,2})?)\s*\/IDC\/\s*([^/]*)\/INV\/\s*(.*?)\s*(?:\/TXT\/|$)/i)
+  // Format standardowy (/VAT/…/IDC/…/INV/…) albo opisowy z wyciągów PKO i innych banków:
+  // „Kwota VAT:36,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 172/07/2026”
+  const m =
+    t.match(/\/VAT\/\s*([\d ]+(?:[.,]\d{1,2})?)\s*\/IDC\/\s*([^/]*)\/INV\/\s*(.*?)\s*(?:\/TXT\/|$)/i) ??
+    t.match(/Kwota VAT:?\s*([\d ]+(?:[.,]\d{1,2})?)\W+ID Dostawcy:?\s*([\d -]+)\W*(?:Nr faktury lub okres zbiorczo[śs]ci:?\s*(.*?)\s*(?:,?\s*Tytu[łl]:.*)?)?$/i)
   if (!m) return null
   const vat = Number(m[1].replace(/\s/g, '').replace(',', '.'))
   if (!Number.isFinite(vat)) return null
   const nip = cleanNip(m[2])
-  return { vat: round2(vat), nip: nip.length === 10 ? nip : null, invoice: m[3].trim() || null }
+  return { vat: round2(vat), nip: nip.length === 10 ? nip : null, invoice: (m[3] ?? '').trim() || null }
+}
+
+/** Numer faktury wskazany w komunikacie MPP, jeśli to konkretna faktura (nie proforma, zamówienie czy zestawienie). */
+function referencedInvoice(mpp: SplitPayment | null): string | null {
+  const ref = mpp?.invoice
+  // Pomijamy proformy, zamówienia, zestawienia, kilka numerów naraz i numery KSeF (NIP-data-…)
+  if (!ref || /PRO ?-?FORMA|ZAM[OÓ]WIE|ZESTAWIE|OKRES|,|^\d{10}-\d{8}-/i.test(ref.trim())) return null
+  const c = compact(ref)
+  return c.length >= 5 && /\d/.test(c) ? c : null
 }
 
 const NO_INVOICE: { reason: string; re: RegExp }[] = [
@@ -101,6 +114,7 @@ export function rankPurchaseCandidates(tx: TxLike, invoices: PurchaseInvoice[]):
   const nips = new Set((`${tx.title ?? ''} ${tx.counterparty_name ?? ''}`.match(/\d[\d -]{8,12}\d/g) ?? []).map(cleanNip).filter(n => n.length === 10))
   if (mpp?.nip) nips.add(mpp.nip)
   const payee = words(tx.counterparty_name || tx.title)
+  const ref = referencedInvoice(mpp)
   const out: PurchaseCandidate[] = []
   for (const inv of invoices) {
     if ((inv.currency || 'PLN') !== (tx.currency || 'PLN')) continue
@@ -122,6 +136,12 @@ export function rankPurchaseCandidates(tx: TxLike, invoices: PurchaseInvoice[]):
         reasons.push('numer faktury (skrócony) w tytule')
       }
     }
+
+    // Przelew wskazuje wprost inną fakturę (np. „Nr faktury: FS 172/07/2026”) — ta faktura raczej nie pasuje
+    const otherInvoice = !!ref && !reasons.some(r => r.startsWith('numer')) && !(num.length >= 3 && ref.includes(num))
+    // Zapłata długo przed wystawieniem faktury to nie zapłata tej faktury (zaliczki trwają zwykle kilka dni)
+    const daysAfterIssue = inv.issue_date && tx.booking_date ? daysBetween(tx.booking_date, inv.issue_date) : 0
+    if (daysAfterIssue < -30) continue
 
     // Kwota: całość brutto albo — przy podzielonej płatności — część netto z rachunku głównego lub sam VAT
     const vat = round2(inv.vat)
@@ -165,8 +185,12 @@ export function rankPurchaseCandidates(tx: TxLike, invoices: PurchaseInvoice[]):
       score += Math.min(20, Math.round((common / sellerWords.size) * 20))
       reasons.push('nazwa odbiorcy')
     }
+    if (otherInvoice) {
+      score -= 30
+      reasons.push('w tytule inny numer faktury')
+    }
     if (inv.issue_date && tx.booking_date) {
-      const d = daysBetween(tx.booking_date, inv.issue_date)
+      const d = daysAfterIssue
       if (d < -7) {
         score -= 15
         reasons.push('zapłata przed wystawieniem faktury')
@@ -206,6 +230,8 @@ export function autoPickPurchase(tx: TxLike, invoices: PurchaseInvoice[]): Purch
   const c = rankPurchaseCandidates(tx, invoices)
   if (!c.length) return null
   const [best, second] = c
+  // Wątpliwe dopasowania zostają tylko jako propozycje
+  if (best.reasons.includes('w tytule inny numer faktury') || best.reasons.includes('zapłata przed wystawieniem faktury')) return null
   if (numberHit(best) && amountHit(best) && (!second || second.score < best.score)) return [best]
   if (amountHit(best) && best.score >= 55 && (!second || second.score <= best.score - 20)) return [best]
   const byNumber = c.filter(numberHit)

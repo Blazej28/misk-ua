@@ -102,3 +102,46 @@ describe('plural', () => {
     expect([1, 2, 5, 12, 22, 25].map(n => plural(n, 'wydatek', 'wydatki', 'wydatków'))).toEqual(['wydatek', 'wydatki', 'wydatków', 'wydatków', 'wydatki', 'wydatków'])
   })
 })
+
+describe('opisowy komunikat MPP i błędne dopasowania (SARDAW)', () => {
+  const sardaw = (o: Partial<PurchaseInvoice>) => inv({ seller_name: 'Firma Handlowo-Usługowa SARDAW Marcin Plichta', seller_nip: '5921843983', ...o })
+  const fs172 = sardaw({ id: 'fs172', number: 'FS 172/07/2026', issue_date: '2026-07-14', net: 450, vat: 36, gross: 486 })
+  const fs32 = sardaw({ id: 'fs32', number: 'FS 32/11/2026', issue_date: '2026-11-02', net: 2450, vat: 196, gross: 2646 })
+  const t = (title: string, amount: number, booking_date: string) =>
+    tx({ title, amount, booking_date, counterparty_name: 'FIRMA HANDLOWO-USŁUGOWA SARDAW MARCIN PLICHTA' })
+
+  it('czyta „Kwota VAT / ID Dostawcy / Nr faktury”', () => {
+    expect(parseSplitPayment('Kwota VAT:36,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 172/07/2026')).toEqual({
+      vat: 36,
+      nip: '5921843983',
+      invoice: 'FS 172/07/2026',
+    })
+  })
+  it('przelew za FS 172/07 nie trafia na FS 32/11 wystawioną 3 miesiące później', () => {
+    const x = t('Kwota VAT:36,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 172/07/2026', -486, '2026-08-03')
+    const c = rankPurchaseCandidates(x, [fs32, fs172])
+    expect(c.map(k => k.id)).toEqual(['fs172'])
+    expect(autoPickPurchase(x, [fs32, fs172])?.[0].id).toBe('fs172')
+    // nawet gdy FS 172/07 jest już zapłacona, FS 32/11 nie jest propozycją
+    expect(rankPurchaseCandidates(x, [fs32])).toEqual([])
+  })
+  it('przelew z marca za FS 169/02 nie trafia na fakturę z lipca o tej samej kwocie', () => {
+    const x = t('Kwota VAT:36,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 169/02/2026', -486, '2026-03-18')
+    expect(rankPurchaseCandidates(x, [fs172])).toEqual([])
+  })
+  it('inny numer w tytule: kandydat z karą i bez automatu', () => {
+    const x = t('Kwota VAT:196,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 99/11/2026', -2646, '2026-11-20')
+    const [c] = rankPurchaseCandidates(x, [fs32])
+    expect(c.reasons).toContain('w tytule inny numer faktury')
+    expect(autoPickPurchase(x, [fs32])).toBeNull()
+  })
+  it('właściwy przelew za FS 32/11 łączy się automatycznie', () => {
+    const x = t('/VAT/196,00/IDC/5921843983/INV/FS 32/11/2026', -2646, '2026-11-20')
+    expect(autoPickPurchase(x, [fs32, fs172])?.[0].id).toBe('fs32')
+  })
+  it('proforma przed fakturą nadal pasuje', () => {
+    const f = sardaw({ id: 'pf', number: 'FS 2565/001/04/2026', issue_date: '2026-04-13', vat: 1933.5, gross: 10340 })
+    const x = t('Kwota VAT:1933,50 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:PRO FORMA 15153/001/04/2026', -10340, '2026-04-08')
+    expect(rankPurchaseCandidates(x, [f])[0]?.id).toBe('pf')
+  })
+})
