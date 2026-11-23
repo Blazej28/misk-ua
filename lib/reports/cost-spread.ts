@@ -280,7 +280,10 @@ export function projectProfitability(
   const revenue = round2(rows.reduce((s, r) => s + r.revenue, 0))
   const costs = round2(rows.reduce((s, r) => s + r.costs, 0))
   return {
-    rows: rows.sort((a, b) => b.margin - a.margin),
+    // W trakcie na górze, potem zakończone i rozliczone; w każdej grupie alfabetycznie
+    rows: rows.sort(
+      (a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }),
+    ),
     totals: { revenue, costs, margin: round2(revenue - costs), marginPct: revenue ? Math.round(((revenue - costs) / revenue) * 1000) / 10 : null },
   }
 }
