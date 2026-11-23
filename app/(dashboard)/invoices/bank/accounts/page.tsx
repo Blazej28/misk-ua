@@ -139,6 +139,24 @@ function BankAccounts() {
     }
   }
 
+  /** „To nie jest rachunek firmy” — z możliwością cofnięcia od razu w komunikacie i później w sekcji „Usunięte rachunki”. */
+  const reject = async (a: Account) => {
+    setBusy(a.id)
+    try {
+      await api(`/api/invoicing/bank-accounts/${a.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'rejected' }) })
+      toast.success(`Usunięto rachunek ${a.name ? `${a.name} ` : ''}${tailOf(a.account_number)} z listy`, {
+        description: 'Przelewy na ten rachunek nie są już traktowane jako własne. Możesz to cofnąć tutaj albo w sekcji „Usunięte rachunki”.',
+        duration: 20000,
+        action: { label: 'Cofnij', onClick: () => patch(a, { status: 'active' }, 'Przywrócono rachunek wraz z przelewami własnymi') },
+      })
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const formCheck = form.account_number.trim() ? checkAccount(form.account_number) : null
   const add = async () => {
     if (!cid || !formCheck?.valid) return
@@ -265,7 +283,7 @@ function BankAccounts() {
                         </Button>
                       )}
                       {a.source === 'detected' && (
-                        <Button size="sm" variant="ghost" onClick={() => patch(a, { status: 'rejected' }, 'Rachunek usunięty z listy. Przelewy na niego nie będą traktowane jako własne.')} disabled={busy === a.id}>
+                        <Button size="sm" variant="ghost" onClick={() => reject(a)} disabled={busy === a.id}>
                           To nie jest rachunek firmy
                         </Button>
                       )}
@@ -275,6 +293,28 @@ function BankAccounts() {
               )
             })}
           </div>
+
+          {rejected.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Usunięte rachunki ({rejected.length})</CardTitle>
+                <p className="text-sm text-muted-foreground">Oznaczone jako „to nie jest rachunek firmy”. Przywrócenie oznacza znowu przelewy na ten rachunek jako własne.</p>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {rejected.map(a => (
+                  <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+                    <div className="min-w-0">
+                      {a.name && <div className="font-medium">{a.name}</div>}
+                      <div className="font-mono tabular-nums break-all">{prettyAccount(a.account_number)}</div>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => patch(a, { status: 'active' }, 'Przywrócono rachunek wraz z przelewami własnymi')} disabled={busy === a.id}>
+                      <Undo2 className="mr-1 h-4 w-4" /> Przywróć
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {(data.unassigned > 0 || data.invalid_counterparty > 0) && (
             <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
@@ -371,19 +411,6 @@ function BankAccounts() {
             </CardContent>
           </Card>
 
-          {rejected.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="text-sm font-medium text-muted-foreground">Oznaczone jako „nie jest rachunkiem firmy”</h2>
-              {rejected.map(a => (
-                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
-                  <span className="font-mono tabular-nums">{prettyAccount(a.account_number)}</span>
-                  <Button size="sm" variant="ghost" onClick={() => patch(a, { status: 'active' }, 'Przywrócono rachunek')} disabled={busy === a.id}>
-                    <Undo2 className="mr-1 h-4 w-4" /> Przywróć
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
         </>
       )}
     </div>

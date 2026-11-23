@@ -66,7 +66,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     upd.status = body.status
     if (body.status === 'rejected') {
       upd.is_default = false
-      upd.kind = 'additional'
+      // Rodzaj (np. VAT) zostaje, żeby „Przywróć” oddało rachunek w tej samej postaci; tylko główny przestaje być główny
+      await supabase.from('company_bank_accounts').update({ kind: 'additional' }).eq('id', id).eq('kind', 'main')
     }
     resync = true
   }
