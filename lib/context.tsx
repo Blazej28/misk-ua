@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { mockUsers } from './mock-data'
 import { canUseAccountantMode, readViewMode, writeViewMode } from './view-mode'
+import { pickActiveCompany, readActiveCompanyId, writeActiveCompanyId } from './active-company'
 import { useDataStore } from './store'
 import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
@@ -240,9 +241,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   }, [currentUser, loadUserCompaniesFromDb])
   
   // Initialize active company when userCompanies changes
+  // Najpierw zapamiętana w przeglądarce firma (jeśli nadal jest dostęp), dopiero potem pierwsza z listy.
   useEffect(() => {
     if (userCompanies.length > 0 && !activeCompany) {
-      setActiveCompanyState(userCompanies[0])
+      setActiveCompanyState(pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null))
     } else if (userCompanies.length > 0 && activeCompany) {
       // Check if active company is still in the list
       const stillExists = userCompanies.find(c => c.id === activeCompany.id)
@@ -252,7 +254,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     } else if (userCompanies.length === 0) {
       setActiveCompanyState(null)
     }
-  }, [userCompanies, activeCompany])
+  }, [userCompanies, activeCompany, currentUser])
   
   // Auto-switch view mode for mock users only (auth users get viewMode from main useEffect)
   useEffect(() => {
@@ -298,7 +300,8 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
 
   const setActiveCompany = useCallback((company: Company) => {
     setActiveCompanyState(company)
-  }, [])
+    if (currentUser) writeActiveCompanyId(currentUser.id, company.id)
+  }, [currentUser])
   
   const switchUser = useCallback((userId: string) => {
     const user = mockUsers.find(u => u.id === userId)
