@@ -70,11 +70,15 @@ type MonthSummary = {
   due?: DueRow[]
   sales: {
     count: number
+    net: number
+    vat: number
     gross: number
     recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
   }
   purchases: {
     count: number
+    net: number
+    vat: number
     gross: number
     recent: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; gross_amount: number; currency: string }[]
   }
@@ -360,21 +364,41 @@ export default function ClientDashboard() {
 
             {/* Liczby miesiąca */}
             {(view.invoices || view.documents) && (
-            <div className="mt-6 grid max-w-2xl grid-cols-2 gap-3">
+            <div className={`mt-6 grid max-w-2xl gap-3 ${view.invoices && view.documents ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
               {view.invoices && (
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.gross ?? 0)}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
                 <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur (aplikacja i KSeF)</p>
+                <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.sales.gross ?? 0)}</p>
               </div>
               )}
               {view.documents && (
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy z KSeF</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.gross ?? 0)}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
                 <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych</p>
+                <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.purchases.gross ?? 0)}</p>
               </div>
               )}
+              {view.invoices && view.documents && (() => {
+                const vatOut = data?.sales.vat ?? 0
+                const vatIn = data?.purchases.vat ?? 0
+                const diff = Math.round((vatOut - vatIn) * 100) / 100
+                return (
+                  <div className="col-span-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 sm:col-span-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT (szacunek)</p>
+                    <p className={`mt-1 text-lg font-bold tabular-nums ${diff > 0 ? 'text-[oklch(0.85_0.15_75)]' : 'text-[oklch(0.82_0.14_160)]'}`}>
+                      {pln(Math.abs(diff))}
+                    </p>
+                    <p className="text-xs text-white/55">{diff > 0 ? 'do zapłaty' : diff < 0 ? 'do zwrotu / przeniesienia' : 'bez dopłaty'}</p>
+                    <div className="mt-1.5 space-y-0.5 text-[11px] text-white/45 tabular-nums">
+                      <p className="flex justify-between gap-2"><span>należny (sprzedaż)</span><span>{pln(vatOut)}</span></p>
+                      <p className="flex justify-between gap-2"><span>naliczony (zakupy)</span><span>{pln(vatIn)}</span></p>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
             )}
           </div>
