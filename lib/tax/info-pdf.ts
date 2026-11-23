@@ -21,7 +21,6 @@ export interface TaxInfo {
   company: string | null
   nip: string | null
   period: string | null
-  issued: string | null
   author: string | null
   items: TaxInfoItem[]
   warnings: string[]
@@ -31,9 +30,10 @@ export const TAX_INFO_PROMPT = `Jesteś asystentem księgowym. Załączony PDF t
 (kwoty VAT, CIT, PIT, PIT-4, ZUS do zapłaty za miesiąc). Przepisz dane dokładnie z dokumentu, niczego nie wymyślaj.
 Odpowiedz wyłącznie liniami tekstu, bez komentarzy i bez bloków kodu. Pola oddzielaj znakiem |.
 Pierwsza linia:
-H|nazwa firmy klienta|NIP klienta albo puste|okres MM/RRRR|data sporządzenia RRRR-MM-DD|kto sporządził
+H|nazwa firmy klienta|NIP klienta albo puste|okres MM/RRRR (z nagłówka „za 09/2026”)|kto sporządził
+Daty sporządzenia dokumentu nie przepisuj.
 Potem jedna linia na każdą pozycję do zapłaty:
-Z|nagłówek pozycji (np. podatek VAT)|symbol formularza (np. VAT-7, CIT-8, PIT-4R, PIT-5L, DRA)|okres z dokumentu (np. 26M09)|kwota (kropka dziesiętna, bez spacji)|termin RRRR-MM-DD albo puste|numer konta|tytułem
+Z|nagłówek pozycji (np. podatek VAT)|symbol formularza (np. VAT-7, CIT-8, PIT-4R, PIT-5L, DRA)|okres z pola „Okres” (np. 26M09 = wrzesień 2026)|kwota (kropka dziesiętna, bez spacji)|termin płatności z pola „Termin” RRRR-MM-DD albo puste|numer konta|tytułem
 Jeśli dokument nie jest informacją o podatkach lub składkach do zapłaty, odpowiedz jedną linią: X`
 
 const num = (s: string | undefined) => {
@@ -88,7 +88,7 @@ export function defaultDue(type: ObligationTaxType, period: string): string {
 
 /** Parsuje odpowiedź modelu (linie H|…, Z|…, X). */
 export function parseTaxInfoLines(text: string): TaxInfo {
-  const r: TaxInfo = { isTaxInfo: true, company: null, nip: null, period: null, issued: null, author: null, items: [], warnings: [] }
+  const r: TaxInfo = { isTaxInfo: true, company: null, nip: null, period: null, author: null, items: [], warnings: [] }
   let sawAny = false
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim().replace(/^[-*]\s*/, '')
@@ -99,8 +99,8 @@ export function parseTaxInfoLines(text: string): TaxInfo {
       r.company = f[1] || null
       r.nip = (f[2] ?? '').replace(/\D/g, '') || null
       r.period = normalizePeriod(f[3])
-      r.issued = normalizeDate(f[4])
-      r.author = f[5] || null
+      // Starszy format miał jeszcze datę sporządzenia przed autorem – pomijamy ją
+      r.author = (f.length >= 6 ? f[5] : f[4]) || null
     } else if (f[0] === 'Z') {
       sawAny = true
       const label = f[1] || ''
