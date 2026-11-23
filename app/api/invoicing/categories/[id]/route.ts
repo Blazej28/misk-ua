@@ -1,22 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { guardCompany } from '@/lib/invoicing/api-guard'
-import { cleanCategory } from '@/lib/invoicing/categories'
+import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
+import { CATEGORY_COLUMNS, cleanCategory, toCategory } from '@/lib/invoicing/categories'
 
 export const dynamic = 'force-dynamic'
 
 async function load(id: string) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('invoice_categories').select('*').eq('id', id).maybeSingle()
-  return data as { id: string; company_id: string } | null
+  const { data } = await supabase.from('invoice_categories').select('id, company_id, archived_at').eq('id', id).maybeSingle()
+  return data as { id: string; company_id: string; archived_at: string | null } | null
 }
 
-/** PUT /api/invoicing/categories/[id] — body { name?, color?, sort_order? } */
+/** Ile faktur i pozycji faktur ma przypisaną kategorię. */
+async function usage(id: string): Promise<number> {
+  const supabase = createServiceRoleClient()
+  const [a, b] = await Promise.all([
+    supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('category_id', id),
+    supabase.from('invoice_line_allocations').select('id', { count: 'exact', head: true }).eq('category_id', id),
+  ])
+  return (a.count ?? 0) + (b.count ?? 0)
+}
+
+/** PUT /api/invoicing/categories/[id] — body { name?, color?, sort_order?, archived? } */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const cat = await load(id)
   if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
-  const g = await guardCompany(cat.company_id, 'invoices')
+  const g = await guardCompanyAdmin(cat.company_id)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const c = cleanCategory(body)
@@ -27,28 +37,61 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (c.color) update.color = c.color
   if (c.sort_order !== undefined && body.sort_order !== undefined) update.sort_order = c.sort_order
+  if (typeof body.archived === 'boolean') update.archived_at = body.archived ? cat.archived_at ?? new Date().toISOString() : null
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('invoice_categories')
-    .update(update)
-    .eq('id', id)
-    .select('id, company_id, name, color, sort_order')
-    .single()
+  const { data, error } = await supabase.from('invoice_categories').update(update).eq('id', id).select(CATEGORY_COLUMNS).single()
   if (error) {
     const dup = /duplicate key|uq_invoice_categories_name/i.test(error.message)
     return NextResponse.json({ error: dup ? 'Kategoria o tej nazwie już istnieje' : error.message }, { status: 400 })
   }
-  return NextResponse.json({ category: data })
+  return NextResponse.json({ category: toCategory(data) })
 }
 
-/** DELETE /api/invoicing/categories/[id] — faktury z tą kategorią zostają bez kategorii. */
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+/**
+ * DELETE /api/invoicing/categories/[id]
+ * - kategoria nieużyta: usuwa ją,
+ * - ?replace_with=<id>: przenosi faktury i pozycje na wskazaną kategorię, potem usuwa,
+ * - ?archive=1: archiwizuje (faktury zachowują kategorię, znika ona z list wyboru),
+ * - kategoria użyta bez wyboru: 409, nic nie zmienia. Dane faktur nigdy nie są kasowane.
+ */
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const cat = await load(id)
   if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
-  const g = await guardCompany(cat.company_id, 'invoices')
+  const g = await guardCompanyAdmin(cat.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
+  const sp = request.nextUrl.searchParams
+  const replaceWith = sp.get('replace_with')
+
+  if (sp.get('archive') === '1') {
+    const { error } = await supabase
+      .from('invoice_categories')
+      .update({ archived_at: cat.archived_at ?? new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('id', id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    return NextResponse.json({ ok: true, archived: true })
+  }
+
+  if (replaceWith) {
+    if (replaceWith === id) return NextResponse.json({ error: 'Wybierz inną kategorię' }, { status: 400 })
+    const target = await load(replaceWith)
+    if (!target || target.company_id !== cat.company_id) return NextResponse.json({ error: 'Nie znaleziono kategorii docelowej' }, { status: 400 })
+    const [a, b] = await Promise.all([
+      supabase.from('ksef_imported_invoices').update({ category_id: replaceWith }).eq('category_id', id).eq('company_id', cat.company_id),
+      supabase.from('invoice_line_allocations').update({ category_id: replaceWith }).eq('category_id', id).eq('company_id', cat.company_id),
+    ])
+    const err = a.error ?? b.error
+    if (err) return NextResponse.json({ error: err.message }, { status: 400 })
+  }
+
+  const used = await usage(id)
+  if (used > 0) {
+    return NextResponse.json(
+      { error: 'Kategoria jest przypisana do faktur. Zamień ją na inną albo zarchiwizuj.', in_use: used },
+      { status: 409 },
+    )
+  }
   const { error } = await supabase.from('invoice_categories').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ ok: true })

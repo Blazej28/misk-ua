@@ -7,6 +7,13 @@ export interface CategoryRow {
   color: string
   sort_order: number
   invoice_count?: number
+  /** Zarchiwizowana: widać ją na starych fakturach, ale nie da się jej wybrać */
+  archived?: boolean
+}
+
+/** Kategorie do wyboru: aktywne plus zarchiwizowana, jeśli to bieżąca wartość (żeby pole pokazało nazwę). */
+export function selectableCategories<T extends CategoryRow>(list: T[], current?: string | null): T[] {
+  return list.filter(c => !c.archived || c.id === current)
 }
 
 export const CATEGORY_COLOR_CLASS: Record<string, string> = {

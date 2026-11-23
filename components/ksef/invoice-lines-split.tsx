@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader2, ListTree } from 'lucide-react'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
+import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { api } from '@/components/invoicing/api'
 import type { LineAllocation } from '@/lib/invoicing/line-allocations-core'
@@ -118,7 +118,7 @@ export function InvoiceLinesSplit({
                   <SelectItem value="none">
                     <span className="text-muted-foreground">Bez kategorii</span>
                   </SelectItem>
-                  {categories.map(c => (
+                  {selectableCategories(categories, l.category_id).map(c => (
                     <SelectItem key={c.id} value={c.id}>
                       <span className="flex items-center gap-2">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />

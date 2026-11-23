@@ -110,8 +110,9 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   if (body.category_id !== undefined) {
     if (body.category_id === null || body.category_id === '') update.category_id = null
     else {
-      const { data: c } = await supabase.from('invoice_categories').select('company_id').eq('id', String(body.category_id)).maybeSingle()
+      const { data: c } = await supabase.from('invoice_categories').select('company_id, archived_at').eq('id', String(body.category_id)).maybeSingle()
       if (!c || c.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 400 })
+      if (c.archived_at) return NextResponse.json({ error: 'Ta kategoria jest zarchiwizowana' }, { status: 400 })
       update.category_id = String(body.category_id)
     }
   }

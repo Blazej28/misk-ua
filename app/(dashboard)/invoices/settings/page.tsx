@@ -206,8 +206,15 @@ export default function InvoiceSettingsPage() {
           <TabsContent value="email" className="mt-4">
             <EmailSettingsTab companyId={activeCompany.id} />
           </TabsContent>
-          <TabsContent value="categories" className="mt-4">
-            <CategoriesSettingsTab companyId={activeCompany.id} />
+          <TabsContent value="categories" className="mt-4 space-y-3">
+            <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+              Kategorie zmienia administrator firmy w{' '}
+              <Link href="/settings/program#kategorie" className="font-medium text-primary hover:underline">
+                Ustawienia → Ustawienia programu
+              </Link>
+              . Tu widzisz aktualną listę.
+            </p>
+            <CategoriesSettingsTab companyId={activeCompany.id} readOnly />
           </TabsContent>
           <TabsContent value="import" className="mt-4">
             <Card>

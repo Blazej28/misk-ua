@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import type { Permission, ViewArea } from '@/lib/team'
+import { isTeamAdminRole, type Permission, type ViewArea } from '@/lib/team'
 
 /**
  * Wspólne sprawdzenie dla tras /api/invoicing/*: zalogowany użytkownik z dostępem do firmy.
@@ -22,6 +22,24 @@ export async function guardCompany(
     return { error: NextResponse.json({ error: msg }, { status }) }
   }
   return { user: { id: g.access.user.id, role: g.access.user.role } }
+}
+
+/**
+ * Ustawienia programu firmy (np. kategorie kosztów) zmienia tylko Właściciel, Administrator firmy albo superadmin.
+ */
+export async function guardCompanyAdmin(
+  companyId: string | null | undefined,
+): Promise<{ user: { id: string }; error?: undefined } | { user?: undefined; error: NextResponse }> {
+  const g = await requireCompanyAccess(companyId)
+  if (g.error) {
+    const status = g.error.status
+    const msg = status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : 'Brak dostępu do firmy'
+    return { error: NextResponse.json({ error: msg }, { status }) }
+  }
+  if (!g.access.isSuperAdmin && !isTeamAdminRole(g.access.role)) {
+    return { error: NextResponse.json({ error: 'Ustawienia programu zmienia tylko administrator firmy' }, { status: 403 }) }
+  }
+  return { user: { id: g.access.user.id } }
 }
 
 async function isMember(companyId: string | null | undefined): Promise<boolean> {

@@ -7,6 +7,8 @@ export interface InvoiceCategory {
   name: string
   color: string
   sort_order: number
+  /** Zarchiwizowana: zostaje na starych fakturach, ale nie ma jej na listach wyboru. */
+  archived: boolean
 }
 
 export const CATEGORY_COLORS = ['slate', 'blue', 'green', 'amber', 'orange', 'red', 'violet', 'pink', 'teal', 'cyan'] as const
@@ -26,6 +28,19 @@ export const DEFAULT_CATEGORIES: { name: string; color: (typeof CATEGORY_COLORS)
   { name: 'Wynagrodzenia', color: 'violet' },
   { name: 'Inne koszty', color: 'slate' },
 ]
+
+export const CATEGORY_COLUMNS = 'id, company_id, name, color, sort_order, archived_at'
+
+export function toCategory(r: Record<string, unknown>): InvoiceCategory {
+  return {
+    id: String(r.id),
+    company_id: String(r.company_id),
+    name: String(r.name),
+    color: String(r.color),
+    sort_order: Number(r.sort_order ?? 0),
+    archived: !!r.archived_at,
+  }
+}
 
 export function cleanCategory(body: Record<string, unknown>) {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
@@ -57,10 +72,10 @@ export async function listCategories(companyId: string): Promise<InvoiceCategory
   }
   const { data, error } = await supabase
     .from('invoice_categories')
-    .select('id, company_id, name, color, sort_order')
+    .select(CATEGORY_COLUMNS)
     .eq('company_id', companyId)
     .order('sort_order')
     .order('name')
   if (error) throw new Error(error.message)
-  return (data ?? []) as InvoiceCategory[]
+  return (data ?? []).map(toCategory)
 }

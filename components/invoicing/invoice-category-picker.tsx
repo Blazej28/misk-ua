@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Tags } from 'lucide-react'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, type CategoryRow } from './category-ui'
+import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from './category-ui'
 
 /** Wybór kategorii kosztu na fakturze zakupowej (z KSeF). */
 export function InvoiceCategoryPicker({
@@ -61,7 +61,7 @@ export function InvoiceCategoryPicker({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="none">Bez kategorii</SelectItem>
-          {categories.map(c => (
+          {selectableCategories(categories, value).map(c => (
             <SelectItem key={c.id} value={c.id}>
               <span className="flex items-center gap-2">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
@@ -71,7 +71,7 @@ export function InvoiceCategoryPicker({
           ))}
         </SelectContent>
       </Select>
-      <Link href="/invoices/settings?tab=categories" className="text-xs text-primary hover:underline">
+      <Link href="/settings/program#kategorie" className="text-xs text-primary hover:underline">
         Edytuj kategorie
       </Link>
     </div>

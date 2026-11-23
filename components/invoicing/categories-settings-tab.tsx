@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
 import { CATEGORY_DOT_CLASS, CategoryBadge, type CategoryRow } from './category-ui'
 
@@ -27,8 +29,12 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
   )
 }
 
-/** Ustawienia: kategorie faktur zakupowych i kosztowych (dodawanie, edycja, usuwanie). */
-export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
+/**
+ * Ustawienia programu: kategorie faktur zakupowych i kosztowych firmy (dodawanie, zmiana nazwy i koloru,
+ * kolejność, archiwizacja, usuwanie). Kategorii użytej na fakturach nie kasujemy bez wyboru:
+ * albo zamiana na inną kategorię, albo archiwizacja. Zmieniać może tylko administrator (readOnly = tylko podgląd).
+ */
+export function CategoriesSettingsTab({ companyId, readOnly = false }: { companyId: string; readOnly?: boolean }) {
   const [rows, setRows] = useState<CategoryRow[] | null>(null)
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('blue')
@@ -36,6 +42,8 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState('slate')
   const [busy, setBusy] = useState(false)
+  const [removing, setRemoving] = useState<CategoryRow | null>(null)
+  const [replaceWith, setReplaceWith] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -82,14 +90,22 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
   }
 
   const remove = async (c: CategoryRow) => {
-    const msg = c.invoice_count
-      ? `Usunąć kategorię „${c.name}”? ${c.invoice_count} faktur(y) zostanie bez kategorii.`
-      : `Usunąć kategorię „${c.name}”?`
-    if (!window.confirm(msg)) return
+    if (c.invoice_count) {
+      // Użyta na fakturach: pytamy, na co zamienić albo czy zarchiwizować
+      setReplaceWith('')
+      setRemoving(c)
+      return
+    }
+    if (!window.confirm(`Usunąć kategorię „${c.name}”?`)) return
+    await runDelete(c, '')
+  }
+
+  const runDelete = async (c: CategoryRow, query: string) => {
     setBusy(true)
     try {
-      await api(`/api/invoicing/categories/${c.id}`, { method: 'DELETE' })
-      toast.success('Usunięto kategorię')
+      await api(`/api/invoicing/categories/${c.id}${query}`, { method: 'DELETE' })
+      toast.success(query.includes('archive') ? 'Zarchiwizowano kategorię' : 'Usunięto kategorię')
+      setRemoving(null)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -98,13 +114,29 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
     }
   }
 
+  const setArchived = async (c: CategoryRow, archived: boolean) => {
+    setBusy(true)
+    try {
+      await api(`/api/invoicing/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ archived }) })
+      toast.success(archived ? 'Zarchiwizowano kategorię' : 'Przywrócono kategorię')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const active = rows?.filter(c => !c.archived) ?? []
+  const archived = rows?.filter(c => c.archived) ?? []
+
   const move = async (index: number, dir: -1 | 1) => {
     if (!rows) return
     const j = index + dir
-    if (j < 0 || j >= rows.length) return
-    const next = [...rows]
+    if (j < 0 || j >= active.length) return
+    const next = [...active]
     ;[next[index], next[j]] = [next[j], next[index]]
-    setRows(next)
+    setRows([...next, ...archived])
     try {
       await Promise.all(
         next.map((c, i) =>
@@ -126,7 +158,8 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
           <Tags className="h-4 w-4" /> Kategorie faktur zakupowych i kosztowych
         </CardTitle>
         <CardDescription>
-          Kategorię wybierasz na fakturze zakupowej. Lista zakupów filtruje się po kategorii. Usunięcie kategorii nie usuwa faktur.
+          Każda firma ma własną listę. Kategorię wybierasz na fakturze zakupowej, a lista zakupów filtruje się po kategorii. Kategorii
+          przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo archiwizujesz. Faktury nigdy nie są usuwane.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -134,11 +167,11 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
           </p>
-        ) : rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Brak kategorii. Dodaj pierwszą poniżej.</p>
+        ) : active.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Brak aktywnych kategorii.{!readOnly && ' Dodaj pierwszą poniżej.'}</p>
         ) : (
           <ul className="divide-y rounded-lg border">
-            {rows.map((c, i) => (
+            {active.map((c, i) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 {editId === c.id ? (
                   <>
@@ -164,17 +197,17 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
                   </>
                 ) : (
                   <>
-                    <div className="flex flex-col">
+                    {!readOnly && <div className="flex flex-col">
                       <button type="button" className="text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label="W górę">
                         ▲
                       </button>
-                      <button type="button" className="text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="W dół">
+                      <button type="button" className="text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === active.length - 1} onClick={() => move(i, 1)} aria-label="W dół">
                         ▼
                       </button>
-                    </div>
+                    </div>}
                     <CategoryBadge category={c} />
                     <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
-                    <div className="ml-auto flex gap-1">
+                    {!readOnly && <div className="ml-auto flex gap-1">
                       <Button
                         size="icon"
                         variant="ghost"
@@ -188,10 +221,13 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Archiwizuj" disabled={busy} onClick={() => setArchived(c, true)}>
+                        <Archive className="h-4 w-4" />
+                      </Button>
                       <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Usuń" disabled={busy} onClick={() => remove(c)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
-                    </div>
+                    </div>}
                   </>
                 )}
               </li>
@@ -199,20 +235,93 @@ export function CategoriesSettingsTab({ companyId }: { companyId: string }) {
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
-          <Input
-            className="h-9 max-w-xs"
-            placeholder="Nowa kategoria, np. Szkolenia"
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && add()}
-          />
-          <ColorPicker value={newColor} onChange={setNewColor} />
-          <Button size="sm" className="ml-auto" disabled={busy || !newName.trim()} onClick={add}>
-            <Plus className="mr-1 h-4 w-4" /> Dodaj
-          </Button>
-        </div>
+        {archived.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-muted-foreground">Zarchiwizowane ({archived.length})</p>
+            <ul className="divide-y rounded-lg border border-dashed">
+              {archived.map(c => (
+                <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2 opacity-75">
+                  <CategoryBadge category={c} />
+                  <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
+                  {!readOnly && (
+                    <div className="ml-auto flex gap-1">
+                      <Button size="sm" variant="ghost" className="h-8" disabled={busy} onClick={() => setArchived(c, false)}>
+                        <ArchiveRestore className="mr-1 h-4 w-4" /> Przywróć
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Usuń" disabled={busy} onClick={() => remove(c)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
+            <Input
+              className="h-9 max-w-xs"
+              placeholder="Nowa kategoria, np. Szkolenia"
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && add()}
+            />
+            <ColorPicker value={newColor} onChange={setNewColor} />
+            <Button size="sm" className="ml-auto" disabled={busy || !newName.trim()} onClick={add}>
+              <Plus className="mr-1 h-4 w-4" /> Dodaj
+            </Button>
+          </div>
+        )}
       </CardContent>
+
+      <Dialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Kategoria „{removing?.name}” jest używana</DialogTitle>
+            <DialogDescription>
+              Ma ją {removing?.invoice_count} faktur(y). Faktury zostaną bez zmian, wybierz tylko, co zrobić z kategorią.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Zamień na inną kategorię i usuń</p>
+            <Select value={replaceWith} onValueChange={setReplaceWith}>
+              <SelectTrigger>
+                <SelectValue placeholder="Wybierz kategorię" />
+              </SelectTrigger>
+              <SelectContent>
+                {active
+                  .filter(c => c.id !== removing?.id)
+                  .map(c => (
+                    <SelectItem key={c.id} value={c.id}>
+                      <span className="flex items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
+                        {c.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-between">
+            {removing && !removing.archived ? (
+              <Button variant="outline" disabled={busy} onClick={() => removing && runDelete(removing, '?archive=1')}>
+                <Archive className="mr-1 h-4 w-4" /> Zarchiwizuj zamiast usuwać
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              variant="destructive"
+              disabled={busy || !replaceWith}
+              onClick={() => removing && runDelete(removing, `?replace_with=${encodeURIComponent(replaceWith)}`)}
+            >
+              Zamień i usuń
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

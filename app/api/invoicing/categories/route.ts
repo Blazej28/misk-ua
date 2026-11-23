@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { cleanCategory, listCategories } from '@/lib/invoicing/categories'
+import { guardCompany, guardCompanyAdmin, dbError } from '@/lib/invoicing/api-guard'
+import { CATEGORY_COLUMNS, cleanCategory, listCategories, toCategory } from '@/lib/invoicing/categories'
 
 export const dynamic = 'force-dynamic'
 
 const dupMsg = (m: string) => (/duplicate key|uq_invoice_categories_name/i.test(m) ? 'Kategoria o tej nazwie już istnieje' : m)
 
-/** GET /api/invoicing/categories?company_id=… — kategorie faktur zakupowych/kosztowych (z liczbą faktur). */
+/**
+ * GET /api/invoicing/categories?company_id=… — kategorie faktur zakupowych/kosztowych (z liczbą faktur).
+ * Zwraca też zarchiwizowane (archived: true), żeby stare faktury pokazywały nazwę; listy wyboru je chowają.
+ */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
   const g = await guardCompany(companyId)
@@ -48,7 +51,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompanyAdmin(companyId)
   if (g.error) return g.error
   const c = cleanCategory(body)
   if (!c.name) return NextResponse.json({ error: 'Podaj nazwę kategorii' }, { status: 400 })
@@ -63,10 +66,10 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase
     .from('invoice_categories')
     .insert({ company_id: companyId, name: c.name, color: c.color ?? 'slate', sort_order: c.sort_order ?? (Number(last?.sort_order ?? 0) + 10) })
-    .select('id, company_id, name, color, sort_order')
+    .select(CATEGORY_COLUMNS)
     .single()
   if (error) return NextResponse.json({ error: dupMsg(error.message) }, { status: 400 })
   // Własna kategoria przed pierwszym wczytaniem listy: domyślnych już nie zakładamy
   await supabase.from('companies').update({ invoice_categories_seeded: true }).eq('id', companyId!)
-  return NextResponse.json({ category: data })
+  return NextResponse.json({ category: toCategory(data) })
 }
