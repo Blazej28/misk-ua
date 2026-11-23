@@ -314,7 +314,7 @@ function BankStatements() {
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" asChild>
-          <Link href="/invoices/sales">
+          <Link href="/invoices?tab=sales">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
@@ -525,7 +525,7 @@ function BankStatements() {
                         {tx.payments.map((p, i) => (
                           <Link
                             key={i}
-                            href={p.invoice_id ? `/invoices/sales/${p.invoice_id}` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}?from=invoices` : `/invoices/sales`}
+                            href={p.invoice_id ? `/invoices/sales/${p.invoice_id}?back=%2Finvoices%2Fbank` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}?from=invoices&back=%2Finvoices%2Fbank` : `/invoices?tab=sales`}
                             className="rounded bg-muted px-2 py-0.5 hover:underline"
                             title={p.purchase ? 'Faktura zakupowa' : 'Faktura sprzedaży'}
                           >
