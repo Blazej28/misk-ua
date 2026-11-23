@@ -194,7 +194,7 @@ export function InvoiceListView({
     fetch(`/api/projects?company_id=${activeCompany.id}`)
       .then(r => (r.ok ? r.json() : { projects: [] }))
       .then(d => {
-        if (!off) setProjects((d.projects ?? []).map((p: ProjectChoice) => ({ id: p.id, name: p.name })))
+        if (!off) setProjects((d.projects ?? []).map((p: ProjectChoice) => ({ id: p.id, name: p.name, status: p.status })))
       })
       .catch(() => {})
     return () => {

@@ -27,7 +27,7 @@ export interface ProjectRow {
 export const PROJECT_STATUS: Record<string, string> = {
   active: 'w trakcie',
   finished: 'kaucja do odebrania',
-  settled: 'rozliczony',
+  settled: 'zakończony',
 }
 
 const daysTo = (d: string) => Math.ceil((new Date(d + 'T00:00:00').getTime() - Date.now()) / 86400000)

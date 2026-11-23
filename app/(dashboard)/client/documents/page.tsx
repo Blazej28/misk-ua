@@ -341,7 +341,7 @@ export default function ClientDocumentsPage() {
       const res = await fetch(`/api/projects?company_id=${encodeURIComponent(activeCompany.id)}`)
       if (!res.ok) return setProjects([])
       const j = (await res.json()) as { projects: ProjectChoice[] }
-      setProjects(j.projects.map(p => ({ id: p.id, name: p.name })))
+      setProjects(j.projects.map(p => ({ id: p.id, name: p.name, status: p.status })))
     } catch {
       setProjects([])
     }

@@ -17,7 +17,10 @@ export async function GET(request: NextRequest) {
     .eq('company_id', companyId!)
     .order('created_at', { ascending: false })
   if (error) return dbError(error.message)
-  const projects = (data ?? []) as Project[]
+  // W trakcie na górze, w każdej grupie alfabetycznie
+  const projects = ((data ?? []) as Project[]).sort(
+    (a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }),
+  )
   const ids = projects.map(p => p.id)
   const [invoices, costs] = await Promise.all([projectInvoices(ids), projectCosts(ids)])
   return NextResponse.json({

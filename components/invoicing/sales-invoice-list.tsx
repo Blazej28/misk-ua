@@ -43,7 +43,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   useEffect(() => {
     let off = false
     api<{ projects: ProjectChoice[] }>(`/api/projects?company_id=${companyId}`)
-      .then(r => !off && setProjects(r.projects.map(p => ({ id: p.id, name: p.name }))))
+      .then(r => !off && setProjects(r.projects.map(p => ({ id: p.id, name: p.name, status: p.status }))))
       .catch(() => {})
     return () => {
       off = true

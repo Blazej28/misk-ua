@@ -142,7 +142,7 @@ export function ProjectForm({
         <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={v.status} onChange={set('status')}>
           <option value="active">w trakcie</option>
           <option value="finished">zakończony, kaucja do odebrania</option>
-          <option value="settled">rozliczony</option>
+          <option value="settled">zakończony, rozliczony</option>
         </select>
       </div>
       <div className="space-y-1 sm:col-span-2">

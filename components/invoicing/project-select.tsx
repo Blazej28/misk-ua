@@ -8,6 +8,14 @@ import { Input } from '@/components/ui/input'
 export interface ProjectChoice {
   id: string
   name: string
+  /** active = w trakcie; zakończone nie są proponowane przy przypisywaniu kosztów */
+  status?: string
+}
+
+/** Projekty do wyboru: tylko w trakcie (plus aktualnie wybrany, żeby nie zniknął z pola). */
+export function pickableProjects<T extends ProjectChoice>(projects: T[], selected?: (string | null | undefined)[]) {
+  const keep = new Set(selected?.filter(Boolean) as string[] | undefined)
+  return projects.filter(p => !p.status || p.status === 'active' || keep.has(p.id))
 }
 
 const NEW = '__new__'
@@ -107,7 +115,7 @@ export function ProjectSelect({
           ★ KILKA (wg pozycji)
         </option>
       )}
-      {projects.map(p => (
+      {pickableProjects(projects, [value]).map(p => (
         <option key={p.id} value={p.id} className={OPT}>
           {p.name}
         </option>
