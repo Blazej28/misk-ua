@@ -167,3 +167,39 @@ describe('menu: Wiadomości i SI MSK dla każdej roli', () => {
     expect(fs.existsSync(path.join(root, 'app/(dashboard)/si-msk/page.tsx'))).toBe(true)
   })
 })
+
+describe('SI MSK: te same źródła co ekrany aplikacji', () => {
+  it('sprzedaż liczy faktury z aplikacji i z KSeF (Subject1), zakupy z KSeF (Subject2), kadry ze zleceniobiorcami', () => {
+    const src = read('lib/si-msk/context.ts')
+    expect(src).toContain(".from('sales_invoices')")
+    expect(src).toMatch(/\.from\('ksef_imported_invoices'\)[\s\S]*?\.eq\('subject_type', 'Subject1'\)/)
+    expect(src).toMatch(/\.from\('ksef_imported_invoices'\)[\s\S]*?\.eq\('subject_type', 'Subject2'\)/)
+    expect(src).toContain(".from('attendance_workers')")
+    expect(src).toContain('buildVatRegister')
+  })
+  it('podsumowanie faktur: bieżący i poprzedni miesiąc, nieopłacone, po terminie', async () => {
+    const { summarizeInvoices } = await import('@/lib/si-msk/context')
+    const rows = [
+      { issue_date: '2026-11-03', due_date: '2026-11-17', gross: 100000, payment_status: 'unpaid', paid_amount: 0 },
+      { issue_date: '2026-11-20', due_date: '2026-12-04', gross: '567974.51', payment_status: 'partial', paid_amount: 1000 },
+      { issue_date: '2026-10-15', due_date: '2026-10-29', gross: 50, payment_status: 'paid', paid_amount: 50 },
+    ]
+    const out = summarizeInvoices(rows, '2026-11-23', 'Wystawione').join('\n')
+    expect(out).toMatch(/bieżącym miesiącu .*: 2 szt\., brutto 667\s974,51 zł/)
+    expect(out).toMatch(/poprzednim miesiącu: 1 szt\./)
+    expect(out).toMatch(/Nieopłacone: 2 szt\., pozostało 666\s974,51 zł/)
+    expect(out).toMatch(/Po terminie płatności: 1 szt\., pozostało 100\s000,00 zł/)
+  })
+})
+
+describe('SI MSK: tylko dane aktywnej firmy', () => {
+  it('każde zapytanie do bazy w kontekście jest ograniczone do company_id aktywnej firmy', () => {
+    const src = read('lib/si-msk/context.ts')
+    const queries = src.split(/(?=supabase\s*\n?\s*\.from\(|supabase\.from\()/).slice(1)
+    expect(queries.length).toBeGreaterThan(5)
+    for (const q of queries) {
+      const chain = q.split(/\n\s*\n|\)\s*,\s*\n\s*supabase|await |return /)[0]
+      expect(chain, chain.slice(0, 80)).toMatch(/\.eq\('(company_id|id)', companyId\)/)
+    }
+  })
+})
