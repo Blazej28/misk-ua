@@ -1,5 +1,11 @@
 
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { strongestMembership } from '@/lib/auth/company-access'
+import { effectivePermissions, type Permission } from '@/lib/team'
+import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from '@/lib/whatsapp/router'
+import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
+import { sendWhatsAppText } from '@/lib/whatsapp/send'
+import { askSiMsk } from '@/lib/si-msk/ask'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -24,6 +30,12 @@ import {
   webhookUrlCandidates,
 } from '@/lib/whatsapp/twilio-security'
 
+// Odczyt dokumentu przez AI i SI MSK działają po odpowiedzi (after) – potrzebują więcej czasu
+export const maxDuration = 120
+
+/** Poniżej tej pewności wzorca pytanie trafia do SI MSK */
+const SI_FALLBACK_CONFIDENCE = 70
+
 // Types
 interface UserWithCompanies {
   id: string
@@ -33,7 +45,9 @@ interface UserWithCompanies {
   companies: {
     id: string
     name: string
+    nip: string | null
     role: string
+    permissions: Permission[]
   }[]
 }
 
@@ -119,6 +133,7 @@ export async function POST(request: NextRequest) {
       storedUrl: string
       contentType: string
       fileName: string
+      bytes: Uint8Array | null
     }> = []
     
     if (numMedia > 0) {
@@ -140,6 +155,7 @@ export async function POST(request: NextRequest) {
         
         let storedUrl = twilioMediaUrl
         let fileName = `document-${i}`
+        let bytes: Uint8Array | null = null
         
         if (accountSidEnv && authToken) {
           try {
@@ -158,6 +174,7 @@ export async function POST(request: NextRequest) {
               
               const blob = await putPrivateFile(`whatsapp/${fileName}`, mediaBuffer, mediaContentType || 'application/octet-stream')
               storedUrl = blob.url
+              bytes = new Uint8Array(mediaBuffer)
             }
           } catch (downloadError) {
             console.error(`[v0] Media ${i}: Download error:`, downloadError)
@@ -169,6 +186,7 @@ export async function POST(request: NextRequest) {
           storedUrl,
           contentType: mediaContentType || 'application/octet-stream',
           fileName,
+          bytes,
         })
       }
     }
@@ -229,18 +247,70 @@ export async function POST(request: NextRequest) {
     // ==================== AI PATTERN PIPELINE ====================
     
     // Create response using AI pattern matching
-    let responseMessage: string
+    let responseMessage: string = ''
     let intentResult: IntentMatchResult | null = null
-    
-    try {
-      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
-      responseMessage = result.response
-      intentResult = result.intentResult
-    } catch (responseError) {
-      console.error('[v0] Error generating response:', responseError)
-      responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
+    let background: (() => Promise<string | null>) | null = null
+
+    // 1. Router akcji: dokumenty, polisy, wiadomości do księgowej, moduły (np. Pojazdy – tankowanie)
+    const membership = billingCompany && user ? user.companies.find(c => c.id === billingCompany.id) ?? null : null
+    let routedIntent: string | null = null
+    if (user) {
+      ensureWhatsAppActions()
+      const routed = await routeWhatsApp({
+        text: body.trim(),
+        normalized: normalizeForRouter(body),
+        media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl })),
+        phone: phoneNumber,
+        messageId: savedMessage?.id ?? null,
+        user: { id: user.id, name: user.name, email: user.email },
+        company: membership ? { id: membership.id, name: membership.name, nip: membership.nip } : null,
+        role: membership?.role ?? null,
+        permissions: membership?.permissions ?? [],
+        companies: user.companies.map(c => ({ id: c.id, name: c.name })),
+      })
+      if (routed) {
+        responseMessage = routed.reply
+        routedIntent = routed.intent
+        background = routed.background ?? null
+        intentResult = { intentKey: `wa_${routed.intent}`, confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+      }
+    } else if (numMedia > 0 || body.trim()) {
+      responseMessage =
+        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji Super Ksiegowa: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
+      routedIntent = 'unknown_number'
     }
-    
+
+    // 2. Dotychczasowe odpowiedzi z wzorców (podatki, terminy, polisy…)
+    if (!routedIntent) {
+      try {
+        const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
+        responseMessage = result.response
+        intentResult = result.intentResult
+      } catch (responseError) {
+        console.error('[v0] Error generating response:', responseError)
+        responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
+      }
+
+      // 3. Pytanie bez pewnego wzorca: odpowiada SI MSK na danych firmy przypisanej do numeru
+      const confident =
+        !!intentResult && (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
+      if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
+        const q = body.trim()
+        const m = membership
+        const u = user
+        responseMessage = `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
+        intentResult = { intentKey: 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+        background = async () => {
+          const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp' })
+          if (r.ok) return r.text
+          if (r.error === 'forbidden') {
+            return 'Pytania o dane firmy przez SI MSK sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
+          }
+          return r.error
+        }
+      }
+    }
+
     // Record AI interaction for statistics
     const responseTimeMs = Date.now() - startTime
     await recordAIInteraction(supabase, {
@@ -284,6 +354,23 @@ export async function POST(request: NextRequest) {
 </Response>`
     
     console.log('[v0] ========== END WEBHOOK ==========')
+
+    // Dłuższa praca (odczyt dokumentu, SI MSK) po odpowiedzi – wynik idzie osobną wiadomością
+    if (background) {
+      const job = background
+      const target = from
+      const comp = billingCompany
+      const userName = user?.name ?? null
+      after(async () => {
+        try {
+          const text = await job()
+          if (text) await sendWhatsAppText({ to: target, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName })
+        } catch (e) {
+          console.error('[whatsapp/webhook] praca w tle:', (e as Error).message)
+          await sendWhatsAppText({ to: target, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
+        }
+      })
+    }
     
     return new NextResponse(twiml, {
       headers: { 
@@ -368,7 +455,10 @@ async function createAIResponse(
   // 3. Check for company selection response
   const companySelectionResult = await handleCompanySelection(body, user)
   if (companySelectionResult) {
-    return { response: companySelectionResult, intentResult: null }
+    return {
+      response: companySelectionResult,
+      intentResult: { intentKey: 'company_selection', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false },
+    }
   }
   
   // 4. Match intent using AI patterns from database
@@ -761,26 +851,29 @@ async function findUserByPhone(phone: string): Promise<UserWithCompanies | null>
 
   const { data: companyUsers } = await supabase
     .from('company_users')
-    .select('company_id, role')
+    .select('company_id, role, permissions')
     .eq('user_id', user.id)
   
-  if (!companyUsers) {
+  if (!companyUsers || companyUsers.length === 0) {
     return { ...user, companies: [] }
   }
   
-  const companyIds = companyUsers.map(cu => cu.company_id)
+  const companyIds = [...new Set(companyUsers.map(cu => cu.company_id))]
   const { data: companies } = await supabase
     .from('companies')
-    .select('id, name')
+    .select('id, name, nip')
     .in('id', companyIds)
+    .is('deleted_at', null)
   
   if (!companies) {
     return { ...user, companies: [] }
   }
   
+  // Ta sama osoba może mieć kilka wierszy w firmie – bierzemy najmocniejszą rolę
   const companiesWithRoles = companies.map(c => {
-    const cu = companyUsers.find(cu => cu.company_id === c.id)
-    return { id: c.id, name: c.name, role: cu?.role || 'viewer' }
+    const cu = strongestMembership(companyUsers.filter(x => x.company_id === c.id) as { role: string; permissions: string[] | null }[])
+    const role = cu?.role || 'viewer'
+    return { id: c.id, name: c.name, nip: (c.nip as string | null) ?? null, role, permissions: effectivePermissions(role, cu?.permissions) }
   })
   
   return { ...user, companies: companiesWithRoles }
