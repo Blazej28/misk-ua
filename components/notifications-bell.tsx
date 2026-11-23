@@ -98,7 +98,7 @@ export function NotificationsBell() {
               <span className="text-sm font-medium">{n.title}</span>
               {n.status === 'unread' && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />}
             </div>
-            <span className="line-clamp-3 text-xs text-muted-foreground">{n.body}</span>
+            <span className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{n.body}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />

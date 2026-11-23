@@ -104,6 +104,8 @@ export function InvoiceListView({
   const withCategories = fixedSubjectType === 'Subject2'
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [category, setCategory] = useState(searchParams.get('kat') || 'all')
+  // „Niezapłacone” na liście zakupów: grupy według kontrahenta, w grupie od najbliższego terminu
+  const groupBySeller = withCategories && unpaid
   const range = monthRange(month)
   const effFrom = range ? range.from : dateFrom
   const effTo = range ? range.to : dateTo
@@ -123,6 +125,7 @@ export function InvoiceListView({
         ...(effTo && { dateTo: effTo }),
         ...(unpaid && { payment: 'unpaid' }),
         ...(withCategories && category !== 'all' && { category }),
+        ...(groupBySeller && { group: 'seller' }),
       })
 
       const response = await fetch(`/api/ksef/invoices?${params}`)
@@ -290,6 +293,22 @@ export function InvoiceListView({
       )
       toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
     } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const changeDueDate = async (invoice: KsefImportedInvoice, dueDate: string | null) => {
+    const before = invoice.due_date ?? null
+    setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, due_date: dueDate } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ due_date: dueDate }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+    } catch (e) {
+      setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, due_date: before } : i)))
       toast.error((e as Error).message)
     }
   }
@@ -566,6 +585,8 @@ export function InvoiceListView({
         projects={withCategories ? projects : undefined}
         onProjectChange={withCategories ? changeProject : undefined}
         onProjectCreate={withCategories ? createProjectFor : undefined}
+        onDueDateChange={withCategories ? changeDueDate : undefined}
+        groupBySeller={groupBySeller}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}

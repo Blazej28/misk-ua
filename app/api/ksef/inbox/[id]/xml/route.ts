@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { extractDueDate } from '@/lib/invoicing/purchase-due'
 
 export const maxDuration = 60
 
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = createServiceRoleClient()
   const { data: invoice } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, company_id, ksef_number, xml_content')
+    .select('id, company_id, ksef_number, xml_content, due_date')
     .eq('id', id)
     .maybeSingle()
   if (!invoice) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
@@ -59,7 +60,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       xml = await client.downloadInvoiceXml(company.nip, invoice.ksef_number)
       await supabase
         .from('ksef_imported_invoices')
-        .update({ xml_content: xml, xml_downloaded_at: new Date().toISOString() })
+        .update({
+          xml_content: xml,
+          xml_downloaded_at: new Date().toISOString(),
+          // Termin płatności z XML, o ile nie wpisano go wcześniej ręcznie
+          ...(invoice.due_date ? {} : { due_date: extractDueDate(xml), due_date_checked_at: new Date().toISOString() }),
+        })
         .eq('id', id)
     } catch (e: unknown) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

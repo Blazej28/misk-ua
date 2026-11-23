@@ -19,10 +19,33 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
+import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
+
+/** Dzisiejsza data lokalnie (YYYY-MM-DD). */
+const localToday = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const dayDiff = (iso: string, today: string) => Math.round((Date.parse(iso + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
+const plDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+function dueTone(iso: string | null | undefined, today: string, paid: boolean) {
+  if (!iso || paid) return 'text-muted-foreground'
+  const d = dayDiff(iso, today)
+  if (d < 0) return 'font-medium text-red-600 dark:text-red-400'
+  if (d <= 7) return 'font-medium text-amber-700 dark:text-amber-400'
+  return 'text-muted-foreground'
+}
+function dueWhen(iso: string, today: string) {
+  const d = dayDiff(iso, today)
+  if (d === 0) return 'dziś'
+  if (d === 1) return 'jutro'
+  if (d > 1) return `za ${d} dni`
+  return `${-d} dni po terminie`
+}
 
 interface InvoiceTableProps {
   invoices: KsefImportedInvoice[]
@@ -42,6 +65,10 @@ interface InvoiceTableProps {
   projects?: ProjectChoice[]
   onProjectChange?: (invoice: KsefImportedInvoice, projectId: string | null) => void
   onProjectCreate?: (invoice: KsefImportedInvoice, name: string) => Promise<unknown>
+  /** Gdy podane: pod datą wystawienia pole terminu płatności (zakupy) */
+  onDueDateChange?: (invoice: KsefImportedInvoice, dueDate: string | null) => void
+  /** Wiersze nagłówków grup według kontrahenta (widok „do zapłaty”) */
+  groupBySeller?: boolean
 }
 
 export function InvoiceTable({
@@ -58,7 +85,30 @@ export function InvoiceTable({
   projects,
   onProjectChange,
   onProjectCreate,
+  onDueDateChange,
+  groupBySeller = false,
 }: InvoiceTableProps) {
+  const today = useMemo(localToday, [])
+  const showDue = fixedSubjectType === 'Subject2'
+  // Grupy według kontrahenta w kolejności z API (alfabetycznie), w grupie od najbliższego terminu
+  const groups = useMemo(() => {
+    if (!groupBySeller) return null
+    const map = new Map<string, { key: string; name: string; nip: string | null; items: KsefImportedInvoice[]; total: number; earliest: string | null }>()
+    for (const inv of invoices) {
+      const key = sellerKey(inv)
+      let g = map.get(key)
+      if (!g) {
+        g = { key, name: inv.seller_name?.trim() || inv.seller_nip || 'Nieznany kontrahent', nip: inv.seller_nip ?? null, items: [], total: 0, earliest: null }
+        map.set(key, g)
+      }
+      g.items.push(inv)
+      g.total = Math.round((g.total + remaining(inv)) * 100) / 100
+      if (inv.due_date && (!g.earliest || inv.due_date < g.earliest)) g.earliest = inv.due_date
+    }
+    const list = [...map.values()]
+    for (const g of list) g.items.sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  }, [groupBySeller, invoices])
   const showCategory = !!categories && !!onCategoryChange
   const showProject = !!projects && !!onProjectChange && !!onProjectCreate
   const showSeller = fixedSubjectType !== 'Subject1'
@@ -127,6 +177,150 @@ export function InvoiceTable({
     }
   }
 
+  const renderRow = (invoice: KsefImportedInvoice) => (
+    <TableRow
+      key={invoice.id}
+      className="cursor-pointer hover:bg-muted/50 transition-colors"
+      onClick={() => onRowClick(invoice)}
+    >
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <Checkbox
+          checked={selectedIds.has(invoice.id)}
+          onCheckedChange={(checked) =>
+            handleSelectOne(invoice.id, checked as boolean)
+          }
+        />
+      </TableCell>
+      <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
+        <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+      <div>{formatDate(invoice.issue_date)}</div>
+      {showDue && (onDueDateChange ? (
+        <label
+          className={`mt-0.5 flex items-center gap-1 text-xs ${dueTone(invoice.due_date, today, invoice.payment_status === 'paid')}`}
+          onClick={e => e.stopPropagation()}
+          title={invoice.due_date && invoice.payment_status !== 'paid' ? dueWhen(invoice.due_date, today) : 'Termin płatności'}
+        >
+          termin
+          <input
+            type="date"
+            value={invoice.due_date ?? ''}
+            onChange={e => onDueDateChange(invoice, e.target.value || null)}
+            className="w-[7.4rem] rounded border border-transparent bg-transparent px-0.5 text-xs hover:border-border focus:border-border focus:outline-none"
+          />
+        </label>
+      ) : invoice.due_date ? (
+        <div className={`text-xs ${dueTone(invoice.due_date, today, invoice.payment_status === 'paid')}`}>termin {plDate(invoice.due_date)}</div>
+      ) : null)}
+    </TableCell>
+      {showSeller && (
+        <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] @min-[76rem]:max-w-[15rem]' : 'max-w-[340px]'}`}>
+          <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
+          <div className="text-muted-foreground">{invoice.seller_nip}</div>
+        </TableCell>
+      )}
+      {showBuyer && (
+        <TableCell className="text-sm">
+          <div>{invoice.buyer_name}</div>
+          <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
+        </TableCell>
+      )}
+      <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
+        {formatCurrency(invoice.net_amount)} zł
+      </TableCell>
+      <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
+        {formatCurrency(invoice.vat_amount)} zł
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-right font-bold">
+        {formatCurrency(invoice.gross_amount)} zł
+      </TableCell>
+      {showCategory && (
+        <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
+          <Select
+            value={invoice.category_id ?? 'none'}
+            onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
+          >
+            <SelectTrigger className="h-8 w-[10rem] text-xs">
+              <SelectValue placeholder="Bez kategorii" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">
+                <span className="text-muted-foreground">Bez kategorii</span>
+              </SelectItem>
+              {categories!.map(c => (
+                <SelectItem key={c.id} value={c.id}>
+                  <span className="flex items-center gap-2">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
+                    {c.name}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {showProject && (
+            <div className="w-[10rem]">
+              <ProjectSelect
+                compact
+                projects={projects!}
+                value={invoice.project_id ?? null}
+                emptyLabel="Koszt ogólny"
+                onChange={pid => onProjectChange!(invoice, pid)}
+                onCreate={name => onProjectCreate!(invoice, name)}
+              />
+            </div>
+          )}
+        </TableCell>
+      )}
+      {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
+      {onTogglePaid ? (
+        <TableCell onClick={e => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => onTogglePaid(invoice)}
+            title="Kliknij, aby zmienić"
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+              invoice.payment_status === 'paid'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                : invoice.payment_status === 'partial'
+                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+            }`}
+          >
+            {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
+          </button>
+        </TableCell>
+      ) : (
+        <TableCell>{getStatusBadge(invoice.status)}</TableCell>
+      )}
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8">
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <a href={`/api/ksef/inbox/${invoice.id}/xml?download=1`}>
+                <Download className="mr-2 h-4 w-4" />
+                Pobierz XML
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="text-destructive"
+              onClick={() => handleDelete(invoice.id)}
+              disabled={deletingId === invoice.id}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {deletingId === invoice.id ? 'Usuwanie...' : 'Usuń'}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TableCell>
+    </TableRow>
+  )
+
   return (
     <div className="@container rounded-lg border border-border overflow-hidden">
       <Table className={fixedSubjectType ? '[&_td]:px-2 [&_th]:px-2 @min-[76rem]:[&_td]:px-3 @min-[76rem]:[&_th]:px-3' : undefined}>
@@ -165,130 +359,34 @@ export function InvoiceTable({
               </TableCell>
             </TableRow>
           ) : (
-            invoices.map((invoice) => (
-              <TableRow
-                key={invoice.id}
-                className="cursor-pointer hover:bg-muted/50 transition-colors"
-                onClick={() => onRowClick(invoice)}
-              >
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <Checkbox
-                    checked={selectedIds.has(invoice.id)}
-                    onCheckedChange={(checked) =>
-                      handleSelectOne(invoice.id, checked as boolean)
-                    }
-                  />
-                </TableCell>
-                <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
-                  <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
-                </TableCell>
-                <TableCell className="whitespace-nowrap">{formatDate(invoice.issue_date)}</TableCell>
-                {showSeller && (
-                  <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] @min-[76rem]:max-w-[15rem]' : 'max-w-[340px]'}`}>
-                    <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
-                    <div className="text-muted-foreground">{invoice.seller_nip}</div>
-                  </TableCell>
-                )}
-                {showBuyer && (
-                  <TableCell className="text-sm">
-                    <div>{invoice.buyer_name}</div>
-                    <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
-                  </TableCell>
-                )}
-                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
-                  {formatCurrency(invoice.net_amount)} zł
-                </TableCell>
-                <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
-                  {formatCurrency(invoice.vat_amount)} zł
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-right font-bold">
-                  {formatCurrency(invoice.gross_amount)} zł
-                </TableCell>
-                {showCategory && (
-                  <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
-                    <Select
-                      value={invoice.category_id ?? 'none'}
-                      onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
-                    >
-                      <SelectTrigger className="h-8 w-[10rem] text-xs">
-                        <SelectValue placeholder="Bez kategorii" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">
-                          <span className="text-muted-foreground">Bez kategorii</span>
-                        </SelectItem>
-                        {categories!.map(c => (
-                          <SelectItem key={c.id} value={c.id}>
-                            <span className="flex items-center gap-2">
-                              <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
-                              {c.name}
+            groups ? (
+              groups.map(g => (
+                <Fragment key={g.key}>
+                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                    <TableCell colSpan={cols} className="py-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <div className="min-w-0">
+                          <span className="font-semibold">{g.name}</span>
+                          {g.nip && <span className="ml-2 text-xs text-muted-foreground">NIP {g.nip}</span>}
+                        </div>
+                        <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+                          <span className="text-muted-foreground">{g.items.length} {g.items.length === 1 ? 'faktura' : 'faktur(y)'}</span>
+                          {g.earliest && (
+                            <span className={dueTone(g.earliest, today, false)}>
+                              najbliższy termin {plDate(g.earliest)} ({dueWhen(g.earliest, today)})
                             </span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {showProject && (
-                      <div className="w-[10rem]">
-                        <ProjectSelect
-                          compact
-                          projects={projects!}
-                          value={invoice.project_id ?? null}
-                          emptyLabel="Koszt ogólny"
-                          onChange={pid => onProjectChange!(invoice, pid)}
-                          onCreate={name => onProjectCreate!(invoice, name)}
-                        />
+                          )}
+                          <span className="font-bold">{formatCurrency(g.total)} zł</span>
+                        </div>
                       </div>
-                    )}
-                  </TableCell>
-                )}
-                {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
-                {onTogglePaid ? (
-                  <TableCell onClick={e => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => onTogglePaid(invoice)}
-                      title="Kliknij, aby zmienić"
-                      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
-                        invoice.payment_status === 'paid'
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                          : invoice.payment_status === 'partial'
-                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-                      }`}
-                    >
-                      {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
-                    </button>
-                  </TableCell>
-                ) : (
-                  <TableCell>{getStatusBadge(invoice.status)}</TableCell>
-                )}
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild>
-                        <a href={`/api/ksef/inbox/${invoice.id}/xml?download=1`}>
-                          <Download className="mr-2 h-4 w-4" />
-                          Pobierz XML
-                        </a>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className="text-destructive"
-                        onClick={() => handleDelete(invoice.id)}
-                        disabled={deletingId === invoice.id}
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        {deletingId === invoice.id ? 'Usuwanie...' : 'Usuń'}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))
+                    </TableCell>
+                  </TableRow>
+                  {g.items.map(invoice => renderRow(invoice))}
+                </Fragment>
+              ))
+            ) : (
+              invoices.map(invoice => renderRow(invoice))
+            )
           )}
         </TableBody>
       </Table>

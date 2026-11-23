@@ -30,6 +30,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  * Body (dowolne pola):
  *   review_status, payment_status, paid_amount, notes, category_id (kategoria kosztu, null = bez),
  *   project_id (tylko faktura zakupowa: projekt tej samej firmy, null = koszt ogólny),
+ *   due_date (termin płatności YYYY-MM-DD, null = brak),
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -69,6 +70,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     update.paid_amount = n
   }
   if (typeof body.notes === 'string') update.notes = body.notes.slice(0, 2000)
+  if (body.due_date !== undefined) {
+    if (body.due_date === null || body.due_date === '') update.due_date = null
+    else if (typeof body.due_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.due_date) && !Number.isNaN(Date.parse(body.due_date))) update.due_date = body.due_date
+    else return NextResponse.json({ error: 'Zły termin płatności' }, { status: 400 })
+    update.due_date_checked_at = new Date().toISOString()
+  }
 
   if (body.category_id !== undefined) {
     if (body.category_id === null || body.category_id === '') {
