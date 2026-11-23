@@ -30,6 +30,10 @@ export interface PaymentTarget {
   due_date: string | null
   currency: string
   gross: number
+  /** Netto (do potrąceń liczonych od netto); null, gdy nieznane */
+  net?: number | null
+  /** Suma potrąceń wg umowy projektu (kaucje + koszty), gdy faktura ma umowę i nie ma jeszcze rozpisania */
+  expected_deductions?: number
   paid_amount: number
   payment_status: string
   retention_amount: number
@@ -56,9 +60,9 @@ export function tableFor(source: InvoiceSource) {
 }
 
 const APP_COLS =
-  'id, company_id, number, buyer_name, buyer_nip, issue_date, due_date, currency, gross_total, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, status'
+  'id, company_id, number, buyer_name, buyer_nip, issue_date, due_date, currency, gross_total, net_total, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, status'
 const KSEF_COLS =
-  'id, company_id, invoice_number, buyer_name, buyer_nip, issue_date, currency, gross_amount, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, subject_type'
+  'id, company_id, invoice_number, buyer_name, buyer_nip, issue_date, currency, gross_amount, net_amount, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, subject_type'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function toTarget(source: InvoiceSource, r: any): PaymentTarget {
@@ -73,6 +77,7 @@ export function toTarget(source: InvoiceSource, r: any): PaymentTarget {
     due_date: r.due_date ?? null,
     currency: r.currency ?? 'PLN',
     gross: Number((source === 'app' ? r.gross_total : r.gross_amount) ?? 0),
+    net: (source === 'app' ? r.net_total : r.net_amount) == null ? null : Number(source === 'app' ? r.net_total : r.net_amount),
     paid_amount: Number(r.paid_amount ?? 0),
     payment_status: r.payment_status ?? 'unpaid',
     retention_amount: Number(r.retention_amount ?? 0),

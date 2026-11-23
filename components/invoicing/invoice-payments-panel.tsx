@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from './api'
 import { ProjectSelect } from './project-select'
+import { InvoiceDeductions } from './invoice-deductions'
 
 export type InvoiceSource = 'app' | 'ksef'
 
@@ -229,6 +230,20 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           hint={s.retention > 0 ? `z ${money(s.retention, cur)}${inv.retention_due_date ? ` · zwrot ${inv.retention_due_date}` : ''}` : undefined}
         />
       </div>
+
+      {inv.project_id && (
+        <InvoiceDeductions
+          source={source}
+          id={id}
+          currency={cur}
+          canEdit={canPay}
+          reloadKey={data}
+          onChanged={() => {
+            load()
+            onChanged?.()
+          }}
+        />
+      )}
 
       {adding && (
         <div className="grid gap-3 rounded-md bg-muted/50 p-3 sm:grid-cols-5">
