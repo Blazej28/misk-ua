@@ -8,6 +8,15 @@ import { canView, roleLabel, type Permission } from '@/lib/team'
  * bo tych danych po prostu nie ma w zapytaniu do modelu.
  */
 
+/** Kto może korzystać z SI MSK: tylko Właściciel i Księgowa w danej firmie (oraz superadmin). */
+export const SI_MSK_ROLES = ['company_owner', 'accountant'] as const
+
+export function canUseSiMsk(role: string | null | undefined, isSuperAdmin = false): boolean {
+  return isSuperAdmin || (SI_MSK_ROLES as readonly string[]).includes(role ?? '')
+}
+
+export const SI_MSK_FORBIDDEN = 'SI MSK jest dostępna tylko dla Właściciela i Księgowej firmy'
+
 export type SiSection = 'sales' | 'costs' | 'taxes' | 'hr' | 'messages'
 
 export const SI_SECTION_LABELS: Record<SiSection, string> = {
@@ -87,6 +96,28 @@ export function escapeData(v: unknown): string {
     .slice(0, 300)
 }
 
+/** Znacznik, którym model sygnalizuje „nie wiem / brak danych”; usuwany z odpowiedzi przed pokazaniem. */
+export const UNKNOWN_MARKER = '[[SI_MSK_NIE_WIEM]]'
+export const ACCOUNTANT_HINT = 'Proszę sprawdzić to z księgową.'
+
+/**
+ * Ocena odpowiedzi modelu: usuwa znacznik, wykrywa „nie wiem” (znacznik albo typowe zwroty)
+ * i dopilnowuje, żeby taka odpowiedź kończyła się odesłaniem do księgowej.
+ */
+export function reviewAnswer(raw: string, missing: string[] = []): { text: string; flag: 'no_data' | 'unknown' | null; detail: string | null } {
+  const hadMarker = raw.includes(UNKNOWN_MARKER) || /\[\[\s*SI_MSK_NIE_WIEM\s*\]\]/i.test(raw)
+  let text = raw.replace(/\[\[\s*SI_MSK_NIE_WIEM\s*\]\]/gi, '').trim()
+  const saysUnknown =
+    /(?:^|[^\p{L}])(nie wiem|nie mam (tej|takiej|tych|dostępu do tych|wystarczających) (informacji|danych)|nie udało się (tego )?pobrać|brak danych)(?![\p{L}])/iu.test(text)
+  const unknown = hadMarker || saysUnknown
+  if (unknown && !/sprawdzić (to )?z księgową|skontaktuj się z księgową|zapytaj (swoją )?księgową/i.test(text)) {
+    text = `${text}\n\n${ACCOUNTANT_HINT}`
+  }
+  if (missing.length) return { text, flag: 'no_data', detail: missing.join('; ').slice(0, 1000) }
+  if (unknown) return { text, flag: 'unknown', detail: hadMarker ? 'model zgłosił brak wiedzy' : 'odpowiedź zawiera „nie wiem / brak danych”' }
+  return { text, flag: null, detail: null }
+}
+
 export function buildSystemPrompt(input: {
   companyName: string
   role: string | null
@@ -112,6 +143,7 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
 4. Nie wykonujesz żadnych operacji w aplikacji (nie wystawiasz faktur, nie wysyłasz wiadomości, nie zmieniasz danych) – możesz tylko podpowiedzieć, gdzie to zrobić.
 5. Przy poradach podatkowych i prawnych zaznacz, że ostateczną decyzję warto potwierdzić z księgową; podawaj stan przepisów, który znasz, i mów, gdy nie masz pewności.
 6. Nie podawaj danych osobowych pracowników ani wynagrodzeń konkretnych osób.
+7. Jeśli nie znasz odpowiedzi, nie masz potrzebnych danych albo odsyłasz do księgowej, bo nie umiesz odpowiedzieć, dopisz na samym końcu odpowiedzi znacznik ${UNKNOWN_MARKER} (zostanie ukryty przed użytkownikiem). Nie dopisuj go, gdy odpowiedziałeś na pytanie.
 
 <dane_firmy>
 ${input.dataBlock}

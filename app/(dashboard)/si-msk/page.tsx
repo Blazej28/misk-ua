@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Loader2, MessageSquareText, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { useApp } from '@/lib/context'
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  answerId?: string | null
 }
 interface Status {
   enabled: boolean
@@ -34,14 +35,19 @@ export default function SiMskPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [forbidden, setForbidden] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setMessages([])
+    setForbidden(null)
     if (!companyId) return
     fetch(`/api/si-msk/chat?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => d && setStatus(d))
+      .then(async r => {
+        if (r.status === 403) return setForbidden((await r.json().catch(() => ({}))).error || 'Brak dostępu do SI MSK')
+        const d = r.ok ? await r.json() : null
+        if (d) setStatus(d)
+      })
       .catch(() => {})
   }, [companyId])
 
@@ -60,11 +66,11 @@ export default function SiMskPage() {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, messages: next.slice(-12) }),
+        body: JSON.stringify({ companyId, messages: next.slice(-12).map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'SI MSK nie odpowiedziała')
-      setMessages([...next, { role: 'assistant', content: d.answer }])
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
     } catch (e) {
       toast.error((e as Error).message)
@@ -79,6 +85,14 @@ export default function SiMskPage() {
     return (
       <div className="flex h-[50vh] items-center justify-center">
         <p className="text-muted-foreground">Wybierz firmę, aby porozmawiać z SI MSK</p>
+      </div>
+    )
+  }
+
+  if (forbidden) {
+    return (
+      <div className="flex h-[50vh] items-center justify-center px-4 text-center">
+        <p className="text-muted-foreground">{forbidden}.</p>
       </div>
     )
   }
@@ -140,6 +154,7 @@ export default function SiMskPage() {
                     }`}
                   >
                     {m.content}
+                    {m.role === 'assistant' && m.answerId && <AnswerFeedback answerId={m.answerId} />}
                   </div>
                 </div>
               ))}
@@ -185,6 +200,97 @@ export default function SiMskPage() {
           )}
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+function AnswerFeedback({ answerId }: { answerId: string }) {
+  const [rating, setRating] = useState<1 | -1 | null>(null)
+  const [open, setOpen] = useState(false)
+  const [comment, setComment] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const send = async (patch: { rating?: 1 | -1 | null; comment?: string }) => {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/si-msk/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answerId, ...patch }),
+      })
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Nie udało się zapisać oceny')
+      return true
+    } catch (e) {
+      toast.error((e as Error).message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rate = async (v: 1 | -1) => {
+    const next = rating === v ? null : v
+    if (await send({ rating: next })) {
+      setRating(next)
+      if (next === -1) setOpen(true)
+    }
+  }
+
+  return (
+    <div className="mt-2 border-t border-foreground/10 pt-2 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1">
+        <span className="mr-1">Czy odpowiedź jest dobra?</span>
+        <button
+          type="button"
+          onClick={() => rate(1)}
+          disabled={busy}
+          aria-label="Dobra odpowiedź"
+          aria-pressed={rating === 1}
+          className={`rounded p-1 hover:bg-background ${rating === 1 ? 'text-emerald-600' : ''}`}
+        >
+          <ThumbsUp className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => rate(-1)}
+          disabled={busy}
+          aria-label="Zła odpowiedź"
+          aria-pressed={rating === -1}
+          className={`rounded p-1 hover:bg-background ${rating === -1 ? 'text-red-600' : ''}`}
+        >
+          <ThumbsDown className="h-3.5 w-3.5" />
+        </button>
+        <button type="button" onClick={() => setOpen(o => !o)} className="ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-background">
+          <MessageSquareText className="h-3.5 w-3.5" />
+          {saved ? 'Komentarz zapisany' : 'Komentarz'}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 flex items-end gap-2">
+          <Textarea
+            value={comment}
+            onChange={e => setComment(e.target.value)}
+            rows={2}
+            maxLength={2000}
+            placeholder="Co było nie tak? Np. zła kwota, coś nie zadziałało…"
+            className="bg-background text-xs"
+          />
+          <Button
+            size="sm"
+            disabled={busy || !comment.trim()}
+            onClick={async () => {
+              if (await send({ comment })) {
+                setSaved(true)
+                setOpen(false)
+                toast.success('Dziękujemy, komentarz trafi do zespołu')
+              }
+            }}
+          >
+            Wyślij
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

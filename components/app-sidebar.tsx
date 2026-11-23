@@ -68,6 +68,7 @@ import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import type { ViewArea } from '@/lib/team'
+import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 
@@ -175,16 +176,17 @@ export function AppSidebar() {
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
-  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null }
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean }
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
-    // Wiadomości z plikami (np. do podpisu) i SI MSK: dla każdej roli w firmie
+    // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
-    { title: 'SI MSK', icon: Sparkles, href: '/si-msk' },
+    // SI MSK: tylko Właściciel i Księgowa (serwer sprawdza to samo)
+    { title: 'SI MSK', icon: Sparkles, href: '/si-msk', siMsk: true },
   ]
 
   const allClientNavGroups: ClientNavGroup[] = [
@@ -234,7 +236,11 @@ export function AppSidebar() {
       items: group.items.filter(item => !item.area || (companyAccess?.view[item.area] ?? false)),
     }))
     .filter(group => group.items.length > 0)
-  const visibleTopItems = clientTopItems.filter(item => !item.area || (companyAccess?.view[item.area] ?? false))
+  const visibleTopItems = clientTopItems.filter(item =>
+    item.siMsk
+      ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
+      : !item.area || (companyAccess?.view[item.area] ?? false),
+  )
 
   const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)]
 

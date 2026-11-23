@@ -3,7 +3,7 @@ import { generateText } from 'ai'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
-import { buildSystemPrompt, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
+import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const g = await requireCompanyAccess(companyId)
   if (g.error) return g.error
+  if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   const sections = siSectionsFor(g.access.role, g.access.permissions, g.access.isSuperAdmin)
   const used = await usage(createServiceRoleClient(), companyId!, g.access.user.id)
   return NextResponse.json(
@@ -54,12 +55,14 @@ export async function POST(request: NextRequest) {
   const companyId = typeof body?.companyId === 'string' ? body.companyId : null
   const g = await requireCompanyAccess(companyId)
   if (g.error) return g.error
+  if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
   if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'SI MSK jest chwilowo wyłączona')
 
   const hist = sanitizeHistory(body?.messages)
   if ('error' in hist) return jsonError(400, hist.error)
 
   const { access } = g
+  const question = hist.messages[hist.messages.length - 1].content
   const supabase = createServiceRoleClient()
   const used = await usage(supabase, companyId!, access.user.id)
   if (!used) return jsonError(503, 'SI MSK nie jest jeszcze włączona w bazie (migracja 021)')
@@ -97,10 +100,57 @@ export async function POST(request: NextRequest) {
       .from('ai_assistant_usage')
       .update({ input_tokens: result.usage?.inputTokens ?? null, output_tokens: result.usage?.outputTokens ?? null })
       .eq('id', row.id)
-    return NextResponse.json({ success: true, answer: result.text }, { headers: { 'Cache-Control': 'no-store' } })
+    const reviewed = reviewAnswer(result.text, data.missing)
+    const answerId = await saveAnswer(supabase, {
+      company_id: companyId!,
+      user_id: access.user.id,
+      role: access.isSuperAdmin ? 'super_admin' : access.role,
+      question,
+      answer: reviewed.text,
+      flag_reason: reviewed.flag,
+      flag_detail: reviewed.detail,
+    })
+    return NextResponse.json({ success: true, answer: reviewed.text, answerId }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
-    // bez treści pytania w logach
+    // bez treści pytania w logach serwera; zgłoszenie trafia do panelu superadmina
     console.error('[si-msk] model error:', (e as Error).name, (e as Error).message?.slice(0, 200))
-    return jsonError(502, 'SI MSK nie odpowiedziała. Spróbuj ponownie za chwilę.')
+    await saveAnswer(supabase, {
+      company_id: companyId!,
+      user_id: access.user.id,
+      role: access.isSuperAdmin ? 'super_admin' : access.role,
+      question,
+      answer: null,
+      flag_reason: 'error',
+      flag_detail: `${(e as Error).name}: ${(e as Error).message?.slice(0, 300) ?? ''}`,
+    })
+    return jsonError(502, `SI MSK nie odpowiedziała. Spróbuj ponownie za chwilę. ${ACCOUNTANT_HINT}`)
   }
+}
+
+/**
+ * Zapis pytania i odpowiedzi do ocen i zgłoszeń superadmina (tabela z migracji 036).
+ * Brak tabeli nie psuje odpowiedzi – wtedy po prostu nie ma oceny (answerId = null).
+ */
+async function saveAnswer(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  row: {
+    company_id: string
+    user_id: string
+    role: string | null
+    question: string
+    answer: string | null
+    flag_reason: 'no_data' | 'unknown' | 'error' | null
+    flag_detail: string | null
+  },
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('ai_assistant_answers')
+    .insert({ ...row, model: SI_MODEL, flagged: row.flag_reason !== null, question: row.question.slice(0, 4000) })
+    .select('id')
+    .single()
+  if (error) {
+    console.error('[si-msk] save answer:', error.code)
+    return null
+  }
+  return data.id as string
 }
