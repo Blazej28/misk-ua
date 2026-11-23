@@ -10,9 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Checkbox } from '@/components/ui/checkbox'
 import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from '@/components/insurance/policy-files'
-import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff, FileText, Receipt } from 'lucide-react'
+import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff, FileText, Receipt, Download } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 import type { InsurancePolicy, InsurancePolicyType } from '@/lib/types'
@@ -27,7 +26,6 @@ export default function ClientInsurancePage() {
   const [fileBusy, setFileBusy] = useState(false)
   const [policyFile, setPolicyFile] = useState<PolicyFile | null>(null)
   const [paymentFile, setPaymentFile] = useState<PolicyFile | null>(null)
-  const [paymentLater, setPaymentLater] = useState(false)
   const emptyForm = () => ({
     policy_number: '',
     policy_type: 'oc_auto' as InsurancePolicyType,
@@ -66,8 +64,8 @@ export default function ClientInsurancePage() {
       toast.error(policyFile ? 'AI nie odczytało wszystkiego z pliku — uzupełnij numer polisy, ubezpieczyciela i datę końca' : 'Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
       return
     }
-    if (!paymentFile && !paymentLater) {
-      toast.error('Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”')
+    if (!paymentFile) {
+      toast.error('Dołącz potwierdzenie przelewu z banku (PDF lub zdjęcie)')
       return
     }
 
@@ -84,7 +82,6 @@ export default function ClientInsurancePage() {
           document_name: policyFile?.name ?? null,
           payment_confirmation_url: paymentFile?.url ?? null,
           payment_confirmation_name: paymentFile?.name ?? null,
-          payment_later: !paymentFile && paymentLater,
         }),
       })
       const data = await response.json().catch(() => ({}))
@@ -95,7 +92,6 @@ export default function ClientInsurancePage() {
         setFormData(emptyForm())
         setPolicyFile(null)
         setPaymentFile(null)
-        setPaymentLater(false)
         await fetchPolicies()
       } else {
         toast.error(data.error || 'Nie udało się dodać polisy')
@@ -248,6 +244,13 @@ export default function ClientInsurancePage() {
                         </div>
                       </div>
                     )}
+                    {policy.document_url && policy.payment_confirmation_url && (
+                      <Button size="sm" variant="outline" asChild>
+                        <a href={`/api/insurance-policies/bundle?id=${policy.id}`}>
+                          <Download className="h-4 w-4 mr-1.5" /> Pobierz polisę z potwierdzeniem (PDF)
+                        </a>
+                      </Button>
+                    )}
                   </div>
 
                   {policy.agent_name && (
@@ -382,19 +385,13 @@ export default function ClientInsurancePage() {
               <PolicyFileField
                 companyId={activeCompany.id}
                 kind="payment"
-                label="Potwierdzenie płatności"
-                hint="Wymagane: przelew, potwierdzenie z banku albo zdjęcie paragonu"
-                required={!paymentLater}
+                label="Potwierdzenie przelewu z banku"
+                hint="Wymagane: plik z banku (PDF) albo zdjęcie potwierdzenia płatności składki"
+                required
                 value={paymentFile}
                 onChange={setPaymentFile}
                 onBusyChange={setFileBusy}
               />
-              {!paymentFile && (
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Checkbox checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
-                  Dołączę potwierdzenie później (polisa będzie oznaczona „Brak potwierdzenia płatności”)
-                </label>
-              )}
             </div>
 
             <div className="flex gap-2 pt-4">

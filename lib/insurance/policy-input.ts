@@ -88,9 +88,9 @@ export function cleanPolicyInput(
   if (partial && has('start_date') && !out.start_date) missing.push('data początku')
   if (missing.length) return { fields: out, error: `Uzupełnij: ${missing.join(', ')}` }
 
-  // Nowa polisa: potwierdzenie płatności wymagane, chyba że użytkownik świadomie odłoży je na później
-  if (!partial && !out.payment_confirmation_url && body.payment_later !== true) {
-    return { fields: out, error: 'Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”' }
+  // Nowa polisa z formularza: plik z potwierdzeniem płatności jest wymagany (samo zaznaczenie nie wystarcza)
+  if (!partial && !out.payment_confirmation_url) {
+    return { fields: out, error: 'Dołącz potwierdzenie przelewu z banku (PDF lub zdjęcie)' }
   }
 
   if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date)) {
