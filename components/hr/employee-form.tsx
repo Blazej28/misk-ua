@@ -138,7 +138,9 @@ export function EmployeeForm({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="employment_contract">Umowa o pracę</SelectItem>
-                <SelectItem value="civil_law">Umowa cywilnoprawna</SelectItem>
+                <SelectItem value="civil_law">Umowa zlecenie</SelectItem>
+                <SelectItem value="task_order">Umowa o dzieło</SelectItem>
+                <SelectItem value="b2b">Podwykonawca (B2B)</SelectItem>
                 <SelectItem value="other">Inna</SelectItem>
               </SelectContent>
             </Select>

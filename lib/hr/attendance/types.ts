@@ -1,4 +1,5 @@
 import type { MonthRow } from './rows'
+import type { ContractType } from '@/lib/hr/contract-types'
 
 export interface Worker {
   id: string
@@ -12,6 +13,7 @@ export interface Worker {
   mother_name: string | null
   address: string | null
   position: string | null
+  contract_type: ContractType
   contract_number: string | null
   contract_date: string | null
   contract_start: string | null

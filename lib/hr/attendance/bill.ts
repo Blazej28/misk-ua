@@ -104,3 +104,53 @@ export function fmtMoney(v: number) {
   const [int, dec] = Math.abs(r2(v)).toFixed(2).split('.')
   return `${neg ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${dec}`
 }
+
+/** Do tej kwoty (włącznie) umowa o dzieło z osobą, która nie jest pracownikiem płatnika, płaci ryczałt 12% od całości. */
+export const TASK_ORDER_FLAT_LIMIT = 200
+
+/**
+ * Rachunek do umowy o dzieło (z osobą, która nie jest pracownikiem zamawiającego):
+ *  - bez składek ZUS i zdrowotnej,
+ *  - do 200 zł brutto: zryczałtowany podatek 12% od całej kwoty, bez kosztów i ulgi,
+ *  - powyżej: koszty 20%, podstawa zaokrąglona do pełnych złotych, podatek 12%,
+ *    ulga z PIT-2 do 300 zł, zaliczka zaokrąglona do pełnych złotych,
+ *  - ulga dla młodych (do 26 lat) nie obejmuje umowy o dzieło.
+ */
+export function computeTaskOrderBill(input: { amount: number; pit2?: boolean }): BillResult {
+  const gross = r2(Number(input.amount) || 0)
+  let costs = 0
+  let taxBase = 0
+  let tax = 0
+  let relief = 0
+  let advance = 0
+  if (gross > 0 && gross <= TASK_ORDER_FLAT_LIMIT) {
+    taxBase = r0(gross)
+    tax = r2(taxBase * PIT_RATE)
+    advance = r0(tax)
+  } else if (gross > 0) {
+    costs = r2(gross * COST_RATE)
+    taxBase = Math.max(0, r0(gross - costs))
+    tax = r2(taxBase * PIT_RATE)
+    relief = input.pit2 === false ? 0 : Math.min(PIT2_MONTHLY, tax)
+    advance = Math.max(0, r0(tax - relief))
+  }
+  const net = r2(gross - advance)
+  return {
+    gross,
+    zus: 0,
+    costs,
+    ppkEmployer: 0,
+    taxBase,
+    tax,
+    healthDeductible: 0,
+    relief,
+    advance,
+    net,
+    health: 0,
+    ppkEmployee: 0,
+    allowances: 0,
+    deductions: 0,
+    toPay: net,
+    under26: false,
+  }
+}

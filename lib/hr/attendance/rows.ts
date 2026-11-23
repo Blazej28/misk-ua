@@ -8,6 +8,8 @@ export const monthRowSchema = z.object({
   absences: z.string().max(300).default(''),
   start_time: z.string().regex(/^\d{1,2}:\d{2}$/).default('08:00'),
   max_daily: z.coerce.number().min(1).max(24).default(8),
+  /** Kwota brutto za miesiąc – tylko umowa o dzieło (tam nie ma godzin). */
+  amount: z.coerce.number().min(0).max(1_000_000).optional(),
 })
 export type MonthRow = z.infer<typeof monthRowSchema>
 

@@ -66,6 +66,13 @@ import { computeRow } from "@/lib/hr/attendance/compute";
 import { WorkerDocuments } from "@/components/hr/worker-documents";
 import { endingContracts } from "@/lib/hr/attendance/contracts";
 import type { MonthResponse, Worker } from "@/lib/hr/attendance/types";
+import {
+  CONTRACT_TYPES,
+  contractLabel,
+  hasAttendanceList,
+  hasBill,
+  inMonthlySheet,
+} from "@/lib/hr/contract-types";
 
 const currentPeriod = () => {
   const d = new Date();
@@ -84,6 +91,7 @@ const newRow = (w: Worker, hours?: number): MonthRow => ({
   absences: "",
   start_time: "08:00",
   max_daily: 8,
+  ...(w.contract_type === "task_order" ? { amount: 0 } : {}),
 });
 
 export default function AttendancePage() {
@@ -160,7 +168,10 @@ export default function AttendancePage() {
   const sortedRows = useMemo(
     () =>
       [...rows]
-        .filter((r) => byId.has(r.worker_id))
+        .filter((r) => {
+          const w = byId.get(r.worker_id);
+          return !!w && inMonthlySheet(w.contract_type);
+        })
         .sort((a, b) => {
           const wa = byId.get(a.worker_id)!;
           const wb = byId.get(b.worker_id)!;
@@ -191,13 +202,25 @@ export default function AttendancePage() {
     let hours = 0;
     let gross = 0;
     let pay = 0;
-    calc.forEach((c) => {
-      hours += c.schedule.total;
+    calc.forEach((c, id) => {
+      const t = byId.get(id)?.contract_type;
+      if (hasAttendanceList(t)) hours += c.schedule.total;
+      if (!hasBill(t)) return;
       gross += c.bill.gross;
       pay += c.bill.toPay;
     });
     return { hours, gross, pay };
-  }, [calc]);
+  }, [calc, byId]);
+
+  // numer rachunku tylko dla osób, które go dostają (umowa o pracę – bez rachunku)
+  const billNo = useMemo(() => {
+    const out = new Map<string, number>();
+    let n = firstNumber;
+    for (const r of sortedRows)
+      if (hasBill(byId.get(r.worker_id)?.contract_type))
+        out.set(r.worker_id, n++);
+    return out;
+  }, [sortedRows, byId, firstNumber]);
 
   const update = (id: string, patch: Partial<MonthRow>) => {
     setRows((rs) =>
@@ -209,7 +232,9 @@ export default function AttendancePage() {
   const addAllActive = () => {
     const have = new Set(rows.map((r) => r.worker_id));
     const add = workers
-      .filter((w) => w.active && !have.has(w.id))
+      .filter(
+        (w) => w.active && inMonthlySheet(w.contract_type) && !have.has(w.id),
+      )
       .map((w) => newRow(w));
     if (!add.length)
       return toast.info("Wszystkie aktywne osoby są już na liście");
@@ -222,7 +247,10 @@ export default function AttendancePage() {
     if (!prev.length) return toast.info("Brak poprzedniego miesiąca");
     setRows(
       prev
-        .filter((r) => byId.get(r.worker_id)?.active)
+        .filter((r) => {
+          const w = byId.get(r.worker_id);
+          return !!w?.active && inMonthlySheet(w.contract_type);
+        })
         .map((r) => ({ ...r, absences: "" })),
     );
     setDirty(true);
@@ -245,8 +273,14 @@ export default function AttendancePage() {
       });
       setRows((prev) => {
         const map = new Map(prev.map((x) => [x.worker_id, x]));
-        for (const x of r.rows)
-          map.set(x.worker_id, { ...(map.get(x.worker_id) ?? x), ...x });
+        for (const x of r.rows) {
+          // umowa o dzieło: podana liczba to kwota brutto, nie godziny
+          const row =
+            byId.get(x.worker_id)?.contract_type === "task_order"
+              ? { ...x, amount: x.hours, hours: 0 }
+              : x;
+          map.set(x.worker_id, { ...(map.get(x.worker_id) ?? row), ...row });
+        }
         return [...map.values()];
       });
       setUnmatched(r.unmatched);
@@ -469,9 +503,11 @@ export default function AttendancePage() {
                       wszystkich z kartoteki.
                     </p>
                   ) : (
-                    sortedRows.map((r, i) => {
+                    sortedRows.map((r) => {
                       const w = byId.get(r.worker_id)!;
                       const c = calc.get(r.worker_id)!;
+                      const dzielo = w.contract_type === "task_order";
+                      const bill = hasBill(w.contract_type);
                       return (
                         <div
                           key={r.worker_id}
@@ -479,13 +515,20 @@ export default function AttendancePage() {
                         >
                           <div className="min-w-0">
                             <div className="text-xs text-muted-foreground">
-                              Rachunek nr {firstNumber + i}
+                              {bill
+                                ? `Rachunek nr ${billNo.get(r.worker_id)}`
+                                : "Bez rachunku, tylko lista obecności"}
                             </div>
                             <div className="truncate font-medium">
                               {w.last_name} {w.first_name}
                             </div>
                             <div className="flex flex-wrap gap-1 pt-1">
-                              {c.bill.under26 && (
+                              {w.contract_type !== "civil_law" && (
+                                <Badge variant="outline">
+                                  {contractLabel(w.contract_type)}
+                                </Badge>
+                              )}
+                              {bill && c.bill.under26 && (
                                 <Badge variant="secondary">do 26 lat</Badge>
                               )}
                               {w.contract_start &&
@@ -500,6 +543,30 @@ export default function AttendancePage() {
                                 )}
                             </div>
                           </div>
+                          {dzielo ? (
+                            <>
+                              <div className="space-y-1">
+                                <Label className="text-xs">Kwota brutto</Label>
+                                <Input
+                                  inputMode="decimal"
+                                  value={String(r.amount ?? 0)}
+                                  onChange={(e) =>
+                                    update(r.worker_id, {
+                                      amount:
+                                        Number(
+                                          e.target.value.replace(",", "."),
+                                        ) || 0,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <p className="text-sm text-muted-foreground lg:col-span-3">
+                                Umowa o dzieło: rachunek na kwotę, bez listy
+                                obecności i bez ZUS.
+                              </p>
+                            </>
+                          ) : (
+                            <>
                           <div className="space-y-1">
                             <Label className="text-xs">Godziny</Label>
                             <Input
@@ -565,13 +632,23 @@ export default function AttendancePage() {
                               }
                             />
                           </div>
+                            </>
+                          )}
                           <div className="text-sm">
-                            <div>
-                              Brutto <b>{fmtMoney(c.bill.gross)}</b> zł
-                            </div>
-                            <div className="text-muted-foreground">
-                              Do wypłaty {fmtMoney(c.bill.toPay)} zł
-                            </div>
+                            {bill ? (
+                              <>
+                                <div>
+                                  Brutto <b>{fmtMoney(c.bill.gross)}</b> zł
+                                </div>
+                                <div className="text-muted-foreground">
+                                  Do wypłaty {fmtMoney(c.bill.toPay)} zł
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-muted-foreground">
+                                {fmtHours(c.schedule.total)} h na liście
+                              </div>
+                            )}
                             {c.schedule.missing > 0 && (
                               <div className="flex items-center gap-1 text-amber-600">
                                 <AlertTriangle className="h-3.5 w-3.5" />{" "}
@@ -720,11 +797,13 @@ export default function AttendancePage() {
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
               <div>
                 <CardTitle className="text-lg">
-                  Kartoteka zleceniobiorców
+                  Kartoteka osób
                 </CardTitle>
                 <CardDescription>
-                  Dane potrzebne na rachunku. Wpisuje się raz, potem co miesiąc
-                  podajesz tylko godziny.
+                  Umowa o pracę, zlecenie, o dzieło albo podwykonawca (B2B).
+                  Dane wpisuje się raz, potem co miesiąc podajesz tylko godziny
+                  lub kwotę. Podwykonawcy B2B rozliczają się fakturą, więc nie
+                  trafiają na listy ani rachunki.
                 </CardDescription>
               </div>
               <Button
@@ -762,15 +841,20 @@ export default function AttendancePage() {
                         </div>
                         <div className="text-sm text-muted-foreground">
                           {[
-                            w.contract_number && `umowa ${w.contract_number}`,
+                            contractLabel(w.contract_type),
+                            w.contract_number && `nr ${w.contract_number}`,
                             w.contract_start &&
                               `od ${w.contract_start.split("-").reverse().join(".")}`,
                             w.contract_end &&
                               `do ${w.contract_end.split("-").reverse().join(".")}`,
-                            `${fmtMoney(Number(w.hourly_rate))} zł/h`,
-                            isUnder26(w.birth_date, defaultIssueDate(period)) &&
+                            w.contract_type === "civil_law" &&
+                              `${fmtMoney(Number(w.hourly_rate))} zł/h`,
+                            w.contract_type === "civil_law" &&
+                              isUnder26(w.birth_date, defaultIssueDate(period)) &&
                               "do 26 lat",
-                            w.student && "student",
+                            w.contract_type === "civil_law" &&
+                              w.student &&
+                              "student",
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -832,6 +916,7 @@ function WorkerDialog({
   const [w, setW] = useState<Partial<Worker>>(worker);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Worker, v: unknown) => setW((x) => ({ ...x, [k]: v }));
+  const type = w.contract_type ?? "civil_law";
 
   const submit = async () => {
     setBusy(true);
@@ -840,6 +925,7 @@ function WorkerDialog({
         method: w.id ? "PATCH" : "POST",
         body: JSON.stringify({
           ...w,
+          contract_type: type,
           company_id: companyId,
           hourly_rate: Number(String(w.hourly_rate ?? "").replace(",", ".")),
         }),
@@ -891,6 +977,34 @@ function WorkerDialog({
         <div className="grid gap-3 sm:grid-cols-2">
           {field("first_name", "Imię")}
           {field("last_name", "Nazwisko")}
+          <div className="space-y-1 sm:col-span-2">
+            <Label>Rodzaj umowy</Label>
+            <Select
+              value={type}
+              onValueChange={(v) => set("contract_type", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CONTRACT_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {contractLabel(t)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {type === "civil_law" &&
+                "Co miesiąc lista obecności i rachunek do umowy zlecenia."}
+              {type === "employment_contract" &&
+                "Co miesiąc lista obecności. Bez rachunku, wynagrodzenie idzie z listy płac."}
+              {type === "task_order" &&
+                "Co miesiąc rachunek do umowy o dzieło na podaną kwotę, bez listy obecności i bez ZUS."}
+              {type === "b2b" &&
+                "Podwykonawca wystawia fakturę, więc nie trafia na listy obecności ani rachunki."}
+            </p>
+          </div>
           {field("contract_number", "Numer umowy (np. UZ/2026/15)")}
           {field("contract_end", "Umowa ważna do (puste = bezterminowo)", { type: "date" })}
           {field("pesel", "PESEL", { inputMode: "numeric", maxLength: 11 })}
@@ -907,35 +1021,43 @@ function WorkerDialog({
           {field("contract_start", "Początek pracy (gdy inny niż data umowy)", {
             type: "date",
           })}
-          {field("hourly_rate", "Stawka za godzinę (zł)", {
-            inputMode: "decimal",
-          })}
-          {field("default_hours", "Zwykle godzin w miesiącu", {
-            inputMode: "decimal",
-          })}
+          {type === "civil_law" &&
+            field("hourly_rate", "Stawka za godzinę (zł)", {
+              inputMode: "decimal",
+            })}
+          {hasAttendanceList(type) &&
+            field("default_hours", "Zwykle godzin w miesiącu", {
+              inputMode: "decimal",
+            })}
         </div>
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
-          <label className="flex items-center gap-2 text-sm">
-            <Switch
-              checked={w.pit2 ?? true}
-              onCheckedChange={(v) => set("pit2", v)}
-            />{" "}
-            Złożony PIT-2 (ulga 300 zł)
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Switch
-              checked={!!w.sickness_insurance}
-              onCheckedChange={(v) => set("sickness_insurance", v)}
-            />{" "}
-            Dobrowolne chorobowe
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Switch
-              checked={!!w.student}
-              onCheckedChange={(v) => set("student", v)}
-            />{" "}
-            Student / uczeń do 26 lat (bez ZUS)
-          </label>
+          {hasBill(type) && (
+            <label className="flex items-center gap-2 text-sm">
+              <Switch
+                checked={w.pit2 ?? true}
+                onCheckedChange={(v) => set("pit2", v)}
+              />{" "}
+              Złożony PIT-2 (ulga 300 zł)
+            </label>
+          )}
+          {type === "civil_law" && (
+            <>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={!!w.sickness_insurance}
+                  onCheckedChange={(v) => set("sickness_insurance", v)}
+                />{" "}
+                Dobrowolne chorobowe
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={!!w.student}
+                  onCheckedChange={(v) => set("student", v)}
+                />{" "}
+                Student / uczeń do 26 lat (bez ZUS)
+              </label>
+            </>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Switch
               checked={w.active ?? true}

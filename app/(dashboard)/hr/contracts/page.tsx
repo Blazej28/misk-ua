@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { contractLabel } from '@/lib/hr/contract-types'
 
 interface ContractFile {
   id: string
@@ -192,7 +193,7 @@ export default function ContractsPage() {
                     {c.employee?.first_name} {c.employee?.last_name}
                   </p>
                   <p className="text-muted-foreground">
-                    {c.contract_type === 'employment_contract' ? 'Umowa o pracę' : 'Umowa cywilnoprawna'} · od {d(c.start_date)} do{' '}
+                    {contractLabel(c.contract_type)} · od {d(c.start_date)} do{' '}
                     {c.is_permanent || !c.end_date ? 'czasu nieokreślonego' : d(c.end_date)}
                   </p>
                 </div>
