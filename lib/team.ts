@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
   { key: 'finance', label: 'Podatki, rozliczenia, JPK i polisy' },
   { key: 'bank', label: 'Rachunki bankowe i wyciągi' },
+  { key: 'reports', label: 'Zestawienia: wydatki, opłacalność projektów, koszty ogólne' },
   { key: 'hr', label: 'Kadry i płace' },
   { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
 ] as const
@@ -42,7 +43,8 @@ export const PERMISSION_KEYS = PERMISSIONS.map(p => p.key) as Permission[]
 
 export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   company_owner: [...PERMISSION_KEYS],
-  company_admin: [...PERMISSION_KEYS],
+  // Zestawienia domyślnie widzi tylko Właściciel; innym można je zaznaczyć ręcznie
+  company_admin: PERMISSION_KEYS.filter(p => p !== 'reports'),
   accountant: ['invoices', 'documents', 'ksef', 'finance', 'bank', 'hr'],
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
@@ -77,11 +79,13 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'documents': dokumenty i faktury kosztowe
  * - 'finance': podatki, rozliczenia, JPK, polisy
  * - 'bank': rachunki firmy, wyciągi i operacje bankowe (osobne pole, da się je odebrać nawet Administratorowi)
+ * - 'reports': Zestawienia (wydatki, opłacalność projektów, koszty ogólne); domyślnie tylko Właściciel,
+ *   nie wchodzi w „Tylko podgląd”
  * - 'hr': Kadry
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'hr' | 'team'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'reports' | 'hr' | 'team'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -91,6 +95,7 @@ export function isTeamAdminRole(role: string | null | undefined): boolean {
 export function canView(role: string | null | undefined, permissions: readonly string[], area: ViewArea): boolean {
   const has = (p: Permission) => permissions.includes(p)
   if (area === 'hr') return has('hr')
+  if (area === 'reports') return has('reports')
   if (area === 'team') return isTeamAdminRole(role) && has('team')
   if (role === 'viewer') return true
   switch (area) {

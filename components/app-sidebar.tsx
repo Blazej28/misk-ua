@@ -180,7 +180,7 @@ export function AppSidebar() {
 
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
-    { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'invoices' },
+    { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
     // Wiadomości z plikami (np. do podpisu) i SI MSK: dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },

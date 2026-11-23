@@ -19,7 +19,8 @@ const isDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.t
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
-  const g = await guardCompany(companyId)
+  // Zestawienia tylko z uprawnieniem „Zestawienia” (domyślnie Właściciel)
+  const g = await guardCompany(companyId, undefined, 'reports')
   if (g.error) return g.error
 
   const today = new Date().toISOString().slice(0, 10)
