@@ -15,6 +15,7 @@ import {
   Printer,
   Save,
   Sparkles,
+  Stethoscope,
   Trash2,
   UserPlus,
   Users,
@@ -65,6 +66,12 @@ import type { MonthRow } from "@/lib/hr/attendance/rows";
 import { computeRow } from "@/lib/hr/attendance/compute";
 import { WorkerDocuments } from "@/components/hr/worker-documents";
 import { endingContracts } from "@/lib/hr/attendance/contracts";
+import {
+  medicalAlerts,
+  medicalRequired,
+  medicalStatus,
+  medicalText,
+} from "@/lib/hr/attendance/medical";
 import type { MonthResponse, Worker } from "@/lib/hr/attendance/types";
 import {
   CONTRACT_TYPES,
@@ -330,6 +337,7 @@ export default function AttendancePage() {
   };
 
   const ending = endingContracts(workers);
+  const medical = medicalAlerts(workers);
   const warnings = sortedRows.filter(
     (r) => (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0,
   );
@@ -366,6 +374,27 @@ export default function AttendancePage() {
                     ? "kończy się dziś"
                     : `kończy się za ${e.days} dni`}{" "}
                 ({e.worker.contract_end!.split("-").reverse().join(".")})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {medical.length > 0 && (
+        <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100">
+          <div className="flex items-center gap-2 font-medium">
+            <Stethoscope className="h-4 w-4" /> Badania lekarskie
+          </div>
+          <ul className="mt-1 space-y-0.5">
+            {medical.map((m) => (
+              <li key={m.worker.id}>
+                <button
+                  className="underline"
+                  onClick={() => setEditing(m.worker)}
+                >
+                  {m.worker.last_name} {m.worker.first_name}
+                </button>
+                : {medicalText(m, m.worker.medical_exam_valid_until)}
               </li>
             ))}
           </ul>
@@ -859,6 +888,20 @@ export default function AttendancePage() {
                             .filter(Boolean)
                             .join(" · ")}
                         </div>
+                        {(() => {
+                          const ms = medicalStatus(w);
+                          const t = medicalText(ms, w.medical_exam_valid_until);
+                          if (!t) return null;
+                          const bad =
+                            ms.status === "missing" || ms.status === "expired";
+                          return (
+                            <div
+                              className={`flex items-center gap-1 text-sm ${bad ? "text-rose-600" : ms.status === "expiring" ? "text-amber-600" : "text-muted-foreground"}`}
+                            >
+                              <Stethoscope className="h-3.5 w-3.5" /> {t}
+                            </div>
+                          );
+                        })()}
                       </div>
                       <Button
                         variant="outline"
@@ -1029,6 +1072,25 @@ function WorkerDialog({
             field("default_hours", "Zwykle godzin w miesiącu", {
               inputMode: "decimal",
             })}
+        </div>
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center gap-2 font-medium">
+            <Stethoscope className="h-4 w-4" /> Badania lekarskie
+            {medicalRequired({ contract_type: type }) && (
+              <Badge variant="outline">obowiązkowe przy umowie o pracę</Badge>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field("medical_exam_date", "Data badania", { type: "date" })}
+            {field("medical_exam_valid_until", "Orzeczenie ważne do", {
+              type: "date",
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Przypomnienie w aplikacji i e-mailem przyjdzie 30 i 7 dni przed końcem
+            ważności. Skan orzeczenia dodasz niżej w dokumentach jako „Orzeczenie
+            lekarskie”{w.id ? "" : " (po zapisaniu osoby)"}.
+          </p>
         </div>
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
           {hasBill(type) && (
