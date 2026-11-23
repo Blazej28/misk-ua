@@ -3,8 +3,8 @@
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronDown } from 'lucide-react'
 
 /**
- * Kwoty na karcie rachunku (strona Rachunki firmy): duże Wpływy i Wydatki brutto, pod nimi jedna linia
- * netto · VAT, przelewy własne w jednej linii, a rozbicie i „bez faktury” pod „Szczegóły”.
+ * Kwoty na karcie rachunku (strona Rachunki firmy): duże Wpływy i Wydatki brutto, pod nimi netto i VAT
+ * z faktur oraz kwota bez faktury (razem dają kwotę brutto), przelewy własne w jednej linii, a rozbicie i „bez faktury” pod „Szczegóły”.
  * Rachunek VAT pokazuje same kwoty, bez netto i VAT.
  */
 
@@ -29,7 +29,9 @@ export interface MoneyStats {
   outBreak?: MoneySplit
 }
 
-const n = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// useGrouping 'always': 8 202,40 zamiast 8202,40, żeby kolumna kwot była równa
+const fmt = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)
+const n = (v: number) => fmt.format(v)
 
 function Tile({ label, total, split, currency, tone, icon }: { label: string; total: number; split?: MoneySplit; currency: string; tone: 'in' | 'out'; icon: React.ReactNode }) {
   return (
@@ -40,11 +42,23 @@ function Tile({ label, total, split, currency, tone, icon }: { label: string; to
       <div className={`mt-1 text-xl font-semibold tabular-nums leading-tight ${tone === 'in' ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
         {n(total)} <span className="text-sm font-normal text-muted-foreground">{currency}</span>
       </div>
-      {split && split.gross > 0.005 && (
-        <div className="mt-1 flex flex-wrap gap-x-2 text-xs tabular-nums text-muted-foreground" title="Netto i VAT z faktur, z którymi rozliczono operacje">
-          <span className="whitespace-nowrap">netto {n(split.net)}</span>
-          <span className="whitespace-nowrap">VAT {n(split.vat)}</span>
-        </div>
+      {split && (split.gross > 0.005 || split.unsplit > 0.005) && (
+        <dl className="mt-1.5 grid grid-cols-[auto_auto] justify-start gap-x-3 text-xs tabular-nums text-muted-foreground" title="Netto i VAT z faktur, z którymi rozliczono operacje. Bez faktury: operacje, których nie da się rozbić. Razem dają kwotę wyżej.">
+          {split.gross > 0.005 && (
+            <>
+              <dt>netto z faktur</dt>
+              <dd className="text-right">{n(split.net)}</dd>
+              <dt>VAT z faktur</dt>
+              <dd className="text-right">{n(split.vat)}</dd>
+            </>
+          )}
+          {split.unsplit > 0.005 && (
+            <>
+              <dt>bez faktury</dt>
+              <dd className="text-right">{n(split.unsplit)}</dd>
+            </>
+          )}
+        </dl>
       )}
     </div>
   )
@@ -64,9 +78,9 @@ export function AccountMoney({ kind, currency, stats }: { kind: 'main' | 'additi
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground" title="Przelewy między rachunkami firmy, nie są przychodem ani kosztem">
           <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
           <span>Przelewy własne:</span>
-          <span className="tabular-nums text-foreground">+{n(s.transfersIn)}</span>
-          <span>/</span>
-          <span className="tabular-nums text-foreground">−{n(s.transfersOut)}</span>
+          {s.transfersIn > 0 && <span className="tabular-nums text-foreground">+{n(s.transfersIn)}</span>}
+          {s.transfersIn > 0 && s.transfersOut > 0 && <span>/</span>}
+          {s.transfersOut > 0 && <span className="tabular-nums text-foreground">−{n(s.transfersOut)}</span>}
         </div>
       )}
       {(withSplit || s.count > 0) && (
