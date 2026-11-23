@@ -15,7 +15,7 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     end_date: '2027-01-31',
     premium_amount: '',
     source: 'manual',
-    payment_later: true,
+    payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf',
   }
 
   it('formularz klienta bez daty początku: przyjmuje dzisiejszą datę', () => {
@@ -44,9 +44,10 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     expect(cleanPolicyInput({ ...clientForm, start_date: '2027-02-01' }).error).toContain('wcześniejsza')
   })
 
-  it('potwierdzenie płatności jest wymagane, chyba że „dołączę później”', () => {
-    const { payment_later: _, ...noPayment } = clientForm
-    expect(cleanPolicyInput(noPayment, false, 'c1').error).toContain('potwierdzenie płatności')
+  it('plik z potwierdzeniem płatności jest wymagany (samo zaznaczenie nie wystarcza)', () => {
+    const { payment_confirmation_url: _, ...noPayment } = clientForm
+    expect(cleanPolicyInput(noPayment, false, 'c1').error).toContain('potwierdzenie przelewu')
+    expect(cleanPolicyInput({ ...noPayment, payment_later: true }, false, 'c1').error).toContain('potwierdzenie przelewu')
     const ok = cleanPolicyInput({ ...noPayment, payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf' }, false, 'c1')
     expect(ok.error).toBeUndefined()
     expect(ok.fields.payment_confirmed_at).toBeTruthy()
@@ -107,5 +108,21 @@ describe('przypomnienia o polisie', () => {
   })
   it('data w Polsce', () => {
     expect(todayInPoland(new Date('2026-11-23T23:30:00Z'))).toBe('2026-11-24')
+  })
+})
+
+describe('jeden PDF: polisa + potwierdzenie', () => {
+  it('łączy PDF i zdjęcie PNG, a nieobsługiwany format zastępuje notatką', async () => {
+    const { PDFDocument } = await import('pdf-lib')
+    const { buildPolicyBundle } = await import('@/lib/insurance/bundle')
+    const src = await PDFDocument.create()
+    src.addPage(); src.addPage()
+    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+    const out = await buildPolicyBundle([
+      { label: 'Polisa', bytes: await src.save(), mime: 'application/pdf' },
+      { label: 'Potwierdzenie', bytes: png, mime: 'image/png' },
+      { label: 'Inne', bytes: new Uint8Array([1, 2]), mime: 'image/webp' },
+    ])
+    expect((await PDFDocument.load(out)).getPageCount()).toBe(4)
   })
 })

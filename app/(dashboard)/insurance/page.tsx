@@ -11,7 +11,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
-import { Checkbox } from '@/components/ui/checkbox'
 import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from '@/components/insurance/policy-files'
 import { 
   Plus, Search, Filter, Download, Eye, MoreHorizontal, AlertTriangle, Loader2,
@@ -30,7 +29,6 @@ export default function InsurancePoliciesPage() {
   const [fileBusy, setFileBusy] = useState(false)
   const [policyFile, setPolicyFile] = useState<PolicyFile | null>(null)
   const [paymentFile, setPaymentFile] = useState<PolicyFile | null>(null)
-  const [paymentLater, setPaymentLater] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<InsurancePolicyType | 'all'>('all')
   const [filterStatus, setFilterStatus] = useState<InsurancePolicyStatus | 'all'>('all')
@@ -80,8 +78,8 @@ export default function InsurancePoliciesPage() {
       toast.error('Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
       return
     }
-    if (!paymentFile && !paymentLater) {
-      toast.error('Dołącz potwierdzenie płatności albo zaznacz „Dołączę potwierdzenie później”')
+    if (!paymentFile) {
+      toast.error('Dołącz potwierdzenie przelewu z banku (PDF lub zdjęcie)')
       return
     }
 
@@ -97,7 +95,6 @@ export default function InsurancePoliciesPage() {
           document_name: policyFile?.name ?? null,
           payment_confirmation_url: paymentFile?.url ?? null,
           payment_confirmation_name: paymentFile?.name ?? null,
-          payment_later: !paymentFile && paymentLater,
         }),
       })
 
@@ -124,7 +121,6 @@ export default function InsurancePoliciesPage() {
         })
         setPolicyFile(null)
         setPaymentFile(null)
-        setPaymentLater(false)
         await fetchPolicies()
       } else {
         toast.error(result.error || 'Nie udało się dodać polisy')
@@ -378,6 +374,13 @@ export default function InsurancePoliciesPage() {
                                 <Download className="h-4 w-4" />
                               </Button>
                             )}
+                            {policy.document_url && policy.payment_confirmation_url && (
+                              <Button size="sm" variant="ghost" asChild title="Pobierz polisę z potwierdzeniem płatności (jeden PDF)">
+                                <a href={`/api/insurance-policies/bundle?id=${policy.id}`}>
+                                  <FileText className="h-4 w-4" />
+                                </a>
+                              </Button>
+                            )}
                             <Button size="sm" variant="ghost" onClick={() => handleDeletePolicy(policy.id)}>
                               ✕
                             </Button>
@@ -566,19 +569,13 @@ export default function InsurancePoliciesPage() {
               <PolicyFileField
                 companyId={activeCompany.id}
                 kind="payment"
-                label="Potwierdzenie płatności"
-                hint="Wymagane: przelew, potwierdzenie z banku albo zdjęcie paragonu"
-                required={!paymentLater}
+                label="Potwierdzenie przelewu z banku"
+                hint="Wymagane: plik z banku (PDF) albo zdjęcie potwierdzenia płatności składki"
+                required
                 value={paymentFile}
                 onChange={setPaymentFile}
                 onBusyChange={setFileBusy}
               />
-              {!paymentFile && (
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Checkbox checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
-                  Dołączę potwierdzenie później (polisa będzie oznaczona „Brak potwierdzenia płatności”)
-                </label>
-              )}
             </div>
 
             {/* Przyciski */}
