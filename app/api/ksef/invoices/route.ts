@@ -8,8 +8,10 @@ export const dynamic = 'force-dynamic'
  * GET /api/ksef/invoices?companyId=…&page=&pageSize=&search=&subjectType=&status=&dateFrom=&dateTo=&sortBy=&sortOrder=
  * Lista faktur zaimportowanych z KSeF (tabela ksef_imported_invoices) dla zakładki
  * „Zaimportowane z KSeF”. Dane czytamy z bazy, nie z API KSeF.
+ * group=seller: bez stronicowania (do 1000), według kontrahenta, w grupie od najbliższego terminu płatności
+ * (widok „do zapłaty” na liście zakupów).
  */
-const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at'])
+const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at', 'due_date'])
 
 export async function GET(request: NextRequest) {
   const user = await getRequestUser()
@@ -56,10 +58,16 @@ export async function GET(request: NextRequest) {
   }
 
   const from = (page - 1) * pageSize
+  const grouped = sp.get('group') === 'seller'
+  const listQuery = applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
   const [list, sums] = await Promise.all([
-    applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
-      .order(sortBy, { ascending, nullsFirst: false })
-      .range(from, from + pageSize - 1),
+    grouped
+      ? listQuery
+          .order('seller_name', { ascending: true, nullsFirst: false })
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .order('issue_date', { ascending: true })
+          .limit(1000)
+      : listQuery.order(sortBy, { ascending, nullsFirst: false }).range(from, from + pageSize - 1),
     applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount, payment_status, paid_amount')).limit(10000),
   ])
 
@@ -85,7 +93,9 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     invoices: list.data ?? [],
-    pagination: { page, pageSize, totalCount, pageCount: Math.ceil(totalCount / pageSize) },
+    pagination: grouped
+      ? { page: 1, pageSize: totalCount, totalCount, pageCount: 1 }
+      : { page, pageSize, totalCount, pageCount: Math.ceil(totalCount / pageSize) },
     summary,
   })
 }

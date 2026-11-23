@@ -975,7 +975,7 @@ export interface NotificationHistory {
 }
 
 // ==================== CLIENT NOTIFICATIONS (Panel) ====================
-export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder'
+export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder' | 'payment_due'
 export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {
@@ -1602,6 +1602,7 @@ export interface KsefImportedInvoice {
   ksef_number: string // Numer referencyjny KSeF - UNIQUE
   invoice_number: string // Numer faktury wystawcy
   payment_status?: string | null // unpaid | partial | paid
+  due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
   project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { syncCompanyInvoices, type SyncResult } from '@/lib/ksef/sync-company'
+import { runDueDateBackfill } from '@/lib/invoicing/purchase-due'
 
 /**
  * GET /api/cron/ksef-sync — automatyczne pobieranie faktur z KSeF (etap 1).
@@ -8,13 +9,15 @@ import { syncCompanyInvoices, type SyncResult } from '@/lib/ksef/sync-company'
  * Authorization: Bearer <CRON_SECRET>, gdy w projekcie ustawiono CRON_SECRET.
  *
  * W jednym wywołaniu obsługujemy firmy najdłużej czekające na pobranie,
- * aż do ~50 s (limit funkcji 60 s). Reszta przejdzie przy kolejnym uruchomieniu.
+ * aż do ~38 s, a potem do ~52 s uzupełniamy terminy płatności faktur zakupowych (limit funkcji 60 s). Reszta przejdzie przy kolejnym uruchomieniu.
  */
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
-const TIME_BUDGET_MS = 50_000
+const TIME_BUDGET_MS = 38_000
+// Po pobraniu: terminy płatności nowych faktur zakupowych (XML z KSeF), do ~52 s
+const DUE_DATES_UNTIL_MS = 52_000
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -47,7 +50,10 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const dueDates = await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: (e as Error).message }))
+
   return NextResponse.json({
+    dueDates,
     processed: results.length,
     waiting: (integrations?.length ?? 0) - results.length,
     created: results.reduce((s, r) => s + r.created, 0),

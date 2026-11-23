@@ -250,7 +250,7 @@ export default function ClientNotificationsPage() {
                               <Badge variant="secondary" className="text-xs">Nowe</Badge>
                             )}
                           </CardTitle>
-                          <CardDescription className="mt-1">
+                          <CardDescription className="mt-1 whitespace-pre-line">
                             {notification.body}
                           </CardDescription>
                           {typeof notification.metadata?.link === 'string' && notification.metadata.link.startsWith('/') && !notification.metadata.link.startsWith('//') && (
