@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
@@ -132,9 +134,11 @@ export default function PayrollDetailPage() {
               <CardDescription>{entries.length} pracowników</CardDescription>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm">
-                <Plus className="w-4 h-4 mr-2" />
-                Dodaj pracownika
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/hr/employees/new">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Dodaj pracownika
+                </Link>
               </Button>
               <Button variant="outline" size="sm">
                 <Download className="w-4 h-4 mr-2" />
