@@ -61,7 +61,7 @@ export async function buildCompanyData(
   userId: string,
   sections: SiSection[],
   now = new Date(),
-): Promise<{ companyName: string; block: string }> {
+): Promise<{ companyName: string; block: string; missing: string[] }> {
   const { data: company } = await supabase.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
   const companyName = (company?.name as string) || 'Firma'
   const today = todayInPoland(now)
@@ -69,11 +69,13 @@ export async function buildCompanyData(
   const yearAgo = `${Number(today.slice(0, 4)) - 1}-01-01`
   const lines: string[] = [`Firma: ${escapeData(companyName)}${company?.nip ? `, NIP ${escapeData(company.nip)}` : ''}`]
 
+  const missing: string[] = []
   const safe = async (title: string, fn: () => Promise<string[]>) => {
     try {
       lines.push('', `## ${title}`, ...(await fn()))
-    } catch {
+    } catch (e) {
       lines.push('', `## ${title}`, 'brak danych')
+      missing.push(`${title}: ${(e as Error)?.message?.slice(0, 120) ?? 'błąd'}`)
     }
   }
 
@@ -200,5 +202,5 @@ export async function buildCompanyData(
     })
   }
 
-  return { companyName, block: lines.join('\n') }
+  return { companyName, block: lines.join('\n'), missing }
 }

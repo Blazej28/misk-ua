@@ -1175,6 +1175,22 @@ export default function NimdaPage() {
           </CardContent>
         </Card>
         
+        <Link href="/nimda/si-msk">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-amber-500/20">
+                  <Brain className="h-6 w-6 text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-white">SI MSK</p>
+                  <p className="text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link href="/nimda/ai-analytics">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-cyan-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6">

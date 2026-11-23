@@ -144,7 +144,8 @@ describe('migracja 021', () => {
   ]) {
     for (const m of read(f).matchAll(/\.from\(['"]([a-z_0-9]+)['"]\)/g)) used.add(m[1])
   }
-  const existing = new Set(['companies', 'company_users', 'users'])
+  // tabele spoza 021: ksef/faktury/kadry/VAT z wcześniejszych migracji, oceny SI MSK z 036
+  const existing = new Set(['companies', 'company_users', 'users', 'sales_invoices', 'ksef_imported_invoices', 'documents', 'tax_obligations', 'employees', 'attendance_workers', 'employment_contracts', 'absences', 'ai_assistant_answers'])
   it.each([...used].filter(t => !existing.has(t)))('tworzy tabelę %s i ma ją w rollbacku', t => {
     expect(sql).toMatch(new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${t} \\(`))
     expect(rollback).toContain(`DROP TABLE IF EXISTS public.${t};`)
@@ -201,5 +202,40 @@ describe('SI MSK: tylko dane aktywnej firmy', () => {
       const chain = q.split(/\n\s*\n|\)\s*,\s*\n\s*supabase|await |return /)[0]
       expect(chain, chain.slice(0, 80)).toMatch(/\.eq\('(company_id|id)', companyId\)/)
     }
+  })
+})
+
+describe('SI MSK: „nie wiem”, zgłoszenia i oceny', () => {
+  it('znacznik jest usuwany, odpowiedź kończy się odesłaniem do księgowej i jest zgłaszana', async () => {
+    const { reviewAnswer, UNKNOWN_MARKER, ACCOUNTANT_HINT } = await import('@/lib/si-msk/scope')
+    const r = reviewAnswer(`Nie mam tej informacji w danych. ${UNKNOWN_MARKER}`)
+    expect(r.text).not.toContain(UNKNOWN_MARKER)
+    expect(r.text.endsWith(ACCOUNTANT_HINT)).toBe(true)
+    expect(r.flag).toBe('unknown')
+  })
+  it('zwrot „nie udało się pobrać” też jest zgłaszany (polskie litery na końcu słowa)', async () => {
+    const { reviewAnswer } = await import('@/lib/si-msk/scope')
+    expect(reviewAnswer('Nie udało się pobrać danych o VAT.').flag).toBe('unknown')
+  })
+  it('zwykła odpowiedź nie jest zgłaszana; brak danych z bazy jest', async () => {
+    const { reviewAnswer } = await import('@/lib/si-msk/scope')
+    expect(reviewAnswer('W listopadzie wystawiono 13 faktur.').flag).toBeNull()
+    expect(reviewAnswer('W listopadzie wystawiono 13 faktur.', ['VAT: timeout']).flag).toBe('no_data')
+  })
+  it('ocenić można tylko własną odpowiedź w firmie, do której ma się dostęp', () => {
+    const src = read('app/api/si-msk/feedback/route.ts')
+    expect(src).toContain('row.user_id !== u.user.id')
+    expect(src).toContain('requireCompanyAccess(row.company_id)')
+  })
+  it('panel zgłoszeń tylko dla superadmina', () => {
+    expect(read('app/api/nimda/si-msk/route.ts').match(/requireSuperAdminUser\(\)/g)?.length).toBe(2)
+  })
+  it('migracja 036: tabela ocen z rollbackiem, RLS i bez praw publicznych', () => {
+    const sql = read('scripts/036-si-msk-oceny.sql')
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS public.ai_assistant_answers (')
+    expect(sql).toContain('ENABLE ROW LEVEL SECURITY')
+    expect(sql).toContain('REVOKE ALL ON public.ai_assistant_answers FROM anon, authenticated')
+    expect(sql).not.toMatch(/\bDROP\b/)
+    expect(read('scripts/036-si-msk-oceny-ROLLBACK.sql')).toContain('DROP TABLE IF EXISTS public.ai_assistant_answers;')
   })
 })
