@@ -120,3 +120,73 @@ export async function runPolicyReminders(deadline?: number, today = todayInPolan
   }
   return out
 }
+
+// ==================== POTWIERDZENIE PŁATNOŚCI ====================
+
+/** Treść codziennego przypomnienia o brakującym potwierdzeniu płatności polisy. */
+export function paymentReminderMessage(p: { policy_number: string; insurer_name: string; payment_due_date: string }, today: string) {
+  const d = daysUntil(p.payment_due_date, today)
+  const due = fmtDate(p.payment_due_date)
+  if (d < 0) {
+    return {
+      title: `Minął termin: brak potwierdzenia płatności polisy ${p.policy_number}`,
+      body: `Termin dołączenia potwierdzenia płatności polisy ${p.policy_number} (${p.insurer_name}) minął ${due}. Dołącz potwierdzenie przelewu z banku w „Moje polisy”.`,
+      overdue: true,
+    }
+  }
+  const left = d === 0 ? 'ostatni dzień' : d === 1 ? 'został 1 dzień' : `zostało ${d} dni`
+  return {
+    title: `Dołącz potwierdzenie płatności polisy ${p.policy_number} (${left})`,
+    body: `Polisa ${p.policy_number} (${p.insurer_name}) nie ma jeszcze potwierdzenia płatności. Dołącz potwierdzenie przelewu z banku w „Moje polisy” do ${due} (${left}).`,
+    overdue: false,
+  }
+}
+
+/**
+ * Codziennie, dopóki potwierdzenie nie zostanie dołączone: powiadomienie w aplikacji i e-mail (gdy skonfigurowany).
+ * Dotyczy polis zapisanych z opcją „Dołączę później (do 7 dni)”; po terminie przypomnienie mówi, że termin minął.
+ */
+export async function runPaymentConfirmationReminders(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('insurance_policies')
+    .select('id, company_id, policy_number, insurer_name, payment_due_date, payment_reminder_sent_on')
+    .is('payment_confirmation_url', null)
+    .not('payment_due_date', 'is', null)
+    .neq('status', 'cancelled')
+    .or(`payment_reminder_sent_on.is.null,payment_reminder_sent_on.lt.${today}`)
+    .limit(500)
+  if (error) throw new Error(error.message)
+
+  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const emailCache = new Map<string, string[]>()
+  for (const p of data ?? []) {
+    if (deadline && Date.now() > deadline) break
+    const m = paymentReminderMessage(p, today)
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: p.company_id,
+      title: m.title,
+      body: m.body,
+      type: 'policy_reminder',
+      status: 'unread',
+      metadata: { policy_id: p.id, kind: 'payment_confirmation', payment_due_date: p.payment_due_date, overdue: m.overdue, link: '/client/insurance' },
+    })
+    if (insErr) {
+      console.error('[payment-confirmation-reminders] insert failed:', insErr.message)
+      continue
+    }
+    await supabase.from('insurance_policies').update({ payment_reminder_sent_on: today }).eq('id', p.id)
+    out.sent++
+    if (emailConfigured()) {
+      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await financeEmails(p.company_id))
+      const to = emailCache.get(p.company_id) ?? []
+      if (to.length) {
+        const res = await sendEmail({ to, subject: m.title, text: m.body, html: textToHtml(m.body, { label: 'Dołącz potwierdzenie', url: `${baseUrl}/client/insurance` }) })
+        if ('error' in res) console.error('[payment-confirmation-reminders] email failed:', res.error)
+        else out.emailed++
+      }
+    }
+  }
+  return out
+}

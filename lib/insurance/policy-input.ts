@@ -15,6 +15,16 @@ const DATE_FIELDS = ['start_date', 'end_date', 'next_payment_date'] as const
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
+/** Ile dni ma użytkownik na dołączenie potwierdzenia płatności, gdy wybierze „później”. */
+export const PAYMENT_CONFIRMATION_DAYS = 7
+
+function todayPl(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+export function addDaysIso(iso: string, days: number) {
+  return new Date(Date.parse(iso + 'T12:00:00Z') + days * 86_400_000).toISOString().slice(0, 10)
+}
+
 function text(v: unknown): string | null {
   if (typeof v !== 'string') return null
   const s = v.trim()
@@ -88,9 +98,13 @@ export function cleanPolicyInput(
   if (partial && has('start_date') && !out.start_date) missing.push('data początku')
   if (missing.length) return { fields: out, error: `Uzupełnij: ${missing.join(', ')}` }
 
-  // Nowa polisa z formularza: plik z potwierdzeniem płatności jest wymagany (samo zaznaczenie nie wystarcza)
+  // Nowa polisa z formularza: plik z potwierdzeniem płatności jest wymagany,
+  // albo użytkownik dołączy go później — wtedy ma 7 dni i codziennie dostaje przypomnienie
   if (!partial && !out.payment_confirmation_url) {
-    return { fields: out, error: 'Dołącz potwierdzenie przelewu z banku (PDF lub zdjęcie)' }
+    if (body.payment_later !== true) {
+      return { fields: out, error: 'Dołącz potwierdzenie przelewu z banku albo zaznacz „Dołączę później (do 7 dni)”' }
+    }
+    out.payment_due_date = addDaysIso(todayPl(), PAYMENT_CONFIRMATION_DAYS)
   }
 
   if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date)) {

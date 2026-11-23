@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { runPaymentReminders } from '@/lib/invoicing/reminders'
 import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
 import { runRecurringInvoices } from '@/lib/invoicing/recurring'
-import { runPolicyReminders } from '@/lib/insurance/reminders'
+import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insurance/reminders'
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runContractReminders } from '@/lib/hr/attendance/reminders'
 
@@ -27,7 +27,8 @@ export async function GET(request: NextRequest) {
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const policies = await runPolicyReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const policyPayments = await runPaymentConfirmationReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
-  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, purchasesDue, contracts })
+  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts })
 }

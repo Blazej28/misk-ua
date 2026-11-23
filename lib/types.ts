@@ -1589,6 +1589,8 @@ export interface InsurancePolicy {
   payment_confirmation_url?: string | null   // Potwierdzenie płatności składki (plik)
   payment_confirmation_name?: string | null
   payment_confirmed_at?: string | null
+  payment_due_date?: string | null          // Do kiedy dołączyć potwierdzenie („dołączę później”)
+  payment_reminder_sent_on?: string | null
   source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
   created_by?: string
   created_at: string

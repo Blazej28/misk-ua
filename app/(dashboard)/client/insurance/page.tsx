@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
+import { PaymentStatus } from '@/components/insurance/payment-status'
 import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from '@/components/insurance/policy-files'
 import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff, FileText, Receipt, Download } from 'lucide-react'
 import { useApp } from '@/lib/context'
@@ -26,6 +28,7 @@ export default function ClientInsurancePage() {
   const [fileBusy, setFileBusy] = useState(false)
   const [policyFile, setPolicyFile] = useState<PolicyFile | null>(null)
   const [paymentFile, setPaymentFile] = useState<PolicyFile | null>(null)
+  const [paymentLater, setPaymentLater] = useState(false)
   const emptyForm = () => ({
     policy_number: '',
     policy_type: 'oc_auto' as InsurancePolicyType,
@@ -64,8 +67,8 @@ export default function ClientInsurancePage() {
       toast.error(policyFile ? 'AI nie odczytało wszystkiego z pliku — uzupełnij numer polisy, ubezpieczyciela i datę końca' : 'Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
       return
     }
-    if (!paymentFile) {
-      toast.error('Dołącz potwierdzenie przelewu z banku (PDF lub zdjęcie)')
+    if (!paymentFile && !paymentLater) {
+      toast.error('Dołącz potwierdzenie przelewu z banku albo zaznacz „Dołączę później (do 7 dni)”')
       return
     }
 
@@ -82,6 +85,7 @@ export default function ClientInsurancePage() {
           document_name: policyFile?.name ?? null,
           payment_confirmation_url: paymentFile?.url ?? null,
           payment_confirmation_name: paymentFile?.name ?? null,
+          payment_later: !paymentFile && paymentLater,
         }),
       })
       const data = await response.json().catch(() => ({}))
@@ -92,6 +96,7 @@ export default function ClientInsurancePage() {
         setFormData(emptyForm())
         setPolicyFile(null)
         setPaymentFile(null)
+        setPaymentLater(false)
         await fetchPolicies()
       } else {
         toast.error(data.error || 'Nie udało się dodać polisy')
@@ -130,6 +135,8 @@ export default function ClientInsurancePage() {
 
   const expiringSoon = policies.filter(p => p.status === 'expiring_soon').length
   const unpaid = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled').length
+  const today = new Date().toISOString().slice(0, 10)
+  const overduePay = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled' && p.payment_due_date && p.payment_due_date < today)
 
   if (!activeCompany) {
     return <Alert><AlertDescription>Wybierz firmę</AlertDescription></Alert>
@@ -153,6 +160,15 @@ export default function ClientInsurancePage() {
           <AlertTriangle className="h-4 w-4 text-yellow-600" />
           <AlertDescription className="text-yellow-800">
             {expiringSoon} polis wygasa w ciągu 30 dni
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {overduePay.length > 0 && (
+        <Alert className="border-red-600 bg-red-100">
+          <AlertTriangle className="h-4 w-4 text-red-700" />
+          <AlertDescription className="text-red-900 font-medium">
+            Minął 7-dniowy termin na potwierdzenie płatności: {overduePay.map(p => p.policy_number).join(', ')}. Dołącz potwierdzenie przelewu z banku na karcie polisy.
           </AlertDescription>
         </Alert>
       )}
@@ -234,7 +250,7 @@ export default function ClientInsurancePage() {
                       </a>
                     ) : (
                       <div className="space-y-2">
-                        <Badge variant="destructive">Brak potwierdzenia płatności</Badge>
+                        <PaymentStatus policy={policy} />
                         <div>
                           <AttachPaymentButton
                             companyId={activeCompany.id}
@@ -386,12 +402,21 @@ export default function ClientInsurancePage() {
                 companyId={activeCompany.id}
                 kind="payment"
                 label="Potwierdzenie przelewu z banku"
-                hint="Wymagane: plik z banku (PDF) albo zdjęcie potwierdzenia płatności składki"
-                required
+                hint="Plik z banku (PDF) albo zdjęcie potwierdzenia płatności składki"
+                required={!paymentLater}
                 value={paymentFile}
                 onChange={setPaymentFile}
                 onBusyChange={setFileBusy}
               />
+              {!paymentFile && (
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox className="mt-0.5" checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
+                  <span>
+                    Dołączę później (do 7 dni)
+                    <span className="block text-xs text-muted-foreground">Codziennie przypomnimy w aplikacji i e-mailem, aż dołączysz potwierdzenie.</span>
+                  </span>
+                </label>
+              )}
             </div>
 
             <div className="flex gap-2 pt-4">
