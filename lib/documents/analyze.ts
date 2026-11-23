@@ -55,6 +55,8 @@ export interface DocumentAnalysis {
   verification: 'ok' | 'to_verify'
   /** Rodzaj dokumentu wg AI (null, gdy nie odczytano) */
   kind?: AiResult['kind'] | null
+  /** Rola firmy w dokumencie wg AI (kupujący = koszt, sprzedawca = sprzedaż) */
+  companyRole?: AiResult['company_role'] | null
   note: string
   authority: TaxAuthority | null
   amount: number | null
@@ -223,6 +225,7 @@ export async function analyzeDocument(opts: {
       verification,
       note,
       kind: ai.kind,
+      companyRole: ai.company_role,
       authority,
       amount,
       currency,
