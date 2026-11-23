@@ -2,6 +2,7 @@ import { generateText } from 'ai'
 import { z } from 'zod'
 import { cleanNip, taxAuthorityFromText, type TaxAuthority } from '@/lib/taxes/classify'
 import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
+import { maskPesel } from '@/lib/security/pii'
 
 /**
  * Odczyt dokumentu przez AI (Vercel AI Gateway) przy dodawaniu w „Moje dokumenty”:
@@ -195,7 +196,7 @@ export async function analyzeDocument(opts: {
         {
           role: 'user',
           content: plain
-            ? [{ type: 'text', text: `${prompt(opts.company)}\n\nTekst dokumentu:\n\n${plain.slice(0, 60_000)}` }]
+            ? [{ type: 'text', text: `${prompt(opts.company)}\n\nTekst dokumentu:\n\n${maskPesel(plain.slice(0, 60_000))}` }]
             : [
                 isPdf ? { type: 'file', data: data!, mediaType: 'application/pdf' } : { type: 'image', image: data!, mediaType: mime },
                 { type: 'text', text: prompt(opts.company) },
