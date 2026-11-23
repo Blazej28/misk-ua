@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { useEffect, useState } from 'react'
 import { Link2, Loader2, Search, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
@@ -170,19 +171,21 @@ export function DocumentLinksDialog({
         </DialogHeader>
 
         <div className="space-y-5">
-          <section className="space-y-2">
-            <p className="text-sm font-medium">Projekt</p>
-            <ProjectSelect
-              projects={projects}
-              value={projectId}
-              disabled={busy === 'project'}
-              onChange={changeProject}
-              onCreate={async name => {
-                const p = await onCreateProject(name)
-                await changeProject(p.id)
-              }}
-            />
-          </section>
+          <ModuleOnly module="projects">
+            <section className="space-y-2">
+              <p className="text-sm font-medium">Projekt</p>
+              <ProjectSelect
+                projects={projects}
+                value={projectId}
+                disabled={busy === 'project'}
+                onChange={changeProject}
+                onCreate={async name => {
+                  const p = await onCreateProject(name)
+                  await changeProject(p.id)
+                }}
+              />
+            </section>
+          </ModuleOnly>
 
           <section className="space-y-2">
             <p className="text-sm font-medium">Dane do dopasowania płatności</p>

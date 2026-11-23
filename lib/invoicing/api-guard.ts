@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isTeamAdminRole, type Permission, type ViewArea } from '@/lib/team'
+import type { ModuleKey } from '@/lib/modules'
 
 /**
  * Wspólne sprawdzenie dla tras /api/invoicing/*: zalogowany użytkownik z dostępem do firmy.
@@ -10,13 +11,21 @@ export async function guardCompany(
   companyId: string | null | undefined,
   permission?: Permission,
   view?: ViewArea,
+  module?: ModuleKey,
 ): Promise<{ user: { id: string; role?: string }; error?: undefined } | { user?: undefined; error: NextResponse }> {
   // Użytkownik z bazy (usunięte konto = 401), dostęp przez company_users, opcjonalnie uprawnienie
   // z panelu Zespół (np. „Tylko podgląd” nie wystawia faktur).
   // Odczyt też wymaga dostępu do obszaru (domyślnie faktury), np. rola Kadry nie widzi faktur
-  const g = await requireCompanyAccess(companyId, { permission, view: view ?? (permission ? undefined : 'invoices') })
+  const g = await requireCompanyAccess(companyId, { permission, view: view ?? (permission ? undefined : 'invoices'), module })
   if (g.error) {
     const status = g.error.status
+    // Wyłączony moduł: przekazujemy jego komunikat (żeby było wiadomo, gdzie go włączyć)
+    if (status === 403 && module) {
+      const body = await g.error.clone().json().catch(() => null)
+      if (typeof body?.error === 'string' && body.error.startsWith('Moduł')) {
+        return { error: NextResponse.json({ error: body.error }, { status }) }
+      }
+    }
     const msg =
       status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : status === 403 && (await isMember(companyId)) ? 'Nie masz uprawnień do tej operacji' : 'Brak dostępu do firmy'
     return { error: NextResponse.json({ error: msg }, { status }) }
@@ -29,10 +38,17 @@ export async function guardCompany(
  */
 export async function guardCompanyAdmin(
   companyId: string | null | undefined,
+  module?: ModuleKey,
 ): Promise<{ user: { id: string }; error?: undefined } | { user?: undefined; error: NextResponse }> {
-  const g = await requireCompanyAccess(companyId)
+  const g = await requireCompanyAccess(companyId, { module })
   if (g.error) {
     const status = g.error.status
+    if (status === 403 && module) {
+      const body = await g.error.clone().json().catch(() => null)
+      if (typeof body?.error === 'string' && body.error.startsWith('Moduł')) {
+        return { error: NextResponse.json({ error: body.error }, { status }) }
+      }
+    }
     const msg = status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : 'Brak dostępu do firmy'
     return { error: NextResponse.json({ error: msg }, { status }) }
   }

@@ -2,15 +2,25 @@
 
 import { useEffect, useState } from 'react'
 import type { Permission, ViewArea } from '@/lib/team'
+import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 
 export interface MyCompanyAccess {
   role: string | null
   isSuperAdmin: boolean
   permissions: Permission[]
   view: Record<ViewArea, boolean>
+  /** Moduły dodatkowe włączone w firmie (brak = starszy serwer, wszystko włączone). */
+  modules?: ModuleFlags
 }
 
 const cache = new Map<string, MyCompanyAccess>()
+const CHANGED = 'company-access-changed'
+
+/** Po zmianie ustawień (np. modułów) – wszystkie miejsca z useCompanyAccess wczytują dostęp ponownie. */
+export function refreshCompanyAccess(companyId: string) {
+  cache.delete(companyId)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CHANGED, { detail: companyId }))
+}
 
 /**
  * Co zalogowana osoba może oglądać w danej firmie (do ukrywania menu i sekcji pulpitu).
@@ -18,13 +28,23 @@ const cache = new Map<string, MyCompanyAccess>()
  */
 export function useCompanyAccess(companyId: string | null | undefined): MyCompanyAccess | null {
   const [access, setAccess] = useState<MyCompanyAccess | null>(() => (companyId ? cache.get(companyId) ?? null : null))
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    if (!companyId) return
+    const onChange = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === companyId) setVersion(v => v + 1)
+    }
+    window.addEventListener(CHANGED, onChange)
+    return () => window.removeEventListener(CHANGED, onChange)
+  }, [companyId])
 
   useEffect(() => {
     if (!companyId) {
       setAccess(null)
       return
     }
-    setAccess(cache.get(companyId) ?? null)
+    setAccess(prev => cache.get(companyId) ?? (version > 0 ? prev : null))
     let cancelled = false
     fetch(`/api/user/company-access?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
@@ -37,7 +57,17 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
     return () => {
       cancelled = true
     }
-  }, [companyId])
+  }, [companyId, version])
 
   return access
+}
+
+/** Czy moduł jest włączony w danym dostępie. Dopóki nie wiadomo – tak (nic nie znika przez wczytywanie). */
+export function moduleOn(access: MyCompanyAccess | null | undefined, module: ModuleKey): boolean {
+  return access?.modules?.[module] !== false
+}
+
+/** Czy moduł dodatkowy jest włączony w firmie. Dopóki nie wiadomo – tak. */
+export function useModuleEnabled(companyId: string | null | undefined, module: ModuleKey): boolean {
+  return moduleOn(useCompanyAccess(companyId), module)
 }

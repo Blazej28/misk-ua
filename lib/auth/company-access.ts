@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
+import type { ModuleKey } from '@/lib/modules'
+import { moduleDisabledMessage } from '@/lib/modules/server'
 
 /**
  * Wspólne sprawdzenie dostępu do firmy dla tras API.
@@ -9,7 +11,8 @@ import { canView, effectivePermissions, type Permission, type ViewArea } from '@
  * - użytkownik pochodzi z bazy (usunięte konto = brak dostępu, rola zawsze aktualna),
  * - dostęp ma tylko osoba z wierszem w company_users tej firmy (firma nieusunięta)
  *   albo superadmin; inne role „globalne” NIE dają dostępu do cudzych firm,
- * - opcjonalnie wymagane uprawnienie (np. 'invoices', 'ksef'), liczone tak samo jak w panelu Zespół.
+ * - opcjonalnie wymagane uprawnienie (np. 'invoices', 'ksef'), liczone tak samo jak w panelu Zespół,
+ * - opcjonalnie moduł dodatkowy (np. 'projects'): gdy firma go wyłączyła, 403 także dla superadmina.
  */
 
 export interface CompanyAccess {
@@ -44,7 +47,7 @@ function rank(role: string) {
 
 export async function requireCompanyAccess(
   companyId: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -53,6 +56,10 @@ export async function requireCompanyAccess(
 
   const isSuperAdmin = user.role === 'super_admin'
   if (isSuperAdmin) {
+    if (opts.module) {
+      const off = await moduleDisabledMessage(companyId, opts.module)
+      if (off) return { error: jsonError(403, off) }
+    }
     return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner') } }
   }
 
@@ -72,6 +79,10 @@ export async function requireCompanyAccess(
   }
   if (opts.view && !canView(m.role, permissions, opts.view)) {
     return { error: jsonError(403, 'Nie masz dostępu do tej części aplikacji') }
+  }
+  if (opts.module) {
+    const off = await moduleDisabledMessage(companyId, opts.module)
+    if (off) return { error: jsonError(403, off) }
   }
   return { access: { user, isSuperAdmin, role: m.role, permissions } }
 }
@@ -122,7 +133,7 @@ export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUse
 export async function requireRowCompanyAccess(
   table: string,
   id: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea; idColumn?: string; companyColumn?: string } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; idColumn?: string; companyColumn?: string } = {},
 ): Promise<Result<{ access: CompanyAccess; companyId: string | null }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -142,7 +153,7 @@ export async function requireRowCompanyAccess(
     }
     return { error: jsonError(403, 'Brak dostępu') }
   }
-  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view })
+  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view, module: opts.module })
   if (g.error) return g
   return { access: g.access, companyId }
 }

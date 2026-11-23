@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     .eq('id', answerId)
     .maybeSingle()
   if (!row || row.user_id !== u.user.id) return jsonError(404, 'Nie znaleziono odpowiedzi')
-  const g = await requireCompanyAccess(row.company_id)
+  const g = await requireCompanyAccess(row.company_id, { module: 'si_msk' })
   if (g.error) return g.error
   if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
 

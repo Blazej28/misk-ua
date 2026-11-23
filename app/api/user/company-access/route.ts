@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
+import { getCompanyModules } from '@/lib/modules/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,8 @@ export async function GET(request: NextRequest) {
         hr: canView(role, p, 'hr'),
         team: canView(role, p, 'team'),
       },
+      // Moduły dodatkowe włączone w firmie (wyłączone znikają z menu i formularzy)
+      modules: await getCompanyModules(request.nextUrl.searchParams.get('companyId')!),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

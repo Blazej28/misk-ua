@@ -5,7 +5,7 @@ import { cleanPolicyInput } from '@/lib/insurance/policy-input'
 
 // GET — lista polis dla firmy
 export async function GET(request: NextRequest) {
-  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { view: 'finance' })
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('company_id'), { view: 'finance', module: 'insurance' })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
 // POST — dodaj nową polisę
 export async function POST(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'finance' })
+  const __g = await requireCompanyAccess(__b?.company_id, { permission: 'finance', module: 'insurance' })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   try {
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
 // PATCH — aktualizuj polisę
 export async function PATCH(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireRowCompanyAccess('insurance_policies', __b?.id, { permission: 'finance' })
+  const __g = await requireRowCompanyAccess('insurance_policies', __b?.id, { permission: 'finance', module: 'insurance' })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   try {
@@ -134,7 +134,7 @@ export async function PATCH(request: NextRequest) {
 
 // DELETE — usuń polisę
 export async function DELETE(request: NextRequest) {
-  const __g = await requireRowCompanyAccess('insurance_policies', new URL(request.url).searchParams.get('id'), { permission: 'finance' })
+  const __g = await requireRowCompanyAccess('insurance_policies', new URL(request.url).searchParams.get('id'), { permission: 'finance', module: 'insurance' })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)

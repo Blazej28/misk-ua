@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, Settings2 } from 'lucide-react'
@@ -103,6 +104,9 @@ export function InvoiceListView({
   const [unpaid, setUnpaid] = useState(initial.unpaid)
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
+  // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
+  const projectsOn = useModuleEnabled(activeCompany?.id, 'projects')
+  const withProjects = withCategories && projectsOn
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [category, setCategory] = useState(searchParams.get('kat') || 'all')
@@ -625,13 +629,13 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
-        scopes={withCategories ? scopes : undefined}
-        onScopeChange={withCategories ? changeScope : undefined}
-        projects={withCategories ? projects : undefined}
-        onProjectChange={withCategories ? changeProject : undefined}
-        onProjectCreate={withCategories ? createProjectFor : undefined}
-        onSplit={withCategories ? splitInvoice : undefined}
-        onCreateProject={withCategories ? createProject : undefined}
+        scopes={withProjects ? scopes : undefined}
+        onScopeChange={withProjects ? changeScope : undefined}
+        projects={withProjects ? projects : undefined}
+        onProjectChange={withProjects ? changeProject : undefined}
+        onProjectCreate={withProjects ? createProjectFor : undefined}
+        onSplit={withProjects ? splitInvoice : undefined}
+        onCreateProject={withProjects ? createProject : undefined}
         onDueDateChange={withCategories ? changeDueDate : undefined}
         groupBySeller={groupBySeller}
         invoices={invoices}

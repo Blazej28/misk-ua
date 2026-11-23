@@ -9,6 +9,7 @@ import { daysUntil, todayInPoland } from '@/lib/insurance/reminders'
  * z uprawnieniem „hr”. Zmiana daty końca umowy zeruje znaczniki (PATCH kartoteki).
  */
 import { CONTRACT_REMINDER_DAYS } from './reminder-days'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -61,8 +62,10 @@ export async function runContractReminders(deadline?: number, today = todayInPol
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
+  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
   for (const w of data ?? []) {
     if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(w.company_id as string)) continue
     const kind = dueContractReminder(w, today)
     if (!kind) continue
     const { title, body } = contractReminderMessage(w as { first_name: string; last_name: string; contract_number: string | null; contract_end: string }, today)

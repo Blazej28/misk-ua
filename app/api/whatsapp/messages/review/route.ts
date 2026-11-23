@@ -4,7 +4,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 
 export async function POST(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId)
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.messageId, { module: 'whatsapp' })
   if (__g.error) return __g.error
   try {
     const body = await request.json()
@@ -89,7 +89,7 @@ export async function PUT(request: NextRequest) {
   {
     const __b = await request.clone().json().catch(() => ({}))
     for (const __id of Array.isArray(__b?.messageIds) ? __b.messageIds : []) {
-      const __g = await requireRowCompanyAccess('whatsapp_messages', String(__id))
+      const __g = await requireRowCompanyAccess('whatsapp_messages', String(__id), { module: 'whatsapp' })
       if (__g.error) return __g.error
     }
   }

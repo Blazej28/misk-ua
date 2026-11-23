@@ -41,7 +41,7 @@ export default function SettingsPage() {
           {
             id: 'program',
             title: 'Ustawienia programu',
-            description: 'Ustawienia tej firmy: kategorie kosztów i kolejne opcje programu. Tylko dla administratora.',
+            description: 'Ustawienia tej firmy: włączanie i wyłączanie modułów, kategorie kosztów i zakresy. Tylko dla administratora.',
             icon: SlidersHorizontal,
             href: '/settings/program',
             badge: activeCompany?.name,

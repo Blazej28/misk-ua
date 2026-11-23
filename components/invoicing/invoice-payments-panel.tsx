@@ -1,5 +1,6 @@
 'use client'
 
+import { ModuleOnly } from '@/components/modules/module-only'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Banknote, ChevronDown, FolderKanban, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
@@ -373,32 +374,34 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           )}
         </div>
 
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 text-sm font-medium">
-            <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
-          </p>
-          <div className="flex gap-2">
-            <div className="min-w-0 flex-1">
-              <ProjectSelect
-                projects={projects}
-                value={inv.project_id}
-                disabled={busy === 'project'}
-                onChange={pid => setProject(pid ?? '')}
-                onCreate={createProject}
-              />
+        <ModuleOnly module="projects">
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
+            </p>
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <ProjectSelect
+                  projects={projects}
+                  value={inv.project_id}
+                  disabled={busy === 'project'}
+                  onChange={pid => setProject(pid ?? '')}
+                  onCreate={createProject}
+                />
+              </div>
+              {inv.project_id && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
+                </Button>
+              )}
             </div>
-            {inv.project_id && (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
-              </Button>
-            )}
+            <p className="text-xs text-muted-foreground">
+              {projects.length === 0
+                  ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
+                  : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {projects.length === 0
-                ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
-                : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
-          </p>
-        </div>
+        </ModuleOnly>
       </div>
     </div>
   )

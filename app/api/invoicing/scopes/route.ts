@@ -14,7 +14,7 @@ const dupMsg = (m: string) => (/duplicate key|uq_invoice_scopes_name/i.test(m) ?
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, undefined, 'projects')
   if (g.error) return g.error
   try {
     const scopes = await listScopes(companyId!)
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompanyAdmin(companyId)
+  const g = await guardCompanyAdmin(companyId, 'projects')
   if (g.error) return g.error
   const c = cleanCategory(body)
   if (!c.name) return NextResponse.json({ error: 'Podaj nazwę zakresu' }, { status: 400 })

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 /** GET /api/projects?company_id=… — projekty z sumami faktur, wpłat i kaucji. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, 'projects')
   if (g.error) return g.error
   if (typeof body.name !== 'string' || !body.name.trim()) return NextResponse.json({ error: 'Podaj nazwę projektu' }, { status: 400 })
   const supabase = createServiceRoleClient()
