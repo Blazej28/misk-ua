@@ -407,7 +407,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
                               : r.payment_status === 'partial'
                                 ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
-                                : 'bg-red-500/15 text-red-700 dark:text-red-400'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                           }`}
                         >
                           {r.payment_status === 'paid' ? 'zapłacona' : r.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
@@ -470,7 +470,7 @@ function DueInfo({ row }: { row: SalesInvoiceListRow }) {
         </span>
       )}
       {row.payment_status === 'partial' && (
-        <span className="ml-1 text-muted-foreground">
+        <span className="ml-1 font-medium text-red-600 dark:text-red-400">
           · zostało {left.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </span>
       )}
