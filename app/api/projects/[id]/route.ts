@@ -12,6 +12,7 @@ import {
   syncProjectDueDate,
   type Project,
 } from '@/lib/invoicing/projects'
+import { syncContractDueDates } from '@/lib/invoicing/contracts'
 
 export const dynamic = 'force-dynamic'
 
@@ -101,6 +102,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       .single()
     if (error) return dbError(error.message)
     if (dueChanged) await syncProjectDueDate(data as Project)
+    if (fields.end_date !== p.end_date) await syncContractDueDates(data as Project)
     return NextResponse.json({ project: data })
   } catch (e) {
     return dbError((e as Error).message)

@@ -14,6 +14,7 @@ import { api } from '@/components/invoicing/api'
 import { money, paymentBadge } from '@/components/invoicing/invoice-payments-panel'
 import { ProjectForm, projectToForm } from '@/components/invoicing/project-form'
 import { PROJECT_STATUS } from '@/components/invoicing/projects-list'
+import { ProjectContracts } from '@/components/invoicing/project-contracts'
 
 interface Summary {
   gross: number
@@ -208,6 +209,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
         />
       </div>
+
+      <ProjectContracts projectId={id} endDate={p.end_date ?? null} onChanged={load} />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">

@@ -3,6 +3,8 @@ import { paymentSummary, recalcPayments, refColumn, TARGET_COLUMNS, toTarget, ty
 import { cleanNip } from '@/lib/invoicing/validators'
 import { compact, containsToken, round2, words } from './text'
 import { undoPurchaseMatch } from './purchase'
+import { autoApplyAfterPayment, contractsForProjects } from '@/lib/invoicing/contracts'
+import { expectedDeductions, sumLines } from '@/lib/invoicing/contract-terms'
 
 export { compact, containsToken, round2, words }
 
@@ -67,7 +69,33 @@ export async function openInvoices(companyId: string): Promise<PaymentTarget[]> 
   const appRows = (app.data ?? []).map(r => toTarget('app', r))
   const appNumbers = new Set(appRows.map(r => compact(r.number)))
   const ksefRows = (ksef.data ?? []).map(r => toTarget('ksef', r)).filter(r => !appNumbers.has(compact(r.number)))
-  return [...appRows, ...ksefRows]
+  const all = [...appRows, ...ksefRows]
+  await attachContractDeductions(all)
+  return all
+}
+
+/**
+ * Faktury w projektach z zatwierdzoną umową: dopisuje sumę potrąceń wg umowy,
+ * żeby przelew „brutto minus kaucje i koszty budowy” rozpoznać jako pełną zapłatę.
+ */
+async function attachContractDeductions(invoices: PaymentTarget[]) {
+  try {
+    const projectIds = [...new Set(invoices.map(i => i.project_id).filter(Boolean) as string[])]
+    if (!projectIds.length) return
+    const contracts = await contractsForProjects(projectIds)
+    if (!contracts.size) return
+    const supabase = createServiceRoleClient()
+    const { data: projects } = await supabase.from('projects').select('id, end_date').in('id', projectIds)
+    const endDate = new Map((projects ?? []).map(p => [p.id as string, p.end_date as string | null]))
+    for (const inv of invoices) {
+      const c = inv.project_id ? contracts.get(inv.project_id) : undefined
+      if (!c || c.status !== 'confirmed' || inv.paid_amount > 0.005) continue
+      const total = sumLines(expectedDeductions(c, { gross: inv.gross, net: inv.net ?? null }, endDate.get(inv.project_id!) ?? null))
+      if (total > 0) inv.expected_deductions = total
+    }
+  } catch {
+    // brak tabeli umów (migracja 027) — dopasowanie działa jak dotąd
+  }
 }
 
 /** Ranking faktur dla jednej wpłaty. */
@@ -98,7 +126,11 @@ export function rankCandidates(tx: Pick<BankTx, 'amount' | 'currency' | 'title' 
     }
     const exactNow = Math.abs(amount - s.remainingNow) < 0.01
     const exactAll = Math.abs(amount - s.remaining) < 0.01
-    if (exactNow || exactAll) {
+    const exactContract = !!inv.expected_deductions && Math.abs(amount - round2(s.remaining - inv.expected_deductions)) <= 1
+    if (exactContract && !exactNow && !exactAll) {
+      score += 30
+      reasons.push('kwota po potrąceniach z umowy')
+    } else if (exactNow || exactAll) {
       score += 30
       reasons.push(exactNow && s.retention > 0 && !exactAll ? 'kwota bez kaucji' : 'kwota zgodna')
     } else if (amount < s.remaining) {
@@ -147,7 +179,8 @@ export function autoPick(tx: Pick<BankTx, 'amount' | 'currency' | 'title' | 'cou
   if (!c.length) return null
   const [best, second] = c
   const numberHit = (x: Candidate) => x.reasons.some(r => r.startsWith('numer'))
-  const amountHit = (x: Candidate) => x.reasons.includes('kwota zgodna') || x.reasons.includes('kwota bez kaucji')
+  const amountHit = (x: Candidate) =>
+    x.reasons.includes('kwota zgodna') || x.reasons.includes('kwota bez kaucji') || x.reasons.includes('kwota po potrąceniach z umowy')
   if (numberHit(best) && (amountHit(best) || best.amount === amount) && (!second || second.score < best.score)) {
     return [{ source: best.source, id: best.id, amount: best.amount }]
   }
@@ -184,7 +217,11 @@ export async function applyMatch(tx: BankTx, parts: { source: InvoiceSource; id:
   }))
   const { error } = await supabase.from('sales_invoice_payments').insert(rows)
   if (error) throw new Error(error.message)
-  for (const p of parts) await recalcPayments({ source: p.source, id: p.id })
+  for (const p of parts) {
+    await recalcPayments({ source: p.source, id: p.id })
+    // Niedopłata zgodna z umową (kaucje + koszty budowy) rozpisuje się sama
+    await autoApplyAfterPayment({ source: p.source, id: p.id }, userId)
+  }
   const matched = round2(tx.matched_amount + total)
   await supabase.from('bank_transactions').update({ matched_amount: matched, status: 'matched' }).eq('id', tx.id)
   return matched
