@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
+import { BookCopy, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -134,6 +134,7 @@ export function AppSidebar() {
         { title: 'KPiR i ewidencja ryczałtu', icon: BookOpen, href: '/ksiegi' },
         { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
+        { title: 'Pełna księgowość (spółki)', icon: BookCopy, href: '/ksiegowosc' },
       ],
     },
     {
