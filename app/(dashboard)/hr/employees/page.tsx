@@ -112,6 +112,7 @@ export default function EmployeesPage() {
                   <TableHead>Imię i nazwisko</TableHead>
                   <TableHead>Stanowisko</TableHead>
                   <TableHead>Dział</TableHead>
+                  <TableHead>Umowa do</TableHead>
                   <TableHead>E-mail</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
@@ -120,13 +121,13 @@ export default function EmployeesPage() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-4">
+                    <TableCell colSpan={7} className="text-center py-4">
                       Ładowanie...
                     </TableCell>
                   </TableRow>
                 ) : total === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-4">
+                    <TableCell colSpan={7} className="text-center py-4">
                       Brak pracowników
                     </TableCell>
                   </TableRow>
@@ -138,6 +139,7 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell>{employee.position || '-'}</TableCell>
                       <TableCell>{employee.department || '-'}</TableCell>
+                      <TableCell>-</TableCell>
                       <TableCell>
                         <a href={`mailto:${employee.email}`} className="text-blue-600 hover:underline">
                           {employee.email}
@@ -167,6 +169,9 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell>{c.position || '-'}</TableCell>
                       <TableCell>Umowa zlecenie{c.contract_number ? ` ${c.contract_number}` : ''}</TableCell>
+                      <TableCell>
+                        <ContractEnd end={c.contract_end} />
+                      </TableCell>
                       <TableCell>-</TableCell>
                       <TableCell>
                         <Badge className={statusBadgeColor[c.active ? 'active' : 'terminated']}>{c.active ? 'Aktywny' : 'Nieaktywny'}</Badge>
@@ -184,5 +189,25 @@ export default function EmployeesPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** Data końca umowy: czerwona, gdy wygasła albo zostało ≤ 7 dni, pomarańczowa przy ≤ 30 dniach. */
+function ContractEnd({ end }: { end: string | null }) {
+  if (!end) return <span className="text-muted-foreground">bezterminowo</span>
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
+  const days = Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
+  const cls =
+    days < 0 || days <= 7
+      ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200'
+      : days <= 30
+        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
+        : ''
+  const label = end.split('-').reverse().join('.')
+  if (!cls) return <span>{label}</span>
+  return (
+    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-sm ${cls}`}>
+      {label} · {days < 0 ? 'wygasła' : days === 0 ? 'dziś' : `${days} dni`}
+    </span>
   )
 }

@@ -765,6 +765,8 @@ export default function AttendancePage() {
                             w.contract_number && `umowa ${w.contract_number}`,
                             w.contract_start &&
                               `od ${w.contract_start.split("-").reverse().join(".")}`,
+                            w.contract_end &&
+                              `do ${w.contract_end.split("-").reverse().join(".")}`,
                             `${fmtMoney(Number(w.hourly_rate))} zł/h`,
                             isUnder26(w.birth_date, defaultIssueDate(period)) &&
                               "do 26 lat",
@@ -889,6 +891,8 @@ function WorkerDialog({
         <div className="grid gap-3 sm:grid-cols-2">
           {field("first_name", "Imię")}
           {field("last_name", "Nazwisko")}
+          {field("contract_number", "Numer umowy (np. UZ/2026/15)")}
+          {field("contract_end", "Umowa ważna do (puste = bezterminowo)", { type: "date" })}
           {field("pesel", "PESEL", { inputMode: "numeric", maxLength: 11 })}
           {field("birth_date", "Data urodzenia (gdy brak, z PESEL)", {
             type: "date",
@@ -899,12 +903,10 @@ function WorkerDialog({
           {field("father_name", "Imię ojca")}
           {field("mother_name", "Imię matki")}
           {field("position", "Stanowisko (na liście obecności)")}
-          {field("contract_number", "Numer umowy (np. UZ/2026/15)")}
           {field("contract_date", "Data umowy", { type: "date" })}
           {field("contract_start", "Początek pracy (gdy inny niż data umowy)", {
             type: "date",
           })}
-          {field("contract_end", "Koniec umowy", { type: "date" })}
           {field("hourly_rate", "Stawka za godzinę (zł)", {
             inputMode: "decimal",
           })}
