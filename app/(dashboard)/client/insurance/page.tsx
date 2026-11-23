@@ -34,12 +34,33 @@ export default function ClientInsurancePage() {
     policy_type: 'oc_auto' as InsurancePolicyType,
     insurer_name: '',
     insured_object: '',
+    vehicle_id: '',
     start_date: new Date().toISOString().slice(0, 10),
     end_date: '',
     premium_amount: '',
     reminders_enabled: true,
   })
   const [formData, setFormData] = useState(emptyForm)
+  // Auta firmy (moduł Pojazdy): polisę można przypisać do auta
+  const [vehicles, setVehicles] = useState<{ id: string; registration: string; make: string | null; model: string | null }[]>([])
+  useEffect(() => {
+    if (!activeCompany) return
+    fetch(`/api/vehicles?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : { vehicles: [] }))
+      .then(d => setVehicles(d.vehicles ?? []))
+      .catch(() => setVehicles([]))
+  }, [activeCompany])
+  const setPolicyVehicle = async (policy: InsurancePolicy, vehicleId: string | null) => {
+    const response = await fetch('/api/insurance-policies', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: policy.id, vehicle_id: vehicleId }),
+    })
+    if (response.ok) {
+      toast.success(vehicleId ? 'Polisa przypisana do auta' : 'Odpięto auto')
+      setPolicies(ps => ps.map(p => (p.id === policy.id ? { ...p, vehicle_id: vehicleId } : p)))
+    } else toast.error('Nie zapisano auta')
+  }
 
   useEffect(() => {
     if (!activeCompany) return
@@ -220,6 +241,24 @@ export default function ClientInsurancePage() {
                     {policy.insured_object && (
                       <p><span className="font-medium">Dotyczy:</span> {policy.insured_object}</p>
                     )}
+                    {vehicles.length > 0 && (
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">Auto:</span>
+                        <Select value={policy.vehicle_id ?? 'none'} onValueChange={v => setPolicyVehicle(policy, v === 'none' ? null : v)}>
+                          <SelectTrigger className="h-8 w-44 bg-background">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Bez auta</SelectItem>
+                            {vehicles.map(v => (
+                              <SelectItem key={v.id} value={v.id}>
+                                {v.registration}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <p><span className="font-medium">Wygasa:</span> {endDate.toLocaleDateString('pl-PL')} ({daysLeft} dni)</p>
                     <button
                       type="button"
@@ -355,6 +394,26 @@ export default function ClientInsurancePage() {
                 placeholder="np. nr rejestracyjny lub adres"
               />
             </div>
+
+            {vehicles.length > 0 && (
+              <div>
+                <Label>Auto (Pojazdy)</Label>
+                <Select value={formData.vehicle_id || 'auto'} onValueChange={v => setFormData({ ...formData, vehicle_id: v === 'auto' ? '' : v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Dopasuj po numerze rejestracyjnym</SelectItem>
+                    {vehicles.map(v => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.registration}
+                        {v.make || v.model ? ` · ${[v.make, v.model].filter(Boolean).join(' ')}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div>

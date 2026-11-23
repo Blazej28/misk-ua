@@ -31,6 +31,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  * PATCH /api/ksef/inbox/[id]
  * Body (dowolne pola):
  *   review_status, payment_status, paid_amount, notes, category_id (kategoria kosztu, null = bez),
+ *   vehicle_id (auto z modułu Pojazdy, null = bez),
  *   project_id (tylko faktura zakupowa: projekt tej samej firmy, null = koszt ogólny),
  *   due_date (termin płatności YYYY-MM-DD, null = brak),
  *   cost_spread ('one_time'|'monthly'|'spread', null = jak w kategorii), spread_months, spread_start (YYYY-MM-DD, null = data faktury),
@@ -102,6 +103,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!sc || sc.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 400 })
       if (sc.archived_at) return NextResponse.json({ error: 'Ten zakres jest zarchiwizowany' }, { status: 400 })
       update.scope_id = String(body.scope_id)
+    }
+  }
+  if (body.vehicle_id !== undefined) {
+    if (body.vehicle_id === null || body.vehicle_id === '') update.vehicle_id = null
+    else {
+      const { data: veh } = await supabase.from('vehicles').select('company_id').eq('id', String(body.vehicle_id)).maybeSingle()
+      if (!veh || veh.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
+      update.vehicle_id = String(body.vehicle_id)
     }
   }
   if (body.category_id !== undefined) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanPolicyInput } from '@/lib/insurance/policy-input'
+import { vehicleIdFromText, vehicleInCompany } from '@/lib/vehicles/policy-match'
 
 // GET — lista polis dla firmy
 export async function GET(request: NextRequest) {
@@ -74,10 +75,19 @@ export async function POST(request: NextRequest) {
     const { fields, error: invalid } = cleanPolicyInput(body, false, String(body.company_id ?? ''))
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
+    // Auto (moduł Pojazdy): wybrane w formularzu albo dopasowane po numerze rejestracyjnym w przedmiocie ubezpieczenia
+    const companyId = String(body.company_id)
+    let vehicleId: string | null | undefined = null
+    if (body.vehicle_id !== undefined && body.vehicle_id !== null && body.vehicle_id !== '') {
+      vehicleId = await vehicleInCompany(companyId, body.vehicle_id)
+      if (vehicleId === undefined) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
+    } else vehicleId = await vehicleIdFromText(companyId, fields.insured_object as string | null, fields.notes as string | null)
+
     const { data, error } = await supabase
       .from('insurance_policies')
       .insert({
         ...fields,
+        vehicle_id: vehicleId,
         status: 'active',
         company_id: String(body.company_id),
         created_by: __g.access.user.id,
@@ -108,6 +118,11 @@ export async function PATCH(request: NextRequest) {
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
     const updates: Record<string, unknown> = { ...fields, updated_at: new Date().toISOString() }
+    if (body.vehicle_id !== undefined) {
+      const v = await vehicleInCompany(String(__g.companyId), body.vehicle_id)
+      if (v === undefined) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
+      updates.vehicle_id = v
+    }
     // Nowa data końca (np. po odnowieniu): przypomnienia mają przyjść ponownie
     if (fields.end_date) {
       const { data: current } = await supabase.from('insurance_policies').select('end_date').eq('id', id).maybeSingle()

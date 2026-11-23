@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { fileRouteUrl } from '@/lib/storage/private-blob'
 import { displayFileName, storeMessageFile } from '@/lib/messages/access'
+import { forwardThreadMessageToWhatsApp } from '@/lib/whatsapp/forward'
 
 export interface NewMessageInput {
   companyId: string
@@ -11,6 +12,8 @@ export interface NewMessageInput {
   needsSignature: boolean
   /** cytowana wiadomość (musi być z tej samej rozmowy – sprawdza resolveReplyTo) */
   replyToId?: string | null
+  /** wiadomość przyszła z WhatsApp – nie odsyłamy jej z powrotem na WhatsApp */
+  skipWhatsAppForward?: boolean
 }
 
 /**
@@ -84,6 +87,15 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
       .eq('thread_id', input.threadId)
       .eq('user_id', input.senderId),
   ])
+  if (!input.skipWhatsAppForward) {
+    await forwardThreadMessageToWhatsApp({
+      threadId: input.threadId,
+      companyId: input.companyId,
+      senderId: input.senderId,
+      body: input.body,
+      attachments: stored.length,
+    }).catch(e => console.error('[messages] WhatsApp:', (e as Error).message))
+  }
   return { id: msg.id as string }
 }
 

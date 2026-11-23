@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { FolderKanban,
+import { Car, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -208,6 +208,7 @@ export function AppSidebar() {
         { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
         { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
+        { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'documents' },
       ],
     },
   ]

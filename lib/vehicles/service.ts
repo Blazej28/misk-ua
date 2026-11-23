@@ -161,7 +161,8 @@ export async function recordRefuel(opts: {
     draft = ((data ?? [])[0] as VehicleEvent | undefined) ?? null
   }
 
-  if (!reading.hasOdometer && !reading.hasDocument && !draft && !opts.forced && opts.source === 'whatsapp') {
+  // Zdjęcie bez licznika i bez paragonu za paliwo to nie tankowanie (chyba że wiadomość wprost o nim mówi)
+  if (!reading.hasOdometer && !reading.hasDocument && !opts.forced && opts.source === 'whatsapp') {
     return empty('')
   }
   // Paragon za paliwo, a w szkicu już jest paragon → nowe tankowanie, nie łączymy
