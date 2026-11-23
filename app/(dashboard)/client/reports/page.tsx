@@ -1,0 +1,575 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { BarChart3, Building, FolderKanban, Loader2, PieChart, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useApp } from '@/lib/context'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
+import { spreadText } from '@/components/invoicing/cost-spread-ui'
+import type { SpreadMode } from '@/lib/reports/cost-spread'
+
+interface ReportData {
+  period: { from: string; to: string; year: number }
+  categories: { id: string; name: string; color: string; archived: boolean; spread: { mode: SpreadMode; months: number; source: string } }[]
+  expenses: {
+    total: number
+    invoiceCount: number
+    rows: { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number; share: number }[]
+  }
+  projects: {
+    rows: {
+      id: string
+      name: string
+      status: string
+      buyer_name: string | null
+      revenue: number
+      revenueCount: number
+      costs: number
+      costCount: number
+      margin: number
+      marginPct: number | null
+    }[]
+    totals: { revenue: number; costs: number; margin: number; marginPct: number | null }
+  }
+  overhead: {
+    year: number
+    months: { month: string; fixed: number; oneTime: number; total: number }[]
+    total: number
+    fixed: number
+    oneTime: number
+    avgMonthly: number
+    avgFixed: number
+    avgOneTime: number
+    elapsedMonths: number
+    avgElapsed: number
+    categories: { id: string; name: string; color: string; year: number; fixed: number; oneTime: number; avgMonthly: number }[]
+  }
+}
+
+const money = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const short = (n: number) =>
+  Math.abs(n) >= 1000 ? `${(n / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} tys.` : n.toLocaleString('pl-PL', { maximumFractionDigits: 0 })
+const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru']
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const STATUS: Record<string, string> = { active: 'W toku', finished: 'Zakończony', settled: 'Rozliczony' }
+
+type Preset = 'month' | 'prev_month' | 'year' | 'prev_year' | 'last12' | 'custom'
+function presetRange(p: Preset): { from: string; to: string } | null {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = now.getMonth()
+  switch (p) {
+    case 'month':
+      return { from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) }
+    case 'prev_month':
+      return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) }
+    case 'year':
+      return { from: `${y}-01-01`, to: `${y}-12-31` }
+    case 'prev_year':
+      return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` }
+    case 'last12':
+      return { from: iso(new Date(y, m - 11, 1)), to: iso(new Date(y, m + 1, 0)) }
+    default:
+      return null
+  }
+}
+
+function Dot({ color }: { color: string }) {
+  return <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[color] ?? CATEGORY_DOT_CLASS.slate}`} />
+}
+
+function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'good' | 'bad' }) {
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className={`mt-1 text-xl font-semibold tabular-nums sm:text-2xl ${tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : ''}`}>
+        {value}
+      </p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+function ChartTip({ active, payload, label, labels }: { active?: boolean; payload?: { name: string; value: number; color: string; dataKey: string }[]; label?: string; labels?: Record<string, string> }) {
+  if (!active || !payload?.length) return null
+  const total = payload.reduce((s, p) => s + Number(p.value || 0), 0)
+  return (
+    <div className="rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+      <p className="mb-1 font-medium">{label}</p>
+      {payload.map(p => (
+        <p key={p.dataKey} className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />
+          <span className="text-muted-foreground">{labels?.[p.dataKey] ?? p.name}:</span>
+          <span className="ml-auto tabular-nums">{money(Number(p.value))}</span>
+        </p>
+      ))}
+      {payload.length > 1 && (
+        <p className="mt-1 flex justify-between border-t pt-1 font-medium">
+          <span>Razem</span>
+          <span className="tabular-nums">{money(total)}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Zestawienia w panelu klienta: wydatki według kategorii, opłacalność projektów, średni miesięczny koszt ogólny. */
+export default function ClientReportsPage() {
+  const { activeCompany } = useApp()
+  const thisYear = new Date().getFullYear()
+  const [preset, setPreset] = useState<Preset>('year')
+  const [from, setFrom] = useState(presetRange('year')!.from)
+  const [to, setTo] = useState(presetRange('year')!.to)
+  const [year, setYear] = useState(thisYear)
+  const [data, setData] = useState<ReportData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!activeCompany?.id || !from || !to) return
+    let off = false
+    setLoading(true)
+    setError(null)
+    const q = new URLSearchParams({ company_id: activeCompany.id, from, to, year: String(year) })
+    fetch(`/api/client/reports?${q}`, { cache: 'no-store' })
+      .then(async r => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error || 'Nie udało się wczytać zestawień')
+        if (!off) setData(d)
+      })
+      .catch(e => !off && setError((e as Error).message))
+      .finally(() => !off && setLoading(false))
+    return () => {
+      off = true
+    }
+  }, [activeCompany?.id, from, to, year])
+
+  const choosePreset = (p: Preset) => {
+    setPreset(p)
+    const r = presetRange(p)
+    if (r) {
+      setFrom(r.from)
+      setTo(r.to)
+    }
+  }
+
+  const catSpread = useMemo(() => new Map((data?.categories ?? []).map(c => [c.id, c.spread])), [data])
+  const expenseChart = useMemo(() => (data?.expenses.rows ?? []).slice(0, 12).map(r => ({ name: r.name, net: r.net })), [data])
+  const overheadChart = useMemo(
+    () => (data?.overhead.months ?? []).map(m => ({ name: MONTHS[Number(m.month.slice(5, 7)) - 1], fixed: m.fixed, oneTime: m.oneTime })),
+    [data],
+  )
+
+  if (!activeCompany) return <div className="p-6 text-muted-foreground">Wybierz firmę.</div>
+
+  return (
+    <div className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
+          </h1>
+          <p className="mt-1 text-muted-foreground">Na co firma wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
+        </div>
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/settings/program#kategorie">
+            <Settings2 className="mr-2 h-4 w-4" /> Kategorie i rozłożenie kosztów
+          </Link>
+        </Button>
+      </div>
+
+      {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
+
+      <Tabs defaultValue="expenses" className="space-y-4">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="expenses" className="gap-1.5">
+            <PieChart className="h-4 w-4" /> Wydatki wg kategorii
+          </TabsTrigger>
+          <TabsTrigger value="projects" className="gap-1.5">
+            <FolderKanban className="h-4 w-4" /> Opłacalność projektów
+          </TabsTrigger>
+          <TabsTrigger value="overhead" className="gap-1.5">
+            <Building className="h-4 w-4" /> Koszty ogólne na miesiąc
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ---------------- Wydatki według kategorii ---------------- */}
+        <TabsContent value="expenses" className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={preset} onValueChange={v => choosePreset(v as Preset)}>
+              <SelectTrigger className="h-9 w-[12rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="month">Ten miesiąc</SelectItem>
+                <SelectItem value="prev_month">Poprzedni miesiąc</SelectItem>
+                <SelectItem value="year">Ten rok</SelectItem>
+                <SelectItem value="prev_year">Poprzedni rok</SelectItem>
+                <SelectItem value="last12">Ostatnie 12 miesięcy</SelectItem>
+                <SelectItem value="custom">Własny okres</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input type="date" className="h-9 w-[10rem]" value={from} onChange={e => (setPreset('custom'), setFrom(e.target.value))} aria-label="Od" />
+            <span className="text-muted-foreground">–</span>
+            <Input type="date" className="h-9 w-[10rem]" value={to} onChange={e => (setPreset('custom'), setTo(e.target.value))} aria-label="Do" />
+            {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+          </div>
+
+          {data && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat label="Wydatki netto w okresie" value={money(data.expenses.total)} hint={`${data.expenses.invoiceCount} faktur zakupowych`} />
+                <Stat label="Na projekty" value={money(data.expenses.rows.reduce((s, r) => s + r.project, 0))} />
+                <Stat label="Koszty ogólne (bez projektu)" value={money(data.expenses.rows.reduce((s, r) => s + r.overhead, 0))} />
+              </div>
+
+              {data.expenses.rows.length === 0 ? (
+                <Card>
+                  <CardContent className="p-8 text-center text-sm text-muted-foreground">Brak faktur zakupowych w wybranym okresie.</CardContent>
+                </Card>
+              ) : (
+                <div className="grid gap-4 2xl:grid-cols-5">
+                  <Card className="2xl:col-span-2">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">Na co idą pieniądze</CardTitle>
+                      <CardDescription>Największe kategorie, netto</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div style={{ height: Math.max(160, expenseChart.length * 34 + 20) }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={expenseChart} layout="vertical" margin={{ left: 4, right: 16, top: 4, bottom: 4 }}>
+                            <CartesianGrid horizontal={false} strokeDasharray="3 3" className="stroke-border" />
+                            <XAxis type="number" tickFormatter={short} tick={{ fontSize: 11 }} className="fill-muted-foreground" axisLine={false} tickLine={false} />
+                            <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} interval={0} />
+                            <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.5 }} content={<ChartTip labels={{ net: 'Netto' }} />} />
+                            <Bar dataKey="net" name="Netto" fill="var(--chart-1)" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="2xl:col-span-3">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">Kategorie</CardTitle>
+                    </CardHeader>
+                    <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Kategoria</TableHead>
+                            <TableHead className="text-right">Netto</TableHead>
+                            <TableHead className="text-right">Udział</TableHead>
+                            <TableHead className="hidden text-right md:table-cell">Projekty</TableHead>
+                            <TableHead className="hidden text-right md:table-cell">Ogólne</TableHead>
+                            <TableHead className="hidden text-right sm:table-cell">Faktur</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {data.expenses.rows.map(r => (
+                            <TableRow key={r.id}>
+                              <TableCell className="whitespace-normal">
+                                <span className="flex items-center gap-2">
+                                  <Dot color={r.color} />
+                                  <span className={r.id === 'none' ? 'text-muted-foreground' : ''}>{r.name}</span>
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right font-medium tabular-nums">{money(r.net)}</TableCell>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">{r.share.toLocaleString('pl-PL')}%</TableCell>
+                              <TableCell className="hidden text-right tabular-nums md:table-cell">{r.project ? money(r.project) : '—'}</TableCell>
+                              <TableCell className="hidden text-right tabular-nums md:table-cell">{r.overhead ? money(r.overhead) : '—'}</TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.count}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                        <TableFooter>
+                          <TableRow>
+                            <TableCell>Razem</TableCell>
+                            <TableCell className="text-right tabular-nums">{money(data.expenses.total)}</TableCell>
+                            <TableCell className="text-right">100%</TableCell>
+                            <TableCell className="hidden md:table-cell" />
+                            <TableCell className="hidden md:table-cell" />
+                            <TableCell className="hidden sm:table-cell" />
+                          </TableRow>
+                        </TableFooter>
+                      </Table>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+              {data.expenses.rows.some(r => r.id === 'none') && (
+                <p className="text-xs text-muted-foreground">
+                  „Bez kategorii” to faktury, którym nie wybrano kategorii. Kategorię ustawisz na fakturze zakupowej albo na liście Zakupy.
+                </p>
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        {/* ---------------- Opłacalność projektów ---------------- */}
+        <TabsContent value="projects" className="min-w-0 space-y-4">
+          {data && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat label="Przychody projektów" value={money(data.projects.totals.revenue)} />
+                <Stat label="Koszty projektów" value={money(data.projects.totals.costs)} />
+                <Stat
+                  label="Marża razem"
+                  value={money(data.projects.totals.margin)}
+                  hint={data.projects.totals.marginPct != null ? `${data.projects.totals.marginPct.toLocaleString('pl-PL')}% przychodów` : undefined}
+                  tone={data.projects.totals.margin >= 0 ? 'good' : 'bad'}
+                />
+              </div>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Projekty</CardTitle>
+                  <CardDescription>
+                    Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
+                  {data.projects.rows.length === 0 ? (
+                    <p className="p-8 text-center text-sm text-muted-foreground">
+                      Brak projektów. <Link href="/invoices/projects" className="text-primary hover:underline">Dodaj projekt</Link> i przypisz do niego faktury.
+                    </p>
+                  ) : (
+                    <Table className="hidden sm:table">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Projekt</TableHead>
+                          <TableHead className="hidden text-right sm:table-cell">Przychody</TableHead>
+                          <TableHead className="hidden text-right sm:table-cell">Koszty</TableHead>
+                          <TableHead className="text-right">Marża</TableHead>
+                          <TableHead className="hidden text-right sm:table-cell">Marża %</TableHead>
+                          <TableHead className="hidden w-[18%] lg:table-cell">Koszty / przychody</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.projects.rows.map(p => {
+                          const ratio = p.revenue > 0 ? Math.min(100, (p.costs / p.revenue) * 100) : p.costs > 0 ? 100 : 0
+                          return (
+                            <TableRow key={p.id}>
+                              <TableCell className="whitespace-normal">
+                                <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline">
+                                  {p.name}
+                                </Link>
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                  <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                                    {STATUS[p.status] ?? p.status}
+                                  </Badge>
+                                  {p.buyer_name && <span className="max-w-[14rem] truncate">{p.buyer_name}</span>}
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground sm:hidden">
+                                  Przychody {money(p.revenue)}
+                                  <br />
+                                  Koszty {money(p.costs)}
+                                </div>
+                              </TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                                {money(p.revenue)}
+                                <div className="text-xs text-muted-foreground">{p.revenueCount} fakt.</div>
+                              </TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                                {money(p.costs)}
+                                <div className="text-xs text-muted-foreground">{p.costCount} fakt.</div>
+                              </TableCell>
+                              <TableCell className={`text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                                <span className="inline-flex items-center gap-1">
+                                  {p.margin >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+                                  {money(p.margin)}
+                                </span>
+                                {p.marginPct != null && <div className="text-xs font-normal sm:hidden">{p.marginPct.toLocaleString('pl-PL')}%</div>}
+                              </TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{p.marginPct != null ? `${p.marginPct.toLocaleString('pl-PL')}%` : '—'}</TableCell>
+                              <TableCell className="hidden lg:table-cell">
+                                <div className="h-2 w-full overflow-hidden rounded-full bg-muted" title={`Koszty to ${ratio.toFixed(0)}% przychodów`}>
+                                  <div className={`h-full rounded-full ${ratio >= 100 ? 'bg-red-500' : 'bg-[var(--chart-1)]'}`} style={{ width: `${ratio}%` }} />
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                  {data.projects.rows.length > 0 && (
+                    <ul className="divide-y sm:hidden">
+                      {data.projects.rows.map(p => (
+                        <li key={p.id} className="space-y-1 px-4 py-3 text-sm">
+                          <div className="flex items-start justify-between gap-3">
+                            <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline">
+                              {p.name}
+                            </Link>
+                            <span className={`shrink-0 text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                              {money(p.margin)}
+                              {p.marginPct != null && <span className="block text-xs font-normal">{p.marginPct.toLocaleString('pl-PL')}%</span>}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {STATUS[p.status] ?? p.status}
+                            {p.buyer_name ? ` · ${p.buyer_name}` : ''}
+                          </p>
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            Przychody {money(p.revenue)} · Koszty {money(p.costs)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </TabsContent>
+
+        {/* ---------------- Koszty ogólne na miesiąc ---------------- */}
+        <TabsContent value="overhead" className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={String(year)} onValueChange={v => setYear(Number(v))}>
+              <SelectTrigger className="h-9 w-[8rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[thisYear, thisYear - 1, thisYear - 2, thisYear - 3].map(y => (
+                  <SelectItem key={y} value={String(y)}>
+                    Rok {y}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+          </div>
+          {data && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat label="Średni koszt ogólny na miesiąc" value={money(data.overhead.avgMonthly)} hint={`Suma roku ${data.overhead.year} / 12`} />
+                <Stat label="w tym koszty stałe" value={money(data.overhead.avgFixed)} hint="miesięczne i rozłożone, np. biuro, polisy" />
+                <Stat label="w tym jednorazowe" value={money(data.overhead.avgOneTime)} hint="średnio na miesiąc" />
+                <Stat
+                  label={data.overhead.elapsedMonths < 12 ? `Średnia z ${data.overhead.elapsedMonths} mies., które minęły` : 'Koszty ogólne w roku'}
+                  value={money(data.overhead.elapsedMonths < 12 ? data.overhead.avgElapsed : data.overhead.total)}
+                  hint={data.overhead.elapsedMonths < 12 ? `Razem w roku: ${money(data.overhead.total)}` : undefined}
+                />
+              </div>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Koszty ogólne w miesiącach {data.overhead.year}</CardTitle>
+                  <CardDescription>
+                    Koszty bez projektu, rozłożone według ustawienia: polisa roczna dzieli się na 12 miesięcy, czynsz biura liczy się w swoim miesiącu.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-[var(--chart-1)]" /> Koszty stałe
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-[var(--chart-2)]" /> Jednorazowe
+                    </span>
+                  </div>
+                  <div className="h-[260px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={overheadChart} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                        <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <YAxis tickFormatter={short} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={56} />
+                        <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.5 }} content={<ChartTip labels={{ fixed: 'Koszty stałe', oneTime: 'Jednorazowe' }} />} />
+                        <Bar dataKey="fixed" stackId="a" name="Koszty stałe" fill="var(--chart-1)" stroke="var(--card)" strokeWidth={1} isAnimationActive={false} />
+                        <Bar dataKey="oneTime" stackId="a" name="Jednorazowe" fill="var(--chart-2)" stroke="var(--card)" strokeWidth={1} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Koszty ogólne według kategorii</CardTitle>
+                  <CardDescription>
+                    Sposób rozłożenia ustawisz przy kategorii (Ustawienia programu) albo przy pojedynczej fakturze, np. ubezpieczenie auta według okresu ochrony.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
+                  {data.overhead.categories.length === 0 ? (
+                    <p className="p-8 text-center text-sm text-muted-foreground">Brak kosztów ogólnych w {data.overhead.year} roku.</p>
+                  ) : (
+                    <>
+                    <Table className="hidden sm:table">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Kategoria</TableHead>
+                          <TableHead className="hidden sm:table-cell">Rozłożenie</TableHead>
+                          <TableHead className="hidden text-right sm:table-cell">W roku</TableHead>
+                          <TableHead className="text-right">Średnio<span className="hidden sm:inline"> / mies.</span></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.overhead.categories.map(c => {
+                          const s = catSpread.get(c.id)
+                          return (
+                            <TableRow key={c.id}>
+                              <TableCell className="whitespace-normal">
+                                <span className="flex items-center gap-2">
+                                  <Dot color={c.color} />
+                                  <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
+                                </span>
+                              </TableCell>
+                              <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+                                {s ? spreadText(s.mode, s.months) : 'Jednorazowy'}
+                                {s?.source === 'default' && ' (domyślnie)'}
+                                {c.fixed > 0 && c.oneTime > 0 && ' · część faktur inaczej'}
+                              </TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{money(c.year)}</TableCell>
+                              <TableCell className="text-right font-medium tabular-nums">{money(c.avgMonthly)}</TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                      <TableFooter>
+                        <TableRow>
+                          <TableCell>Razem</TableCell>
+                          <TableCell className="hidden sm:table-cell" />
+                          <TableCell className="hidden text-right tabular-nums sm:table-cell">{money(data.overhead.total)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{money(data.overhead.avgMonthly)}</TableCell>
+                        </TableRow>
+                      </TableFooter>
+                    </Table>
+                    <ul className="divide-y sm:hidden">
+                      {data.overhead.categories.map(c => (
+                        <li key={c.id} className="flex items-center gap-2 px-4 py-3 text-sm">
+                          <Dot color={c.color} />
+                          <span className="min-w-0 flex-1">
+                            <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
+                            <span className="block text-xs text-muted-foreground">w roku {money(c.year)}</span>
+                          </span>
+                          <span className="text-right font-medium tabular-nums">
+                            {money(c.avgMonthly)}
+                            <span className="block text-xs font-normal text-muted-foreground">/ mies.</span>
+                          </span>
+                        </li>
+                      ))}
+                      <li className="flex justify-between px-4 py-3 text-sm font-medium">
+                        <span>Razem</span>
+                        <span className="tabular-nums">{money(data.overhead.avgMonthly)} / mies.</span>
+                      </li>
+                    </ul>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

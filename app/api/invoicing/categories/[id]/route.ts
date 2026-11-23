@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { CATEGORY_COLUMNS, cleanCategory, toCategory } from '@/lib/invoicing/categories'
+import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,10 @@ async function usage(id: string): Promise<number> {
   return (a.count ?? 0) + (b.count ?? 0)
 }
 
-/** PUT /api/invoicing/categories/[id] — body { name?, color?, sort_order?, archived? } */
+/**
+ * PUT /api/invoicing/categories/[id] — body { name?, color?, sort_order?, archived?, cost_spread?, spread_months? }
+ * cost_spread: 'one_time' | 'monthly' | 'spread' | null (null = wartość domyślna z nazwy kategorii)
+ */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const cat = await load(id)
@@ -37,6 +41,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (c.color) update.color = c.color
   if (c.sort_order !== undefined && body.sort_order !== undefined) update.sort_order = c.sort_order
+  if (body.cost_spread !== undefined) {
+    if (body.cost_spread === null || body.cost_spread === '') {
+      update.cost_spread = null
+      update.spread_months = null
+    } else if (isSpreadMode(body.cost_spread)) {
+      update.cost_spread = body.cost_spread
+      update.spread_months = body.cost_spread === 'spread' ? clampMonths(body.spread_months) : null
+    } else return NextResponse.json({ error: 'Zły sposób rozłożenia kosztu' }, { status: 400 })
+  }
   if (typeof body.archived === 'boolean') update.archived_at = body.archived ? cat.archived_at ?? new Date().toISOString() : null
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('invoice_categories').update(update).eq('id', id).select(CATEGORY_COLUMNS).single()

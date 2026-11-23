@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { FolderKanban,
+  BarChart3,
   LayoutDashboard,
   FileText,
   FolderOpen,
@@ -149,6 +150,7 @@ export function AppSidebar() {
 
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
+    { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'invoices' },
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
     // Wiadomości z plikami (np. do podpisu) i SI MSK: dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-picker'
+import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spread-picker'
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
@@ -25,6 +26,9 @@ interface Meta {
   category_id?: string | null
   project_id?: string | null
   cost_split?: boolean
+  cost_spread?: string | null
+  spread_months?: number | null
+  spread_start?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -139,7 +143,21 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
-          {!meta.cost_split && <InvoiceCategoryPicker invoiceId={id} companyId={meta.company_id} initial={meta.category_id ?? null} />}
+          {!meta.cost_split && (
+            <InvoiceCategoryPicker
+              invoiceId={id}
+              companyId={meta.company_id}
+              initial={meta.category_id ?? null}
+              onChange={v => setMeta(m => (m ? { ...m, category_id: v } : m))}
+            />
+          )}
+          <InvoiceCostSpreadPicker
+            invoiceId={id}
+            companyId={meta.company_id}
+            categoryId={meta.category_id ?? null}
+            split={!!meta.cost_split}
+            initial={meta}
+          />
           <PurchaseProjectPicker
             invoiceId={id}
             companyId={meta.company_id}

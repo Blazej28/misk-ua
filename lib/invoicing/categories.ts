@@ -9,6 +9,10 @@ export interface InvoiceCategory {
   sort_order: number
   /** Zarchiwizowana: zostaje na starych fakturach, ale nie ma jej na listach wyboru. */
   archived: boolean
+  /** Sposób rozłożenia kosztu w zestawieniach: null = wartość domyślna z nazwy kategorii */
+  cost_spread: 'one_time' | 'monthly' | 'spread' | null
+  /** Liczba miesięcy przy rozłożeniu (cost_spread = spread) */
+  spread_months: number | null
 }
 
 export const CATEGORY_COLORS = ['slate', 'blue', 'green', 'amber', 'orange', 'red', 'violet', 'pink', 'teal', 'cyan'] as const
@@ -29,7 +33,7 @@ export const DEFAULT_CATEGORIES: { name: string; color: (typeof CATEGORY_COLORS)
   { name: 'Inne koszty', color: 'slate' },
 ]
 
-export const CATEGORY_COLUMNS = 'id, company_id, name, color, sort_order, archived_at'
+export const CATEGORY_COLUMNS = 'id, company_id, name, color, sort_order, archived_at, cost_spread, spread_months'
 
 export function toCategory(r: Record<string, unknown>): InvoiceCategory {
   return {
@@ -39,6 +43,8 @@ export function toCategory(r: Record<string, unknown>): InvoiceCategory {
     color: String(r.color),
     sort_order: Number(r.sort_order ?? 0),
     archived: !!r.archived_at,
+    cost_spread: r.cost_spread === 'one_time' || r.cost_spread === 'monthly' || r.cost_spread === 'spread' ? r.cost_spread : null,
+    spread_months: r.spread_months == null ? null : Number(r.spread_months),
   }
 }
 
