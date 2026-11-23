@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BookOpen, Building, Car, FileSignature, FolderKanban,
+import { BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -158,6 +158,7 @@ export function AppSidebar() {
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
+        { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
       ],
     },
