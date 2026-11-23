@@ -249,7 +249,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       // Check if active company is still in the list
       const stillExists = userCompanies.find(c => c.id === activeCompany.id)
       if (!stillExists) {
-        setActiveCompanyState(userCompanies[0])
+        setActiveCompanyState(pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null))
       }
     } else if (userCompanies.length === 0) {
       setActiveCompanyState(null)
