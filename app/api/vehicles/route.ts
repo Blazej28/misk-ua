@@ -10,7 +10,7 @@ import { todayInPoland } from '@/lib/insurance/reminders'
 export async function GET(request: NextRequest) {
   const sp = new URL(request.url).searchParams
   const companyId = sp.get('company_id')
-  const g = await requireCompanyAccess(companyId, { view: 'documents' })
+  const g = await requireCompanyAccess(companyId, { view: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const withArchived = sp.get('archived') === '1'
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.company_id === 'string' ? b.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'finance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'finance', module: 'vehicles' })
   if (g.error) return g.error
   const { fields, error: invalid } = cleanVehicleInput(b, false)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })

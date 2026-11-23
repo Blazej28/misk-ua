@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { moduleDisabledMessage } from '@/lib/modules/server'
 import { consumption, formatRegistration, lastOdometer, matchVehicle, normalizeRegistration, round2, type Vehicle, type VehicleEvent } from './core'
 import { EMPTY_READING, mergeReadings, readFuelFiles, type FuelReading } from './ai'
 
@@ -42,7 +43,9 @@ export async function vehiclesWithOdometer(supabase: DB, companyId: string): Pro
   return list.map(v => ({ ...v, lastOdometer: lastOdometer(v, byVehicle.get(v.id) ?? []) }))
 }
 
+/** Firma ma auta w kartotece i włączony moduł Pojazdy (wtedy WhatsApp rozpoznaje tankowania). */
 export async function companyHasVehicles(companyId: string): Promise<boolean> {
+  if (await moduleDisabledMessage(companyId, 'vehicles')) return false
   const { count } = await createServiceRoleClient()
     .from('vehicles')
     .select('id', { count: 'exact', head: true })

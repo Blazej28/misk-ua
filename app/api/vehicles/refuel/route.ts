@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   const fd = await request.formData().catch(() => null)
   if (!fd) return NextResponse.json({ error: 'Złe dane formularza' }, { status: 400 })
   const companyId = (fd.get('companyId') as string | null) ?? null
-  const g = await requireCompanyAccess(companyId, { permission: 'documents' })
+  const g = await requireCompanyAccess(companyId, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
 
   const files: FuelFile[] = []

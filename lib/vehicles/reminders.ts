@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { financeEmails, todayInPoland } from '@/lib/insurance/reminders'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { daysBetween, formatRegistration, lastOdometer, oilStatus, type Vehicle } from './core'
 
 /**
@@ -25,7 +26,10 @@ export async function runVehicleReminders(deadline?: number, today = todayInPola
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('vehicles').select('*').is('archived_at', null).eq('reminders_enabled', true).limit(1000)
   if (error) throw new Error(error.message)
-  const vehicles = (data ?? []) as Vehicle[]
+  // Firmy z wyłączonym modułem Pojazdy nie dostają przypomnień
+  const all = (data ?? []) as Vehicle[]
+  const off = await companiesWithModuleDisabled([...new Set(all.map(v => v.company_id))], 'vehicles')
+  const vehicles = all.filter(v => !off.has(v.company_id))
   const out = { checked: vehicles.length, inspection: 0, oil: 0, emailed: 0 }
   if (vehicles.length === 0) return out
   const { data: evs } = await supabase.from('vehicle_events').select('vehicle_id, odometer, status').in('vehicle_id', vehicles.map(v => v.id)).not('odometer', 'is', null)

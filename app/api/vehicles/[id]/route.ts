@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> }
 /** GET /api/vehicles/[id]?year=2026|all — auto, wpisy, spalanie i koszty (z fakturami, dokumentami i polisami). */
 export async function GET(request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('vehicles', id, { view: 'documents' })
+  const g = await requireRowCompanyAccess('vehicles', id, { view: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const yearParam = new URL(request.url).searchParams.get('year') ?? todayInPoland().slice(0, 4)
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 /** PATCH /api/vehicles/[id] — zmiana danych auta. Nowa data przeglądu / wymiana oleju zerują przypomnienia. */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'finance' })
+  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'finance', module: 'vehicles' })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const { fields, error: invalid } = cleanVehicleInput(b, true)

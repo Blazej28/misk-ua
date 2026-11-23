@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ eventId: string }> }
 /** PATCH /api/vehicles/events/[eventId] — poprawki wpisu (np. przebieg odczytany przez AI) albo przypisanie auta. */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { eventId } = await params
-  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents' })
+  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const { fields, error: invalid } = cleanEventInput(b, true)
@@ -37,7 +37,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 /** DELETE — usuwa wpis z historii auta. Paragon w „Moje dokumenty” i faktura z KSeF zostają. */
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { eventId } = await params
-  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents' })
+  const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('vehicle_events').delete().eq('id', eventId)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

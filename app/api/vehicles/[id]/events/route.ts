@@ -7,7 +7,7 @@ import { applyServiceEvent } from '@/lib/vehicles/apply'
 /** POST /api/vehicles/[id]/events — ręczny wpis: tankowanie, olej, przegląd, serwis, opony, inny koszt. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'documents' })
+  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const { fields, error: invalid } = cleanEventInput(b, false)
