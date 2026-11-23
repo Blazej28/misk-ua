@@ -1,0 +1,698 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { toast } from 'sonner'
+import {
+  AlertTriangle,
+  ClipboardList,
+  Copy,
+  Loader2,
+  Mic,
+  MicOff,
+  Pencil,
+  Plus,
+  Printer,
+  Save,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react'
+import { useApp } from '@/lib/context'
+import { api } from '@/components/invoicing/api'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MONTHS_PL, defaultIssueDate, parsePeriod, workingDaysInMonth } from '@/lib/hr/attendance/calendar'
+import { buildSchedule, parseAbsences, fmtHours } from '@/lib/hr/attendance/schedule'
+import { computeBill, fmtMoney, isUnder26, MIN_HOURLY_RATE_2026 } from '@/lib/hr/attendance/bill'
+import type { MonthRow } from '@/lib/hr/attendance/rows'
+import type { MonthResponse, Worker } from '@/lib/hr/attendance/types'
+
+const currentPeriod = () => {
+  const d = new Date()
+  d.setDate(1)
+  d.setMonth(d.getMonth() - (new Date().getDate() <= 15 ? 1 : 0))
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+const periodLabel = (p: string) => {
+  const x = parsePeriod(p)
+  return x ? `${MONTHS_PL[x.month - 1]} ${x.year}` : p
+}
+const newRow = (w: Worker, hours?: number): MonthRow => ({
+  worker_id: w.id,
+  hours: hours ?? Number(w.default_hours ?? 0),
+  mode: 'full',
+  absences: '',
+  start_time: '08:00',
+  max_daily: 8,
+})
+
+export default function AttendancePage() {
+  const { activeCompany } = useApp()
+  const companyId = activeCompany?.id
+  const [period, setPeriod] = useState(currentPeriod())
+  const [data, setData] = useState<MonthResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [rows, setRows] = useState<MonthRow[]>([])
+  const [issueDate, setIssueDate] = useState('')
+  const [place, setPlace] = useState('')
+  const [employerName, setEmployerName] = useState('')
+  const [employerAddress, setEmployerAddress] = useState('')
+  const [firstNumber, setFirstNumber] = useState(1)
+  const [text, setText] = useState('')
+  const [parsing, setParsing] = useState(false)
+  const [unmatched, setUnmatched] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [editing, setEditing] = useState<Partial<Worker> | null>(null)
+  const [tab, setTab] = useState('month')
+
+  const load = useCallback(async () => {
+    if (!companyId) return
+    setLoading(true)
+    try {
+      const r = await api<MonthResponse>(`/api/hr/attendance/months?companyId=${encodeURIComponent(companyId)}&period=${period}`)
+      setData(r)
+      const m = r.month
+      setRows(m?.rows ?? [])
+      setIssueDate(m?.issue_date ?? defaultIssueDate(period))
+      setPlace(m?.place ?? r.defaults.place)
+      setEmployerName(m?.employer_name ?? r.defaults.employer_name)
+      setEmployerAddress(m?.employer_address ?? r.defaults.employer_address)
+      setFirstNumber(m?.first_number ?? 1)
+      setText(m?.source_text ?? '')
+      setUnmatched([])
+      setDirty(false)
+      if (r.workers.length === 0) setTab('workers')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [companyId, period])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const workers = useMemo(() => data?.workers ?? [], [data])
+  const byId = useMemo(() => new Map(workers.map(w => [w.id, w])), [workers])
+
+  const sortedRows = useMemo(
+    () =>
+      [...rows]
+        .filter(r => byId.has(r.worker_id))
+        .sort((a, b) => {
+          const wa = byId.get(a.worker_id)!
+          const wb = byId.get(b.worker_id)!
+          return wa.last_name.localeCompare(wb.last_name, 'pl') || wa.first_name.localeCompare(wb.first_name, 'pl')
+        }),
+    [rows, byId],
+  )
+
+  const calc = useMemo(() => {
+    const out = new Map<string, { schedule: ReturnType<typeof buildSchedule>; bill: ReturnType<typeof computeBill> }>()
+    for (const r of sortedRows) {
+      const w = byId.get(r.worker_id)!
+      const schedule = buildSchedule({
+        period,
+        hours: r.hours,
+        mode: r.mode,
+        maxDaily: r.max_daily,
+        startTime: r.start_time,
+        absences: parseAbsences(r.absences),
+        contractStart: w.contract_start,
+        contractEnd: w.contract_end,
+      })
+      const bill = computeBill({
+        hours: schedule.total,
+        rate: Number(w.hourly_rate),
+        birthDate: w.birth_date,
+        payDate: issueDate || defaultIssueDate(period),
+        pit2: w.pit2,
+        sickness: w.sickness_insurance,
+        student: w.student,
+      })
+      out.set(r.worker_id, { schedule, bill })
+    }
+    return out
+  }, [sortedRows, byId, period, issueDate])
+
+  const totals = useMemo(() => {
+    let hours = 0
+    let gross = 0
+    let pay = 0
+    calc.forEach(c => {
+      hours += c.schedule.total
+      gross += c.bill.gross
+      pay += c.bill.toPay
+    })
+    return { hours, gross, pay }
+  }, [calc])
+
+  const update = (id: string, patch: Partial<MonthRow>) => {
+    setRows(rs => rs.map(r => (r.worker_id === id ? { ...r, ...patch } : r)))
+    setDirty(true)
+  }
+
+  const addAllActive = () => {
+    const have = new Set(rows.map(r => r.worker_id))
+    const add = workers.filter(w => w.active && !have.has(w.id)).map(w => newRow(w))
+    if (!add.length) return toast.info('Wszystkie aktywne osoby są już na liście')
+    setRows(rs => [...rs, ...add])
+    setDirty(true)
+  }
+
+  const copyPrevious = () => {
+    const prev = data?.defaults.previous_rows ?? []
+    if (!prev.length) return toast.info('Brak poprzedniego miesiąca')
+    setRows(prev.filter(r => byId.get(r.worker_id)?.active).map(r => ({ ...r, absences: '' })))
+    setDirty(true)
+    toast.success(`Skopiowano osoby i godziny z ${periodLabel(data!.defaults.previous_period!)}`)
+  }
+
+  const parse = async () => {
+    if (!companyId || !text.trim()) return
+    setParsing(true)
+    try {
+      const r = await api<{ rows: MonthRow[]; unmatched: string[]; usedAi: boolean }>('/api/hr/attendance/parse', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, period, text }),
+      })
+      setRows(prev => {
+        const map = new Map(prev.map(x => [x.worker_id, x]))
+        for (const x of r.rows) map.set(x.worker_id, { ...(map.get(x.worker_id) ?? x), ...x })
+        return [...map.values()]
+      })
+      setUnmatched(r.unmatched)
+      setDirty(true)
+      toast.success(`${r.usedAi ? 'AI odczytała' : 'Odczytano'} ${r.rows.length} ${r.rows.length === 1 ? 'osobę' : 'osób'}`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setParsing(false)
+    }
+  }
+
+  const save = async () => {
+    if (!companyId) return false
+    setSaving(true)
+    try {
+      await api('/api/hr/attendance/months', {
+        method: 'PUT',
+        body: JSON.stringify({
+          company_id: companyId,
+          period,
+          issue_date: issueDate || null,
+          place,
+          employer_name: employerName,
+          employer_address: employerAddress,
+          first_number: firstNumber,
+          rows: sortedRows,
+          source_text: text || null,
+        }),
+      })
+      setDirty(false)
+      return true
+    } catch (e) {
+      toast.error((e as Error).message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const print = async (docs: 'all' | 'lists' | 'bills') => {
+    if (!sortedRows.length) return toast.error('Dodaj osoby do listy')
+    if (!(await save())) return
+    window.open(`/hr/attendance/print?period=${period}&docs=${docs}`, '_blank')
+  }
+
+  const warnings = sortedRows.filter(r => (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0)
+  const workDays = workingDaysInMonth(period)
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Listy obecności i rachunki</h1>
+          <p className="text-muted-foreground">
+            Co miesiąc: wpisz lub podyktuj osoby i godziny, a aplikacja przygotuje listy obecności i rachunki do druku i podpisu.
+          </p>
+        </div>
+        <div className="flex items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="period">Miesiąc</Label>
+            <Input id="period" type="month" value={period} onChange={e => e.target.value && setPeriod(e.target.value)} className="w-44" />
+          </div>
+        </div>
+      </div>
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="month">
+            <ClipboardList className="mr-2 h-4 w-4" /> {periodLabel(period)}
+          </TabsTrigger>
+          <TabsTrigger value="workers">
+            <Users className="mr-2 h-4 w-4" /> Kartoteka ({workers.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="month" className="space-y-6">
+          {loading ? (
+            <div className="flex justify-center p-10">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Sparkles className="h-5 w-5 text-primary" /> Wpisz lub podyktuj
+                  </CardTitle>
+                  <CardDescription>
+                    Np. „Herus 80, Popov 48 od 15-go po 4 godziny, Linova 160 urlop 5–9, reszta 160”. Weekendy, święta ({workDays} dni
+                    roboczych w tym miesiącu), urlopy i dni wolne ustawią się same.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="relative">
+                    <Textarea
+                      value={text}
+                      onChange={e => {
+                        setText(e.target.value)
+                        setDirty(true)
+                      }}
+                      rows={4}
+                      placeholder="Nazwisko i liczba godzin, jedna osoba w linii albo po przecinku…"
+                      className="pr-12"
+                    />
+                    <Dictation onText={t => setText(prev => (prev ? `${prev.trimEnd()}\n${t}` : t))} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={parse} disabled={parsing || !text.trim() || workers.length === 0}>
+                      {parsing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                      Odczytaj przez AI
+                    </Button>
+                    <Button variant="outline" onClick={addAllActive} disabled={workers.length === 0}>
+                      <UserPlus className="mr-2 h-4 w-4" /> Dodaj wszystkich z kartoteki
+                    </Button>
+                    {data?.defaults.previous_period && (
+                      <Button variant="outline" onClick={copyPrevious}>
+                        <Copy className="mr-2 h-4 w-4" /> Jak w {periodLabel(data.defaults.previous_period)}
+                      </Button>
+                    )}
+                  </div>
+                  {unmatched.length > 0 && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                      Nie znalazłem w kartotece: {unmatched.join('; ')}. Dodaj te osoby w zakładce Kartoteka i odczytaj ponownie.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                  <div>
+                    <CardTitle className="text-lg">Osoby i godziny</CardTitle>
+                    <CardDescription>
+                      {sortedRows.length} os. · {fmtHours(totals.hours)} h · brutto {fmtMoney(totals.gross)} zł · do wypłaty {fmtMoney(totals.pay)} zł
+                    </CardDescription>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setEditing({ hourly_rate: MIN_HOURLY_RATE_2026, pit2: true, active: true })}>
+                    <Plus className="mr-1 h-4 w-4" /> Nowa osoba
+                  </Button>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {sortedRows.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">
+                      Lista jest pusta. Wpisz osoby powyżej albo dodaj wszystkich z kartoteki.
+                    </p>
+                  ) : (
+                    sortedRows.map((r, i) => {
+                      const w = byId.get(r.worker_id)!
+                      const c = calc.get(r.worker_id)!
+                      return (
+                        <div key={r.worker_id} className="grid gap-3 rounded-lg border p-3 lg:grid-cols-[minmax(180px,1.4fr)_90px_150px_minmax(160px,1.4fr)_90px_minmax(150px,1fr)_auto] lg:items-end">
+                          <div className="min-w-0">
+                            <div className="text-xs text-muted-foreground">Rachunek nr {firstNumber + i}</div>
+                            <div className="truncate font-medium">
+                              {w.last_name} {w.first_name}
+                            </div>
+                            <div className="flex flex-wrap gap-1 pt-1">
+                              {c.bill.under26 && <Badge variant="secondary">do 26 lat</Badge>}
+                              {w.contract_start && w.contract_start > `${period}-01` && (
+                                <Badge variant="outline">umowa od {w.contract_start.split('-').reverse().join('.')}</Badge>
+                              )}
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Godziny</Label>
+                            <Input
+                              inputMode="decimal"
+                              value={String(r.hours)}
+                              onChange={e => update(r.worker_id, { hours: Number(e.target.value.replace(',', '.')) || 0 })}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Układ</Label>
+                            <Select value={r.mode} onValueChange={v => update(r.worker_id, { mode: v as 'full' | 'even' })}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="full">Po {r.max_daily} h od początku</SelectItem>
+                                <SelectItem value="even">Równo na wszystkie dni</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Urlop / wolne (dni miesiąca)</Label>
+                            <Input
+                              placeholder="np. 5-9 urlop, 12 wolne"
+                              value={r.absences}
+                              onChange={e => update(r.worker_id, { absences: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Od godz.</Label>
+                            <Input value={r.start_time} onChange={e => update(r.worker_id, { start_time: e.target.value })} />
+                          </div>
+                          <div className="text-sm">
+                            <div>
+                              Brutto <b>{fmtMoney(c.bill.gross)}</b> zł
+                            </div>
+                            <div className="text-muted-foreground">Do wypłaty {fmtMoney(c.bill.toPay)} zł</div>
+                            {c.schedule.missing > 0 && (
+                              <div className="flex items-center gap-1 text-amber-600">
+                                <AlertTriangle className="h-3.5 w-3.5" /> brakuje miejsca na {fmtHours(c.schedule.missing)} h
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Usuń z listy"
+                            onClick={() => {
+                              setRows(rs => rs.filter(x => x.worker_id !== r.worker_id))
+                              setDirty(true)
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )
+                    })
+                  )}
+                  {warnings.length > 0 && (
+                    <p className="text-sm text-amber-600">
+                      Przy {warnings.length} os. godzin jest więcej niż dni roboczych × limit dzienny. Zmniejsz godziny albo skróć
+                      urlop, inaczej część godzin nie trafi na listę ani na rachunek.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Dane na rachunkach i listach</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="space-y-1">
+                    <Label>Data rachunków</Label>
+                    <Input type="date" value={issueDate} onChange={e => (setIssueDate(e.target.value), setDirty(true))} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Miejscowość</Label>
+                    <Input value={place} onChange={e => (setPlace(e.target.value), setDirty(true))} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Pierwszy numer rachunku</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={firstNumber}
+                      onChange={e => (setFirstNumber(Math.max(1, Number(e.target.value) || 1)), setDirty(true))}
+                    />
+                  </div>
+                  <div className="space-y-1 lg:col-span-2">
+                    <Label>Zleceniodawca (nazwa)</Label>
+                    <Input value={employerName} onChange={e => (setEmployerName(e.target.value), setDirty(true))} />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2 lg:col-span-5">
+                    <Label>Adres zleceniodawcy</Label>
+                    <Input value={employerAddress} onChange={e => (setEmployerAddress(e.target.value), setDirty(true))} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="sticky bottom-0 z-10 -mx-2 flex flex-wrap items-center justify-end gap-2 rounded-lg border bg-background/95 p-3 backdrop-blur">
+                {dirty && <span className="mr-auto text-sm text-muted-foreground">Niezapisane zmiany</span>}
+                <Button variant="outline" onClick={async () => (await save()) && toast.success('Zapisano')} disabled={saving}>
+                  {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Zapisz
+                </Button>
+                <Button variant="outline" onClick={() => print('lists')} disabled={saving}>
+                  Tylko listy
+                </Button>
+                <Button variant="outline" onClick={() => print('bills')} disabled={saving}>
+                  Tylko rachunki
+                </Button>
+                <Button onClick={() => print('all')} disabled={saving}>
+                  <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF wszystko
+                </Button>
+              </div>
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="workers">
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+              <div>
+                <CardTitle className="text-lg">Kartoteka zleceniobiorców</CardTitle>
+                <CardDescription>Dane potrzebne na rachunku. Wpisuje się raz, potem co miesiąc podajesz tylko godziny.</CardDescription>
+              </div>
+              <Button onClick={() => setEditing({ hourly_rate: MIN_HOURLY_RATE_2026, pit2: true, active: true })}>
+                <UserPlus className="mr-2 h-4 w-4" /> Dodaj osobę
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {workers.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">Kartoteka jest pusta.</p>
+              ) : (
+                <div className="divide-y">
+                  {workers.map(w => (
+                    <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <div className="font-medium">
+                          {w.last_name} {w.first_name}
+                          {!w.active && (
+                            <Badge variant="outline" className="ml-2">
+                              nieaktywna
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {[
+                            w.contract_number && `umowa ${w.contract_number}`,
+                            w.contract_start && `od ${w.contract_start.split('-').reverse().join('.')}`,
+                            `${fmtMoney(Number(w.hourly_rate))} zł/h`,
+                            isUnder26(w.birth_date, defaultIssueDate(period)) && 'do 26 lat',
+                            w.student && 'student',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => setEditing(w)}>
+                        <Pencil className="mr-1 h-4 w-4" /> Edytuj
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {editing && companyId && (
+        <WorkerDialog
+          worker={editing}
+          companyId={companyId}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            load()
+          }}
+        />
+      )}
+
+      <p className="text-xs text-muted-foreground">
+        Rachunki liczone jak w programie kadrowym: składki emerytalna i rentowa 11,26% (z chorobową 13,71%), zdrowotna 9%, koszty 20%,
+        podatek 12% pomniejszony o ulgę z PIT-2 (300 zł), osoby przed 26. rokiem życia bez podatku. Wróć do{' '}
+        <Link href="/hr" className="underline">
+          Kadr
+        </Link>
+        .
+      </p>
+    </div>
+  )
+}
+
+function WorkerDialog({
+  worker,
+  companyId,
+  onClose,
+  onSaved,
+}: {
+  worker: Partial<Worker>
+  companyId: string
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [w, setW] = useState<Partial<Worker>>(worker)
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof Worker, v: unknown) => setW(x => ({ ...x, [k]: v }))
+
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await api('/api/hr/attendance/workers', {
+        method: w.id ? 'PATCH' : 'POST',
+        body: JSON.stringify({ ...w, company_id: companyId, hourly_rate: Number(String(w.hourly_rate ?? '').replace(',', '.')) }),
+      })
+      toast.success('Zapisano')
+      onSaved()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!w.id) return
+    setBusy(true)
+    try {
+      await api(`/api/hr/attendance/workers?id=${w.id}`, { method: 'DELETE' })
+      toast.success('Usunięto z kartoteki')
+      onSaved()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const field = (k: keyof Worker, label: string, props: React.ComponentProps<typeof Input> = {}) => (
+    <div className="space-y-1">
+      <Label>{label}</Label>
+      <Input value={(w[k] as string | number | null | undefined) ?? ''} onChange={e => set(k, e.target.value)} {...props} />
+    </div>
+  )
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{w.id ? 'Edytuj osobę' : 'Nowa osoba'}</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {field('first_name', 'Imię')}
+          {field('last_name', 'Nazwisko')}
+          {field('pesel', 'PESEL', { inputMode: 'numeric', maxLength: 11 })}
+          {field('birth_date', 'Data urodzenia (gdy brak, z PESEL)', { type: 'date' })}
+          <div className="sm:col-span-2">{field('address', 'Miejsce zamieszkania')}</div>
+          {field('father_name', 'Imię ojca')}
+          {field('mother_name', 'Imię matki')}
+          {field('position', 'Stanowisko (na liście obecności)')}
+          {field('contract_number', 'Numer umowy (np. UZ/2026/15)')}
+          {field('contract_date', 'Data umowy', { type: 'date' })}
+          {field('contract_start', 'Początek pracy (gdy inny niż data umowy)', { type: 'date' })}
+          {field('contract_end', 'Koniec umowy', { type: 'date' })}
+          {field('hourly_rate', 'Stawka za godzinę (zł)', { inputMode: 'decimal' })}
+          {field('default_hours', 'Zwykle godzin w miesiącu', { inputMode: 'decimal' })}
+        </div>
+        <div className="grid gap-3 pt-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={w.pit2 ?? true} onCheckedChange={v => set('pit2', v)} /> Złożony PIT-2 (ulga 300 zł)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={!!w.sickness_insurance} onCheckedChange={v => set('sickness_insurance', v)} /> Dobrowolne chorobowe
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={!!w.student} onCheckedChange={v => set('student', v)} /> Student / uczeń do 26 lat (bez ZUS)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={w.active ?? true} onCheckedChange={v => set('active', v)} /> Aktywna
+          </label>
+        </div>
+        <DialogFooter className="gap-2 sm:justify-between">
+          {w.id ? (
+            <Button variant="ghost" className="text-destructive" onClick={remove} disabled={busy}>
+              <Trash2 className="mr-2 h-4 w-4" /> Usuń
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button onClick={submit} disabled={busy || !w.first_name || !w.last_name}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Dyktowanie z mikrofonu (Chrome, Edge, Safari). Na telefonie działa też mikrofon klawiatury. */
+function Dictation({ onText }: { onText: (t: string) => void }) {
+  const [on, setOn] = useState(false)
+  const [supported, setSupported] = useState(false)
+  const rec = useRef<any>(null)
+  useEffect(() => {
+    setSupported(typeof window !== 'undefined' && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition))
+  }, [])
+  if (!supported) return null
+  const toggle = () => {
+    if (on) {
+      rec.current?.stop()
+      return
+    }
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    const r = new SR()
+    r.lang = 'pl-PL'
+    r.continuous = true
+    r.interimResults = false
+    r.onresult = (e: any) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onText(e.results[i][0].transcript.trim())
+    }
+    r.onend = () => setOn(false)
+    r.onerror = () => setOn(false)
+    rec.current = r
+    r.start()
+    setOn(true)
+  }
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant={on ? 'destructive' : 'ghost'}
+      className="absolute right-2 top-2"
+      aria-label={on ? 'Zatrzymaj dyktowanie' : 'Dyktuj'}
+      onClick={toggle}
+    >
+      {on ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+    </Button>
+  )
+}

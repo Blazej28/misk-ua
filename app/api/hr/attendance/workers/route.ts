@@ -1,0 +1,90 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccess } from '@/lib/hr/access'
+import { jsonError } from '@/lib/auth/company-access'
+import { WORKER_COLUMNS, birthDateFromPesel, workerSchema } from '@/lib/hr/attendance/server'
+
+export const dynamic = 'force-dynamic'
+
+/** Kartoteka zleceniobiorców do list obecności i rachunków. */
+export async function GET(request: NextRequest) {
+  const companyId = request.nextUrl.searchParams.get('companyId')
+  const auth = await requireHrAccess(companyId)
+  if (auth.error) return auth.error
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .select(WORKER_COLUMNS)
+    .eq('company_id', companyId!)
+    .order('last_name')
+    .order('first_name')
+  if (error) return jsonError(500, 'Nie udało się pobrać kartoteki')
+  return NextResponse.json({ workers: data ?? [] })
+}
+
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => ({}))
+  const auth = await requireHrAccess(body?.company_id)
+  if (auth.error) return auth.error
+  const parsed = workerSchema.safeParse(body)
+  if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
+  const w = parsed.data
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .insert({
+      ...w,
+      birth_date: w.birth_date || birthDateFromPesel(w.pesel),
+      contract_start: w.contract_start || w.contract_date || null,
+      company_id: body.company_id,
+      created_by: auth.access.user.id,
+    })
+    .select(WORKER_COLUMNS)
+    .single()
+  if (error) return jsonError(500, 'Nie udało się zapisać osoby')
+  return NextResponse.json({ worker: data })
+}
+
+async function guardRow(id: string | null) {
+  if (!id) return { error: jsonError(400, 'Brak osoby') }
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('attendance_workers').select('company_id').eq('id', id).maybeSingle()
+  if (!data) return { error: jsonError(404, 'Nie znaleziono osoby') }
+  const auth = await requireHrAccess(data.company_id as string)
+  if (auth.error) return { error: auth.error }
+  return { companyId: data.company_id as string }
+}
+
+export async function PATCH(request: NextRequest) {
+  const body = await request.json().catch(() => ({}))
+  const g = await guardRow(typeof body?.id === 'string' ? body.id : null)
+  if (g.error) return g.error
+  const parsed = workerSchema.safeParse(body)
+  if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
+  const w = parsed.data
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .update({
+      ...w,
+      birth_date: w.birth_date || birthDateFromPesel(w.pesel),
+      contract_start: w.contract_start || w.contract_date || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', body.id)
+    .eq('company_id', g.companyId)
+    .select(WORKER_COLUMNS)
+    .single()
+  if (error) return jsonError(500, 'Nie udało się zapisać zmian')
+  return NextResponse.json({ worker: data })
+}
+
+export async function DELETE(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get('id')
+  const g = await guardRow(id)
+  if (g.error) return g.error
+  const supabase = createServiceRoleClient()
+  const { error } = await supabase.from('attendance_workers').delete().eq('id', id!).eq('company_id', g.companyId)
+  if (error) return jsonError(500, 'Nie udało się usunąć osoby')
+  return NextResponse.json({ success: true })
+}

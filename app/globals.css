@@ -165,6 +165,15 @@
     padding: 0;
     overflow: visible;
   }
+  /* Listy obecności i rachunki: same kartki A4 */
+  body:has(.attendance-print),
+  body:has(.attendance-print) .dashboard-inset {
+    background: white;
+  }
+  body:has(.attendance-print) .dashboard-main {
+    padding: 0;
+    overflow: visible;
+  }
 }
 
 /* ───────────────── Wygląd premium panelu ───────────────── */

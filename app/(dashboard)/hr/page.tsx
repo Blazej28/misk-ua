@@ -5,7 +5,7 @@ import { useApp } from '@/lib/context'
 import { Employee, HRAlert } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, AlertTriangle, Users, Briefcase, Clock } from 'lucide-react'
+import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList } from 'lucide-react'
 import Link from 'next/link'
 
 export default function HRDashboard() {
@@ -128,6 +128,18 @@ export default function HRDashboard() {
 
       {/* Quick Links */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer border-primary/40">
+          <Link href="/hr/attendance">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ClipboardList className="h-5 w-5" />
+                Listy obecności i rachunki
+              </CardTitle>
+              <CardDescription>Co miesiąc: godziny zleceniobiorców → listy i rachunki do druku</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
         <Card className="hover:shadow-lg transition-shadow cursor-pointer">
           <Link href="/hr/employees">
             <CardHeader>

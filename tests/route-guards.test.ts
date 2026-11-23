@@ -7,7 +7,7 @@ import path from 'path'
  * (proxy.ts sprawdza tylko, czy ktoś jest zalogowany – nie, do której firmy ma dostęp).
  * Wyjątki to trasy z własnym zabezpieczeniem albo celowo publiczne.
  */
-const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireUser|getSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidTwilioSignature|NODE_ENV === 'production'/
+const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireHrAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireUser|getSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidTwilioSignature|NODE_ENV === 'production'/
 
 const PUBLIC_BY_DESIGN = new Set([
   'auth/logout',

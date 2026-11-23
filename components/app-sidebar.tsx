@@ -221,6 +221,13 @@ export function AppSidebar() {
       section: 'KADRY',
     },
     {
+      title: 'Listy obecności i rachunki',
+      icon: ClipboardList,
+      href: '/hr/attendance',
+      badge: null,
+      section: 'KADRY',
+    },
+    {
       title: 'Nieobecności',
       icon: CalendarDays,
       href: '/hr/absences',

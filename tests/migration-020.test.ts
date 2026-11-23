@@ -4,8 +4,11 @@ import path from 'path'
 
 // Moduły Kadry, Polisy i Dokumenty: każda tabela używana przez ich trasy API musi powstać w migracji 020
 const root = path.resolve(__dirname, '..')
-const sql = fs.readFileSync(path.join(root, 'scripts/020-dokumenty-polisy-kadry.sql'), 'utf8')
-const rollback = fs.readFileSync(path.join(root, 'scripts/020-dokumenty-polisy-kadry-ROLLBACK.sql'), 'utf8')
+// (listy obecności i rachunki doszły w migracji 028)
+const read = (f: string) => fs.readFileSync(path.join(root, 'scripts', f), 'utf8')
+const sql020 = read('020-dokumenty-polisy-kadry.sql')
+const sql = sql020 + read('028-listy-obecnosci-rachunki.sql')
+const rollback = read('020-dokumenty-polisy-kadry-ROLLBACK.sql') + read('028-listy-obecnosci-rachunki-ROLLBACK.sql')
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
@@ -33,6 +36,6 @@ describe('migracja 020', () => {
     expect(sql).toContain('ENABLE ROW LEVEL SECURITY')
     expect(sql).toContain('REVOKE ALL ON public.%I FROM anon, authenticated')
     expect(sql).not.toMatch(/GRANT [^;]* TO (anon|authenticated)/)
-    expect(sql).not.toMatch(/\bDROP\b/)
+    expect(sql020).not.toMatch(/\bDROP\b/)
   })
 })
