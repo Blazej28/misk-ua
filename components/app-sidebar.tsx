@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Car, FolderKanban,
+import { BookOpen, Car, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -124,6 +124,14 @@ export function AppSidebar() {
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
         { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
+      ],
+    },
+    {
+      id: 'acc-books',
+      title: 'Księgowość',
+      icon: BookOpen,
+      items: [
+        { title: 'KPiR i ewidencja ryczałtu', icon: BookOpen, href: '/ksiegi' },
       ],
     },
     {
