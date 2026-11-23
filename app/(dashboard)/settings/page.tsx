@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import { useCompanyAccess } from '@/lib/use-company-access'
+import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
 
 export default function SettingsPage() {
@@ -11,6 +13,9 @@ export default function SettingsPage() {
   
   const isAccountant = viewMode === 'accountant'
   const isClient = viewMode === 'client'
+  const access = useCompanyAccess(activeCompany?.id)
+  // Ustawienia programu widzi tylko administrator firmy (serwer i tak sprawdza rolę przy zapisie)
+  const isCompanyAdmin = !!access && (access.isSuperAdmin || isTeamAdminRole(access.role))
   
   const settingsCards = [
     {
@@ -31,6 +36,18 @@ export default function SettingsPage() {
       href: '/integrations',
       badge: 'Nowe',
     },
+    ...(isCompanyAdmin
+      ? [
+          {
+            id: 'program',
+            title: 'Ustawienia programu',
+            description: 'Ustawienia tej firmy: kategorie kosztów i kolejne opcje programu. Tylko dla administratora.',
+            icon: SlidersHorizontal,
+            href: '/settings/program',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
   ]
   
   return (

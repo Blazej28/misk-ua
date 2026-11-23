@@ -520,13 +520,14 @@ export function InvoiceListView({
                       <span className="flex items-center gap-2">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
                         {c.name}
+                        {c.archived && <span className="text-xs text-muted-foreground">(archiwum)</span>}
                       </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <Button variant="ghost" size="sm" asChild>
-                <Link href="/invoices/settings?tab=categories">
+                <Link href="/settings/program#kategorie">
                   <Settings2 className="mr-1 h-4 w-4" /> Kategorie
                 </Link>
               </Button>

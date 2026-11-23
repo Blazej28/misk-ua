@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Fragment, useMemo, useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
+import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
 import { InvoiceLinesSplit } from './invoice-lines-split'
@@ -279,7 +279,7 @@ export function InvoiceTable({
               <SelectItem value="none">
                 <span className="text-muted-foreground">Bez kategorii</span>
               </SelectItem>
-              {categories!.map(c => (
+              {selectableCategories(categories!, invoice.category_id).map(c => (
                 <SelectItem key={c.id} value={c.id}>
                   <span className="flex items-center gap-2">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
