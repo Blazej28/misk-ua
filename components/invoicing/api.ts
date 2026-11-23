@@ -9,6 +9,23 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return json as T
 }
 
+/**
+ * Dopasowanie operacji z wyciągu. Gdy serwer uzna powiązanie za wątpliwe (409 needs_confirm),
+ * pytamy użytkownika i dopiero po potwierdzeniu wysyłamy ponownie. Zwraca null, gdy użytkownik zrezygnował.
+ */
+export async function matchBankTx<T = unknown>(txId: string, body: Record<string, unknown>): Promise<T | null> {
+  const url = `/api/invoicing/bank/transactions/${txId}`
+  try {
+    return await api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+  } catch (e) {
+    const data = (e as Error & { data?: { needs_confirm?: boolean; warnings?: string[] } }).data
+    if (!data?.needs_confirm) throw e
+    const ok = window.confirm(`${(data.warnings ?? [(e as Error).message]).join('\n')}\n\nCzy na pewno powiązać ten przelew z tą fakturą?`)
+    if (!ok) return null
+    return api<T>(url, { method: 'POST', body: JSON.stringify({ ...body, confirm: true }) })
+  }
+}
+
 export interface SalesInvoiceListRow {
   id: string
   kind: string

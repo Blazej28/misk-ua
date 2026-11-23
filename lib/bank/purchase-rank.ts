@@ -242,6 +242,24 @@ export function autoPickPurchase(tx: TxLike, invoices: PurchaseInvoice[]): Purch
   return null
 }
 
+/**
+ * Ostrzeżenia przy ręcznym łączeniu wydatku z fakturą zakupową. Serwer wymaga potwierdzenia,
+ * gdy przelew wskazuje inną fakturę albo zapłacono go ponad 30 dni przed jej wystawieniem.
+ */
+export function purchaseMatchWarnings(tx: Pick<TxLike, 'title' | 'booking_date'>, inv: Pick<PurchaseInvoice, 'number' | 'issue_date'>): string[] {
+  const out: string[] = []
+  const ref = referencedInvoice(parseSplitPayment(tx.title))
+  const num = compact(inv.number)
+  if (ref && num.length >= 3 && !ref.includes(num) && !containsToken(compact(tx.title), num)) {
+    out.push(`Przelew wskazuje fakturę ${parseSplitPayment(tx.title)?.invoice}, a nie ${inv.number}.`)
+  }
+  if (inv.issue_date && tx.booking_date) {
+    const d = daysBetween(tx.booking_date, inv.issue_date)
+    if (d < -30) out.push(`Przelew z ${tx.booking_date} jest o ${-d} dni wcześniejszy niż faktura ${inv.number ?? ''} (${inv.issue_date}).`)
+  }
+  return out
+}
+
 /** Status płatności faktury zakupowej po zmianie zapłaconej kwoty. */
 export function purchaseStatus(gross: number, paid: number): 'unpaid' | 'partial' | 'paid' {
   if (gross > 0 && paid >= gross - 0.005) return 'paid'

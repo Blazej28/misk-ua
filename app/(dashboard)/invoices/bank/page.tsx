@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api } from '@/components/invoicing/api'
+import { api, matchBankTx } from '@/components/invoicing/api'
 import { BANKS, bankForAccount } from '@/lib/bank/banks'
 import type { Candidate } from '@/lib/bank/matching'
 import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
@@ -274,10 +274,8 @@ function BankStatements() {
   const quickMatch = async (tx: Tx, c: AnyCandidate) => {
     setBusy(tx.id)
     try {
-      await api(`/api/invoicing/bank/transactions/${tx.id}`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'match', parts: [{ source: c.source, id: c.id, amount: c.amount }] }),
-      })
+      const r = await matchBankTx(tx.id, { action: 'match', parts: [{ source: c.source, id: c.id, amount: c.amount }] })
+      if (!r) return
       toast.success(`Rozliczono ${c.number ?? 'fakturę'}`)
       load()
     } catch (e) {
@@ -666,7 +664,8 @@ function MatchDialog({ tx, onClose, onDone }: { tx: Tx; onClose: () => void; onD
     })
     setSaving(true)
     try {
-      await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action: 'match', parts }) })
+      const r = await matchBankTx(tx.id, { action: 'match', parts })
+      if (!r) return
       toast.success(tx.amount < 0 ? 'Powiązano wydatek z fakturą' : 'Rozliczono wpłatę')
       onDone()
     } catch (e) {

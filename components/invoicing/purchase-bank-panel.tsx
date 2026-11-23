@@ -6,7 +6,7 @@ import { Landmark, Link2, Loader2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { api } from './api'
+import { api, matchBankTx } from './api'
 
 interface Tx {
   id?: string
@@ -44,10 +44,8 @@ export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () 
   const link = async (txId: string, amount: number) => {
     setBusy(txId)
     try {
-      await api(`/api/invoicing/bank/transactions/${txId}`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'match', parts: [{ source: 'purchase', id, amount }] }),
-      })
+      const r = await matchBankTx(txId, { action: 'match', parts: [{ source: 'purchase', id, amount }] })
+      if (!r) return
       toast.success('Powiązano przelew z fakturą')
       await load()
       onChange?.()

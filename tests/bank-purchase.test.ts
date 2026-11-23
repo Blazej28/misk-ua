@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { autoPickPurchase, noInvoiceReason, parseSplitPayment, rankPurchaseCandidates, type PurchaseInvoice, type TxLike } from '@/lib/bank/purchase-rank'
+import { autoPickPurchase, noInvoiceReason, parseSplitPayment, purchaseMatchWarnings, rankPurchaseCandidates, type PurchaseInvoice, type TxLike } from '@/lib/bank/purchase-rank'
 import { plural } from '@/lib/bank/text'
 
 const inv = (o: Partial<PurchaseInvoice>): PurchaseInvoice => ({
@@ -143,5 +143,23 @@ describe('opisowy komunikat MPP i błędne dopasowania (SARDAW)', () => {
     const f = sardaw({ id: 'pf', number: 'FS 2565/001/04/2026', issue_date: '2026-04-13', vat: 1933.5, gross: 10340 })
     const x = t('Kwota VAT:1933,50 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:PRO FORMA 15153/001/04/2026', -10340, '2026-04-08')
     expect(rankPurchaseCandidates(x, [f])[0]?.id).toBe('pf')
+  })
+})
+
+describe('purchaseMatchWarnings (ręczne łączenie)', () => {
+  const fs32 = { number: 'FS 32/11/2026', issue_date: '2026-11-02' }
+  it('przelew za FS 172/07 przy FS 32/11 wymaga potwierdzenia', () => {
+    const w = purchaseMatchWarnings({ title: 'Kwota VAT:36,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:FS 172/07/2026', booking_date: '2026-08-03' }, fs32)
+    expect(w).toHaveLength(2)
+    expect(w[0]).toContain('FS 172/07/2026')
+  })
+  it('właściwy przelew przechodzi bez pytania', () => {
+    expect(purchaseMatchWarnings({ title: '/VAT/196,00/IDC/5921843983/INV/FS 32/11/2026', booking_date: '2026-11-20' }, fs32)).toEqual([])
+  })
+  it('zwykły tytuł bez MPP i z rozsądną datą nie ostrzega', () => {
+    expect(purchaseMatchWarnings({ title: 'zapłata', booking_date: '2026-10-25' }, fs32)).toEqual([])
+  })
+  it('proforma w tytule nie blokuje', () => {
+    expect(purchaseMatchWarnings({ title: 'Kwota VAT:196,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:PRO FORMA 1/10/2026', booking_date: '2026-10-28' }, fs32)).toEqual([])
   })
 })
