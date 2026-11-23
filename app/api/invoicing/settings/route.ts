@@ -9,6 +9,7 @@ import {
   numberPeriod,
   type NumberReset,
 } from '@/lib/invoicing/numbering'
+import { normalizeBdo } from '@/lib/invoicing/bdo'
 import { detectFromKsef, previewNextNumber, usedSeqFloor } from '@/lib/invoicing/ksef-numbering'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +26,7 @@ const DEFAULTS = {
   seller_email: null as string | null,
   seller_phone: null as string | null,
   seller_country: 'PL',
+  bdo_number: null as string | null,
 }
 
 /** GET /api/invoicing/settings?company_id=… — ustawienia, konta bankowe i dane sprzedawcy. */
@@ -111,6 +113,9 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'Wzór korekt musi różnić się od wzoru faktur (np. przedrostkiem KOR/).' }, { status: 400 })
   }
 
+  const bdo = normalizeBdo(body.bdo_number)
+  if (bdo.error) return NextResponse.json({ error: bdo.error }, { status: 400 })
+
   const days = Math.round(Number(body.default_payment_days ?? 14))
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const row = {
@@ -128,6 +133,7 @@ export async function PUT(request: NextRequest) {
     seller_email: str(body.seller_email),
     seller_phone: str(body.seller_phone),
     seller_country: (str(body.seller_country) ?? 'PL').toUpperCase().slice(0, 2),
+    bdo_number: bdo.value,
     updated_at: new Date().toISOString(),
   }
   const supabase = createServiceRoleClient()

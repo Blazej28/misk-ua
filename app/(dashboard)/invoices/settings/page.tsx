@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
+import { ArrowLeft, Banknote, ExternalLink, Recycle, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
+import { bdoRegistryUrl } from '@/lib/invoicing/bdo'
 
 interface Settings {
   number_pattern: string
@@ -44,6 +45,7 @@ interface Settings {
   seller_email: string | null
   seller_phone: string | null
   seller_country: string
+  bdo_number: string | null
 }
 
 interface NumberingInfo {
@@ -188,6 +190,7 @@ export default function InvoiceSettingsPage() {
             {settings && (
               <NumberingTab
                 companyId={activeCompany.id}
+                companyNip={activeCompany.nip}
                 initial={settings}
                 info={numbering}
                 onSaved={() => load()}
@@ -234,11 +237,13 @@ export default function InvoiceSettingsPage() {
 
 function NumberingTab({
   companyId,
+  companyNip,
   initial,
   info,
   onSaved,
 }: {
   companyId: string
+  companyNip?: string | null
   initial: Settings
   info: NumberingInfo | null
   onSaved: () => void
@@ -350,6 +355,42 @@ function NumberingTab({
             <Label>Wzór numeru korekty</Label>
             <Input value={s.correction_pattern} onChange={e => set('correction_pattern', e.target.value)} />
             <p className="text-xs text-muted-foreground">Np. {formatInvoiceNumber(s.correction_pattern, 1, today)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Recycle className="h-4 w-4" /> Numer BDO
+          </CardTitle>
+          <CardDescription>
+            Numer rejestrowy z Bazy danych o odpadach. Firma wpisana do rejestru BDO musi go podawać na fakturach, więc
+            drukujemy go pod NIP-em sprzedawcy i wysyłamy do KSeF.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>Numer rejestrowy BDO</Label>
+            <Input
+              inputMode="numeric"
+              maxLength={11}
+              placeholder="np. 000673271"
+              value={s.bdo_number ?? ''}
+              onChange={e => set('bdo_number', e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">9 cyfr. Zostaw puste, jeśli firmy nie ma w rejestrze BDO.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Sprawdź w rejestrze</Label>
+            <Button variant="outline" asChild>
+              <a href={bdoRegistryUrl(companyNip)} target="_blank" rel="noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" /> Szukaj po NIP w rejestrze BDO
+              </a>
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim NIP-em.
+            </p>
           </div>
         </CardContent>
       </Card>

@@ -110,6 +110,7 @@ export interface SalesInvoice extends SalesInvoiceListRow {
     country?: string
     email?: string | null
     phone?: string | null
+    bdo?: string | null
   }
   buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
   buyer_eu_code: string | null

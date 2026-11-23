@@ -283,6 +283,7 @@ export async function sellerSnapshot(companyId: string) {
     phone: (s as Record<string, string> | null)?.seller_phone ?? null,
     regon: co.regon ?? null,
     krs: co.krs ?? null,
+    bdo: (s as Record<string, string> | null)?.bdo_number ?? null,
   }
 }
 

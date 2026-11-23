@@ -142,6 +142,7 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
             </p>
           )}
           {seller.nip && <p>NIP: {seller.nip}</p>}
+          {seller.bdo && <p>Nr BDO: {seller.bdo}</p>}
           {seller.email && <p>{seller.email}</p>}
           {seller.phone && <p>tel. {seller.phone}</p>}
         </div>

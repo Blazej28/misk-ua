@@ -20,6 +20,8 @@ export interface Fa3Seller {
   country?: string
   email?: string | null
   phone?: string | null
+  /** Numer rejestrowy BDO (9 cyfr) — trafia do Stopka/Rejestry/BDO */
+  bdo?: string | null
 }
 
 export interface Fa3Item {
@@ -263,7 +265,10 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   }
 
   const notes = (inv.notes ?? '').trim()
-  const footer = notes ? `<Stopka><Informacje>${el('StopkaFaktury', notes.slice(0, 3500))}</Informacje></Stopka>` : ''
+  const bdo = /^\d{9}$/.test(String(s.bdo ?? '')) ? String(s.bdo) : ''
+  const footerInfo = notes ? `<Informacje>${el('StopkaFaktury', notes.slice(0, 3500))}</Informacje>` : ''
+  const footerRegistries = bdo ? `<Rejestry>${el('BDO', bdo)}</Rejestry>` : ''
+  const footer = footerInfo || footerRegistries ? `<Stopka>${footerInfo}${footerRegistries}</Stopka>` : ''
 
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
