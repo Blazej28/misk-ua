@@ -18,6 +18,7 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
+import { MessagesIndicator } from '@/components/messages-indicator'
 import Link from 'next/link'
 
 // App Header component for the dashboard
@@ -64,6 +65,9 @@ export function AppHeader() {
         </Button>
       </Link>
       
+      {/* Wiadomości: czerwona kropka z liczbą nowych */}
+      <MessagesIndicator />
+
       {/* Notifications */}
       <NotificationsBell />
       

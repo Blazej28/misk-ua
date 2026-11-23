@@ -28,6 +28,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { refreshUnreadMessages } from '@/lib/messages/unread-store'
+
+/** Co ile sekund odświeżamy listę i otwartą rozmowę (gdy karta jest widoczna). */
+const LIVE_REFRESH_MS = 10_000
 
 interface ThreadItem {
   id: string
@@ -136,35 +140,41 @@ export default function MessagesPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
 
-  const loadThreads = useCallback(async () => {
-    if (!companyId) return
-    setLoading(true)
-    try {
-      const r = await fetch(`/api/messages/threads?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-      const d = await r.json()
-      if (!r.ok) throw new Error(d.error || 'Błąd')
-      setThreads(d.threads || [])
-      setError(null)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setLoading(false)
-    }
-  }, [companyId])
+  const loadThreads = useCallback(
+    async (silent = false) => {
+      if (!companyId) return
+      if (!silent) setLoading(true)
+      try {
+        const r = await fetch(`/api/messages/threads?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+        const d = await r.json()
+        if (!r.ok) throw new Error(d.error || 'Błąd')
+        setThreads(d.threads || [])
+        setError(null)
+      } catch (e) {
+        if (!silent) setError((e as Error).message)
+      } finally {
+        if (!silent) setLoading(false)
+      }
+    },
+    [companyId],
+  )
 
-  const loadDetail = useCallback(async (id: string) => {
-    setDetailLoading(true)
+  const loadDetail = useCallback(async (id: string, silent = false) => {
+    if (!silent) setDetailLoading(true)
     try {
       const r = await fetch(`/api/messages/threads/${id}`, { cache: 'no-store' })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'Błąd')
       setDetail(d)
       setThreads(prev => prev.map(t => (t.id === id ? { ...t, unread: 0 } : t)))
+      // otwarcie rozmowy oznacza ją jako przeczytaną – od razu zdejmujemy czerwoną kropkę
+      refreshUnreadMessages()
     } catch (e) {
+      if (silent) return
       toast.error((e as Error).message)
       setSelected(null)
     } finally {
-      setDetailLoading(false)
+      if (!silent) setDetailLoading(false)
     }
   }, [])
 
@@ -177,6 +187,23 @@ export default function MessagesPage() {
   useEffect(() => {
     if (selected) loadDetail(selected)
   }, [selected, loadDetail])
+
+  // nowe wiadomości pojawiają się same, bez przycisku „Odśwież” (tylko gdy karta jest widoczna)
+  useEffect(() => {
+    if (!companyId) return
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return
+      loadThreads(true)
+      if (selected) loadDetail(selected, true)
+    }
+    const t = setInterval(tick, LIVE_REFRESH_MS)
+    const onVisible = () => document.visibilityState === 'visible' && tick()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [companyId, selected, loadThreads, loadDetail])
 
   if (!activeCompany) {
     return (
