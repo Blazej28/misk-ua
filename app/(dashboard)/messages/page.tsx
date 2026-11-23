@@ -26,6 +26,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
+import { isSendEnter } from '@/lib/send-on-enter'
 
 interface ThreadItem {
   id: string
@@ -411,11 +412,14 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
         <Textarea
           value={body}
           onChange={e => setBody(e.target.value)}
-          placeholder="Napisz odpowiedź…"
+          placeholder="Napisz odpowiedź… (Enter – wyślij, Shift+Enter – nowa linia)"
           rows={2}
           maxLength={10000}
           onKeyDown={e => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send()
+            if (isSendEnter(e)) {
+              e.preventDefault()
+              if (!sending) send()
+            }
           }}
         />
         <FileChips files={files} onRemove={i => setFiles(files.filter((_, j) => j !== i))} />
