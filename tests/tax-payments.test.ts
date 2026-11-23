@@ -82,7 +82,7 @@ describe('informacja podatkowa od księgowej (PDF)', () => {
   // Tak model przepisuje dwa przykładowe dokumenty (FACHOWCY, 09/2026)
   const vat = `H|FACHOWCY Sp. z o.o.||09/2026|2026-10-26|Daria Polejowska
 Z|podatek VAT|VAT-7|26M09|64248.00|2026-10-26|39 1010 0071 2222 6040 2265 5800|VAT-7`
-  const cit = `H|FACHOWCY Sp. z o.o.||09/2026|2026-10-26|Daria Polejowska
+  const cit = `H|FACHOWCY Sp. z o.o.||09/2026|Daria Polejowska
 Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|CIT-8`
 
   it('odczytuje VAT z terminem i rachunkiem', () => {
@@ -97,7 +97,8 @@ Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|
 
   it('CIT bez terminu dostaje 20. następnego miesiąca', () => {
     const r = parseTaxInfoLines(cit)
-    expect(r.items[0]).toMatchObject({ tax_type: 'CIT', amount: 11340, due_date: '2026-10-20' })
+    expect(r.items[0]).toMatchObject({ tax_type: 'CIT', amount: 11340, due_date: '2026-10-20', period: '2026-09' })
+    expect(r.author).toBe('Daria Polejowska')
   })
 
   it('odczytany dokument pasuje do przelewów z wyciągu', () => {

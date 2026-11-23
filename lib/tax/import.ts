@@ -43,7 +43,6 @@ export async function importTaxInfoPdf(opts: { companyId: string; bytes: Uint8Ar
 
   const note = [
     `Z informacji podatkowej (PDF: ${opts.fileName.slice(0, 120)})`,
-    info.issued ? `z ${new Date(info.issued).toLocaleDateString('pl-PL')}` : null,
     info.author ? `sporządziła: ${info.author}` : null,
   ]
     .filter(Boolean)
