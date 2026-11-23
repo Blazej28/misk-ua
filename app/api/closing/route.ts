@@ -4,6 +4,8 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isAccountantFor } from '@/lib/tax/access'
 import { computeMonthState, parseMonth } from '@/lib/closing/state'
 import { closeMonth, reopenMonth, checkClosedMonths } from '@/lib/closing/check'
+import { buildKpirBook } from '@/lib/kpir/book'
+import { computePitYear, pitFormOf } from '@/lib/kpir/settlement'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -28,6 +30,26 @@ export async function GET(request: NextRequest) {
       supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate, vat_payer').eq('id', companyId!).maybeSingle(),
       supabase.from('tax_obligations').select('id, tax_type, amount, due_date, status, sent_at').eq('company_id', companyId!).eq('month', month),
     ])
+    // Dokładna zaliczka PIT z księgi (KPiR / ewidencji) dla JDG i spółek osobowych
+    let pitAdvance: { advance: number; social: number; health: number; period: string; ready: boolean } | null = null
+    if (pitFormOf(company?.tax_form)) {
+      try {
+        const [y, m] = month.split('-').map(Number)
+        const book = await buildKpirBook(companyId!, y)
+        const pit = computePitYear(book)
+        const period = pit.periods.find(p => p.month === m)
+        const mv = pit.months[m - 1]
+        pitAdvance = {
+          advance: period?.advance ?? 0,
+          social: mv?.social ?? 0,
+          health: mv?.health ?? 0,
+          period: period ? (book.settings.settlement_period === 'quarterly' ? 'kwartał' : 'miesiąc') : 'brak zaliczki w tym miesiącu (kwartalnie)',
+          ready: book.ready,
+        }
+      } catch {
+        pitAdvance = null
+      }
+    }
     const ids = [closing?.closed_by, closing?.reopened_by].filter(Boolean) as string[]
     const { data: users } = ids.length ? await supabase.from('users').select('id, name').in('id', ids) : { data: [] }
     const nameOf = (id?: string | null) => (users ?? []).find(u => u.id === id)?.name ?? null
@@ -42,6 +64,7 @@ export async function GET(request: NextRequest) {
       changes: changes ?? [],
       obligations: obligations ?? [],
       canClose: isAccountantFor(g.access),
+      pitAdvance,
     }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })

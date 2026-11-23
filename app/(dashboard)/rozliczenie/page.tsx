@@ -85,6 +85,7 @@ interface Data {
   changes: Change[]
   obligations: { id: string; tax_type: string; amount: number; due_date: string | null; status: string; sent_at: string | null }[]
   canClose: boolean
+  pitAdvance?: { advance: number; social: number; health: number; period: string; ready: boolean } | null
 }
 
 const pln = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
@@ -209,6 +210,8 @@ function SettlementView() {
   const owner = !isCit(taxForm)
   const incomeTax = useMemo(() => {
     if (!data) return 0
+    // Zaliczka z KPiR (narastająco, z progami, kwotą zmniejszającą i składkami z ustawień PIT)
+    if (data.pitAdvance && data.pitAdvance.ready) return data.pitAdvance.advance
     const r = data.rule
     if (r.base === 'none') return 0
     // Dla PIT dochód pomniejszamy o składki społeczne (szacunek)
@@ -454,7 +457,20 @@ function SettlementView() {
               </CardHeader>
               <CardContent className="divide-y">
                 {owner && data.rule.base === 'income' && <Row label="Dochód po składkach społecznych" value={pln(Math.max(0, data.totals.income - zus.social))} />}
-                <Row label="Zaliczka (szacunek)" value={pln(incomeTax)} strong hint={`Termin ${due.pit.split('-').reverse().join('.')}`} />
+                <Row
+                  label={data.pitAdvance?.ready ? `Zaliczka z KPiR (${data.pitAdvance.period})` : 'Zaliczka (szacunek)'}
+                  value={pln(incomeTax)}
+                  strong
+                  hint={`Termin ${due.pit.split('-').reverse().join('.')}`}
+                />
+                {data.pitAdvance && (
+                  <p className="pt-2 text-xs text-muted-foreground">
+                    {data.pitAdvance.ready
+                      ? 'Liczona narastająco w module Księgowość → KPiR i ewidencja ryczałtu (progi, kwota zmniejszająca, składki z ustawień PIT).'
+                      : 'Dokładna zaliczka z KPiR będzie dostępna po uruchomieniu skryptu SQL 041.'}{' '}
+                    <Link href="/ksiegi" className="underline">Otwórz księgę</Link>
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>
