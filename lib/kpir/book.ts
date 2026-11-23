@@ -1,5 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { cleanNip } from '@/lib/invoicing/validators'
+import { isMissingTable } from '@/lib/db-missing'
+import { loadAssets, monthlyDepreciation } from '@/lib/assets/server'
 
 /**
  * Podatkowa księga przychodów i rozchodów (KPiR) oraz ewidencja przychodów (ryczałt) firmy za rok.
@@ -14,7 +16,7 @@ import { cleanNip } from '@/lib/invoicing/validators'
  * Numer Lp nadajemy po dacie zdarzenia, w kolejności dokumentów.
  */
 
-export type KpirSource = 'sprzedaz' | 'ksef_sprzedaz' | 'ksef_zakup' | 'dokument' | 'place' | 'reczny'
+export type KpirSource = 'sprzedaz' | 'ksef_sprzedaz' | 'ksef_zakup' | 'dokument' | 'place' | 'amortyzacja' | 'reczny'
 
 export const KPIR_SOURCE_LABELS: Record<KpirSource, string> = {
   sprzedaz: 'Faktura sprzedaży',
@@ -22,6 +24,7 @@ export const KPIR_SOURCE_LABELS: Record<KpirSource, string> = {
   ksef_zakup: 'Zakup z KSeF',
   dokument: 'Dokument',
   place: 'Lista płac',
+  amortyzacja: 'Amortyzacja',
   reczny: 'Zapis ręczny',
 }
 
@@ -130,11 +133,7 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0
 }
 
-/** Brak tabeli w bazie (skrypt SQL jeszcze nieuruchomiony). */
-export function isMissingTable(err: { code?: string; message?: string } | null | undefined): boolean {
-  if (!err) return false
-  return err.code === '42P01' || err.code === 'PGRST205' || /does not exist|Could not find the table/i.test(err.message ?? '')
-}
+export { isMissingTable }
 
 /** Adres podmiotu z XML faktury FA (Podmiot1 = sprzedawca, Podmiot2 = nabywca). */
 export function addressFromFa(xml: string | null | undefined, who: 'Podmiot1' | 'Podmiot2'): string | null {
@@ -427,6 +426,26 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       notes: (e.notes as string) || null,
       rate: e.ryczalt_rate != null ? num(e.ryczalt_rate) : null,
       source: 'reczny',
+    }))
+  }
+
+  // ---------- Amortyzacja środków trwałych i WNiP (ewidencja ŚT) ----------
+  const { assets } = await loadAssets(companyId)
+  const dep = monthlyDepreciation(assets, year)
+  for (const [m, d] of Object.entries(dep)) {
+    if (!d.taxCost) continue
+    const last = new Date(Date.UTC(year, Number(m), 0)).getUTCDate()
+    const mm = String(m).padStart(2, '0')
+    rows.push(emptyRow({
+      key: `dep:${year}-${mm}`,
+      date: `${year}-${mm}-${String(last).padStart(2, '0')}`,
+      doc: `AM/${mm}/${year}`,
+      name: company.name,
+      address: company.address,
+      description: 'Amortyzacja środków trwałych i WNiP',
+      k13: d.taxCost,
+      source: 'amortyzacja',
+      notes: d.amount !== d.taxCost ? `Odpis ${d.amount.toFixed(2)} zł, kosztem ${d.taxCost.toFixed(2)} zł (limit dla samochodu)` : `Plan amortyzacji: ${d.items.length} poz.`,
     }))
   }
 

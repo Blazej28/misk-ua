@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BookOpen, Car, FolderKanban,
+import { BookOpen, Building, Car, FolderKanban,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -132,6 +132,7 @@ export function AppSidebar() {
       icon: BookOpen,
       items: [
         { title: 'KPiR i ewidencja ryczałtu', icon: BookOpen, href: '/ksiegi' },
+        { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
       ],
     },
     {

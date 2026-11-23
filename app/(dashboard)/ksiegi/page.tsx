@@ -44,6 +44,7 @@ const KPIR_SOURCE_LABELS: Record<KpirSource, string> = {
   ksef_zakup: 'Zakup z KSeF',
   dokument: 'Dokument',
   place: 'Lista płac',
+  amortyzacja: 'Amortyzacja',
   reczny: 'Zapis ręczny',
 }
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'

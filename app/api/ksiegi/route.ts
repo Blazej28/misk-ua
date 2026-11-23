@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
     }
     case 'override': {
       const key = String(body.source_key ?? '')
-      if (!/^(sale|ksefs|ksefz|doc|pay|man):[\w-]+$/.test(key)) return NextResponse.json({ error: 'Nieprawidłowy zapis' }, { status: 400 })
+      if (!/^(sale|ksefs|ksefz|doc|pay|dep|man):[\w-]+$/.test(key)) return NextResponse.json({ error: 'Nieprawidłowy zapis' }, { status: 400 })
       const row = {
         company_id: companyId,
         source_key: key,
