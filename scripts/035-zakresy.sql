@@ -1,9 +1,9 @@
--- 034: Zakresy (osobny słownik firmy, obok kategorii kosztów i projektów)
+-- 035: Zakresy (osobny słownik firmy, obok kategorii kosztów i projektów)
 --   invoice_scopes: lista zakresów firmy, edytowana w Ustawieniach programu
 --   ksef_imported_invoices.scope_id, invoice_line_allocations.scope_id: zakres faktury / pozycji („KILKA”)
 -- Przenosi 26 pozycji FACHOWCY dodanych w 032 z kategorii do zakresów (z tym samym id),
 -- a ich przypisania na fakturach i pozycjach z category_id do scope_id. Nic nie jest kasowane z faktur.
--- Można uruchomić wielokrotnie. Wycofanie: 034-zakresy-ROLLBACK.sql
+-- Można uruchomić wielokrotnie. Wycofanie: 035-zakresy-ROLLBACK.sql
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.invoice_scopes (

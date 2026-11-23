@@ -1,4 +1,4 @@
--- Wycofanie 034: zakresy FACHOWCY wracają do kategorii (z tym samym id), przypisania wracają do category_id
+-- Wycofanie 035: zakresy FACHOWCY wracają do kategorii (z tym samym id), przypisania wracają do category_id
 -- (tylko tam, gdzie kategoria jest pusta). Potem usuwa kolumny scope_id i tabelę invoice_scopes.
 BEGIN;
 

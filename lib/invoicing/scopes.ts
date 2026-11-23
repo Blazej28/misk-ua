@@ -35,7 +35,7 @@ export async function listScopes(companyId: string): Promise<InvoiceScope[]> {
     .order('sort_order')
     .order('name')
   if (error) {
-    // Przed uruchomieniem SQL 034 tabeli nie ma: pusta lista zamiast błędu
+    // Przed uruchomieniem SQL 035 tabeli nie ma: pusta lista zamiast błędu
     if (/relation .* does not exist|Could not find the table|schema cache/i.test(error.message)) return []
     throw new Error(error.message)
   }
