@@ -1,0 +1,374 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, FileSignature, HeartPulse, Loader2, Plus, Printer, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { useApp } from '@/lib/context'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ANNUAL_FORM_LABELS, computeAnnual, type AnnualForm, type AnnualInput, type EmploymentSource } from '@/lib/pit/annual'
+
+interface Business { revenue: number; costs: number; revenueByRate: Record<string, number>; social: number; health: number; advancesPaid: number; lossDeduction: number }
+interface SavedReturn { id: string; form: AnnualForm; taxpayer_name: string | null; input: AnnualInput; result: { taxDue: number; toPay: number; refund: number }; status: string; upo_number: string | null; updated_at: string }
+interface Data {
+  ready: boolean
+  returns: SavedReturn[]
+  business: Business
+  suggested: AnnualForm
+  health: { due: number; paid: number; toPay: number; overpaid: number } | null
+  company: { name: string; nip: string; tax_form: string | null }
+  settings: { owner_first_name: string | null; owner_last_name: string | null }
+  canEdit: boolean
+}
+
+const STATUS: Record<string, string> = { draft: 'Szkic', ready: 'Gotowe do wysyłki', sent: 'Wysłane', accepted: 'Przyjęte (UPO)' }
+const pln = (v: number) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const n = (s: string | number | undefined) => {
+  const x = Number(String(s ?? '').replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(x) ? x : 0
+}
+const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
+
+type Str<T> = { [K in keyof T]: string }
+const EMPTY_EMP: Str<EmploymentSource> = { payer: '', revenue: '', costs: '', social: '', advance: '' }
+
+export default function AnnualPitPage() {
+  const { activeCompany } = useApp()
+  const [year, setYear] = useState(() => new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0))
+  const [data, setData] = useState<Data | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [form, setForm] = useState<AnnualForm>('PIT-36')
+  const [name, setName] = useState('')
+  const [useBusiness, setUseBusiness] = useState(true)
+  const [biz, setBiz] = useState<Str<Omit<Business, 'revenueByRate'>>>({ revenue: '', costs: '', social: '', health: '', advancesPaid: '', lossDeduction: '' })
+  const [byRate, setByRate] = useState<Record<string, number>>({})
+  const [emp, setEmp] = useState<Str<EmploymentSource>[]>([])
+  const [ded, setDed] = useState({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '' })
+  const [children, setChildren] = useState<string[]>([])
+  const [joint, setJoint] = useState(false)
+  const [spouse, setSpouse] = useState({ income: '', social: '', advances: '' })
+  const [capital, setCapital] = useState({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
+  const [opp, setOpp] = useState('')
+  const cid = activeCompany?.id
+
+  const fillBusiness = (b: Business) => {
+    setBiz({ revenue: String(b.revenue), costs: String(b.costs), social: String(b.social), health: String(b.health), advancesPaid: String(b.advancesPaid), lossDeduction: String(b.lossDeduction) })
+    setByRate(b.revenueByRate)
+  }
+
+  const load = useCallback(async () => {
+    if (!cid) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/pit-roczne?company_id=${cid}&year=${year}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Nie udało się wczytać danych')
+      setData(json)
+      if (!editId) {
+        setForm(json.suggested)
+        fillBusiness(json.business)
+        setName([json.settings.owner_first_name, json.settings.owner_last_name].filter(Boolean).join(' ') || json.company.name)
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cid, year])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const input: AnnualInput = useMemo(() => ({
+    form,
+    year,
+    business: useBusiness && form !== 'PIT-37' && form !== 'PIT-38'
+      ? { revenue: n(biz.revenue), costs: n(biz.costs), revenueByRate: byRate, social: n(biz.social), health: n(biz.health), advancesPaid: n(biz.advancesPaid), lossDeduction: n(biz.lossDeduction) }
+      : undefined,
+    employment: form === 'PIT-36' || form === 'PIT-37' ? emp.map(e => ({ payer: e.payer, revenue: n(e.revenue), costs: n(e.costs), social: n(e.social), advance: n(e.advance) })) : [],
+    capital: form === 'PIT-38' ? Object.fromEntries(Object.entries(capital).map(([k, v]) => [k, n(v)])) as AnnualInput['capital'] : undefined,
+    deductions: Object.fromEntries(Object.entries(ded).map(([k, v]) => [k, n(v)])),
+    children: children.map(m => ({ months: n(m) || 12 })),
+    spouse: joint && (form === 'PIT-36' || form === 'PIT-37') ? { income: n(spouse.income), social: n(spouse.social), advances: n(spouse.advances) } : null,
+    oppKrs: opp.trim() || null,
+  }), [form, year, useBusiness, biz, byRate, emp, capital, ded, children, joint, spouse, opp])
+
+  const result = useMemo(() => {
+    try {
+      return { ok: computeAnnual(input) }
+    } catch (e) {
+      return { err: (e as Error).message }
+    }
+  }, [input])
+
+  const post = async (payload: Record<string, unknown>, ok: string) => {
+    if (!cid) return null
+    setBusy(true)
+    try {
+      const res = await fetch('/api/pit-roczne', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: cid, ...payload }) })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Nie udało się')
+      toast.success(ok)
+      await load()
+      return json
+    } catch (e) {
+      toast.error((e as Error).message)
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openSaved = (r: SavedReturn) => {
+    setEditId(r.id)
+    setForm(r.form)
+    setName(r.taxpayer_name ?? '')
+    const i = r.input
+    setUseBusiness(!!i.business)
+    if (i.business) fillBusiness({ revenueByRate: {}, lossDeduction: 0, ...i.business } as Business)
+    setEmp((i.employment ?? []).map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
+    setDed({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '', ...Object.fromEntries(Object.entries(i.deductions ?? {}).map(([k, v]) => [k, v ? String(v) : ''])) })
+    setChildren((i.children ?? []).map(c => String(c.months)))
+    setJoint(!!i.spouse)
+    if (i.spouse) setSpouse({ income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances) })
+    if (i.capital) setCapital(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, String(v)])) as typeof capital)
+    setOpp(i.oppKrs ?? '')
+  }
+
+  if (!activeCompany) return <div className="flex h-[50vh] items-center justify-center text-muted-foreground">Wybierz klienta u góry.</div>
+  const field = (label: string, value: string, onChange: (v: string) => void, hint?: string) => (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <Input inputMode="decimal" value={value} onChange={e => onChange(e.target.value)} placeholder="0,00" />
+      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
+    </div>
+  )
+  const hasBusiness = form === 'PIT-36' || form === 'PIT-36L' || form === 'PIT-28'
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><FileSignature className="h-6 w-6 text-primary" /> Roczne PIT</h1>
+          <p className="text-muted-foreground">{activeCompany.name}: zeznanie roczne z danymi z KPiR, PIT-11, ulgami i wspólnym rozliczeniem, plus roczna składka zdrowotna.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1"><Label className="text-xs">Rok podatkowy</Label><Input type="number" className="w-24" value={year} onChange={e => { setEditId(null); setYear(Number(e.target.value) || year) }} /></div>
+          <Button variant="outline" size="icon" onClick={load} disabled={loading}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button>
+          <Button variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" /> Drukuj</Button>
+        </div>
+      </div>
+
+      {data && !data.ready && (
+        <Card className="border-amber-500/40 print:hidden"><CardContent className="flex gap-2 p-4 text-sm"><AlertTriangle className="h-4 w-4 text-amber-600" /> Liczenie działa już teraz. Zapisywanie zeznań zacznie działać po uruchomieniu skryptu SQL 043-zeznania-roczne.sql.</CardContent></Card>
+      )}
+
+      {data && data.returns.length > 0 && (
+        <Card className="print:hidden">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {data.returns.map(r => (
+              <div key={r.id} className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm ${editId === r.id ? 'border-primary' : ''}`}>
+                <button type="button" className="text-left" onClick={() => openSaved(r)}>
+                  <strong>{r.form}</strong> · {r.taxpayer_name} · {r.result.toPay ? `do zapłaty ${pln(r.result.toPay)}` : `zwrot ${pln(r.result.refund)}`}
+                </button>
+                <div className="flex items-center gap-2">
+                  {data.canEdit ? (
+                    <select className="h-8 rounded border bg-transparent px-2 text-xs" value={r.status} onChange={e => post({ action: 'status', id: r.id, status: e.target.value, upo_number: r.upo_number }, 'Status zmieniony')}>
+                      {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                  ) : <Badge variant="outline">{STATUS[r.status]}</Badge>}
+                  {data.canEdit && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => confirm('Usunąć zapisane zeznanie?') && post({ action: 'delete', id: r.id }, 'Usunięto')}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                </div>
+              </div>
+            ))}
+            {editId && <Button size="sm" variant="outline" onClick={() => { setEditId(null); if (data) fillBusiness(data.business) }}><Plus className="mr-2 h-4 w-4" /> Nowe zeznanie</Button>}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs">Formularz</Label>
+                <select className={selectCls} value={form} onChange={e => setForm(e.target.value as AnnualForm)}>
+                  {(Object.keys(ANNUAL_FORM_LABELS) as AnnualForm[]).map(f => <option key={f} value={f}>{ANNUAL_FORM_LABELS[f]}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1"><Label className="text-xs">Podatnik</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
+            </CardContent>
+          </Card>
+
+          {hasBusiness && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between text-base">
+                  Działalność gospodarcza
+                  <label className="flex items-center gap-2 text-xs font-normal"><Switch checked={useBusiness} onCheckedChange={setUseBusiness} /> uwzględnij</label>
+                </CardTitle>
+                <CardDescription>Podstawione z KPiR / ewidencji i ustawień PIT za {year} (z udziałem w spółce i remanentem). Możesz poprawić.</CardDescription>
+              </CardHeader>
+              {useBusiness && (
+                <CardContent className="grid gap-3 sm:grid-cols-3">
+                  {field('Przychód', biz.revenue, v => setBiz(s => ({ ...s, revenue: v })))}
+                  {form !== 'PIT-28' && field('Koszty', biz.costs, v => setBiz(s => ({ ...s, costs: v })))}
+                  {field('Składki społeczne zapłacone', biz.social, v => setBiz(s => ({ ...s, social: v })))}
+                  {field('Składka zdrowotna zapłacona', biz.health, v => setBiz(s => ({ ...s, health: v })))}
+                  {field('Zaliczki wpłacone', biz.advancesPaid, v => setBiz(s => ({ ...s, advancesPaid: v })))}
+                  {form !== 'PIT-28' && field('Strata z lat ubiegłych', biz.lossDeduction, v => setBiz(s => ({ ...s, lossDeduction: v })))}
+                  {form === 'PIT-28' && Object.keys(byRate).length > 0 && (
+                    <p className="text-xs text-muted-foreground sm:col-span-3">Przychód wg stawek: {Object.entries(byRate).map(([k, v]) => `${k.replace('.', ',')}%: ${pln(v)}`).join(' · ')}</p>
+                  )}
+                  {data && <Button size="sm" variant="outline" className="sm:col-span-3 sm:w-fit" onClick={() => fillBusiness(data.business)}>Podstaw ponownie z KPiR</Button>}
+                </CardContent>
+              )}
+            </Card>
+          )}
+
+          {(form === 'PIT-36' || form === 'PIT-37') && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-base">Etat, zlecenia, dzieło (PIT-11)</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {emp.map((e, i) => (
+                  <div key={i} className="grid gap-2 rounded border p-2 sm:grid-cols-6">
+                    <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Płatnik</Label><Input value={e.payer} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, payer: ev.target.value } : x)))} /></div>
+                    {(['revenue', 'costs', 'social', 'advance'] as const).map(k => (
+                      <div key={k} className="space-y-1">
+                        <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', advance: 'Zaliczka' }[k]}</Label>
+                        <Input inputMode="decimal" value={e[k]} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: ev.target.value } : x)))} />
+                      </div>
+                    ))}
+                    <Button size="sm" variant="ghost" className="sm:col-span-6 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
+                  </div>
+                ))}
+                <Button size="sm" variant="outline" onClick={() => setEmp(a => [...a, { ...EMPTY_EMP }])}><Plus className="mr-2 h-4 w-4" /> Dodaj PIT-11</Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {form === 'PIT-38' && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-base">Kapitały (PIT-8C) i kryptowaluty</CardTitle></CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-3">
+                {field('Przychód z papierów', capital.revenue, v => setCapital(s => ({ ...s, revenue: v })))}
+                {field('Koszty', capital.costs, v => setCapital(s => ({ ...s, costs: v })))}
+                {field('Podatek zapłacony za granicą', capital.foreignTaxPaid, v => setCapital(s => ({ ...s, foreignTaxPaid: v })))}
+                {field('Przychód z kryptowalut', capital.cryptoRevenue, v => setCapital(s => ({ ...s, cryptoRevenue: v })))}
+                {field('Koszty kryptowalut', capital.cryptoCosts, v => setCapital(s => ({ ...s, cryptoCosts: v })))}
+                {field('Nadwyżka kosztów krypto z lat ubiegłych', capital.cryptoLossFromPrevYears, v => setCapital(s => ({ ...s, cryptoLossFromPrevYears: v })))}
+              </CardContent>
+            </Card>
+          )}
+
+          {form !== 'PIT-38' && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-base">Odliczenia i ulgi</CardTitle></CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-3">
+                {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })))}
+                {(form === 'PIT-36' || form === 'PIT-37') && (
+                  <>
+                    {field('Darowizny', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'do 6% dochodu')}
+                    {field('Internet', ded.internet, v => setDed(s => ({ ...s, internet: v })), 'do 760 zł')}
+                    {field('Ulga rehabilitacyjna', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })))}
+                    {field('Termomodernizacja', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'do 53 000 zł')}
+                    {field('Inne dochody (np. najem na skali)', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })))}
+                  </>
+                )}
+                {form === 'PIT-36' || form === 'PIT-37' ? (
+                  <div className="space-y-2 sm:col-span-3">
+                    <Label className="text-xs">Ulga na dzieci (miesiące w roku dla każdego dziecka)</Label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {children.map((m, i) => (
+                        <div key={i} className="flex items-center gap-1">
+                          <Input className="w-16" value={m} onChange={e => setChildren(a => a.map((x, j) => (j === i ? e.target.value : x)))} />
+                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        </div>
+                      ))}
+                      <Button size="sm" variant="outline" onClick={() => setChildren(a => [...a, '12'])}><Plus className="mr-1 h-3.5 w-3.5" /> Dziecko</Button>
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
+
+          {(form === 'PIT-36' || form === 'PIT-37') && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between text-base">
+                  Wspólne rozliczenie z małżonkiem
+                  <Switch checked={joint} onCheckedChange={setJoint} />
+                </CardTitle>
+              </CardHeader>
+              {joint && (
+                <CardContent className="grid gap-3 sm:grid-cols-3">
+                  {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
+                  {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
+                  {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
+                </CardContent>
+              )}
+            </Card>
+          )}
+
+          <Card>
+            <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+              <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} onChange={e => setOpp(e.target.value)} placeholder="0000000000" /></div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{form} za {year}</CardTitle>
+              <CardDescription>{name}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-1 text-sm">
+              {'err' in result && <p className="text-destructive">{result.err}</p>}
+              {'ok' in result && result.ok && (
+                <>
+                  {result.ok.lines.map(l => (
+                    <div key={l.label} className={`flex justify-between gap-3 py-0.5 ${l.strong ? 'font-semibold' : ''}`}>
+                      <span className="text-muted-foreground">{l.label}</span>
+                      <span className="tabular-nums">{pln(l.value)}</span>
+                    </div>
+                  ))}
+                  {result.ok.notes.map(x => <p key={x} className="pt-1 text-xs text-muted-foreground">{x}</p>)}
+                </>
+              )}
+              {data?.canEdit && (
+                <Button className="mt-3 w-full print:hidden" disabled={busy || 'err' in result} onClick={async () => {
+                  const r = await post({ action: 'save', id: editId, year, form, taxpayer_name: name, input }, 'Zeznanie zapisane')
+                  if (r?.id) setEditId(r.id)
+                }}>
+                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Zapisz zeznanie
+                </Button>
+              )}
+              <p className="pt-2 text-[10px] text-muted-foreground">Termin złożenia: 30 kwietnia {year + 1}. Wysyłka do e-Deklaracji z UPO pojawi się w module wysyłki; do tego czasu przepisz kwoty do e-Urzędu Skarbowego.</p>
+            </CardContent>
+          </Card>
+          {data?.health && hasBusiness && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><HeartPulse className="h-4 w-4" /> Roczna składka zdrowotna</CardTitle></CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Należna za rok</span><span className="tabular-nums">{pln(data.health.due)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Zapłacona (wg ustawień)</span><span className="tabular-nums">{pln(data.health.paid)}</span></div>
+                <div className="flex justify-between font-semibold"><span>{data.health.toPay ? 'Dopłata' : 'Nadpłata'}</span><span className="tabular-nums">{pln(data.health.toPay || data.health.overpaid)}</span></div>
+                <p className="pt-1 text-[10px] text-muted-foreground">Rozliczenie w ZUS DRA za kwiecień {year + 1} (do 20 maja). Okres składkowy luty {year}–styczeń {year + 1}.</p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
