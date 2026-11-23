@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
 import { CATEGORY_DOT_CLASS, CategoryBadge, type CategoryRow } from './category-ui'
+import { CostSpreadSelect, categoryDefaultLabel, spreadText } from './cost-spread-ui'
+import { suggestSpread, type SpreadMode } from '@/lib/reports/cost-spread'
 
 const COLORS = Object.keys(CATEGORY_DOT_CLASS)
 
@@ -127,6 +129,17 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
     }
   }
 
+  const setSpread = async (c: CategoryRow, mode: SpreadMode | null, months: number | null) => {
+    setRows(rs => rs?.map(r => (r.id === c.id ? { ...r, cost_spread: mode, spread_months: months } : r)) ?? rs)
+    try {
+      await api(`/api/invoicing/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ cost_spread: mode, spread_months: months }) })
+      toast.success('Zapisano sposób rozłożenia kosztu')
+    } catch (e) {
+      toast.error((e as Error).message)
+      await load()
+    }
+  }
+
   const active = rows?.filter(c => !c.archived) ?? []
   const archived = rows?.filter(c => c.archived) ?? []
 
@@ -160,6 +173,8 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
         <CardDescription>
           Każda firma ma własną listę. Kategorię wybierasz na fakturze zakupowej, a lista zakupów filtruje się po kategorii. Kategorii
           przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo archiwizujesz. Faktury nigdy nie są usuwane.
+          Przy każdej kategorii ustawisz, jak liczyć koszt w zestawieniu kosztów ogólnych: jednorazowo, jako stały koszt miesięczny
+          albo rozłożony na kilka miesięcy (np. polisa roczna na 12).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -207,7 +222,23 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
                     </div>}
                     <CategoryBadge category={c} />
                     <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
-                    {!readOnly && <div className="ml-auto flex gap-1">
+                    <div className="ml-auto flex items-center gap-2" title="Jak liczyć koszt w zestawieniu kosztów ogólnych">
+                      {readOnly ? (
+                        <span className="text-xs text-muted-foreground">
+                          {c.cost_spread ? spreadText(c.cost_spread, c.spread_months) : spreadText(suggestSpread(c.name).mode, suggestSpread(c.name).months)}
+                        </span>
+                      ) : (
+                        <CostSpreadSelect
+                          compact
+                          mode={c.cost_spread ?? null}
+                          months={c.spread_months ?? null}
+                          autoLabel={categoryDefaultLabel(c.name)}
+                          disabled={busy}
+                          onChange={(m, n) => setSpread(c, m, n)}
+                        />
+                      )}
+                    </div>
+                    {!readOnly && <div className="flex gap-1">
                       <Button
                         size="icon"
                         variant="ghost"

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
+import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
 
 const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
 const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
@@ -31,6 +32,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  *   review_status, payment_status, paid_amount, notes, category_id (kategoria kosztu, null = bez),
  *   project_id (tylko faktura zakupowa: projekt tej samej firmy, null = koszt ogólny),
  *   due_date (termin płatności YYYY-MM-DD, null = brak),
+ *   cost_spread ('one_time'|'monthly'|'spread', null = jak w kategorii), spread_months, spread_start (YYYY-MM-DD, null = data faktury),
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -75,6 +77,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     else if (typeof body.due_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.due_date) && !Number.isNaN(Date.parse(body.due_date))) update.due_date = body.due_date
     else return NextResponse.json({ error: 'Zły termin płatności' }, { status: 400 })
     update.due_date_checked_at = new Date().toISOString()
+  }
+
+  if (body.cost_spread !== undefined) {
+    if (body.cost_spread === null || body.cost_spread === '') {
+      Object.assign(update, { cost_spread: null, spread_months: null })
+    } else if (isSpreadMode(body.cost_spread)) {
+      update.cost_spread = body.cost_spread
+      update.spread_months = body.cost_spread === 'spread' ? clampMonths(body.spread_months) : null
+    } else return NextResponse.json({ error: 'Zły sposób rozłożenia kosztu' }, { status: 400 })
+  }
+  if (body.spread_start !== undefined) {
+    if (body.spread_start === null || body.spread_start === '') update.spread_start = null
+    else if (typeof body.spread_start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.spread_start) && !Number.isNaN(Date.parse(body.spread_start))) update.spread_start = body.spread_start
+    else return NextResponse.json({ error: 'Zła data początku okresu' }, { status: 400 })
   }
 
   if (body.category_id !== undefined) {

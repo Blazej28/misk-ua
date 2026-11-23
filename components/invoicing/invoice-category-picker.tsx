@@ -12,10 +12,12 @@ export function InvoiceCategoryPicker({
   invoiceId,
   companyId,
   initial,
+  onChange,
 }: {
   invoiceId: string
   companyId: string
   initial: string | null
+  onChange?: (categoryId: string | null) => void
 }) {
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [value, setValue] = useState(initial ?? 'none')
@@ -44,6 +46,7 @@ export function InvoiceCategoryPicker({
       })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Nie zapisano kategorii')
       toast.success('Zapisano kategorię')
+      onChange?.(v === 'none' ? null : v)
     } catch (e) {
       setValue(prev)
       toast.error((e as Error).message)

@@ -9,6 +9,9 @@ export interface CategoryRow {
   invoice_count?: number
   /** Zarchiwizowana: widać ją na starych fakturach, ale nie da się jej wybrać */
   archived?: boolean
+  /** Sposób rozłożenia kosztu w zestawieniach (null = domyślny z nazwy) */
+  cost_spread?: 'one_time' | 'monthly' | 'spread' | null
+  spread_months?: number | null
 }
 
 /** Kategorie do wyboru: aktywne plus zarchiwizowana, jeśli to bieżąca wartość (żeby pole pokazało nazwę). */
