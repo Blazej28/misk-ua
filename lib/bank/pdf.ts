@@ -1,4 +1,5 @@
 import { generateText } from 'ai'
+import { maskPesel } from '@/lib/security/pii'
 import { z } from 'zod'
 import type { ParsedStatement, ParsedTx } from './parse'
 import { isEncryptedPdf, pageToLines, PdfPasswordError, readPdfText } from '@/lib/pdf/text'
@@ -141,7 +142,7 @@ async function readChunk(chunk: Uint8Array | string, signal: AbortSignal): Promi
         role: 'user',
         content:
           typeof chunk === 'string'
-            ? [{ type: 'text', text: `${PROMPT}\n\nTekst stron dokumentu (kolumny rozdzielone podwójną spacją):\n\n${chunk}` }]
+            ? [{ type: 'text', text: `${PROMPT}\n\nTekst stron dokumentu (kolumny rozdzielone podwójną spacją):\n\n${maskPesel(chunk)}` }]
             : [
                 { type: 'file', data: chunk, mediaType: 'application/pdf' },
                 { type: 'text', text: PROMPT },
