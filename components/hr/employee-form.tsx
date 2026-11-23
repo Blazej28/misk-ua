@@ -1,0 +1,190 @@
+'use client'
+
+import { useState } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import type { Employee } from '@/lib/types'
+
+export type EmployeeFormValues = {
+  first_name: string
+  last_name: string
+  email: string
+  phone: string
+  pesel: string
+  position: string
+  department: string
+  hire_date: string
+  birth_date: string
+  street_address: string
+  city: string
+  postal_code: string
+  status: Employee['status']
+  contract_type: Employee['contract_type']
+  notes: string
+}
+
+export function emptyEmployeeForm(): EmployeeFormValues {
+  return {
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    pesel: '',
+    position: '',
+    department: '',
+    hire_date: new Date().toISOString().slice(0, 10),
+    birth_date: '',
+    street_address: '',
+    city: '',
+    postal_code: '',
+    status: 'active',
+    contract_type: 'employment_contract',
+    notes: '',
+  }
+}
+
+export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
+  const base = emptyEmployeeForm()
+  return {
+    first_name: e.first_name ?? '',
+    last_name: e.last_name ?? '',
+    email: e.email ?? '',
+    phone: e.phone ?? '',
+    pesel: e.pesel ?? '',
+    position: e.position ?? '',
+    department: e.department ?? '',
+    hire_date: e.hire_date ? e.hire_date.slice(0, 10) : '',
+    birth_date: e.birth_date ? e.birth_date.slice(0, 10) : '',
+    street_address: e.street_address ?? '',
+    city: e.city ?? '',
+    postal_code: e.postal_code ?? '',
+    status: e.status ?? base.status,
+    contract_type: e.contract_type ?? base.contract_type,
+    notes: e.notes ?? '',
+  }
+}
+
+export function EmployeeForm({
+  initial,
+  submitLabel,
+  saving,
+  onSubmit,
+  onCancel,
+  showStatus = false,
+}: {
+  initial: EmployeeFormValues
+  submitLabel: string
+  saving: boolean
+  onSubmit: (values: EmployeeFormValues) => void
+  onCancel: () => void
+  showStatus?: boolean
+}) {
+  const [v, setV] = useState<EmployeeFormValues>(initial)
+  const set = <K extends keyof EmployeeFormValues>(key: K, value: EmployeeFormValues[K]) =>
+    setV((prev) => ({ ...prev, [key]: value }))
+
+  const text = (key: keyof EmployeeFormValues, label: string, props: React.ComponentProps<typeof Input> = {}) => (
+    <div className="space-y-2">
+      <Label htmlFor={key}>{label}</Label>
+      <Input id={key} value={v[key] as string} onChange={(e) => set(key, e.target.value as never)} {...props} />
+    </div>
+  )
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSubmit(v)
+      }}
+      className="space-y-6"
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>Dane osobowe</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {text('first_name', 'Imię *', { required: true })}
+          {text('last_name', 'Nazwisko *', { required: true })}
+          {text('pesel', 'PESEL', { inputMode: 'numeric', maxLength: 11, pattern: '\\d{11}', title: '11 cyfr' })}
+          {text('birth_date', 'Data urodzenia', { type: 'date' })}
+          {text('email', 'E-mail', { type: 'email' })}
+          {text('phone', 'Telefon', { type: 'tel' })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Zatrudnienie</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {text('position', 'Stanowisko')}
+          {text('department', 'Dział')}
+          {text('hire_date', 'Data zatrudnienia', { type: 'date' })}
+          <div className="space-y-2">
+            <Label>Rodzaj umowy</Label>
+            <Select value={v.contract_type} onValueChange={(x) => set('contract_type', x as EmployeeFormValues['contract_type'])}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="employment_contract">Umowa o pracę</SelectItem>
+                <SelectItem value="civil_law">Umowa cywilnoprawna</SelectItem>
+                <SelectItem value="other">Inna</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {showStatus && (
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select value={v.status} onValueChange={(x) => set('status', x as EmployeeFormValues['status'])}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Aktywny</SelectItem>
+                  <SelectItem value="on_leave">Na urlopie</SelectItem>
+                  <SelectItem value="suspended">Zawieszony</SelectItem>
+                  <SelectItem value="terminated">Rozwiązany</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Adres i uwagi</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="md:col-span-2">{text('street_address', 'Ulica i numer')}</div>
+          {text('postal_code', 'Kod pocztowy', { placeholder: '00-000' })}
+          {text('city', 'Miejscowość')}
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="notes">Uwagi</Label>
+            <Textarea id="notes" value={v.notes} onChange={(e) => set('notes', e.target.value)} rows={3} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
+          Anuluj
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Zapisywanie...' : submitLabel}
+        </Button>
+      </div>
+    </form>
+  )
+}

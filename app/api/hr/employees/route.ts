@@ -1,7 +1,7 @@
 import { NextResponse, NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
-import { Employee } from '@/lib/types'
+import { sanitizeEmployeeInput } from '@/lib/hr/employee-fields'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 /**
@@ -53,15 +53,19 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = createServiceRoleClient()
 
-    const body: Partial<Employee> = await request.json()
-    const auth = await requireHrAccess(body.company_id)
+    const body = await request.json()
+    const auth = await requireHrAccess(body?.company_id)
     if (auth.error) return auth.error
     const user = auth.access.user
+
+    const parsed = sanitizeEmployeeInput(body)
+    if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
     const { data, error } = await supabase
       .from('employees')
       .insert({
-        ...body,
+        ...parsed.data,
+        company_id: body.company_id,
         created_by: user.id,
       })
       .select()
