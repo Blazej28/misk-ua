@@ -255,11 +255,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
       <CollapsibleStats
         storageKey="sales"
-        summary={`${stats.count} faktur · ${money(stats.gross, 'PLN')} brutto · do zapłaty ${money(stats.due, 'PLN')}`}
+        summary={`${stats.count} faktur · ${money(stats.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
       >
         <StatGrid>
           <StatCard label="Faktury" value={String(stats.count)} hint={stats.drafts ? `+ ${stats.drafts} szkic(e)` : undefined} />
-          <StatCard label="Sprzedaż brutto" value={money(stats.gross, 'PLN')} hint={`netto ${money(stats.net, 'PLN')}`} />
+          <StatCard label="Sprzedaż netto" value={money(stats.net, 'PLN')} hint={`brutto ${money(stats.gross, 'PLN')}`} />
           <StatCard label="VAT należny" value={money(stats.vat, 'PLN')} />
           <StatCard
             label="Do zapłaty"
