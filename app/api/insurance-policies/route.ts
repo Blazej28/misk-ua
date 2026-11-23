@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { cleanPolicyInput } from '@/lib/insurance/policy-input'
 
 // GET — lista polis dla firmy
 export async function GET(request: NextRequest) {
@@ -69,19 +70,19 @@ export async function POST(request: NextRequest) {
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   try {
-    const body = await request.json()
-    const { company_id, policy_number, policy_type, insurer_name, start_date, end_date, premium_amount } = body
-
-    if (!company_id || !policy_number || !policy_type || !insurer_name || !start_date || !end_date) {
-      return NextResponse.json(
-        { error: 'Wymagane pola: company_id, policy_number, policy_type, insurer_name, start_date, end_date' },
-        { status: 400 }
-      )
-    }
+    const body = (await request.json()) as Record<string, unknown>
+    const { fields, error: invalid } = cleanPolicyInput(body)
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
     const { data, error } = await supabase
       .from('insurance_policies')
-      .insert({ ...body, updated_at: new Date().toISOString() })
+      .insert({
+        ...fields,
+        status: 'active',
+        company_id: String(body.company_id),
+        created_by: __g.access.user.id,
+        updated_at: new Date().toISOString(),
+      })
       .select()
       .single()
 
@@ -100,13 +101,25 @@ export async function PATCH(request: NextRequest) {
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   try {
-    const body = await request.json()
-    const { id, ...updates } = body
+    const body = (await request.json()) as Record<string, unknown>
+    const id = body.id as string | undefined
     if (!id) return NextResponse.json({ error: 'id jest wymagane' }, { status: 400 })
+    const { fields, error: invalid } = cleanPolicyInput(body, true)
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
+
+    const updates: Record<string, unknown> = { ...fields, updated_at: new Date().toISOString() }
+    // Nowa data końca (np. po odnowieniu): przypomnienia mają przyjść ponownie
+    if (fields.end_date) {
+      const { data: current } = await supabase.from('insurance_policies').select('end_date').eq('id', id).maybeSingle()
+      if (current && current.end_date !== fields.end_date) {
+        updates.reminder_month_sent_at = null
+        updates.reminder_week_sent_at = null
+      }
+    }
 
     const { data, error } = await supabase
       .from('insurance_policies')
-      .update({ ...updates, updated_at: new Date().toISOString() })
+      .update(updates)
       .eq('id', id)
       .select()
       .single()
@@ -114,6 +127,7 @@ export async function PATCH(request: NextRequest) {
     if (error) throw error
     return NextResponse.json({ policy: data })
   } catch (error) {
+    console.error('[insurance-policies PATCH]', error)
     return NextResponse.json({ error: 'Błąd aktualizacji' }, { status: 500 })
   }
 }

@@ -975,7 +975,7 @@ export interface NotificationHistory {
 }
 
 // ==================== CLIENT NOTIFICATIONS (Panel) ====================
-export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info'
+export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder'
 export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {
@@ -1582,6 +1582,9 @@ export interface InsurancePolicy {
   agent_email?: string            // Email do agenta
   document_url?: string           // URL do pliku polisy (PDF)
   notes?: string                  // Notatki
+  reminders_enabled?: boolean     // Przypomnienia 30 i 7 dni przed końcem
+  reminder_month_sent_at?: string | null
+  reminder_week_sent_at?: string | null
   source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
   created_by?: string
   created_at: string

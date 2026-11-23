@@ -9,10 +9,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
-import { Plus, AlertTriangle, Phone, Mail, Loader2 } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
+import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
-import type { InsurancePolicy } from '@/lib/types'
+import type { InsurancePolicy, InsurancePolicyType } from '@/lib/types'
 import { INSURANCE_POLICY_TYPE_LABELS, INSURANCE_POLICY_STATUS_LABELS } from '@/lib/types'
 
 export default function ClientInsurancePage() {
@@ -20,13 +21,18 @@ export default function ClientInsurancePage() {
   const [policies, setPolicies] = useState<InsurancePolicy[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isAddOpen, setIsAddOpen] = useState(false)
-  const [formData, setFormData] = useState({
+  const [isSaving, setIsSaving] = useState(false)
+  const emptyForm = () => ({
     policy_number: '',
-    policy_type: 'oc_auto' as const,
+    policy_type: 'oc_auto' as InsurancePolicyType,
     insurer_name: '',
+    insured_object: '',
+    start_date: new Date().toISOString().slice(0, 10),
     end_date: '',
-    premium_amount: 0,
+    premium_amount: '',
+    reminders_enabled: true,
   })
+  const [formData, setFormData] = useState(emptyForm)
 
   useEffect(() => {
     if (!activeCompany) return
@@ -49,11 +55,13 @@ export default function ClientInsurancePage() {
   }
 
   const handleAddPolicy = async () => {
-    if (!activeCompany || !formData.policy_number || !formData.insurer_name) {
-      toast.error('Uzupełnij wymagane pola')
+    if (!activeCompany) return
+    if (!formData.policy_number.trim() || !formData.insurer_name.trim() || !formData.end_date) {
+      toast.error('Uzupełnij numer polisy, ubezpieczyciela i datę końca')
       return
     }
 
+    setIsSaving(true)
     try {
       const response = await fetch('/api/insurance-policies', {
         method: 'POST',
@@ -64,21 +72,35 @@ export default function ClientInsurancePage() {
           source: 'manual',
         }),
       })
+      const data = await response.json().catch(() => ({}))
 
       if (response.ok) {
         toast.success('Polisa dodana pomyślnie')
         setIsAddOpen(false)
-        setFormData({
-          policy_number: '',
-          policy_type: 'oc_auto',
-          insurer_name: '',
-          end_date: '',
-          premium_amount: 0,
-        })
+        setFormData(emptyForm())
         await fetchPolicies()
+      } else {
+        toast.error(data.error || 'Nie udało się dodać polisy')
       }
     } catch (error) {
-      toast.error('Błąd dodania polisy')
+      toast.error('Błąd połączenia z serwerem')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const toggleReminders = async (policy: InsurancePolicy) => {
+    const next = policy.reminders_enabled === false
+    const response = await fetch('/api/insurance-policies', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: policy.id, reminders_enabled: next }),
+    })
+    if (response.ok) {
+      toast.success(next ? 'Przypomnienia włączone' : 'Przypomnienia wyłączone')
+      setPolicies(ps => ps.map(p => (p.id === policy.id ? { ...p, reminders_enabled: next } : p)))
+    } else {
+      toast.error('Nie udało się zmienić przypomnień')
     }
   }
 
@@ -149,8 +171,20 @@ export default function ClientInsurancePage() {
                       <p><span className="font-medium">Dotyczy:</span> {policy.insured_object}</p>
                     )}
                     <p><span className="font-medium">Wygasa:</span> {endDate.toLocaleDateString('pl-PL')} ({daysLeft} dni)</p>
-                    {policy.premium_amount > 0 && (
-                      <p><span className="font-medium">Składka:</span> {policy.premium_amount.toLocaleString('pl-PL')} PLN</p>
+                    <button
+                      type="button"
+                      onClick={() => toggleReminders(policy)}
+                      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      title="Kliknij, aby włączyć lub wyłączyć"
+                    >
+                      {policy.reminders_enabled === false ? (
+                        <><BellOff className="h-3.5 w-3.5" /> Przypomnienia wyłączone</>
+                      ) : (
+                        <><Bell className="h-3.5 w-3.5" /> Przypomnienie miesiąc i tydzień przed końcem</>
+                      )}
+                    </button>
+                    {Number(policy.premium_amount) > 0 && (
+                      <p><span className="font-medium">Składka:</span> {Number(policy.premium_amount).toLocaleString('pl-PL')} PLN</p>
                     )}
                   </div>
 
@@ -222,20 +256,52 @@ export default function ClientInsurancePage() {
             </div>
 
             <div>
-              <Label>Data wygaśnięcia *</Label>
+              <Label>Przedmiot ubezpieczenia</Label>
               <Input
-                type="date"
-                value={formData.end_date}
-                onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                value={formData.insured_object}
+                onChange={(e) => setFormData({ ...formData, insured_object: e.target.value })}
+                placeholder="np. nr rejestracyjny lub adres"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Data początku</Label>
+                <Input
+                  type="date"
+                  value={formData.start_date}
+                  onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Data końca *</Label>
+                <Input
+                  type="date"
+                  value={formData.end_date}
+                  onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                />
+              </div>
             </div>
 
             <div>
               <Label>Składka (PLN)</Label>
               <Input
                 type="number"
+                inputMode="decimal"
                 value={formData.premium_amount}
-                onChange={(e) => setFormData({ ...formData, premium_amount: parseFloat(e.target.value) })}
+                onChange={(e) => setFormData({ ...formData, premium_amount: e.target.value })}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+              <div>
+                <Label htmlFor="policy-reminders">Przypomnij o końcu polisy</Label>
+                <p className="text-xs text-muted-foreground mt-1">Miesiąc i tydzień przed datą końca (w aplikacji i e-mailem)</p>
+              </div>
+              <Switch
+                id="policy-reminders"
+                checked={formData.reminders_enabled}
+                onCheckedChange={(v) => setFormData({ ...formData, reminders_enabled: v })}
               />
             </div>
 
@@ -243,7 +309,8 @@ export default function ClientInsurancePage() {
               <Button variant="outline" onClick={() => setIsAddOpen(false)} className="flex-1">
                 Anuluj
               </Button>
-              <Button onClick={handleAddPolicy} className="flex-1 bg-blue-600">
+              <Button onClick={handleAddPolicy} disabled={isSaving} className="flex-1 bg-blue-600">
+                {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Dodaj
               </Button>
             </div>
