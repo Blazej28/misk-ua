@@ -470,7 +470,7 @@ function DueInfo({ row }: { row: SalesInvoiceListRow }) {
         </span>
       )}
       {row.payment_status === 'partial' && (
-        <span className="ml-1 text-muted-foreground">
+        <span className="ml-1 font-medium text-red-600 dark:text-red-400">
           · zostało {left.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </span>
       )}
