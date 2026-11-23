@@ -12,6 +12,8 @@ export interface ProjectChoice {
 
 const NEW = '__new__'
 const SPLIT = '__split__'
+// Zwykłe opcje bez koloru wybranego „KILKA”
+const OPT = 'bg-background font-normal text-foreground'
 
 /**
  * Lista projektów z opcją „+ Dodaj projekt…”: po wyborze pokazuje pole na nazwę,
@@ -88,7 +90,7 @@ export function ProjectSelect({
 
   return (
     <select
-      className={`${h} w-full min-w-0 truncate rounded-md border bg-background px-2 ${value || split ? '' : 'text-muted-foreground'}`}
+      className={`${h} w-full min-w-0 truncate rounded-md border bg-background px-2 ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
       value={split ? SPLIT : (value ?? '')}
       disabled={disabled || saving}
       onClick={e => e.stopPropagation()}
@@ -99,14 +101,18 @@ export function ProjectSelect({
         else onChange(v || null)
       }}
     >
-      <option value="">{emptyLabel}</option>
-      {onSplit && <option value={SPLIT}>KILKA (wg pozycji)</option>}
+      <option value="" className={OPT}>{emptyLabel}</option>
+      {onSplit && (
+        <option value={SPLIT} style={{ backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 600 }}>
+          ★ KILKA (wg pozycji)
+        </option>
+      )}
       {projects.map(p => (
-        <option key={p.id} value={p.id}>
+        <option key={p.id} value={p.id} className={OPT}>
           {p.name}
         </option>
       ))}
-      <option value={NEW}>+ Dodaj projekt…</option>
+      <option value={NEW} className={OPT}>+ Dodaj projekt…</option>
     </select>
   )
 }
