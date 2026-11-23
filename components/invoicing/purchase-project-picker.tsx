@@ -40,6 +40,7 @@ export function PurchaseProjectPicker({
 }) {
   const [projects, setProjects] = useState<ProjectChoice[]>([])
   const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [value, setValue] = useState<string | null>(initial)
   const [busy, setBusy] = useState(false)
 
@@ -48,6 +49,9 @@ export function PurchaseProjectPicker({
     let off = false
     api<{ categories: CategoryRow[] }>(`/api/invoicing/categories?company_id=${companyId}`)
       .then(r => !off && setCategories(r.categories))
+      .catch(() => {})
+    api<{ categories: CategoryRow[] }>(`/api/invoicing/scopes?company_id=${companyId}`)
+      .then(r => !off && setScopes(r.categories))
       .catch(() => {})
     return () => {
       off = true
@@ -136,6 +140,7 @@ export function PurchaseProjectPicker({
       <InvoiceLinesSplit
         invoiceId={invoiceId}
         categories={categories}
+        scopes={scopes}
         projects={projects}
         onCreateProject={async name => {
           const p = await createCompanyProject(companyId, name)

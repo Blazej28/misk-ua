@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Archive, ArchiveRestore, Check, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Layers, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,7 +36,51 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
  * kolejność, archiwizacja, usuwanie). Kategorii użytej na fakturach nie kasujemy bez wyboru:
  * albo zamiana na inną kategorię, albo archiwizacja. Zmieniać może tylko administrator (readOnly = tylko podgląd).
  */
-export function CategoriesSettingsTab({ companyId, readOnly = false }: { companyId: string; readOnly?: boolean }) {
+const TEXT = {
+  categories: {
+    base: '/api/invoicing/categories',
+    title: 'Kategorie faktur zakupowych i kosztowych',
+    one: 'kategorię',
+    added: 'Dodano kategorię',
+    deleted: 'Usunięto kategorię',
+    archived: 'Zarchiwizowano kategorię',
+    restored: 'Przywrócono kategorię',
+    empty: 'Brak aktywnych kategorii.',
+    placeholder: 'Nowa kategoria, np. Szkolenia',
+    inUse: (n: string) => `Kategoria „${n}” jest używana`,
+    replace: 'Zamień na inną kategorię i usuń',
+    pick: 'Wybierz kategorię',
+    what: 'co zrobić z kategorią',
+  },
+  scopes: {
+    base: '/api/invoicing/scopes',
+    title: 'Zakresy',
+    one: 'zakres',
+    added: 'Dodano zakres',
+    deleted: 'Usunięto zakres',
+    archived: 'Zarchiwizowano zakres',
+    restored: 'Przywrócono zakres',
+    empty: 'Brak aktywnych zakresów.',
+    placeholder: 'Nowy zakres, np. Malowanie',
+    inUse: (n: string) => `Zakres „${n}” jest używany`,
+    replace: 'Zamień na inny zakres i usuń',
+    pick: 'Wybierz zakres',
+    what: 'co zrobić z zakresem',
+  },
+} as const
+
+export function CategoriesSettingsTab({
+  companyId,
+  readOnly = false,
+  kind = 'categories',
+}: {
+  companyId: string
+  readOnly?: boolean
+  /** categories: kategorie kosztów (z rozłożeniem kosztu); scopes: zakresy prac */
+  kind?: 'categories' | 'scopes'
+}) {
+  const T = TEXT[kind]
+  const isCat = kind === 'categories'
   const [rows, setRows] = useState<CategoryRow[] | null>(null)
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('blue')
@@ -49,7 +93,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ categories: CategoryRow[] }>(`/api/invoicing/categories?company_id=${companyId}`)
+      const r = await api<{ categories: CategoryRow[] }>(`${T.base}?company_id=${companyId}`)
       setRows(r.categories)
     } catch (e) {
       toast.error((e as Error).message)
@@ -64,12 +108,12 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
     if (!newName.trim()) return
     setBusy(true)
     try {
-      await api('/api/invoicing/categories', {
+      await api(T.base, {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, name: newName, color: newColor }),
       })
       setNewName('')
-      toast.success('Dodano kategorię')
+      toast.success(T.added)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -81,7 +125,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
   const save = async (id: string) => {
     setBusy(true)
     try {
-      await api(`/api/invoicing/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name: editName, color: editColor }) })
+      await api(`${T.base}/${id}`, { method: 'PUT', body: JSON.stringify({ name: editName, color: editColor }) })
       setEditId(null)
       await load()
     } catch (e) {
@@ -98,15 +142,15 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
       setRemoving(c)
       return
     }
-    if (!window.confirm(`Usunąć kategorię „${c.name}”?`)) return
+    if (!window.confirm(`Usunąć ${T.one} „${c.name}”?`)) return
     await runDelete(c, '')
   }
 
   const runDelete = async (c: CategoryRow, query: string) => {
     setBusy(true)
     try {
-      await api(`/api/invoicing/categories/${c.id}${query}`, { method: 'DELETE' })
-      toast.success(query.includes('archive') ? 'Zarchiwizowano kategorię' : 'Usunięto kategorię')
+      await api(`${T.base}/${c.id}${query}`, { method: 'DELETE' })
+      toast.success(query.includes('archive') ? T.archived : T.deleted)
       setRemoving(null)
       await load()
     } catch (e) {
@@ -119,8 +163,8 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
   const setArchived = async (c: CategoryRow, archived: boolean) => {
     setBusy(true)
     try {
-      await api(`/api/invoicing/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ archived }) })
-      toast.success(archived ? 'Zarchiwizowano kategorię' : 'Przywrócono kategorię')
+      await api(`${T.base}/${c.id}`, { method: 'PUT', body: JSON.stringify({ archived }) })
+      toast.success(archived ? T.archived : T.restored)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -132,7 +176,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
   const setSpread = async (c: CategoryRow, mode: SpreadMode | null, months: number | null) => {
     setRows(rs => rs?.map(r => (r.id === c.id ? { ...r, cost_spread: mode, spread_months: months } : r)) ?? rs)
     try {
-      await api(`/api/invoicing/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ cost_spread: mode, spread_months: months }) })
+      await api(`${T.base}/${c.id}`, { method: 'PUT', body: JSON.stringify({ cost_spread: mode, spread_months: months }) })
       toast.success('Zapisano sposób rozłożenia kosztu')
     } catch (e) {
       toast.error((e as Error).message)
@@ -155,7 +199,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
         next.map((c, i) =>
           c.sort_order === (i + 1) * 10
             ? null
-            : api(`/api/invoicing/categories/${c.id}`, { method: 'PUT', body: JSON.stringify({ sort_order: (i + 1) * 10 }) }),
+            : api(`${T.base}/${c.id}`, { method: 'PUT', body: JSON.stringify({ sort_order: (i + 1) * 10 }) }),
         ),
       )
       await load()
@@ -168,14 +212,21 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Tags className="h-4 w-4" /> Kategorie faktur zakupowych i kosztowych
+          {isCat ? <Tags className="h-4 w-4" /> : <Layers className="h-4 w-4" />} {T.title}
         </CardTitle>
+        {isCat ? (
         <CardDescription>
           Każda firma ma własną listę. Kategorię wybierasz na fakturze zakupowej, a lista zakupów filtruje się po kategorii. Kategorii
           przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo archiwizujesz. Faktury nigdy nie są usuwane.
           Przy każdej kategorii ustawisz, jak liczyć koszt w zestawieniu kosztów ogólnych: jednorazowo, jako stały koszt miesięczny
           albo rozłożony na kilka miesięcy (np. polisa roczna na 12).
         </CardDescription>
+        ) : (
+          <CardDescription>
+            Zakres prac to trzecia lista przy fakturze zakupowej, obok kategorii i projektu (też przy pozycjach faktury „KILKA”). Każda firma
+            ma własną listę. Zakresu przypisanego do faktur nie da się po prostu skasować: zamieniasz go na inny albo archiwizujesz.
+          </CardDescription>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {rows === null ? (
@@ -183,7 +234,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
             <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
           </p>
         ) : active.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Brak aktywnych kategorii.{!readOnly && ' Dodaj pierwszą poniżej.'}</p>
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{T.empty}{!readOnly && ' Dodaj pierwszą poniżej.'}</p>
         ) : (
           <ul className="divide-y rounded-lg border">
             {active.map((c, i) => (
@@ -222,7 +273,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
                     </div>}
                     <CategoryBadge category={c} />
                     <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
-                    <div className="ml-auto flex items-center gap-2" title="Jak liczyć koszt w zestawieniu kosztów ogólnych">
+                    {isCat ? <div className="ml-auto flex items-center gap-2" title="Jak liczyć koszt w zestawieniu kosztów ogólnych">
                       {readOnly ? (
                         <span className="text-xs text-muted-foreground">
                           {c.cost_spread ? spreadText(c.cost_spread, c.spread_months) : spreadText(suggestSpread(c.name).mode, suggestSpread(c.name).months)}
@@ -237,7 +288,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
                           onChange={(m, n) => setSpread(c, m, n)}
                         />
                       )}
-                    </div>
+                    </div> : <div className="ml-auto" />}
                     {!readOnly && <div className="flex gap-1">
                       <Button
                         size="icon"
@@ -294,7 +345,7 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
           <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
             <Input
               className="h-9 max-w-xs"
-              placeholder="Nowa kategoria, np. Szkolenia"
+              placeholder={T.placeholder}
               value={newName}
               onChange={e => setNewName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && add()}
@@ -310,16 +361,16 @@ export function CategoriesSettingsTab({ companyId, readOnly = false }: { company
       <Dialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Kategoria „{removing?.name}” jest używana</DialogTitle>
+            <DialogTitle>{T.inUse(removing?.name ?? '')}</DialogTitle>
             <DialogDescription>
-              Ma ją {removing?.invoice_count} faktur(y). Faktury zostaną bez zmian, wybierz tylko, co zrobić z kategorią.
+              Ma ją {removing?.invoice_count} faktur(y). Faktury zostaną bez zmian, wybierz tylko, {T.what}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <p className="text-sm font-medium">Zamień na inną kategorię i usuń</p>
+            <p className="text-sm font-medium">{T.replace}</p>
             <Select value={replaceWith} onValueChange={setReplaceWith}>
               <SelectTrigger>
-                <SelectValue placeholder="Wybierz kategorię" />
+                <SelectValue placeholder={T.pick} />
               </SelectTrigger>
               <SelectContent>
                 {active

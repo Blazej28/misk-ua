@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Tags } from 'lucide-react'
+import { Layers, Tags } from 'lucide-react'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from './category-ui'
@@ -13,18 +13,24 @@ export function InvoiceCategoryPicker({
   companyId,
   initial,
   onChange,
+  kind = 'categories',
 }: {
   invoiceId: string
   companyId: string
   initial: string | null
   onChange?: (categoryId: string | null) => void
+  /** categories: kategoria kosztu (category_id); scopes: zakres prac (scope_id) */
+  kind?: 'categories' | 'scopes'
 }) {
+  const isCat = kind === 'categories'
+  const field = isCat ? 'category_id' : 'scope_id'
+  const noneLabel = isCat ? 'Bez kategorii' : 'Bez zakresu'
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [value, setValue] = useState(initial ?? 'none')
 
   useEffect(() => {
     let off = false
-    fetch(`/api/invoicing/categories?company_id=${companyId}`)
+    fetch(`/api/invoicing/${kind}?company_id=${companyId}`)
       .then(r => (r.ok ? r.json() : { categories: [] }))
       .then(d => {
         if (!off) setCategories(d.categories ?? [])
@@ -33,7 +39,7 @@ export function InvoiceCategoryPicker({
     return () => {
       off = true
     }
-  }, [companyId])
+  }, [companyId, kind])
 
   const change = async (v: string) => {
     const prev = value
@@ -42,10 +48,10 @@ export function InvoiceCategoryPicker({
       const res = await fetch(`/api/ksef/inbox/${invoiceId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category_id: v === 'none' ? null : v }),
+        body: JSON.stringify({ [field]: v === 'none' ? null : v }),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Nie zapisano kategorii')
-      toast.success('Zapisano kategorię')
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (isCat ? 'Nie zapisano kategorii' : 'Nie zapisano zakresu'))
+      toast.success(isCat ? 'Zapisano kategorię' : 'Zapisano zakres')
       onChange?.(v === 'none' ? null : v)
     } catch (e) {
       setValue(prev)
@@ -56,14 +62,15 @@ export function InvoiceCategoryPicker({
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 print:hidden">
       <span className="flex items-center gap-2 text-sm font-medium">
-        <Tags className="h-4 w-4 text-muted-foreground" /> Kategoria kosztu
+        {isCat ? <Tags className="h-4 w-4 text-muted-foreground" /> : <Layers className="h-4 w-4 text-muted-foreground" />}{' '}
+        {isCat ? 'Kategoria kosztu' : 'Zakres'}
       </span>
       <Select value={value} onValueChange={change}>
         <SelectTrigger className="h-9 w-[16rem]">
-          <SelectValue placeholder="Bez kategorii" />
+          <SelectValue placeholder={noneLabel} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="none">Bez kategorii</SelectItem>
+          <SelectItem value="none">{noneLabel}</SelectItem>
           {selectableCategories(categories, value).map(c => (
             <SelectItem key={c.id} value={c.id}>
               <span className="flex items-center gap-2">
@@ -74,8 +81,8 @@ export function InvoiceCategoryPicker({
           ))}
         </SelectContent>
       </Select>
-      <Link href="/settings/program#kategorie" className="text-xs text-primary hover:underline">
-        Edytuj kategorie
+      <Link href={isCat ? '/settings/program#kategorie' : '/settings/program#zakresy'} className="text-xs text-primary hover:underline">
+        {isCat ? 'Edytuj kategorie' : 'Edytuj zakresy'}
       </Link>
     </div>
   )

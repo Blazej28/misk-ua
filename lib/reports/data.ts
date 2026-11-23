@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { listCategories } from '@/lib/invoicing/categories'
+import { listScopes } from '@/lib/invoicing/scopes'
 import { resolveSpread, type CostItem } from './cost-spread'
 
 type Row = Record<string, unknown>
@@ -23,12 +24,12 @@ export const INVOICE_SPREAD_COLUMNS = 'cost_spread, spread_months, spread_start'
 
 /**
  * Koszty firmy do zestawień: faktury zakupowe netto (bez ukrytych i odrzuconych).
- * Faktura podzielona na pozycje daje osobny koszt dla każdej pozycji (z jej projektem i kategorią).
+ * Faktura podzielona na pozycje daje osobny koszt dla każdej pozycji (z jej projektem, kategorią i zakresem).
  * since: najstarsza data wystawienia (YYYY-MM-DD).
  */
 export async function loadCostItems(companyId: string, since: string) {
   const supabase = createServiceRoleClient()
-  const categories = await listCategories(companyId)
+  const [categories, scopes] = await Promise.all([listCategories(companyId), listScopes(companyId)])
   const { data: catSettings } = await supabase
     .from('invoice_categories')
     .select('id, cost_spread, spread_months')
@@ -39,7 +40,7 @@ export async function loadCostItems(companyId: string, since: string) {
   const invoices = await all((a, b) =>
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, issue_date, net_amount, category_id, project_id, cost_split, review_status, ' + INVOICE_SPREAD_COLUMNS)
+      .select('id, invoice_number, seller_name, issue_date, net_amount, category_id, scope_id, project_id, cost_split, review_status, ' + INVOICE_SPREAD_COLUMNS)
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', since)
@@ -56,7 +57,7 @@ export async function loadCostItems(companyId: string, since: string) {
       ...(await all((a, b) =>
         supabase
           .from('invoice_line_allocations')
-          .select('invoice_id, line_no, net_amount, category_id, project_id')
+          .select('invoice_id, line_no, net_amount, category_id, scope_id, project_id')
           .in('invoice_id', chunk)
           .order('invoice_id')
           .order('line_no')
@@ -72,7 +73,7 @@ export async function loadCostItems(companyId: string, since: string) {
   }
 
   const items: CostItem[] = []
-  const make = (inv: Row, net: number, categoryId: string | null, projectId: string | null): CostItem => {
+  const make = (inv: Row, net: number, categoryId: string | null, projectId: string | null, scopeId: string | null): CostItem => {
     const cat = categoryId ? catById.get(categoryId) : undefined
     const cs = categoryId ? settings.get(categoryId) : undefined
     const date = String(inv.issue_date)
@@ -84,6 +85,7 @@ export async function loadCostItems(companyId: string, since: string) {
       start: str(inv.spread_start) ?? date,
       net,
       category_id: categoryId,
+      scope_id: scopeId,
       project_id: projectId,
       spread: resolveSpread(
         { mode: str(inv.cost_spread), months: num(inv.spread_months) || null },
@@ -94,9 +96,9 @@ export async function loadCostItems(companyId: string, since: string) {
   for (const inv of live) {
     const ls = inv.cost_split ? linesByInvoice.get(String(inv.id)) : undefined
     if (ls?.length) {
-      for (const l of ls) items.push(make(inv, num(l.net_amount), str(l.category_id), str(l.project_id)))
+      for (const l of ls) items.push(make(inv, num(l.net_amount), str(l.category_id), str(l.project_id), str(l.scope_id)))
     } else {
-      items.push(make(inv, num(inv.net_amount), str(inv.category_id), str(inv.project_id)))
+      items.push(make(inv, num(inv.net_amount), str(inv.category_id), str(inv.project_id), str(inv.scope_id)))
     }
   }
   return {
@@ -106,6 +108,7 @@ export async function loadCostItems(companyId: string, since: string) {
       const eff = resolveSpread(null, { mode: str(cs?.cost_spread), months: num(cs?.spread_months) || null, name: c.name })
       return { id: c.id, name: c.name, color: c.color, archived: c.archived, spread: eff }
     }),
+    scopes: scopes.map(sc => ({ id: sc.id, name: sc.name, color: sc.color, archived: sc.archived })),
   }
 }
 

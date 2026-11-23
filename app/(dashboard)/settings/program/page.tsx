@@ -11,7 +11,7 @@ import { CategoriesSettingsTab } from '@/components/invoicing/categories-setting
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
- * (Właściciel, Administrator, superadmin). Na razie kategorie kosztów; kolejne sekcje dochodzą tutaj.
+ * (Właściciel, Administrator, superadmin). Kategorie kosztów i zakresy; kolejne sekcje dochodzą tutaj.
  */
 export default function ProgramSettingsPage() {
   const { activeCompany } = useApp()
@@ -61,6 +61,12 @@ export default function ProgramSettingsPage() {
         <section id="kategorie" className="scroll-mt-20 space-y-3">
           <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
           <CategoriesSettingsTab companyId={activeCompany.id} />
+        </section>
+      )}
+      {activeCompany && isAdmin && (
+        <section id="zakresy" className="scroll-mt-20 space-y-3">
+          <h2 className="text-lg font-semibold">Zakresy</h2>
+          <CategoriesSettingsTab companyId={activeCompany.id} kind="scopes" />
         </section>
       )}
     </div>

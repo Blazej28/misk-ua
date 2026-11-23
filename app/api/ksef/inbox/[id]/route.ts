@@ -93,6 +93,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     else return NextResponse.json({ error: 'Zła data początku okresu' }, { status: 400 })
   }
 
+  if (body.scope_id !== undefined) {
+    if (body.scope_id === null || body.scope_id === '') update.scope_id = null
+    else {
+      const { data: sc } = await supabase.from('invoice_scopes').select('company_id, archived_at').eq('id', String(body.scope_id)).maybeSingle()
+      if (!sc || sc.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 400 })
+      if (sc.archived_at) return NextResponse.json({ error: 'Ten zakres jest zarchiwizowany' }, { status: 400 })
+      update.scope_id = String(body.scope_id)
+    }
+  }
   if (body.category_id !== undefined) {
     if (body.category_id === null || body.category_id === '') {
       update.category_id = null

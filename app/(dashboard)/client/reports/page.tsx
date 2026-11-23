@@ -16,14 +16,18 @@ import { CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
 import { spreadText } from '@/components/invoicing/cost-spread-ui'
 import type { SpreadMode } from '@/lib/reports/cost-spread'
 
+interface Expenses {
+  total: number
+  invoiceCount: number
+  rows: { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number; share: number }[]
+}
+
 interface ReportData {
   period: { from: string; to: string; year: number }
   categories: { id: string; name: string; color: string; archived: boolean; spread: { mode: SpreadMode; months: number; source: string } }[]
-  expenses: {
-    total: number
-    invoiceCount: number
-    rows: { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number; share: number }[]
-  }
+  scopes?: { id: string; name: string; color: string; archived: boolean }[]
+  expenses: Expenses
+  expensesByScope?: Expenses
   projects: {
     rows: {
       id: string
@@ -129,6 +133,9 @@ export default function ClientReportsPage() {
   const [from, setFrom] = useState(presetRange('year')!.from)
   const [to, setTo] = useState(presetRange('year')!.to)
   const [year, setYear] = useState(thisYear)
+  // Zakres prac: filtr wydatków i kosztów ogólnych oraz grupowanie wydatków
+  const [scope, setScope] = useState('all')
+  const [groupBy, setGroupBy] = useState<'category' | 'scope'>('category')
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -138,7 +145,7 @@ export default function ClientReportsPage() {
     let off = false
     setLoading(true)
     setError(null)
-    const q = new URLSearchParams({ company_id: activeCompany.id, from, to, year: String(year) })
+    const q = new URLSearchParams({ company_id: activeCompany.id, from, to, year: String(year), scope })
     fetch(`/api/client/reports?${q}`, { cache: 'no-store' })
       .then(async r => {
         const d = await r.json().catch(() => ({}))
@@ -150,7 +157,7 @@ export default function ClientReportsPage() {
     return () => {
       off = true
     }
-  }, [activeCompany?.id, from, to, year])
+  }, [activeCompany?.id, from, to, year, scope])
 
   const choosePreset = (p: Preset) => {
     setPreset(p)
@@ -162,7 +169,32 @@ export default function ClientReportsPage() {
   }
 
   const catSpread = useMemo(() => new Map((data?.categories ?? []).map(c => [c.id, c.spread])), [data])
-  const expenseChart = useMemo(() => (data?.expenses.rows ?? []).slice(0, 12).map(r => ({ name: r.name, net: r.net })), [data])
+  const hasScopes = !!data?.scopes?.length
+  const byScope = groupBy === 'scope' && hasScopes && !!data?.expensesByScope
+  const exp: Expenses | undefined = data ? (byScope ? data.expensesByScope! : data.expenses) : undefined
+  const expenseChart = useMemo(() => (exp?.rows ?? []).slice(0, 12).map(r => ({ name: r.name, net: r.net })), [exp])
+  const scopeName = data?.scopes?.find(s => s.id === scope)?.name
+
+  const scopeFilter = hasScopes ? (
+    <Select value={scope} onValueChange={setScope}>
+      <SelectTrigger className="h-9 w-[12rem]" aria-label="Zakres">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">Wszystkie zakresy</SelectItem>
+        <SelectItem value="none">Bez zakresu</SelectItem>
+        {data!.scopes!.map(s => (
+          <SelectItem key={s.id} value={s.id}>
+            <span className="flex items-center gap-2">
+              <Dot color={s.color} />
+              {s.name}
+              {s.archived && <span className="text-xs text-muted-foreground">(archiwum)</span>}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ) : null
   const overheadChart = useMemo(
     () => (data?.overhead.months ?? []).map(m => ({ name: MONTHS[Number(m.month.slice(5, 7)) - 1], fixed: m.fixed, oneTime: m.oneTime })),
     [data],
@@ -191,7 +223,7 @@ export default function ClientReportsPage() {
       <Tabs defaultValue="expenses" className="space-y-4">
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="expenses" className="gap-1.5">
-            <PieChart className="h-4 w-4" /> Wydatki wg kategorii
+            <PieChart className="h-4 w-4" /> Wydatki
           </TabsTrigger>
           <TabsTrigger value="projects" className="gap-1.5">
             <FolderKanban className="h-4 w-4" /> Opłacalność projektów
@@ -220,18 +252,30 @@ export default function ClientReportsPage() {
             <Input type="date" className="h-9 w-[10rem]" value={from} onChange={e => (setPreset('custom'), setFrom(e.target.value))} aria-label="Od" />
             <span className="text-muted-foreground">–</span>
             <Input type="date" className="h-9 w-[10rem]" value={to} onChange={e => (setPreset('custom'), setTo(e.target.value))} aria-label="Do" />
+            {scopeFilter}
+            {hasScopes && (
+              <Select value={groupBy} onValueChange={v => setGroupBy(v as 'category' | 'scope')}>
+                <SelectTrigger className="h-9 w-[13rem]" aria-label="Grupowanie">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="category">Grupuj wg kategorii</SelectItem>
+                  <SelectItem value="scope">Grupuj wg zakresu</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
 
-          {data && (
+          {data && exp && (
             <>
               <div className="grid gap-3 sm:grid-cols-3">
-                <Stat label="Wydatki netto w okresie" value={money(data.expenses.total)} hint={`${data.expenses.invoiceCount} faktur zakupowych`} />
-                <Stat label="Na projekty" value={money(data.expenses.rows.reduce((s, r) => s + r.project, 0))} />
-                <Stat label="Koszty ogólne (bez projektu)" value={money(data.expenses.rows.reduce((s, r) => s + r.overhead, 0))} />
+                <Stat label="Wydatki netto w okresie" value={money(exp.total)} hint={`${exp.invoiceCount} faktur zakupowych`} />
+                <Stat label="Na projekty" value={money(exp.rows.reduce((s, r) => s + r.project, 0))} />
+                <Stat label="Koszty ogólne (bez projektu)" value={money(exp.rows.reduce((s, r) => s + r.overhead, 0))} />
               </div>
 
-              {data.expenses.rows.length === 0 ? (
+              {exp.rows.length === 0 ? (
                 <Card>
                   <CardContent className="p-8 text-center text-sm text-muted-foreground">Brak faktur zakupowych w wybranym okresie.</CardContent>
                 </Card>
@@ -240,7 +284,7 @@ export default function ClientReportsPage() {
                   <Card className="2xl:col-span-2">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-base">Na co idą pieniądze</CardTitle>
-                      <CardDescription>Największe kategorie, netto</CardDescription>
+                      <CardDescription>{byScope ? 'Największe zakresy, netto' : 'Największe kategorie, netto'}{scopeName ? ` · zakres: ${scopeName}` : ''}</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div style={{ height: Math.max(160, expenseChart.length * 34 + 20) }}>
@@ -259,13 +303,13 @@ export default function ClientReportsPage() {
 
                   <Card className="2xl:col-span-3">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Kategorie</CardTitle>
+                      <CardTitle className="text-base">{byScope ? 'Zakresy' : 'Kategorie'}</CardTitle>
                     </CardHeader>
                     <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Kategoria</TableHead>
+                            <TableHead>{byScope ? 'Zakres' : 'Kategoria'}</TableHead>
                             <TableHead className="text-right">Netto</TableHead>
                             <TableHead className="text-right">Udział</TableHead>
                             <TableHead className="hidden text-right md:table-cell">Projekty</TableHead>
@@ -274,7 +318,7 @@ export default function ClientReportsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {data.expenses.rows.map(r => (
+                          {exp.rows.map(r => (
                             <TableRow key={r.id}>
                               <TableCell className="whitespace-normal">
                                 <span className="flex items-center gap-2">
@@ -293,7 +337,7 @@ export default function ClientReportsPage() {
                         <TableFooter>
                           <TableRow>
                             <TableCell>Razem</TableCell>
-                            <TableCell className="text-right tabular-nums">{money(data.expenses.total)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{money(exp.total)}</TableCell>
                             <TableCell className="text-right">100%</TableCell>
                             <TableCell className="hidden md:table-cell" />
                             <TableCell className="hidden md:table-cell" />
@@ -305,7 +349,7 @@ export default function ClientReportsPage() {
                   </Card>
                 </div>
               )}
-              {data.expenses.rows.some(r => r.id === 'none') && (
+              {!byScope && exp.rows.some(r => r.id === 'none') && (
                 <p className="text-xs text-muted-foreground">
                   „Bez kategorii” to faktury, którym nie wybrano kategorii. Kategorię ustawisz na fakturze zakupowej albo na liście Zakupy.
                 </p>
@@ -445,6 +489,7 @@ export default function ClientReportsPage() {
                 ))}
               </SelectContent>
             </Select>
+            {scopeFilter}
             {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
           {data && (

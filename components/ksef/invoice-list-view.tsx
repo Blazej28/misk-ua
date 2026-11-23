@@ -104,6 +104,7 @@ export function InvoiceListView({
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
   const [categories, setCategories] = useState<CategoryRow[]>([])
+  const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [category, setCategory] = useState(searchParams.get('kat') || 'all')
   // „Niezapłacone” na liście zakupów: grupy według kontrahenta, w grupie od najbliższego terminu
   const groupBySeller = withCategories && unpaid
@@ -172,6 +173,12 @@ export function InvoiceListView({
       .then(r => (r.ok ? r.json() : { categories: [] }))
       .then(d => {
         if (!off) setCategories(d.categories ?? [])
+      })
+      .catch(() => {})
+    fetch(`/api/invoicing/scopes?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : { categories: [] }))
+      .then(d => {
+        if (!off) setScopes(d.categories ?? [])
       })
       .catch(() => {})
     return () => {
@@ -253,6 +260,22 @@ export function InvoiceListView({
       if (category !== 'all') fetchInvoices(pagination.page)
     } catch (e) {
       setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: prev } : i)))
+      toast.error((e as Error).message)
+    }
+  }
+
+  const changeScope = async (invoice: KsefImportedInvoice, scopeId: string | null) => {
+    const prev = invoice.scope_id ?? null
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, scope_id: scopeId } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope_id: scopeId }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Nie zapisano zakresu')
+    } catch (e) {
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, scope_id: prev } : i)))
       toast.error((e as Error).message)
     }
   }
@@ -602,6 +625,8 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
+        scopes={withCategories ? scopes : undefined}
+        onScopeChange={withCategories ? changeScope : undefined}
         projects={withCategories ? projects : undefined}
         onProjectChange={withCategories ? changeProject : undefined}
         onProjectCreate={withCategories ? createProjectFor : undefined}
