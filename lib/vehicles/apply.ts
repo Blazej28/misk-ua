@@ -25,3 +25,12 @@ export async function applyServiceEvent(
       .eq('id', vehicleId)
   }
 }
+
+/** Pola wpisu dla dołączonego dokumentu (musi być z tej samej firmy). null = dokument spoza firmy. */
+export async function documentFields(companyId: string, documentId: unknown): Promise<Record<string, unknown> | null> {
+  if (documentId === null || documentId === '') return { document_id: null }
+  if (typeof documentId !== 'string') return null
+  const { data } = await createServiceRoleClient().from('documents').select('company_id, file_url, file_name').eq('id', documentId).maybeSingle()
+  if (!data || data.company_id !== companyId) return null
+  return { document_id: documentId, receipt_url: data.file_url, receipt_name: data.file_name }
+}

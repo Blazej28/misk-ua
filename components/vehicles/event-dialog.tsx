@@ -33,6 +33,7 @@ export function VehicleEventDialog({
   const [f, setF] = useState({ kind: defaultKind as string, event_date: today(), odometer: '', liters: '', amount: '', station: '', notes: '', next_inspection_date: '' })
   const [fullTank, setFullTank] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
   useEffect(() => {
     if (!open) return
     setF({
@@ -46,13 +47,25 @@ export function VehicleEventDialog({
       next_inspection_date: '',
     })
     setFullTank(event?.full_tank ?? true)
+    setFile(null)
   }, [open, event, defaultKind])
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF(x => ({ ...x, [k]: e.target.value }))
 
   const save = async () => {
     setBusy(true)
     try {
-      const body = { ...f, full_tank: fullTank, ...(event ? { status: 'done' } : {}) }
+      // Załącznik (np. faktura z warsztatu) trafia do „Moje dokumenty” z autem i do wpisu
+      let documentId: string | undefined
+      if (file) {
+        const fd = new FormData()
+        fd.set('file', file)
+        fd.set('title', `${EVENT_LABEL[f.kind as EventKind] ?? 'Dokument'} ${f.event_date.split('-').reverse().join('.')}`)
+        const up = await fetch(`/api/vehicles/${vehicleId}/documents`, { method: 'POST', body: fd })
+        const ud = await up.json().catch(() => ({}))
+        if (!up.ok) throw new Error(ud.error || 'Nie wgrano pliku')
+        documentId = ud.document.id
+      }
+      const body = { ...f, full_tank: fullTank, ...(event ? { status: 'done' } : {}), ...(documentId ? { document_id: documentId } : {}) }
       const res = await fetch(event ? `/api/vehicles/events/${event.id}` : `/api/vehicles/${vehicleId}/events`, {
         method: event ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -129,6 +142,15 @@ export function VehicleEventDialog({
           <div className="col-span-2 space-y-1.5">
             <Label>Uwagi</Label>
             <Textarea rows={2} value={f.notes} onChange={set('notes')} />
+          </div>
+          <div className="col-span-2 space-y-1.5">
+            <Label>{event?.receipt_url ? 'Zmień załącznik (faktura, paragon, protokół)' : 'Załącznik (faktura, paragon, protokół) — opcjonalnie'}</Label>
+            <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+            {event?.receipt_url && !file && (
+              <a href={event.receipt_url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                Obecny załącznik: {event.receipt_name ?? 'otwórz'}
+              </a>
+            )}
           </div>
         </div>
         <DialogFooter>
