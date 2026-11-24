@@ -38,7 +38,7 @@ export default function NimdaLayout({
   // Loading state
   if (isLoading || !accessChecked) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+      <div className="dark min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin text-zinc-400 mx-auto mb-4" />
           <p className="text-zinc-400">Sprawdzanie uprawnień...</p>
@@ -50,7 +50,7 @@ export default function NimdaLayout({
   // Access denied - not super_admin
   if (currentUser?.role !== 'super_admin') {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+      <div className="dark min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
         <div className="text-center max-w-md mx-auto p-8">
           <ShieldAlert className="h-16 w-16 text-red-500 mx-auto mb-6" />
           <h1 className="text-2xl font-bold text-white mb-2">Brak dostępu</h1>
@@ -71,7 +71,7 @@ export default function NimdaLayout({
 
   // Access granted - render children
   return (
-    <div className="min-h-screen bg-zinc-950">
+    <div className="dark min-h-screen bg-zinc-950 text-zinc-100">
       {/* Header */}
       <header className="border-b border-zinc-800 bg-zinc-900/50 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

@@ -42,7 +42,7 @@ const pl = (n: number) => n.toLocaleString('pl-PL')
  * Tu jest cennik zużycia, licznik każdej firmy w miesiącu i skróty do faktur cyklicznych.
  */
 export default function BillingOverviewPage() {
-  const [month, setMonth] = useState(prevMonth())
+  const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -101,6 +101,14 @@ export default function BillingOverviewPage() {
             className="h-9 w-40 border-zinc-700 bg-zinc-900"
             aria-label="Miesiąc"
           />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setMonth(month === thisMonth() ? prevMonth() : thisMonth())}
+            className="border-zinc-700 bg-zinc-900"
+          >
+            {month === thisMonth() ? 'Poprzedni miesiąc' : 'Bieżący miesiąc'}
+          </Button>
           <Button variant="outline" size="sm" onClick={load} className="border-zinc-700 bg-zinc-900">
             <RefreshCw className="mr-2 h-4 w-4" /> Odśwież
           </Button>
