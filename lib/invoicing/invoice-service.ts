@@ -293,8 +293,47 @@ export async function sellerSnapshot(companyId: string) {
   }
 }
 
-/** Nadaje numer (jeśli faktura go nie ma) i zmienia status na „wystawiona”. */
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/**
+ * Nadaje numer (jeśli faktura go nie ma) i zmienia status na „wystawiona”.
+ * Jedno wystawienie naraz dla faktury (znacznik issuing_at): dwa równoległe żądania (podwójne kliknięcie,
+ * „TAK” na WhatsAppie i przycisk w aplikacji) pobierały wcześniej dwa numery z licznika, przez co jeden przepadał.
+ */
 export async function issueInvoice(invoiceId: string): Promise<{ number: string } | { error: string }> {
+  const supabase = createServiceRoleClient()
+  const now = new Date().toISOString()
+  const stale = new Date(Date.now() - 2 * 60_000).toISOString()
+  const { data: claimed, error: claimErr } = await supabase
+    .from('sales_invoices')
+    .update({ issuing_at: now })
+    .eq('id', invoiceId)
+    .or(`issuing_at.is.null,issuing_at.lt.${stale}`)
+    .select('id')
+  if (claimErr) {
+    // Baza bez migracji 051: działamy jak dawniej
+    console.error('[issueInvoice] blokada:', claimErr.message)
+    return issueInvoiceNow(invoiceId)
+  }
+  if (!claimed?.length) {
+    // Ktoś właśnie wystawia tę fakturę: czekamy na jego numer zamiast pobierać drugi
+    for (let i = 0; i < 30; i++) {
+      await sleep(500)
+      const { data: cur } = await supabase.from('sales_invoices').select('status, number, issuing_at').eq('id', invoiceId).maybeSingle()
+      if (!cur) return { error: 'Nie znaleziono faktury' }
+      if (cur.status === 'issued' && cur.number) return { number: cur.number as string }
+      if (!cur.issuing_at) return issueInvoice(invoiceId)
+    }
+    return { error: 'Faktura jest właśnie wystawiana – odśwież stronę za chwilę' }
+  }
+  try {
+    return await issueInvoiceNow(invoiceId)
+  } finally {
+    await supabase.from('sales_invoices').update({ issuing_at: null }).eq('id', invoiceId)
+  }
+}
+
+async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | { error: string }> {
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (!inv) return { error: 'Nie znaleziono faktury' }
