@@ -49,6 +49,7 @@ interface Settings {
 }
 
 interface NumberingInfo {
+  series?: { pattern: string; main: boolean; next: string; last: string | null; count: number }[]
   detected: {
     pattern: string
     reset: Settings['number_reset']
@@ -120,7 +121,7 @@ export default function InvoiceSettingsPage() {
         api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`),
       ])
       setSettings(s.settings)
-      setNumbering({ detected: s.detected, next_number: s.next_number, last_used_number: s.last_used_number, saved: s.saved })
+      setNumbering({ series: s.series, detected: s.detected, next_number: s.next_number, last_used_number: s.last_used_number, saved: s.saved })
       setAccounts(s.bank_accounts)
       setProducts(p.products)
     } catch (e) {
@@ -363,6 +364,27 @@ function NumberingTab({
             <Input value={s.correction_pattern} onChange={e => set('correction_pattern', e.target.value)} />
             <p className="text-xs text-muted-foreground">Np. {formatInvoiceNumber(s.correction_pattern, 1, today)}</p>
           </div>
+          {(info?.series ?? []).filter(x => !x.main).length > 0 && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Inne serie z historii KSeF</Label>
+              <ul className="space-y-1 text-sm">
+                {(info?.series ?? [])
+                  .filter(x => !x.main)
+                  .map(x => (
+                    <li key={x.pattern} className="flex flex-wrap gap-x-2">
+                      <span className="font-mono">{x.pattern}</span>
+                      <span className="text-muted-foreground">
+                        ostatnia {x.last ?? '—'} · następna {x.next}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">
+                Każda seria ma własny licznik. Na fakturze wybierasz ją w polu „Numeracja”. Domyślnie podpowiadamy serię ostatniej faktury
+                danego nabywcy.
+              </p>
+            </div>
+          )}
         </CardContent>
       </Card>
 

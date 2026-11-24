@@ -11,6 +11,7 @@ import {
 } from '@/lib/invoicing/numbering'
 import { normalizeBdo } from '@/lib/invoicing/bdo'
 import { detectFromKsef, previewNextNumber, usedSeqFloor } from '@/lib/invoicing/ksef-numbering'
+import { numberingContext, seriesOptions } from '@/lib/invoicing/number-series'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,8 +64,13 @@ export async function GET(request: NextRequest) {
 
   const today = new Date().toISOString().slice(0, 10)
   // Wzór wykryty z faktur sprzedaży w KSeF — domyślny, dopóki ustawienia nie są zapisane
-  const detected = await detectFromKsef(supabase, companyId!)
-  const base = detected ? { ...DEFAULTS, number_pattern: detected.pattern, number_reset: detected.reset } : DEFAULTS
+  const [detected, ctx] = await Promise.all([detectFromKsef(supabase, companyId!), numberingContext(companyId!)])
+  const base = {
+    ...DEFAULTS,
+    ...(detected ? { number_pattern: ctx.main.pattern, number_reset: ctx.main.reset } : {}),
+    // Seria korekt z historii (np. FKK/…), dopóki ustawienia nie są zapisane
+    correction_pattern: ctx.correction,
+  }
   const { logo_data: _logo, ...savedSettings } = (settings.data ?? {}) as Record<string, unknown>
   void _logo
   const s = { ...base, ...savedSettings, company_id: companyId } as typeof base & Record<string, unknown>
@@ -72,7 +78,9 @@ export async function GET(request: NextRequest) {
   const nextNumber = await previewNextNumber(supabase, companyId!, s.number_pattern, reset, today)
   const lastUsed = await usedSeqFloor(supabase, companyId!, s.number_pattern, reset, today, 'VAT')
   const c = (company.data ?? {}) as Record<string, unknown>
+  const series = await seriesOptions(companyId!, today, ctx).catch(() => [])
   return NextResponse.json({
+    series,
     settings: s,
     preview: formatInvoiceNumber(s.number_pattern, 1, today),
     detected,

@@ -1,8 +1,9 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
-import { formatInvoiceNumber, numberPeriod, DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, DEFAULT_PROFORMA_PATTERN, type NumberReset } from './numbering'
+import { formatInvoiceNumber, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
 import { getVatRate, isVatRateCode } from './vat'
-import { detectFromKsef, usedSeqFloor } from './ksef-numbering'
+import { usedSeqFloor } from './ksef-numbering'
+import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 
 /**
@@ -63,6 +64,8 @@ export interface InvoiceInput {
   self_billing?: boolean
   margin_procedure?: string | null
   notes?: string | null
+  /** Seria numeracji (wzór), gdy firma ma kilka, np. „OBE/{NR}/{MM}/{RRRR}”; brak = główna */
+  number_pattern?: string | null
   corrected_invoice_id?: string | null
   correction_type?: 'amount' | 'non_amount' | null
   correction_reason?: string | null
@@ -259,6 +262,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
       ? String(input.margin_procedure)
       : null,
     notes: str(input.notes),
+    number_pattern: kind === 'KOR' || kind === 'PRO' ? null : str(input.number_pattern)?.slice(0, 60) ?? null,
     corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,
     correction_type: isCorrection ? (input.correction_type === 'non_amount' ? 'non_amount' : 'amount') : null,
     correction_reason: isCorrection ? str(input.correction_reason) : null,
@@ -355,19 +359,17 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
   let number = inv.number as string | null
   let seq = inv.number_seq as number | null
   let period = inv.number_period as string | null
+  let numberSeries = (inv.number_series as string | null) ?? null
   if (!number) {
-    const { data: s } = await supabase.from('invoice_settings').select('*').eq('company_id', inv.company_id).maybeSingle()
-    // Bez zapisanych ustawień: kontynuujemy wzór wykryty z faktur sprzedaży w KSeF
-    const detected = s ? null : await detectFromKsef(supabase, String(inv.company_id))
-    const reset = ((s?.number_reset as NumberReset) ?? detected?.reset ?? 'monthly') as NumberReset
+    // Serie numeracji: z Ustawień faktur albo (bez ustawień) kontynuacja wzorów z faktur sprzedaży w KSeF
+    const ctx = await numberingContext(String(inv.company_id))
     const isKor = inv.kind === 'KOR'
     const isPro = inv.kind === 'PRO'
-    const series = isKor ? 'KOR' : isPro ? 'PRO' : 'VAT'
-    const pattern = isKor
-      ? s?.correction_pattern ?? DEFAULT_CORRECTION_PATTERN
-      : isPro
-        ? DEFAULT_PROFORMA_PATTERN
-        : s?.number_pattern ?? detected?.pattern ?? DEFAULT_NUMBER_PATTERN
+    const chosen = isKor || isPro ? null : resolveSeries(ctx, inv.number_pattern as string | null)
+    const reset = chosen?.reset ?? ctx.main.reset
+    const series = isKor ? 'KOR' : isPro ? 'PRO' : chosen!.key
+    const pattern = isKor ? ctx.correction : isPro ? DEFAULT_PROFORMA_PATTERN : chosen!.pattern
+    numberSeries = series
     period = numberPeriod(inv.issue_date, reset)
     // Do 5 prób, gdyby numer był już zajęty (np. wpisany ręcznie wcześniej)
     for (let attempt = 0; attempt < 5 && !number; attempt++) {
@@ -378,7 +380,8 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       })
       if (error) return { error: error.message }
       // Numer nie może być niższy niż już zajęte (faktury z KSeF, wcześniejsze w aplikacji)
-      const floor = await usedSeqFloor(supabase, String(inv.company_id), pattern, reset, inv.issue_date, series)
+      // (bez licznika: ten właśnie zwiększyliśmy, liczyłby się podwójnie i numer przeskakiwał o 1)
+      const floor = await usedSeqFloor(supabase, String(inv.company_id), pattern, reset, inv.issue_date, series, false)
       const seqNo = Math.max(Number(n), floor + 1)
       if (seqNo > Number(n)) {
         await supabase
@@ -410,6 +413,7 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       number,
       number_seq: seq,
       number_period: period,
+      number_series: numberSeries,
       seller,
       bank_account: account,
       updated_at: new Date().toISOString(),

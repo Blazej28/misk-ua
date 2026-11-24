@@ -152,7 +152,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
 
   // Jeśli to był ostatni numer w serii, zwalniamy go, żeby następna faktura dostała ten sam numer
   if (inv.number && inv.number_seq && inv.number_period) {
-    const series = inv.kind === 'KOR' ? 'KOR' : inv.kind === 'PRO' ? 'PRO' : 'VAT'
+    const series = (inv.number_series as string | null) ?? (inv.kind === 'KOR' ? 'KOR' : inv.kind === 'PRO' ? 'PRO' : 'VAT')
     await supabase
       .from('invoice_counters')
       .update({ last_number: Number(inv.number_seq) - 1, updated_at: new Date().toISOString() })

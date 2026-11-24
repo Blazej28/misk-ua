@@ -2,8 +2,8 @@ import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invoice-service'
 import { applyInvoiceProject, projectFields } from './projects'
-import { detectFromKsef, previewNextNumber } from './ksef-numbering'
-import { DEFAULT_NUMBER_PATTERN, type NumberReset } from './numbering'
+import { previewNextNumber } from './ksef-numbering'
+import { numberingContext, resolveSeries, suggestedSeries } from './number-series'
 import { cleanNip, isValidNip } from './validators'
 import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
 import type { ProtocolReading } from './protocol-ai'
@@ -378,6 +378,8 @@ export async function createProtocolDraft(opts: {
     buyer_email: buyer?.email ?? null,
     split_payment: !!buyer?.nip && grossApprox > MPP_THRESHOLD,
     notes: notes.slice(0, 1000),
+    // Seria numeracji jak na ostatniej fakturze dla tego nabywcy (np. OBE/… albo FMPP/…)
+    number_pattern: buyer?.nip ? await suggestedSeries(companyId, buyer.nip).catch(() => null) : null,
     items: reading.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: vatCode })),
   }
   const built = buildInvoice(input, false)
@@ -427,18 +429,15 @@ export async function createProtocolDraft(opts: {
 export async function draftSummary(invoiceId: string, warnings?: string[]): Promise<DraftSummary> {
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).single()
-  const [{ data: items }, { data: company }, project, { data: settings }] = await Promise.all([
+  const [{ data: items }, { data: company }, project] = await Promise.all([
     supabase.from('sales_invoice_items').select('*').eq('invoice_id', invoiceId).eq('is_before', false).order('position'),
     supabase.from('companies').select('name').eq('id', inv.company_id).maybeSingle(),
     inv.project_id ? supabase.from('projects').select('name').eq('id', inv.project_id).maybeSingle() : Promise.resolve({ data: null }),
-    supabase.from('invoice_settings').select('number_pattern, number_reset').eq('company_id', inv.company_id).maybeSingle(),
   ])
   let nextNumber: string | null = null
   try {
-    const detected = settings ? null : await detectFromKsef(supabase, inv.company_id)
-    const pattern = settings?.number_pattern ?? detected?.pattern ?? DEFAULT_NUMBER_PATTERN
-    const reset = (settings?.number_reset ?? detected?.reset ?? 'monthly') as NumberReset
-    nextNumber = await previewNextNumber(supabase, inv.company_id, pattern, reset, todayPl())
+    const ser = resolveSeries(await numberingContext(inv.company_id), inv.number_pattern)
+    nextNumber = await previewNextNumber(supabase, inv.company_id, ser.pattern, ser.reset, todayPl(), ser.key)
   } catch {
     nextNumber = null
   }

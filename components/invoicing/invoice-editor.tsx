@@ -80,6 +80,8 @@ type Form = {
   notes: string
   correction_type: 'amount' | 'non_amount'
   correction_reason: string
+  /** Seria numeracji (wzór); pusty = główna */
+  number_pattern: string
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -184,6 +186,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     notes: '',
     correction_type: 'amount',
     correction_reason: '',
+    number_pattern: '',
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
   const isCorrection = !!correctId || existing?.kind === 'KOR'
@@ -195,6 +198,31 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [advanceIds, setAdvanceIds] = useState<string[]>(fromAdvanceId ? [fromAdvanceId] : [])
   const isAdvance = !isCorrection && kind === 'ZAL'
   const isFinal = !isCorrection && kind === 'ROZ'
+
+  // Serie numeracji (np. FMPP/…, OBE/…, …/MM/RRRR): podpowiedź wg ostatniej faktury dla nabywcy
+  const [seriesList, setSeriesList] = useState<{ pattern: string; main: boolean; next: string; last: string | null }[]>([])
+  const [seriesTouched, setSeriesTouched] = useState(false)
+  useEffect(() => {
+    if (isCorrection || kind === 'PRO') return
+    let off = false
+    const t = setTimeout(() => {
+      const nip = f.buyer_id_type === 'NIP' ? f.buyer_nip.replace(/\D/g, '') : ''
+      api<{ series: { pattern: string; main: boolean; next: string; last: string | null }[]; suggested: string | null }>(
+        `/api/invoicing/numbering?company_id=${companyId}&issue_date=${f.issue_date}${nip.length === 10 ? `&buyer_nip=${nip}` : ''}`,
+      )
+        .then(r => {
+          if (off) return
+          setSeriesList(r.series)
+          if (!seriesTouched && !invoiceId) setF(p => ({ ...p, number_pattern: r.suggested ?? '' }))
+        })
+        .catch(() => {})
+    }, 400)
+    return () => {
+      off = true
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, f.buyer_nip, f.buyer_id_type, f.issue_date, isCorrection, kind])
 
   // Wczytanie ustawień, kont, katalogu i (opcjonalnie) faktury
   useEffect(() => {
@@ -224,6 +252,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
         const def = invoiceAccounts.find(a => a.is_default) ?? invoiceAccounts[0]
 
         const fromInvoice = (inv: SalesInvoice): Partial<Form> => ({
+          number_pattern: s((inv as { number_pattern?: string | null }).number_pattern),
           sale_date: s(inv.sale_date),
           place_of_issue: s(inv.place_of_issue),
           payment_method: inv.payment_method,
@@ -678,6 +707,32 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Label>Termin płatności</Label>
               <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
             </div>
+            {!isCorrection && kind !== 'PRO' && !existing?.number && seriesList.length > 1 && (
+              <div className="space-y-1.5">
+                <Label>Numeracja</Label>
+                <Select
+                  value={seriesList.find(x => x.pattern === f.number_pattern) ? f.number_pattern : seriesList.find(x => x.main)?.pattern ?? ''}
+                  onValueChange={v => {
+                    setSeriesTouched(true)
+                    set('number_pattern', seriesList.find(x => x.pattern === v)?.main ? '' : v)
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {seriesList.map(x => (
+                      <SelectItem key={x.pattern} value={x.pattern}>
+                        {x.next}
+                        {x.main ? ' (główna)' : ''}
+                        {x.last ? ` · ostatnia ${x.last}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Podpowiadamy serię, w której ten nabywca dostał ostatnią fakturę.</p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label>Miejsce wystawienia</Label>
               <Input value={f.place_of_issue} onChange={e => set('place_of_issue', e.target.value)} />

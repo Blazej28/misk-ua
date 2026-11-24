@@ -67,21 +67,23 @@ function templateOf(num: string, issueDate: string): { pattern: string; seq: num
   return { pattern: out.join(''), seq: Number(tok) }
 }
 
-export function detectNumbering(rows: Row[]): DetectedNumbering | null {
-  const parsed = rows
+type Parsed = { pattern: string; seq: number; number: string; date: string }
+
+function parseRows(rows: Row[]): Parsed[] {
+  return rows
     .filter(r => r.invoice_number && r.issue_date)
     .map(r => ({ ...templateOf(r.invoice_number!, r.issue_date!), number: r.invoice_number!, date: r.issue_date!.slice(0, 10) }))
-    .filter((r): r is { pattern: string; seq: number; number: string; date: string } => !!r.pattern)
-  if (!parsed.length) return null
+    .filter((r): r is Parsed => !!r.pattern)
+}
 
-  // Najczęstszy wzór (korekty z innym przedrostkiem odpadną)
-  const counts = new Map<string, number>()
-  for (const p of parsed) counts.set(p.pattern, (counts.get(p.pattern) ?? 0) + 1)
-  const pattern = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
-  const same = parsed.filter(p => p.pattern === pattern)
+/** Wzór numeracji, do którego należy numer (np. „FMPP/96/10/2026” → „FMPP/{NR}/{MM}/{RRRR}”). */
+export function patternOfNumber(num: string, issueDate: string): string | null {
+  return templateOf(num, issueDate)?.pattern ?? null
+}
 
-  // Sposób zerowania: numer 1–3 na początku miesiąca → co miesiąc; ciągłość między miesiącami lub
-  // wysokie numery w jednym miesiącu → co rok; bez roku we wzorze → ciągła.
+// Sposób zerowania: numer 1–3 na początku miesiąca → co miesiąc; ciągłość między miesiącami lub
+// wysokie numery w jednym miesiącu → co rok; bez roku we wzorze → ciągła.
+function resetFor(pattern: string, same: Parsed[]): NumberReset {
   const hasYear = /\{RR(RR)?\}/.test(pattern)
   const hasMonth = /\{MM\}/.test(pattern)
   let reset: NumberReset = hasYear ? 'yearly' : 'never'
@@ -99,16 +101,44 @@ export function detectNumbering(rows: Row[]): DetectedNumbering | null {
     if (restarts) reset = 'monthly'
     else if (!continues && mins.every(v => v <= 3)) reset = 'monthly'
   }
+  return reset
+}
 
+function summarize(pattern: string, same: Parsed[]): DetectedNumbering {
   const last = [...same].sort((a, b) => (a.date === b.date ? b.seq - a.seq : b.date.localeCompare(a.date)))[0]
   return {
     pattern,
-    reset,
+    reset: resetFor(pattern, same),
     last_number: last.seq,
     last_full_number: last.number,
     last_issue_date: last.date,
     sample_size: same.length,
   }
+}
+
+/** Zera wiodące nie tworzą osobnej serii: „OBE/02/…” i „OBE/12/…” to ta sama seria. */
+const seriesKeyOf = (pattern: string) => pattern.replace(/\{NR\d?\}/, '{NR}')
+
+export function detectNumbering(rows: Row[]): DetectedNumbering | null {
+  const all = detectAllSeries(rows)
+  return all[0] ?? null
+}
+
+/** Wszystkie serie numeracji z historii (najliczniejsza pierwsza), np. FMPP/…, OBE/…, FKK/…, …/MM/RRRR. */
+export function detectAllSeries(rows: Row[]): DetectedNumbering[] {
+  const parsed = parseRows(rows)
+  if (!parsed.length) return []
+  const groups = new Map<string, Parsed[]>()
+  for (const p of parsed) groups.set(seriesKeyOf(p.pattern), [...(groups.get(seriesKeyOf(p.pattern)) ?? []), p])
+  return [...groups.values()]
+    .map(list => {
+      // Wzór z najczęstszym zapisem numeru (np. z zerem wiodącym)
+      const counts = new Map<string, number>()
+      for (const p of list) counts.set(p.pattern, (counts.get(p.pattern) ?? 0) + 1)
+      const pattern = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+      return summarize(pattern, list)
+    })
+    .sort((a, b) => b.sample_size - a.sample_size || b.last_issue_date.localeCompare(a.last_issue_date))
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -141,7 +171,8 @@ export async function usedSeqFloor(
   pattern: string,
   reset: NumberReset,
   issueDate: string,
-  series: 'VAT' | 'KOR' | 'PRO',
+  series: string,
+  includeCounter = true,
 ): Promise<number> {
   const re = patternRegex(pattern, reset, issueDate)
   const period = numberPeriod(issueDate, reset)
@@ -171,6 +202,7 @@ export async function usedSeqFloor(
     const mm = r.number?.trim().match(re)
     if (mm) max = Math.max(max, Number(mm[1]))
   }
+  if (!includeCounter) return max
   const { data: c } = await supabase
     .from('invoice_counters')
     .select('last_number')
@@ -182,6 +214,17 @@ export async function usedSeqFloor(
 }
 
 /** Faktury sprzedaży z KSeF do wykrycia wzoru. */
+export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: string): Promise<DetectedNumbering[]> {
+  const { data } = await supabase
+    .from('ksef_imported_invoices')
+    .select('invoice_number, issue_date')
+    .eq('company_id', companyId)
+    .eq('subject_type', 'Subject1')
+    .order('issue_date', { ascending: false })
+    .limit(2000)
+  return detectAllSeries((data ?? []) as Row[])
+}
+
 export async function detectFromKsef(supabase: SupabaseClient, companyId: string): Promise<DetectedNumbering | null> {
   const { data } = await supabase
     .from('ksef_imported_invoices')
@@ -200,7 +243,8 @@ export async function previewNextNumber(
   pattern: string,
   reset: NumberReset,
   issueDate: string,
+  series = 'VAT',
 ): Promise<string> {
-  const floor = await usedSeqFloor(supabase, companyId, pattern, reset, issueDate, 'VAT')
+  const floor = await usedSeqFloor(supabase, companyId, pattern, reset, issueDate, series)
   return formatInvoiceNumber(pattern, floor + 1, issueDate)
 }
