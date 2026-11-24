@@ -222,11 +222,32 @@ export async function lastPkdCheck(companyId: string): Promise<PkdCheckResult | 
 }
 
 /**
- * Comiesięczne sprawdzenie (cron codzienny): firmy z kodami PKD, których ostatnie sprawdzenie jest starsze niż 30 dni
+ * Comiesięczne odświeżenie PKD z rejestrów i sprawdzenie (cron codzienny): firmy z kodami PKD, których ostatnie sprawdzenie jest starsze niż 30 dni
  * i które mają faktury sprzedaży. Najwyżej 2 firmy na uruchomienie, żeby zmieścić się w czasie crona.
  */
 export async function runMonthlyPkdChecks(deadline: number) {
   const supabase = createServiceRoleClient()
+  // 1) Odświeżenie PKD z CEIDG / KRS: firmy bez pobranych kodów albo pobranych ponad 30 dni temu (do 10 na raz)
+  let refreshed = 0
+  const stale = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const { data: toRefresh } = await supabase
+    .from('companies')
+    .select('id, nip')
+    .is('deleted_at', null)
+    .or(`pkd_updated_at.is.null,pkd_updated_at.lt.${stale}`)
+    .not('nip', 'is', null)
+    .order('pkd_updated_at', { ascending: true, nullsFirst: true })
+    .limit(10)
+  for (const c of toRefresh ?? []) {
+    if (Date.now() > deadline - 120_000) break
+    const r = await refreshCompanyPkd(c.id)
+    if (!r.saved) {
+      // Nie próbujemy codziennie firmy, której nie ma w rejestrze: zapisujemy datę próby
+      await supabase.from('companies').update({ pkd_updated_at: new Date().toISOString() }).eq('id', c.id)
+    } else refreshed++
+  }
+
+  // 2) Sprawdzenie AI usług z faktur
   const { data: companies, error } = await supabase
     .from('companies')
     .select('id, pkd_codes')
@@ -248,5 +269,5 @@ export async function runMonthlyPkdChecks(deadline: number) {
     await runPkdCheck(c.id, { trigger: 'cron' })
     checked++
   }
-  return { checked }
+  return { refreshed, checked }
 }
