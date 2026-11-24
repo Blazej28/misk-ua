@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Archive, ArrowLeft, FileText, Fuel, Gauge, Image as ImageIcon, Link2, Loader2, Pencil, Plus, Receipt, Shield, Trash2, Unlink, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -59,15 +60,27 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const [editEvent, setEditEvent] = useState<VehicleEvent | null>(null)
   const [attachOpen, setAttachOpen] = useState(false)
 
+  const router = useRouter()
+  const [loadError, setLoadError] = useState<string | null>(null)
+
   const load = useCallback(async () => {
     const res = await fetch(`/api/vehicles/${id}?year=${year}`)
     const j = await res.json().catch(() => ({}))
-    if (!res.ok) return toast.error(j.error || 'Nie udało się pobrać auta')
+    if (!res.ok) {
+      // Bez komunikatu w rogu: błąd pokazujemy na stronie (zamiast kręcącego się kółka)
+      setLoadError(res.status === 403 || res.status === 404 ? 'Tego auta nie ma w wybranej firmie albo nie masz dostępu do Pojazdów w tej firmie.' : j.error || 'Nie udało się pobrać auta')
+      return
+    }
+    setLoadError(null)
     setD(j)
   }, [id, year])
   useEffect(() => {
     load()
   }, [load])
+  // Zmiana firmy w nagłówku: auto innej firmy → wracamy do listy aut wybranej firmy
+  useEffect(() => {
+    if (d && activeCompany && d.vehicle.company_id !== activeCompany.id) router.replace('/client/vehicles')
+  }, [d, activeCompany, router])
 
   const removeEvent = async (e: VehicleEvent) => {
     if (!window.confirm(`Usunąć wpis „${EVENT_LABEL[e.kind]}” z ${pl(e.event_date)}? Paragon w „Moje dokumenty” i faktura zostają.`)) return
@@ -95,6 +108,23 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
     }
   }
 
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card>
+          <CardContent className="space-y-3 p-6">
+            <p className="font-semibold">Nie można otworzyć auta</p>
+            <p className="text-sm text-muted-foreground">{loadError}</p>
+            <Button size="sm" asChild>
+              <Link href="/client/vehicles">
+                <ArrowLeft className="mr-2 h-4 w-4" /> Lista aut
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
   if (!d || !activeCompany) {
     return (
       <div className="flex justify-center py-12">
