@@ -9,7 +9,6 @@ import { DataStoreProvider } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
 import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
-import { ClientPreviewBanner } from '@/components/client-preview-banner'
 
 // Lazy load heavy components
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
@@ -61,7 +60,6 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <div className="contents print:hidden">
             <AppHeader />
           </div>
-          <ClientPreviewBanner />
           <main className="flex-1 overflow-auto p-4 lg:px-8 lg:py-6 dashboard-main">
             <ModuleGate>{children}</ModuleGate>
           </main>
