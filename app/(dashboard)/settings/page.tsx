@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -19,7 +19,14 @@ export default function SettingsPage() {
   // Ustawienia faktur: dla osób z dostępem do faktur w wybranej firmie (wcześniej w menu bocznym)
   const canInvoices = isClient && !!activeCompany && !!access?.view.invoices
   
-  const settingsCards = [
+  const settingsCards: { id: string; title: string; description: string; icon: typeof Building2; href: string; badge?: string }[] = [
+    {
+      id: 'password',
+      title: 'Zmiana hasła',
+      description: 'Ustaw własne hasło do logowania, np. w miejsce tymczasowego',
+      icon: KeyRound,
+      href: '/settings/password',
+    },
     {
       id: 'company-data',
       title: 'Aktualizacja danych firmy',

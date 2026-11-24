@@ -42,6 +42,8 @@ function RegisterForm() {
   const [isFetchingGUS, setIsFetchingGUS] = useState(false)
   const [gusSource, setGusSource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Konto z tym adresem już jest (np. księgowa dodana wcześniej): pokaż przejście do logowania
+  const [emailTaken, setEmailTaken] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   // Forma prawna i opodatkowania firmy – od nich zależą moduły księgowości (KPiR / pełna księgowość, CIT)
   const [taxForm, setTaxForm] = useState<TaxFormValue>({
@@ -118,6 +120,7 @@ function RegisterForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setEmailTaken(false)
 
     // Validation
     if (formData.password !== formData.confirmPassword) {
@@ -161,6 +164,7 @@ function RegisterForm() {
       } else {
         const data = await response.json()
         setError(data.error || 'Nie udało się utworzyć konta')
+        setEmailTaken(data.code === 'email_taken')
       }
     } catch {
       setError('Wystąpił błąd podczas rejestracji')
@@ -288,7 +292,20 @@ function RegisterForm() {
 
           {error && (
             <Alert variant="destructive" className="mb-6">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>
+                {error}
+                {emailTaken && (
+                  <span className="mt-2 block">
+                    <Link
+                      href={nextParam ? `/login?next=${encodeURIComponent(nextParam)}` : '/login'}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Przejdź do logowania
+                    </Link>
+                    . Jeśli nie znasz hasła, poproś właściciela firmy lub administratora o nowe.
+                  </span>
+                )}
+              </AlertDescription>
             </Alert>
           )}
 

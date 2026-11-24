@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/session'
+
+export const dynamic = 'force-dynamic'
+
+// Proste ograniczenie prób zgadywania obecnego hasła (na instancję)
+const attempts = new Map<string, { count: number; until: number }>()
+const MAX_ATTEMPTS = 8
+const WINDOW_MS = 10 * 60 * 1000
+
+/**
+ * POST /api/auth/change-password
+ * Body: { currentPassword, newPassword }
+ * Zalogowana osoba zmienia własne hasło (np. tymczasowe nadane przez administratora).
+ */
+export async function POST(request: NextRequest) {
+  const sessionUser = await getSessionUser()
+  if (!sessionUser) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
+
+  let body: { currentPassword?: unknown; newPassword?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Nieprawidłowe żądanie' }, { status: 400 })
+  }
+  const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : ''
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
+
+  if (!currentPassword || !newPassword) {
+    return NextResponse.json({ error: 'Podaj obecne i nowe hasło' }, { status: 400 })
+  }
+  if (newPassword.length < 8) {
+    return NextResponse.json({ error: 'Nowe hasło musi mieć co najmniej 8 znaków' }, { status: 400 })
+  }
+  if (newPassword.length > 72) {
+    // bcrypt bierze pod uwagę tylko 72 bajty
+    return NextResponse.json({ error: 'Nowe hasło może mieć najwyżej 72 znaki' }, { status: 400 })
+  }
+  if (newPassword === currentPassword) {
+    return NextResponse.json({ error: 'Nowe hasło musi się różnić od obecnego' }, { status: 400 })
+  }
+
+  const key = sessionUser.id
+  const a = attempts.get(key)
+  if (a && a.until > Date.now() && a.count >= MAX_ATTEMPTS) {
+    return NextResponse.json({ error: 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.' }, { status: 429 })
+  }
+
+  const supabase = createServiceRoleClient()
+  const { data: user, error } = await supabase
+    .from('users')
+    .select('id, password_hash')
+    .eq('id', sessionUser.id)
+    .maybeSingle()
+  if (error) {
+    console.error('[auth/change-password] users query failed:', error.message)
+    return NextResponse.json({ error: 'Błąd serwera. Spróbuj za chwilę.' }, { status: 500 })
+  }
+  if (!user) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
+
+  const ok = !!user.password_hash && (await bcrypt.compare(currentPassword, user.password_hash))
+  if (!ok) {
+    const now = Date.now()
+    if (!a || a.until < now) attempts.set(key, { count: 1, until: now + WINDOW_MS })
+    else a.count++
+    return NextResponse.json({ error: 'Obecne hasło jest nieprawidłowe' }, { status: 400 })
+  }
+  attempts.delete(key)
+
+  const passwordHash = await bcrypt.hash(newPassword, 12)
+  const { error: updError } = await supabase
+    .from('users')
+    .update({ password_hash: passwordHash, updated_at: new Date().toISOString() })
+    .eq('id', user.id)
+  if (updError) {
+    console.error('[auth/change-password] update failed:', updError.message)
+    return NextResponse.json({ error: 'Nie udało się zmienić hasła' }, { status: 500 })
+  }
+  return NextResponse.json({ success: true })
+}
