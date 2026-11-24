@@ -26,6 +26,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const deadline = Date.now() + 50_000
+  // Sprawdzenie PKD (AI, długie) działa w osobnym wywołaniu z dłuższym limitem; nie czekamy na wynik
+  const pkd = fetch(new URL('/api/cron/pkd-check', request.nextUrl.origin), {
+    headers: { authorization: `Bearer ${secret}` },
+    signal: AbortSignal.timeout(3_000),
+  }).then(() => 'started').catch(() => 'started')
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
@@ -36,5 +41,6 @@ export async function GET(request: NextRequest) {
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
-  return NextResponse.json({ ok: true, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, vehicles, closedMonths })
+  const pkdCheck = await pkd
+  return NextResponse.json({ ok: true, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, vehicles, closedMonths })
 }

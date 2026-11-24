@@ -1,5 +1,6 @@
 import { normalizePhone } from '@/lib/phone'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
@@ -225,6 +226,8 @@ export async function POST(request: NextRequest) {
       }
       if (!companyError && newCompany) {
         companyId = newCompany.id
+        const createdId = newCompany.id as string
+        after(() => refreshCompanyPkd(createdId).then(() => undefined).catch(() => undefined))
 
         // Link user to company with selected role (owner/admin)
         const { data: lastCU } = await supabase

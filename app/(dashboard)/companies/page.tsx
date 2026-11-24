@@ -79,6 +79,7 @@ import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { ASSIGNABLE_ROLES, TEAM_ROLES } from '@/lib/team'
 import { TaxFormFields } from '@/components/company/tax-form-fields'
 import { TaxFormAnalysisDialog } from '@/components/company/tax-form-analysis'
+import { PkdPanel } from '@/components/company/pkd-panel'
 import {
   companyFormSummary,
   guessLegalForm,
@@ -792,6 +793,16 @@ export default function CompaniesPage() {
             </div>
           )}
         </div>
+
+        <PkdPanel
+          companyId={selectedCompany.id}
+          onMainChange={(pkd) => {
+            if (!pkd) return
+            setSelectedCompany({ ...selectedCompany, pkd_main: pkd })
+            setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, pkd_main: pkd } : c))
+            refreshCompanies?.().catch(() => {})
+          }}
+        />
 
         {/* Users Table */}
         <Card>

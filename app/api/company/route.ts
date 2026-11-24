@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
@@ -115,6 +116,9 @@ export async function POST(request: NextRequest) {
         error: 'Błąd podczas tworzenia firmy: ' + companyError.message 
       }, { status: 500 })
     }
+
+    // Wszystkie PKD z CEIDG / KRS (i główne PKD) – po wysłaniu odpowiedzi, żeby nie spowalniać zakładania firmy
+    after(() => refreshCompanyPkd(newCompany.id).then(() => undefined).catch(() => undefined))
 
     // Przypisz użytkownika do firmy jako właściciela (lub inną rolę)
     const companyUserId = `cu-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`

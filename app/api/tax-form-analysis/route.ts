@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { data: company, error } = await supabase
     .from('companies')
-    .select('id, name, legal_form, tax_form, ryczalt_rate, accounting_records, pkd_main, ip_box, vat_payer')
+    .select('id, name, legal_form, tax_form, ryczalt_rate, accounting_records, pkd_main, pkd_codes, ip_box, vat_payer')
     .eq('id', companyId!)
     .maybeSingle()
   if (error || !company) return NextResponse.json({ error: 'Nie znaleziono firmy' }, { status: 404 })
@@ -141,7 +141,7 @@ Format odpowiedzi:
 Na końcu jedno zdanie, że to analiza pomocnicza, a decyzję podejmuje księgowa z klientem.`
 
 function buildPrompt(
-  company: { name: string; legal_form: string | null; tax_form: string | null; ryczalt_rate: number | string | null; pkd_main: string | null; ip_box: boolean | null; vat_payer: boolean | null },
+  company: { name: string; pkd_codes?: unknown; legal_form: string | null; tax_form: string | null; ryczalt_rate: number | string | null; pkd_main: string | null; ip_box: boolean | null; vat_payer: boolean | null },
   result: CompareResult,
   meta: { dataSource: { months: number }; ryczaltHint: { rate: number; reason: string } | null },
   notes: string,
@@ -152,6 +152,7 @@ function buildPrompt(
     `Forma prawna: ${company.legal_form && company.legal_form in LEGAL_FORM_LABELS ? LEGAL_FORM_LABELS[company.legal_form as keyof typeof LEGAL_FORM_LABELS] : 'nie ustawiono'}`,
     `Obecna forma opodatkowania: ${COMPANY_TAX_FORM_LABELS[normalizeTaxForm(company.tax_form)]}${company.ryczalt_rate != null ? ` (stawka ${company.ryczalt_rate}%)` : ''}`,
     `Główne PKD: ${company.pkd_main ?? 'brak'}${meta.ryczaltHint ? ` – podpowiedź stawki ryczałtu ${meta.ryczaltHint.rate}% (${meta.ryczaltHint.reason})` : ''}`,
+    `Wszystkie PKD z rejestru: ${Array.isArray(company.pkd_codes) && company.pkd_codes.length ? (company.pkd_codes as { code: string; name: string | null }[]).map(k => k.name ? `${k.code} (${k.name})` : k.code).join('; ') : 'brak'}`,
     `Czynny VAT: ${company.vat_payer ? 'tak' : 'nie'}; IP Box zaznaczony: ${company.ip_box ? 'tak' : 'nie'}`,
     `Dane: ${meta.dataSource.months} z 12 ostatnich miesięcy ma zapisy w księdze; księgowa mogła poprawić kwoty.`,
     '',
