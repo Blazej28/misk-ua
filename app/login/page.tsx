@@ -126,7 +126,7 @@ function LoginInner() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-background">
       {/* Panel marki */}
-      <aside className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-sidebar px-10 py-10 text-sidebar-foreground xl:px-16">
+      <aside className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-sidebar px-10 py-[clamp(1rem,4vh,2.5rem)] text-sidebar-foreground xl:px-16">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-32 -top-32 h-[420px] w-[420px] rounded-full bg-sidebar-primary/20 blur-3xl"
@@ -136,9 +136,9 @@ function LoginInner() {
           className="pointer-events-none absolute -bottom-40 -left-24 h-[360px] w-[360px] rounded-full bg-sidebar-accent blur-3xl"
         />
 
-        <div className="relative flex w-full max-w-2xl flex-col items-center gap-6 text-center xl:gap-8 [@media(max-height:860px)]:gap-5">
+        <div className="relative flex w-full max-w-2xl flex-col items-center gap-[clamp(0.75rem,2.2vh,2rem)] text-center">
           {/* Logo z miękką poświatą */}
-          <div className="relative aspect-square w-[min(22rem,30vh)] xl:w-[min(25rem,33vh)] [@media(max-height:860px)]:w-[26vh]">
+          <div className="relative aspect-square w-[clamp(8rem,27vh,24rem)]">
             <div aria-hidden className="absolute inset-[8%] rounded-full bg-sky-200/35 blur-3xl" />
             <Image
               src="/images/logo-soft.png"
@@ -151,25 +151,25 @@ function LoginInner() {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-4xl font-semibold leading-[1.1] tracking-tight xl:text-[2.85rem] [@media(max-height:860px)]:text-3xl">
+            <h2 className="text-[clamp(1.5rem,4.2vh,2.85rem)] font-semibold leading-[1.1] tracking-tight">
               Księgowość Twojej firmy,
               <br />
               ułożona w&nbsp;jednym panelu.
             </h2>
-            <p className="text-lg text-sidebar-foreground/70 xl:text-xl [@media(max-height:860px)]:text-base">
+            <p className="text-[clamp(0.9rem,2vh,1.25rem)] text-sidebar-foreground/70">
               Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy.
             </p>
           </div>
 
-          <ul className="w-full max-w-xl space-y-4 text-left xl:space-y-5 [@media(max-height:860px)]:space-y-3">
+          <ul className="w-full max-w-xl space-y-[clamp(0.4rem,1.6vh,1.25rem)] text-left">
             {FEATURES.map(f => (
               <li key={f.title} className="flex gap-4">
-                <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary/20 text-sidebar-primary ring-1 ring-sidebar-primary/25">
+                <span className="mt-0.5 flex size-[clamp(2.25rem,4.4vh,2.75rem)] shrink-0 items-center justify-center rounded-xl bg-sidebar-primary/20 text-sidebar-primary ring-1 ring-sidebar-primary/25">
                   <f.icon className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="text-base font-semibold xl:text-lg">{f.title}</p>
-                  <p className="text-sm leading-relaxed text-sidebar-foreground/70 xl:text-base">{f.text}</p>
+                  <p className="text-[clamp(0.9rem,1.9vh,1.125rem)] font-semibold">{f.title}</p>
+                  <p className="text-[clamp(0.78rem,1.65vh,1rem)] leading-snug text-sidebar-foreground/70">{f.text}</p>
                 </div>
               </li>
             ))}
@@ -180,7 +180,7 @@ function LoginInner() {
             {TRUST.map(t => (
               <span
                 key={t}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-sidebar-foreground/85 xl:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[clamp(0.7rem,1.45vh,0.875rem)] font-medium text-sidebar-foreground/85"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-sidebar-primary" />
                 {t}
@@ -191,7 +191,7 @@ function LoginInner() {
       </aside>
 
       {/* Formularz */}
-      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
+      <main className="flex items-center justify-center px-4 py-[clamp(1rem,4vh,2.5rem)] sm:px-8">
         <div className="w-full max-w-[420px] space-y-6">
           {/* Logo na telefonie */}
           <div className="flex justify-center lg:hidden">
