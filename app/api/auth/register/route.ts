@@ -58,15 +58,16 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if user already exists
-    const { data: existingUser } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .single()
+    // ilike bez znaków specjalnych: w bazie e-mail bywa zapisany wielkimi literami (logowanie też porównuje bez wielkości liter)
+    const emailPattern = String(email).trim().replace(/[\\%_]/g, (m: string) => '\\' + m)
+    const { data: existingUsers } = await supabase.from('users').select('id').ilike('email', emailPattern).limit(1)
 
-    if (existingUser) {
+    if (existingUsers && existingUsers.length > 0) {
       return NextResponse.json(
-        { error: 'Użytkownik z tym adresem email już istnieje' },
+        {
+          error: 'Konto z tym adresem e-mail już istnieje. Zaloguj się na nie (zaproszenie przyjmiesz po zalogowaniu).',
+          code: 'email_taken',
+        },
         { status: 409 }
       )
     }
