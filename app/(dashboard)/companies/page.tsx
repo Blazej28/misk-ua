@@ -1034,7 +1034,7 @@ export default function CompaniesPage() {
 
         {/* Edit Company Dialog */}
         <Dialog open={isEditCompanyDialogOpen} onOpenChange={setIsEditCompanyDialogOpen}>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
             <DialogHeader>
               <DialogTitle>Uaktualnij firmę</DialogTitle>
               <DialogDescription>
@@ -1370,7 +1370,7 @@ export default function CompaniesPage() {
 
       {/* Add Company Dialog */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>Dodaj nową firmę</DialogTitle>
             <DialogDescription>

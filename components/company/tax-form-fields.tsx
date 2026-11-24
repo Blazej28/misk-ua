@@ -81,14 +81,14 @@ export function TaxFormFields({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-[1fr_10rem] gap-4">
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_9rem] gap-4">
+      <div className="space-y-2 min-w-0">
         <Label htmlFor={`${idPrefix}-legal`}>Forma prawna</Label>
         <Select
           value={value.legal_form ?? NONE}
           onValueChange={(v) => apply({ legal_form: v === NONE ? null : (v as LegalForm) })}
         >
-          <SelectTrigger id={`${idPrefix}-legal`}>
+          <SelectTrigger id={`${idPrefix}-legal`} className="w-full min-w-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -99,7 +99,7 @@ export function TaxFormFields({
           </SelectContent>
         </Select>
       </div>
-      <div className="space-y-2">
+      <div className="space-y-2 min-w-0">
         <Label htmlFor={`${idPrefix}-pkd`}>Główne PKD</Label>
         <Input
           id={`${idPrefix}-pkd`}
@@ -111,14 +111,14 @@ export function TaxFormFields({
       </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+        <div className="space-y-2 min-w-0">
           <Label htmlFor={`${idPrefix}-form`}>Forma opodatkowania</Label>
           <Select
             value={value.tax_form}
             onValueChange={(v) => apply({ tax_form: v as CompanyTaxForm })}
           >
-            <SelectTrigger id={`${idPrefix}-form`}>
+            <SelectTrigger id={`${idPrefix}-form`} className="w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -136,13 +136,13 @@ export function TaxFormFields({
         </div>
 
         {value.tax_form === 'ryczalt' ? (
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <Label htmlFor={`${idPrefix}-rate`}>Stawka ryczałtu</Label>
             <Select
               value={value.ryczalt_rate != null ? String(value.ryczalt_rate) : NONE}
               onValueChange={(v) => apply({ ryczalt_rate: v === NONE ? null : Number(v) })}
             >
-              <SelectTrigger id={`${idPrefix}-rate`}>
+              <SelectTrigger id={`${idPrefix}-rate`} className="w-full min-w-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -154,14 +154,14 @@ export function TaxFormFields({
             </Select>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <Label htmlFor={`${idPrefix}-records`}>Forma ewidencji</Label>
             <Select
               value={value.accounting_records ?? NONE}
               onValueChange={(v) => apply({ accounting_records: v === NONE ? null : (v as AccountingRecords) })}
               disabled={recordOptions.length <= 1}
             >
-              <SelectTrigger id={`${idPrefix}-records`}>
+              <SelectTrigger id={`${idPrefix}-records`} className="w-full min-w-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
