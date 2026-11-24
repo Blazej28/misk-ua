@@ -39,7 +39,6 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   ChevronRight,
   Mail,
   Sparkles,
-  Lock,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -74,11 +73,10 @@ import type { ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { currentUser, viewMode, setViewMode, clientPreview, setClientPreview, activeCompany, activeRole, userCompanies } = useApp()
+  const { currentUser, viewMode, setViewMode, activeCompany, activeRole, userCompanies } = useApp()
   
   // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (wspólny licznik z nagłówkiem)
   const messageCounts = useUnreadMessages(activeCompany?.id)
@@ -254,26 +252,21 @@ export function AppSidebar() {
   // Pokazujemy tylko to, do czego osoba ma dostęp w wybranej firmie; puste grupy znikają.
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
-  const canOpen = (item: ClientNavItem) =>
-    item.siMsk
-      ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
-      : !item.area || (companyAccess?.view[item.area] ?? false)
-  // Podgląd jako klient: menu jak u właściciela firmy. Sekcje, do których księgowa nie ma dostępu,
-  // są widoczne, ale zablokowane (kłódka) – podgląd nie daje nowych uprawnień.
-  const isLocked = (item: ClientNavItem) => clientPreview && !canOpen(item)
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => (clientPreview || canOpen(item)) && moduleVisible(item.href)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href)),
     }))
     .filter(group => group.items.length > 0)
-  const visibleTopItems = clientTopItems.filter(item => moduleVisible(item.href) && (clientPreview || canOpen(item)))
-  const showLockedInfo = (item: ClientNavItem) =>
-    toast.info(`Klient widzi tu sekcję „${item.title}”.`, {
-      description: 'W podglądzie jej nie otworzysz, bo Twoja rola w tej firmie nie ma do niej dostępu.',
-    })
+  const visibleTopItems = clientTopItems.filter(item =>
+    !moduleVisible(item.href)
+      ? false
+      : item.siMsk
+      ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
+      : !item.area || (companyAccess?.view[item.area] ?? false),
+  )
 
-  const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)].filter(item => !isLocked(item))
+  const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)]
 
   const managementNavItems = [
     { 
@@ -391,13 +384,7 @@ export function AppSidebar() {
       <SidebarContent>
         {/* Przełącznik trybów: Superadmin / Księgowa / Użytkownik (tylko tryby, do których konto ma prawo) */}
         <SidebarGroup className="pb-0">
-          <ModeSwitcher
-            role={currentUser?.role}
-            companyAccountant={currentUser?.company_accountant}
-            current={clientPreview ? 'preview' : viewMode}
-            onSelect={setViewMode}
-            onPreview={() => setClientPreview(true)}
-          />
+          <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>
         {viewMode === 'accountant' && (
           <SidebarGroup>
@@ -474,15 +461,7 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
-                {visibleTopItems.map((item) => isLocked(item) ? (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton className="nav-item opacity-60" onClick={() => showLockedInfo(item)} title="Klient to widzi; w podglądzie zablokowane">
-                      <item.icon className="h-4 w-4" />
-                      <span className="flex-1 truncate">{item.title}</span>
-                      <Lock className="h-3.5 w-3.5 shrink-0" />
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ) : (
+                {visibleTopItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       asChild
@@ -526,17 +505,7 @@ export function AppSidebar() {
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <SidebarMenuSub className="nav-sub">
-                            {group.items.map((item) => isLocked(item) ? (
-                              <SidebarMenuSubItem key={item.href}>
-                                <SidebarMenuSubButton asChild className="nav-subitem opacity-60">
-                                  <button type="button" onClick={() => showLockedInfo(item)} title="Klient to widzi; w podglądzie zablokowane">
-                                    <item.icon className="h-4 w-4" />
-                                    <span className="flex-1 truncate text-left">{item.title}</span>
-                                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                                  </button>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
-                            ) : (
+                            {group.items.map((item) => (
                               <SidebarMenuSubItem key={item.href}>
                                 <SidebarMenuSubButton
                                   asChild

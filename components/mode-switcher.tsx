@@ -1,8 +1,7 @@
 'use client'
 
-import { Fragment } from 'react'
 import { useRouter } from 'next/navigation'
-import { Briefcase, Check, ChevronsUpDown, Eye, Shield, User } from 'lucide-react'
+import { Briefcase, Check, ChevronsUpDown, Shield, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -12,15 +11,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { canUseAccountantMode, writeClientPreview, writeViewMode, type ViewMode } from '@/lib/view-mode'
+import { canUseAccountantMode, writeViewMode, type ViewMode } from '@/lib/view-mode'
 
-type Mode = ViewMode | 'superadmin' | 'preview'
+type Mode = ViewMode | 'superadmin'
 
 const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = {
   superadmin: { label: 'Panel superadmina', hint: 'Zarządzanie platformą', icon: Shield },
   accountant: { label: 'Tryb księgowej', hint: 'Klienci, zatwierdzenia, podatki', icon: Briefcase },
   client: { label: 'Tryb użytkownika', hint: 'Panel klienta firmy', icon: User },
-  preview: { label: 'Podgląd jako klient', hint: 'Tak widzi aplikację Twój klient', icon: Eye },
 }
 
 /**
@@ -34,7 +32,6 @@ export function ModeSwitcher({
   companyAccountant,
   current,
   onSelect,
-  onPreview,
   variant = 'sidebar',
 }: {
   role: string | null | undefined
@@ -43,8 +40,6 @@ export function ModeSwitcher({
   current: Mode
   /** W panelu (AppProvider) przekazujemy setViewMode; poza nim wystarczy zapis wyboru i przejście. */
   onSelect?: (mode: ViewMode) => void
-  /** W panelu: włączenie podglądu jako klient (setClientPreview z AppProvider). */
-  onPreview?: () => void
   variant?: 'sidebar' | 'dark'
 }) {
   const router = useRouter()
@@ -56,8 +51,6 @@ export function ModeSwitcher({
     ...(isSuperAdmin ? (['superadmin'] as Mode[]) : []),
     ...(canAccountant ? (['accountant'] as Mode[]) : []),
     'client',
-    // Podgląd pełnego panelu klienta, np. żeby pokazać aplikację klientom biura
-    ...(canAccountant ? (['preview'] as Mode[]) : []),
   ]
 
   const choose = (mode: Mode) => {
@@ -66,15 +59,7 @@ export function ModeSwitcher({
       router.push('/nimda')
       return
     }
-    if (mode === 'preview') {
-      writeViewMode('client')
-      writeClientPreview(true)
-      onPreview?.()
-      router.push('/client')
-      return
-    }
     writeViewMode(mode)
-    writeClientPreview(false)
     onSelect?.(mode)
     router.push(mode === 'client' ? '/client' : '/')
   }
@@ -94,7 +79,7 @@ export function ModeSwitcher({
               : 'border-sidebar-border bg-sidebar-accent/50 text-sidebar-foreground hover:bg-sidebar-accent',
           )}
         >
-          <Cur className={cn('h-4 w-4 shrink-0', current === 'superadmin' && 'text-amber-500', current === 'preview' && 'text-emerald-400')} />
+          <Cur className={cn('h-4 w-4 shrink-0', current === 'superadmin' && 'text-amber-500')} />
           <span className="min-w-0 flex-1 truncate">{MODES[current].label}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </button>
@@ -105,17 +90,14 @@ export function ModeSwitcher({
         {available.map(mode => {
           const M = MODES[mode]
           return (
-            <Fragment key={mode}>
-            {mode === 'preview' && <DropdownMenuSeparator />}
-            <DropdownMenuItem onClick={() => choose(mode)} className="flex cursor-pointer items-center gap-2.5">
-              <M.icon className={cn('h-4 w-4 shrink-0', mode === 'superadmin' && 'text-amber-500', mode === 'preview' && 'text-primary')} />
+            <DropdownMenuItem key={mode} onClick={() => choose(mode)} className="flex cursor-pointer items-center gap-2.5">
+              <M.icon className={cn('h-4 w-4 shrink-0', mode === 'superadmin' && 'text-amber-500')} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{M.label}</span>
                 <span className="text-xs text-muted-foreground">{M.hint}</span>
               </span>
               {mode === current && <Check className="h-4 w-4 shrink-0 text-primary" />}
             </DropdownMenuItem>
-            </Fragment>
           )
         })}
       </DropdownMenuContent>
