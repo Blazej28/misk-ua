@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest'
+import { contractUpdate, dueSignatureReminder, matchWorker, signatureReminderMessage } from '@/lib/hr/contracts/sign'
+import { toHrReading } from '@/lib/hr/contracts/ai'
+
+const workers = [
+  { id: 'a', first_name: 'Jan', last_name: 'Kowalski', pesel: '90010112345', contract_number: 'UZ/1/2026' },
+  { id: 'b', first_name: 'Anna', last_name: 'Kowalska', pesel: null, contract_number: 'UZ/2/2026' },
+  { id: 'c', first_name: 'Ołeksandr', last_name: 'Popov', pesel: null, contract_number: null },
+  { id: 'd', first_name: 'Piotr', last_name: 'Nowak-Łęcki', pesel: null, contract_number: null },
+  { id: 'e', first_name: 'Adam', last_name: 'Nowak', pesel: null, contract_number: null },
+  { id: 'f', first_name: 'Ewa', last_name: 'Nowak', pesel: null, contract_number: null },
+]
+
+describe('dopasowanie umowy do osoby', () => {
+  it('PESEL jest pewny', () => {
+    expect(matchWorker({ pesel: '90010112345', first_name: 'Jan', last_name: 'Kowalski' }, workers)).toMatchObject({ worker_id: 'a', sure: true, reason: 'PESEL' })
+  })
+  it('PESEL z innym nazwiskiem wymaga potwierdzenia', () => {
+    expect(matchWorker({ pesel: '90010112345', first_name: 'Anna', last_name: 'Kowalska' }, workers)).toMatchObject({ worker_id: 'a', sure: false })
+  })
+  it('numer umowy, bez względu na spacje i wielkość liter', () => {
+    expect(matchWorker({ contract_number: 'uz 2 / 2026' }, workers)).toMatchObject({ worker_id: 'b', sure: true })
+  })
+  it('imię i nazwisko bez polskich znaków, nazwisko dwuczłonowe', () => {
+    expect(matchWorker({ first_name: 'PIOTR', last_name: 'Nowak-Lecki' }, workers)).toMatchObject({ worker_id: 'd', sure: true })
+    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popov' }, workers)).toMatchObject({ worker_id: 'c', sure: true })
+  })
+  it('inna pisownia (transliteracja) jest niepewna', () => {
+    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popow' }, workers)).toMatchObject({ worker_id: 'c', sure: false })
+  })
+  it('samo nazwisko kilku osób = brak dopasowania', () => {
+    expect(matchWorker({ last_name: 'Nowak' }, workers).worker_id).toBeNull()
+    expect(matchWorker({ first_name: 'Ewa', last_name: 'Nowak' }, workers)).toMatchObject({ worker_id: 'f', sure: true })
+  })
+  it('nazwa pliku jako ostatnia podpowiedź', () => {
+    expect(matchWorker({ file_name: 'umowa_kowalska_2026.pdf' }, workers)).toMatchObject({ worker_id: 'b', sure: false })
+    expect(matchWorker({ file_name: 'skan001.pdf' }, workers).worker_id).toBeNull()
+  })
+})
+
+describe('dane umowy do kartoteki', () => {
+  const cur = { contract_number: 'UZ/1/2026', contract_date: null, contract_start: '2026-10-01', contract_end: null, hourly_rate: 31.4 }
+  it('nowsza umowa nadpisuje numer, daty i stawkę', () => {
+    const r = contractUpdate(cur, { contract_number: 'UZ/9/2026', contract_date: '2026-11-20', contract_start: '2026-12-01', contract_end: '2027-05-31', hourly_rate: 32 })
+    expect(r.older).toBe(false)
+    expect(r.update).toEqual({ contract_number: 'UZ/9/2026', contract_date: '2026-11-20', contract_start: '2026-12-01', contract_end: '2027-05-31', hourly_rate: 32 })
+  })
+  it('starsza umowa uzupełnia tylko puste pola', () => {
+    const r = contractUpdate(cur, { contract_number: 'UZ/0/2025', contract_date: '2025-01-02', contract_start: '2025-01-02', contract_end: '2025-12-31', hourly_rate: 28 })
+    expect(r.older).toBe(true)
+    expect(r.update).toEqual({ contract_date: '2025-01-02', contract_end: '2025-12-31' })
+  })
+  it('brak daty rozpoczęcia = data zawarcia', () => {
+    expect(contractUpdate({}, { contract_date: '2026-11-03' }).update).toEqual({ contract_date: '2026-11-03', contract_start: '2026-11-03' })
+  })
+})
+
+describe('przypomnienia o podpisie', () => {
+  const now = Date.parse('2026-11-24T07:00:00Z')
+  it('co 3 dni, dopóki nie ma skanu', () => {
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: '2026-11-23T07:00:00Z' }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: '2026-11-21T07:30:00Z' }, now)).toBe(true)
+    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: '2026-11-01T00:00:00Z', contract_sign_reminder_sent_at: '2026-11-22T07:00:00Z' }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: '2026-11-01T00:00:00Z' }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: null }, now)).toBe(false)
+  })
+  it('treść zbiorcza z podziałem na „do podpisu” i „bez skanu”', () => {
+    const m = signatureReminderMessage([
+      { first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' },
+      { first_name: 'Anna', last_name: 'Kowalska', contract_sign_status: 'to_sign' },
+      { first_name: 'Ewa', last_name: 'Nowak', contract_sign_status: 'signed' },
+    ])
+    expect(m.title).toBe('3 umowy czekają na podpis lub skan')
+    expect(m.body).toContain('Do podpisu przez pracownika i właściciela: Jan Kowalski, Anna Kowalska.')
+    expect(m.body).toContain('bez skanu w programie: Ewa Nowak.')
+    expect(signatureReminderMessage(Array(5).fill({ first_name: 'A', last_name: 'B', contract_sign_status: 'to_sign' })).title).toBe('5 umów czeka na podpis lub skan')
+  })
+})
+
+describe('odczyt AI dokumentu kadrowego', () => {
+  it('zajęcie komornicze jest zawsze ważne, z terminem i krokami', () => {
+    const r = toHrReading({
+      doc_kind: 'garnishment',
+      is_contract: false,
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      pesel: '900101-12345',
+      summary: 'Zajęcie wynagrodzenia, Komornik Sądowy, sygn. KM 123/26, dług 12 400 zł.',
+      actions: ['Odpowiedz komornikowi w 7 dni', 'Potrącaj z zachowaniem kwoty wolnej'],
+      deadline: '2026-12-01',
+      important: false,
+      signatures: 'none',
+      confidence: 0.9,
+    })!
+    expect(r.important).toBe(true)
+    expect(r.pesel).toBe('90010112345')
+    expect(r.deadline).toBe('2026-12-01')
+    expect(r.actions).toHaveLength(2)
+    expect(r.is_contract).toBe(false)
+  })
+  it('umowa: podpisy obu stron, zła data końca jest odrzucana', () => {
+    const r = toHrReading({ doc_kind: 'contract', contract_start: '2026-12-01', contract_end: '2026-11-01', signatures: 'both', hourly_rate: 31.4, deadline: 'jutro' })!
+    expect(r.is_contract).toBe(true)
+    expect(r.signed_by_both).toBe(true)
+    expect(r.contract_end).toBeNull()
+    expect(r.deadline).toBeNull()
+    expect(r.important).toBe(false)
+  })
+  it('nieznany rodzaj = inny', () => {
+    expect(toHrReading({ doc_kind: 'faktura' })!.doc_kind).toBe('other')
+  })
+})

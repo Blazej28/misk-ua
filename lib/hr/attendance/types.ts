@@ -27,6 +27,8 @@ export interface Worker {
   notes: string | null
   medical_exam_date: string | null
   medical_exam_valid_until: string | null
+  contract_sign_status?: 'to_sign' | 'signed' | 'scanned' | null
+  contract_sign_since?: string | null
 }
 
 export interface AttendanceMonth {

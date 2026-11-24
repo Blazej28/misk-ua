@@ -5,13 +5,17 @@ import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { MONTHS_PL, defaultIssueDate, parsePeriod } from '@/lib/hr/attendance/calendar'
 import { billNumber } from '@/lib/hr/attendance/types'
+import { KINDS } from '@/lib/hr/documents/kinds'
+import { readHrDocument } from '@/lib/hr/contracts/ai'
+import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 /** Pliki zleceniobiorców leżą w tym samym prywatnym magazynie co załączniki faktur, pod hr/<firma>/<osoba>/. */
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
-const KINDS = ['contract', 'annex', 'pit2', 'statement', 'id', 'medical', 'other']
+const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at'
 
 function safeName(name: string) {
   const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
@@ -60,7 +64,7 @@ export async function GET(request: NextRequest) {
     if (auth.error) return auth.error
     let q = supabase
       .from('attendance_worker_documents')
-      .select('id, worker_id, name, kind, mime_type, size_bytes, created_at')
+      .select(DOC_COLUMNS)
       .eq('company_id', companyId)
     const kind = sp.get('kind')
     if (kind && KINDS.includes(kind)) q = q.eq('kind', kind)
@@ -75,7 +79,7 @@ export async function GET(request: NextRequest) {
   const [{ data: files }, { data: months }, { data: people }] = await Promise.all([
     supabase
       .from('attendance_worker_documents')
-      .select('id, name, kind, mime_type, size_bytes, created_at')
+      .select(DOC_COLUMNS)
       .eq('worker_id', workerId!)
       .order('created_at', { ascending: false }),
     supabase
@@ -131,7 +135,9 @@ export async function POST(request: NextRequest) {
   if (body.action === 'confirm') {
     const path = String(body.path ?? '')
     if (!path.startsWith(prefix) || path.includes('..')) return jsonError(400, 'Nieprawidłowa ścieżka pliku')
-    const kind = KINDS.includes(String(body.kind)) ? String(body.kind) : 'other'
+    // 'auto' = rodzaj rozpozna AI po zapisie pliku
+    const auto = body.kind === 'auto'
+    const kind = auto ? 'other' : KINDS.includes(String(body.kind)) ? String(body.kind) : 'other'
     const { data, error } = await supabase
       .from('attendance_worker_documents')
       .insert({
@@ -142,14 +148,84 @@ export async function POST(request: NextRequest) {
         storage_path: path,
         mime_type: typeof body.mime_type === 'string' ? body.mime_type.slice(0, 100) : null,
         size_bytes: size || null,
+        signed: body.signed === true,
         created_by: g.userId,
       })
-      .select('id, name, kind, mime_type, size_bytes, created_at')
+      .select(DOC_COLUMNS)
       .single()
     if (error) return jsonError(500, 'Nie udało się zapisać dokumentu')
+    if (auto) return NextResponse.json({ file: await analyzeStored(data as Record<string, unknown>, path, g.companyId, workerId!) })
+    // Umowa wgrana ze strony Umowy: skan podpisanej zamyka pilnowanie podpisu, niepodpisana je zaczyna
+    if (kind === 'contract' && typeof body.signed === 'boolean') {
+      const now = new Date().toISOString()
+      await supabase
+        .from('attendance_workers')
+        .update(
+          body.signed
+            ? { contract_sign_status: 'scanned', contract_sign_since: now }
+            : { contract_sign_status: 'to_sign', contract_sign_since: now, contract_sign_reminder_sent_at: null },
+        )
+        .eq('id', workerId!)
+        .eq('company_id', g.companyId)
+    }
     return NextResponse.json({ file: data })
   }
   return jsonError(400, 'Nieznana akcja')
+}
+
+/** Odczyt AI zapisanego pliku: rodzaj, streszczenie, co zrobić, termin; ważne pisma powiadamiają księgową. */
+async function analyzeStored(doc: Record<string, unknown>, path: string, companyId: string, workerId: string) {
+  const supabase = createServiceRoleClient()
+  const [{ data: file }, { data: company }, { data: worker }] = await Promise.all([
+    supabase.storage.from(BUCKET).download(path),
+    supabase.from('companies').select('name').eq('id', companyId).maybeSingle(),
+    supabase.from('attendance_workers').select('first_name, last_name').eq('id', workerId).maybeSingle(),
+  ])
+  if (!file) return doc
+  const r = await readHrDocument({
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    mime: (doc.mime_type as string) || file.type,
+    company: (company?.name as string) || 'firma',
+    companyId,
+  })
+  if (!r.ok) return { ...doc, ai_summary: r.note }
+  const patch = {
+    kind: r.doc_kind,
+    signed: r.doc_kind === 'contract' && r.signed_by_both,
+    ai_summary: r.summary,
+    ai_actions: r.actions.length ? r.actions : null,
+    ai_deadline: r.deadline,
+    important: r.important,
+  }
+  const { data: updated } = await supabase.from('attendance_worker_documents').update(patch).eq('id', doc.id as string).select(DOC_COLUMNS).single()
+  if (r.important) {
+    await notifyImportantDocument({
+      companyId,
+      documentId: doc.id as string,
+      workerName: worker ? `${worker.first_name} ${worker.last_name}` : 'pracownik',
+      kind: r.doc_kind,
+      summary: r.summary,
+      actions: r.actions,
+      deadline: r.deadline,
+    })
+  }
+  return updated ?? { ...doc, ...patch }
+}
+
+/** PATCH { id, handled?: boolean, kind?: string } → oznacz pismo jako załatwione albo popraw rodzaj dokumentu. */
+export async function PATCH(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const g = await docAccess(typeof body.id === 'string' ? body.id : null)
+  if (g.error) return g.error
+  const auth = await requireHrAccess(g.doc.company_id as string)
+  if (auth.error) return auth.error
+  const patch: Record<string, unknown> = {}
+  if (typeof body.handled === 'boolean') Object.assign(patch, { handled_at: body.handled ? new Date().toISOString() : null, handled_by: body.handled ? auth.access.user.id : null })
+  if (typeof body.kind === 'string' && KINDS.includes(body.kind)) patch.kind = body.kind
+  if (!Object.keys(patch).length) return jsonError(400, 'Brak zmian')
+  const { data, error } = await createServiceRoleClient().from('attendance_worker_documents').update(patch).eq('id', g.doc.id).select(DOC_COLUMNS).single()
+  if (error) return jsonError(500, 'Nie udało się zapisać zmian')
+  return NextResponse.json({ file: data })
 }
 
 export async function DELETE(request: NextRequest) {

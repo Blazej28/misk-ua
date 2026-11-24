@@ -31,6 +31,7 @@ interface CompanyRow {
   ksef_to_clarify: number
   open_changes: number
   new_documents: number
+  hr_open?: number
   month_closed: boolean
   due_amount: number
   overdue_amount: number
@@ -44,6 +45,7 @@ interface Overview {
     ksef_to_clarify: number
     open_changes: number
     new_documents: number
+    hr_open?: number
     to_close: number
     due_amount: number
     overdue_amount: number
@@ -198,6 +200,7 @@ export default function AccountantDashboard() {
             <Tile
               title="Nowe dokumenty (7 dni)"
               value={t.new_documents}
+              hint={t.hr_open ? `pisma kadrowe do obsługi: ${t.hr_open} (np. zajęcia komornicze)` : undefined}
               icon={FolderOpen}
               tone="bg-emerald-500/10 text-emerald-600"
               href="/all-documents"
@@ -242,6 +245,19 @@ export default function AccountantDashboard() {
                         <TableCell>
                           <div className="font-medium">{c.name}</div>
                           {c.nip && <div className="text-xs text-muted-foreground">NIP {c.nip}</div>}
+                          {!!c.hr_open && (
+                            <button
+                              className="mt-1"
+                              onClick={e => {
+                                e.stopPropagation()
+                                openCompany(c.id, '/hr/documents')
+                              }}
+                            >
+                              <Badge variant="outline" className="border-amber-500/40 text-amber-700">
+                                {c.hr_open} {c.hr_open === 1 ? 'pismo kadrowe' : 'pisma kadrowe'} do obsługi
+                              </Badge>
+                            </button>
+                          )}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">{c.tax_form}</TableCell>
                         <TableCell className="text-center">

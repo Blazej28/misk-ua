@@ -32,12 +32,14 @@ export async function GET() {
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
   const inIds = ids.length ? ids : ['__none__']
 
-  const [ksef, changes, closings, obligations, docs] = await Promise.all([
+  const [ksef, changes, closings, obligations, docs, hrDocs] = await Promise.all([
     supabase.from('ksef_imported_invoices').select('company_id, review_status').in('company_id', inIds).in('review_status', ['new', 'to_clarify']).limit(5000),
     supabase.from('month_closing_changes').select('company_id, month, vat_delta, tax_delta').in('company_id', inIds).is('acknowledged_at', null).limit(5000),
     supabase.from('month_closings').select('company_id, month, status').in('company_id', inIds).eq('month', month),
     supabase.from('tax_obligations').select('company_id, tax_type, amount, paid_amount, due_date, status').in('company_id', inIds).neq('status', 'paid').lte('due_date', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)).limit(5000),
     supabase.from('documents').select('company_id').in('company_id', inIds).gte('created_at', weekAgo).limit(5000),
+    // ważne pisma z kartotek pracowników (zajęcia komornicze, wypowiedzenia, L4), jeszcze nie załatwione
+    supabase.from('attendance_worker_documents').select('company_id').in('company_id', inIds).eq('important', true).is('handled_at', null).limit(5000),
   ])
 
   const count = <T extends { company_id: string }>(rows: T[] | null, pred: (r: T) => boolean = () => true) => {
@@ -49,6 +51,7 @@ export async function GET() {
   const ksefClarify = count(ksef.data, r => r.review_status === 'to_clarify')
   const openChanges = count(changes.data)
   const newDocs = count(docs.data)
+  const hrOpen = count(hrDocs.data)
   const closedSet = new Set((closings.data ?? []).filter(c => c.status === 'closed').map(c => c.company_id))
   const dueBy = new Map<string, { amount: number; overdue: number }>()
   for (const o of obligations.data ?? []) {
@@ -69,6 +72,7 @@ export async function GET() {
     ksef_to_clarify: ksefClarify.get(c.id) ?? 0,
     open_changes: openChanges.get(c.id) ?? 0,
     new_documents: newDocs.get(c.id) ?? 0,
+    hr_open: hrOpen.get(c.id) ?? 0,
     month_closed: closedSet.has(c.id),
     due_amount: Math.round((dueBy.get(c.id)?.amount ?? 0) * 100) / 100,
     overdue_amount: Math.round((dueBy.get(c.id)?.overdue ?? 0) * 100) / 100,
@@ -84,6 +88,7 @@ export async function GET() {
         ksef_to_clarify: sum('ksef_to_clarify'),
         open_changes: sum('open_changes'),
         new_documents: sum('new_documents'),
+        hr_open: sum('hr_open'),
         to_close: rows.filter(r => !r.month_closed).length,
         due_amount: Math.round(sum('due_amount') * 100) / 100,
         overdue_amount: Math.round(sum('overdue_amount') * 100) / 100,

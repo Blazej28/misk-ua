@@ -7,11 +7,17 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/components/invoicing/api'
 import { createClient } from '@/lib/supabase/client'
+import { KIND_LABELS } from '@/lib/hr/documents/kinds'
 
 interface FileRow {
   id: string
   name: string
   kind: string
+  ai_summary?: string | null
+  ai_actions?: string[] | null
+  ai_deadline?: string | null
+  important?: boolean
+  handled_at?: string | null
   size_bytes: number | null
   created_at: string
 }
@@ -22,7 +28,7 @@ interface Generated {
 }
 
 /** Wysyła plik prosto do magazynu (podpisany adres) i zapisuje go w dokumentach osoby. */
-export async function uploadWorkerFile(workerId: string, file: File, kind: string) {
+export async function uploadWorkerFile(workerId: string, file: File, kind: string, signed?: boolean): Promise<FileRow> {
   if (file.size > 20 * 1024 * 1024) throw new Error('Plik może mieć najwyżej 20 MB')
   const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents', {
     method: 'POST',
@@ -32,10 +38,11 @@ export async function uploadWorkerFile(workerId: string, file: File, kind: strin
     .storage.from('invoice-attachments')
     .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
   if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
-  await api('/api/hr/attendance/documents', {
+  const res = await api<{ file: FileRow }>('/api/hr/attendance/documents', {
     method: 'POST',
-    body: JSON.stringify({ worker_id: workerId, action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type, size: file.size, kind }),
+    body: JSON.stringify({ worker_id: workerId, action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type, size: file.size, kind, signed }),
   })
+  return res.file
 }
 
 /** Otwiera plik w nowej karcie (podpisany link na 5 minut). */
@@ -44,15 +51,7 @@ export async function openWorkerFile(id: string) {
   window.open(url, '_blank')
 }
 
-export const KIND_LABELS: Record<string, string> = {
-  contract: 'Umowa',
-  annex: 'Aneks',
-  pit2: 'PIT-2',
-  statement: 'Oświadczenie',
-  id: 'Dokument tożsamości',
-  medical: 'Orzeczenie lekarskie',
-  other: 'Inny',
-}
+export { KIND_LABELS } from '@/lib/hr/documents/kinds'
 
 /** Wszystkie dokumenty osoby w jednym miejscu: wgrane pliki + listy obecności i rachunki z zapisanych miesięcy. */
 export function WorkerDocuments({ workerId }: { workerId: string }) {
@@ -60,7 +59,7 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
   const [generated, setGenerated] = useState<Generated[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [kind, setKind] = useState('contract')
+  const [kind, setKind] = useState('auto')
   const input = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -85,8 +84,12 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
     if (file.size > 20 * 1024 * 1024) return toast.error('Plik może mieć najwyżej 20 MB')
     setBusy(true)
     try {
-      await uploadWorkerFile(workerId, file, kind)
-      toast.success('Dodano dokument')
+      const saved = await uploadWorkerFile(workerId, file, kind)
+      toast.success(
+        kind === 'auto'
+          ? `Dodano: ${KIND_LABELS[saved.kind] ?? 'dokument'}${saved.important ? '. Księgowa dostała powiadomienie' : ''}`
+          : 'Dodano dokument',
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -124,6 +127,7 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="auto">Rozpoznaj automatycznie</SelectItem>
               {Object.entries(KIND_LABELS).map(([k, l]) => (
                 <SelectItem key={k} value={k}>
                   {l}
@@ -133,7 +137,7 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
           </Select>
           <input ref={input} type="file" className="hidden" onChange={e => upload(e.target.files)} />
           <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy}>
-            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />} Dodaj plik
+            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />} {busy && kind === 'auto' ? 'Czytam…' : 'Dodaj plik'}
           </Button>
         </div>
       </div>
@@ -142,13 +146,31 @@ export function WorkerDocuments({ workerId }: { workerId: string }) {
       ) : (
         <div className="divide-y text-sm">
           {files.map(f => (
-            <div key={f.id} className="flex items-center justify-between gap-2 py-1.5">
-              <button className="flex min-w-0 items-center gap-2 text-left hover:underline" onClick={() => open(f.id)}>
-                <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">
-                  <span className="text-muted-foreground">{KIND_LABELS[f.kind] ?? 'Inny'}:</span> {f.name}
-                </span>
-              </button>
+            <div key={f.id} className="flex items-start justify-between gap-2 py-1.5">
+              <div className="min-w-0">
+                <button className="flex min-w-0 max-w-full items-center gap-2 text-left hover:underline" onClick={() => open(f.id)}>
+                  <FileText className={`h-4 w-4 shrink-0 ${f.important && !f.handled_at ? 'text-amber-600' : 'text-muted-foreground'}`} />
+                  <span className="truncate">
+                    <span className="text-muted-foreground">{KIND_LABELS[f.kind] ?? 'Inny'}:</span> {f.name}
+                  </span>
+                </button>
+                {f.ai_summary && <p className="pl-6 text-xs text-muted-foreground">{f.ai_summary}</p>}
+                {f.important && !f.handled_at && (f.ai_actions?.length || f.ai_deadline) ? (
+                  <div className="pl-6 text-xs">
+                    {f.ai_deadline && <p className="font-medium">Termin: {f.ai_deadline.split('-').reverse().join('.')}</p>}
+                    {f.ai_actions?.length ? (
+                      <ul className="list-disc pl-4">
+                        {f.ai_actions.map((a, i) => (
+                          <li key={i}>{a}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <a className="underline" href={`/hr/documents?doc=${f.id}`}>
+                      Dokumenty kadrowe → oznacz jako załatwione
+                    </a>
+                  </div>
+                ) : null}
+              </div>
               <div className="flex shrink-0 items-center">
                 <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Pobierz" onClick={() => open(f.id)}>
                   <Download className="h-4 w-4" />

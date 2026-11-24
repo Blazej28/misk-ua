@@ -4,7 +4,7 @@ import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
 import { runRecurringInvoices } from '@/lib/invoicing/recurring'
 import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insurance/reminders'
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
-import { runContractReminders, runMedicalReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 
@@ -13,6 +13,7 @@ import { runVehicleReminders } from '@/lib/vehicles/reminders'
  * faktury cykliczne, przypomnienia o płatności, o zwrocie kaucji, o kończących się polisach
  * i dzienne zestawienie faktur zakupowych do zapłaty (7 dni przed terminem i po terminie),
  * a także przypomnienia o kończących się umowach zlecenia (Kadry, 30 i 7 dni przed)
+ * i o umowach czekających na podpis lub skan (co 3 dni)
  * oraz o przeglądach i wymianie oleju aut (Pojazdy).
  * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.)
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
@@ -39,8 +40,9 @@ export async function GET(request: NextRequest) {
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
-  return NextResponse.json({ ok: true, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, vehicles, closedMonths })
+  return NextResponse.json({ ok: true, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, signatures, vehicles, closedMonths })
 }
