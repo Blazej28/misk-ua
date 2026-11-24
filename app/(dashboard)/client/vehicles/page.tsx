@@ -33,6 +33,7 @@ export default function VehiclesPage() {
   const [unassigned, setUnassigned] = useState<VehicleEvent[]>([])
   const [year, setYear] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [refuelOpen, setRefuelOpen] = useState(false)
 
@@ -40,8 +41,15 @@ export default function VehiclesPage() {
     if (!activeCompany) return
     setLoading(true)
     try {
+      setLoadError(null)
       const res = await fetch(`/api/vehicles?company_id=${activeCompany.id}`)
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
+      if (res.status === 403) {
+        setRows([])
+        setUnassigned([])
+        setLoadError(d.error || 'Nie masz dostępu do Pojazdów w tej firmie')
+        return
+      }
       if (!res.ok) throw new Error(d.error || 'Nie udało się pobrać aut')
       setRows(d.vehicles ?? [])
       setUnassigned(d.unassigned ?? [])
@@ -128,7 +136,14 @@ export default function VehiclesPage() {
         </Card>
       )}
 
-      {loading ? (
+      {loadError ? (
+        <Card>
+          <CardContent className="space-y-1 py-10 text-center">
+            <p className="font-medium">{loadError}</p>
+            <p className="text-sm text-muted-foreground">Pojazdy w firmie {activeCompany.name} widzą osoby z dostępem do dokumentów. Dostęp nadaje właściciel w „Dostępy firmy”.</p>
+          </CardContent>
+        </Card>
+      ) : loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>

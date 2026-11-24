@@ -67,6 +67,7 @@ function clearStored() {
 function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_companies?: boolean }): User {
   return {
     has_companies: u.has_companies,
+    company_accountant: u.company_accountant,
     id: u.id,
     email: u.email ?? '',
     name: u.name ?? '',
@@ -115,7 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     load()
   }, [])
 
-  const userType = currentUser ? (isAccountantRole(currentUser.role) ? 'accountant' : 'client') : null
+  const userType = currentUser
+    ? isAccountantRole(currentUser.role) || currentUser.company_accountant ? 'accountant' : 'client'
+    : null
 
   const login = useCallback(
     async (email: string, password: string, remember: RememberOption = 'session') => {

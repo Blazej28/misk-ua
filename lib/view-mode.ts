@@ -24,7 +24,10 @@ export function writeViewMode(mode: ViewMode) {
   }
 }
 
-/** Role z bazy, które mogą używać trybu księgowej. */
-export function canUseAccountantMode(role: string | null | undefined): boolean {
-  return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
+/**
+ * Czy wolno używać trybu księgowej: rola konta (księgowa, biuro, superadmin)
+ * albo rola księgowej w którejś firmie (companyAccountant z /api/auth/session).
+ */
+export function canUseAccountantMode(role: string | null | undefined, companyAccountant?: boolean): boolean {
+  return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin' || !!companyAccountant
 }

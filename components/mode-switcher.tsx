@@ -29,11 +29,14 @@ const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = 
  */
 export function ModeSwitcher({
   role,
+  companyAccountant,
   current,
   onSelect,
   variant = 'sidebar',
 }: {
   role: string | null | undefined
+  /** Rola księgowej w którejś firmie, choć konto ma rolę „client”. */
+  companyAccountant?: boolean
   current: Mode
   /** W panelu (AppProvider) przekazujemy setViewMode; poza nim wystarczy zapis wyboru i przejście. */
   onSelect?: (mode: ViewMode) => void
@@ -41,7 +44,7 @@ export function ModeSwitcher({
 }) {
   const router = useRouter()
   const isSuperAdmin = role === 'super_admin'
-  const canAccountant = canUseAccountantMode(role)
+  const canAccountant = canUseAccountantMode(role, companyAccountant)
   if (!isSuperAdmin && !canAccountant) return null
 
   const available: Mode[] = [

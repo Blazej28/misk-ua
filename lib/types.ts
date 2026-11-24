@@ -50,6 +50,8 @@ export interface User {
   referred_by_code?: string
   /** false = konto nie ma jeszcze dostępu do żadnej firmy (trafia na /join) */
   has_companies?: boolean
+  /** Ma rolę księgowej w co najmniej jednej firmie (company_users), nawet gdy konto ma rolę „client”. */
+  company_accountant?: boolean
   created_at: string
   updated_at: string
 }
