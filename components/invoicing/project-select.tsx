@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
 
 export interface ProjectChoice {
   id: string
@@ -20,8 +21,6 @@ export function pickableProjects<T extends ProjectChoice>(projects: T[], selecte
 
 const NEW = '__new__'
 const SPLIT = '__split__'
-// Zwykłe opcje bez koloru wybranego „KILKA”
-const OPT = 'bg-background font-normal text-foreground'
 
 /**
  * Lista projektów z opcją „+ Dodaj projekt…”: po wyborze pokazuje pole na nazwę,
@@ -96,31 +95,31 @@ export function ProjectSelect({
     )
   }
 
+  const options: SearchableOption[] = [
+    { value: '', label: emptyLabel, pinned: true },
+    ...(onSplit
+      ? [{ value: SPLIT, label: '★ KILKA (wg pozycji)', pinned: true, className: 'font-semibold text-violet-800 dark:text-violet-300' }]
+      : []),
+    ...pickableProjects(projects, [value]).map(p => ({ value: p.id, label: p.name })),
+    { value: NEW, label: '+ Dodaj projekt…', pinned: true, className: 'text-primary' },
+  ]
+
   return (
-    <select
-      className={`${h} w-full min-w-0 truncate rounded-md border bg-background px-2 ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
+    <SearchableSelect
+      options={options}
       value={split ? SPLIT : (value ?? '')}
       disabled={disabled || saving}
-      onClick={e => e.stopPropagation()}
-      onChange={e => {
-        const v = e.target.value
-        if (v === NEW) setName('')
+      placeholder={emptyLabel}
+      searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
+      emptyText="Brak projektu o takiej nazwie"
+      aria-label="Projekt"
+      className={`${h} ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
+      onChange={(v, query) => {
+        // „+ Dodaj projekt…” po nieudanym szukaniu: wpisany tekst od razu jako nazwa
+        if (v === NEW) setName(query)
         else if (v === SPLIT) onSplit?.()
         else onChange(v || null)
       }}
-    >
-      <option value="" className={OPT}>{emptyLabel}</option>
-      {onSplit && (
-        <option value={SPLIT} style={{ backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 600 }}>
-          ★ KILKA (wg pozycji)
-        </option>
-      )}
-      {pickableProjects(projects, [value]).map(p => (
-        <option key={p.id} value={p.id} className={OPT}>
-          {p.name}
-        </option>
-      ))}
-      <option value={NEW} className={OPT}>+ Dodaj projekt…</option>
-    </select>
+    />
   )
 }

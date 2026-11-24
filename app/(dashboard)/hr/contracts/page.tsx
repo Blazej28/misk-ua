@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { contractLabel } from '@/lib/hr/contract-types'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -412,18 +413,16 @@ function ContractDialog({
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>Zleceniobiorca</Label>
-            <Select value={id} onValueChange={setId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Wybierz osobę z kartoteki" />
-              </SelectTrigger>
-              <SelectContent>
-                {sorted.map(x => (
-                  <SelectItem key={x.id} value={x.id}>
-                    {x.last_name} {x.first_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              aria-label="Zleceniobiorca"
+              value={id}
+              onChange={setId}
+              placeholder="Wybierz osobę z kartoteki"
+              searchPlaceholder="Szukaj po imieniu lub nazwisku…"
+              emptyText="Brak osoby o takim nazwisku"
+              className={id ? '' : 'text-muted-foreground'}
+              options={sorted.map(x => ({ value: x.id, label: `${x.last_name} ${x.first_name}` }))}
+            />
             <p className="text-xs text-muted-foreground">
               Nie ma osoby na liście?{' '}
               <Link className="underline" href="/hr/attendance?tab=workers&add=1">

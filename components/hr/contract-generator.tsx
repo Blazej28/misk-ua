@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
 const repKey = (companyId: string) => `contract-generator:${companyId}`
@@ -157,18 +158,16 @@ export function ContractGenerator({
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label>Zleceniobiorca</Label>
-              <Select value={id} onValueChange={setId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Wybierz osobę z kartoteki" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sorted.map(x => (
-                    <SelectItem key={x.id} value={x.id}>
-                      {x.last_name} {x.first_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                aria-label="Zleceniobiorca"
+                value={id}
+                onChange={setId}
+                placeholder="Wybierz osobę z kartoteki"
+                searchPlaceholder="Szukaj po imieniu lub nazwisku…"
+                emptyText="Brak osoby o takim nazwisku"
+                className={id ? '' : 'text-muted-foreground'}
+                options={sorted.map(x => ({ value: x.id, label: `${x.last_name} ${x.first_name}` }))}
+              />
               {missing.length > 0 && (
                 <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                   <AlertTriangle className="h-3.5 w-3.5" /> W kartotece brakuje: {missing.join(' i ')}. Umowa będzie miała puste miejsce do wpisania ręcznie albo{' '}

@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 
 const ACCEPT = '.pdf,image/jpeg,image/png,image/webp'
 const MAX = 20 * 1024 * 1024
@@ -313,22 +314,16 @@ export function DocumentsBulkUpload({
                         </p>
                       )}
                       <div className={`grid gap-2 ${r.kind === 'contract' ? 'sm:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_1fr_0.7fr]' : 'sm:grid-cols-2'}`}>
-                        <Select
+                        <SearchableSelect
+                          aria-label="Osoba"
                           value={r.workerId}
-                          onValueChange={v => patch(r.key, { workerId: v, include: true, match: r.match ? { ...r.match, sure: true, reason: 'wybrano ręcznie' } : r.match })}
-                        >
-                          <SelectTrigger className="h-8">
-                            <SelectValue placeholder="Wybierz osobę" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {sorted.map(w => (
-                              <SelectItem key={w.id} value={w.id}>
-                                {w.last_name} {w.first_name}
-                                {!w.active ? ' (nieaktywna)' : ''}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          onChange={v => patch(r.key, { workerId: v, include: true, match: r.match ? { ...r.match, sure: true, reason: 'wybrano ręcznie' } : r.match })}
+                          placeholder="Wybierz osobę"
+                          searchPlaceholder="Szukaj po imieniu lub nazwisku…"
+                          emptyText="Brak osoby o takim nazwisku"
+                          className={`h-8 ${r.workerId ? '' : 'text-muted-foreground'}`}
+                          options={sorted.map(w => ({ value: w.id, label: `${w.last_name} ${w.first_name}${!w.active ? ' (nieaktywna)' : ''}` }))}
+                        />
                         <Select value={r.kind} onValueChange={v => patch(r.key, { kind: v })}>
                           <SelectTrigger className="h-8">
                             <SelectValue />

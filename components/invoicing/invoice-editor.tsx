@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountInWords, formatMoney, type CalcFrom, type VatBreakdownRow } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
@@ -1035,29 +1036,27 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             {projectsOn && (
             <div className="space-y-1.5">
               <Label>Projekt</Label>
-              <Select
-                value={projectId || 'none'}
-                onValueChange={v => {
-                  const id = v === 'none' ? '' : v
+              <SearchableSelect
+                aria-label="Projekt"
+                value={projectId}
+                placeholder="Bez projektu"
+                searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
+                emptyText="Brak projektu o takiej nazwie"
+                className={projectId ? '' : 'text-muted-foreground'}
+                options={[
+                  { value: '', label: 'Bez projektu', pinned: true },
+                  ...projects
+                    .filter(p => p.status !== 'settled' || p.id === projectId)
+                    .map(p => ({
+                      value: p.id,
+                      label: `${p.name}${p.contract_number ? ` · ${p.contract_number}` : ''}`,
+                    })),
+                ]}
+                onChange={id => {
                   setProjectId(id)
                   set('notes', notesWithProject(f.notes, projects.find(p => p.id === id) ?? null))
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Bez projektu" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Bez projektu</SelectItem>
-                  {projects
-                    .filter(p => p.status !== 'settled' || p.id === projectId)
-                    .map(p => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                        {p.contract_number ? ` · ${p.contract_number}` : ''}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
+              />
               <p className="text-xs text-muted-foreground">
                 {projects.length === 0 ? (
                   <>

@@ -58,6 +58,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { DocumentLinksDialog, money, type DocRecord, type PaymentInfo } from '@/components/documents/document-links-dialog'
 import { useRouter } from 'next/navigation'
 import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
@@ -864,17 +865,20 @@ export default function ClientDocumentsPage() {
               </select>
 
               {projects.length > 0 && (
-                <select
+                <SearchableSelect
+                  aria-label="Filtr projektu"
                   value={filterProject}
-                  onChange={(e) => setFilterProject(e.target.value)}
-                  className="px-3 py-2 rounded-md border bg-background text-sm"
-                >
-                  <option value="">Wszystkie projekty</option>
-                  <option value="none">Bez projektu</option>
-                  {projects.map(p => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                  onChange={v => setFilterProject(v)}
+                  placeholder="Wszystkie projekty"
+                  searchPlaceholder="Szukaj projektu…"
+                  emptyText="Brak projektu o takiej nazwie"
+                  className="h-auto w-auto max-w-[16rem] px-3 py-2"
+                  options={[
+                    { value: '', label: 'Wszystkie projekty', pinned: true },
+                    { value: 'none', label: 'Bez projektu', pinned: true },
+                    ...projects.map(p => ({ value: p.id, label: p.name })),
+                  ]}
+                />
               )}
 
               <input 

@@ -1,6 +1,7 @@
 'use client'
 
 import type { Contractor, Invoice } from './types'
+import { matchesSearch } from './search-text'
 
 /**
  * Waliduje numer NIP (polska suma kontrolna)
@@ -61,15 +62,9 @@ export function searchContractors(
   contractors: Contractor[],
   query: string
 ): Contractor[] {
-  const lowerQuery = query.toLowerCase().trim()
-  if (!lowerQuery) return contractors
-
-  return contractors.filter(c =>
-    c.name.toLowerCase().includes(lowerQuery) ||
-    c.nip?.toLowerCase().includes(lowerQuery) ||
-    c.email?.toLowerCase().includes(lowerQuery) ||
-    c.city?.toLowerCase().includes(lowerQuery)
-  )
+  if (!query.trim()) return contractors
+  // Po dowolnym fragmencie, bez wielkości liter i polskich znaków
+  return contractors.filter(c => matchesSearch([c.name, c.nip, c.email, c.city], query))
 }
 
 /**

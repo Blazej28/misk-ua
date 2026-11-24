@@ -1,0 +1,116 @@
+'use client'
+
+import * as React from 'react'
+import { Check, ChevronDown } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { matchesSearch } from '@/lib/search-text'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+
+export interface SearchableOption {
+  value: string
+  label: string
+  /** Dodatkowy tekst przeszukiwany obok etykiety (np. numer umowy, NIP) */
+  keywords?: string
+  /** Opcja widoczna zawsze, także przy wpisanym zapytaniu (wtedy pod trafieniami), np. „+ Dodaj projekt…” */
+  pinned?: boolean
+  className?: string
+  style?: React.CSSProperties
+}
+
+/**
+ * Lista wyboru z polem wyszukiwania: szuka po dowolnym fragmencie nazwy,
+ * bez rozróżniania wielkości liter i polskich znaków (jak filtr w Excelu).
+ */
+export function SearchableSelect({
+  options,
+  value,
+  onChange,
+  placeholder = 'Wybierz…',
+  searchPlaceholder = 'Szukaj…',
+  emptyText = 'Nic nie znaleziono',
+  className,
+  contentClassName,
+  disabled = false,
+  'aria-label': ariaLabel,
+}: {
+  options: SearchableOption[]
+  value: string
+  /** query = tekst wpisany w wyszukiwarkę w chwili wyboru */
+  onChange: (value: string, query: string) => void
+  placeholder?: string
+  searchPlaceholder?: string
+  emptyText?: string
+  /** Klasy przycisku (rozmiar, kolory) */
+  className?: string
+  contentClassName?: string
+  disabled?: boolean
+  'aria-label'?: string
+}) {
+  const [open, setOpen] = React.useState(false)
+  const [query, setQuery] = React.useState('')
+  const selected = options.find(o => o.value === value)
+
+  // Przy wpisanym zapytaniu najpierw trafienia (Enter wybiera pierwsze), potem opcje stałe
+  const shown = React.useMemo(() => {
+    if (!query.trim()) return options
+    return [...options.filter(o => !o.pinned && matchesSearch([o.label, o.keywords], query)), ...options.filter(o => o.pinned)]
+  }, [options, query])
+  const anyMatch = shown.some(o => !o.pinned)
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={o => {
+        setOpen(o)
+        if (!o) setQuery('')
+      }}
+    >
+      <PopoverTrigger asChild disabled={disabled}>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          disabled={disabled}
+          onClick={e => e.stopPropagation()}
+          className={cn(
+            'flex h-9 w-full min-w-0 items-center justify-between gap-1 rounded-md border bg-background px-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50',
+            className,
+          )}
+        >
+          <span className="min-w-0 truncate">{selected ? selected.label : placeholder}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className={cn('w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[calc(100vw-2rem)] p-0', contentClassName)}
+        onClick={e => e.stopPropagation()}
+      >
+        <Command shouldFilter={false}>
+          <CommandInput autoFocus placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
+          <CommandList>
+            {!anyMatch && query.trim() && <div className="py-3 text-center text-sm text-muted-foreground">{emptyText}</div>}
+            {shown.map(o => (
+              <CommandItem
+                key={o.value || '__empty__'}
+                value={o.value || '__empty__'}
+                className={o.className}
+                style={o.style}
+                onSelect={() => {
+                  setOpen(false)
+                  setQuery('')
+                  onChange(o.value, query.trim())
+                }}
+              >
+                <Check className={cn('h-4 w-4', o.value === value ? 'opacity-100' : 'opacity-0')} />
+                <span className="min-w-0 break-words">{o.label}</span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
