@@ -33,7 +33,7 @@ export async function runVehicleReminders(deadline?: number, today = todayInPola
   const out = { checked: vehicles.length, inspection: 0, oil: 0, emailed: 0 }
   if (vehicles.length === 0) return out
   const { data: evs } = await supabase.from('vehicle_events').select('vehicle_id, odometer, status').in('vehicle_id', vehicles.map(v => v.id)).not('odometer', 'is', null)
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emails = new Map<string, string[]>()
 
   const notify = async (v: Vehicle, title: string, body: string, kind: string) => {

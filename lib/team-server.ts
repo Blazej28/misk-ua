@@ -8,7 +8,7 @@ import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
 export const INVITE_TTL_DAYS = 14
 
 export function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  return (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 }
 
 export function newInviteToken(): string {

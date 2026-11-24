@@ -44,7 +44,7 @@ export async function notifyImportantDocument(opts: {
     .in('role', ['accountant', 'accountant_admin'])
   const to = [...new Set(((data ?? []) as unknown as { users: { email: string } | null }[]).map(r => r.users?.email).filter((e): e is string => !!e))]
   if (!to.length) return
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz dokument', url: `${baseUrl}${link}` }) })
   if ('error' in res) console.error('[hr-documents] e-mail:', res.error)
 }

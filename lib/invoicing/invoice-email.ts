@@ -53,7 +53,7 @@ export function renderTemplate(tpl: string, vars: Record<string, string>): strin
 }
 
 export function appBaseUrl(fallback?: string | null): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || fallback || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  return (process.env.NEXT_PUBLIC_APP_URL || fallback || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 }
 
 export function daysBetween(fromIso: string, toIso: string): number {

@@ -31,7 +31,7 @@ import {
 
 const ATTACHMENTS_BUCKET = 'invoice-attachments'
 const DEFAULT_DUE_DAYS = 14
-const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
 interface BuyerMatch {
   name: string

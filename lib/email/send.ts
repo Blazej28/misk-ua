@@ -2,7 +2,7 @@
  * Wysyłka e-maili przez Resend (https://resend.com) — bez dodatkowych bibliotek, zwykłym fetch.
  * Wymaga zmiennych środowiskowych:
  *   RESEND_API_KEY  – klucz API Resend
- *   EMAIL_FROM      – nadawca, np. "SuperKsięgowa <faktury@twojasuperksiegowa.pl>" (domena zweryfikowana w Resend)
+ *   EMAIL_FROM      – nadawca, np. "SuperKsięgowa <faktury@mojasuperksiegowa.pl>" (domena zweryfikowana w Resend)
  */
 
 export interface EmailAttachment {

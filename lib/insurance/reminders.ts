@@ -83,7 +83,7 @@ export async function runPolicyReminders(deadline?: number, today = todayInPolan
   if (error) throw new Error(error.message)
 
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0, email: emailConfigured() ? 'on' : 'off' }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
 
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
@@ -162,7 +162,7 @@ export async function runPaymentConfirmationReminders(deadline?: number, today =
   if (error) throw new Error(error.message)
 
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
   for (const p of data ?? []) {

@@ -63,7 +63,7 @@ export async function runContractReminders(deadline?: number, today = todayInPol
     .limit(500)
   if (error) throw new Error(error.message)
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
   for (const w of data ?? []) {
@@ -118,7 +118,7 @@ export async function runMedicalReminders(deadline?: number, today = todayInPola
     .limit(500)
   if (error) throw new Error(error.message)
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
   for (const w of data ?? []) {
@@ -175,7 +175,7 @@ export async function runSignatureReminders(deadline?: number, now = Date.now())
     .limit(1000)
   if (error) throw new Error(error.message)
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://twojasuperksiegowa.pl').replace(/\/$/, '')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
   const byCompany = new Map<string, NonNullable<typeof data>>()
   for (const w of data ?? []) {
