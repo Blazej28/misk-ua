@@ -8,6 +8,12 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 [Continue working on v0 →](https://v0.app/chat/projects/prj_kCdvPw0lbnEPNRc58UZjWc7AQYoX)
 
+## Domena
+
+Aplikacja działa pod adresem **https://mojasuperksiegowa.pl** (DNS w GoDaddy: rekordy A `@` → 216.150.1.1 i 216.150.16.1, CNAME `www` → Vercel).
+Stara domena `twojasuperksiegowa.pl` zostaje w projekcie Vercel i przekierowuje 301 na nową (poza `/api/*`, żeby webhooki działały pod oboma adresami).
+Przekierowanie włącza zmienna `OLD_DOMAIN_REDIRECT=1`, a adres w linkach i e-mailach bierze się z `NEXT_PUBLIC_APP_URL`.
+
 ## Getting Started
 
 First, run the development server:
