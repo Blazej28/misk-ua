@@ -171,7 +171,7 @@ export default function MyLinkPage() {
     }
   }
 
-  const REFERRAL_BASE_URL = 'https://v0-twoja-super-ksiegowa.vercel.app'
+  const REFERRAL_BASE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
   const copyToClipboard = async (code: string) => {
     const link = `${REFERRAL_BASE_URL}/register?ref=${code}`

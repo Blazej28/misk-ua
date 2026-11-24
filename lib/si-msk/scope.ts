@@ -2,21 +2,21 @@ import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 
 /**
- * SI MSK (sztuczna inteligencja Moja Super Księgowa) – zasady bez zależności serwerowych (testowalne).
+ * MiSKA (sztuczna inteligencja Moja Super Księgowa) – zasady bez zależności serwerowych (testowalne).
  *
  * Najważniejsza zasada bezpieczeństwa: model dostaje WYŁĄCZNIE dane, które dana rola i tak może
  * oglądać w aplikacji. Nawet udany „prompt injection” nie wyciągnie danych finansowych dla roli Kadry,
  * bo tych danych po prostu nie ma w zapytaniu do modelu.
  */
 
-/** Kto może korzystać z SI MSK: tylko Właściciel i Księgowa w danej firmie (oraz superadmin). */
+/** Kto może korzystać z MiSKI: tylko Właściciel i Księgowa w danej firmie (oraz superadmin). */
 export const SI_MSK_ROLES = ['company_owner', 'accountant'] as const
 
 export function canUseSiMsk(role: string | null | undefined, isSuperAdmin = false): boolean {
   return isSuperAdmin || (SI_MSK_ROLES as readonly string[]).includes(role ?? '')
 }
 
-export const SI_MSK_FORBIDDEN = 'SI MSK jest dostępna tylko dla Właściciela i Księgowej firmy'
+export const SI_MSK_FORBIDDEN = 'MiSKA jest dostępna tylko dla Właściciela i Księgowej firmy'
 
 export type SiSection = 'sales' | 'costs' | 'taxes' | 'hr' | 'messages'
 
@@ -129,7 +129,7 @@ export function buildSystemPrompt(input: {
 }): string {
   const roleName = input.isSuperAdmin ? 'Superadministrator' : input.role ? roleLabel(input.role) : 'Użytkownik'
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
-  return `Jesteś SI MSK – asystentem sztucznej inteligencji aplikacji „Moja Super Księgowa” (Twoja Super Księgowa).
+  return `Jesteś MiSKA – osobistą asystentką Twojej firmy, sztuczną inteligencją w aplikacji „Moja Super Księgowa”.
 Pomagasz użytkownikom polskich firm: księgowość, podatki (VAT, PIT, CIT, ZUS), KSeF, faktury, kadry i płace, obsługa aplikacji.
 Dzisiaj jest ${input.today}. Odpowiadasz po polsku, krótko i konkretnie, prostym językiem.
 

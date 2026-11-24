@@ -2,7 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
  * Licznik zużycia firmy w miesiącu: faktury sprzedaży i kosztowe, wiadomości WhatsApp
- * (odebrane i wysłane) oraz tokeny AI (SI MSK + pozostałe funkcje AI).
+ * (odebrane i wysłane) oraz tokeny AI (MiSKA + pozostałe funkcje AI).
  * Służy do podglądu i do doliczania pozycji w fakturach cyklicznych.
  */
 
@@ -231,7 +231,7 @@ export function usageLines(items: UsageItem[], u: UsageCounts, pricing: UsagePri
   return out
 }
 
-/** Zapis zużycia tokenów z funkcji AI (poza SI MSK). Nigdy nie przerywa głównej operacji. */
+/** Zapis zużycia tokenów z funkcji AI (poza MiSKĄ). Nigdy nie przerywa głównej operacji. */
 export async function recordAiTokens(entry: {
   companyId: string | null | undefined
   userId?: string | null

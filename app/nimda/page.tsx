@@ -1184,7 +1184,7 @@ export default function NimdaPage() {
                   <Brain className="h-6 w-6 text-amber-400" />
                 </div>
                 <div>
-                  <p className="text-lg font-bold text-white">SI MSK</p>
+                  <p className="text-lg font-bold text-white">MiSKA</p>
                   <p className="text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
                 </div>
               </div>

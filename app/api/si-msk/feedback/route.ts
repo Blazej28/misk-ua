@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * POST /api/si-msk/feedback { answerId, rating: 1 | -1 | null, comment? }
- * Łapka w górę / w dół i komentarz pod odpowiedzią SI MSK. Ocenić można tylko własną odpowiedź,
+ * Łapka w górę / w dół i komentarz pod odpowiedzią MiSKI. Ocenić można tylko własną odpowiedź,
  * w firmie, do której nadal ma się dostęp (firma brana z bazy, nie z żądania).
  */
 export async function POST(request: NextRequest) {

@@ -30,10 +30,10 @@ import {
   webhookUrlCandidates,
 } from '@/lib/whatsapp/twilio-security'
 
-// Odczyt dokumentu przez AI i SI MSK działają po odpowiedzi (after) – potrzebują więcej czasu
+// Odczyt dokumentu przez AI i MiSKA działają po odpowiedzi (after) – potrzebują więcej czasu
 export const maxDuration = 120
 
-/** Poniżej tej pewności wzorca pytanie trafia do SI MSK */
+/** Poniżej tej pewności wzorca pytanie trafia do MiSKI */
 const SI_FALLBACK_CONFIDENCE = 70
 
 // Types
@@ -276,7 +276,7 @@ export async function POST(request: NextRequest) {
       }
     } else if (numMedia > 0 || body.trim()) {
       responseMessage =
-        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji Super Ksiegowa: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
+        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji Moja Super Ksiegowa: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
       routedIntent = 'unknown_number'
     }
 
@@ -291,7 +291,7 @@ export async function POST(request: NextRequest) {
         responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
       }
 
-      // 3. Pytanie bez pewnego wzorca: odpowiada SI MSK na danych firmy przypisanej do numeru
+      // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
       const confident =
         !!intentResult && (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
       if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
@@ -304,7 +304,7 @@ export async function POST(request: NextRequest) {
           const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp' })
           if (r.ok) return r.text
           if (r.error === 'forbidden') {
-            return 'Pytania o dane firmy przez SI MSK sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
+            return 'Pytania o dane firmy przez MiSKE sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
           }
           return r.error
         }
@@ -355,7 +355,7 @@ export async function POST(request: NextRequest) {
     
     console.log('[v0] ========== END WEBHOOK ==========')
 
-    // Dłuższa praca (odczyt dokumentu, SI MSK) po odpowiedzi – wynik idzie osobną wiadomością
+    // Dłuższa praca (odczyt dokumentu, MiSKA) po odpowiedzi – wynik idzie osobną wiadomością
     if (background) {
       const job = background
       const target = from
@@ -735,7 +735,7 @@ function handleGreeting(userName: string, pattern?: AIIntentPattern | null): str
   if (userName) {
     return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz zapytac o ZUS, VAT, PIT lub wyslac zdjecie dokumentu.`
   }
-  return 'Dzien dobry! Jestem asystentem AI Twojej Super Ksiegowej. Jak moge Ci pomoc?'
+  return 'Dzien dobry! Jestem MiSKA, osobista asystentka Twojej firmy w Mojej Super Ksiegowej. Jak moge Ci pomoc?'
 }
 
 /**
@@ -748,7 +748,7 @@ function handleHelp(user: UserWithCompanies | null, pattern?: AIIntentPattern | 
     return renderAnswerTemplate(pattern.answer_template, { companies })
   }
   
-  return `Twoja Super Ksiegowa - Pomoc
+  return `Moja Super Ksiegowa - Pomoc
 
 Mozesz:
 - Zapytac "ile ZUS?" lub "ile VAT?"

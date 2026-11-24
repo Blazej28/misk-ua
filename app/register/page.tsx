@@ -256,13 +256,13 @@ function RegisterForm() {
             <div className="relative h-16 w-16 overflow-hidden rounded-lg">
               <Image
                 src="/images/logo.png"
-                alt="Twoja Super Księgowa"
+                alt="Moja Super Księgowa"
                 fill
                 className="object-cover"
               />
             </div>
           </div>
-          <CardTitle className="text-2xl">Twoja Super Księgowa</CardTitle>
+          <CardTitle className="text-2xl">Moja Super Księgowa</CardTitle>
           <CardDescription>
             Zarejestruj się i zacznij korzystać z usług księgowych online
           </CardDescription>

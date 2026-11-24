@@ -27,7 +27,7 @@ export const MODULES = [
   { key: 'reports', label: 'Zestawienia', hint: 'Wydatki według kategorii, opłacalność projektów, koszty ogólne.' },
   { key: 'insurance', label: 'Polisy', hint: 'Polisy ubezpieczeniowe firmy z przypomnieniami o płatnościach.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
-  { key: 'si_msk', label: 'SI MSK', hint: 'Asystent SI odpowiadający na pytania o dane firmy.' },
+  { key: 'si_msk', label: 'MiSKA', hint: 'Osobista asystentka Twojej firmy (SI), odpowiada na pytania o dane firmy.' },
   { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
 ] as const
 

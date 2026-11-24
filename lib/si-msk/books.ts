@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { escapeData } from './scope'
 
 /**
- * Dane księgowe firmy dla SI MSK (sekcja „taxes”, czyli uprawnienie do finansów):
+ * Dane księgowe firmy dla MiSKI (sekcja „taxes”, czyli uprawnienie do finansów):
  * KPiR / ryczałt i zaliczki PIT, pełna księgowość (wynik, rozrachunki, CIT), środki trwałe, terminy.
  * Tylko sumy i terminy – bez list kontrahentów i bez danych osobowych.
  * Każda funkcja zwraca linie tekstu; brak tabel (skrypt SQL nieuruchomiony) opisuje słowami zamiast rzucać błąd.

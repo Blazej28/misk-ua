@@ -47,8 +47,8 @@ const FILTERS = [
 
 const REASON: Record<string, string> = {
   no_data: 'Nie pobrano danych',
-  unknown: 'SI MSK nie wiedziała',
-  error: 'Błąd SI MSK',
+  unknown: 'MiSKA nie wiedziała',
+  error: 'Błąd MiSKI',
 }
 
 export default function SiMskAdminPage() {
@@ -102,7 +102,7 @@ export default function SiMskAdminPage() {
           <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
             <ArrowLeft className="h-4 w-4" /> Panel
           </Link>
-          <h1 className="text-2xl font-bold">SI MSK: oceny i zgłoszenia</h1>
+          <h1 className="text-2xl font-bold">MiSKA: oceny i zgłoszenia</h1>
           <p className="text-sm text-zinc-400">Łapki, komentarze użytkowników i automatyczne zgłoszenia (brak danych, „nie wiem”, błędy).</p>
         </div>
         <div className="flex items-center gap-2">

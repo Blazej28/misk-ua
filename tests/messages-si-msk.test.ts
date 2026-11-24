@@ -254,7 +254,7 @@ describe('SI MSK: tylko Właściciel i Księgowa', () => {
   })
   it('menu klienta pokazuje SI MSK tylko tym rolom', () => {
     const src = read('components/app-sidebar.tsx')
-    expect(src).toContain("{ title: 'SI MSK', icon: Sparkles, href: '/si-msk', siMsk: true }")
+    expect(src).toContain("{ title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true }")
     expect(src).toContain('canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)')
   })
 })

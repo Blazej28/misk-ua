@@ -51,7 +51,7 @@ export function summarizeInvoices(rows: InvoiceLike[], today: string, verb: stri
 }
 
 /**
- * Buduje blok danych firmy dla SI MSK – po stronie serwera, tylko z sekcji dozwolonych dla roli.
+ * Buduje blok danych firmy dla MiSKI – po stronie serwera, tylko z sekcji dozwolonych dla roli.
  * Same podsumowania (liczby, sumy, terminy): bez list kontrahentów, bez danych osobowych, bez wynagrodzeń.
  * Każda sekcja jest odporna na brak tabeli (wtedy „brak danych”).
  */

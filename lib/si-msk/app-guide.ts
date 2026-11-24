@@ -1,5 +1,5 @@
 /**
- * Wiedza SI MSK o aplikacji: gdzie co jest w menu i jak wykonać typowe czynności.
+ * Wiedza MiSKI o aplikacji: gdzie co jest w menu i jak wykonać typowe czynności.
  * To nie są dane firmy — trafia do promptu dla każdej roli (dane firmy są osobno w <dane_firmy>).
  * Aktualizuj razem z menu (components/app-sidebar.tsx).
  */
@@ -26,11 +26,11 @@ Grupa „Księgowość”:
 - Pełna księgowość (spółki) (/ksiegowosc): plan kont (wzorcowy plan kont jednym kliknięciem, konta analityczne), dziennik z buforem i numeracją, dekretacja automatyczna za miesiąc (sprzedaż, zakupy, bank, płace, amortyzacja), polecenia księgowania, obroty i salda, kartoteka konta.
 - Rozrachunki i windykacja (/ksiegowosc/rozrachunki): nierozliczone dokumenty, wiekowanie należności i zobowiązań, salda kontrahentów, potwierdzenie salda, wezwanie do zapłaty, nota odsetkowa, paczka przelewów Elixir (.pli) z rachunkami dostawców z KSeF.
 - Sprawozdania, CIT, zamknięcie roku (/ksiegowosc/sprawozdania): bilans i RZiS z porównaniem do roku poprzedniego, rachunek przepływów pieniężnych, zaliczki CIT (9% / 19%, miesięczne, kwartalne, uproszczone, estoński CIT), oznaczanie kont NKUP / NPNP, korekty podatkowe, wyliczenie CIT-8, dekret zamknięcia (ZAM) i bilans otwarcia następnego roku.
-Grupa „Komunikacja”: Powiadomienia, WhatsApp, Centrum AI, SI MSK.
+Grupa „Komunikacja”: Powiadomienia, WhatsApp, Centrum AI, MiSKA.
 Grupa „Kadry i płace”: Kadry, Pracownicy, Umowy, Listy obecności i rachunki, Nieobecności, Płace (listy płac ze składkami ZUS i zaliczkami PIT), Deklaracje PIT-11, PIT-4R (/hr/deklaracje: PIT-11 dla każdej osoby, PIT-4R, PIT-8AR dla umów do 200 zł, roczne zestawienie składek ZUS), Dokumenty kadrowe.
 
 MENU KLIENTA (właściciel firmy i jego zespół; pozycje zależą od uprawnień)
-- Panel klienta, Zestawienia (raporty przychodów i kosztów), Powiadomienia, Wiadomości, SI MSK.
+- Panel klienta, Zestawienia (raporty przychodów i kosztów), Powiadomienia, Wiadomości, MiSKA.
 - Faktury i sprzedaż: Faktury, Faktury cykliczne, Projekty, Produkty i usługi, Magazyn.
 - Dokumenty i księgowość: Moje dokumenty (tu klient dodaje dokumenty kosztowe dla księgowej), Wyciągi bankowe, Rachunki firmy, Podatki i ZUS (kwoty do zapłaty przekazane przez księgową), Rejestry VAT i JPK.
 - Firma: Dostępy firmy (zapraszanie osób i nadawanie uprawnień – robi to Właściciel albo Administrator), HR i Kadry, Moje polisy, Pojazdy.

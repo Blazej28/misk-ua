@@ -297,7 +297,7 @@ export async function buildContractPdf(d: ContractData, fontBytes: { regular: Ui
   const f: Fonts = { regular: await doc.embedFont(fontBytes.regular, { subset: true }), bold: await doc.embedFont(fontBytes.bold, { subset: true }) }
   doc.setTitle(`Umowa zlecenie nr ${d.number}`)
   doc.setAuthor(d.company.name)
-  doc.setCreator('Twoja Super Księgowa')
+  doc.setCreator('Moja Super Księgowa')
   const blocks = contractBlocks(d)
   const avail = A4[1] - M.bottom
   let size = 10

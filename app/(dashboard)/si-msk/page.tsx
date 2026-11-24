@@ -45,7 +45,7 @@ export default function SiMskPage() {
     if (!companyId) return
     fetch(`/api/si-msk/chat?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
       .then(async r => {
-        if (r.status === 403) return setForbidden((await r.json().catch(() => ({}))).error || 'Brak dostępu do SI MSK')
+        if (r.status === 403) return setForbidden((await r.json().catch(() => ({}))).error || 'Brak dostępu do MiSKI')
         const d = r.ok ? await r.json() : null
         if (d) setStatus(d)
       })
@@ -70,7 +70,7 @@ export default function SiMskPage() {
         body: JSON.stringify({ companyId, messages: next.slice(-12).map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(d.error || 'SI MSK nie odpowiedziała')
+      if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
       setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
     } catch (e) {
@@ -85,7 +85,7 @@ export default function SiMskPage() {
   if (!activeCompany) {
     return (
       <div className="flex h-[50vh] items-center justify-center">
-        <p className="text-muted-foreground">Wybierz firmę, aby porozmawiać z SI MSK</p>
+        <p className="text-muted-foreground">Wybierz firmę, aby porozmawiać z MiSKĄ</p>
       </div>
     )
   }
@@ -104,9 +104,9 @@ export default function SiMskPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Sparkles className="h-6 w-6 text-primary" />
-            SI MSK
+            MiSKA
           </h1>
-          <p className="text-muted-foreground">Sztuczna inteligencja Moja Super Księgowa: pytania o firmę, podatki, kadry i aplikację.</p>
+          <p className="text-muted-foreground">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</p>
         </div>
         {messages.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setMessages([])}>
@@ -122,7 +122,7 @@ export default function SiMskPage() {
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <div>
               <div>
-                SI MSK widzi tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Nie zmienia danych w aplikacji.
+                MiSKA widzi tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Nie zmienia danych w aplikacji.
               </div>
               <div className="mt-0.5">
                 Pozostało dziś: {status.remaining} z {status.limit} pytań. Ważne decyzje podatkowe potwierdź z księgową.
@@ -162,7 +162,7 @@ export default function SiMskPage() {
               {busy && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  SI MSK pisze…
+                  MiSKA pisze…
                 </div>
               )}
               <div ref={endRef} />
@@ -171,7 +171,7 @@ export default function SiMskPage() {
 
           {status?.enabled === false ? (
             <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">
-              SI MSK nie jest jeszcze włączona dla tej instalacji.
+              MiSKA nie jest jeszcze włączona dla tej instalacji.
             </p>
           ) : (
             <form
@@ -184,7 +184,7 @@ export default function SiMskPage() {
               <Textarea
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                placeholder="Zapytaj SI MSK…"
+                placeholder="Zapytaj MiSKĘ…"
                 rows={2}
                 maxLength={status?.maxQuestionChars ?? 2000}
                 onKeyDown={e => {

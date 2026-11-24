@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   const g = await requireCompanyAccess(companyId, { module: 'si_msk' })
   if (g.error) return g.error
   if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return jsonError(403, SI_MSK_FORBIDDEN)
-  if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'SI MSK jest chwilowo wyłączona')
+  if (process.env.SI_MSK_DISABLED === '1') return jsonError(503, 'MiSKA jest chwilowo wyłączona')
 
   const hist = sanitizeHistory(body?.messages)
   if ('error' in hist) return jsonError(400, hist.error)
@@ -65,9 +65,9 @@ export async function POST(request: NextRequest) {
   const question = hist.messages[hist.messages.length - 1].content
   const supabase = createServiceRoleClient()
   const used = await usage(supabase, companyId!, access.user.id)
-  if (!used) return jsonError(503, 'SI MSK nie jest jeszcze włączona w bazie (migracja 021)')
+  if (!used) return jsonError(503, 'MiSKA nie jest jeszcze włączona w bazie (migracja 021)')
   if (used.user >= SI_LIMITS.perUserPerDay) return jsonError(429, `Wykorzystano dzienny limit ${SI_LIMITS.perUserPerDay} pytań. Spróbuj jutro.`)
-  if (used.company >= SI_LIMITS.perCompanyPerDay) return jsonError(429, 'Firma wykorzystała dzienny limit pytań do SI MSK. Spróbuj jutro.')
+  if (used.company >= SI_LIMITS.perCompanyPerDay) return jsonError(429, 'Firma wykorzystała dzienny limit pytań do MiSKI. Spróbuj jutro.')
 
   // rezerwujemy pytanie przed wywołaniem modelu (równoległe żądania nie ominą limitu)
   const { data: row, error: insErr } = await supabase
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     .insert({ company_id: companyId, user_id: access.user.id, role: access.isSuperAdmin ? 'super_admin' : access.role, model: SI_MODEL })
     .select('id')
     .single()
-  if (insErr || !row) return jsonError(503, 'SI MSK nie jest jeszcze włączona w bazie (migracja 021)')
+  if (insErr || !row) return jsonError(503, 'MiSKA nie jest jeszcze włączona w bazie (migracja 021)')
 
   const sections = siSectionsFor(access.role, access.permissions, access.isSuperAdmin)
   const data = await buildCompanyData(supabase, companyId!, access.user.id, sections)
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
       flag_reason: 'error',
       flag_detail: `${(e as Error).name}: ${(e as Error).message?.slice(0, 300) ?? ''}`,
     })
-    return jsonError(502, `SI MSK nie odpowiedziała. Spróbuj ponownie za chwilę. ${ACCOUNTANT_HINT}`)
+    return jsonError(502, `MiSKA nie odpowiedziała. Spróbuj ponownie za chwilę. ${ACCOUNTANT_HINT}`)
   }
 }
 

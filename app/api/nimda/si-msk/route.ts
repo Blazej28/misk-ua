@@ -8,7 +8,7 @@ type Filter = 'issues' | 'down' | 'up' | 'commented' | 'flagged' | 'all'
 
 /**
  * GET /api/nimda/si-msk?filter=issues|down|up|commented|flagged|all&days=30&q=
- * Statystyki SI MSK i lista odpowiedzi do wyszukiwania błędów (tylko superadmin).
+ * Statystyki MiSKI i lista odpowiedzi do wyszukiwania błędów (tylko superadmin).
  * PATCH { id, reviewed: boolean } – oznaczenie zgłoszenia jako sprawdzone.
  */
 export async function GET(request: NextRequest) {
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     .gte('created_at', since)
     .limit(20000)
   if (error) {
-    if (error.code === 'PGRST205' || error.code === '42P01') return jsonError(503, 'Brak tabeli ocen SI MSK (migracja 036)')
+    if (error.code === 'PGRST205' || error.code === '42P01') return jsonError(503, 'Brak tabeli ocen MiSKI (migracja 036)')
     return jsonError(500, 'Błąd bazy')
   }
   const rows = all ?? []

@@ -13,21 +13,16 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Twoja Super Księgowa | System księgowy AI',
+  title: 'Moja Super Księgowa | System księgowy AI',
   description: 'Nowoczesny system księgowy AI dla biur rachunkowych i ich klientów. Faktury, dokumenty, rozliczenia, automatyzacja i komunikacja WhatsApp.',
   generator: 'v0.app',
+  applicationName: 'Moja Super Księgowa',
   icons: {
     icon: [
-      {
-        url: '/icon-light-32x32.jpg',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.jpg',
-        media: '(prefers-color-scheme: dark)',
-      },
+      { url: '/icon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: '/images/logo.png',
+    apple: '/apple-icon.png',
   },
 }
 

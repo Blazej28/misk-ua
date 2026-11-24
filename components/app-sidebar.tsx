@@ -159,7 +159,7 @@ export function AppSidebar() {
         { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
         { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
         { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
-        { title: 'SI MSK', icon: Sparkles, href: '/si-msk' },
+        { title: 'MiSKA', icon: Sparkles, href: '/si-msk' },
       ],
     },
     {
@@ -205,8 +205,8 @@ export function AppSidebar() {
     { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
-    // SI MSK: tylko Właściciel i Księgowa (serwer sprawdza to samo)
-    { title: 'SI MSK', icon: Sparkles, href: '/si-msk', siMsk: true },
+    // MiSKA: tylko Właściciel i Księgowa (serwer sprawdza to samo)
+    { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
   ]
 
   const allClientNavGroups: ClientNavGroup[] = [
@@ -363,7 +363,7 @@ export function AppSidebar() {
             <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
               <Image
                 src="/images/logo.png"
-                alt="Twoja Super Księgowa"
+                alt="Moja Super Księgowa"
                 fill
                 className="object-cover"
               />
@@ -371,7 +371,7 @@ export function AppSidebar() {
           </div>
           <div className="flex flex-col sidebar-brand-text">
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
-              Twoja Super
+              Moja Super
             </span>
             <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent">
               Księgowa

@@ -24,7 +24,7 @@ import { sendWhatsAppMessage, formatPhoneNumber } from '@/lib/whatsapp'
 
 export default function WhatsAppSettingsPage() {
   const [testPhone, setTestPhone] = useState('')
-  const [testMessage, setTestMessage] = useState('Testowa wiadomość z Twoja Super Księgowa')
+  const [testMessage, setTestMessage] = useState('Testowa wiadomość z Moja Super Księgowa')
   const [isSending, setIsSending] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState<'unknown' | 'connected' | 'error'>('unknown')
   

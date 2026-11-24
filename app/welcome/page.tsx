@@ -13,14 +13,14 @@ export default function Home() {
             <div className="relative h-12 w-12 overflow-hidden rounded-lg">
               <Image
                 src="/images/logo.png"
-                alt="Twoja Super Księgowa"
+                alt="Moja Super Księgowa"
                 fill
                 className="object-cover"
               />
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-semibold text-foreground leading-tight">
-                Twoja Super
+                Moja Super
               </span>
               <span className="text-lg font-bold text-primary leading-tight">
                 Księgowa
@@ -112,7 +112,7 @@ export default function Home() {
       {/* Footer */}
       <footer className="container mx-auto px-4 py-8 border-t mt-20">
         <p className="text-center text-sm text-muted-foreground">
-          Twoja Super Księgowa - Faktury, Księgowość, AI, Automatyzacja
+          Moja Super Księgowa - Faktury, Księgowość, AI, Automatyzacja
         </p>
       </footer>
     </div>
