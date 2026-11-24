@@ -36,6 +36,8 @@ interface Schedule {
   usage_company_id: string | null
   usage_items: string[] | null
   usage_company: { id: string; name: string } | null
+  buyer_company: { id: string; name: string } | null
+  service_items: { name: string; quantity: number; unit_price: number; vat_rate: string }[] | null
 }
 
 const FREQ: Record<Schedule['frequency'], string> = {
@@ -182,7 +184,14 @@ function RecurringInvoices() {
                     {s.last_error && <p className="mt-1 text-xs text-destructive">{s.last_error}</p>}
                   </TableCell>
                   <TableCell className="text-sm">
-                    {s.template ? (
+                    {s.buyer_company && !s.template_invoice_id ? (
+                      <>
+                        <span>Usługi biura</span>
+                        <p className="text-xs text-muted-foreground">
+                          {s.buyer_company.name} · {(s.service_items ?? []).reduce((a, i) => a + i.quantity * i.unit_price, 0).toFixed(2)} PLN netto
+                        </p>
+                      </>
+                    ) : s.template ? (
                       <Link href={`/invoices/sales/${s.template.id}`} className="text-primary hover:underline">
                         {s.template.number ?? 'szkic'}
                       </Link>

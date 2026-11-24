@@ -23,13 +23,14 @@ export async function GET(request: NextRequest) {
     ? await supabase.from('sales_invoices').select('id, number, buyer_name, gross_total, currency').in('id', ids)
     : { data: [] }
   const byId = new Map((invs ?? []).map(i => [i.id, i]))
-  const cids = [...new Set((data ?? []).map(r => r.usage_company_id).filter(Boolean))] as string[]
+  const cids = [...new Set((data ?? []).flatMap(r => [r.usage_company_id, r.buyer_company_id]).filter(Boolean))] as string[]
   const { data: comps } = cids.length ? await supabase.from('companies').select('id, name').in('id', cids) : { data: [] }
   const compById = new Map((comps ?? []).map(c => [c.id, c]))
   return NextResponse.json({
     schedules: (data ?? []).map(r => ({
       ...r,
       usage_company: compById.get(r.usage_company_id) ?? null,
+      buyer_company: r.buyer_company_id ? compById.get(r.buyer_company_id) ?? null : null,
       template: byId.get(r.template_invoice_id) ?? null,
       last_invoice: byId.get(r.last_invoice_id) ?? null,
     })),

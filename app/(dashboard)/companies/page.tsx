@@ -26,6 +26,7 @@ import {
   UserCog,
   Check,
   Users2,
+  Repeat,
   Sparkles,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -59,6 +60,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { DeleteCompanyButton } from '@/components/company/delete-company-button'
 import { TeamManager } from '@/components/team/team-manager'
+import { ServiceFeeDialog } from '@/components/invoicing/service-fee-dialog'
 import {
   Select,
   SelectContent,
@@ -141,7 +143,7 @@ const roleColors: Record<CompanyUserRole, string> = {
 
 export default function CompaniesPage() {
   const router = useRouter()
-  const { viewMode, setActiveCompany, activeCompany, refreshCompanies } = useApp()
+  const { viewMode, setActiveCompany, activeCompany, refreshCompanies, userCompanies: contextCompanies } = useApp()
   const { currentUser } = useAuth()
   
   // State
@@ -151,6 +153,7 @@ export default function CompaniesPage() {
   const [isEditCompanyDialogOpen, setIsEditCompanyDialogOpen] = useState(false)
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [teamCompanyId, setTeamCompanyId] = useState<string | null>(null)
+  const [serviceFeeCompany, setServiceFeeCompany] = useState<CompanyWithRole | null>(null)
   const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -239,6 +242,14 @@ export default function CompaniesPage() {
     
     loadCompanies()
   }, [currentUser?.id])
+
+  // Kliknięcie kafelka: ta firma staje się aktywna (jak wybór w nagłówku). Bierzemy obiekt z kontekstu,
+  // żeby zachować jego pola (np. dostęp superadmina); gdy go tam jeszcze nie ma, wystarczy dane z karty.
+  const selectCompany = (company: CompanyWithRole) => {
+    if (activeCompany?.id === company.id) return
+    setActiveCompany(contextCompanies.find(c => c.id === company.id) ?? company)
+    toast.success(`Pracujesz teraz na firmie ${company.name}`)
+  }
 
   // Po usunięciu firmy: zdejmij ją z kart od razu i odśwież przełącznik firm w nagłówku z bazy.
   // Jeśli usunięto aktualnie wybraną firmę, kontekst sam przełączy na pierwszą z pozostałych.
@@ -1220,7 +1231,18 @@ export default function CompaniesPage() {
               return (
                 <Card 
                   key={company.id} 
-                  className="hover:shadow-md transition-shadow"
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={activeCompany?.id === company.id}
+                  title={activeCompany?.id === company.id ? 'Ta firma jest wybrana' : 'Kliknij, aby pracować na tej firmie'}
+                  onClick={() => selectCompany(company)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      selectCompany(company)
+                    }
+                  }}
+                  className={`cursor-pointer hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeCompany?.id === company.id ? 'ring-2 ring-primary border-primary' : 'hover:border-primary/50'}`}
                 >
                   <CardContent className="p-6 space-y-4">
                     {/* Header z nazwą i ikoną edycji */}
@@ -1234,7 +1256,19 @@ export default function CompaniesPage() {
                           <p className="text-xs text-muted-foreground">NIP: {company.nip}</p>
                         </div>
                       </div>
-                      <div className="flex items-center">
+                      <div className="flex items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        {viewMode === 'accountant' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setServiceFeeCompany(company)}
+                            className="flex-shrink-0"
+                            title="Faktura cykliczna za usługi dla tej firmy"
+                            aria-label="Faktura cykliczna za usługi"
+                          >
+                            <Repeat className="h-4 w-4" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1291,6 +1325,12 @@ export default function CompaniesPage() {
 
                     {/* Role i status */}
                     <div className="flex items-center gap-2 flex-wrap pt-2 border-t">
+                      {activeCompany?.id === company.id && (
+                        <Badge className="text-xs gap-1">
+                          <Check className="h-3 w-3" />
+                          Wybrana
+                        </Badge>
+                      )}
                       <Badge variant="secondary" className="text-xs gap-1">
                         <RoleIcon className="h-3 w-3" />
                         {roleLabels[userRole]}
@@ -1437,6 +1477,14 @@ export default function CompaniesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {serviceFeeCompany && (
+        <ServiceFeeDialog
+          client={serviceFeeCompany}
+          open={!!serviceFeeCompany}
+          onOpenChange={(o) => !o && setServiceFeeCompany(null)}
+        />
+      )}
     </div>
   )
 }

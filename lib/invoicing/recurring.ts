@@ -78,6 +78,60 @@ type Schedule = Record<string, unknown> & {
   auto_email: boolean
   usage_company_id?: string | null
   usage_items?: string[] | null
+  buyer_company_id?: string | null
+  service_items?: ServiceItem[] | null
+  buyer_email?: string | null
+  service_exemption_basis?: string | null
+}
+
+/** Pozycja faktury za usługi biura (harmonogram bez faktury wzorcowej). */
+export interface ServiceItem {
+  name: string
+  quantity: number
+  unit: string
+  unit_price: number
+  vat_rate: string
+}
+
+const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+
+/** „{okres}” w nazwie pozycji → miesiąc sprzedaży, np. „październik 2026”. */
+export function fillPeriod(name: string, saleDate: string): string {
+  const d = new Date(saleDate + 'T12:00:00Z')
+  return name.replace(/\{okres\}/gi, `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`)
+}
+
+/**
+ * Faktura za usługi biura: dane nabywcy z karty firmy-klienta (aktualne w dniu wystawienia),
+ * konto bankowe domyślne wystawcy, pozycje z harmonogramu.
+ */
+async function serviceTemplate(s: Schedule): Promise<{ tpl: Record<string, unknown>; items: Record<string, unknown>[] } | { error: string }> {
+  const supabase = createServiceRoleClient()
+  const [{ data: buyer }, { data: acc }] = await Promise.all([
+    supabase.from('companies').select('name, nip, street, address, postal_code, city, deleted_at').eq('id', s.buyer_company_id!).maybeSingle(),
+    supabase.from('company_bank_accounts').select('id').eq('company_id', s.company_id).order('is_default', { ascending: false }).limit(1),
+  ])
+  if (!buyer || buyer.deleted_at) return { error: 'Firma-klient została usunięta' }
+  const items = (s.service_items ?? []).map(i => ({ ...i }))
+  if (!items.length) return { error: 'Harmonogram nie ma pozycji' }
+  return {
+    tpl: {
+      currency: 'PLN',
+      calc_from: 'net',
+      payment_method: 'transfer',
+      bank_account_id: acc?.[0]?.id ?? null,
+      buyer_id_type: 'NIP',
+      buyer_nip: buyer.nip,
+      buyer_name: buyer.name,
+      buyer_address: buyer.street || buyer.address || null,
+      buyer_postal_code: buyer.postal_code,
+      buyer_city: buyer.city,
+      buyer_country: 'PL',
+      buyer_email: s.buyer_email ?? null,
+      exemption_basis: s.service_exemption_basis ?? null,
+    },
+    items,
+  }
 }
 
 /** Tworzy jedną fakturę z harmonogramu (na dzień next_run) i przesuwa harmonogram. */
@@ -90,23 +144,36 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
       .eq('id', s.id)
     return { error }
   }
-  if (!s.template_invoice_id) return fail('Faktura wzorcowa została usunięta')
-  const [{ data: tpl }, { data: items }] = await Promise.all([
-    supabase.from('sales_invoices').select('*').eq('id', s.template_invoice_id).maybeSingle(),
-    supabase.from('sales_invoice_items').select('*').eq('invoice_id', s.template_invoice_id).eq('is_before', false).order('position'),
-  ])
+  let tpl: Record<string, any> | null = null
+  let items: Record<string, any>[] | null = null
+  const isService = !s.template_invoice_id && !!s.buyer_company_id
+  if (isService) {
+    const r = await serviceTemplate(s)
+    if ('error' in r) return fail(r.error)
+    tpl = r.tpl
+    items = r.items
+  } else {
+    if (!s.template_invoice_id) return fail('Faktura wzorcowa została usunięta')
+    const [{ data: t }, { data: its }] = await Promise.all([
+      supabase.from('sales_invoices').select('*').eq('id', s.template_invoice_id).maybeSingle(),
+      supabase.from('sales_invoice_items').select('*').eq('invoice_id', s.template_invoice_id).eq('is_before', false).order('position'),
+    ])
+    tpl = t
+    items = its
+  }
   if (!tpl) return fail('Faktura wzorcowa została usunięta')
 
   const issueDate = s.next_run
+  const saleDate = saleDateFor(issueDate, s.sale_date_mode)
   const templateItems = (items ?? []).map(i => ({
-    product_id: i.product_id,
-    name: i.name,
-    pkwiu: i.pkwiu,
-    gtu: i.gtu,
+    product_id: i.product_id ?? null,
+    name: isService ? fillPeriod(String(i.name), saleDate) : i.name,
+    pkwiu: i.pkwiu ?? null,
+    gtu: i.gtu ?? null,
     unit: i.unit,
     quantity: i.quantity,
     unit_price: i.unit_price,
-    discount_pct: i.discount_pct,
+    discount_pct: i.discount_pct ?? 0,
     vat_rate: i.vat_rate,
   }))
 
@@ -144,7 +211,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     company_id: s.company_id,
     kind: 'VAT',
     issue_date: issueDate,
-    sale_date: saleDateFor(issueDate, s.sale_date_mode),
+    sale_date: saleDate,
     due_date: addDays(issueDate, s.payment_days ?? 14),
     payment_status: 'unpaid',
     paid_amount: 0,
