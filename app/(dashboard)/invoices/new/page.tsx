@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { InvoiceEditor } from '@/components/invoicing/invoice-editor'
+import { ProtocolUploadButton } from '@/components/invoicing/protocol-upload-button'
 import { useCompanyFromQuery } from '@/lib/use-company-from-query'
 
 function NewInvoice() {
@@ -21,6 +22,7 @@ function NewInvoice() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <InvoicingModeNotice companyId={activeCompany.id} />
+      {!correctId && !fromAdvanceId && !kind && <ProtocolUploadButton companyId={activeCompany.id} />}
       <InvoiceEditor
         key={correctId ?? fromAdvanceId ?? kind ?? buyerNip ?? 'new'}
         companyId={activeCompany.id}

@@ -2,6 +2,7 @@ import type { WhatsAppAction } from '../router'
 
 export const HELP_TEXT = `Co możesz zrobić przez WhatsApp:
 • *Wyślij zdjęcie lub PDF* faktury kosztowej, paragonu albo polisy – dodam go do dokumentów firmy (polisę także do „Moje polisy”).
+• *Wyślij protokół odbioru robót* (zdjęcie lub PDF, możesz dopisać „wystaw fakturę”) – przygotuję szkic faktury sprzedaży; wystawię ją dopiero po Twoim „TAK”. Protokół do wystawionej już faktury: dopisz „do faktury <numer>”.
 • *Zapytaj o dane firmy*, np. „ile VAT do zapłaty”, „jakie faktury są niezapłacone”.
 • *Napisz do księgowej*: zacznij od „do księgowej:” – wiadomość trafi do Wiadomości w aplikacji, a odpowiedź przyjdzie tutaj.
 • *firma <nazwa>* – gdy masz kilka firm, wpisz nazwę, której dotyczy wiadomość.`

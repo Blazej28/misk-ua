@@ -347,6 +347,22 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       )}
 
+      {inv.status === 'draft' && (inv as { source_protocol?: { warnings?: string[] } | null }).source_protocol && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm print:hidden">
+          <p className="font-medium">Szkic z protokołu odbioru (odczyt AI)</p>
+          <p className="mt-1 text-muted-foreground">
+            Sprawdź nabywcę, kwoty i stawkę VAT. Faktura zostanie wystawiona dopiero po kliknięciu „Wystaw”.
+          </p>
+          {((inv as { source_protocol?: { warnings?: string[] } }).source_protocol?.warnings ?? []).length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {(inv as { source_protocol?: { warnings?: string[] } }).source_protocol!.warnings!.map(w => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {data.corrections.length > 0 && (
         <div className="rounded-lg border p-4 text-sm print:hidden">
           <p className="font-medium">Korekty tej faktury</p>

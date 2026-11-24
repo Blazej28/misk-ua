@@ -17,7 +17,7 @@ interface Attachment {
   created_at: string
 }
 
-const KIND: Record<string, string> = { work_protocol: 'Protokół przerobowy', other: 'Inny załącznik' }
+const KIND: Record<string, string> = { work_protocol: 'Protokół odbioru / przerobowy', other: 'Inny załącznik' }
 const size = (b: number | null) => (!b ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} kB`)
 
 /** Protokół przerobowy i inne pliki dołączone do faktury sprzedaży. */
@@ -104,7 +104,7 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
             value={kind}
             onChange={e => setKind(e.target.value as 'work_protocol' | 'other')}
           >
-            <option value="work_protocol">Protokół przerobowy</option>
+            <option value="work_protocol">Protokół odbioru / przerobowy</option>
             <option value="other">Inny załącznik</option>
           </select>
           <Button size="sm" onClick={() => input.current?.click()} disabled={busy}>

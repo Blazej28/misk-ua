@@ -3,6 +3,7 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
+import { protocolFromDocument } from './protocol'
 
 const SUPPORTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -12,6 +13,7 @@ const KIND_LABEL: Record<string, string> = {
   receipt: 'paragon',
   policy: 'polisa',
   contract: 'umowa',
+  protocol: 'protokół odbioru',
   bank_statement: 'wyciąg bankowy',
   other: 'dokument',
 }
@@ -31,6 +33,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
       return 'policy'
     case 'contract':
       return 'contract'
+    case 'protocol':
+      return 'other'
     case 'bank':
       return 'bank_statement'
     default:
@@ -127,7 +131,15 @@ async function saveOne(ctx: WaContext, m: WaMedia, index: number): Promise<strin
       line += ' Nie odczytałem danych polisy – uzupełnij ją w „Moje polisy”.'
     }
   }
-  if (analysis.verification === 'to_verify') line += `\n⚠️ ${analysis.note}`
+  if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') line += `\n⚠️ ${analysis.note}`
+  // Protokół odbioru robót: od razu szkic faktury sprzedaży do zatwierdzenia
+  if (analysis.kind === 'protocol') {
+    const draft = await protocolFromDocument(ctx, m).catch(e => {
+      console.error('[whatsapp/document] protokół:', (e as Error).message)
+      return null
+    })
+    if (draft) return draft
+  }
   return line
 }
 

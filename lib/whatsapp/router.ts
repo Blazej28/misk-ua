@@ -29,8 +29,8 @@ export interface WaContext {
   /** Rola i uprawnienia osoby w tej firmie (z bazy) */
   role: string | null
   permissions: Permission[]
-  /** Wszystkie firmy osoby (np. do pytania „której firmy dotyczy”) */
-  companies: { id: string; name: string }[]
+  /** Wszystkie firmy osoby (np. do pytania „której firmy dotyczy”) z uprawnieniami w każdej z nich */
+  companies: { id: string; name: string; permissions?: Permission[] }[]
 }
 
 export interface WaResult {

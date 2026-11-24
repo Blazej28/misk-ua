@@ -266,7 +266,7 @@ export async function POST(request: NextRequest) {
         company: membership ? { id: membership.id, name: membership.name, nip: membership.nip } : null,
         role: membership?.role ?? null,
         permissions: membership?.permissions ?? [],
-        companies: user.companies.map(c => ({ id: c.id, name: c.name })),
+        companies: user.companies.map(c => ({ id: c.id, name: c.name, permissions: c.permissions })),
       })
       if (routed) {
         responseMessage = routed.reply

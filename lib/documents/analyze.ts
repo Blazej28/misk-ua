@@ -17,7 +17,7 @@ const MAX_PDF_PAGES = 5
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const Result = z.object({
-  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'zus', 'tax', 'bank', 'other']).catch('other'),
+  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'protocol', 'zus', 'tax', 'bank', 'other']).catch('other'),
   number: z.string().nullish(),
   date: z.string().nullish(),
   amount: z.number().nullish(),
@@ -91,7 +91,7 @@ Firma klienta: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ' (NIP 
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "kind": "invoice" | "receipt" | "policy" | "contract" | "zus" | "tax" | "bank" | "other",
+ "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót / zestawienie wykonanych prac do zafakturowania) | "zus" | "tax" | "bank" | "other",
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
