@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, FileText, Files, Loader2, PenLine, Plus, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, FileSignature, FileText, Files, Loader2, PenLine, Plus, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { EmploymentContract, Employee } from '@/lib/types'
@@ -22,6 +22,7 @@ import { contractLabel } from '@/lib/hr/contract-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
+import { ContractGenerator } from '@/components/hr/contract-generator'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
 
 interface ContractFile {
@@ -51,6 +52,7 @@ export default function ContractsPage() {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<{ workerId: string; signed?: boolean } | null>(null)
   const [bulk, setBulk] = useState(false)
+  const [generate, setGenerate] = useState<string | null>(null)
   const [onlyPending, setOnlyPending] = useState(false)
 
   useEffect(() => {
@@ -122,6 +124,10 @@ export default function ContractsPage() {
           <p className="text-muted-foreground">Umowy z kartoteki z plikami i stanem podpisu, oraz umowy o pracę</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setGenerate('')} disabled={!companyId}>
+            <FileSignature className="mr-2 h-4 w-4" />
+            Wygeneruj umowę
+          </Button>
           <Button variant="outline" onClick={() => setBulk(true)} disabled={!companyId}>
             <Files className="mr-2 h-4 w-4" />
             Wgraj wiele umów
@@ -223,6 +229,10 @@ export default function ContractsPage() {
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
+                              <DropdownMenuItem onClick={() => setGenerate(w.id)}>
+                                <FileSignature className="mr-2 h-4 w-4" /> Wygeneruj nową umowę
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
                               <DropdownMenuItem onClick={() => setSign(w.id, 'to_sign')}>Do podpisu</DropdownMenuItem>
                               <DropdownMenuItem onClick={() => setSign(w.id, 'signed')}>
                                 <PenLine className="mr-2 h-4 w-4" /> Podpisana przez pracownika i właściciela
@@ -297,6 +307,19 @@ export default function ContractsPage() {
             ))}
           </CardContent>
         </Card>
+      )}
+
+      {generate !== null && companyId && (
+        <ContractGenerator
+          companyId={companyId}
+          workers={workers}
+          workerId={generate}
+          onClose={() => setGenerate(null)}
+          onSaved={() => {
+            setGenerate(null)
+            load()
+          }}
+        />
       )}
 
       {bulk && companyId && (

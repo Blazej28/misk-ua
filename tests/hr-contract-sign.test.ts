@@ -110,3 +110,45 @@ describe('odczyt AI dokumentu kadrowego', () => {
     expect(toHrReading({ doc_kind: 'faktura' })!.doc_kind).toBe('other')
   })
 })
+
+describe('generator umowy zlecenia', async () => {
+  const fs = await import('fs')
+  const path = await import('path')
+  const { buildContractPdf, contractBlocks, formatAddress, isFemale, nextContractNumber, DEFAULT_SUBJECT } = await import('@/lib/hr/contracts/generator')
+  const dir = path.resolve(__dirname, '../lib/hr/contracts/fonts')
+  const fonts = { regular: fs.readFileSync(path.join(dir, 'LiberationSans-Regular.ttf')), bold: fs.readFileSync(path.join(dir, 'LiberationSans-Bold.ttf')) }
+  const data = {
+    number: 'UZ 3/2026',
+    contract_date: '2026-11-24',
+    place: 'Łódź',
+    company: { name: 'FIRMA TESTOWA', address: formatAddress('ul. Długa 5, Łódź, 90-001'), nip: '1234567890', representative: 'Jan Nowak' },
+    worker: { first_name: 'Żaneta', last_name: 'Gąsior', address: 'ul. Źródlana 1, 90-002 Łódź', pesel: '90010112347' },
+    subject: DEFAULT_SUBJECT,
+    start: '2026-12-01',
+    end: null,
+    hourly_rate: null,
+    payment: 'cash' as const,
+    payment_days: 7,
+  }
+
+  it('kolejny numer, adres i płeć z PESEL', () => {
+    expect(nextContractNumber(['UZ 5/2025', 'UZ 2/2026', 'UZ/11/2026', null], 2026)).toBe('UZ 12/2026')
+    expect(nextContractNumber([], 2027)).toBe('UZ 1/2027')
+    expect(formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe('ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski')
+    expect(isFemale('90010112347')).toBe(true)
+    expect(isFemale('90010112356')).toBe(false)
+  })
+  it('treść dla kobiety i umowy bezterminowej', () => {
+    const text = JSON.stringify(contractBlocks(data))
+    expect(text).toContain('a Panią ')
+    expect(text).toContain('zamieszkałą')
+    expect(text).toContain('na czas nieokreślony od dnia')
+  })
+  it('PDF ma zawsze jedną stronę, także przy bardzo długim przedmiocie umowy', async () => {
+    const short = await buildContractPdf(data, fonts)
+    expect(short.pages).toBe(1)
+    const long = await buildContractPdf({ ...data, subject: 'montaż płyt gipsowo-kartonowych, malowanie, '.repeat(40), hourly_rate: 31.4, payment: 'transfer' }, fonts)
+    expect(long.pages).toBe(1)
+    expect(long.fontSize).toBeLessThan(short.fontSize)
+  })
+})
