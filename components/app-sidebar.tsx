@@ -372,7 +372,7 @@ export function AppSidebar() {
       <SidebarContent>
         {/* Przełącznik trybów: Superadmin / Księgowa / Użytkownik (tylko tryby, do których konto ma prawo) */}
         <SidebarGroup className="pb-0">
-          <ModeSwitcher role={currentUser?.role} current={viewMode} onSelect={setViewMode} />
+          <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>
         {viewMode === 'accountant' && (
           <SidebarGroup>

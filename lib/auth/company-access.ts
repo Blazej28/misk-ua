@@ -109,6 +109,32 @@ export async function requireSelf(userId: string | null | undefined): Promise<Re
 }
 
 const STAFF_ROLES = new Set(['super_admin', 'accountant', 'accountant_admin'])
+const COMPANY_ACCOUNTANT_ROLES = ['accountant', 'accountant_admin']
+
+/** Firmy (nieusunięte), w których osoba ma rolę księgowej w company_users. */
+export async function accountantCompanyIds(userId: string): Promise<string[]> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('company_id, companies!inner(deleted_at)')
+    .eq('user_id', userId)
+    .in('role', COMPANY_ACCOUNTANT_ROLES)
+    .is('companies.deleted_at', null)
+  return [...new Set((data ?? []).map((r: { company_id: string }) => r.company_id))]
+}
+
+/**
+ * Panel księgowej (pulpit, kalendarz terminów): konto księgowe/superadmin widzi swoje firmy jak dotąd,
+ * a osoba z kontem „client”, która jest księgową w którejś firmie, widzi tylko te firmy.
+ * scope = null oznacza wszystkie firmy (superadmin).
+ */
+export async function requireAccountantPanel(): Promise<Result<{ user: SessionUser; scope: string[] | null }>> {
+  const u = await requireUser()
+  if (u.error) return u
+  if (STAFF_ROLES.has(u.user.role)) return { user: u.user, scope: await companyIdsForUser(u.user) }
+  const ids = await accountantCompanyIds(u.user.id)
+  if (!ids.length) return { error: jsonError(403, 'Tylko dla księgowych') }
+  return { user: u.user, scope: ids }
+}
 
 /** Konto księgowe (księgowa / biuro) albo superadmin – np. narzędzia AI i wzorce odpowiedzi. */
 export async function requireStaff(): Promise<Result<{ user: SessionUser }>> {

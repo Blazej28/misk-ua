@@ -207,7 +207,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       setCurrentUser(authUser)
       // Tryb wybrany wcześniej przełącznikiem trybów; tryb księgowej tylko dla ról, które mają do niego prawo
       const preferred = readViewMode()
-      const canAccountant = canUseAccountantMode(authUser.role)
+      const canAccountant = canUseAccountantMode(authUser.role, authUser.company_accountant)
       setViewModeState(!canAccountant ? 'client' : preferred ?? (userType === 'accountant' ? 'accountant' : 'client'))
     } else if (initialUserId) {
       // Mock user for demo

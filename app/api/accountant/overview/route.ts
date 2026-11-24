@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireStaff, companyIdsForUser } from '@/lib/auth/company-access'
+import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { COMPANY_TAX_FORM_SHORT, type CompanyTaxForm } from '@/lib/tax-forms'
 
 export const dynamic = 'force-dynamic'
@@ -18,10 +18,10 @@ const prevMonth = () => {
  * zobowiązania do zapłaty, nowe dokumenty).
  */
 export async function GET() {
-  const u = await requireStaff()
+  const u = await requireAccountantPanel()
   if (u.error) return u.error
   const supabase = createServiceRoleClient()
-  const scope = await companyIdsForUser(u.user)
+  const scope = u.scope
   let cq = supabase.from('companies').select('id, name, nip, tax_form').is('deleted_at', null).order('name').limit(200)
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
   const { data: companies, error } = await cq

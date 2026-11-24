@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { companyIdsForUser, requireStaff } from '@/lib/auth/company-access'
+import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { deadlinesFor, deadlinesIcs, type DeadlineProfile } from '@/lib/tax/deadlines'
 
 export const dynamic = 'force-dynamic'
@@ -13,14 +13,14 @@ const isDate = (v: string | null) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '')
  * Status „JPK wygenerowany” na podstawie plików JPK zapisanych w aplikacji.
  */
 export async function GET(request: NextRequest) {
-  const u = await requireStaff()
+  const u = await requireAccountantPanel()
   if (u.error) return u.error
   const sp = request.nextUrl.searchParams
   const today = new Date().toISOString().slice(0, 10)
   const from = isDate(sp.get('from')) ? sp.get('from')! : today
   const to = isDate(sp.get('to')) ? sp.get('to')! : new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10)
   const supabase = createServiceRoleClient()
-  const scope = await companyIdsForUser(u.user)
+  const scope = u.scope
   let cq = supabase.from('companies').select('id, name, nip, legal_form, tax_form, vat_payer, accounting_records').is('deleted_at', null).order('name').limit(500)
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
   const { data: companies, error } = await cq
