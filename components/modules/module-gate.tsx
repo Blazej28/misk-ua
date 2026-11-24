@@ -2,12 +2,59 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { PowerOff } from 'lucide-react'
+import { useState } from 'react'
+import { Info, PowerOff } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath, moduleLabel } from '@/lib/modules'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { accountingScope, companyFormSummary, scopeForPath, type AccountingScope } from '@/lib/tax-forms'
+
+const SCOPE_TEXT: Record<keyof Omit<AccountingScope, 'known' | 'ryczalt'>, string> = {
+  kpir: 'KPiR i ewidencja przychodów są dla firm rozliczających PIT bez pełnej księgowości.',
+  pelna: 'Plan kont, dziennik, bilans i sprawozdania są dla firm prowadzących pełną księgowość (spółki kapitałowe i podatnicy CIT).',
+  cit: 'CIT dotyczy spółek kapitałowych i firm opodatkowanych CIT.',
+  pit: 'Roczne zeznania PIT dotyczą JDG i wspólników spółek osobowych, nie podatników CIT.',
+}
+
+/**
+ * Strona księgowości, która nie pasuje do formy prawnej / opodatkowania firmy (np. bilans dla JDG).
+ * Nic nie blokujemy na sztywno: księgowa może wejść mimo to.
+ */
+function ScopeGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const { activeCompany } = useApp()
+  const [force, setForce] = useState<string | null>(null)
+  const need = scopeForPath(pathname ?? '')
+  const scope = accountingScope(activeCompany)
+  if (!need || !activeCompany || scope[need] || force === `${activeCompany.id}:${pathname}`) return <>{children}</>
+  return (
+    <div className="mx-auto max-w-xl py-10">
+      <Card>
+        <CardContent className="flex items-start gap-4 p-6">
+          <div className="rounded-xl bg-muted p-2.5">
+            <Info className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <div className="space-y-2">
+            <p className="font-semibold">Ten moduł nie dotyczy firmy {activeCompany.name}</p>
+            <p className="text-sm text-muted-foreground">
+              Forma firmy: {companyFormSummary(activeCompany)}. {SCOPE_TEXT[need]}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link href="/companies">Zmień formę w „Moi klienci”</Link>
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setForce(`${activeCompany.id}:${pathname}`)}>
+                Pokaż mimo to
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
 
 /**
  * Strona modułu wyłączonego w wybranej firmie (np. wejście z zakładki albo starego linku)
@@ -18,7 +65,7 @@ export function ModuleGate({ children }: { children: React.ReactNode }) {
   const { activeCompany } = useApp()
   const module = moduleForPath(pathname ?? '')
   const access = useCompanyAccess(module ? activeCompany?.id : null)
-  if (!module || moduleOn(access, module)) return <>{children}</>
+  if (!module || moduleOn(access, module)) return <ScopeGate>{children}</ScopeGate>
 
   const canEdit = !!access && (access.isSuperAdmin || access.role === 'company_owner')
   return (

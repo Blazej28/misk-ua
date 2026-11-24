@@ -1,6 +1,8 @@
 'use client'
 
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -17,6 +19,7 @@ import {
   defaultRecordsFor,
   isPartnerTaxed,
   recordsFor,
+  ryczaltRateHint,
   taxFormsFor,
   type AccountingRecords,
   type CompanyTaxForm,
@@ -28,6 +31,10 @@ export interface TaxFormValue {
   tax_form: CompanyTaxForm
   ryczalt_rate: number | null
   accounting_records: AccountingRecords | null
+  /** Główny kod PKD, np. 43.33.Z (podpowiedź stawki ryczałtu i analiza AI) */
+  pkd_main?: string | null
+  /** Ulga IP Box (5% od kwalifikowanego dochodu z praw własności intelektualnej) */
+  ip_box?: boolean
 }
 
 const NONE = '__none__'
@@ -54,6 +61,13 @@ export function TaxFormFields({
       next.tax_form = 'not_set'
     }
     if (next.tax_form !== 'ryczalt') next.ryczalt_rate = null
+    if (next.tax_form === 'ryczalt' && next.ryczalt_rate == null) {
+      const hint = ryczaltRateHint(next.pkd_main)
+      if (hint) next.ryczalt_rate = hint.rate
+    }
+    if (next.tax_form !== 'skala' && next.tax_form !== 'liniowy' && next.tax_form !== 'cit_19' && next.tax_form !== 'cit_9') {
+      if (next.ip_box) next.ip_box = false
+    }
     if (next.tax_form === 'not_set') {
       // Bez formy opodatkowania zostawiamy ewidencję, jeśli była (np. stare 'kpir').
     } else if (!next.accounting_records || !recordsFor(next.legal_form, next.tax_form).includes(next.accounting_records)) {
@@ -62,8 +76,12 @@ export function TaxFormFields({
     onChange(next)
   }
 
+  const hint = ryczaltRateHint(value.pkd_main)
+  const ipBoxAllowed = ['skala', 'liniowy', 'cit_19', 'cit_9'].includes(value.tax_form)
+
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_10rem] gap-4">
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}-legal`}>Forma prawna</Label>
         <Select
@@ -80,6 +98,17 @@ export function TaxFormFields({
             ))}
           </SelectContent>
         </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${idPrefix}-pkd`}>Główne PKD</Label>
+        <Input
+          id={`${idPrefix}-pkd`}
+          placeholder="np. 43.33.Z"
+          value={value.pkd_main ?? ''}
+          maxLength={9}
+          onChange={(e) => onChange({ ...value, pkd_main: e.target.value || null })}
+        />
+      </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -152,6 +181,34 @@ export function TaxFormFields({
           </div>
         )}
       </div>
+
+      {value.tax_form === 'ryczalt' && hint && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            PKD {value.pkd_main}: {hint.reason}, zwykle {String(hint.rate).replace('.', ',')}%. Stawkę ustala faktyczny rodzaj usługi.
+          </span>
+          {value.ryczalt_rate !== hint.rate && (
+            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => apply({ ryczalt_rate: hint.rate })}>
+              Ustaw {String(hint.rate).replace('.', ',')}%
+            </Button>
+          )}
+        </div>
+      )}
+
+      {ipBoxAllowed && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 rounded"
+            checked={!!value.ip_box}
+            onChange={(e) => onChange({ ...value, ip_box: e.target.checked })}
+          />
+          <span>
+            Ulga IP Box (5% od kwalifikowanego dochodu z praw IP)
+            <span className="block text-xs text-muted-foreground">Wymaga osobnej ewidencji kwalifikowanych praw (np. programy komputerowe).</span>
+          </span>
+        </label>
+      )}
     </div>
   )
 }

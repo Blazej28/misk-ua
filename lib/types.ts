@@ -75,6 +75,10 @@ export interface Company {
   ryczalt_rate?: number | string | null
   /** Forma ewidencji, patrz lib/tax-forms.ts (AccountingRecords) */
   accounting_records?: string | null
+  /** Główny kod PKD, np. 43.33.Z */
+  pkd_main?: string | null
+  /** Ulga IP Box */
+  ip_box?: boolean
   vat_payer?: boolean
   status: 'active' | 'inactive' | 'suspended'
   created_at: string

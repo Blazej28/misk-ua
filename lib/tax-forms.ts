@@ -135,7 +135,7 @@ export function defaultRecordsFor(legalForm: LegalForm | null | undefined, taxFo
 }
 
 /** Stawki ryczałtu od przychodów ewidencjonowanych (art. 12 ustawy o ryczałcie). */
-export const RYCZALT_RATES = [2, 3, 5.5, 8.5, 10, 12, 14, 15, 17] as const
+export const RYCZALT_RATES = [2, 3, 5.5, 8.5, 10, 12, 12.5, 14, 15, 17] as const
 
 export function isLegalForm(v: unknown): v is LegalForm {
   return typeof v === 'string' && v in LEGAL_FORM_LABELS
@@ -188,8 +188,19 @@ export function parseTaxFields(input: {
   taxForm?: unknown
   ryczaltRate?: unknown
   accountingRecords?: unknown
+  pkdMain?: unknown
+  ipBox?: unknown
 }): { fields: Record<string, unknown>; error?: string } {
   const fields: Record<string, unknown> = {}
+
+  if (input.pkdMain !== undefined) {
+    const pkd = normalizePkd(input.pkdMain)
+    if (input.pkdMain !== null && input.pkdMain !== '' && !pkd) {
+      return { fields, error: 'Nieprawidłowy kod PKD (np. 43.33.Z)' }
+    }
+    fields.pkd_main = pkd
+  }
+  if (input.ipBox !== undefined) fields.ip_box = input.ipBox === true
 
   if (input.legalForm !== undefined) {
     if (input.legalForm !== null && input.legalForm !== '' && !isLegalForm(input.legalForm)) {
@@ -225,4 +236,94 @@ export function parseTaxFields(input: {
   }
 
   return { fields }
+}
+
+// ---------------------------------------------------------------------------
+// PKD i podpowiedź stawki ryczałtu
+// ---------------------------------------------------------------------------
+
+/** Kod PKD w formacie 43.33.Z (przyjmuje też 4333Z, 43.33 Z itp.). null, gdy nie da się odczytać. */
+export function normalizePkd(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const m = v.toUpperCase().replace(/[\s.]/g, '').match(/^(\d{2})(\d{2})([A-Z])$/)
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : null
+}
+
+/**
+ * Orientacyjna stawka ryczałtu dla głównego PKD (art. 12 ustawy o ryczałcie).
+ * Stawkę wyznacza faktyczny rodzaj usługi (PKWiU), więc to tylko podpowiedź dla księgowej.
+ */
+export function ryczaltRateHint(pkd: string | null | undefined): { rate: number; reason: string } | null {
+  const p = normalizePkd(pkd ?? '')
+  if (!p) return null
+  const div = p.slice(0, 2)
+  const cls = p.slice(0, 5)
+  if (['41', '42', '43'].includes(div)) return { rate: 5.5, reason: 'roboty budowlane (dział 41–43 PKD), w tym prace wykończeniowe' }
+  if (cls === '62.01') return { rate: 12, reason: 'działalność związana z oprogramowaniem (12%)' }
+  if (div === '62' || div === '63') return { rate: 12, reason: 'usługi IT (12%, część usług 8,5%)' }
+  if (['86'].includes(div)) return { rate: 14, reason: 'opieka zdrowotna (14%)' }
+  if (['69', '70', '71', '73', '74'].includes(div)) return { rate: 15, reason: 'usługi profesjonalne (15%, część usług 8,5%)' }
+  if (div === '68') return { rate: 8.5, reason: 'najem i obsługa nieruchomości (8,5%, nadwyżka ponad 100 000 zł 12,5%)' }
+  if (['55', '56'].includes(div)) return { rate: 3, reason: 'gastronomia i zakwaterowanie (3%, część usług 8,5%)' }
+  if (['45', '46', '47'].includes(div)) return { rate: 3, reason: 'handel (3%)' }
+  if (div >= '10' && div <= '33') return { rate: 5.5, reason: 'działalność wytwórcza (5,5%)' }
+  if (['49', '52', '53'].includes(div)) return { rate: 5.5, reason: 'transport i usługi kurierskie (5,5%, przewozy towarów 8,5%)' }
+  return { rate: 8.5, reason: 'pozostałe usługi (8,5%, nadwyżka ponad 100 000 zł 12,5%)' }
+}
+
+// ---------------------------------------------------------------------------
+// Zakres księgowości wg formy prawnej i opodatkowania (kafelki i moduły księgowej)
+// ---------------------------------------------------------------------------
+
+export interface AccountingScope {
+  /** Czy wiadomo cokolwiek o formie firmy; gdy nie, pokazujemy wszystkie moduły. */
+  known: boolean
+  /** KPiR albo ewidencja przychodów (ryczałt) */
+  kpir: boolean
+  /** ryczałt: ewidencja przychodów zamiast KPiR */
+  ryczalt: boolean
+  /** Pełna księgowość: plan kont, dziennik, obroty, bilans */
+  pelna: boolean
+  /** Podatnik CIT: CIT-8, estoński CIT, zamknięcie roku z CIT */
+  cit: boolean
+  /** Roczne zeznania PIT właściciela albo wspólników */
+  pit: boolean
+}
+
+export function accountingScope(c: {
+  legal_form?: string | null
+  tax_form?: string | null
+  accounting_records?: string | null
+} | null | undefined): AccountingScope {
+  const legal = isLegalForm(c?.legal_form) ? c!.legal_form as LegalForm : null
+  const tax = normalizeTaxForm(c?.tax_form)
+  const records = isAccountingRecords(c?.accounting_records) ? c!.accounting_records as AccountingRecords : null
+  if (!legal && tax === 'not_set' && !records) {
+    return { known: false, kpir: true, ryczalt: true, pelna: true, cit: true, pit: true }
+  }
+  const capital = !!legal && CAPITAL_OR_CIT.includes(legal)
+  const cit = CIT_FORMS.includes(tax) || capital
+  const pelna = cit || records === 'pelna_ksiegowosc'
+  const ryczalt = !pelna && (tax === 'ryczalt' || records === 'ewidencja_przychodow')
+  return { known: true, kpir: !pelna, ryczalt, pelna, cit, pit: !cit }
+}
+
+/** Zakres księgowości potrzebny do strony (null = strona dla każdej firmy). */
+export function scopeForPath(pathname: string): keyof Omit<AccountingScope, 'known' | 'ryczalt'> | null {
+  if (/^\/ksiegi\/?$/.test(pathname)) return 'kpir'
+  if (/^\/pit-roczne(\/|$)/.test(pathname)) return 'pit'
+  if (/^\/ksiegowosc\/sprawozdania(\/|$)/.test(pathname)) return 'pelna'
+  if (/^\/ksiegowosc\/?$/.test(pathname)) return 'pelna'
+  return null
+}
+
+/** Krótki opis formy firmy, np. „JDG · ryczałt 5,5%” albo „Spółka z o.o. · CIT 9%”. */
+export function companyFormSummary(c: { legal_form?: string | null; tax_form?: string | null; ryczalt_rate?: number | string | null }): string {
+  const parts: string[] = []
+  if (isLegalForm(c.legal_form)) parts.push(c.legal_form === 'jdg' ? 'JDG' : LEGAL_FORM_LABELS[c.legal_form])
+  const tax = normalizeTaxForm(c.tax_form)
+  if (tax !== 'not_set') {
+    parts.push(tax === 'ryczalt' && c.ryczalt_rate != null ? `ryczałt ${String(Number(c.ryczalt_rate)).replace('.', ',')}%` : COMPANY_TAX_FORM_SHORT[tax])
+  }
+  return parts.join(' · ') || 'Forma nieustawiona'
 }

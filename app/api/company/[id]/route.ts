@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
+import { isAccountantFor } from '@/lib/tax/access'
 
 interface UpdateCompanyRequest {
   name?: string
@@ -18,6 +19,8 @@ interface UpdateCompanyRequest {
   tax_form?: string
   ryczalt_rate?: number | null
   accounting_records?: string | null
+  pkd_main?: string | null
+  ip_box?: boolean
   vat_payer?: boolean
 }
 
@@ -26,8 +29,13 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: __id } = await params
-  const __g = await requireCompanyAccess(__id, { permission: 'team' })
+  const __g = await requireCompanyAccess(__id)
   if (__g.error) return __g.error
+  // Dane firmy zmienia właściciel/administrator (uprawnienie „team”) albo księgowa firmy
+  // (forma prawna i opodatkowanie ustala księgowa w „Moi klienci”).
+  if (!__g.access.permissions.includes('team') && !isAccountantFor(__g.access)) {
+    return NextResponse.json({ error: 'Nie masz uprawnień do tej operacji' }, { status: 403 })
+  }
   try {
     const { id } = await params
     const companyId = id
@@ -73,6 +81,8 @@ export async function PUT(
       taxForm: body.tax_form,
       ryczaltRate: body.ryczalt_rate,
       accountingRecords: body.accounting_records,
+      pkdMain: body.pkd_main,
+      ipBox: body.ip_box,
     })
     if (tax.error) {
       return NextResponse.json({ error: tax.error }, { status: 400 })

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
-import { COMPANY_TAX_FORM_SHORT, type CompanyTaxForm } from '@/lib/tax-forms'
+import { companyFormSummary } from '@/lib/tax-forms'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +22,7 @@ export async function GET() {
   if (u.error) return u.error
   const supabase = createServiceRoleClient()
   const scope = u.scope
-  let cq = supabase.from('companies').select('id, name, nip, tax_form').is('deleted_at', null).order('name').limit(200)
+  let cq = supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate').is('deleted_at', null).order('name').limit(200)
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
   const { data: companies, error } = await cq
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -64,7 +64,7 @@ export async function GET() {
     id: c.id,
     name: c.name,
     nip: c.nip,
-    tax_form: COMPANY_TAX_FORM_SHORT[(c.tax_form ?? 'not_set') as CompanyTaxForm] ?? 'Nie ustawiono',
+    tax_form: companyFormSummary(c),
     ksef_new: ksefNew.get(c.id) ?? 0,
     ksef_to_clarify: ksefClarify.get(c.id) ?? 0,
     open_changes: openChanges.get(c.id) ?? 0,

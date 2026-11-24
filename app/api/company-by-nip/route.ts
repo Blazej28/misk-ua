@@ -28,6 +28,8 @@ interface CompanyData {
   source: 'CEIDG' | 'GUS' | 'VAT_WHITELIST'
   isVatPayer?: boolean  // Czy jest czynnym płatnikiem VAT (z Białej Listy)
   vatStatus?: string    // Szczegółowy status VAT
+  legalForm?: string    // Opis formy prawnej (np. „osoba fizyczna” dla JDG)
+  pkd?: string          // Główny kod PKD (z CEIDG)
 }
 
 interface ErrorResponse {
@@ -244,6 +246,8 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
     voivodeship: (adresObj.wojewodztwo || '') as string,
     status: mapCeidgStatus((firma.status || '') as string),
     source: 'CEIDG',
+    legalForm: 'osoba fizyczna',
+    pkd: ceidgMainPkd(firma),
   }
 
   console.log('[v0] CEIDG final companyData:', JSON.stringify(companyData))
@@ -401,6 +405,7 @@ function parseGusResponse(xml: string, nip: string): CompanyData | null {
     voivodeship: getValue('Wojewodztwo'),
     status: dataZakonczenia ? 'inactive' : 'active',
     source: 'GUS',
+    legalForm: getValue('Typ') === 'F' ? 'osoba fizyczna' : undefined,
   }
 }
 
@@ -781,4 +786,18 @@ export async function POST(request: NextRequest) {
       code: 'invalid_nip',
     }, { status: 400 })
   }
+}
+
+/** Główne PKD z odpowiedzi CEIDG (pole pkdGlowny albo pierwszy wpis listy pkd). */
+function ceidgMainPkd(firma: Record<string, unknown>): string | undefined {
+  const main = firma.pkdGlowny ?? firma.pkdPrzewazajace
+  if (typeof main === 'string' && main) return main
+  if (main && typeof main === 'object' && typeof (main as { kod?: unknown }).kod === 'string') return (main as { kod: string }).kod
+  const list = firma.pkd
+  if (Array.isArray(list) && list.length) {
+    const first = list[0]
+    if (typeof first === 'string') return first
+    if (first && typeof first === 'object' && typeof (first as { kod?: unknown }).kod === 'string') return (first as { kod: string }).kod
+  }
+  return undefined
 }

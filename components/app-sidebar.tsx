@@ -68,6 +68,7 @@ import { ModeSwitcher } from '@/components/mode-switcher'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
+import { accountingScope, scopeForPath } from '@/lib/tax-forms'
 import type { ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -93,6 +94,15 @@ export function AppSidebar() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
+  // Zakres księgowości wg formy prawnej i opodatkowania wybranej firmy (JDG nie widzi planu kont i CIT, sp. z o.o. – KPiR)
+  const scope = accountingScope(activeCompany)
+  const kpirTitle = !scope.known ? 'KPiR i ewidencja ryczałtu' : scope.ryczalt ? 'Ewidencja przychodów (ryczałt)' : 'KPiR'
+  const scopeVisible = (href: string) => {
+    if (href === '/checklists') return !scope.known || !scope.cit
+    const need = scopeForPath(href)
+    return !need || scope[need]
+  }
+
   // Menu księgowej: najczęstsze pozycje na górze, reszta w rozwijanych grupach (jak u klienta)
   type AccountantNavItem = { title: string; icon: LucideIcon; href: string; badge?: number | null }
   const accountantTopItems: AccountantNavItem[] = [
@@ -133,12 +143,12 @@ export function AppSidebar() {
       title: 'Księgowość',
       icon: BookOpen,
       items: [
-        { title: 'KPiR i ewidencja ryczałtu', icon: BookOpen, href: '/ksiegi' },
+        { title: kpirTitle, icon: BookOpen, href: '/ksiegi' },
         { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
-        { title: 'Pełna księgowość (spółki)', icon: BookCopy, href: '/ksiegowosc' },
+        { title: 'Pełna księgowość: plan kont, dziennik', icon: BookCopy, href: '/ksiegowosc' },
         { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
-        { title: 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
+        { title: scope.known && !scope.cit ? 'Sprawozdania i zamknięcie roku' : 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
       ],
     },
     {
@@ -175,7 +185,7 @@ export function AppSidebar() {
     return !m || moduleOn(moduleAccess, m)
   }
   const accountantNavGroups = allAccountantNavGroups
-    .map(group => ({ ...group, items: group.items.filter(item => moduleVisible(item.href)) }))
+    .map(group => ({ ...group, items: group.items.filter(item => moduleVisible(item.href) && scopeVisible(item.href)) }))
     .filter(group => group.items.length > 0)
   // Podświetlamy jedną pozycję: najdłuższy adres pasujący do bieżącej strony (także podstrony)
   const activeAccountantHref = [...accountantTopItems, ...accountantNavGroups.flatMap(g => g.items)]

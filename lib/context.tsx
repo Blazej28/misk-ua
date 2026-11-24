@@ -250,6 +250,14 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       const stillExists = userCompanies.find(c => c.id === activeCompany.id)
       if (!stillExists) {
         setActiveCompanyState(pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null))
+      } else if (stillExists !== activeCompany && (
+        stillExists.legal_form !== activeCompany.legal_form ||
+        stillExists.tax_form !== activeCompany.tax_form ||
+        stillExists.accounting_records !== activeCompany.accounting_records ||
+        stillExists.ryczalt_rate !== activeCompany.ryczalt_rate
+      )) {
+        // Po zmianie formy prawnej / opodatkowania (np. w „Moi klienci”) – świeże dane do menu i kafelków
+        setActiveCompanyState(stillExists)
       }
     } else if (userCompanies.length === 0) {
       setActiveCompanyState(null)

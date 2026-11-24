@@ -2,6 +2,7 @@ import { normalizePhone } from '@/lib/phone'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
+import { parseTaxFields } from '@/lib/tax-forms'
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
       role, // 'administrator' lub 'owner'
       referralCode,
       inviteToken,
+      legalForm, taxForm, ryczaltRate, accountingRecords, pkdMain, ipBox,
     } = body
 
     console.log('[v0] Register API - received data:', { name, email, companyName, nip, role, referralCode })
@@ -140,6 +142,17 @@ export async function POST(request: NextRequest) {
     // Create user
     // Rola konta: właściciel/administrator tylko wtedy, gdy zakłada firmę. Osoba dołączająca
     // z zaproszenia dostaje neutralne „client”; jej uprawnienia wynikają z roli w firmie (company_users).
+    // Forma prawna i opodatkowania wybrane przy zakładaniu konta (błędne wartości pomijamy – ustawi księgowa)
+    const taxParsed = parseTaxFields({
+      legalForm: legalForm ?? null,
+      taxForm: taxForm ?? 'not_set',
+      ryczaltRate: ryczaltRate ?? null,
+      accountingRecords: accountingRecords ?? null,
+      pkdMain: pkdMain ?? null,
+      ipBox: ipBox === true,
+    })
+    const companyTaxFields = taxParsed.error ? {} : taxParsed.fields
+
     const createsCompany = !!(companyName || nip)
     const userRole = !createsCompany ? 'client' : role === 'owner' ? 'company_owner' : 'company_admin'
     const { data: newUser, error: userError } = await supabase
@@ -198,6 +211,7 @@ export async function POST(request: NextRequest) {
           address: address || null,
           city: city || null,
           postal_code: postalCode || null,
+          ...companyTaxFields,
           status: 'active',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),

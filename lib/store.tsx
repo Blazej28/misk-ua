@@ -961,6 +961,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           tax_form: c.tax_form || 'not_set',
           ryczalt_rate: c.ryczalt_rate ?? null,
           accounting_records: c.accounting_records ?? null,
+          pkd_main: c.pkd_main ?? null,
+          ip_box: c.ip_box === true,
           vat_payer: c.vat_payer ?? true,
           status: c.status || 'active',
           superadmin_access: c.superadmin_access === true,

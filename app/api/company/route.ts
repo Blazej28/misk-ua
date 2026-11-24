@@ -17,6 +17,8 @@ interface CreateCompanyRequest {
   taxForm?: string
   ryczaltRate?: number | null
   accountingRecords?: string | null
+  pkdMain?: string | null
+  ipBox?: boolean
   vatPayer?: boolean
   userId: string  // ID użytkownika tworzącego firmę
   role?: string   // Rola użytkownika w firmie (domyślnie company_owner)
@@ -43,6 +45,8 @@ export async function POST(request: NextRequest) {
       taxForm: body.taxForm ?? 'not_set',
       ryczaltRate: body.ryczaltRate ?? null,
       accountingRecords: body.accountingRecords ?? null,
+      pkdMain: body.pkdMain ?? null,
+      ipBox: body.ipBox === true,
     })
     if (tax.error) {
       return NextResponse.json({ error: tax.error }, { status: 400 })
@@ -202,6 +206,8 @@ export async function GET(request: NextRequest) {
           tax_form,
           ryczalt_rate,
           accounting_records,
+          pkd_main,
+          ip_box,
           vat_payer,
           status,
           deleted_at,

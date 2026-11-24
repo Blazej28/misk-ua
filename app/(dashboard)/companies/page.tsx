@@ -26,6 +26,7 @@ import {
   UserCog,
   Check,
   Users2,
+  Sparkles,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -75,8 +76,9 @@ import type { Company, CompanyUserRole } from '@/lib/types'
 import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { ASSIGNABLE_ROLES, TEAM_ROLES } from '@/lib/team'
 import { TaxFormFields } from '@/components/company/tax-form-fields'
+import { TaxFormAnalysisDialog } from '@/components/company/tax-form-analysis'
 import {
-  COMPANY_TAX_FORM_SHORT,
+  companyFormSummary,
   guessLegalForm,
   isAccountingRecords,
   isLegalForm,
@@ -181,9 +183,12 @@ export default function CompaniesPage() {
     tax_form: 'not_set' as CompanyTaxForm,
     ryczalt_rate: null as number | null,
     accounting_records: null as AccountingRecords | null,
+    pkd_main: null as string | null,
+    ip_box: false,
     vat_payer: true,
   })
   
+  const [analysisOpen, setAnalysisOpen] = useState(false)
   // State dla edycji firmy
   const [editingCompany, setEditingCompany] = useState({
     name: '',
@@ -198,6 +203,8 @@ export default function CompaniesPage() {
     tax_form: 'not_set' as CompanyTaxForm,
     ryczalt_rate: null as number | null,
     accounting_records: null as AccountingRecords | null,
+    pkd_main: null as string | null,
+    ip_box: false,
     vat_payer: true,
   })
 
@@ -443,6 +450,8 @@ export default function CompaniesPage() {
           legalForm: newCompany.legal_form,
           ryczaltRate: newCompany.ryczalt_rate,
           accountingRecords: newCompany.accounting_records,
+          pkdMain: newCompany.pkd_main,
+          ipBox: newCompany.ip_box,
           vatPayer: newCompany.vat_payer,
           userId: currentUser.id,
           role: 'company_owner',
@@ -466,7 +475,7 @@ export default function CompaniesPage() {
 
         setNewCompany({
           name: '', nip: '', regon: '', krs: '', address: '', street: '',
-          city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
+          city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
         })
         setIsAddDialogOpen(false)
         toast.success('Firma została dodana')
@@ -593,6 +602,8 @@ export default function CompaniesPage() {
       accounting_records: isAccountingRecords(companyToEdit.accounting_records)
         ? companyToEdit.accounting_records
         : companyToEdit.tax_form === 'kpir' ? 'kpir' : null,
+      pkd_main: companyToEdit.pkd_main ?? null,
+      ip_box: companyToEdit.ip_box === true,
       vat_payer: companyToEdit.vat_payer ?? true,
     })
     setIsEditCompanyDialogOpen(true)
@@ -656,6 +667,8 @@ export default function CompaniesPage() {
         // Aktualizuj lokalny stan
         setSelectedCompany({ ...selectedCompany, ...editingCompany })
         setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, ...editingCompany } : c))
+        // Menu i kafelki księgowości zależą od formy prawnej i opodatkowania – odśwież firmy w aplikacji
+        refreshCompanies?.().catch(() => {})
         
         setIsEditCompanyDialogOpen(false)
         toast.success('Dane firmy zostały zaktualizowane')
@@ -749,6 +762,10 @@ export default function CompaniesPage() {
               <Button variant="outline" onClick={openEditCompanyDialog}>
                 <Pencil className="h-4 w-4 mr-2" />
                 Edytuj dane
+              </Button>
+              <Button variant="outline" onClick={() => setAnalysisOpen(true)}>
+                <Sparkles className="h-4 w-4 mr-2" />
+                Forma opodatkowania: analiza AI
               </Button>
               {(['company_owner', 'company_admin'].includes((selectedCompany as { user_role?: string }).user_role ?? '') || currentUser?.role === 'super_admin') && (
                 <DeleteCompanyButton
@@ -1099,6 +1116,17 @@ export default function CompaniesPage() {
                 onChange={(v) => setEditingCompany({ ...editingCompany, ...v })}
               />
 
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => setAnalysisOpen(true)}
+              >
+                <Sparkles className="h-4 w-4" />
+                Sprawdź najlepszą formę opodatkowania (AI)
+              </Button>
+
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2">
@@ -1134,6 +1162,13 @@ export default function CompaniesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <TaxFormAnalysisDialog
+          companyId={selectedCompany.id}
+          companyName={selectedCompany.name}
+          open={analysisOpen}
+          onOpenChange={setAnalysisOpen}
+        />
       </div>
     )
   }
@@ -1151,7 +1186,7 @@ export default function CompaniesPage() {
         <Button onClick={() => {
           setNewCompany({
             name: '', nip: '', regon: '', krs: '', address: '', street: '',
-            city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
+            city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
           })
           setNipError(null)
           setSaveError(null)
@@ -1249,8 +1284,7 @@ export default function CompaniesPage() {
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Forma:</span>
                         <span className="font-medium">
-                          {COMPANY_TAX_FORM_SHORT[normalizeTaxForm(company.tax_form)]}
-                          {company.tax_form === 'ryczalt' && company.ryczalt_rate != null && ` ${String(company.ryczalt_rate).replace('.', ',')}%`}
+                          {companyFormSummary(company)}
                         </span>
                       </div>
                     </div>
@@ -1278,7 +1312,7 @@ export default function CompaniesPage() {
               onClick={() => {
                 setNewCompany({
                   name: '', nip: '', regon: '', krs: '', address: '', street: '',
-                  city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, vat_payer: true,
+                  city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
                 })
                 setNipError(null)
                 setSaveError(null)

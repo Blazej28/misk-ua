@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
+import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
+import { guessLegalForm, legalFormFromGus, normalizePkd, taxFormsFor } from '@/lib/tax-forms'
 
 interface AccountantInfo {
   name: string
@@ -41,6 +43,15 @@ function RegisterForm() {
   const [gusSource, setGusSource] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
+  // Forma prawna i opodatkowania firmy – od nich zależą moduły księgowości (KPiR / pełna księgowość, CIT)
+  const [taxForm, setTaxForm] = useState<TaxFormValue>({
+    legal_form: null,
+    tax_form: 'not_set',
+    ryczalt_rate: null,
+    accounting_records: null,
+    pkd_main: null,
+    ip_box: false,
+  })
 
   const [formData, setFormData] = useState({
     name: '',
@@ -126,6 +137,12 @@ function RegisterForm() {
         ...formData,
         referralCode: refCode,
         inviteToken: inviteToken ?? undefined,
+        legalForm: taxForm.legal_form,
+        taxForm: taxForm.tax_form,
+        ryczaltRate: taxForm.ryczalt_rate,
+        accountingRecords: taxForm.accounting_records,
+        pkdMain: taxForm.pkd_main,
+        ipBox: taxForm.ip_box,
         email: invite ? invite.email : formData.email,
       }
       console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
@@ -185,6 +202,21 @@ function RegisterForm() {
           city: data.city || prev.city,
           postalCode: data.postalCode || prev.postalCode,
         }))
+        // Forma prawna z rejestru (CEIDG = JDG) albo z nazwy; PKD z CEIDG, jeśli jest
+        const guessed = (data.source === 'CEIDG' ? 'jdg' : null) ?? legalFormFromGus(data.legalForm) ?? guessLegalForm(data.name)
+        setTaxForm(prev => {
+          const next = { ...prev }
+          if (!prev.legal_form && guessed) {
+            next.legal_form = guessed
+            if (prev.tax_form !== 'not_set' && !taxFormsFor(guessed).includes(prev.tax_form)) {
+              next.tax_form = 'not_set'
+              next.ryczalt_rate = null
+              next.accounting_records = null
+            }
+          }
+          if (!prev.pkd_main && normalizePkd(data.pkd)) next.pkd_main = normalizePkd(data.pkd)
+          return next
+        })
         
         const sourceLabels: Record<string, string> = {
           'CEIDG': 'CEIDG',
@@ -435,6 +467,16 @@ function RegisterForm() {
                     onChange={handleChange}
                   />
                 </div>
+              </div>
+
+              {/* Forma prawna i opodatkowanie */}
+              <div className="grid gap-2 rounded-lg border p-3">
+                <p className="text-sm font-medium">Forma prawna i opodatkowanie</p>
+                <p className="text-xs text-muted-foreground">
+                  Od tego zależy, jakie księgi prowadzimy (KPiR, ewidencja ryczałtu albo pełna księgowość). Nie wiesz? Zostaw
+                  „Nie ustawiono” – księgowa uzupełni.
+                </p>
+                <TaxFormFields idPrefix="reg-tax" value={taxForm} onChange={setTaxForm} />
               </div>
 
               {/* Rola w firmie */}
