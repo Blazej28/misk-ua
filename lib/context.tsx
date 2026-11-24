@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { mockUsers } from './mock-data'
-import { canUseAccountantMode, readViewMode, writeViewMode } from './view-mode'
+import { canUseAccountantMode, readClientPreview, readViewMode, writeClientPreview, writeViewMode } from './view-mode'
 import { pickActiveCompany, readActiveCompanyId, writeActiveCompanyId } from './active-company'
 import { useDataStore } from './store'
 import { useAuth } from './auth'
@@ -25,6 +25,10 @@ interface AppContextType {
   // View mode (for demo switching between accountant and client view)
   viewMode: 'accountant' | 'client'
   setViewMode: (mode: 'accountant' | 'client') => void
+
+  // „Podgląd jako klient”: księgowa ogląda pełny panel klienta (tylko podgląd, bez nowych uprawnień)
+  clientPreview: boolean
+  setClientPreview: (on: boolean) => void
   
   // User switching (for demo purposes)
   switchUser: (userId: string) => void
@@ -181,6 +185,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
   const [viewMode, setViewModeState] = useState<'accountant' | 'client'>('client')
+  const [clientPreview, setClientPreviewState] = useState(false)
   
   // Loading timeout tracking
   const [loadingStartTime] = useState(() => Date.now())
@@ -209,6 +214,11 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       const preferred = readViewMode()
       const canAccountant = canUseAccountantMode(authUser.role, authUser.company_accountant)
       setViewModeState(!canAccountant ? 'client' : preferred ?? (userType === 'accountant' ? 'accountant' : 'client'))
+      // Podgląd jako klient tylko dla kont z trybem księgowej; zwykły klient nigdy go nie ma
+      const preview = canAccountant && readClientPreview()
+      if (!canAccountant) writeClientPreview(false)
+      setClientPreviewState(preview)
+      if (preview) setViewModeState('client')
     } else if (initialUserId) {
       // Mock user for demo
       const mockUser = mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
@@ -301,10 +311,23 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }).catch(() => undefined)
   }, [activeCompany?.id, activeCompany?.superadmin_access])
 
+  // Zwykła zmiana trybu kończy podgląd jako klient
   const setViewMode = useCallback((mode: 'accountant' | 'client') => {
     setViewModeState(mode)
     writeViewMode(mode)
+    setClientPreviewState(false)
+    writeClientPreview(false)
   }, [])
+
+  const setClientPreview = useCallback((on: boolean) => {
+    const allowed = on && !!currentUser && canUseAccountantMode(currentUser.role, currentUser.company_accountant)
+    setClientPreviewState(allowed)
+    writeClientPreview(allowed)
+    if (allowed) {
+      setViewModeState('client')
+      writeViewMode('client')
+    }
+  }, [currentUser])
 
   const setActiveCompany = useCallback((company: Company) => {
     setActiveCompanyState(company)
@@ -353,6 +376,8 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       activeRole,
       viewMode,
       setViewMode,
+      clientPreview,
+      setClientPreview,
       switchUser,
       refreshCompanies,
     }}>
