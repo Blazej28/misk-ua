@@ -49,7 +49,7 @@ const REMEMBER_OPTIONS: { value: RememberOption; label: string; hint: string }[]
 const FEATURES = [
   { icon: FileDown, title: 'Faktury z KSeF same trafiają do biura', text: 'Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików.' },
   { icon: FolderCheck, title: 'Dokumenty i rozliczenia w jednym miejscu', text: 'Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane.' },
-  { icon: MessageCircle, title: 'Kontakt z księgową bez maili', text: 'Zdjęcie paragonu wysłane na WhatsApp ląduje od razu w systemie.' },
+  { icon: MessageCircle, title: 'Kontakt z księgową bez maili', text: 'Zdjęcia paragonów, polisy, dokumenty kadrowe, sprawy pracowników i protokoły wysłane na WhatsApp lądują od razu w systemie.' },
 ]
 
 type View = 'login' | 'forgot'
@@ -124,7 +124,7 @@ function LoginInner() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-background">
       {/* Panel marki */}
-      <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-sidebar text-sidebar-foreground p-12">
+      <aside className="relative hidden lg:flex flex-col justify-between gap-8 overflow-hidden bg-sidebar text-sidebar-foreground p-10 xl:p-12">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-32 -top-32 h-[420px] w-[420px] rounded-full bg-sidebar-primary/20 blur-3xl"
@@ -134,14 +134,17 @@ function LoginInner() {
           className="pointer-events-none absolute -bottom-40 -left-24 h-[360px] w-[360px] rounded-full bg-sidebar-accent blur-3xl"
         />
 
-        <div className="relative flex items-center gap-3">
-          <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-1 ring-white/15">
-            <Image src="/images/logo.png" alt="" fill className="object-cover" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">MiSKA – Moja Interaktywna Super Księgowa</span>
-        </div>
-
         <div className="relative max-w-md space-y-8">
+          <div className="relative aspect-square w-full max-w-[min(20rem,34vh)] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-white/15">
+            <Image
+              src="/images/logo.png"
+              alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+              fill
+              priority
+              sizes="320px"
+              className="object-contain"
+            />
+          </div>
           <div className="space-y-3">
             <h2 className="text-3xl font-semibold leading-tight text-balance">
               Księgowość Twojej firmy, ułożona w jednym panelu.
@@ -175,11 +178,17 @@ function LoginInner() {
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[420px] space-y-6">
           {/* Logo na telefonie */}
-          <div className="flex items-center gap-3 lg:hidden">
-            <div className="relative h-10 w-10 overflow-hidden rounded-xl">
-              <Image src="/images/logo.png" alt="" fill className="object-cover" />
+          <div className="flex justify-center lg:hidden">
+            <div className="relative h-44 w-44 overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-border sm:h-52 sm:w-52">
+              <Image
+                src="/images/logo.png"
+                alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+                fill
+                priority
+                sizes="208px"
+                className="object-contain"
+              />
             </div>
-            <span className="font-semibold">MiSKA – Moja Interaktywna Super Księgowa</span>
           </div>
 
           {/* Zakładki */}
