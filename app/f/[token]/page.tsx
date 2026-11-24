@@ -10,7 +10,7 @@ import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 /** Publiczny podgląd faktury z linku wysłanego nabywcy (bez logowania). */
 export default function PublicInvoicePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params)
-  const [data, setData] = useState<{ invoice: SalesInvoice; items: SalesInvoiceItem[] } | null>(null)
+  const [data, setData] = useState<{ invoice: SalesInvoice; items: SalesInvoiceItem[]; app_footer?: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           </Button>
         </div>
       </div>
-      <InvoicePreview invoice={inv} items={data.items} />
+      <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
     </div>
   )
 }

@@ -29,6 +29,11 @@ export const MODULES = [
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
   { key: 'si_msk', label: 'MiSKA', hint: 'Osobista asystentka Twojej firmy (SI), odpowiada na pytania o dane firmy.' },
   { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
+  {
+    key: 'app_footer',
+    label: 'Informacja o aplikacji na dokumentach',
+    hint: 'Dopisek „Wygenerowano za pomocą aplikacji MiSKA – mojasuperksiegowa.pl” na fakturach i w linku dla nabywcy. Wyłącz, aby go ukryć.',
+  },
 ] as const
 
 export type ModuleKey = (typeof MODULES)[number]['key']

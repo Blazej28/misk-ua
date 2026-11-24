@@ -12,6 +12,7 @@ import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-pa
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
 import { RecurringButton } from '@/components/invoicing/recurring-dialog'
 import {
@@ -37,6 +38,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const showAppFooter = useModuleEnabled(data?.invoice.company_id, 'app_footer')
 
   const load = useCallback(async () => {
     try {
@@ -384,7 +386,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
-        <InvoicePreview invoice={inv} items={data.items} />
+        <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} />
       </div>
     </div>
   )

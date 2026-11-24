@@ -80,7 +80,16 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
 }
 
 /** Wizualizacja faktury do podglądu i druku (białe tło także w trybie ciemnym). */
-export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice; items: SalesInvoiceItem[] }) {
+export function InvoicePreview({
+  invoice: inv,
+  items,
+  showAppFooter = true,
+}: {
+  invoice: SalesInvoice
+  items: SalesInvoiceItem[]
+  /** Dopisek o aplikacji (Ustawienia programu → Informacja o aplikacji na dokumentach). */
+  showAppFooter?: boolean
+}) {
   const isKor = inv.kind === 'KOR'
   const isZal = inv.kind === 'ZAL'
   const isRoz = inv.kind === 'ROZ'
@@ -258,6 +267,12 @@ export function InvoicePreview({ invoice: inv, items }: { invoice: SalesInvoice;
           <KsefQr url={inv.ksef_qr_url} ksefNumber={inv.ksef_number} />
           <p>Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.</p>
         </div>
+      )}
+
+      {showAppFooter && (
+      <p className="mt-8 border-t border-neutral-200 pt-2 text-center text-[10px] text-neutral-400">
+        Wygenerowano za pomocą aplikacji MiSKA – mojasuperksiegowa.pl
+      </p>
       )}
     </div>
   )
