@@ -46,6 +46,8 @@ const REMEMBER_OPTIONS: { value: RememberOption; label: string; hint: string }[]
   { value: '30d', label: '30 dni', hint: 'tylko na prywatnym komputerze' },
 ]
 
+const TRUST = ['Integracja z KSeF 2.0', 'JPK_V7', 'Szyfrowane połączenie']
+
 const FEATURES = [
   { icon: FileDown, title: 'Faktury z KSeF same trafiają do biura', text: 'Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików.' },
   { icon: FolderCheck, title: 'Dokumenty i rozliczenia w jednym miejscu', text: 'Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane.' },
@@ -124,7 +126,7 @@ function LoginInner() {
   return (
     <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-background">
       {/* Panel marki */}
-      <aside className="relative hidden lg:flex flex-col justify-between gap-8 overflow-hidden bg-sidebar text-sidebar-foreground p-10 xl:p-12">
+      <aside className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-sidebar px-10 py-10 text-sidebar-foreground xl:px-16">
         <div
           aria-hidden
           className="pointer-events-none absolute -right-32 -top-32 h-[420px] w-[420px] rounded-full bg-sidebar-primary/20 blur-3xl"
@@ -134,44 +136,58 @@ function LoginInner() {
           className="pointer-events-none absolute -bottom-40 -left-24 h-[360px] w-[360px] rounded-full bg-sidebar-accent blur-3xl"
         />
 
-        <div className="relative max-w-md space-y-8">
-          <div className="relative aspect-square w-full max-w-[min(20rem,34vh)] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-white/15">
+        <div className="relative flex w-full max-w-2xl flex-col items-center gap-6 text-center xl:gap-8 [@media(max-height:860px)]:gap-5">
+          {/* Logo z miękką poświatą */}
+          <div className="relative aspect-square w-[min(22rem,30vh)] xl:w-[min(25rem,33vh)] [@media(max-height:860px)]:w-[26vh]">
+            <div aria-hidden className="absolute inset-[8%] rounded-full bg-sky-200/35 blur-3xl" />
             <Image
-              src="/images/logo.png"
+              src="/images/logo-soft.png"
               alt="MiSKA – Moja Interaktywna Super Księgowa AI"
               fill
               priority
-              sizes="320px"
-              className="object-contain"
+              sizes="416px"
+              className="relative object-contain drop-shadow-[0_20px_45px_rgba(56,189,248,0.25)]"
             />
           </div>
+
           <div className="space-y-3">
-            <h2 className="text-3xl font-semibold leading-tight text-balance">
-              Księgowość Twojej firmy, ułożona w jednym panelu.
+            <h2 className="text-4xl font-semibold leading-[1.1] tracking-tight xl:text-[2.85rem] [@media(max-height:860px)]:text-3xl">
+              Księgowość Twojej firmy,
+              <br />
+              ułożona w&nbsp;jednym panelu.
             </h2>
-            <p className="text-sidebar-foreground/70">
+            <p className="text-lg text-sidebar-foreground/70 xl:text-xl [@media(max-height:860px)]:text-base">
               Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy.
             </p>
           </div>
-          <ul className="space-y-5">
+
+          <ul className="w-full max-w-xl space-y-4 text-left xl:space-y-5 [@media(max-height:860px)]:space-y-3">
             {FEATURES.map(f => (
               <li key={f.title} className="flex gap-4">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary/20 text-sidebar-primary">
-                  <f.icon className="h-[18px] w-[18px]" />
+                <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary/20 text-sidebar-primary ring-1 ring-sidebar-primary/25">
+                  <f.icon className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="font-medium">{f.title}</p>
-                  <p className="text-sm text-sidebar-foreground/65">{f.text}</p>
+                  <p className="text-base font-semibold xl:text-lg">{f.title}</p>
+                  <p className="text-sm leading-relaxed text-sidebar-foreground/70 xl:text-base">{f.text}</p>
                 </div>
               </li>
             ))}
           </ul>
-        </div>
 
-        <p className="relative flex items-center gap-2 text-xs text-sidebar-foreground/55">
-          <ShieldCheck className="h-4 w-4" />
-          Połączenie szyfrowane. Hasła przechowujemy wyłącznie w postaci skrótu.
-        </p>
+          {/* Zaufanie: tylko to, co aplikacja naprawdę robi */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {TRUST.map(t => (
+              <span
+                key={t}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-sidebar-foreground/85 xl:text-sm"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-sidebar-primary" />
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
       </aside>
 
       {/* Formularz */}
@@ -179,9 +195,9 @@ function LoginInner() {
         <div className="w-full max-w-[420px] space-y-6">
           {/* Logo na telefonie */}
           <div className="flex justify-center lg:hidden">
-            <div className="relative h-44 w-44 overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-border sm:h-52 sm:w-52">
+            <div className="relative h-52 w-52 sm:h-60 sm:w-60">
               <Image
-                src="/images/logo.png"
+                src="/images/logo-soft.png"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 priority
@@ -317,7 +333,11 @@ function LoginInner() {
                   </p>
                 </fieldset>
 
-                <Button type="submit" className="h-11 w-full" disabled={isLoading || !email || !password}>
+                <Button
+                  type="submit"
+                  className="h-12 w-full rounded-xl border-0 bg-[linear-gradient(135deg,oklch(0.62_0.13_180),oklch(0.48_0.15_250))] text-base font-semibold text-white shadow-lg shadow-cyan-600/25 transition hover:brightness-110 hover:shadow-cyan-600/40 disabled:opacity-90"
+                  disabled={isLoading || !email || !password}
+                >
                   {isLoading ? (
                     <span className="flex items-center gap-2">
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
