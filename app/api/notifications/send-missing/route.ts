@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
       .map((doc, i) => `${i + 1}. ${doc.description}`)
       .join('\n')
     
-    const messageBody = `Dzien dobry!\n\nPrzypominamy o brakujacych dokumentach dla firmy ${company.name} za miesiac ${month}:\n\n${missingList}\n\nProsimy o dostarczenie dokumentow mozliwie szybko. Mozna je wyslac przez WhatsApp lub dodac w panelu klienta.\n\nPozdrawiamy,\nMoja Super Ksiegowa`
+    const messageBody = `Dzien dobry!\n\nPrzypominamy o brakujacych dokumentach dla firmy ${company.name} za miesiac ${month}:\n\n${missingList}\n\nProsimy o dostarczenie dokumentow mozliwie szybko. Mozna je wyslac przez WhatsApp lub dodac w panelu klienta.\n\nPozdrawiamy,\nMiSKA – Moja Interaktywna Super Ksiegowa AI`
 
     const results: {
       whatsapp: { sent: number; failed: number; messages: string[] }

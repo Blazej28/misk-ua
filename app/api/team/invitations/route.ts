@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   const link = `${appUrl()}/join/${token}`
   const emailSent = await trySendEmail(
     [email],
-    `Zaproszenie do firmy ${access.company.name} w Mojej Super Księgowej`,
+    `Zaproszenie do firmy ${access.company.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa`,
     `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${roleLabel(role)}.\n\n` +
       `Kliknij przycisk, aby przyjąć zaproszenie. Jeśli nie masz jeszcze konta, załóż je na ten adres e-mail (${email}).\n\n` +
       `Zaproszenie jest ważne ${INVITE_TTL_DAYS} dni.`,

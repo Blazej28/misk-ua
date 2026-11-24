@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
     await trySendEmail(
       managers,
       `${user.name} prosi o dostęp do firmy ${c.name}`,
-      `${user.name} (${user.email}) prosi o dostęp do firmy ${c.name} w Mojej Super Księgowej.` +
+      `${user.name} (${user.email}) prosi o dostęp do firmy ${c.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa.` +
         (message ? `\n\nWiadomość: ${message}` : '') +
         `\n\nWejdź w „Użytkownicy i uprawnienia”, aby zaakceptować prośbę i wybrać, co ta osoba może robić.`,
       { label: 'Rozpatrz prośbę', url: `${appUrl()}/users` },

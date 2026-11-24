@@ -13,10 +13,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Moja Super Księgowa | System księgowy AI',
+  title: 'MiSKA – Moja Interaktywna Super Księgowa AI',
   description: 'Nowoczesny system księgowy AI dla biur rachunkowych i ich klientów. Faktury, dokumenty, rozliczenia, automatyzacja i komunikacja WhatsApp.',
   generator: 'v0.app',
-  applicationName: 'Moja Super Księgowa',
+  applicationName: 'MiSKA',
   icons: {
     icon: [
       { url: '/icon-32.png', sizes: '32x32', type: 'image/png' },

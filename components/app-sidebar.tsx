@@ -363,7 +363,7 @@ export function AppSidebar() {
             <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
               <Image
                 src="/images/logo.png"
-                alt="Moja Super Księgowa"
+                alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 className="object-cover"
               />
@@ -371,10 +371,10 @@ export function AppSidebar() {
           </div>
           <div className="flex flex-col sidebar-brand-text">
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
-              Moja Super
+              Moja Interaktywna
             </span>
             <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent">
-              Księgowa
+              Super Księgowa
             </span>
           </div>
         </Link>

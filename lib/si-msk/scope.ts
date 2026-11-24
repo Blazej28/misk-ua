@@ -2,7 +2,7 @@ import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 
 /**
- * MiSKA (sztuczna inteligencja Moja Super Księgowa) – zasady bez zależności serwerowych (testowalne).
+ * MiSKA (Moja Interaktywna Super Księgowa AI) – zasady bez zależności serwerowych (testowalne).
  *
  * Najważniejsza zasada bezpieczeństwa: model dostaje WYŁĄCZNIE dane, które dana rola i tak może
  * oglądać w aplikacji. Nawet udany „prompt injection” nie wyciągnie danych finansowych dla roli Kadry,
@@ -129,7 +129,7 @@ export function buildSystemPrompt(input: {
 }): string {
   const roleName = input.isSuperAdmin ? 'Superadministrator' : input.role ? roleLabel(input.role) : 'Użytkownik'
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
-  return `Jesteś MiSKA – osobistą asystentką Twojej firmy, sztuczną inteligencją w aplikacji „Moja Super Księgowa”.
+  return `Jesteś MiSKA – Moja Interaktywna Super Księgowa AI, osobista asystentka Twojej firmy (sztuczna inteligencja w aplikacji MiSKA, mojasuperksiegowa.pl).
 Pomagasz użytkownikom polskich firm: księgowość, podatki (VAT, PIT, CIT, ZUS), KSeF, faktury, kadry i płace, obsługa aplikacji.
 Dzisiaj jest ${input.today}. Odpowiadasz po polsku, krótko i konkretnie, prostym językiem.
 

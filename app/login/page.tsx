@@ -138,7 +138,7 @@ function LoginInner() {
           <div className="relative h-11 w-11 overflow-hidden rounded-xl ring-1 ring-white/15">
             <Image src="/images/logo.png" alt="" fill className="object-cover" />
           </div>
-          <span className="text-lg font-semibold tracking-tight">Moja Super Księgowa</span>
+          <span className="text-lg font-semibold tracking-tight">MiSKA – Moja Interaktywna Super Księgowa</span>
         </div>
 
         <div className="relative max-w-md space-y-8">
@@ -179,7 +179,7 @@ function LoginInner() {
             <div className="relative h-10 w-10 overflow-hidden rounded-xl">
               <Image src="/images/logo.png" alt="" fill className="object-cover" />
             </div>
-            <span className="font-semibold">Moja Super Księgowa</span>
+            <span className="font-semibold">MiSKA – Moja Interaktywna Super Księgowa</span>
           </div>
 
           {/* Zakładki */}

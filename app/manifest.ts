@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Moja Super Księgowa',
-    short_name: 'Moja Super Księgowa',
-    description: 'System księgowy AI z MiSKĄ – osobistą asystentką Twojej firmy.',
+    name: 'MiSKA – Moja Interaktywna Super Księgowa AI',
+    short_name: 'MiSKA – Moja Interaktywna Super Księgowa AI',
+    description: 'Osobista asystentka Twojej firmy: faktury, księgowość, kadry, finanse i automatyzacja.',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',

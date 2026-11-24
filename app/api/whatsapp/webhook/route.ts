@@ -276,7 +276,7 @@ export async function POST(request: NextRequest) {
       }
     } else if (numMedia > 0 || body.trim()) {
       responseMessage =
-        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji Moja Super Ksiegowa: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
+        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji MiSKA: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
       routedIntent = 'unknown_number'
     }
 
@@ -735,7 +735,7 @@ function handleGreeting(userName: string, pattern?: AIIntentPattern | null): str
   if (userName) {
     return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz zapytac o ZUS, VAT, PIT lub wyslac zdjecie dokumentu.`
   }
-  return 'Dzien dobry! Jestem MiSKA, osobista asystentka Twojej firmy w Mojej Super Ksiegowej. Jak moge Ci pomoc?'
+  return 'Dzien dobry! Jestem MiSKA – Moja Interaktywna Super Ksiegowa AI, osobista asystentka Twojej firmy. Jak moge Ci pomoc?'
 }
 
 /**
@@ -748,7 +748,7 @@ function handleHelp(user: UserWithCompanies | null, pattern?: AIIntentPattern | 
     return renderAnswerTemplate(pattern.answer_template, { companies })
   }
   
-  return `Moja Super Ksiegowa - Pomoc
+  return `MiSKA – Moja Interaktywna Super Ksiegowa AI - Pomoc
 
 Mozesz:
 - Zapytac "ile ZUS?" lub "ile VAT?"
