@@ -241,6 +241,8 @@ export function AppSidebar() {
       items: [
         { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
         { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
+        { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
+        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'documents' },
       ],

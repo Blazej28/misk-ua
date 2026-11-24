@@ -152,3 +152,21 @@ describe('generator umowy zlecenia', async () => {
     expect(long.fontSize).toBeLessThan(short.fontSize)
   })
 })
+
+describe('kto może generować i wgrywać umowy', async () => {
+  const { effectivePermissions } = await import('@/lib/team')
+  it('właściciel, administrator, kadry i księgowa mają dostęp do Kadr (generator, wgrywanie, podpisy)', () => {
+    expect(effectivePermissions('company_owner')).toContain('hr')
+    expect(effectivePermissions('company_owner', [])).toContain('hr')
+    expect(effectivePermissions('hr')).toContain('hr')
+    expect(effectivePermissions('company_admin')).toContain('hr')
+    expect(effectivePermissions('accountant')).toContain('hr')
+    expect(effectivePermissions('invoicer')).not.toContain('hr')
+  })
+  it('generator i wgrywanie sprawdzają uprawnienie Kadry', async () => {
+    const fs = await import('fs')
+    for (const r of ['app/api/hr/contracts/generate/route.ts', 'app/api/hr/attendance/documents/bulk/route.ts', 'app/api/hr/contracts/signature/route.ts']) {
+      expect(fs.readFileSync(r, 'utf8')).toContain('requireHrAccess')
+    }
+  })
+})
