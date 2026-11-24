@@ -12,6 +12,7 @@ import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spr
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -140,7 +141,7 @@ export default function KsefInvoicePreviewPage({
               <Download className="mr-2 h-4 w-4" /> XML
             </a>
           </Button>
-          <Button onClick={() => window.print()} disabled={!fa}>
+          <Button onClick={() => printWithFileName(invoiceFileName(fa?.number ?? meta?.invoice_number, meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name))} disabled={!fa}>
             <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
           </Button>
         </div>

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
+import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
 import { RecurringButton } from '@/components/invoicing/recurring-dialog'
@@ -260,7 +261,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           {inv.status === 'issued' && (
             <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />
           )}
-          <Button variant="outline" onClick={() => window.print()}>
+          <Button variant="outline" onClick={() => printWithFileName(invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name))}>
             <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
           </Button>
           {inv.status === 'issued' && !locked && (

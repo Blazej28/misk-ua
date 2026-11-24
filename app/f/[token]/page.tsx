@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from 'react'
 import { FileCode2, Loader2, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 
@@ -45,7 +46,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               </a>
             </Button>
           )}
-          <Button size="sm" onClick={() => window.print()}>
+          <Button size="sm" onClick={() => printWithFileName(invoiceFileName(inv.number, inv.buyer_name))}>
             <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
           </Button>
         </div>
