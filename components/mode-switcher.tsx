@@ -94,7 +94,7 @@ export function ModeSwitcher({
               : 'border-sidebar-border bg-sidebar-accent/50 text-sidebar-foreground hover:bg-sidebar-accent',
           )}
         >
-          <Cur className={cn('h-4 w-4 shrink-0', current === 'superadmin' && 'text-amber-500', current === 'preview' && 'text-primary')} />
+          <Cur className={cn('h-4 w-4 shrink-0', current === 'superadmin' && 'text-amber-500', current === 'preview' && 'text-emerald-400')} />
           <span className="min-w-0 flex-1 truncate">{MODES[current].label}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </button>
