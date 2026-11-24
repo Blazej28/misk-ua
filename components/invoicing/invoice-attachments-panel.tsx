@@ -20,6 +20,27 @@ interface Attachment {
 const KIND: Record<string, string> = { work_protocol: 'Protokół odbioru / przerobowy', other: 'Inny załącznik' }
 const size = (b: number | null) => (!b ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} kB`)
 
+/**
+ * Pobiera plik pod oryginalną nazwą (z polskimi znakami). Link z Supabase z parametrem download
+ * koduje nazwę jak w adresie („protok%C3%B3%C5%82…”), więc zapisujemy plik po stronie przeglądarki.
+ */
+async function download(a: Attachment) {
+  try {
+    const r = await fetch(`/api/invoicing/attachments/${a.id}`)
+    if (!r.ok) throw new Error(String(r.status))
+    const url = URL.createObjectURL(await r.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = a.file_name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  } catch {
+    window.location.href = `/api/invoicing/attachments/${a.id}?download=1`
+  }
+}
+
 /** Protokół przerobowy i inne pliki dołączone do faktury sprzedaży. */
 export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource; id: string }) {
   const [items, setItems] = useState<Attachment[] | null>(null)
@@ -142,10 +163,8 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
                   <Eye className="h-4 w-4" />
                 </a>
               </Button>
-              <Button size="icon" variant="ghost" className="h-8 w-8" asChild title="Pobierz">
-                <a href={`/api/invoicing/attachments/${a.id}?download=1`}>
-                  <Download className="h-4 w-4" />
-                </a>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => download(a)} title="Pobierz">
+                <Download className="h-4 w-4" />
               </Button>
               <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => remove(a)} title="Usuń">
                 <Trash2 className="h-4 w-4" />

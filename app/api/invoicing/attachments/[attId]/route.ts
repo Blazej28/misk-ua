@@ -6,6 +6,18 @@ export const dynamic = 'force-dynamic'
 
 const BUCKET = 'invoice-attachments'
 
+/** Zapasowa nazwa do pobrania bez polskich znaków (Supabase koduje inne znaki jak w adresie URL). */
+function asciiName(name: string): string {
+  const n = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .replace(/[^\w .()-]+/g, '_')
+    .trim()
+  return n || 'zalacznik'
+}
+
 async function load(attId: string) {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
@@ -27,7 +39,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const download = request.nextUrl.searchParams.get('download') === '1'
   const { data, error } = await supabase.storage
     .from(BUCKET)
-    .createSignedUrl(a.storage_path, 120, download ? { download: a.file_name } : undefined)
+    .createSignedUrl(a.storage_path, 120, download ? { download: asciiName(a.file_name) } : undefined)
   if (error || !data) return dbError(error?.message ?? 'Nie udało się otworzyć pliku')
   return NextResponse.redirect(data.signedUrl)
 }
