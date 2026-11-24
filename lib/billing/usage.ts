@@ -154,8 +154,10 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .from('ksef_imported_invoices')
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
-        .gte('created_at', p.from)
-        .lt('created_at', p.to),
+        // po dacie wystawienia, nie dacie wczytania: import archiwum z poprzednich lat
+        // nie może nabić licznika bieżącego miesiąca
+        .gte('issue_date', p.from)
+        .lt('issue_date', p.to),
     ),
     count(
       supabase
