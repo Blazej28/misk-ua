@@ -234,7 +234,10 @@ function AnswerFeedback({ answerId }: { answerId: string }) {
     const next = rating === v ? null : v
     if (await send({ rating: next })) {
       setRating(next)
-      if (next === -1) setOpen(true)
+      if (next === -1) {
+        setOpen(true)
+        toast.success('Oznaczono jako błędną. Napisz, co było nie tak – to pomoże poprawić MiSKĘ.')
+      }
     }
   }
 
@@ -247,6 +250,7 @@ function AnswerFeedback({ answerId }: { answerId: string }) {
           onClick={() => rate(1)}
           disabled={busy}
           aria-label="Dobra odpowiedź"
+          title="Dobra odpowiedź"
           aria-pressed={rating === 1}
           className={`rounded p-1 hover:bg-background ${rating === 1 ? 'text-emerald-600' : ''}`}
         >
@@ -256,7 +260,8 @@ function AnswerFeedback({ answerId }: { answerId: string }) {
           type="button"
           onClick={() => rate(-1)}
           disabled={busy}
-          aria-label="Zła odpowiedź"
+          aria-label="Błędna odpowiedź"
+          title="Błędna odpowiedź"
           aria-pressed={rating === -1}
           className={`rounded p-1 hover:bg-background ${rating === -1 ? 'text-red-600' : ''}`}
         >
@@ -264,7 +269,7 @@ function AnswerFeedback({ answerId }: { answerId: string }) {
         </button>
         <button type="button" onClick={() => setOpen(o => !o)} className="ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-background">
           <MessageSquareText className="h-3.5 w-3.5" />
-          {saved ? 'Komentarz zapisany' : 'Komentarz'}
+          {saved ? 'Komentarz zapisany' : rating === -1 ? 'Opisz błąd' : 'Komentarz'}
         </button>
       </div>
       {open && (
@@ -274,7 +279,7 @@ function AnswerFeedback({ answerId }: { answerId: string }) {
             onChange={e => setComment(e.target.value)}
             rows={2}
             maxLength={2000}
-            placeholder="Co było nie tak? Np. zła kwota, coś nie zadziałało…"
+            placeholder="Co było nie tak? Np. zła kwota, zły termin, odpowiedź nie na temat…"
             className="bg-background text-xs"
           />
           <Button

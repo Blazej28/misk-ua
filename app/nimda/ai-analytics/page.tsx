@@ -28,15 +28,8 @@ import {
 } from '@/components/ui/table'
 import { Progress } from '@/components/ui/progress'
 import { toast } from 'sonner'
-import type { 
-  AIDashboardStats, 
-  AIFrequentQuestion, 
-  AIIntentPattern,
-  AIPhraseStats,
-  AIResponseToImprove,
-  AISettings,
-} from '@/lib/types'
-import { AI_RESPONSE_STATUS_LABELS, AI_ANSWER_SOURCE_LABELS } from '@/lib/types'
+import type { AIIntentPattern, AIPhraseStats, AISettings } from '@/lib/types'
+import type { MiskaDashboardStats, MiskaFrequentQuestion, MiskaResponseToImprove } from '@/lib/si-msk/analytics'
 
 type DateRange = 'today' | '7days' | '30days' | '90days' | 'all'
 
@@ -51,11 +44,15 @@ export default function AIAnalyticsPage() {
   const [companyFilter, setCompanyFilter] = useState<string>('')
   
   // Data
-  const [stats, setStats] = useState<AIDashboardStats | null>(null)
-  const [frequentQuestions, setFrequentQuestions] = useState<AIFrequentQuestion[]>([])
+  const [stats, setStats] = useState<MiskaDashboardStats | null>(null)
+  const [frequentQuestions, setFrequentQuestions] = useState<MiskaFrequentQuestion[]>([])
   const [phraseStats, setPhraseStats] = useState<Partial<AIPhraseStats>[]>([])
   const [intentPatterns, setIntentPatterns] = useState<Partial<AIIntentPattern>[]>([])
-  const [responsesToImprove, setResponsesToImprove] = useState<AIResponseToImprove[]>([])
+  const [responsesToImprove, setResponsesToImprove] = useState<MiskaResponseToImprove[]>([])
+  const [conversations, setConversations] = useState<MiskaResponseToImprove[]>([])
+  const [conversationQuery, setConversationQuery] = useState('')
+  const [showReviewed, setShowReviewed] = useState(false)
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [settings, setSettings] = useState<AISettings[]>([])
   
   // Settings state
@@ -96,23 +93,19 @@ export default function AIAnalyticsPage() {
     
     try {
       // Fetch all data in parallel
-      const [statsRes, questionsRes, phrasesRes, intentsRes, improvementsRes, settingsRes] = await Promise.all([
-        fetch(`/api/ai-stats?type=dashboard-stats&dateRange=${dateRange}`),
-        fetch('/api/ai-stats?type=frequent-questions&limit=20'),
-        fetch('/api/ai-stats?type=phrase-stats&limit=50'),
-        fetch('/api/ai-stats?type=intent-patterns'),
-        fetch('/api/ai-stats?type=responses-to-improve&limit=20'),
-        fetch('/api/ai-stats?type=settings'),
+      const r = `dateRange=${dateRange}`
+      const get = (q: string) => fetch(`/api/ai-stats?${q}`, { cache: 'no-store' }).then(res => res.json()).catch(() => ({}))
+      const [statsData, questionsData, phrasesData, intentsData, improvementsData, settingsData, conversationsData] = await Promise.all([
+        get(`type=dashboard-stats&${r}`),
+        get(`type=frequent-questions&limit=50&${r}`),
+        get(`type=phrase-stats&limit=50&${r}`),
+        get(`type=intent-patterns&${r}`),
+        get(`type=responses-to-improve&limit=100&${r}${showReviewed ? '&reviewed=1' : ''}`),
+        get('type=settings'),
+        get(`type=conversations&limit=300&${r}`),
       ])
-      
-      const [statsData, questionsData, phrasesData, intentsData, improvementsData, settingsData] = await Promise.all([
-        statsRes.json(),
-        questionsRes.json(),
-        phrasesRes.json(),
-        intentsRes.json(),
-        improvementsRes.json(),
-        settingsRes.json(),
-      ])
+      if (statsData.error) toast.error(statsData.error)
+      if (conversationsData.conversations) setConversations(conversationsData.conversations)
       
       if (statsData.success) {
         setStats(statsData.stats)
@@ -137,12 +130,37 @@ export default function AIAnalyticsPage() {
       setIsLoading(false)
       setIsRefreshing(false)
     }
-  }, [dateRange])
+  }, [dateRange, showReviewed])
   
   useEffect(() => {
     fetchData()
   }, [fetchData])
   
+  const markReviewed = async (id: string, reviewed: boolean) => {
+    setReviewingId(id)
+    try {
+      const res = await fetch('/api/ai-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark-reviewed', id, reviewed }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok || !d.success) throw new Error(d.error || 'Nie udało się zapisać')
+      toast.success(reviewed ? 'Oznaczono jako sprawdzone' : 'Przywrócono do poprawy')
+      fetchData(false)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
+  const intentName = (key?: string) => {
+    if (!key) return 'nierozpoznana'
+    if (key === 'unknown_intent') return 'Nierozpoznana'
+    return intentPatterns.find(p => p.intent_key === key)?.name || key
+  }
+
   // Save settings
   const handleSaveSettings = async () => {
     setIsSavingSettings(true)
@@ -217,73 +235,50 @@ export default function AIAnalyticsPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <MessageSquare className="h-4 w-4" />
-              Wiadomości
+              Pytania do MiSKI
             </div>
-            <p className="text-2xl font-bold text-white mt-1">{stats.totalMessages.toLocaleString()}</p>
-            {stats.trends && (
-              <div className={`flex items-center gap-1 text-xs mt-1 ${stats.trends.messages >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                {stats.trends.messages >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                {Math.abs(stats.trends.messages)}%
-              </div>
-            )}
+            <p className="text-2xl font-bold text-white mt-1">{stats.totalMessages.toLocaleString('pl-PL')}</p>
+            <p className="text-xs text-zinc-500 mt-1">{stats.uniqueUsers} os. · {stats.uniqueCompanies} firm</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <Bot className="h-4 w-4" />
-              Odpowiedzi AI
+              Odpowiedzi MiSKI
             </div>
-            <p className="text-2xl font-bold text-white mt-1">{stats.aiResponses.toLocaleString()}</p>
-            <p className="text-xs text-zinc-500 mt-1">
-              {stats.autoSentResponses} auto
-            </p>
+            <p className="text-2xl font-bold text-white mt-1">{stats.aiResponses.toLocaleString('pl-PL')}</p>
+            <p className="text-xs text-zinc-500 mt-1">{stats.errorCount} błędów technicznych</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
-              <User className="h-4 w-4" />
-              Odpowiedzi księgowej
+              <ThumbsDown className="h-4 w-4" />
+              Oznaczone jako błędne
             </div>
-            <p className="text-2xl font-bold text-white mt-1">{stats.accountantResponses.toLocaleString()}</p>
-            <p className="text-xs text-zinc-500 mt-1">
-              {stats.editedByAccountant} poprawione
-            </p>
+            <p className="text-2xl font-bold text-red-500 mt-1">{stats.wrongCount}</p>
+            <p className="text-xs text-zinc-500 mt-1">{stats.commentedCount} z komentarzem · {stats.goodCount} 👍</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <CheckCircle className="h-4 w-4" />
-              Skuteczność AI
+              Skuteczność MiSKI
             </div>
             <p className="text-2xl font-bold text-emerald-500 mt-1">{stats.aiSuccessRate}%</p>
-            {stats.trends && (
-              <div className={`flex items-center gap-1 text-xs mt-1 ${stats.trends.aiSuccessRate >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                {stats.trends.aiSuccessRate >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                {Math.abs(stats.trends.aiSuccessRate)}%
-              </div>
-            )}
+            <p className="text-xs text-zinc-500 mt-1">bez 👎 i bez automatycznych zgłoszeń</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <BarChart3 className="h-4 w-4" />
-              Śr. pewność AI
+              Śr. pewność intencji
             </div>
             <p className="text-2xl font-bold text-blue-500 mt-1">{stats.avgConfidence}%</p>
-            {stats.trends && (
-              <div className={`flex items-center gap-1 text-xs mt-1 ${stats.trends.avgConfidence >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                {stats.trends.avgConfidence >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                {Math.abs(stats.trends.avgConfidence)}%
-              </div>
-            )}
+            <p className="text-xs text-zinc-500 mt-1">dopasowanie do wzorców FAQ</p>
           </CardContent>
         </Card>
       </div>
@@ -300,39 +295,36 @@ export default function AIAnalyticsPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <Clock className="h-4 w-4" />
-              Oczekujące
+              Do poprawy (niesprawdzone)
             </div>
-            <p className="text-xl font-bold text-amber-500 mt-1">{stats.pendingApproval}</p>
+            <p className="text-xl font-bold text-amber-500 mt-1">{stats.openIssues}</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900/50 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <Sparkles className="h-4 w-4" />
               Top intencja
             </div>
-            <p className="text-sm font-medium text-white mt-1 truncate">{stats.topIntent}</p>
+            <p className="text-sm font-medium text-white truncate mt-1">{intentName(stats.topIntent)}</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900/50 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
               <AlertTriangle className="h-4 w-4" />
-              Nierozpoznane
+              Nierozpoznane intencje
             </div>
             <p className="text-xl font-bold text-red-500 mt-1">{stats.unknownIntentCount}</p>
           </CardContent>
         </Card>
-        
         <Card className="bg-zinc-900/50 border-zinc-800">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-zinc-400 text-sm">
-              <LineChart className="h-4 w-4" />
-              Auto wysłane
+              <User className="h-4 w-4" />
+              Odesłane do księgowej
             </div>
-            <p className="text-xl font-bold text-emerald-500 mt-1">{stats.autoSentResponses}</p>
+            <p className="text-xl font-bold text-blue-500 mt-1">{stats.referredCount}</p>
           </CardContent>
         </Card>
       </div>
@@ -356,14 +348,14 @@ export default function AIAnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {intentPatterns.slice(0, 5).map((pattern, i) => (
+              {intentPatterns.filter(p => p.intent_key !== 'unknown_intent').slice(0, 5).map((pattern, i) => (
                 <div key={pattern.intent_key || i} className="flex items-center gap-3">
                   <div className="flex-1">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm text-white">{pattern.name}</span>
                       <span className="text-xs text-zinc-400">{pattern.usage_count} użyć</span>
                     </div>
-                    <Progress value={pattern.success_rate || 0} className="h-1.5" />
+                    <Progress value={stats?.totalMessages ? ((pattern.usage_count || 0) / stats.totalMessages) * 100 : 0} className="h-1.5" />
                   </div>
                   <Badge variant={pattern.success_rate && pattern.success_rate > 80 ? 'default' : 'secondary'} className="text-xs">
                     {pattern.success_rate?.toFixed(0)}%
@@ -384,20 +376,30 @@ export default function AIAnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
+              {responsesToImprove.length === 0 && (
+                <p className="text-sm text-zinc-500">Brak zgłoszeń. Gdy ktoś oznaczy odpowiedź MiSKI jako błędną, pojawi się tutaj.</p>
+              )}
               {responsesToImprove.slice(0, 5).map((response, i) => (
-                <div key={response.id || i} className="p-3 bg-zinc-800/50 rounded-lg">
+                <button
+                  type="button"
+                  key={response.id || i}
+                  onClick={() => setActiveTab('improvements')}
+                  className="block w-full text-left p-3 bg-zinc-800/50 rounded-lg hover:bg-zinc-800"
+                >
                   <p className="text-sm text-white line-clamp-1">{response.customerMessage}</p>
-                  <div className="flex items-center gap-2 mt-2">
-                    <Badge variant="outline" className="text-xs">
-                      {response.confidence.toFixed(0)}% pewności
-                    </Badge>
+                  {response.userComment && <p className="text-xs text-amber-400 line-clamp-1 mt-1">„{response.userComment}”</p>}
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
                     {response.accountantFeedback && (
-                      <Badge variant="secondary" className="text-xs">
+                      <Badge variant={response.rating === -1 ? 'destructive' : 'secondary'} className="text-xs">
                         {response.accountantFeedback}
                       </Badge>
                     )}
+                    <span className="text-xs text-zinc-500">
+                      {response.userName}
+                      {response.companyName ? ` · ${response.companyName}` : ''}
+                    </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </CardContent>
@@ -410,9 +412,9 @@ export default function AIAnalyticsPage() {
   const renderQuestionsTab = () => (
     <Card className="bg-zinc-900 border-zinc-800">
       <CardHeader>
-        <CardTitle className="text-white">Najczęstsze pytania klientów</CardTitle>
+        <CardTitle className="text-white">Najczęstsze pytania do MiSKI</CardTitle>
         <CardDescription className="text-zinc-400">
-          Pytania pogrupowane według częstości występowania
+          Te same pytania zgrupowane razem; kto pytał, ile odpowiedzi oznaczono jako błędne
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -423,22 +425,27 @@ export default function AIAnalyticsPage() {
               <TableHead className="text-zinc-400 text-right">Wystąpienia</TableHead>
               <TableHead className="text-zinc-400">Intencja</TableHead>
               <TableHead className="text-zinc-400 text-right">Śr. pewność</TableHead>
-              <TableHead className="text-zinc-400 text-right">Auto</TableHead>
-              <TableHead className="text-zinc-400 text-right">Księgowa</TableHead>
-              <TableHead className="text-zinc-400 text-right">Poprawione</TableHead>
-              <TableHead className="text-zinc-400"></TableHead>
+              <TableHead className="text-zinc-400 text-right">Odp.</TableHead>
+              <TableHead className="text-zinc-400 text-right">Do księgowej</TableHead>
+              <TableHead className="text-zinc-400 text-right">Błędne</TableHead>
+              <TableHead className="text-zinc-400">Kto pytał</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
+            {frequentQuestions.length === 0 && (
+              <TableRow className="border-zinc-800">
+                <TableCell colSpan={8} className="text-center text-zinc-500">Brak pytań w wybranym okresie</TableCell>
+              </TableRow>
+            )}
             {frequentQuestions.map((q, i) => (
               <TableRow key={i} className="border-zinc-800 hover:bg-zinc-800/50">
-                <TableCell className="text-white font-medium max-w-[300px] truncate">
+                <TableCell className="text-white font-medium max-w-[300px] truncate" title={q.question}>
                   {q.question}
                 </TableCell>
                 <TableCell className="text-right text-white">{q.count}</TableCell>
                 <TableCell>
                   <Badge variant="outline" className="text-xs">
-                    {q.relatedIntent || 'unknown'}
+                    {intentName(q.relatedIntent)}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
@@ -448,11 +455,9 @@ export default function AIAnalyticsPage() {
                 </TableCell>
                 <TableCell className="text-right text-emerald-500">{q.autoSentCount}</TableCell>
                 <TableCell className="text-right text-blue-500">{q.accountantRequiredCount}</TableCell>
-                <TableCell className="text-right text-amber-500">{q.editedCount}</TableCell>
-                <TableCell>
-                  <Button variant="ghost" size="sm" className="text-zinc-400 hover:text-white">
-                    <Plus className="h-4 w-4" />
-                  </Button>
+                <TableCell className="text-right text-red-500">{q.wrongCount}</TableCell>
+                <TableCell className="text-xs text-zinc-400 max-w-[220px] truncate" title={q.askers.join(', ')}>
+                  {q.askers.join(', ')}
                 </TableCell>
               </TableRow>
             ))}
@@ -591,10 +596,10 @@ export default function AIAnalyticsPage() {
   const renderEffectivenessTab = () => {
     if (!stats) return null
     
-    const totalEvaluated = stats.aiResponses
-    const automationRate = totalEvaluated > 0 ? (stats.autoSentResponses / totalEvaluated) * 100 : 0
-    const escalationRate = totalEvaluated > 0 ? (stats.pendingApproval / totalEvaluated) * 100 : 0
-    const correctionRate = totalEvaluated > 0 ? (stats.editedByAccountant / totalEvaluated) * 100 : 0
+    const total = stats.totalMessages
+    const pct = (n: number) => (total > 0 ? (n / total) * 100 : 0)
+    const automationRate = pct(stats.aiResponses)
+    const correctionRate = pct(stats.wrongCount)
     const unknownRate = stats.totalMessages > 0 ? (stats.unknownIntentCount / stats.totalMessages) * 100 : 0
     
     return (
@@ -606,7 +611,7 @@ export default function AIAnalyticsPage() {
                 <p className="text-zinc-400 text-sm mb-2">Skuteczność AI</p>
                 <p className="text-4xl font-bold text-emerald-500">{stats.aiSuccessRate.toFixed(1)}%</p>
                 <p className="text-xs text-zinc-500 mt-2">
-                  Zatwierdzone przez księgową + potwierdzone przez klienta
+                  Odpowiedzi bez 👎 i bez automatycznego zgłoszenia
                 </p>
               </div>
             </CardContent>
@@ -615,10 +620,10 @@ export default function AIAnalyticsPage() {
           <Card className="bg-zinc-900 border-zinc-800">
             <CardContent className="p-6">
               <div className="text-center">
-                <p className="text-zinc-400 text-sm mb-2">Automatyzacja</p>
+                <p className="text-zinc-400 text-sm mb-2">Odpowiedziano</p>
                 <p className="text-4xl font-bold text-blue-500">{automationRate.toFixed(1)}%</p>
                 <p className="text-xs text-zinc-500 mt-2">
-                  Odpowiedzi wysłane automatycznie
+                  Pytania, na które MiSKA odpowiedziała
                 </p>
               </div>
             </CardContent>
@@ -627,10 +632,10 @@ export default function AIAnalyticsPage() {
           <Card className="bg-zinc-900 border-zinc-800">
             <CardContent className="p-6">
               <div className="text-center">
-                <p className="text-zinc-400 text-sm mb-2">Korekty</p>
+                <p className="text-zinc-400 text-sm mb-2">Oznaczone jako błędne</p>
                 <p className="text-4xl font-bold text-amber-500">{correctionRate.toFixed(1)}%</p>
                 <p className="text-xs text-zinc-500 mt-2">
-                  Odpowiedzi poprawione przez księgową
+                  Łapka w dół od użytkownika
                 </p>
               </div>
             </CardContent>
@@ -655,34 +660,22 @@ export default function AIAnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-zinc-400">Auto wysłane</span>
-                  <span className="text-sm text-white">{stats.autoSentResponses}</span>
+              {[
+                ['Ocenione 👍', stats.goodCount],
+                ['Oznaczone jako błędne 👎', stats.wrongCount],
+                ['Z komentarzem użytkownika', stats.commentedCount],
+                ['Odesłane do księgowej (MiSKA nie wiedziała)', stats.referredCount],
+                ['Zgłoszenia automatyczne (brak danych, błąd)', stats.flaggedCount],
+                ['Do poprawy, niesprawdzone', stats.openIssues],
+              ].map(([label, n]) => (
+                <div key={label as string}>
+                  <div className="flex justify-between mb-1">
+                    <span className="text-sm text-zinc-400">{label}</span>
+                    <span className="text-sm text-white">{n}</span>
+                  </div>
+                  <Progress value={pct(n as number)} className="h-2" />
                 </div>
-                <Progress value={automationRate} className="h-2" />
-              </div>
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-zinc-400">Zatwierdzone przez księgową</span>
-                  <span className="text-sm text-white">{stats.accountantResponses - stats.editedByAccountant}</span>
-                </div>
-                <Progress value={((stats.accountantResponses - stats.editedByAccountant) / stats.aiResponses) * 100} className="h-2" />
-              </div>
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-zinc-400">Poprawione przez księgową</span>
-                  <span className="text-sm text-white">{stats.editedByAccountant}</span>
-                </div>
-                <Progress value={correctionRate} className="h-2" />
-              </div>
-              <div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm text-zinc-400">Oczekujące na zatwierdzenie</span>
-                  <span className="text-sm text-white">{stats.pendingApproval}</span>
-                </div>
-                <Progress value={escalationRate} className="h-2" />
-              </div>
+              ))}
             </div>
           </CardContent>
         </Card>
@@ -690,71 +683,137 @@ export default function AIAnalyticsPage() {
     )
   }
   
+  // Answer card (do poprawy + rozmowy)
+  const renderAnswerCard = (response: MiskaResponseToImprove, withReview: boolean) => (
+    <div key={response.id} className="p-4 bg-zinc-800/50 rounded-lg border border-zinc-800">
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <span className="text-sm font-medium text-white">{response.userName}</span>
+            {response.userEmail && <span className="text-xs text-zinc-500">{response.userEmail}</span>}
+            {response.companyName && (
+              <Badge variant="outline" className="text-xs">
+                {response.companyName}
+              </Badge>
+            )}
+            <span className="text-xs text-zinc-500">
+              {new Date(response.date).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}
+            </span>
+          </div>
+          
+          <p className="text-white mb-2 whitespace-pre-wrap break-words">{response.customerMessage}</p>
+          
+          <details className="p-2 bg-zinc-900 rounded">
+            <summary className="text-xs text-zinc-500 cursor-pointer">
+              Odpowiedź MiSKI{response.aiDraftAnswer ? '' : ' (brak – błąd)'}
+            </summary>
+            {response.aiDraftAnswer && (
+              <p className="text-sm text-zinc-300 mt-1 whitespace-pre-wrap break-words">{response.aiDraftAnswer}</p>
+            )}
+          </details>
+          {response.userComment && (
+            <div className="mt-2 p-2 bg-amber-900/20 border border-amber-800/30 rounded">
+              <p className="text-xs text-amber-500 mb-1">Komentarz użytkownika:</p>
+              <p className="text-sm text-zinc-200 whitespace-pre-wrap break-words">{response.userComment}</p>
+            </div>
+          )}
+          {response.flagDetail && !response.userComment && (
+            <p className="text-xs text-zinc-500 mt-2 line-clamp-2">{response.flagDetail}</p>
+          )}
+        </div>
+        
+        <div className="flex md:flex-col items-end gap-2 shrink-0">
+          {response.rating === -1 && <Badge variant="destructive">👎 błędna</Badge>}
+          {response.rating === 1 && <Badge className="bg-emerald-700">👍 dobra</Badge>}
+          {response.flagReason && (
+            <Badge variant="secondary" className="text-xs">
+              {response.flagReason === 'no_data' ? 'Nie pobrano danych' : response.flagReason === 'unknown' ? 'MiSKA nie wiedziała' : 'Błąd MiSKI'}
+            </Badge>
+          )}
+          {response.detectedIntent && (
+            <Badge variant="outline" className="text-xs">
+              {intentName(response.detectedIntent)}
+            </Badge>
+          )}
+          {withReview && (
+            response.reviewedAt ? (
+              <Button variant="outline" size="sm" disabled={reviewingId === response.id} onClick={() => markReviewed(response.id, false)}>
+                Przywróć
+              </Button>
+            ) : (
+              <Button size="sm" disabled={reviewingId === response.id} onClick={() => markReviewed(response.id, true)}>
+                <CheckCircle className="h-4 w-4 mr-1" />
+                Sprawdzone
+              </Button>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  )
+
   // Improvements tab
   const renderImprovementsTab = () => (
     <Card className="bg-zinc-900 border-zinc-800">
       <CardHeader>
-        <CardTitle className="text-white">Odpowiedzi wymagające poprawy</CardTitle>
-        <CardDescription className="text-zinc-400">
-          Przypadki z niską pewnością, poprawione lub odrzucone przez księgową
-        </CardDescription>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-white">Odpowiedzi MiSKI do poprawy</CardTitle>
+            <CardDescription className="text-zinc-400">
+              Oznaczone przez użytkowników jako błędne (z komentarzem) oraz zgłoszenia automatyczne. Po poprawieniu kliknij „Sprawdzone”.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch id="show-reviewed" checked={showReviewed} onCheckedChange={setShowReviewed} />
+            <Label htmlFor="show-reviewed" className="text-zinc-400 text-sm">Pokaż sprawdzone</Label>
+          </div>
+        </div>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          {responsesToImprove.map((response) => (
-            <div key={response.id} className="p-4 bg-zinc-800/50 rounded-lg border border-zinc-800">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    {response.companyName && (
-                      <Badge variant="outline" className="text-xs">
-                        {response.companyName}
-                      </Badge>
-                    )}
-                    <span className="text-xs text-zinc-500">
-                      {new Date(response.date).toLocaleDateString('pl-PL')}
-                    </span>
-                  </div>
-                  
-                  <p className="text-white mb-2">{response.customerMessage}</p>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
-                    {response.aiDraftAnswer && (
-                      <div className="p-2 bg-zinc-900 rounded">
-                        <p className="text-xs text-zinc-500 mb-1">Odpowiedź AI:</p>
-                        <p className="text-sm text-zinc-300 line-clamp-2">{response.aiDraftAnswer}</p>
-                      </div>
-                    )}
-                    {response.finalAnswer && (
-                      <div className="p-2 bg-emerald-900/20 border border-emerald-800/30 rounded">
-                        <p className="text-xs text-emerald-500 mb-1">Odpowiedź finalna:</p>
-                        <p className="text-sm text-zinc-300 line-clamp-2">{response.finalAnswer}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                
-                <div className="flex flex-col items-end gap-2">
-                  <Badge variant={response.confidence >= 50 ? 'secondary' : 'destructive'}>
-                    {response.confidence.toFixed(0)}%
-                  </Badge>
-                  {response.detectedIntent && (
-                    <Badge variant="outline" className="text-xs">
-                      {response.detectedIntent}
-                    </Badge>
-                  )}
-                  <Button variant="outline" size="sm" className="mt-2">
-                    <Plus className="h-4 w-4 mr-1" />
-                    Do wzorca
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
+          {responsesToImprove.length === 0 && <p className="text-sm text-zinc-500">Brak odpowiedzi do poprawy w wybranym okresie.</p>}
+          {responsesToImprove.map(r => renderAnswerCard(r, true))}
         </div>
       </CardContent>
     </Card>
   )
+
+  // Conversations tab
+  const renderConversationsTab = () => {
+    const q = conversationQuery.trim().toLowerCase()
+    const list = q
+      ? conversations.filter(c =>
+          [c.customerMessage, c.aiDraftAnswer, c.userComment, c.userName, c.userEmail, c.companyName].some(v => v?.toLowerCase().includes(q)),
+        )
+      : conversations
+    return (
+      <Card className="bg-zinc-900 border-zinc-800">
+        <CardHeader>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-white">Rozmowy z MiSKĄ</CardTitle>
+              <CardDescription className="text-zinc-400">Kto, w jakiej firmie, o co pytał i jaką odpowiedź dostał (najnowsze na górze)</CardDescription>
+            </div>
+            <div className="relative w-full md:w-72">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-500" />
+              <Input
+                value={conversationQuery}
+                onChange={e => setConversationQuery(e.target.value)}
+                placeholder="Szukaj: osoba, firma, treść…"
+                className="pl-8 bg-zinc-900 border-zinc-700 text-white"
+              />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {list.length === 0 && <p className="text-sm text-zinc-500">Brak rozmów w wybranym okresie.</p>}
+            {list.map(c => renderAnswerCard(c, c.rating === -1 || !!c.userComment || !!c.flagReason))}
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
   
   // Settings tab
   const renderSettingsTab = () => (
@@ -861,7 +920,7 @@ export default function AIAnalyticsPage() {
               FAQ / AI Analytics
             </h1>
             <p className="text-zinc-400">
-              Statystyki AI, najczęstsze pytania i ustawienia automatycznych odpowiedzi
+              Rozmowy z MiSKĄ: kto o co pyta, najczęstsze pytania i odpowiedzi oznaczone jako błędne
             </p>
           </div>
           
@@ -900,6 +959,10 @@ export default function AIAnalyticsPage() {
             <BarChart3 className="h-4 w-4 mr-2" />
             Przegląd
           </TabsTrigger>
+          <TabsTrigger value="conversations" className="data-[state=active]:bg-zinc-800">
+            <Bot className="h-4 w-4 mr-2" />
+            Rozmowy
+          </TabsTrigger>
           <TabsTrigger value="questions" className="data-[state=active]:bg-zinc-800">
             <MessageSquare className="h-4 w-4 mr-2" />
             Pytania
@@ -919,6 +982,9 @@ export default function AIAnalyticsPage() {
           <TabsTrigger value="improvements" className="data-[state=active]:bg-zinc-800">
             <Lightbulb className="h-4 w-4 mr-2" />
             Do poprawy
+            {!!stats?.openIssues && (
+              <Badge variant="destructive" className="ml-2 h-5 px-1.5 text-xs">{stats.openIssues}</Badge>
+            )}
           </TabsTrigger>
           <TabsTrigger value="test" className="data-[state=active]:bg-zinc-800">
             <Play className="h-4 w-4 mr-2" />
@@ -932,6 +998,10 @@ export default function AIAnalyticsPage() {
         
         <TabsContent value="overview" className="mt-6">
           {renderOverviewTab()}
+        </TabsContent>
+        
+        <TabsContent value="conversations" className="mt-6">
+          {renderConversationsTab()}
         </TabsContent>
         
         <TabsContent value="questions" className="mt-6">
