@@ -13,6 +13,7 @@ import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachme
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { useFollowCompany } from '@/lib/use-follow-company'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
 import { RecurringButton } from '@/components/invoicing/recurring-dialog'
 import {
@@ -39,6 +40,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const showAppFooter = useModuleEnabled(data?.invoice.company_id, 'app_footer')
+  useFollowCompany(data?.invoice.company_id)
 
   const load = useCallback(async () => {
     try {

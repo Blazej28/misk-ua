@@ -13,6 +13,7 @@ import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
+import { useFollowCompany } from '@/lib/use-follow-company'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
 interface Meta {
@@ -90,6 +91,7 @@ export default function KsefInvoicePreviewPage({
   const [meta, setMeta] = useState<Meta | null>(null)
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
   const projectsOn = useModuleEnabled(meta?.company_id, 'projects')
+  useFollowCompany(meta?.company_id)
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
