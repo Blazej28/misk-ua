@@ -308,7 +308,21 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
  * Jedno wystawienie naraz dla faktury (znacznik issuing_at): dwa równoległe żądania (podwójne kliknięcie,
  * „TAK” na WhatsAppie i przycisk w aplikacji) pobierały wcześniej dwa numery z licznika, przez co jeden przepadał.
  */
-export async function issueInvoice(invoiceId: string): Promise<{ number: string } | { error: string }> {
+export async function issueInvoice(invoiceId: string, issuedBy?: string | null): Promise<{ number: string } | { error: string }> {
+  const r = await issueInvoiceOnce(invoiceId)
+  // Kto wystawił (id użytkownika albo „recurring”); pierwszy zapis zostaje. Bez migracji 062 tylko pomijamy.
+  if (issuedBy && 'number' in r) {
+    const { error } = await createServiceRoleClient()
+      .from('sales_invoices')
+      .update({ issued_by: issuedBy })
+      .eq('id', invoiceId)
+      .is('issued_by', null)
+    if (error) console.error('[issueInvoice] issued_by:', error.message)
+  }
+  return r
+}
+
+async function issueInvoiceOnce(invoiceId: string): Promise<{ number: string } | { error: string }> {
   const supabase = createServiceRoleClient()
   const now = new Date().toISOString()
   const stale = new Date(Date.now() - 2 * 60_000).toISOString()
@@ -330,7 +344,7 @@ export async function issueInvoice(invoiceId: string): Promise<{ number: string 
       const { data: cur } = await supabase.from('sales_invoices').select('status, number, issuing_at').eq('id', invoiceId).maybeSingle()
       if (!cur) return { error: 'Nie znaleziono faktury' }
       if (cur.status === 'issued' && cur.number) return { number: cur.number as string }
-      if (!cur.issuing_at) return issueInvoice(invoiceId)
+      if (!cur.issuing_at) return issueInvoiceOnce(invoiceId)
     }
     return { error: 'Faktura jest właśnie wystawiana – odśwież stronę za chwilę' }
   }

@@ -12,6 +12,7 @@ import {
   type InvoiceInput,
 } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from './shared'
+import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
 import { sha256b64 } from '@/lib/invoicing/invoice-xml'
 
@@ -35,6 +36,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     supabase.from('invoice_settings').select('logo_data').eq('company_id', inv.company_id).maybeSingle(),
   ])
   const { xml_content, ksef_upo, ...rest } = inv
+  const [authors] = await withAuthorNames([{ created_by: inv.created_by as string | null, issued_by: (inv.issued_by as string | null | undefined) ?? null }])
   const seller = (inv.seller ?? {}) as { nip?: string }
   const qr =
     inv.ksef_status === 'accepted' && inv.ksef_number && xml_content && seller.nip
@@ -43,6 +45,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   return NextResponse.json({
     invoice: {
       ...rest,
+      created_by_name: authors.created_by_name,
+      issued_by_name: authors.issued_by_name,
       has_xml: !!xml_content,
       has_upo: !!ksef_upo,
       ksef_qr_url: qr,
@@ -116,7 +120,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   if (forIssue) {
-    const r = await issueInvoice(id)
+    const r = await issueInvoice(id, g.user.id)
     if ('error' in r) return NextResponse.json({ id, error: r.error }, { status: 409 })
     return NextResponse.json({ id, number: r.number })
   }

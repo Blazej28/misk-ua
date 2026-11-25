@@ -17,6 +17,7 @@ import { useFollowCompany } from '@/lib/use-follow-company'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
 import { RecurringButton } from '@/components/invoicing/recurring-dialog'
 import {
+  CREATED_VIA_LABEL,
   api,
   INVOICE_STATUS,
   KSEF_STATUS,
@@ -185,6 +186,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               {inv.kind === 'ROZ' && <Badge variant="secondary">końcowa</Badge>}
               {inv.kind === 'PRO' && <Badge variant="secondary">proforma</Badge>}
             </div>
+            <InvoiceAuthorship inv={inv} />
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -391,5 +393,24 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} />
       </div>
     </div>
+  )
+}
+
+const fmtDateTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null
+
+/** Kto utworzył szkic, jakim kanałem, i kto wystawił fakturę. */
+function InvoiceAuthorship({ inv }: { inv: SalesInvoice }) {
+  const via = inv.created_via ? CREATED_VIA_LABEL[inv.created_via] : null
+  const created = [inv.created_by_name, via].filter(Boolean).join(', ')
+  const when = fmtDateTime(inv.created_at)
+  const parts: string[] = []
+  if (created) parts.push(`Utworzył(a): ${created}${when ? ` · ${when}` : ''}`)
+  if (inv.status !== 'draft' && inv.issued_by_name) parts.push(`Wystawił(a): ${inv.issued_by_name}`)
+  if (!parts.length) return null
+  return (
+    <p className="mt-1.5 text-xs text-muted-foreground" data-testid="invoice-authorship">
+      {parts.join(' · ')}
+    </p>
   )
 }

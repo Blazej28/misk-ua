@@ -29,7 +29,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   )
   if ('errors' in check) return NextResponse.json({ error: check.errors[0], errors: check.errors }, { status: 400 })
 
-  const r = await issueInvoice(id)
+  const r = await issueInvoice(id, g.user.id)
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 409 })
   return NextResponse.json({ id, number: r.number })
 }

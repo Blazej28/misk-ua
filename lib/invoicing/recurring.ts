@@ -224,7 +224,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
   if ('errors' in built) return fail(built.errors.join('; '))
   const { data: created, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', recurring_id: s.id, created_by: 'recurring' })
+    .insert({ ...built.row, status: 'draft', recurring_id: s.id, created_by: 'recurring', created_via: 'recurring' })
     .select('id')
     .single()
   if (error) return fail(error.message)
@@ -237,7 +237,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
   let number: string | undefined
   let note: string | null = usageNote
   if (issueNow) {
-    const r = await issueInvoice(created.id)
+    const r = await issueInvoice(created.id, 'recurring')
     if ('error' in r) note = `Utworzono szkic, nie wystawiono: ${r.error}`
     else number = r.number
   } else if (s.auto_issue) {

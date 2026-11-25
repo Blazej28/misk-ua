@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
-import { api, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
+import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
 import { CollapsibleStats } from './collapsible-stats'
 import { ListHeader, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
@@ -365,6 +365,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
                 const href = r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`
                 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+                const author = authorshipShort(r)
                 return (
                   <TableRow
                     key={`${r.source}-${r.id}`}
@@ -393,6 +394,14 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                             </Badge>
                           )}
                       </div>
+                      {author && r.source !== 'ksef' && (
+                        <div
+                          className="mt-0.5 truncate text-[11px] font-normal text-muted-foreground"
+                          title={r.status === 'draft' || !r.issued_by_name ? `Utworzył(a): ${author}` : `Wystawił(a): ${author}`}
+                        >
+                          {author}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="hidden whitespace-nowrap @min-[76rem]:table-cell">{fmtDate(r.issue_date)}</TableCell>
                     <TableCell className="max-w-[10rem] text-sm @min-[76rem]:max-w-[16rem]">

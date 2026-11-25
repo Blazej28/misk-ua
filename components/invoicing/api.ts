@@ -52,6 +52,28 @@ export interface SalesInvoiceListRow {
   /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
   source?: 'app' | 'ksef'
   project_id?: string | null
+  /** Kto utworzył / wystawił (imię i nazwisko) i jakim kanałem powstał szkic */
+  created_by_name?: string | null
+  issued_by_name?: string | null
+  created_via?: string | null
+  created_at?: string | null
+}
+
+/** Kanał, którym powstała faktura (sales_invoices.created_via). */
+export const CREATED_VIA_LABEL: Record<string, string> = {
+  app: 'ręcznie w aplikacji',
+  protocol: 'z protokołu (MiSKA)',
+  whatsapp: 'z protokołu przez WhatsApp (MiSKA)',
+  recurring: 'faktura cykliczna',
+  proforma: 'z proformy',
+}
+
+/** Krótki opis „kto wystawił” do listy faktur, np. „Anna Nowak · z protokołu (MiSKA)”. */
+export function authorshipShort(r: SalesInvoiceListRow): string | null {
+  if (r.source === 'ksef') return 'spoza aplikacji (pobrana z KSeF)'
+  const who = (r.status !== 'draft' && r.issued_by_name) || r.created_by_name || null
+  const via = r.created_via && r.created_via !== 'app' ? CREATED_VIA_LABEL[r.created_via] ?? null : null
+  return [who, via].filter(Boolean).join(' · ') || null
 }
 
 export interface AdvanceRef {

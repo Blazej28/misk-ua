@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
 
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS: string =
-  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at'
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -42,8 +43,8 @@ export async function GET(request: NextRequest) {
   }
   const { data, error } = await q
   if (error) return dbError(error.message)
-  type Row = { id: string; number: string | null; issue_date: string; ksef_number: string | null } & Record<string, unknown>
-  let own = ((data ?? []) as unknown as Row[]).map(r => ({ ...r, source: 'app' as const }))
+  type Row = { id: string; number: string | null; issue_date: string; ksef_number: string | null; created_by: string | null; issued_by: string | null } & Record<string, unknown>
+  let own = (await withAuthorNames((data ?? []) as unknown as Row[])).map(r => ({ ...r, source: 'app' as const }))
   // Zaliczki jeszcze nierozliczone fakturą końcową (do wyboru w formularzu faktury końcowej)
   if (sp.get('unsettled') === '1') {
     const { data: finals } = await supabase
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', created_by: g.user.id })
+    .insert({ ...built.row, status: 'draft', created_by: g.user.id, created_via: 'app' })
     .select('id')
     .single()
   if (error) return dbError(error.message)
@@ -170,7 +171,7 @@ export async function POST(request: NextRequest) {
     return dbError((e as Error).message)
   }
   if (body.issue) {
-    const r = await issueInvoice(data.id)
+    const r = await issueInvoice(data.id, g.user.id)
     if ('error' in r) return NextResponse.json({ id: data.id, error: `Zapisano szkic, ale nie wystawiono: ${r.error}` }, { status: 409 })
     return NextResponse.json({ id: data.id, number: r.number })
   }

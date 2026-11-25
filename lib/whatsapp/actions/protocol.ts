@@ -34,6 +34,7 @@ export async function draftFromProtocolFile(ctx: WaContext, m: WaMedia, opts: { 
   const draft = await createProtocolDraft({
     companyId: company.id,
     userId: ctx.user!.id,
+    via: 'whatsapp',
     reading,
     file: { bytes: m.bytes!, mime: m.contentType, name: `protokol-whatsapp-${new Date().toISOString().slice(0, 10)}.${m.contentType === 'application/pdf' ? 'pdf' : 'jpg'}` },
   })
@@ -158,7 +159,7 @@ export const protocolReplyAction: WhatsAppAction = {
       intent: 'protocol_issue',
       reply: reply.ksef ? '⏳ Wystawiam fakturę i wysyłam do KSeF…' : '⏳ Wystawiam fakturę…',
       background: async () => {
-        const r = await issueProtocolInvoice(pending.invoice_id, { ksef: reply.ksef })
+        const r = await issueProtocolInvoice(pending.invoice_id, { ksef: reply.ksef, userId: ctx.user?.id ?? null })
         await supabase
           .from('whatsapp_pending_invoices')
           .update({ status: r.ok ? 'issued' : 'pending', result: r.message.slice(0, 1000) })

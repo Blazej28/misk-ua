@@ -66,7 +66,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if ('errors' in built) return NextResponse.json({ error: built.errors.join('. ') }, { status: 400 })
   const { data: created, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', proforma_id: id, created_by: g.user.id })
+    .insert({ ...built.row, status: 'draft', proforma_id: id, created_by: g.user.id, created_via: 'proforma' })
     .select('id')
     .single()
   if (error) return dbError(error.message)

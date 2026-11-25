@@ -286,6 +286,8 @@ export interface ProtocolDraftResult {
 export async function createProtocolDraft(opts: {
   companyId: string
   userId: string
+  /** Skąd przyszedł protokół: przycisk „Z protokołu” w aplikacji albo WhatsApp. */
+  via?: 'protocol' | 'whatsapp'
   reading: ProtocolReading
   file?: { bytes: Uint8Array; mime: string; name: string } | null
 }): Promise<ProtocolDraftResult | { error: string }> {
@@ -387,7 +389,7 @@ export async function createProtocolDraft(opts: {
 
   const { data: row, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', created_by: opts.userId, source_protocol: { ...reading, warnings } })
+    .insert({ ...built.row, status: 'draft', created_by: opts.userId, created_via: opts.via ?? 'protocol', source_protocol: { ...reading, warnings } })
     .select('id')
     .single()
   if (error || !row) return { error: error?.message ?? 'Nie udało się zapisać szkicu' }
@@ -525,7 +527,7 @@ export async function deleteProtocolDraft(invoiceId: string): Promise<boolean> {
  * Wystawia szkic po potwierdzeniu (pełna walidacja jak przy przycisku „Wystaw”), a gdy firma ma
  * połączenie z KSeF i ksef=true — wysyła fakturę do KSeF. Zwraca tekst dla użytkownika.
  */
-export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: boolean }): Promise<{ ok: boolean; message: string; number?: string }> {
+export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: boolean; userId?: string | null }): Promise<{ ok: boolean; message: string; number?: string }> {
   const d = await loadDraft(invoiceId)
   if (!d) return { ok: false, message: 'Nie znalazłem szkicu faktury.' }
   if (d.inv.status !== 'draft') return { ok: false, message: `Faktura ${d.inv.number ?? ''} jest już wystawiona.`.replace('  ', ' ') }
@@ -536,7 +538,7 @@ export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: bool
   if ('errors' in check) return { ok: false, message: `Nie mogę wystawić: ${check.errors.join('; ')}. Popraw szkic w aplikacji.` }
   if (d.inv.buyer_id_type === 'NIP' && !isValidNip(d.inv.buyer_nip)) return { ok: false, message: 'NIP nabywcy jest nieprawidłowy – popraw go w aplikacji.' }
 
-  const r = await issueInvoice(invoiceId)
+  const r = await issueInvoice(invoiceId, opts.userId)
   if ('error' in r) return { ok: false, message: `Nie udało się wystawić: ${r.error}` }
   const gross = plMoney(Number(d.inv.gross_total), d.inv.currency)
   let message = `✅ Wystawiono fakturę *${r.number}* dla ${d.inv.buyer_name} na ${gross} brutto.`
