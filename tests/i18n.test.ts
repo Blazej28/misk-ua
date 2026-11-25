@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanUiLanguage, splitText, textKey, translateText } from '@/lib/i18n/core'
-import { parseTranslations, translationPrompt } from '@/lib/i18n/server-utils'
+import { groupPrompt, looksUntranslated, parseGroupTranslations, parseTranslations, translationPrompt } from '@/lib/i18n/server-utils'
 import EN from '@/lib/i18n/dict/en'
 import DE from '@/lib/i18n/dict/de'
 import RU from '@/lib/i18n/dict/ru'
@@ -38,10 +38,43 @@ describe('języki interfejsu', () => {
   })
 
   it('katalog zawiera napisy z menu, ale nie klasy CSS', () => {
-    const set = new Set(catalog as string[])
+    const set = new Set((catalog as { keys: string[] }).keys)
     expect(set.has('Ustawienia faktur')).toBe(true)
     expect(set.has('Wyloguj się')).toBe(true)
     expect([...set].some(s => s.includes('items-center justify-center'))).toBe(false)
+  })
+
+  it('tłumaczy napisy z liczbami w środku według szablonu {n}', () => {
+    const dict = { 'Masz {n} nowe wiadomości': 'You have {n} new messages', 'Dodano wpłatę {n} PLN': 'Payment of {n} PLN added' }
+    expect(translateText('Masz 3 nowe wiadomości', dict)).toBe('You have 3 new messages')
+    expect(translateText(' Dodano wpłatę 1 234,56 PLN.', dict)).toBe(' Payment of 1 234,56 PLN added.')
+    const missing: string[] = []
+    translateText('Zostało 5 dni do terminu', dict, k => missing.push(k))
+    expect(missing).toEqual(['Zostało {n} dni do terminu'])
+  })
+
+  it('katalog ma zdania w kawałkach (np. nagłówek logowania z <br/>) i szablony', () => {
+    const c = catalog as { keys: string[]; groups: { sentence: string; keys: string[] }[] }
+    const g = c.groups.find(x => x.keys.includes('ułożona w jednym panelu'))
+    expect(g?.keys).toEqual(['Księgowość Twojej firmy', 'ułożona w jednym panelu'])
+    expect(c.keys.some(k => k.includes('{n}'))).toBe(true)
+    expect(c.keys.some(k => k.includes('&nbsp;'))).toBe(false)
+  })
+
+  it('kontrola jakości wykrywa polskie resztki', () => {
+    expect(looksUntranslated('Księgowość Twojej firmy', 'Your company, ułożona', 'en')).toBe(true)
+    expect(looksUntranslated('Zapisz', 'Save', 'en')).toBe(false)
+    expect(looksUntranslated('Integracja z KSeF', 'KSeF integration', 'de')).toBe(false)
+    expect(looksUntranslated('Zapisz zmiany w fakturze', 'Zapisz zmiany w fakturze', 'ru')).toBe(true)
+    expect(looksUntranslated('Zapisz', 'Сохранить', 'ru')).toBe(false)
+  })
+
+  it('odczytuje odpowiedź SI dla zdań w kawałkach', () => {
+    expect(parseGroupTranslations('[["Your company\'s accounting,", "organised in one panel."]]', [2])).toEqual([
+      ["Your company's accounting,", 'organised in one panel.'],
+    ])
+    expect(parseGroupTranslations('[["tylko jeden"]]', [2])).toEqual([null])
+    expect(groupPrompt('ru', [{ sentence: 'A / B', keys: ['A', 'B'] }])).toContain('Russian')
   })
 
   it('odczytuje odpowiedź SI tylko przy zgodnej liczbie napisów', () => {
