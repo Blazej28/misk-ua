@@ -31,7 +31,7 @@ Grupa „Kadry i płace”: Kadry, Pracownicy, Umowy, Listy obecności i rachunk
 
 MENU KLIENTA (właściciel firmy i jego zespół; pozycje zależą od uprawnień)
 - Panel klienta, Zestawienia (raporty przychodów i kosztów), Powiadomienia, Wiadomości, MiSKA.
-- Faktury i sprzedaż: Faktury, Faktury cykliczne, Projekty, Produkty i usługi, Magazyn.
+- Faktury i sprzedaż: Faktury, Faktury cykliczne, Projekty, Oferty (/invoices/offers), Cennik usług i produktów (/invoices/price-list), Magazyn (z towarami magazynowymi).
 - Dokumenty i księgowość: Moje dokumenty (tu klient dodaje dokumenty kosztowe dla księgowej), Wyciągi bankowe, Rachunki firmy, Podatki i ZUS (kwoty do zapłaty przekazane przez księgową), Rejestry VAT i JPK.
 - Firma: Dostępy firmy (zapraszanie osób i nadawanie uprawnień – robi to Właściciel albo Administrator), HR i Kadry, Moje polisy, Pojazdy.
 Moduły księgowe (KPiR, pełna księgowość, rozrachunki, sprawozdania) obsługuje księgowa; klient z uprawnieniem do finansów może je oglądać, ale zmieniać może tylko księgowa.
@@ -48,6 +48,8 @@ JAK TO ZROBIĆ (najczęstsze pytania)
 - Środek trwały z faktury: Księgowość → Środki trwałe i WNiP → propozycje z faktur KSeF albo „Dodaj”.
 - Terminy na najbliższe tygodnie: Kalendarz terminów (księgowa) albo Podatki i ZUS (klient).
 - Nowy użytkownik w firmie klienta / uprawnienia: Firma → Dostępy firmy.
+- Oferta dla klienta: Faktury i sprzedaż → Oferty → „Nowa oferta” (pozycje z cennika, szukanie po fragmencie nazwy) albo „Oferta z zapytania (AI)”: wklejasz e-mail klienta i/lub dodajesz załącznik (PDF, zdjęcie, Word, Excel), AI przygotowuje szkic z cennika. To samo w czacie MiSKI (spinacz albo „przygotuj ofertę: <treść zapytania>”) i na WhatsApp (zapytanie z dopiskiem „przygotuj ofertę”). Z oferty: wydruk/PDF i „Wystaw fakturę”.
+- Cennik usług: Faktury i sprzedaż → Cennik usług i produktów; całą listę można wkleić z Excela.
 
 Jeśli ekran pokazuje komunikat, że moduł nie jest jeszcze uruchomiony w bazie (np. „uruchom skrypt SQL”), wyjaśnij, że administrator aplikacji musi go włączyć; do tego czasu ekran działa w podglądzie.
 Ograniczenia: pliki XML JPK_PKPIR, JPK_EWP, JPK_KR_PD, JPK_ST i e-Sprawozdania są w przygotowaniu albo w wersji roboczej – dane są w aplikacji, wysyłka odbywa się poza nią.`

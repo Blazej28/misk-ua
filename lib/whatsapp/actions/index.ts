@@ -4,10 +4,11 @@ import { messageAction } from './message'
 import { documentAction } from './document'
 import { fuelAction } from './fuel'
 import { protocolAction, protocolReplyAction } from './protocol'
+import { offerAction } from './offer'
 
 /**
  * Akcje WhatsApp. Kolejność wyznacza priority (wyżej = wcześniej):
- *   help 100 · protocol_reply 90 (TAK/NIE na szkic faktury z protokołu) · message 50 · protocol 40 (plik + „faktura”) · fuel 30 (Pojazdy: tankowanie, tylko firmy z autami) · document 10
+ *   help 100 · protocol_reply 90 (TAK/NIE na szkic faktury z protokołu) · message 50 · offer 45 (zapytanie + „przygotuj ofertę”) · protocol 40 (plik + „faktura”) · fuel 30 (Pojazdy: tankowanie, tylko firmy z autami) · document 10
  *   (pytania o dane firmy obsługuje webhook: wzorce, potem MiSKA)
  * Zwrócony wynik trafia do odpowiedzi; dłuższa praca idzie w `background`.
  */
@@ -18,6 +19,7 @@ export function ensureWhatsAppActions() {
   registerWhatsAppAction(helpAction)
   registerWhatsAppAction(messageAction)
   registerWhatsAppAction(protocolReplyAction)
+  registerWhatsAppAction(offerAction)
   registerWhatsAppAction(protocolAction)
   registerWhatsAppAction(fuelAction)
   registerWhatsAppAction(documentAction)

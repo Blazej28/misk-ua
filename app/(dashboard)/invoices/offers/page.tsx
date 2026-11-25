@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/components/invoicing/api'
 import { ListHeader, StatCard, StatGrid } from '@/components/invoicing/list-layout'
+import { OfferInquiryButton } from '@/components/invoicing/offer-inquiry-dialog'
 import { formatMoney } from '@/lib/invoicing/calc'
 import { matchesSearch } from '@/lib/search-text'
 import { OFFER_STATUS_LABEL, type Offer, type OfferStatus } from '@/lib/invoicing/offers'
@@ -59,7 +60,7 @@ export default function OffersPage() {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <ListHeader
         title="Oferty"
-        subtitle="Oferty dla klientów z pozycjami z cennika usług. Z zaakceptowanej oferty wystawisz fakturę jednym kliknięciem."
+        subtitle="Oferty dla klientów z pozycjami z cennika usług. AI przygotuje szkic z e-maila lub załącznika klienta, a z zaakceptowanej oferty wystawisz fakturę jednym kliknięciem."
         actions={
           <>
             <Button variant="outline" asChild>
@@ -67,6 +68,7 @@ export default function OffersPage() {
                 <ListChecks className="mr-1.5 h-4 w-4" /> Cennik usług
               </Link>
             </Button>
+            <OfferInquiryButton companyId={companyId} variant="outline" />
             <Button asChild>
               <Link href="/invoices/offers/new">
                 <Plus className="mr-1.5 h-4 w-4" /> Nowa oferta

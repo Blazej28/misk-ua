@@ -156,3 +156,35 @@ export function parsePriceLine(line: string): { name: string; unit: string; net_
     category: parts[4] ?? '',
   }
 }
+
+export interface InquiryDraft {
+  id: string
+  number: string
+  link: string
+  buyer: string | null
+  items: number
+  matched: number
+  to_price: number
+  net_total: number
+  gross_total: number
+  missing: string | null
+}
+
+/** Krótkie podsumowanie szkicu (WhatsApp, MiSKA). */
+export function inquiryDraftSummary(d: InquiryDraft): string {
+  const zl = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return [
+    `📝 Szkic oferty ${d.number}${d.buyer ? ` dla: ${d.buyer}` : ''}`,
+    `Pozycji: ${d.items} (z cennika: ${d.matched}${d.to_price ? `, do wyceny: ${d.to_price}` : ''})`,
+    `Razem: ${zl(d.net_total)} zł netto / ${zl(d.gross_total)} zł brutto${d.to_price ? ' (bez pozycji do wyceny)' : ''}`,
+    d.missing ? `Brakuje: ${d.missing}` : null,
+    `Sprawdź i popraw przed wysłaniem klientowi: ${d.link}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** Czy tekst prosi o ofertę / wycenę (WhatsApp, MiSKA). Tekst znormalizowany: małe litery, bez polskich znaków. */
+export function looksLikeOfferRequest(normalized: string): boolean {
+  return /\b(przygotuj|zrob|stworz|przygotowac|zrobic|wystaw|utworz)\w* (\w+ )?(oferte|wycene|kosztorys)|\bzapytani\w* ofertow|\bzapytanie o (oferte|wycene)|^\s*(oferta|wycena)\b/.test(normalized)
+}

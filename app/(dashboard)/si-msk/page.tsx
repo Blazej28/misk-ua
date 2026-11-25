@@ -1,18 +1,25 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, MessageSquareText, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { FileSignature, Loader2, MessageSquareText, Paperclip, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { normalizeSearchText } from '@/lib/search-text'
+import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
+import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
+import { useModuleEnabled } from '@/lib/use-company-access'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   answerId?: string | null
+  /** Szkic oferty przygotowany z zapytania (link do otwarcia) */
+  offerId?: string
 }
 interface Status {
   enabled: boolean
@@ -22,7 +29,10 @@ interface Status {
   maxQuestionChars: number
 }
 
+const OFFER_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
+
 const SUGGESTIONS = [
+  'Przygotuj ofertę z zapytania klienta',
   'Jakie mam najbliższe terminy podatkowe?',
   'Ile faktur jest po terminie płatności?',
   'Jak wystawić fakturę korygującą w KSeF?',
@@ -38,6 +48,39 @@ export default function SiMskPage() {
   const [busy, setBusy] = useState(false)
   const [forbidden, setForbidden] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const offersOn = useModuleEnabled(companyId, 'offers')
+
+  /** Oferta z zapytania: załącznik albo „przygotuj ofertę …” z treścią zapytania. Robi to moduł Ofert (bez limitu pytań MiSKI). */
+  const prepareOffer = async (q: string, f: File | null) => {
+    if (!companyId) return
+    const label = f ? `📎 ${f.name}${q ? `\n${q}` : ''}` : q
+    const next: ChatMessage[] = [...messages, { role: 'user', content: label }]
+    setMessages(next)
+    setInput('')
+    setFile(null)
+    if (!f && q.length < 60) {
+      setMessages([
+        ...next,
+        {
+          role: 'assistant',
+          content:
+            'Chętnie przygotuję ofertę. Wklej treść zapytania od klienta (np. cały e-mail) albo dodaj załącznik spinaczem: PDF, zdjęcie, Word, Excel. Dobiorę pozycje z Twojego cennika i zapiszę szkic.',
+        },
+      ])
+      return
+    }
+    setBusy(true)
+    try {
+      const d = await draftOfferFromInquiry(companyId, q, f)
+      setMessages([...next, { role: 'assistant', content: inquiryDraftSummary(d).replace(/\nSprawdź i popraw.*$/, '\nSprawdź ilości i ceny przed wysłaniem klientowi.'), offerId: d.id }])
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: `Nie udało się przygotować oferty: ${(e as Error).message}` }])
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     setMessages([])
@@ -58,7 +101,9 @@ export default function SiMskPage() {
 
   const ask = async (text: string) => {
     const q = text.trim()
-    if (!q || !companyId || busy) return
+    if (busy || !companyId) return
+    if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
+    if (!q) return
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
     setMessages(next)
     setInput('')
@@ -122,7 +167,7 @@ export default function SiMskPage() {
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <div>
               <div>
-                MiSKA widzi tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Nie zmienia danych w aplikacji.
+                MiSKA widzi tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz.
               </div>
               <div className="mt-0.5">
                 Pozostało dziś: {status.remaining} z {status.limit} pytań. Ważne decyzje podatkowe potwierdź z księgową.
@@ -155,6 +200,15 @@ export default function SiMskPage() {
                     }`}
                   >
                     {m.content}
+                    {m.offerId && (
+                      <div className="mt-2">
+                        <Button size="sm" asChild>
+                          <Link href={`/invoices/offers/${m.offerId}`}>
+                            <FileSignature className="mr-1.5 h-4 w-4" /> Otwórz szkic oferty
+                          </Link>
+                        </Button>
+                      </div>
+                    )}
                     {m.role === 'assistant' && m.answerId && <AnswerFeedback answerId={m.answerId} />}
                   </div>
                 </div>
@@ -162,7 +216,7 @@ export default function SiMskPage() {
               {busy && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  MiSKA pisze…
+                  MiSKA pracuje…
                 </div>
               )}
               <div ref={endRef} />
@@ -174,6 +228,17 @@ export default function SiMskPage() {
               MiSKA nie jest jeszcze włączona dla tej instalacji.
             </p>
           ) : (
+            <>
+            {file && (
+              <div className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                <Paperclip className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                <span className="hidden text-xs text-muted-foreground sm:inline">MiSKA przygotuje z niego szkic oferty</span>
+                <Button type="button" size="sm" variant="ghost" aria-label="Usuń załącznik" onClick={() => setFile(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
             <form
               className="flex items-end gap-2"
               onSubmit={e => {
@@ -181,12 +246,30 @@ export default function SiMskPage() {
                 ask(input)
               }}
             >
+              {offersOn && (
+                <>
+                  <input ref={fileRef} type="file" accept={OFFER_ACCEPT} className="hidden" onChange={e => {
+                    setFile(e.target.files?.[0] ?? null)
+                    e.target.value = ''
+                  }} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    aria-label="Dodaj zapytanie ofertowe (plik)"
+                    title="Dodaj zapytanie ofertowe: MiSKA przygotuje szkic oferty"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
               <Textarea
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 placeholder="Zapytaj MiSKĘ…"
                 rows={2}
-                maxLength={status?.maxQuestionChars ?? 2000}
+                maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
                 onKeyDown={e => {
                   if (isSendEnter(e)) {
                     e.preventDefault()
@@ -194,10 +277,11 @@ export default function SiMskPage() {
                   }
                 }}
               />
-              <Button type="submit" disabled={busy || !input.trim() || status?.remaining === 0} aria-label="Wyślij pytanie">
+              <Button type="submit" disabled={busy || (!input.trim() && !file) || (!file && status?.remaining === 0)} aria-label="Wyślij pytanie">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </Button>
             </form>
+            </>
           )}
         </CardContent>
       </Card>

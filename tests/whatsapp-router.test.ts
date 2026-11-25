@@ -54,7 +54,7 @@ describe('rodzaj dokumentu', () => {
 describe('router', () => {
   it('pomoc ma najwyższy priorytet, a moduł może się dopisać', async () => {
     ensureWhatsAppActions()
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'message', 'protocol', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'message', 'offer', 'protocol', 'fuel', 'document'])
     const r = await routeWhatsApp(ctx('pomoc'))
     expect(r?.intent).toBe('help')
 
@@ -64,7 +64,7 @@ describe('router', () => {
       match: c => /tankowanie|paliwo/.test(c.normalized),
       handle: async () => ({ intent: 'fuel', reply: 'ok' }),
     })
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'message', 'protocol', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'message', 'offer', 'protocol', 'fuel', 'document'])
     expect((await routeWhatsApp(ctx('Tankowanie 40 l')))?.intent).toBe('fuel')
     expect(await routeWhatsApp(ctx('ile mam VAT do zapłaty'))).toBeNull()
   })

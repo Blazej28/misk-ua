@@ -45,3 +45,60 @@ describe('oferty i cennik usług', () => {
     expect(moduleForPath('/invoices/price-list')).toBeNull()
   })
 })
+
+describe('oferta z zapytania (AI)', async () => {
+  const { toInquiryReading, xlsxText, docxText, inquiryMime } = await import('@/lib/invoicing/offer-ai')
+  const { looksLikeOfferRequest } = await import('@/lib/invoicing/offers')
+  const { zipSync, strToU8 } = await import('fflate')
+  const catalog = [
+    { id: 'u1', name: 'Układanie płytek ściennych', kind: 'service', unit: 'm²', net_price: 120, vat_rate: '8', currency: 'PLN', pkwiu: null, gtu: null, active: true },
+    { id: 'u2', name: 'Montaż WC podwieszanego', kind: 'service', unit: 'szt.', net_price: 450, vat_rate: '8', currency: 'PLN', pkwiu: null, gtu: null, active: true },
+  ] as never
+
+  it('bierze ceny z cennika, a pozycje spoza cennika oznacza do wyceny', () => {
+    const r = toInquiryReading(
+      {
+        is_inquiry: true,
+        title: 'Łazienka',
+        buyer: { name: 'Jan Kowalski', nip: '5260250274', address: null, postal_code: null, city: 'Gdańsk', email: 'jan@example.com', phone: null },
+        items: [
+          { catalog: 'p1', name: 'płytki', unit: 'm2', quantity: 22.5, note: '2,5 × 9 mb' },
+          { catalog: 'P2', name: 'WC', unit: 'szt', quantity: 1, note: null },
+          { catalog: null, name: 'Montaż kabiny prysznicowej', unit: 'szt.', quantity: 1, note: null },
+          { catalog: 'P99', name: '', unit: null, quantity: null, note: null },
+        ],
+        notes: null,
+        missing: null,
+        confidence: 0.8,
+      },
+      catalog,
+      '5260250274',
+    )
+    expect(r.matched).toBe(2)
+    expect(r.to_price).toBe(1)
+    expect(r.items[0]).toMatchObject({ product_id: 'u1', unit: 'm²', quantity: '22.5', unit_price: '120', vat_rate: '8' })
+    expect(r.items[2]).toMatchObject({ product_id: null, unit_price: '0', vat_rate: '8' })
+    expect(r.items[2].description).toMatch(/DO WYCENY/)
+    // NIP naszej firmy nie trafia do klienta
+    expect(r.buyer.nip).toBeNull()
+  })
+
+  it('czyta tekst z Excela i Worda', () => {
+    const xlsx = zipSync({
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>Malowanie</t></si><si><t>m2</t></si></sst>'),
+      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1"><v>45.5</v></c></row></sheetData></worksheet>'),
+    })
+    expect(xlsxText(xlsx)).toBe('Malowanie\tm2\t45.5')
+    const docx = zipSync({ 'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Proszę o wycenę</w:t></w:r></w:p><w:p><w:r><w:t>łazienki &amp; WC</w:t></w:r></w:p></w:body></w:document>') })
+    expect(docxText(docx)).toBe('Proszę o wycenę\nłazienki & WC')
+  })
+
+  it('rozpoznaje typ pliku po rozszerzeniu i prośbę o ofertę', () => {
+    expect(inquiryMime('application/octet-stream', 'przedmiar.XLSX')).toMatch(/spreadsheetml/)
+    expect(inquiryMime('application/zip', 'x.zip')).toBeNull()
+    expect(looksLikeOfferRequest('przygotuj oferte dla klienta')).toBe(true)
+    expect(looksLikeOfferRequest('zrob wycene lazienki')).toBe(true)
+    expect(looksLikeOfferRequest('zapytanie ofertowe od firmy x')).toBe(true)
+    expect(looksLikeOfferRequest('ile vat do zaplaty')).toBe(false)
+  })
+})
