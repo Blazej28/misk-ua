@@ -7,11 +7,13 @@ import { Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
-import { newSince, titleWithCount, useUnreadMessages, type UnreadCounts } from '@/lib/messages/unread-store'
+import { newSince, refreshUnreadMessages, titleWithCount, useUnreadMessages, type UnreadCounts } from '@/lib/messages/unread-store'
+import { setIconBadge, syncPush } from '@/lib/push/client'
 
 /**
  * Ikona Wiadomości w nagłówku (widoczna też na telefonie): czerwona kropka z liczbą nieprzeczytanych
- * i dokumentów do podpisu, dymek „Nowa wiadomość” i licznik w tytule karty przeglądarki.
+ * i dokumentów do podpisu, dymek „Nowa wiadomość”, licznik w tytule karty przeglądarki
+ * i na ikonie zainstalowanej aplikacji (pasek zadań Windows, ekran główny telefonu).
  */
 export function MessagesIndicator() {
   const { activeCompany } = useApp()
@@ -50,6 +52,22 @@ export function MessagesIndicator() {
     const t = setTimeout(apply, 300)
     return () => clearTimeout(t)
   }, [total, pathname])
+
+  // licznik na ikonie aplikacji – jak w WhatsApp
+  useEffect(() => {
+    if (counts) setIconBadge(total)
+  }, [counts, total])
+
+  // service worker (powiadomienia push); push przy otwartym oknie odświeża licznik od razu
+  useEffect(() => {
+    syncPush().catch(() => {})
+    if (!('serviceWorker' in navigator)) return
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'miska-push') refreshUnreadMessages()
+    }
+    navigator.serviceWorker.addEventListener('message', onMsg)
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
+  }, [])
 
   const label = total > 0 ? `Wiadomości: ${total} nowe` : 'Wiadomości'
   return (

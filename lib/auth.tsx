@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import { useRouter } from 'next/navigation'
 import { mockUsers, getUserCompanies } from './mock-data'
 import type { User } from './types'
+import { disablePush } from './push/client'
 
 /**
  * Logowanie SuperKsięgowej.
@@ -180,8 +181,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
-    clearSession()
-  }, [clearSession])
+    // najpierw odpinamy powiadomienia tej przeglądarki (potrzebna jeszcze sesja), potem wylogowanie
+    setCurrentUser(null)
+    clearStored()
+    disablePush()
+      .catch(() => undefined)
+      .finally(() => fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined))
+  }, [])
 
   return (
     <AuthContext.Provider
