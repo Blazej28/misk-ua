@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
-import { activityPathLabel } from '@/lib/activity/labels'
+import { activityPathLabel, knownPanels, panelGroup } from '@/lib/activity/labels'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +14,30 @@ interface Row {
   visits: number
   seconds: number
   last_at: string
+}
+
+interface ActionRow {
+  user_id: string
+  company_id: string | null
+  path: string
+  action: string
+  clicks: number
+}
+
+/** Ranking kliknięć w przyciski (panel + napis). */
+function rankActions(rows: ActionRow[], limit: number) {
+  const m = new Map<string, { path: string; action: string; clicks: number; users: Set<string> }>()
+  for (const r of rows) {
+    const k = `${r.path}|${r.action}`
+    const a = m.get(k) ?? { path: r.path, action: r.action, clicks: 0, users: new Set<string>() }
+    a.clicks += r.clicks
+    a.users.add(r.user_id)
+    m.set(k, a)
+  }
+  return [...m.values()]
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, limit)
+    .map(a => ({ path: a.path, label: activityPathLabel(a.path), action: a.action, clicks: a.clicks, users: a.users.size }))
 }
 
 interface Agg {
@@ -94,8 +118,27 @@ export async function GET(request: NextRequest) {
     if (!data || data.length < 1000) break
   }
 
-  const userIds = [...new Set(rows.map(r => r.user_id))]
-  const companyIds = [...new Set(rows.map(r => r.company_id).filter((x): x is string => !!x))]
+  // Kliknięcia (migracja 059) i katalog zakładek – brak tabel nie blokuje reszty statystyk
+  const actionRows: ActionRow[] = []
+  for (let from = 0; from < 100_000; from += 1000) {
+    const { data, error } = await supabase
+      .from('user_action_daily')
+      .select('user_id, company_id, path, action, clicks')
+      .gte('day', since)
+      .order('id')
+      .range(from, from + 999)
+    if (error) break
+    actionRows.push(...((data ?? []) as ActionRow[]))
+    if (!data || data.length < 1000) break
+  }
+  const catalogTabs: Record<string, string[]> = {}
+  {
+    const { data } = await supabase.from('activity_tab_catalog').select('path, tab').limit(5000)
+    for (const c of (data ?? []) as { path: string; tab: string }[]) (catalogTabs[c.path] ??= []).push(c.tab)
+  }
+
+  const userIds = [...new Set([...rows.map(r => r.user_id), ...actionRows.map(r => r.user_id)])]
+  const companyIds = [...new Set([...rows, ...actionRows].map(r => r.company_id).filter((x): x is string => !!x))]
   const [usersRes, companiesRes] = await Promise.all([
     userIds.length ? supabase.from('users').select('id, name, email, role').in('id', userIds) : Promise.resolve({ data: [] }),
     companyIds.length ? supabase.from('companies').select('id, name').in('id', companyIds) : Promise.resolve({ data: [] }),
@@ -104,6 +147,7 @@ export async function GET(request: NextRequest) {
   const companies = new Map(((companiesRes.data ?? []) as { id: string; name: string | null }[]).map(c => [c.id, c]))
   // superadmin nie powinien się pojawiać (zapis go pomija), ale na wszelki wypadek odfiltrowujemy
   const visible = rows.filter(r => users.get(r.user_id)?.role !== 'super_admin')
+  const visibleActions = actionRows.filter(r => users.get(r.user_id)?.role !== 'super_admin')
 
   const companyName = (id: string | null) => (id ? companies.get(id)?.name || 'firma usunięta' : 'Bez firmy')
 
@@ -188,9 +232,26 @@ export async function GET(request: NextRequest) {
   const panels = rankPanels(scope)
 
   // Każdy pracownik osobno (gdy wybrana firma): jego ranking paneli i zakładek
+  const inCompanyFilter = <T extends { company_id: string | null }>(r: T) =>
+    !companyFilter || (companyFilter === 'none' ? !r.company_id : r.company_id === companyFilter)
+  const actionsInCompany = visibleActions.filter(inCompanyFilter)
+  const actionScope = userFilter ? actionsInCompany.filter(r => r.user_id === userFilter) : actionsInCompany
+  const actions = rankActions(actionScope, 150)
+
   const perUser = companyFilter
-    ? userList.map(u => ({ user_id: u.id, panels: rankPanels(inCompany.filter(r => r.user_id === u.id)) }))
+    ? userList.map(u => ({
+        user_id: u.id,
+        panels: rankPanels(inCompany.filter(r => r.user_id === u.id)),
+        actions: rankActions(actionsInCompany.filter(r => r.user_id === u.id), 15),
+      }))
     : []
+
+  // Katalog: wszystkie znane panele i zakładki (także nigdy nieużywane)
+  const allPaths = [...new Set([...knownPanels(), ...Object.keys(catalogTabs), ...visible.map(r => r.path)])]
+  const catalog = {
+    panels: allPaths.map(path => ({ path, label: activityPathLabel(path), group: panelGroup(path) })),
+    tabs: catalogTabs,
+  }
 
   const totals = {
     visits: total.visits,
@@ -202,7 +263,7 @@ export async function GET(request: NextRequest) {
   const daily = [...days_.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, a]) => ({ day, ...a }))
 
   return NextResponse.json(
-    { success: true, days, totals, daily, companies: companyList, users: userList, panels, perUser },
+    { success: true, days, totals, daily, companies: companyList, users: userList, panels, perUser, actions, catalog },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

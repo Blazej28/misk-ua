@@ -97,3 +97,41 @@ const LABELS: Record<string, string> = {
 export function activityPathLabel(path: string): string {
   return LABELS[path] ?? path
 }
+
+/** Panele z menu klienta (firmy) i z menu księgowej – do listy „co jest używane, a co nie”. */
+const CLIENT_MENU = [
+  '/client', '/client/reports', '/client/notifications', '/messages', '/si-msk',
+  '/invoices', '/invoices/recurring', '/invoices/projects', '/invoices/products', '/invoices/warehouse',
+  '/client/documents', '/invoices/bank', '/invoices/bank/accounts', '/client/taxes', '/invoices/vat',
+  '/client/my-accountants', '/hr', '/hr/contracts', '/hr/documents', '/client/insurance', '/client/vehicles',
+]
+const ACCOUNTANT_MENU = [
+  '/', '/companies', '/kalendarz', '/rozliczenie', '/ksef', '/messages', '/client/documents', '/all-documents',
+  '/approvals', '/checklists', '/invoices', '/invoices/projects', '/invoices/bank', '/invoices/vat',
+  '/invoices/vat/informacje', '/tax-obligations', '/ksiegi', '/ksiegi/srodki-trwale', '/pit-roczne', '/ksiegowosc',
+  '/ksiegowosc/rozrachunki', '/ksiegowosc/sprawozdania', '/client/notifications', '/whatsapp', '/ai-center',
+  '/si-msk', '/hr', '/hr/employees', '/hr/contracts', '/hr/attendance', '/hr/absences', '/hr/payroll',
+  '/hr/deklaracje', '/hr/documents',
+]
+const SETTINGS_MENU = ['/users', '/settings/phones', '/integrations', '/archive', '/activity', '/settings/whatsapp', '/settings']
+
+export type PanelGroup = 'client' | 'accountant' | 'settings' | 'other'
+
+export const PANEL_GROUP_LABEL: Record<PanelGroup, string> = {
+  client: 'Menu klienta (firmy)',
+  accountant: 'Tylko w menu księgowej',
+  settings: 'Ustawienia i administracja',
+  other: 'Pozostałe strony (szczegóły, formularze)',
+}
+
+export function panelGroup(path: string): PanelGroup {
+  if (CLIENT_MENU.includes(path)) return 'client'
+  if (ACCOUNTANT_MENU.includes(path)) return 'accountant'
+  if (SETTINGS_MENU.includes(path)) return 'settings'
+  return 'other'
+}
+
+/** Wszystkie znane panele (menu + strony z nazwą), w kolejności menu. */
+export function knownPanels(): string[] {
+  return [...new Set([...CLIENT_MENU, ...ACCOUNTANT_MENU, ...SETTINGS_MENU, ...Object.keys(LABELS)])]
+}

@@ -6,12 +6,15 @@ import { useAuth } from '@/lib/auth'
 import { useApp } from '@/lib/context'
 import { setActivityPage, startActivityTracking } from '@/lib/activity/tracker'
 
-/** Zlicza wejścia i czas na panelach. Superadmin nie jest liczony (niewidoczny dla klientów). */
+/**
+ * Zlicza wejścia, czas i kliknięcia na panelach. U superadmina działa tylko po to, żeby
+ * uzupełniać katalog zakładek; jego wejścia i kliknięcia serwer pomija (niewidoczny dla klientów).
+ */
 export function ActivityTracker() {
   const { currentUser } = useAuth()
   const { activeCompany } = useApp()
   const pathname = usePathname()
-  const skip = !currentUser || currentUser.role === 'super_admin'
+  const skip = !currentUser
 
   useEffect(() => {
     if (skip) return
