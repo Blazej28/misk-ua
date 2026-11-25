@@ -1,0 +1,158 @@
+import { calcInvoice, num, round2 } from './calc'
+import { isVatRateCode } from './vat'
+
+/** Pozycja oferty (zapisana w sales_offers.items). Cena zawsze netto. */
+export interface OfferItem {
+  product_id?: string | null
+  name: string
+  description?: string | null
+  unit: string
+  quantity: string
+  unit_price: string
+  discount_pct: string
+  vat_rate: string
+}
+
+export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'rejected'
+
+export const OFFER_STATUS_LABEL: Record<OfferStatus, string> = {
+  draft: 'Szkic',
+  sent: 'Wysłana',
+  accepted: 'Zaakceptowana',
+  rejected: 'Odrzucona',
+}
+
+export interface Offer {
+  id: string
+  company_id: string
+  number: string
+  title: string | null
+  status: OfferStatus
+  issue_date: string
+  valid_until: string | null
+  buyer_name: string | null
+  buyer_nip: string | null
+  buyer_address: string | null
+  buyer_postal_code: string | null
+  buyer_city: string | null
+  buyer_email: string | null
+  buyer_phone: string | null
+  project_id: string | null
+  currency: string
+  items: OfferItem[]
+  net_total: number
+  vat_total: number
+  gross_total: number
+  notes: string | null
+  invoice_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Pozycja cennika (invoice_products). */
+export interface CatalogProduct {
+  id: string
+  name: string
+  kind: 'product' | 'service'
+  unit: string
+  net_price: number
+  vat_rate: string
+  currency: string
+  pkwiu: string | null
+  gtu: string | null
+  active: boolean
+  category?: string | null
+  description?: string | null
+}
+
+/** Jednostki proponowane w cenniku (można wpisać własną). */
+export const PRICE_UNITS = ['m²', 'mb', 'm³', 'szt.', 'godz.', 'kpl.', 'usł.', 'dzień', 'ryczałt', 'kg', 't', 'l']
+
+const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+
+/** Czyści pozycje z żądania; puste wiersze (bez nazwy) są pomijane. */
+export function cleanOfferItems(v: unknown): OfferItem[] | { error: string } {
+  if (!Array.isArray(v)) return []
+  const out: OfferItem[] = []
+  for (const raw of v.slice(0, 500)) {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const name = str(r.name, 512)
+    if (!name) continue
+    const qty = num(r.quantity as string)
+    const price = num(r.unit_price as string)
+    const disc = num(r.discount_pct as string)
+    if (price < 0) return { error: `Ujemna cena w pozycji „${name}”` }
+    if (disc < 0 || disc > 100) return { error: `Rabat w pozycji „${name}” musi być od 0 do 100%` }
+    const rate = String(r.vat_rate ?? '23')
+    if (!isVatRateCode(rate)) return { error: `Nieznana stawka VAT w pozycji „${name}”` }
+    out.push({
+      product_id: typeof r.product_id === 'string' && r.product_id ? r.product_id : null,
+      name,
+      description: str(r.description, 2000),
+      unit: str(r.unit, 20) ?? 'szt.',
+      quantity: String(qty || 0),
+      unit_price: String(round2(price)),
+      discount_pct: String(disc),
+      vat_rate: rate,
+    })
+  }
+  return out
+}
+
+export function offerTotals(items: OfferItem[]) {
+  const c = calcInvoice(items, 'net')
+  return { net_total: c.net_total, vat_total: c.vat_total, gross_total: c.gross_total }
+}
+
+/** Numer oferty: OF/7/2026 */
+export function offerNumber(seq: number, year: number) {
+  return `OF/${seq}/${year}`
+}
+
+/** Pola nagłówka oferty z body żądania (tylko podane pola). */
+export function offerFieldsFromBody(body: Record<string, unknown>): Record<string, unknown> | { error: string } {
+  const row: Record<string, unknown> = {}
+  for (const k of ['title', 'buyer_name', 'buyer_nip', 'buyer_address', 'buyer_postal_code', 'buyer_city', 'buyer_email', 'buyer_phone'] as const) {
+    if (k in body) row[k] = str(body[k], 300)
+  }
+  if ('notes' in body) row.notes = str(body.notes, 5000)
+  const date = /^\d{4}-\d{2}-\d{2}$/
+  if ('issue_date' in body) {
+    if (typeof body.issue_date !== 'string' || !date.test(body.issue_date)) return { error: 'Podaj datę oferty' }
+    row.issue_date = body.issue_date
+  }
+  if ('valid_until' in body) {
+    const v = body.valid_until
+    if (v && (typeof v !== 'string' || !date.test(v))) return { error: 'Nieprawidłowa data ważności' }
+    row.valid_until = v || null
+  }
+  if ('status' in body) {
+    if (!['draft', 'sent', 'accepted', 'rejected'].includes(String(body.status))) return { error: 'Nieznany status oferty' }
+    row.status = body.status
+  }
+  if ('project_id' in body) row.project_id = typeof body.project_id === 'string' && body.project_id ? body.project_id : null
+  if ('currency' in body) row.currency = (str(body.currency, 3) ?? 'PLN').toUpperCase()
+  if ('items' in body) {
+    const items = cleanOfferItems(body.items)
+    if ('error' in items) return items
+    row.items = items
+    Object.assign(row, offerTotals(items))
+  }
+  return row
+}
+
+/** Wiersz wklejony z Excela lub notatek: nazwa; jednostka; cena netto; [VAT]; [kategoria] */
+export function parsePriceLine(line: string): { name: string; unit: string; net_price: string; vat_rate: string; category: string } | null {
+  const parts = line.split(/\t|;/).map(p => p.trim())
+  if (parts.length < 3 || !parts[0]) return null
+  const price = parts[2].replace(/\s|zł|pln/gi, '').replace(',', '.')
+  if (!/^\d+(\.\d+)?$/.test(price)) return null
+  const vat = (parts[3] ?? '').replace('%', '').trim().toLowerCase()
+  return {
+    name: parts[0],
+    unit: parts[1] || 'szt.',
+    net_price: price,
+    vat_rate: isVatRateCode(vat) ? vat : '',
+    category: parts[4] ?? '',
+  }
+}

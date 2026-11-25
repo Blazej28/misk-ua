@@ -33,6 +33,24 @@ export function productFromBody(
     if (gtu && !/^GTU_(0[1-9]|1[0-3])$/.test(gtu)) return { error: 'Kod GTU ma postać GTU_01 … GTU_13' }
     row.gtu = gtu
   }
+  if ('category' in body) row.category = str(body.category)?.slice(0, 100) ?? null
+  if ('description' in body) row.description = str(body.description)?.slice(0, 2000) ?? null
   if ('active' in body) row.active = !!body.active
   return { row }
+}
+
+/**
+ * Kategoria i opis cennika doszły w SQL 061. Gdy baza ich jeszcze nie ma, zapis idzie bez nich
+ * (zamiast błędu), więc katalog działa także przed uruchomieniem skryptu.
+ */
+export async function withoutNewColumns<T extends { error: { message: string } | null }>(
+  row: Record<string, unknown>,
+  run: (row: Record<string, unknown>) => PromiseLike<T>,
+): Promise<T> {
+  const r = await run(row)
+  if (r.error && /(category|description)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
+    const { category: _c, description: _d, ...rest } = row
+    return run(rest)
+  }
+  return r
 }

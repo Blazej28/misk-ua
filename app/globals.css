@@ -167,10 +167,13 @@
   }
   /* Listy obecności i rachunki: same kartki A4 */
   body:has(.attendance-print),
-  body:has(.attendance-print) .dashboard-inset {
+  body:has(.attendance-print) .dashboard-inset,
+  body:has(.offer-print),
+  body:has(.offer-print) .dashboard-inset {
     background: white;
   }
-  body:has(.attendance-print) .dashboard-main {
+  body:has(.attendance-print) .dashboard-main,
+  body:has(.offer-print) .dashboard-main {
     padding: 0;
     overflow: visible;
   }

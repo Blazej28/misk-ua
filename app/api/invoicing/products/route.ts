@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { productFromBody } from './shared'
+import { productFromBody, withoutNewColumns } from './shared'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,11 +30,9 @@ export async function POST(request: NextRequest) {
   const parsed = productFromBody(body, true)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('invoice_products')
-    .insert({ ...parsed.row, company_id: companyId })
-    .select()
-    .single()
+  const { data, error } = await withoutNewColumns({ ...parsed.row, company_id: companyId }, row =>
+    supabase.from('invoice_products').insert(row).select().single(),
+  )
   if (error) return dbError(error.message)
   return NextResponse.json({ product: data })
 }

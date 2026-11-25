@@ -1,0 +1,452 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { ArrowLeft, FileText, Loader2, Plus, Printer, Save, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
+import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
+import { OFFER_STATUS_LABEL, PRICE_UNITS, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
+import { useModuleEnabled } from '@/lib/use-company-access'
+import { api } from './api'
+import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
+import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
+
+const today = () => new Date().toISOString().slice(0, 10)
+const addDays = (iso: string, n: number) => {
+  const d = new Date(iso + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+const emptyItem = (): OfferItem => ({ name: '', unit: 'm²', quantity: '1', unit_price: '', discount_pct: '0', vat_rate: '8', description: '' })
+
+const fromProduct = (p: CatalogPickerProduct & { vat_rate?: string }): OfferItem => ({
+  product_id: p.id,
+  name: p.name,
+  description: p.description ?? '',
+  unit: p.unit,
+  quantity: '1',
+  unit_price: String(p.net_price),
+  discount_pct: '0',
+  vat_rate: p.vat_rate ?? '23',
+})
+
+type Head = {
+  title: string
+  status: OfferStatus
+  issue_date: string
+  valid_until: string
+  buyer_name: string
+  buyer_nip: string
+  buyer_address: string
+  buyer_postal_code: string
+  buyer_city: string
+  buyer_email: string
+  buyer_phone: string
+  project_id: string
+  notes: string
+}
+
+export function OfferEditor({ companyId, offerId }: { companyId: string; offerId?: string }) {
+  const router = useRouter()
+  const projectsOn = useModuleEnabled(companyId, 'projects')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
+  const [items, setItems] = useState<OfferItem[]>([])
+  const [h, setH] = useState<Head>({
+    title: '',
+    status: 'draft',
+    issue_date: today(),
+    valid_until: addDays(today(), 30),
+    buyer_name: '',
+    buyer_nip: '',
+    buyer_address: '',
+    buyer_postal_code: '',
+    buyer_city: '',
+    buyer_email: '',
+    buyer_phone: '',
+    project_id: '',
+    notes: '',
+  })
+  const set = <K extends keyof Head>(k: K, v: Head[K]) => setH(p => ({ ...p, [k]: v }))
+
+  useEffect(() => {
+    let off = false
+    ;(async () => {
+      try {
+        const pr = await api<{ products: CatalogProduct[] }>(`/api/invoicing/products?company_id=${companyId}`)
+        if (off) return
+        setProducts(pr.products)
+        api<{ projects: { id: string; name: string; status?: string }[] }>(`/api/projects?company_id=${companyId}`)
+          .then(r => !off && setProjects(r.projects))
+          .catch(() => {})
+        if (offerId) {
+          const r = await api<{ offer: Offer }>(`/api/invoicing/offers/${offerId}`)
+          if (off) return
+          const o = r.offer
+          setOffer(o)
+          setH({
+            title: s(o.title),
+            status: o.status,
+            issue_date: o.issue_date,
+            valid_until: s(o.valid_until),
+            buyer_name: s(o.buyer_name),
+            buyer_nip: s(o.buyer_nip),
+            buyer_address: s(o.buyer_address),
+            buyer_postal_code: s(o.buyer_postal_code),
+            buyer_city: s(o.buyer_city),
+            buyer_email: s(o.buyer_email),
+            buyer_phone: s(o.buyer_phone),
+            project_id: s(o.project_id),
+            notes: s(o.notes),
+          })
+          setItems(o.items.length ? o.items.map(i => ({ ...i, description: i.description ?? '' })) : [])
+        }
+      } catch (e) {
+        toast.error((e as Error).message)
+      } finally {
+        if (!off) setLoading(false)
+      }
+    })()
+    return () => {
+      off = true
+    }
+  }, [companyId, offerId])
+
+  const calc = useMemo(() => calcInvoice(items, 'net'), [items])
+  const updateItem = (i: number, patch: Partial<OfferItem>) => setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+
+  const pickBuyer = (b: BuyerSuggestion) =>
+    setH(p => ({
+      ...p,
+      buyer_name: b.name,
+      buyer_nip: b.nip ?? '',
+      buyer_address: b.address ?? '',
+      buyer_postal_code: b.postal_code ?? '',
+      buyer_city: b.city ?? '',
+      buyer_email: b.email ?? p.buyer_email,
+    }))
+
+  const save = async (): Promise<string | null> => {
+    const filled = items.filter(i => i.name.trim())
+    if (!filled.length) {
+      toast.error('Dodaj co najmniej jedną pozycję')
+      return null
+    }
+    setSaving(true)
+    try {
+      const body = { ...h, project_id: h.project_id || null, items: filled }
+      if (offerId) {
+        const r = await api<{ offer: Offer }>(`/api/invoicing/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify(body) })
+        setOffer(r.offer)
+        toast.success('Zapisano ofertę')
+        return offerId
+      }
+      const r = await api<{ id: string; number: string }>('/api/invoicing/offers', {
+        method: 'POST',
+        body: JSON.stringify({ ...body, company_id: companyId }),
+      })
+      toast.success(`Utworzono ofertę ${r.number}`)
+      router.replace(`/invoices/offers/${r.id}`)
+      return r.id
+    } catch (e) {
+      toast.error((e as Error).message)
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveAnd = async (go: (id: string) => string) => {
+    const id = await save()
+    if (id) router.push(go(id))
+  }
+
+  const remove = async () => {
+    if (!offerId || !window.confirm('Usunąć tę ofertę? Faktury wystawione z oferty zostają.')) return
+    try {
+      await api(`/api/invoicing/offers/${offerId}`, { method: 'DELETE' })
+      toast.success('Usunięto ofertę')
+      router.push('/invoices/offers')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  if (loading)
+    return (
+      <div className="flex items-center gap-2 p-6 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+      </div>
+    )
+
+  const projectOptions = [
+    { value: '', label: '— bez projektu —', pinned: true },
+    ...projects.filter(p => !p.status || p.status === 'active' || p.id === h.project_id).map(p => ({ value: p.id, label: p.name })),
+  ]
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/invoices/offers" aria-label="Wróć do ofert">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold">{offer ? `Oferta ${offer.number}` : 'Nowa oferta'}</h1>
+            {offer?.invoice_id && (
+              <Link href={`/invoices/sales/${offer.invoice_id}`} className="text-sm text-primary hover:underline">
+                Wystawiono fakturę z tej oferty
+              </Link>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {offerId && (
+            <Button variant="ghost" onClick={remove}>
+              <Trash2 className="mr-1.5 h-4 w-4" /> Usuń
+            </Button>
+          )}
+          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk`)}>
+            <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
+          </Button>
+          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/new?oferta=${id}`)}>
+            <FileText className="mr-1.5 h-4 w-4" /> Wystaw fakturę
+          </Button>
+          <Button disabled={saving} onClick={save}>
+            {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />} Zapisz
+          </Button>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Oferta</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Tytuł (czego dotyczy)</Label>
+            <Input value={h.title} placeholder="np. Remont łazienki, ul. Lipowa 5" onChange={e => set('title', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Data oferty</Label>
+            <Input type="date" value={h.issue_date} onChange={e => set('issue_date', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Ważna do</Label>
+            <Input type="date" value={h.valid_until} onChange={e => set('valid_until', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Status</Label>
+            <Select value={h.status} onValueChange={v => set('status', v as OfferStatus)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(OFFER_STATUS_LABEL) as OfferStatus[]).map(k => (
+                  <SelectItem key={k} value={k}>
+                    {OFFER_STATUS_LABEL[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {projectsOn && (
+            <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+              <Label>Projekt</Label>
+              <SearchableSelect
+                options={projectOptions}
+                value={h.project_id}
+                placeholder="— bez projektu —"
+                searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
+                emptyText="Brak projektu o takiej nazwie"
+                aria-label="Projekt"
+                onChange={v => set('project_id', v)}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Klient</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+            <BuyerSearch companyId={companyId} onPick={pickBuyer} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Nazwa / imię i nazwisko</Label>
+            <Input value={h.buyer_name} onChange={e => set('buyer_name', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>NIP (dla firmy)</Label>
+            <Input value={h.buyer_nip} onChange={e => set('buyer_nip', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Telefon</Label>
+            <Input value={h.buyer_phone} onChange={e => set('buyer_phone', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Adres</Label>
+            <Input value={h.buyer_address} onChange={e => set('buyer_address', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Kod pocztowy</Label>
+            <Input value={h.buyer_postal_code} onChange={e => set('buyer_postal_code', e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Miejscowość</Label>
+            <Input value={h.buyer_city} onChange={e => set('buyer_city', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>E-mail</Label>
+            <Input type="email" value={h.buyer_email} onChange={e => set('buyer_email', e.target.value)} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <CardTitle className="text-base">Pozycje</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            {products.length > 0 ? (
+              <div className="w-72 max-w-full">
+                <CatalogPicker
+                  products={products}
+                  placeholder="+ Dodaj z cennika…"
+                  className="h-9 text-sm text-primary"
+                  onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), fromProduct(p as CatalogProduct)])}
+                />
+              </div>
+            ) : (
+              <Link href="/invoices/price-list" className="text-sm text-primary hover:underline">
+                Uzupełnij cennik usług
+              </Link>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setItems(prev => [...prev, emptyItem()])}>
+              <Plus className="mr-1 h-4 w-4" /> Pusta pozycja
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {items.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">Wybierz usługi z cennika (szukaj po fragmencie nazwy) albo dodaj pustą pozycję.</p>
+          )}
+          <datalist id="offer-units">
+            {PRICE_UNITS.map(u => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
+          {items.map((it, i) => (
+            <div key={i} className="grid gap-2 rounded-lg border p-3 md:grid-cols-12">
+              <div className="space-y-1 md:col-span-4">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">
+                    {i + 1}. Nazwa
+                  </Label>
+                  {products.length > 0 && <CatalogPicker products={products} onPick={p => updateItem(i, { ...fromProduct(p as CatalogProduct), quantity: it.quantity })} />}
+                </div>
+                <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
+                <Input
+                  className="h-8 text-xs"
+                  placeholder="opis (opcjonalnie)"
+                  value={it.description ?? ''}
+                  onChange={e => updateItem(i, { description: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">Ilość</Label>
+                <Input inputMode="decimal" value={it.quantity} onChange={e => updateItem(i, { quantity: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">J.m.</Label>
+                <Input list="offer-units" value={it.unit} onChange={e => updateItem(i, { unit: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs">Cena netto</Label>
+                <Input inputMode="decimal" value={it.unit_price} onChange={e => updateItem(i, { unit_price: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">Rabat %</Label>
+                <Input inputMode="decimal" value={it.discount_pct} onChange={e => updateItem(i, { discount_pct: e.target.value })} />
+              </div>
+              <div className="space-y-1 md:col-span-1">
+                <Label className="text-xs">VAT</Label>
+                <Select value={it.vat_rate} onValueChange={v => updateItem(i, { vat_rate: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COMMON_VAT_RATES.map(r => (
+                      <SelectItem key={r.code} value={r.code}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-end justify-between gap-2 md:col-span-2">
+                <div className="text-right text-sm">
+                  <div className="font-medium tabular-nums">{formatMoney(calc.items[i]?.net ?? 0)}</div>
+                  <div className="text-xs text-muted-foreground tabular-nums">brutto {formatMoney(calc.items[i]?.gross ?? 0)}</div>
+                </div>
+                <Button size="sm" variant="ghost" aria-label="Usuń pozycję" onClick={() => setItems(prev => prev.filter((_, k) => k !== i))}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+          {items.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-6 border-t pt-3 text-sm">
+              {calc.breakdown.length > 1 &&
+                calc.breakdown.map(b => (
+                  <span key={b.rate} className="text-muted-foreground">
+                    VAT {getVatRate(b.rate).label}: {formatMoney(b.vat)}
+                  </span>
+                ))}
+              <span>
+                Netto: <strong className="tabular-nums">{formatMoney(calc.net_total)}</strong>
+              </span>
+              <span>
+                VAT: <strong className="tabular-nums">{formatMoney(calc.vat_total)}</strong>
+              </span>
+              <span className="text-base">
+                Razem brutto: <strong className="tabular-nums">{formatMoney(calc.gross_total)}</strong>
+              </span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Uwagi w ofercie</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Textarea
+            rows={4}
+            value={h.notes}
+            placeholder="np. Termin realizacji: 3 tygodnie od akceptacji. Cena nie obejmuje materiałów wykończeniowych. Zaliczka 30%."
+            onChange={e => set('notes', e.target.value)}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

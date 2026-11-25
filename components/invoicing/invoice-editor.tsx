@@ -20,6 +20,8 @@ import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
+import { CatalogPicker } from './catalog-picker'
+import type { Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 
 interface Settings {
@@ -47,6 +49,8 @@ interface Product {
   pkwiu: string | null
   gtu: string | null
   currency: string
+  category?: string | null
+  description?: string | null
 }
 
 type Form = {
@@ -135,11 +139,13 @@ export interface InvoiceEditorProps {
   fromAdvanceId?: string
   /** Nowa faktura dla nabywcy o tym NIP (np. abonament z „Rozliczeń aplikacji”) */
   initialBuyerNip?: string
+  /** Nowa faktura z oferty: kopiuje nabywcę, pozycje i projekt */
+  fromOfferId?: string
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | null>(null)
@@ -335,6 +341,41 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             if (orderItems.length)
               setItems(orderItems.map(i => ({ ...i, id: undefined, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
           }
+          let offerNote = ''
+          if (fromOfferId && !fromAdvanceId) {
+            // Faktura z oferty: nabywca, pozycje (ceny netto) i projekt z oferty
+            const o = await api<{ offer: Offer }>(`/api/invoicing/offers/${fromOfferId}`)
+            if (off) return
+            const of = o.offer
+            const nip = (of.buyer_nip ?? '').replace(/\D/g, '')
+            setProjectId(of.project_id ?? '')
+            setF(p => ({
+              ...p,
+              calc_from: 'net',
+              currency: of.currency || 'PLN',
+              buyer_id_type: nip.length === 10 ? 'NIP' : 'NONE',
+              buyer_nip: nip.length === 10 ? nip : '',
+              buyer_name: s(of.buyer_name),
+              buyer_address: s(of.buyer_address),
+              buyer_postal_code: s(of.buyer_postal_code),
+              buyer_city: s(of.buyer_city),
+              buyer_email: s(of.buyer_email),
+            }))
+            if (of.items.length)
+              setItems(
+                of.items.map(i => ({
+                  ...emptyItem(),
+                  product_id: i.product_id ?? null,
+                  name: i.name,
+                  unit: i.unit,
+                  quantity: i.quantity,
+                  unit_price: i.unit_price,
+                  discount_pct: i.discount_pct,
+                  vat_rate: i.vat_rate,
+                })),
+              )
+            offerNote = `Na podstawie oferty ${of.number}${of.title ? ` (${of.title})` : ''}`
+          }
           setPaymentDays(st.settings.default_payment_days)
           setF(p => ({
             ...p,
@@ -342,8 +383,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             payment_method: st.settings.default_payment_method,
             // Ostatnio wpisane miejsce (z poprzedniej faktury), potem domyślne z ustawień, potem miasto firmy
             place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
-            calc_from: fromAdvanceId ? p.calc_from : st.settings.default_calc_from,
-            notes: fromAdvanceId ? p.notes : st.settings.default_notes ?? '',
+            calc_from: fromAdvanceId || offerNote ? p.calc_from : st.settings.default_calc_from,
+            notes: fromAdvanceId ? p.notes : [st.settings.default_notes ?? '', offerNote].filter(Boolean).join('\n'),
             doc_language: fromAdvanceId ? p.doc_language : st.settings.invoice_language === 'pl-de' ? 'pl-de' : 'pl',
             bank_account_id: fromAdvanceId && p.bank_account_id ? p.bank_account_id : def?.id ?? '',
           }))
@@ -357,7 +398,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {
@@ -524,6 +565,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             method: 'POST',
             body: JSON.stringify(body),
           })
+      if (fromOfferId && !invoiceId) {
+        // Oferta dostaje powiązanie z fakturą (status „Zaakceptowana”); błąd nie blokuje faktury
+        await api(`/api/invoicing/offers/${fromOfferId}`, { method: 'PATCH', body: JSON.stringify({ invoice_id: r.id }) }).catch(() => {})
+      }
       toast.success(r.number ? `Wystawiono fakturę ${r.number}` : 'Zapisano szkic')
       router.push(`/invoices/sales/${r.id}`)
     } catch (e) {
@@ -994,20 +1039,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <div className="space-y-1 md:col-span-4">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">Nazwa</Label>
-                  {products.length > 0 && (
-                    <Select value="" onValueChange={v => pickProduct(i, v)}>
-                      <SelectTrigger className="h-6 w-auto border-0 px-1 text-xs text-primary shadow-none">
-                        <SelectValue placeholder="z katalogu" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {products.map(p => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+                  {products.length > 0 && <CatalogPicker products={products} onPick={p => pickProduct(i, p.id)} />}
                 </div>
                 <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
               </div>

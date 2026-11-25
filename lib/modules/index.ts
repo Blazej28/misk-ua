@@ -19,6 +19,7 @@ export const MODULES = [
     hint: 'Projekty, umowy, budżety i zakresy prac. Znika też pole „Projekt” i podział pozycji przy fakturach.',
   },
   { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
+  { key: 'offers', label: 'Oferty', hint: 'Oferty dla klientów z pozycjami z cennika usług, wydruk i faktura z oferty.' },
   {
     key: 'hr',
     label: 'Kadry i płace',
@@ -66,6 +67,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/recurring(\/|$)/, 'recurring'],
   [/^\/invoices\/projects(\/|$)/, 'projects'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
+  [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/hr(\/|$)/, 'hr'],
   [/^\/client\/reports(\/|$)/, 'reports'],
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],

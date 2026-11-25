@@ -16,20 +16,22 @@ function NewInvoice() {
   const kind = sp.get('rodzaj') ?? undefined
   const fromAdvanceId = sp.get('zaliczka') ?? undefined
   const buyerNip = sp.get('nabywca') ?? undefined
+  const offerId = sp.get('oferta') ?? undefined
   if (!activeCompany || pending) {
     return <div className="p-6 text-center text-muted-foreground">{pending ? 'Przełączanie firmy…' : 'Wybierz firmę, aby wystawić fakturę.'}</div>
   }
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <InvoicingModeNotice companyId={activeCompany.id} />
-      {!correctId && !fromAdvanceId && !kind && <ProtocolUploadButton companyId={activeCompany.id} />}
+      {!correctId && !fromAdvanceId && !kind && !offerId && <ProtocolUploadButton companyId={activeCompany.id} />}
       <InvoiceEditor
-        key={correctId ?? fromAdvanceId ?? kind ?? buyerNip ?? 'new'}
+        key={correctId ?? fromAdvanceId ?? offerId ?? kind ?? buyerNip ?? 'new'}
         companyId={activeCompany.id}
         correctId={correctId}
         initialKind={kind}
         fromAdvanceId={fromAdvanceId}
         initialBuyerNip={buyerNip}
+        fromOfferId={offerId}
       />
     </div>
   )
