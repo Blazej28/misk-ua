@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateText, stepCountIs } from 'ai'
 import { purchaseTool } from '@/lib/si-msk/purchases'
+import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
       messages: hist.messages,
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
       ...(sections.includes('costs')
-        ? { tools: { suma_zakupow: purchaseTool(supabase, companyId!, data.missing) }, stopWhen: stepCountIs(4) }
+        ? { tools: { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }, stopWhen: stepCountIs(4) }
         : {}),
       abortSignal: AbortSignal.timeout(55_000),
     })

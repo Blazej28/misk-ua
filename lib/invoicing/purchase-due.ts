@@ -156,7 +156,7 @@ export async function runDueDateBackfill(deadline: number, maxPerRun = 60) {
   return out
 }
 
-async function clientFor(companyId: string) {
+export async function clientFor(companyId: string) {
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: integration }] = await Promise.all([
     supabase.from('companies').select('nip').eq('id', companyId).maybeSingle(),

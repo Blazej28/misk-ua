@@ -1,5 +1,6 @@
 import { generateText, stepCountIs } from 'ai'
 import { purchaseTool } from '@/lib/si-msk/purchases'
+import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
@@ -66,7 +67,7 @@ export async function askSiMsk(opts: {
       messages: [{ role: 'user', content: question }],
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
       ...(sections.includes('costs')
-        ? { tools: { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing) }, stopWhen: stepCountIs(4) }
+        ? { tools: { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }, stopWhen: stepCountIs(4) }
         : {}),
       abortSignal: AbortSignal.timeout(50_000),
     })

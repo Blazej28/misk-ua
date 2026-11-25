@@ -57,9 +57,17 @@ export async function GET(request: NextRequest) {
   }
 
   const dueDates = await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: (e as Error).message }))
+  // Treść (pozycje) pozostałych faktur zakupowych pobiera osobne wywołanie z dłuższym limitem; nie czekamy na wynik
+  const xmlBackfill = await fetch(new URL('/api/cron/ksef-xml', request.nextUrl.origin), {
+    headers: { authorization: `Bearer ${secret}` },
+    signal: AbortSignal.timeout(3_000),
+  })
+    .then(() => 'started')
+    .catch(() => 'started')
 
   return NextResponse.json({
     dueDates,
+    xmlBackfill,
     processed: results.length,
     waiting: (integrations?.length ?? 0) - results.length,
     created: results.reduce((s, r) => s + r.created, 0),

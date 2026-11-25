@@ -28,6 +28,8 @@ export interface FaLine {
   net?: string
   gross?: string
   rate?: string
+  /** Faktura korygująca: wiersz ze stanem sprzed korekty (StanPrzed = 1). */
+  before?: boolean
 }
 
 export interface FaVatRow {
@@ -170,6 +172,7 @@ export function parseFaXml(xml: string): FaInvoice {
     net: str(w.P_11),
     gross: str(w.P_11A),
     rate: str(w.P_12),
+    ...(String(w.StanPrzed ?? '') === '1' ? { before: true } : {}),
   }))
 
   const vatRows: FaVatRow[] = VAT_FIELDS.filter(([n]) => fa[n] != null).map(([n, v, label]) => ({
