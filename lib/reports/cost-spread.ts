@@ -196,7 +196,7 @@ export function invoicesInGroup(
   const keyOf = (it: CostItem) => (opts.field === 'scope' ? it.scope_id ?? null : it.category_id) ?? 'none'
   const out = new Map<
     string,
-    { invoice_id: string; invoice_number: string | null; seller_name: string | null; date: string; net: number; lines: number; split: boolean; project_ids: Set<string>; overhead: boolean }
+    { invoice_id: string; invoice_number: string | null; seller_name: string | null; date: string; net: number; lines: number; split: boolean; category_id: string | null; scope_id: string | null; project_ids: Set<string>; overhead: boolean }
   >()
   for (const it of items) {
     if (it.date < opts.from || it.date > opts.to) continue
@@ -205,7 +205,7 @@ export function invoicesInGroup(
     if (opts.part === 'overhead' && it.project_id) continue
     const r =
       out.get(it.invoice_id) ??
-      { invoice_id: it.invoice_id, invoice_number: it.invoice_number, seller_name: it.seller_name, date: it.date, net: 0, lines: 0, split: !!it.split, project_ids: new Set<string>(), overhead: false }
+      { invoice_id: it.invoice_id, invoice_number: it.invoice_number, seller_name: it.seller_name, date: it.date, net: 0, lines: 0, split: !!it.split, category_id: it.category_id, scope_id: it.scope_id ?? null, project_ids: new Set<string>(), overhead: false }
     r.net += it.net
     r.lines += 1
     if (it.project_id) r.project_ids.add(it.project_id)

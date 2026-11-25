@@ -1,7 +1,7 @@
 'use client'
 
 import { ModuleOnly } from '@/components/modules/module-only'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BarChart3, Building, FolderKanban, Loader2, PieChart, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -141,12 +141,74 @@ export default function ClientReportsPage() {
   const [scope, setScope] = useState('all')
   const [groupBy, setGroupBy] = useState<'category' | 'scope'>('category')
   const [drill, setDrill] = useState<DrillTarget | null>(null)
+  const [tab, setTab] = useState('expenses')
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Stan strony (okres, zakres, zakładka, otwarta lista faktur) jest w adresie: powrót z faktury odtwarza widok
+  const [ready, setReady] = useState(false)
+  const [reload, setReload] = useState(0)
+  const changed = useRef(false)
 
   useEffect(() => {
-    if (!activeCompany?.id || !from || !to) return
+    const q = new URLSearchParams(window.location.search)
+    const p = q.get('okres') as Preset | null
+    const f = q.get('od')
+    const t = q.get('do')
+    const isD = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v)
+    if (p && (p === 'custom' ? isD(f) && isD(t) : presetRange(p))) {
+      setPreset(p)
+      const r = p === 'custom' ? { from: f!, to: t! } : presetRange(p)!
+      setFrom(r.from)
+      setTo(r.to)
+    }
+    const y = Number(q.get('rok'))
+    if (y >= 2000 && y <= 2100) setYear(y)
+    if (q.get('zakres')) setScope(q.get('zakres')!)
+    if (q.get('wg') === 'scope') setGroupBy('scope')
+    const tb = q.get('tab')
+    if (tb === 'projects' || tb === 'overhead') setTab(tb)
+    const k = q.get('lista')
+    if (k) {
+      const part = q.get('czesc')
+      setDrill({
+        key: k,
+        name: q.get('nazwa') || 'Faktury',
+        color: q.get('kolor') || 'slate',
+        part: part === 'project' || part === 'overhead' ? part : 'all',
+      })
+    }
+    setReady(true)
+  }, [])
+
+  const pageQuery = useMemo(() => {
+    const q = new URLSearchParams()
+    if (preset !== 'year') q.set('okres', preset)
+    if (preset === 'custom') {
+      q.set('od', from)
+      q.set('do', to)
+    }
+    if (year !== thisYear) q.set('rok', String(year))
+    if (scope !== 'all') q.set('zakres', scope)
+    if (groupBy === 'scope') q.set('wg', 'scope')
+    if (tab !== 'expenses') q.set('tab', tab)
+    if (drill) {
+      q.set('lista', drill.key)
+      q.set('nazwa', drill.name)
+      q.set('kolor', drill.color)
+      if (drill.part !== 'all') q.set('czesc', drill.part)
+    }
+    return q.toString()
+  }, [preset, from, to, year, thisYear, scope, groupBy, tab, drill])
+
+  useEffect(() => {
+    if (!ready) return
+    const url = `${window.location.pathname}${pageQuery ? `?${pageQuery}` : ''}`
+    if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', url)
+  }, [ready, pageQuery])
+
+  useEffect(() => {
+    if (!ready || !activeCompany?.id || !from || !to) return
     let off = false
     setLoading(true)
     setError(null)
@@ -162,7 +224,7 @@ export default function ClientReportsPage() {
     return () => {
       off = true
     }
-  }, [activeCompany?.id, from, to, year, scope])
+  }, [ready, activeCompany?.id, from, to, year, scope, reload])
 
   const choosePreset = (p: Preset) => {
     setPreset(p)
@@ -219,7 +281,7 @@ export default function ClientReportsPage() {
 
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
 
-      <Tabs defaultValue="expenses" className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="expenses" className="gap-1.5">
             <PieChart className="h-4 w-4" /> Wydatki
@@ -661,11 +723,20 @@ export default function ClientReportsPage() {
         <GroupInvoicesDialog
           companyId={activeCompany.id}
           target={drill}
-          group={byScope ? 'scope' : 'category'}
+          group={groupBy === 'scope' && (!data || byScope) ? 'scope' : 'category'}
           from={from}
           to={to}
           scope={scope}
-          onClose={() => setDrill(null)}
+          backPath={`/client/reports${pageQuery ? `?${pageQuery}` : ''}`}
+          onPart={part => setDrill(d => (d ? { ...d, part } : d))}
+          onChanged={() => (changed.current = true)}
+          onClose={() => {
+            setDrill(null)
+            if (changed.current) {
+              changed.current = false
+              setReload(n => n + 1)
+            }
+          }}
         />
       )}
     </div>
