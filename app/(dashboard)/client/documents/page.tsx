@@ -777,7 +777,7 @@ export default function ClientDocumentsPage() {
             <button
               type="button"
               onClick={() => setFilterStatus('to_verify')}
-              className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-left text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-left text-sm text-red-800 transition-colors hover:bg-red-100 hover:border-red-300 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
             >
               <AlertTriangle className="h-4 w-4 shrink-0" />
               {toVerifyCount === 1 ? '1 dokument wymaga' : `${toVerifyCount} dokumenty wymagają`} sprawdzenia, czy dotyczy firmy {activeCompany.name}. Pokaż

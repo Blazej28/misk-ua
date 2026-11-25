@@ -24,7 +24,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
           type="button"
           aria-label={`Kolor ${c}`}
           onClick={() => onChange(c)}
-          className={`h-5 w-5 rounded-full ${CATEGORY_DOT_CLASS[c]} ${value === c ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}`}
+          className={`h-5 w-5 rounded-full transition-transform hover:scale-125 ${CATEGORY_DOT_CLASS[c]} ${value === c ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}`}
         />
       ))}
     </div>

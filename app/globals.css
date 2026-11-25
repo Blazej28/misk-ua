@@ -42,6 +42,9 @@
   --gold: oklch(0.82 0.11 85);
   --elev-soft: 0 1px 2px oklch(0.25 0.05 262 / 0.04), 0 2px 6px -1px oklch(0.25 0.05 262 / 0.04), 0 12px 32px -12px oklch(0.25 0.05 262 / 0.10);
   --elev-lift: 0 1px 2px oklch(0.25 0.05 262 / 0.05), 0 8px 20px -6px oklch(0.25 0.05 262 / 0.12), 0 24px 48px -20px oklch(0.25 0.05 262 / 0.18);
+  /* Tło pod kursorem na klikalnych elementach (wiersze, pozycje list, przyciski bez wypełnienia) */
+  --hover: oklch(0.31 0.11 262 / 0.07);
+  --hover-strong: oklch(0.31 0.11 262 / 0.11);
 }
 
 .dark {
@@ -80,6 +83,8 @@
 
   --elev-soft: 0 1px 2px oklch(0 0 0 / 0.25), 0 12px 32px -12px oklch(0 0 0 / 0.45);
   --elev-lift: 0 1px 2px oklch(0 0 0 / 0.3), 0 24px 48px -20px oklch(0 0 0 / 0.6);
+  --hover: oklch(1 0 0 / 0.07);
+  --hover-strong: oklch(1 0 0 / 0.11);
 }
 
 @theme inline {
@@ -122,6 +127,8 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-gold: var(--gold);
+  --color-hover: var(--hover);
+  --color-hover-strong: var(--hover-strong);
   --shadow-soft: var(--elev-soft);
   --shadow-lift: var(--elev-lift);
 }
@@ -137,6 +144,43 @@
   }
   h1, h2, h3 {
     letter-spacing: -0.02em;
+  }
+
+  /* Klikalne elementy: kursor „rączki” (Tailwind 4 zostawia na przyciskach zwykłą strzałkę) */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='combobox']:not(input):not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']),
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='tab'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='switch'],
+  a[href],
+  summary,
+  label[for],
+  select:not(:disabled),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled),
+  input[type='color']:not(:disabled),
+  input[type='range']:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  [aria-disabled='true'],
+  [data-disabled='true'],
+  [data-disabled=''] {
+    cursor: not-allowed;
+  }
+
+  /* Widoczny fokus z klawiatury tam, gdzie komponent nie ma własnego */
+  :where(a[href], button, summary, [role='button'], [role='tab'], [tabindex]:not([tabindex='-1'])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   /* Ensure visible caret in input fields */
@@ -341,4 +385,50 @@
 /* Płynne przewijanie i zaznaczenie w kolorach marki */
 ::selection {
   background: oklch(0.60 0.13 166 / 0.22);
+}
+
+/* ───────────────── Klikalne elementy: spójne podświetlenie ───────────────── */
+
+/* Wiersz tabeli, który coś otwiera */
+tr.cursor-pointer {
+  transition: background-color 140ms ease;
+}
+.dashboard-main tr.cursor-pointer:hover,
+[data-slot='dialog-content'] tr.cursor-pointer:hover {
+  background-color: var(--hover-strong);
+}
+
+/* Karta lub kafelek, który coś otwiera (sam albo opakowany w link) */
+.dashboard-main [data-slot='card'].cursor-pointer,
+.dashboard-main a[href] > [data-slot='card'] {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+.dashboard-main [data-slot='card'].cursor-pointer:hover,
+.dashboard-main a[href]:hover > [data-slot='card'] {
+  border-color: color-mix(in oklch, var(--primary) 40%, var(--border));
+  box-shadow: var(--elev-lift);
+  transform: translateY(-1px);
+}
+
+/* Etykieta-filtr (np. statusy nad listą) */
+[data-slot='badge'].cursor-pointer,
+button > [data-slot='badge'] {
+  transition: box-shadow 140ms ease, filter 140ms ease;
+}
+[data-slot='badge'].cursor-pointer:hover,
+button:hover > [data-slot='badge'] {
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 45%, transparent);
+}
+
+/* Inne klikalne bloki oznaczone kursorem „rączki” (nie etykiety pól) */
+.dashboard-main div.cursor-pointer:not([data-slot]):hover,
+.dashboard-main li.cursor-pointer:hover {
+  background-color: var(--hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-main [data-slot='card'].cursor-pointer:hover,
+  .dashboard-main a[href]:hover > [data-slot='card'] {
+    transform: none;
+  }
 }

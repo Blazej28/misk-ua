@@ -56,7 +56,7 @@ export function BookDialog({
                   setCategory(t === 'revenue' ? 'sales' : 'other_expenses')
                 }}
                 className={`rounded-md border px-3 py-2 text-sm transition ${
-                  type === t ? 'border-primary bg-primary/5 font-medium' : 'text-muted-foreground'
+                  type === t ? 'border-primary bg-primary/5 font-medium' : 'text-muted-foreground hover:border-primary/40 hover:bg-hover hover:text-foreground'
                 }`}
               >
                 {t === 'cost' ? 'Koszt' : 'Przychód'}

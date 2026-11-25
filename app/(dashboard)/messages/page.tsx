@@ -461,7 +461,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
                   type="button"
                   onClick={() => jumpTo(m.reply_to!.id)}
                   className={`mb-1.5 block w-full rounded-md border-l-4 px-2 py-1 text-left text-xs ${
-                    m.mine ? 'border-primary-foreground/60 bg-primary-foreground/15' : 'border-primary/60 bg-background/70'
+                    m.mine ? 'border-primary-foreground/60 bg-primary-foreground/15 hover:bg-primary-foreground/25' : 'border-primary/60 bg-background/70 hover:bg-background'
                   }`}
                   title="Pokaż cytowaną wiadomość"
                 >
@@ -498,7 +498,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
         {replyTo && (
           <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
             <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => jumpTo(replyTo.id)}>
+            <button type="button" className="min-w-0 flex-1 rounded text-left hover:underline" onClick={() => jumpTo(replyTo.id)}>
               <span className="block font-semibold">Odpowiedź do: {replyTo.mine ? 'Ty' : replyTo.sender}</span>
               <span className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">
                 {replyTo.body || (replyTo.attachments.length ? `📎 ${replyTo.attachments.map(a => a.file_name).join(', ')}` : 'wiadomość')}

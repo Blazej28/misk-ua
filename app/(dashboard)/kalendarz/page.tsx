@@ -82,7 +82,7 @@ export default function DeadlinesCalendarPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Szukaj firmy lub obowiązku" value={q} onChange={e => setQ(e.target.value)} className="w-64" />
         {Object.entries(KIND).map(([k, v]) => (
-          <button key={k} type="button" onClick={() => setKinds(s => ({ ...s, [k]: !s[k] }))} className={`rounded-full px-3 py-1 text-xs font-medium ${v.cls} ${kinds[k] ? 'ring-2 ring-primary' : 'opacity-80'}`}>{v.label}</button>
+          <button key={k} type="button" onClick={() => setKinds(s => ({ ...s, [k]: !s[k] }))} className={`rounded-full px-3 py-1 text-xs font-medium transition hover:opacity-100 hover:ring-2 hover:ring-primary/40 ${v.cls} ${kinds[k] ? 'ring-2 ring-primary' : 'opacity-80'}`}>{v.label}</button>
         ))}
         <label className="ml-2 flex items-center gap-2 text-sm"><Switch checked={hideZus} onCheckedChange={setHideZus} /> ukryj ZUS</label>
       </div>

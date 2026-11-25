@@ -280,7 +280,7 @@ function ContractCard({
 
   return (
     <li className={`rounded-md border ${current ? '' : 'opacity-80'}`}>
-      <button type="button" className="flex w-full flex-wrap items-center gap-2 p-3 text-left" onClick={onToggle}>
+      <button type="button" className="flex w-full flex-wrap items-center gap-2 rounded-md p-3 text-left transition-colors hover:bg-hover" onClick={onToggle}>
         <span className="font-medium">{c.contract_number ? `Umowa ${c.contract_number}` : c.file_name ?? 'Umowa'}</span>
         {c.contract_date && <span className="text-xs text-muted-foreground">z {c.contract_date}</span>}
         <Badge variant={c.status === 'confirmed' ? 'default' : 'outline'}>{c.status === 'confirmed' ? 'zatwierdzona' : 'do zatwierdzenia'}</Badge>

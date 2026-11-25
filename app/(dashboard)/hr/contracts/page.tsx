@@ -217,7 +217,7 @@ export default function ContractsPage() {
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <button className="inline-flex items-center gap-1">
+                              <button className="inline-flex items-center gap-1 rounded-md transition-opacity hover:opacity-75">
                                 {w.contract_sign_status ? (
                                   <Badge variant="outline" className={`whitespace-nowrap ${SIGN_TONE[w.contract_sign_status]}`}>
                                     {SIGN_LABELS[w.contract_sign_status]}

@@ -58,6 +58,8 @@ export function SearchableSelect({
 }) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  // Podświetlona pozycja listy; po najechaniu na „+ Dodaj…” zdejmujemy ją, żeby nie świeciły się dwie naraz
+  const [highlighted, setHighlighted] = React.useState('')
   const selected = options.find(o => o.value === value)
 
   // Przy wpisanym zapytaniu najpierw trafienia (Enter wybiera pierwsze), potem opcje stałe
@@ -84,7 +86,7 @@ export function SearchableSelect({
           disabled={disabled}
           onClick={e => e.stopPropagation()}
           className={cn(
-            'flex h-9 w-full min-w-0 items-center justify-between gap-1 rounded-md border bg-background px-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50',
+            'flex h-9 w-full min-w-0 items-center justify-between gap-1 rounded-md border bg-background px-2 text-left text-sm transition-colors hover:border-primary/40 hover:bg-hover focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
             className,
           )}
         >
@@ -100,7 +102,7 @@ export function SearchableSelect({
         className={cn('w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[calc(100vw-2rem)] p-0', contentClassName)}
         onClick={e => e.stopPropagation()}
       >
-        <Command shouldFilter={false}>
+        <Command shouldFilter={false} value={highlighted} onValueChange={setHighlighted}>
           <CommandInput autoFocus placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList>
             {!anyMatch && query.trim() && <div className="py-3 text-center text-sm text-muted-foreground">{emptyText}</div>}
@@ -125,7 +127,9 @@ export function SearchableSelect({
           {onCreate && (
             <button
               type="button"
-              className="flex w-full min-w-0 items-center gap-2 border-t px-3 py-2.5 text-left text-sm font-medium text-primary hover:bg-accent"
+              className="flex w-full min-w-0 items-center gap-2 border-t px-3 py-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
+              onMouseEnter={() => setHighlighted('')}
+              onFocus={() => setHighlighted('')}
               onClick={() => {
                 const q = query.trim()
                 setOpen(false)

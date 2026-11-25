@@ -393,7 +393,7 @@ function LoginInner() {
             <button
               type="button"
               onClick={() => setShowTips(v => !v)}
-              className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium"
+              className="flex w-full items-center justify-between rounded-lg px-4 py-3 text-sm font-medium transition-colors hover:bg-hover"
               aria-expanded={showTips}
             >
               <span className="flex items-center gap-2">

@@ -176,7 +176,7 @@ export default function AnnualPitPage() {
           <CardContent className="space-y-2">
             {data.returns.map(r => (
               <div key={r.id} className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm ${editId === r.id ? 'border-primary' : ''}`}>
-                <button type="button" className="text-left" onClick={() => openSaved(r)}>
+                <button type="button" className="rounded text-left hover:text-primary hover:underline" onClick={() => openSaved(r)}>
                   <strong>{r.form}</strong> · {r.taxpayer_name} · {r.result.toPay ? `do zapłaty ${pln(r.result.toPay)}` : `zwrot ${pln(r.result.refund)}`}
                 </button>
                 <div className="flex items-center gap-2">

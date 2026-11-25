@@ -362,7 +362,7 @@ export default function AttendancePage() {
             {ending.map((e) => (
               <li key={e.worker.id}>
                 <button
-                  className="underline"
+                  className="underline hover:text-primary"
                   onClick={() => setEditing(e.worker)}
                 >
                   {e.worker.last_name} {e.worker.first_name}
@@ -389,7 +389,7 @@ export default function AttendancePage() {
             {medical.map((m) => (
               <li key={m.worker.id}>
                 <button
-                  className="underline"
+                  className="underline hover:text-primary"
                   onClick={() => setEditing(m.worker)}
                 >
                   {m.worker.last_name} {m.worker.first_name}
@@ -936,7 +936,7 @@ export default function AttendancePage() {
         11,26% (z chorobową 13,71%), zdrowotna 9%, koszty 20%, podatek 12%
         pomniejszony o ulgę z PIT-2 (300 zł), osoby przed 26. rokiem życia bez
         podatku. Wróć do{" "}
-        <Link href="/hr" className="underline">
+        <Link href="/hr" className="underline hover:text-primary">
           Kadr
         </Link>
         .

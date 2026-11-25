@@ -109,7 +109,7 @@ export function BuyerSearch({ companyId, onPick }: { companyId: string; onPick: 
                   onClick={() => pick(b)}
                   onMouseEnter={() => setActive(i)}
                   className={`flex w-full flex-col items-start rounded-sm px-3 py-2 text-left text-sm ${
-                    i === active ? 'bg-accent text-accent-foreground' : ''
+                    i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-hover'
                   }`}
                 >
                   <span className="w-full truncate font-medium">{b.name}</span>

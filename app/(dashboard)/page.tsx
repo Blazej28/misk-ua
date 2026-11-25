@@ -247,7 +247,7 @@ export default function AccountantDashboard() {
                           {c.nip && <div className="text-xs text-muted-foreground">NIP {c.nip}</div>}
                           {!!c.hr_open && (
                             <button
-                              className="mt-1"
+                              className="mt-1 rounded-md transition-opacity hover:opacity-75"
                               onClick={e => {
                                 e.stopPropagation()
                                 openCompany(c.id, '/hr/documents')

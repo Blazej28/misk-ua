@@ -315,7 +315,7 @@ export function InvoiceTable({
             type="button"
             onClick={() => onTogglePaid(invoice)}
             title="Kliknij, aby zmienić"
-            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition hover:ring-2 hover:ring-current/25 ${
               invoice.payment_status === 'paid'
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
                 : invoice.payment_status === 'partial'

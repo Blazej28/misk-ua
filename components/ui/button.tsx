@@ -12,13 +12,13 @@ const buttonVariants = cva(
         default:
           'bg-primary text-primary-foreground bg-[linear-gradient(180deg,oklch(1_0_0/0.14),oklch(1_0_0/0)_55%)] shadow-[0_1px_0_0_oklch(1_0_0/0.18)_inset,0_1px_2px_oklch(0.2_0.05_262/0.25),0_6px_16px_-6px_oklch(0.31_0.11_262/0.55)] hover:-translate-y-px hover:bg-primary/95 hover:shadow-[0_1px_0_0_oklch(1_0_0/0.2)_inset,0_2px_4px_oklch(0.2_0.05_262/0.2),0_12px_24px_-8px_oklch(0.31_0.11_262/0.6)] active:translate-y-0',
         destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60',
+          'bg-destructive text-white hover:bg-destructive/85 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60',
         outline:
-          'border border-border bg-card shadow-[0_1px_2px_oklch(0.25_0.05_262/0.06)] hover:bg-muted hover:border-input hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
+          'border border-border bg-card shadow-[0_1px_2px_oklch(0.25_0.05_262/0.06)] hover:bg-hover hover:border-primary/30 hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/60 dark:hover:border-primary/50',
         secondary:
-          'bg-secondary text-secondary-foreground shadow-[0_1px_0_0_oklch(1_0_0/0.15)_inset,0_4px_12px_-6px_oklch(0.6_0.13_166/0.6)] hover:bg-secondary/90',
+          'bg-secondary text-secondary-foreground shadow-[0_1px_0_0_oklch(1_0_0/0.15)_inset,0_4px_12px_-6px_oklch(0.6_0.13_166/0.6)] hover:bg-secondary/85',
         ghost:
-          'hover:bg-muted hover:text-foreground dark:hover:bg-accent/50',
+          'hover:bg-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
