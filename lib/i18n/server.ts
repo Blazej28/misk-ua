@@ -46,7 +46,13 @@ async function translateSingles(lang: TargetLanguage, texts: string[]): Promise<
   if (!texts.length) return out
   const raw = await ask(translationPrompt(lang, texts))
   const arr = raw ? parseTranslations(raw, texts.length) : null
-  if (!arr) return out
+  if (!arr) {
+    // Zła odpowiedź (np. pominięty napis): dzielimy paczkę na pół i próbujemy jeszcze raz
+    if (texts.length < 4) return out
+    const half = Math.ceil(texts.length / 2)
+    const [x, y] = await Promise.all([translateSingles(lang, texts.slice(0, half)), translateSingles(lang, texts.slice(half))])
+    return { ...x, ...y }
+  }
   texts.forEach((t, j) => {
     if (arr[j]) out[t] = arr[j]
   })
@@ -59,7 +65,12 @@ async function translateGroups(lang: TargetLanguage, idx: number[]): Promise<Dic
   const groups = idx.map(i => catalog.groups[i])
   const raw = await ask(groupPrompt(lang, groups))
   const arr = raw ? parseGroupTranslations(raw, groups.map(g => g.keys.length)) : null
-  if (!arr) return out
+  if (!arr) {
+    if (idx.length < 2) return out
+    const half = Math.ceil(idx.length / 2)
+    const [x, y] = await Promise.all([translateGroups(lang, idx.slice(0, half)), translateGroups(lang, idx.slice(half))])
+    return { ...x, ...y }
+  }
   groups.forEach((g, j) => arr[j]?.forEach((t, k) => (out[g.keys[k]] = t)))
   return out
 }
