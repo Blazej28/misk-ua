@@ -31,6 +31,39 @@ const addPanel = (a: Agg, r: Row) => {
   a.seconds += r.seconds
 }
 
+/** Ranking paneli (z zakładkami) od najdłuższego czasu. */
+function rankPanels(rows: Row[]) {
+  const byPanel = new Map<string, Agg & { users: Set<string>; companies: Set<string>; tabs: Map<string, Agg> }>()
+  for (const r of rows) {
+    let p = byPanel.get(r.path)
+    if (!p) {
+      p = { visits: 0, seconds: 0, users: new Set(), companies: new Set(), tabs: new Map() }
+      byPanel.set(r.path, p)
+    }
+    p.users.add(r.user_id)
+    if (r.company_id) p.companies.add(r.company_id)
+    addPanel(p, r)
+    if (r.tab) {
+      const t = p.tabs.get(r.tab) ?? { visits: 0, seconds: 0 }
+      add(t, r)
+      p.tabs.set(r.tab, t)
+    }
+  }
+  return [...byPanel.entries()]
+    .map(([path, p]) => ({
+      path,
+      label: activityPathLabel(path),
+      visits: p.visits,
+      seconds: p.seconds,
+      users: p.users.size,
+      companies: p.companies.size,
+      tabs: [...p.tabs.entries()]
+        .map(([tab, a]) => ({ tab, ...a }))
+        .sort((a, b) => b.seconds - a.seconds || b.visits - a.visits),
+    }))
+    .sort((a, b) => b.seconds - a.seconds || b.visits - a.visits)
+}
+
 /**
  * GET /api/nimda/aktywnosc?days=30&company=<id>&user=<id>
  * Statystyki aktywności: wejścia i czas na panelach/zakładkach, per firma i osoba (tylko superadmin).
@@ -144,7 +177,6 @@ export async function GET(request: NextRequest) {
 
   // Ranking paneli i zakładek (firma + osoba)
   const scope = userFilter ? inCompany.filter(r => r.user_id === userFilter) : inCompany
-  const byPanel = new Map<string, Agg & { users: Set<string>; companies: Set<string>; tabs: Map<string, Agg> }>()
   const total: Agg = { visits: 0, seconds: 0 }
   const days_: Map<string, Agg> = new Map()
   for (const r of scope) {
@@ -152,33 +184,13 @@ export async function GET(request: NextRequest) {
     const d = days_.get(r.day) ?? { visits: 0, seconds: 0 }
     addPanel(d, r)
     days_.set(r.day, d)
-    let p = byPanel.get(r.path)
-    if (!p) {
-      p = { visits: 0, seconds: 0, users: new Set(), companies: new Set(), tabs: new Map() }
-      byPanel.set(r.path, p)
-    }
-    p.users.add(r.user_id)
-    if (r.company_id) p.companies.add(r.company_id)
-    addPanel(p, r)
-    if (r.tab) {
-      const t = p.tabs.get(r.tab) ?? { visits: 0, seconds: 0 }
-      add(t, r)
-      p.tabs.set(r.tab, t)
-    }
   }
-  const panels = [...byPanel.entries()]
-    .map(([path, p]) => ({
-      path,
-      label: activityPathLabel(path),
-      visits: p.visits,
-      seconds: p.seconds,
-      users: p.users.size,
-      companies: p.companies.size,
-      tabs: [...p.tabs.entries()]
-        .map(([tab, a]) => ({ tab, ...a }))
-        .sort((a, b) => b.seconds - a.seconds || b.visits - a.visits),
-    }))
-    .sort((a, b) => b.seconds - a.seconds || b.visits - a.visits)
+  const panels = rankPanels(scope)
+
+  // Każdy pracownik osobno (gdy wybrana firma): jego ranking paneli i zakładek
+  const perUser = companyFilter
+    ? userList.map(u => ({ user_id: u.id, panels: rankPanels(inCompany.filter(r => r.user_id === u.id)) }))
+    : []
 
   const totals = {
     visits: total.visits,
@@ -190,7 +202,7 @@ export async function GET(request: NextRequest) {
   const daily = [...days_.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, a]) => ({ day, ...a }))
 
   return NextResponse.json(
-    { success: true, days, totals, daily, companies: companyList, users: userList, panels },
+    { success: true, days, totals, daily, companies: companyList, users: userList, panels, perUser },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
