@@ -1,0 +1,121 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, BellRing, Mail } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Switch } from '@/components/ui/switch'
+import { enablePush, pushOptedOut, pushState, turnOffPush, type PushState } from '@/lib/push/client'
+
+/**
+ * Ustawienia › Powiadomienia: dymki o nowych wiadomościach i licznik na ikonie aplikacji.
+ * Domyślnie włączone; wybór dotyczy tego urządzenia (komputera / telefonu).
+ */
+export default function NotificationSettingsPage() {
+  const [state, setState] = useState<PushState | null>(null)
+  const [optedOut, setOptedOut] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setOptedOut(pushOptedOut())
+    pushState().then(setState).catch(() => setState('unsupported'))
+  }, [])
+
+  const on = state === 'on'
+
+  const toggle = async (want: boolean) => {
+    setBusy(true)
+    try {
+      if (want) {
+        const s = await enablePush()
+        setState(s)
+        setOptedOut(false)
+        if (s === 'on') toast.success('Powiadomienia włączone na tym urządzeniu')
+        else if (s === 'denied') toast.error('Przeglądarka blokuje powiadomienia – zobacz wskazówkę poniżej')
+      } else {
+        await turnOffPush()
+        setState('off')
+        setOptedOut(true)
+        toast.success('Powiadomienia wyłączone na tym urządzeniu')
+      }
+    } catch (e) {
+      toast.error((e as Error).message || 'Nie udało się zmienić ustawienia')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const test = async () => {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/push/test', { method: 'POST' })
+      const j = await r.json().catch(() => null)
+      if (r.ok) toast.success('Wysłano próbne powiadomienie – za chwilę pojawi się dymek')
+      else toast.error(j?.error || 'Nie udało się wysłać próbnego powiadomienia')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex-1 space-y-6 p-4 sm:p-6">
+      <div>
+        <Link href="/settings" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" /> Ustawienia
+        </Link>
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
+          <BellRing className="h-6 w-6 text-primary" /> Powiadomienia
+        </h1>
+        <p className="mt-2 text-muted-foreground">Twoje osobiste ustawienie, osobno na każdym komputerze i telefonie.</p>
+      </div>
+
+      <section id="wiadomosci" className="scroll-mt-20 space-y-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <Mail className="h-5 w-5" /> Wiadomości
+        </h2>
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-medium">Powiadomienia o nowych wiadomościach</p>
+                <p className="text-sm text-muted-foreground">
+                  Jak w WhatsApp: dymek na ekranie i licznik nieprzeczytanych na ikonie MiSKI w pasku zadań lub na ekranie telefonu.
+                </p>
+              </div>
+              <Switch
+                checked={on}
+                disabled={busy || !state || state === 'unsupported' || state === 'denied'}
+                onCheckedChange={toggle}
+                aria-label="Powiadomienia o nowych wiadomościach"
+              />
+            </div>
+
+            {state === 'off' && !optedOut && (
+              <p className="rounded-lg bg-muted p-3 text-sm">
+                Powiadomienia są włączone domyślnie. Przeglądarka musi jeszcze raz zapytać o zgodę: włącz przełącznik i kliknij <b>Zezwalaj</b>.
+              </p>
+            )}
+            {state === 'denied' && (
+              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                Przeglądarka blokuje powiadomienia dla MiSKI. Kliknij kłódkę obok adresu strony (w oknie aplikacji: ⋯ › Informacje o aplikacji),
+                ustaw <b>Powiadomienia: Zezwalaj</b> i odśwież stronę.
+              </p>
+            )}
+            {state === 'unsupported' && (
+              <p className="rounded-lg bg-muted p-3 text-sm">
+                Ta przeglądarka nie obsługuje powiadomień. Na iPhonie dodaj MiSKĘ do ekranu początkowego (Udostępnij › Do ekranu początkowego) i otwórz ją z ikony.
+              </p>
+            )}
+            {on && (
+              <Button variant="outline" size="sm" onClick={test} disabled={busy}>
+                Wyślij próbne powiadomienie
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+    </div>
+  )
+}

@@ -17,14 +17,15 @@ self.addEventListener('push', event => {
   } catch (e) {
     data = { title: 'Nowa wiadomość', body: event.data ? event.data.text() : '' }
   }
-  const badge = Number(data.badge) || 0
+  const hasBadge = typeof data.badge === 'number'
+  const badge = hasBadge ? data.badge : 0
   event.waitUntil(
     (async () => {
-      await setBadge(badge)
+      if (hasBadge) await setBadge(badge)
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       // okno aplikacji jest na wierzchu – odśwież licznik w aplikacji zamiast dymka
       wins.forEach(c => c.postMessage({ type: 'miska-push', badge }))
-      if (wins.some(c => c.focused && c.visibilityState === 'visible')) return
+      if (data.tag !== 'miska-test' && wins.some(c => c.focused && c.visibilityState === 'visible')) return
       await self.registration.showNotification(data.title || 'Nowa wiadomość', {
         body: data.body || '',
         icon: '/icon-192.png',

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -26,6 +26,13 @@ export default function SettingsPage() {
       description: 'Ustaw własne hasło do logowania, np. w miejsce tymczasowego',
       icon: KeyRound,
       href: '/settings/password',
+    },
+    {
+      id: 'notifications',
+      title: 'Powiadomienia',
+      description: 'Wiadomości: dymek na ekranie i licznik na ikonie aplikacji, jak w WhatsApp. Tu możesz je wyłączyć.',
+      icon: BellRing,
+      href: '/settings/notifications',
     },
     {
       id: 'company-data',

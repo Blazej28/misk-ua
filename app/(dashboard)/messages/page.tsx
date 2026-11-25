@@ -29,7 +29,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { refreshUnreadMessages } from '@/lib/messages/unread-store'
-import { PushPrompt } from '@/components/push-prompt'
 
 /** Co ile sekund odświeżamy listę i otwartą rozmowę (gdy karta jest widoczna). */
 const LIVE_REFRESH_MS = 10_000
@@ -239,8 +238,6 @@ export default function MessagesPage() {
           </Button>
         </div>
       </div>
-
-      <PushPrompt />
 
       {totalToSign > 0 && !selected && (
         <Card className="border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10">
