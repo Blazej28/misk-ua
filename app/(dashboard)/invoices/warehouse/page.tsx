@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { AlertCircle, Plus, Package, TrendingDown, History } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { useToast } from '@/components/ui/use-toast'
+import { toast } from 'sonner'
 
 export default function WarehousePage() {
   const { activeCompany, currentUser } = useApp()
@@ -26,7 +27,6 @@ export default function WarehousePage() {
     getCompanyStockMovements,
   } = useDataStore()
   
-  const { toast } = useToast()
   
   const [isAddMovementOpen, setIsAddMovementOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<string>('')
@@ -61,7 +61,7 @@ export default function WarehousePage() {
 
   const handleAddMovement = () => {
     if (!selectedProduct || !quantity) {
-      toast.error('Wype łnij wymagane pola')
+      toast.error('Wypełnij wymagane pola')
       return
     }
 
@@ -117,6 +117,10 @@ export default function WarehousePage() {
             Zarządzaj stanem magazynu dla: <span className="font-semibold">{warehouse.name}</span>
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Button size="lg" variant="outline" asChild>
+          <Link href="/invoices/warehouse/products">Towary magazynowe</Link>
+        </Button>
         <Dialog open={isAddMovementOpen} onOpenChange={setIsAddMovementOpen}>
           <DialogTrigger asChild>
             <Button size="lg">
@@ -184,6 +188,7 @@ export default function WarehousePage() {
             </div>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {/* Products with low stock warning */}
@@ -311,7 +316,7 @@ export default function WarehousePage() {
             <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-50" />
             <p className="text-muted-foreground">
               Brak produktów ze śledzeniem magazynu.<br />
-              Dodaj produkty w sekcji "Produkty i usługi" ze śledzeniem magazynu.
+              Dodaj je w „Towary magazynowe” (przycisk u góry), zaznaczając śledzenie magazynu.
             </p>
           </CardContent>
         </Card>

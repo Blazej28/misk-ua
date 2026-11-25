@@ -55,7 +55,13 @@ const LABELS: Record<string, string> = {
   '/invoices/cost': 'Faktury kosztowe',
   '/invoices/import': 'Import faktur',
   '/invoices/new': 'Nowa faktura',
-  '/invoices/products': 'Produkty i usługi',
+  '/invoices/products': 'Produkty i usługi (dawne)',
+  '/invoices/price-list': 'Cennik usług i produktów',
+  '/invoices/offers': 'Oferty',
+  '/invoices/offers/new': 'Nowa oferta',
+  '/invoices/offers/:id': 'Oferta',
+  '/invoices/offers/:id/druk': 'Wydruk oferty',
+  '/invoices/warehouse/products': 'Towary magazynowe',
   '/invoices/projects': 'Projekty',
   '/invoices/projects/:id': 'Karta projektu',
   '/invoices/recurring': 'Faktury cykliczne',
@@ -101,7 +107,7 @@ export function activityPathLabel(path: string): string {
 /** Panele z menu klienta (firmy) i z menu księgowej – do listy „co jest używane, a co nie”. */
 const CLIENT_MENU = [
   '/client', '/client/reports', '/client/notifications', '/messages', '/si-msk',
-  '/invoices', '/invoices/recurring', '/invoices/projects', '/invoices/products', '/invoices/warehouse',
+  '/invoices', '/invoices/recurring', '/invoices/projects', '/invoices/offers', '/invoices/price-list', '/invoices/warehouse',
   '/client/documents', '/invoices/bank', '/invoices/bank/accounts', '/client/taxes', '/invoices/vat',
   '/client/my-accountants', '/hr', '/hr/contracts', '/hr/documents', '/client/insurance', '/client/vehicles',
 ]

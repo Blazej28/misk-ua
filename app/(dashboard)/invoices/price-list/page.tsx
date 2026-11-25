@@ -182,7 +182,7 @@ export default function PriceListPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <ListHeader
-        title="Cennik usług"
+        title="Cennik usług i produktów"
         subtitle="Twoje stawki za usługi i materiały. Wybierasz je w ofertach i na fakturach, szukając po fragmencie nazwy."
         actions={
           <>
