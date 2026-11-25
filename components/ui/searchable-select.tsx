@@ -14,6 +14,10 @@ export interface SearchableOption {
   keywords?: string
   /** Opcja widoczna zawsze, także przy wpisanym zapytaniu (wtedy pod trafieniami), np. „+ Dodaj projekt…” */
   pinned?: boolean
+  /** Znaczek przed etykietą (np. kolorowa kropka kategorii), też w zamkniętym polu */
+  icon?: React.ReactNode
+  /** Etykieta szara (np. „Bez kategorii”) */
+  muted?: boolean
   className?: string
   style?: React.CSSProperties
 }
@@ -79,7 +83,10 @@ export function SearchableSelect({
             className,
           )}
         >
-          <span className="min-w-0 truncate">{selected ? selected.label : placeholder}</span>
+          <span className={cn('flex min-w-0 items-center gap-2', (!selected || selected.muted) && 'text-muted-foreground')}>
+            {selected?.icon}
+            <span className="min-w-0 truncate">{selected ? selected.label : placeholder}</span>
+          </span>
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -105,7 +112,8 @@ export function SearchableSelect({
                 }}
               >
                 <Check className={cn('h-4 w-4', o.value === value ? 'opacity-100' : 'opacity-0')} />
-                <span className="min-w-0 break-words">{o.label}</span>
+                {o.icon}
+                <span className={cn('min-w-0 break-words', o.muted && 'text-muted-foreground')}>{o.label}</span>
               </CommandItem>
             ))}
           </CommandList>

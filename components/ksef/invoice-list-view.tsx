@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, Settings2 } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
+import { type CategoryRow } from '@/components/invoicing/category-ui'
+import { dictOptions } from '@/components/invoicing/dict-select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { toast } from 'sonner'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
@@ -558,24 +560,18 @@ export function InvoiceListView({
           <UnpaidToggle value={unpaid} onChange={setUnpaid} />
           {withCategories && (
             <>
-              <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger className="h-9 w-[14rem]">
-                  <SelectValue placeholder="Wszystkie kategorie" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Wszystkie kategorie</SelectItem>
-                  <SelectItem value="none">Bez kategorii</SelectItem>
-                  {categories.map(c => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <span className="flex items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
-                        {c.name}
-                        {c.archived && <span className="text-xs text-muted-foreground">(archiwum)</span>}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={[
+                  { value: 'all', label: 'Wszystkie kategorie' },
+                  { value: 'none', label: 'Bez kategorii', muted: true },
+                  ...dictOptions(categories, null, true),
+                ]}
+                value={category}
+                onChange={v => setCategory(v)}
+                searchPlaceholder="Szukaj kategorii…"
+                className="w-[14rem]"
+                aria-label="Filtr kategorii"
+              />
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/settings/program#kategorie">
                   <Settings2 className="mr-1 h-4 w-4" /> Kategorie

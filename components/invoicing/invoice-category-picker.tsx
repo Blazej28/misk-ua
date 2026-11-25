@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Car, Layers, Store, Tags } from 'lucide-react'
 import { toast } from 'sonner'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from './category-ui'
+import { type CategoryRow } from './category-ui'
+import { DictSelect } from './dict-select'
 
 /** Wybór kategorii kosztu na fakturze zakupowej (z KSeF). */
 export function InvoiceCategoryPicker({
@@ -80,22 +80,14 @@ export function InvoiceCategoryPicker({
         {isCat ? <Tags className="h-4 w-4 text-muted-foreground" /> : isVeh ? <Car className="h-4 w-4 text-muted-foreground" /> : isStore ? <Store className="h-4 w-4 text-muted-foreground" /> : <Layers className="h-4 w-4 text-muted-foreground" />}{' '}
         {label}
       </span>
-      <Select value={value} onValueChange={change}>
-        <SelectTrigger className="h-9 w-[16rem]">
-          <SelectValue placeholder={noneLabel} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">{noneLabel}</SelectItem>
-          {selectableCategories(categories, value).map(c => (
-            <SelectItem key={c.id} value={c.id}>
-              <span className="flex items-center gap-2">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
-                {c.name}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <DictSelect
+        items={categories}
+        value={value === 'none' ? null : value}
+        noneLabel={noneLabel}
+        searchPlaceholder={`Szukaj: ${label.toLowerCase()}…`}
+        className="h-9 w-[16rem] text-sm"
+        onChange={v => change(v ?? 'none')}
+      />
       <Link href={isCat ? '/settings/program#kategorie' : isVeh ? '/client/vehicles' : isStore ? '/settings/program#sklepy' : '/settings/program#zakresy'} className="text-xs text-primary hover:underline">
         {isCat ? 'Edytuj kategorie' : isVeh ? 'Pojazdy' : isStore ? 'Edytuj sklepy' : 'Edytuj zakresy'}
       </Link>

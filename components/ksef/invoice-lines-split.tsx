@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, ListTree } from 'lucide-react'
 import { toast } from 'sonner'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
+import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { api } from '@/components/invoicing/api'
@@ -114,24 +113,7 @@ export function InvoiceLinesSplit({
               <div className="text-xs text-muted-foreground tabular-nums">netto {money(l.net_amount)}</div>
             </div>
             <div className="w-[10rem] shrink-0">
-              <Select value={l.category_id ?? 'none'} onValueChange={v => save(l, { category_id: v === 'none' ? null : v })} disabled={busy === l.line_no}>
-                <SelectTrigger className="h-8 w-[10rem] text-xs">
-                  <SelectValue placeholder="Bez kategorii" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">
-                    <span className="text-muted-foreground">Bez kategorii</span>
-                  </SelectItem>
-                  {selectableCategories(categories, l.category_id).map(c => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <span className="flex items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
-                        {c.name}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <DictSelect items={categories} value={l.category_id} noneLabel="Bez kategorii" searchPlaceholder="Szukaj kategorii…" disabled={busy === l.line_no} onChange={v => save(l, { category_id: v })} />
             </div>
             {scopes.length > 0 && (
               <div className="w-[10rem] shrink-0">

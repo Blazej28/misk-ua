@@ -20,8 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Fragment, useMemo, useState } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from '@/components/invoicing/category-ui'
+import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
@@ -279,27 +278,13 @@ export function InvoiceTable({
               Kategorie wg pozycji
             </button>
           ) : (
-          <Select
-            value={invoice.category_id ?? 'none'}
-            onValueChange={v => onCategoryChange!(invoice, v === 'none' ? null : v)}
-          >
-            <SelectTrigger className="h-8 w-[10rem] text-xs">
-              <SelectValue placeholder="Bez kategorii" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">
-                <span className="text-muted-foreground">Bez kategorii</span>
-              </SelectItem>
-              {selectableCategories(categories!, invoice.category_id).map(c => (
-                <SelectItem key={c.id} value={c.id}>
-                  <span className="flex items-center gap-2">
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
-                    {c.name}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <DictSelect
+            items={categories!}
+            value={invoice.category_id}
+            noneLabel="Bez kategorii"
+            searchPlaceholder="Szukaj kategorii…"
+            onChange={v => onCategoryChange!(invoice, v)}
+          />
           )}
           {!split && !!scopes?.length && !!onScopeChange && (
             <DictSelect items={scopes} value={invoice.scope_id} noneLabel="Bez zakresu" onChange={v => onScopeChange(invoice, v)} />
