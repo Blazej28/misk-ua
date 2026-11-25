@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { SearchableSelect } from '@/components/ui/searchable-select'
+import { ProjectSelect } from './project-select'
+import { createCompanyProject } from './purchase-project-picker'
 import { Checkbox } from '@/components/ui/checkbox'
 import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountInWords, formatMoney, type CalcFrom, type VatBreakdownRow } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
@@ -1133,25 +1134,28 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             {projectsOn && (
             <div className="space-y-1.5">
               <Label>Projekt</Label>
-              <SearchableSelect
-                aria-label="Projekt"
-                value={projectId}
-                placeholder="Bez projektu"
-                searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
-                emptyText="Brak projektu o takiej nazwie"
-                className={projectId ? '' : 'text-muted-foreground'}
-                options={[
-                  { value: '', label: 'Bez projektu', pinned: true },
-                  ...projects
-                    .filter(p => p.status !== 'settled' || p.id === projectId)
-                    .map(p => ({
-                      value: p.id,
-                      label: `${p.name}${p.contract_number ? ` · ${p.contract_number}` : ''}`,
-                    })),
-                ]}
-                onChange={id => {
+              <ProjectSelect
+                projects={projects}
+                value={projectId || null}
+                emptyLabel="Bez projektu"
+                showContract
+                isPickable={p => p.status !== 'settled'}
+                onChange={v => {
+                  const id = v ?? ''
                   setProjectId(id)
                   set('notes', notesWithProject(f.notes, projects.find(p => p.id === id) ?? null))
+                }}
+                onCreate={async name => {
+                  try {
+                    const p = (await createCompanyProject(companyId, name)) as ProjectOption
+                    setProjects(prev => [p, ...prev])
+                    setProjectId(p.id)
+                    set('notes', notesWithProject(f.notes, p))
+                    toast.success(`Utworzono projekt „${p.name}”`)
+                  } catch (e) {
+                    toast.error((e as Error).message)
+                    throw e
+                  }
                 }}
               />
               <p className="text-xs text-muted-foreground">

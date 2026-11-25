@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { matchesSearch } from '@/lib/search-text'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -37,6 +37,8 @@ export function SearchableSelect({
   contentClassName,
   disabled = false,
   'aria-label': ariaLabel,
+  onCreate,
+  createLabel = 'Dodaj nowy',
 }: {
   options: SearchableOption[]
   value: string
@@ -50,6 +52,9 @@ export function SearchableSelect({
   contentClassName?: string
   disabled?: boolean
   'aria-label'?: string
+  /** Gdy podane: stały przycisk „+ …” na dole listy (zawsze widoczny, bez przewijania); dostaje wpisany tekst */
+  onCreate?: (query: string) => void
+  createLabel?: string
 }) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
@@ -117,6 +122,24 @@ export function SearchableSelect({
               </CommandItem>
             ))}
           </CommandList>
+          {onCreate && (
+            <button
+              type="button"
+              className="flex w-full min-w-0 items-center gap-2 border-t px-3 py-2.5 text-left text-sm font-medium text-primary hover:bg-accent"
+              onClick={() => {
+                const q = query.trim()
+                setOpen(false)
+                setQuery('')
+                onCreate(q)
+              }}
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">
+                {createLabel}
+                {query.trim() ? ` „${query.trim()}”` : ''}
+              </span>
+            </button>
+          )}
         </Command>
       </PopoverContent>
     </Popover>

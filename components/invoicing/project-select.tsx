@@ -11,6 +11,7 @@ export interface ProjectChoice {
   name: string
   /** active = w trakcie; zakończone nie są proponowane przy przypisywaniu kosztów */
   status?: string
+  contract_number?: string | null
 }
 
 /** Projekty do wyboru: tylko w trakcie (plus aktualnie wybrany, żeby nie zniknął z pola). */
@@ -19,11 +20,10 @@ export function pickableProjects<T extends ProjectChoice>(projects: T[], selecte
   return projects.filter(p => !p.status || p.status === 'active' || keep.has(p.id))
 }
 
-const NEW = '__new__'
 const SPLIT = '__split__'
 
 /**
- * Lista projektów z opcją „+ Dodaj projekt…”: po wyborze pokazuje pole na nazwę,
+ * Lista projektów z przyciskiem „+ Dodaj nowy projekt” na dole: po kliknięciu pokazuje pole na nazwę,
  * a onCreate tworzy projekt (serwerowo) i przypisuje go.
  */
 export function ProjectSelect({
@@ -36,6 +36,9 @@ export function ProjectSelect({
   disabled = false,
   split,
   onSplit,
+  isPickable,
+  showContract = false,
+  className,
 }: {
   projects: ProjectChoice[]
   value: string | null
@@ -48,6 +51,11 @@ export function ProjectSelect({
   split?: boolean
   /** Gdy podane: opcja „KILKA” (każda pozycja faktury z osobnym projektem) */
   onSplit?: () => void | Promise<unknown>
+  /** Własny filtr projektów do wyboru (domyślnie tylko w trakcie) */
+  isPickable?: (p: ProjectChoice) => boolean
+  /** Numer umowy przy nazwie projektu */
+  showContract?: boolean
+  className?: string
 }) {
   const [name, setName] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -100,8 +108,10 @@ export function ProjectSelect({
     ...(onSplit
       ? [{ value: SPLIT, label: '★ KILKA (wg pozycji)', pinned: true, className: 'font-semibold text-violet-800 dark:text-violet-300' }]
       : []),
-    ...pickableProjects(projects, [value]).map(p => ({ value: p.id, label: p.name })),
-    { value: NEW, label: '+ Dodaj projekt…', pinned: true, className: 'text-primary' },
+    ...(isPickable ? projects.filter(p => isPickable(p) || p.id === value) : pickableProjects(projects, [value])).map(p => ({
+      value: p.id,
+      label: showContract && p.contract_number ? `${p.name} · ${p.contract_number}` : p.name,
+    })),
   ]
 
   return (
@@ -113,11 +123,12 @@ export function ProjectSelect({
       searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
       emptyText="Brak projektu o takiej nazwie"
       aria-label="Projekt"
-      className={`${h} ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
-      onChange={(v, query) => {
-        // „+ Dodaj projekt…” po nieudanym szukaniu: wpisany tekst od razu jako nazwa
-        if (v === NEW) setName(query)
-        else if (v === SPLIT) onSplit?.()
+      className={`${h} ${className ?? ''} ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
+      createLabel="Dodaj nowy projekt"
+      // Stały przycisk na dole listy: wpisany w wyszukiwarkę tekst od razu jako nazwa
+      onCreate={query => setName(query)}
+      onChange={v => {
+        if (v === SPLIT) onSplit?.()
         else onChange(v || null)
       }}
     />

@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { SearchableSelect } from '@/components/ui/searchable-select'
+import { ProjectSelect } from './project-select'
+import { createCompanyProject } from './purchase-project-picker'
 import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { OFFER_STATUS_LABEL, PRICE_UNITS, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
@@ -192,10 +193,6 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
       </div>
     )
 
-  const projectOptions = [
-    { value: '', label: '— bez projektu —', pinned: true },
-    ...projects.filter(p => !p.status || p.status === 'active' || p.id === h.project_id).map(p => ({ value: p.id, label: p.name })),
-  ]
 
   return (
     <div className="space-y-6">
@@ -268,14 +265,21 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           {projectsOn && (
             <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
               <Label>Projekt</Label>
-              <SearchableSelect
-                options={projectOptions}
-                value={h.project_id}
-                placeholder="— bez projektu —"
-                searchPlaceholder="Szukaj projektu, np. fragment nazwy…"
-                emptyText="Brak projektu o takiej nazwie"
-                aria-label="Projekt"
-                onChange={v => set('project_id', v)}
+              <ProjectSelect
+                projects={projects}
+                value={h.project_id || null}
+                onChange={v => set('project_id', v ?? '')}
+                onCreate={async name => {
+                  try {
+                    const p = await createCompanyProject(companyId, name)
+                    setProjects(prev => [p, ...prev])
+                    set('project_id', p.id)
+                    toast.success(`Utworzono projekt „${p.name}”`)
+                  } catch (e) {
+                    toast.error((e as Error).message)
+                    throw e
+                  }
+                }}
               />
             </div>
           )}
