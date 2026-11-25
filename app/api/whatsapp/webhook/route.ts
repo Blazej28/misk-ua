@@ -6,6 +6,7 @@ import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
+import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -292,8 +293,11 @@ export async function POST(request: NextRequest) {
       }
 
       // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
+      // pytania o wydatki („ile wydaliśmy na toitoi w 2026”) zawsze liczy MiSKA na fakturach zakupowych
       const confident =
-        !!intentResult && (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
+        !isSpendingQuestion(body) &&
+        !!intentResult &&
+        (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
       if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
         const q = body.trim()
         const m = membership

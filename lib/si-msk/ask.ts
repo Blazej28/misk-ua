@@ -1,4 +1,5 @@
-import { generateText } from 'ai'
+import { generateText, stepCountIs } from 'ai'
+import { purchaseTool } from '@/lib/si-msk/purchases'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
@@ -51,6 +52,7 @@ export async function askSiMsk(opts: {
       isSuperAdmin: !!opts.isSuperAdmin,
       sections,
       dataBlock: data.block,
+      purchaseTool: sections.includes('costs'),
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
     (opts.channel === 'whatsapp'
@@ -63,11 +65,14 @@ export async function askSiMsk(opts: {
       system,
       messages: [{ role: 'user', content: question }],
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
+      ...(sections.includes('costs')
+        ? { tools: { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing) }, stopWhen: stepCountIs(4) }
+        : {}),
       abortSignal: AbortSignal.timeout(50_000),
     })
     await supabase
       .from('ai_assistant_usage')
-      .update({ input_tokens: result.usage?.inputTokens ?? null, output_tokens: result.usage?.outputTokens ?? null })
+      .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
       .eq('id', row.id)
     const reviewed = reviewAnswer(result.text, data.missing)
     await supabase

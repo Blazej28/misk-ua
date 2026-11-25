@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateText } from 'ai'
+import { generateText, stepCountIs } from 'ai'
+import { purchaseTool } from '@/lib/si-msk/purchases'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
     isSuperAdmin: access.isSuperAdmin,
     sections,
     dataBlock: data.block,
+    purchaseTool: sections.includes('costs'),
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
   })
 
@@ -94,11 +96,14 @@ export async function POST(request: NextRequest) {
       system,
       messages: hist.messages,
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
+      ...(sections.includes('costs')
+        ? { tools: { suma_zakupow: purchaseTool(supabase, companyId!, data.missing) }, stopWhen: stepCountIs(4) }
+        : {}),
       abortSignal: AbortSignal.timeout(55_000),
     })
     await supabase
       .from('ai_assistant_usage')
-      .update({ input_tokens: result.usage?.inputTokens ?? null, output_tokens: result.usage?.outputTokens ?? null })
+      .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
       .eq('id', row.id)
     const reviewed = reviewAnswer(result.text, data.missing)
     const answerId = await saveAnswer(supabase, {
