@@ -28,3 +28,10 @@ export function matchesSearch(text: string | null | undefined | (string | null |
   const hay = normalizeSearchText(Array.isArray(text) ? text.filter(Boolean).join(' ') : text)
   return words.every(w => hay.includes(w))
 }
+
+const plCollator = new Intl.Collator('pl', { sensitivity: 'base', numeric: true })
+
+/** Kopia listy posortowana alfabetycznie po nazwie (polska kolejność: a, ą, b, c, ć…; liczby naturalnie). */
+export function sortByName<T>(items: T[], name: (item: T) => string | null | undefined = item => (item as { name?: string }).name): T[] {
+  return [...items].sort((a, b) => plCollator.compare((name(a) ?? '').trim(), (name(b) ?? '').trim()))
+}

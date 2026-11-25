@@ -59,6 +59,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { sortByName } from '@/lib/search-text'
 import { DocumentLinksDialog, money, type DocRecord, type PaymentInfo } from '@/components/documents/document-links-dialog'
 import { useRouter } from 'next/navigation'
 import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
@@ -876,7 +877,7 @@ export default function ClientDocumentsPage() {
                   options={[
                     { value: '', label: 'Wszystkie projekty', pinned: true },
                     { value: 'none', label: 'Bez projektu', pinned: true },
-                    ...projects.map(p => ({ value: p.id, label: p.name })),
+                    ...sortByName(projects).map(p => ({ value: p.id, label: p.name })),
                   ]}
                 />
               )}

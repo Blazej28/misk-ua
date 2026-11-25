@@ -2,15 +2,16 @@
 
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
 import { cn } from '@/lib/utils'
+import { sortByName } from '@/lib/search-text'
 import { CATEGORY_DOT_CLASS, selectableCategories, type CategoryRow } from './category-ui'
 
 export function categoryDot(color: string) {
   return <span className={cn('h-2 w-2 shrink-0 rounded-full', CATEGORY_DOT_CLASS[color] ?? CATEGORY_DOT_CLASS.slate)} />
 }
 
-/** Opcje słownika firmy dla SearchableSelect: kolorowa kropka + nazwa. */
+/** Opcje słownika firmy dla SearchableSelect: kolorowa kropka + nazwa, alfabetycznie. */
 export function dictOptions(items: CategoryRow[], current?: string | null, showArchived = false): SearchableOption[] {
-  return (showArchived ? items : selectableCategories(items, current)).map(c => ({
+  return sortByName(showArchived ? items : selectableCategories(items, current)).map(c => ({
     value: c.id,
     label: showArchived && c.archived ? `${c.name} (archiwum)` : c.name,
     icon: categoryDot(c.color),

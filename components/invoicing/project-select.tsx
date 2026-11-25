@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
+import { sortByName } from '@/lib/search-text'
 
 export interface ProjectChoice {
   id: string
@@ -108,7 +109,7 @@ export function ProjectSelect({
     ...(onSplit
       ? [{ value: SPLIT, label: '★ KILKA (wg pozycji)', pinned: true, className: 'font-semibold text-violet-800 dark:text-violet-300' }]
       : []),
-    ...(isPickable ? projects.filter(p => isPickable(p) || p.id === value) : pickableProjects(projects, [value])).map(p => ({
+    ...sortByName(isPickable ? projects.filter(p => isPickable(p) || p.id === value) : pickableProjects(projects, [value])).map(p => ({
       value: p.id,
       label: showContract && p.contract_number ? `${p.name} · ${p.contract_number}` : p.name,
     })),

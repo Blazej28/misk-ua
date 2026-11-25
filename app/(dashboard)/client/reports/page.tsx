@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
+import { dictOptions } from '@/components/invoicing/dict-select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { spreadText } from '@/components/invoicing/cost-spread-ui'
 import type { SpreadMode } from '@/lib/reports/cost-spread'
 
@@ -177,24 +179,18 @@ export default function ClientReportsPage() {
   const scopeName = data?.scopes?.find(s => s.id === scope)?.name
 
   const scopeFilter = hasScopes ? (
-    <Select value={scope} onValueChange={setScope}>
-      <SelectTrigger className="h-9 w-[12rem]" aria-label="Zakres">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">Wszystkie zakresy</SelectItem>
-        <SelectItem value="none">Bez zakresu</SelectItem>
-        {data!.scopes!.map(s => (
-          <SelectItem key={s.id} value={s.id}>
-            <span className="flex items-center gap-2">
-              <Dot color={s.color} />
-              {s.name}
-              {s.archived && <span className="text-xs text-muted-foreground">(archiwum)</span>}
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <SearchableSelect
+      options={[
+        { value: 'all', label: 'Wszystkie zakresy' },
+        { value: 'none', label: 'Bez zakresu', muted: true },
+        ...dictOptions(data!.scopes!.map((s, i) => ({ ...s, sort_order: i })), null, true),
+      ]}
+      value={scope}
+      onChange={v => setScope(v)}
+      searchPlaceholder="Szukaj zakresu…"
+      className="w-[12rem]"
+      aria-label="Zakres"
+    />
   ) : null
   const overheadChart = useMemo(
     () => (data?.overhead.months ?? []).map(m => ({ name: MONTHS[Number(m.month.slice(5, 7)) - 1], fixed: m.fixed, oneTime: m.oneTime })),

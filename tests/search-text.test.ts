@@ -26,3 +26,13 @@ describe('wyszukiwanie po fragmencie (jak w Excelu)', () => {
     expect(matchesSearch('Gdynia', 'sopot')).toBe(false)
   })
 })
+
+describe('sortByName', () => {
+  it('sortuje po polsku, bez wielkości liter, liczby naturalnie', async () => {
+    const { sortByName } = await import('@/lib/search-text')
+    const names = ['Woda', 'auta', 'Łazienka', 'Lakierowanie', 'Ściany', 'Serwis aut', 'Etap 10', 'Etap 2', 'Ćwiczenia', 'Czyszczenie']
+    expect(sortByName(names.map(name => ({ name }))).map(x => x.name)).toEqual([
+      'auta', 'Czyszczenie', 'Ćwiczenia', 'Etap 2', 'Etap 10', 'Lakierowanie', 'Łazienka', 'Serwis aut', 'Ściany', 'Woda',
+    ])
+  })
+})
