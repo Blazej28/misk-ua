@@ -48,6 +48,7 @@ interface Data {
   companies: CompanyRow[]
   users: UserRow[]
   panels: PanelRow[]
+  perUser: { user_id: string; panels: PanelRow[] }[]
 }
 
 const ROLE: Record<string, string> = {
@@ -67,6 +68,76 @@ function formatDuration(sec: number): string {
   if (h) return `${h} h ${m} min`
   if (m) return `${m} min`
   return `${sec} s`
+}
+
+
+function PanelList({
+  panels,
+  open,
+  toggle,
+  keyPrefix = '',
+  showCompanies = false,
+  showUsers = true,
+}: {
+  panels: PanelRow[]
+  open: Record<string, boolean>
+  toggle: (key: string) => void
+  keyPrefix?: string
+  showCompanies?: boolean
+  showUsers?: boolean
+}) {
+  const max = Math.max(1, ...panels.map(p => p.seconds))
+  return (
+    <>
+      {panels.map((p, i) => {
+        const isOpen = !!open[keyPrefix + p.path]
+        return (
+          <div key={p.path} className="rounded-md hover:bg-zinc-800/40">
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 px-2 py-2 text-left"
+              onClick={() => toggle(keyPrefix + p.path)}
+              disabled={!p.tabs.length}
+            >
+              <span className="w-6 shrink-0 text-right text-xs text-zinc-500">{i + 1}.</span>
+              {p.tabs.length ? (
+                isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" /> : <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+              ) : (
+                <span className="w-4 shrink-0" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="truncate text-sm font-medium">
+                    {p.label}
+                    {p.label !== p.path && <span className="ml-2 text-xs font-normal text-zinc-500">{p.path}</span>}
+                  </span>
+                  <span className="shrink-0 text-xs text-zinc-400">
+                    <span className="font-semibold text-zinc-100">{formatDuration(p.seconds)}</span> · {p.visits} wejść{showUsers ? ` · ${p.users} os.` : ''}
+                    {showCompanies && p.companies ? ` · ${p.companies} firm` : ''}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.max(2, (p.seconds / max) * 100)}%` }} />
+                </div>
+              </div>
+            </button>
+            {isOpen && p.tabs.length > 0 && (
+              <div className="mb-2 ml-14 mr-2 space-y-1 border-l border-zinc-800 pl-3">
+                {p.tabs.map(t => (
+                  <div key={t.tab} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="truncate text-zinc-300">{t.tab}</span>
+                    <span className="shrink-0 text-zinc-400">
+                      <span className="text-zinc-100">{formatDuration(t.seconds)}</span> · {t.visits} wejść
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
 }
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–')
@@ -106,7 +177,7 @@ export default function AktywnoscPage() {
 
   const companyLabel = company ? companies.find(c => (c.id ?? 'none') === company)?.name ?? 'wybrana firma' : null
   const userLabel = user ? data?.users.find(u => u.id === user)?.name ?? 'wybrana osoba' : null
-  const maxPanel = Math.max(1, ...(data?.panels.map(p => p.seconds) ?? [1]))
+  const toggle = (key: string) => setOpen(o => ({ ...o, [key]: !o[key] }))
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 text-zinc-100">
@@ -201,59 +272,13 @@ export default function AktywnoscPage() {
           <Card className="border-zinc-800 bg-zinc-900">
             <CardHeader className="pb-2">
               <CardTitle className="text-base text-zinc-100">
-                Ranking paneli{companyLabel ? ` · ${companyLabel}` : ''}{userLabel ? ` · ${userLabel}` : ''}
+                {company && !user ? 'Łącznie dla firmy' : 'Ranking paneli'}{companyLabel ? ` · ${companyLabel}` : ''}{userLabel ? ` · ${userLabel}` : ''}
               </CardTitle>
               <p className="text-xs text-zinc-400">Od panelu, na którym spędzono najwięcej czasu. Kliknij panel, żeby zobaczyć jego zakładki.</p>
             </CardHeader>
             <CardContent className="space-y-1 p-2 sm:p-4">
               {data.panels.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">Brak danych w tym okresie. Statystyki zbierają się od wdrożenia tej funkcji.</p>}
-              {data.panels.map((p, i) => {
-                const isOpen = !!open[p.path]
-                return (
-                  <div key={p.path} className="rounded-md hover:bg-zinc-800/40">
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-3 px-2 py-2 text-left"
-                      onClick={() => setOpen(o => ({ ...o, [p.path]: !o[p.path] }))}
-                      disabled={!p.tabs.length}
-                    >
-                      <span className="w-6 shrink-0 text-right text-xs text-zinc-500">{i + 1}.</span>
-                      {p.tabs.length ? (
-                        isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" /> : <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
-                      ) : (
-                        <span className="w-4 shrink-0" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                          <span className="truncate text-sm font-medium">
-                            {p.label}
-                            {p.label !== p.path && <span className="ml-2 text-xs font-normal text-zinc-500">{p.path}</span>}
-                          </span>
-                          <span className="shrink-0 text-xs text-zinc-400">
-                            <span className="font-semibold text-zinc-100">{formatDuration(p.seconds)}</span> · {p.visits} wejść · {p.users} os.
-                            {!company && p.companies ? ` · ${p.companies} firm` : ''}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                          <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.max(2, (p.seconds / maxPanel) * 100)}%` }} />
-                        </div>
-                      </div>
-                    </button>
-                    {isOpen && p.tabs.length > 0 && (
-                      <div className="mb-2 ml-14 mr-2 space-y-1 border-l border-zinc-800 pl-3">
-                        {p.tabs.map(t => (
-                          <div key={t.tab} className="flex items-center justify-between gap-3 text-xs">
-                            <span className="truncate text-zinc-300">{t.tab}</span>
-                            <span className="shrink-0 text-zinc-400">
-                              <span className="text-zinc-100">{formatDuration(t.seconds)}</span> · {t.visits} wejść
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+              <PanelList panels={data.panels} open={open} toggle={toggle} showCompanies={!company} />
             </CardContent>
           </Card>
 
@@ -340,6 +365,39 @@ export default function AktywnoscPage() {
               </table>
             </CardContent>
           </Card>
+          {company && !user && data.perUser.length > 0 && (
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-base font-semibold">Każdy pracownik osobno</h2>
+                <p className="text-xs text-zinc-400">Panele i zakładki każdej osoby w tej firmie, od najdłuższego czasu. Kliknij panel, żeby zobaczyć zakładki.</p>
+              </div>
+              {data.perUser.map(pu => {
+                const u = data.users.find(x => x.id === pu.user_id)
+                if (!u) return null
+                return (
+                  <Card key={pu.user_id} className="border-zinc-800 bg-zinc-900">
+                    <CardHeader className="pb-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="min-w-0">
+                          <CardTitle className="text-base text-zinc-100">{u.name}</CardTitle>
+                          <p className="text-xs text-zinc-500">
+                            {u.email}
+                            {u.role && ROLE[u.role] ? ` · ${ROLE[u.role]}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-xs text-zinc-400">
+                          <span className="font-semibold text-zinc-100">{formatDuration(u.seconds)}</span> · {u.visits} wejść · ostatnio {when(u.last_at)}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-1 p-2 sm:p-4">
+                      <PanelList panels={pu.panels} open={open} toggle={toggle} keyPrefix={`${pu.user_id}:`} showUsers={false} />
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
         </>
       ) : null}
     </div>
