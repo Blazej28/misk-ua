@@ -393,7 +393,7 @@ function RegisterForm() {
                     ) : (
                       <Search className="h-4 w-4 mr-2" />
                     )}
-                    Pobierz
+                    Pobierz dane
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">

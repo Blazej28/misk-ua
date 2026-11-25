@@ -35,7 +35,8 @@ function looksUi(s) {
   if (/\[&|data-\[|oklch|var\(--|--[a-z]/.test(s)) return false
   // Klasy CSS: większość słów z myślnikiem, dwukropkiem albo ukośnikiem
   const words = s.split(' ')
-  if (words.length > 1 && words.filter(w => /[-:/[]/.test(w)).length / words.length > 0.4) return false
+  const textual = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(s) || /^\p{Lu}\p{Ll}/u.test(s)
+  if (!textual && words.length > 1 && words.filter(w => /[-:/[]/.test(w)).length / words.length > 0.4) return false
   // Pojedyncze słowo małymi literami bez polskich znaków to zwykle identyfikator (np. „status”)
   if (words.length === 1 && /^[a-z]+$/.test(s)) return false
   return /\p{L}{2}/u.test(s)

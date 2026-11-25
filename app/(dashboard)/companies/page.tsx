@@ -1413,7 +1413,7 @@ export default function CompaniesPage() {
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  <span className="ml-2">Pobierz</span>
+                  <span className="ml-2">Pobierz dane</span>
                 </Button>
               </div>
               {nipError && <p className="text-sm text-red-500">{nipError}</p>}
