@@ -5,6 +5,7 @@ import { getVatRate, isVatRateCode } from './vat'
 import { usedSeqFloor } from './ksef-numbering'
 import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
+import { cleanInvoiceLanguage } from './bilingual'
 
 /**
  * Zapis faktur wystawianych w aplikacji (tabele sales_invoices + sales_invoice_items).
@@ -59,6 +60,8 @@ export interface InvoiceInput {
   exemption_type?: string | null
   exemption_basis?: string | null
   split_payment?: boolean
+  /** 'pl' albo 'pl-de' (faktura dwujęzyczna polsko-niemiecka) */
+  doc_language?: string | null
   reverse_charge?: boolean
   cash_method?: boolean
   self_billing?: boolean
@@ -255,6 +258,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     exemption_type: usesZw ? str(input.exemption_type) ?? 'ustawa' : null,
     exemption_basis: usesZw ? str(input.exemption_basis) : null,
     split_payment: !!input.split_payment,
+    doc_language: cleanInvoiceLanguage(input.doc_language),
     reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo'),
     cash_method: !!input.cash_method,
     self_billing: !!input.self_billing,

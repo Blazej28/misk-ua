@@ -32,6 +32,7 @@ import { formatAccount } from '@/lib/invoicing/validators'
 import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { bdoRegistryUrl } from '@/lib/invoicing/bdo'
+import { INVOICE_LANGUAGES } from '@/lib/invoicing/bilingual'
 
 interface Settings {
   number_pattern: string
@@ -46,6 +47,7 @@ interface Settings {
   seller_phone: string | null
   seller_country: string
   bdo_number: string | null
+  invoice_language?: string | null
 }
 
 interface NumberingInfo {
@@ -489,6 +491,26 @@ function NumberingTab({
               value={s.default_notes ?? ''}
               onChange={e => set('default_notes', e.target.value)}
             />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Język faktury</Label>
+            <Select value={s.invoice_language === 'pl-de' ? 'pl-de' : 'pl'} onValueChange={v => set('invoice_language', v)}>
+              <SelectTrigger className="max-w-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {INVOICE_LANGUAGES.map(l => (
+                  <SelectItem key={l.code} value={l.code}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i po niemiecku (np. „Sprzedawca / Verkäufer”, „Termin
+              płatności / Zahlungsfrist”), a kwotę słownie w obu językach. Treść pozycji zostaje taka, jak ją wpiszesz. To
+              ustawienie domyślne dla nowych faktur; na każdej fakturze możesz je zmienić w opcjach płatności.
+            </p>
           </div>
         </CardContent>
       </Card>

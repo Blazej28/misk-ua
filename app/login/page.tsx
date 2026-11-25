@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
+import { LanguageSwitcher } from '@/components/language-switcher'
 
 function getRedirectPath(user: { role?: string; has_companies?: boolean }): string {
   if (user.role !== 'super_admin' && user.has_companies === false) return '/join'
@@ -191,7 +192,8 @@ function LoginInner() {
       </aside>
 
       {/* Formularz */}
-      <main className="flex items-center justify-center px-4 py-[clamp(1rem,4vh,2.5rem)] sm:px-8">
+      <main className="relative flex items-center justify-center px-4 py-[clamp(1rem,4vh,2.5rem)] sm:px-8">
+        <LanguageSwitcher className="absolute right-3 top-3" />
         <div className="w-full max-w-[420px] space-y-6">
           {/* Logo na telefonie */}
           <div className="flex justify-center lg:hidden">
