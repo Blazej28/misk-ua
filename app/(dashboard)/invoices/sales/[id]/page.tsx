@@ -401,7 +401,9 @@ const fmtDateTime = (iso: string | null | undefined) =>
 
 /** Kto utworzył szkic, jakim kanałem, i kto wystawił fakturę. */
 function InvoiceAuthorship({ inv }: { inv: SalesInvoice }) {
-  const via = inv.created_via ? CREATED_VIA_LABEL[inv.created_via] : null
+  const via = inv.created_via
+    ? `${CREATED_VIA_LABEL[inv.created_via] ?? inv.created_via}${inv.created_via === 'whatsapp' && inv.created_by_phone ? ` z numeru ${inv.created_by_phone}` : ''}`
+    : null
   const created = [inv.created_by_name, via].filter(Boolean).join(', ')
   const when = fmtDateTime(inv.created_at)
   const parts: string[] = []

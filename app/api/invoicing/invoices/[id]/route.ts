@@ -46,6 +46,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     invoice: {
       ...rest,
       created_by_name: authors.created_by_name,
+      created_by_phone: inv.created_via === 'whatsapp' ? authors.created_by_phone : null,
       issued_by_name: authors.issued_by_name,
       has_xml: !!xml_content,
       has_upo: !!ksef_upo,

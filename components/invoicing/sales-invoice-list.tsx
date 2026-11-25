@@ -397,7 +397,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       {author && r.source !== 'ksef' && (
                         <div
                           className="mt-0.5 truncate text-[11px] font-normal text-muted-foreground"
-                          title={r.status === 'draft' || !r.issued_by_name ? `Utworzył(a): ${author}` : `Wystawił(a): ${author}`}
+                          title={`Utworzył(a): ${author}`}
                         >
                           {author}
                         </div>
