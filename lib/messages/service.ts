@@ -2,6 +2,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { fileRouteUrl } from '@/lib/storage/private-blob'
 import { displayFileName, storeMessageFile } from '@/lib/messages/access'
 import { forwardThreadMessageToWhatsApp } from '@/lib/whatsapp/forward'
+import { after } from 'next/server'
+import { notifyThreadMessage } from '@/lib/push/send'
 
 export interface NewMessageInput {
   companyId: string
@@ -95,6 +97,21 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
       body: input.body,
       attachments: stored.length,
     }).catch(e => console.error('[messages] WhatsApp:', (e as Error).message))
+  }
+  // dymek systemowy i licznik na ikonie aplikacji u pozostałych uczestników – po wysłaniu odpowiedzi
+  const push = () =>
+    notifyThreadMessage({
+      threadId: input.threadId,
+      companyId: input.companyId,
+      senderId: input.senderId,
+      body: input.body,
+      attachments: stored.length,
+      needsSignature: input.needsSignature,
+    }).catch(e => console.error('[messages] push:', (e as Error).message))
+  try {
+    after(push)
+  } catch {
+    await push()
   }
   return { id: msg.id as string }
 }
