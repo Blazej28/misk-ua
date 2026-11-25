@@ -206,6 +206,7 @@ const dict: Record<string, string> = {
   "na tym urządzeniu": "on this device",
   "przypisanego do konta": "assigned to the account",
   "tylko na prywatnym komputerze": "only on a private computer",
+  "ułożona w jednym panelu": "organised in one panel",
   "wylogujemy Cię po zamknięciu przeglądarki": "we will sign you out when you close the browser",
   "Ładowanie": "Loading",
   "Środki trwałe i WNiP": "Fixed and intangible assets"

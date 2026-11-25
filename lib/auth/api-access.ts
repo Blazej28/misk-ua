@@ -23,6 +23,9 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/ksef\/auth\/session\/[^/]+$/, why: 'link KSeF dla klienta (token sesji)' },
   { methods: ['POST'], pattern: /^\/api\/ksef\/auth\/authenticate$/, why: 'link KSeF dla klienta (token sesji)' },
+  { methods: ['GET'], pattern: /^\/api\/i18n\/dict$/, why: 'słownik języka programu (same napisy programu, także na stronie logowania)' },
+  { methods: ['POST'], pattern: /^\/api\/i18n\/translate$/, why: 'tłumaczenie napisów programu (tylko z katalogu, bez danych firm)' },
+  { methods: ['GET'], pattern: /^\/api\/i18n\/prefill$/, why: 'jednorazowy klucz (skrót w system_settings)' },
 ]
 
 export function isPublicApi(method: string, pathname: string): boolean {

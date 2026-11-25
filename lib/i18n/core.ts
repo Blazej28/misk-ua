@@ -50,6 +50,14 @@ export function textKey(s: string): string | null {
 
 export type Dict = Record<string, string>
 
+/** Liczby w środku napisu (np. „Masz 3 nowe”, „1 234,56”) — w słowniku jako {n}. */
+export const NUM_RE = /\d+(?:[., ]\d+|\s\d{3}(?!\d))*/g
+
+/** Klucz szablonu: rdzeń z liczbami zamienionymi na {n} (null, gdy rdzeń nie ma liczb). */
+export function templateKeyOf(core: string): string | null {
+  return /\d/.test(core) ? core.replace(NUM_RE, '{n}') : null
+}
+
 /**
  * Tłumaczy napis zachowując znaki dookoła; zwraca null, gdy nie ma tłumaczenia.
  * `onMissing` dostaje klucz, którego brakuje w słowniku (do dociągnięcia z serwera).
@@ -59,10 +67,19 @@ export function translateText(s: string, dict: Dict, onMissing?: (key: string) =
   if (!parts) return null
   const key = parts[1].replace(/\s+/g, ' ')
   if (key.length < 2) return null
-  const tr = dict[key]
+  let tr = dict[key]
   if (tr === undefined) {
-    onMissing?.(key)
-    return null
+    // Szablon z liczbami: „Masz 3 nowe wiadomości” → „Masz {n} nowe wiadomości”
+    const tpl = templateKeyOf(key)
+    const tplTr = tpl ? dict[tpl] : undefined
+    if (tpl && tplTr !== undefined) {
+      const nums = key.match(NUM_RE) ?? []
+      let i = 0
+      tr = tplTr.replace(/\{n\}/g, () => nums[i++] ?? '')
+    } else {
+      onMissing?.(tpl ?? key)
+      return null
+    }
   }
   if (!tr || tr === key) return null
   return parts[0] + tr + parts[2]

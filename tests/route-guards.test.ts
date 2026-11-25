@@ -20,6 +20,9 @@ const PUBLIC_BY_DESIGN = new Set([
   'public/invoices/[token]', // losowy token udostępnienia
   'public/invoices/[token]/xml',
   'referral/[code]',
+  'i18n/dict', // same napisy programu (katalog), bez danych firm
+  'i18n/translate', // tłumaczy tylko napisy z katalogu programu
+  'i18n/prefill', // jednorazowy klucz (skrót w system_settings)
 ])
 
 function routes(): string[] {

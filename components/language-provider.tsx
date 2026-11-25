@@ -16,7 +16,7 @@ export function useLanguage() {
 }
 
 /** Wersja pamięci podręcznej tłumaczeń w przeglądarce (zmiana = pobranie od nowa). */
-const CACHE_VERSION = 1
+const CACHE_VERSION = 2
 const cacheKey = (lang: string) => `msk-i18n-${lang}-v${CACHE_VERSION}`
 /** Napisy, których serwer nie tłumaczy (np. nazwy firm), żeby nie pytać o nie ponownie. */
 const SKIP_MARK = '\u0000'
@@ -118,6 +118,23 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       translator.current.restore()
       translator.current.setDict(dict.current)
       translator.current.start()
+      // Cały słownik języka z serwera (raz, potem z pamięci przeglądarki; odświeżany w tle)
+      try {
+        const res = await fetch(`/api/i18n/dict?lang=${next}`)
+        if (!res.ok || langRef.current !== next) return
+        const full = ((await res.json()) as { dict?: Dict }).dict ?? {}
+        const cachedNow = readCache(next)
+        for (const [k, v] of Object.entries(full)) {
+          cachedNow[k] = v
+          asked.current.delete(k)
+        }
+        writeCache(next, cachedNow)
+        dict.current = { ...dict.current, ...full }
+        translator.current?.setDict(dict.current)
+        translator.current?.refresh()
+      } catch {
+        /* brak sieci – zostaje to, co w pamięci */
+      }
     },
     [onMissing],
   )
