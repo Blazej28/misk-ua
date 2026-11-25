@@ -96,7 +96,7 @@ export async function loadCostItems(companyId: string, since: string) {
   for (const inv of live) {
     const ls = inv.cost_split ? linesByInvoice.get(String(inv.id)) : undefined
     if (ls?.length) {
-      for (const l of ls) items.push(make(inv, num(l.net_amount), str(l.category_id), str(l.project_id), str(l.scope_id)))
+      for (const l of ls) items.push({ ...make(inv, num(l.net_amount), str(l.category_id), str(l.project_id), str(l.scope_id)), split: true })
     } else {
       items.push(make(inv, num(inv.net_amount), str(inv.category_id), str(inv.project_id), str(inv.scope_id)))
     }

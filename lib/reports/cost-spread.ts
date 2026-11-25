@@ -109,6 +109,8 @@ export interface CostItem {
   /** Zakres prac (invoice_scopes); brak = bez zakresu */
   scope_id?: string | null
   project_id: string | null
+  /** Pozycja faktury podzielonej na pozycje („KILKA”) */
+  split?: boolean
   spread: SpreadSetting & { source: 'invoice' | 'category' | 'default' }
 }
 
@@ -147,21 +149,28 @@ function expensesBy(
   none: CategoryInfo,
 ) {
   const byId = new Map(groups.map(c => [c.id, c]))
-  const rows = new Map<string, { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number }>()
+  const rows = new Map<string, { id: string; name: string; color: string; net: number; invoices: Set<string>; project: number; overhead: number }>()
   const invoices = new Set<string>()
   for (const it of items) {
     if (it.date < from || it.date > to) continue
     const k = key(it)
     const cat = (k && byId.get(k)) || none
-    const r = rows.get(cat.id) ?? { id: cat.id, name: cat.name, color: cat.color, net: 0, count: 0, project: 0, overhead: 0 }
+    const r = rows.get(cat.id) ?? { id: cat.id, name: cat.name, color: cat.color, net: 0, invoices: new Set<string>(), project: 0, overhead: 0 }
     r.net += it.net
-    r.count += 1
+    // Liczba faktur, nie pozycji: faktura podzielona na pozycje liczy się raz w każdej swojej grupie
+    r.invoices.add(it.invoice_id)
     if (it.project_id) r.project += it.net
     else r.overhead += it.net
     rows.set(cat.id, r)
     invoices.add(it.invoice_id)
   }
-  const list = [...rows.values()].map(r => ({ ...r, net: round2(r.net), project: round2(r.project), overhead: round2(r.overhead) }))
+  const list = [...rows.values()].map(({ invoices: inv, ...r }) => ({
+    ...r,
+    count: inv.size,
+    net: round2(r.net),
+    project: round2(r.project),
+    overhead: round2(r.overhead),
+  }))
   const total = round2(list.reduce((s, r) => s + r.net, 0))
   return {
     total,
@@ -170,6 +179,43 @@ function expensesBy(
       .map(r => ({ ...r, share: total ? Math.round((r.net / total) * 1000) / 10 : 0 }))
       .sort((a, b) => b.net - a.net),
   }
+}
+
+export type GroupField = 'category' | 'scope'
+export type CostPart = 'all' | 'project' | 'overhead'
+
+/**
+ * Faktury jednego wiersza zestawienia wydatków (np. kategorii „Paliwo” albo „Bez kategorii”) w okresie:
+ * jedna pozycja na fakturę, kwota = suma jej kosztów w tej grupie (faktura podzielona: tylko pasujące pozycje).
+ * part: wszystkie, tylko przypisane do projektów albo tylko koszty ogólne.
+ */
+export function invoicesInGroup(
+  items: CostItem[],
+  opts: { field: GroupField; key: string; from: string; to: string; part?: CostPart },
+) {
+  const keyOf = (it: CostItem) => (opts.field === 'scope' ? it.scope_id ?? null : it.category_id) ?? 'none'
+  const out = new Map<
+    string,
+    { invoice_id: string; invoice_number: string | null; seller_name: string | null; date: string; net: number; lines: number; split: boolean; project_ids: Set<string>; overhead: boolean }
+  >()
+  for (const it of items) {
+    if (it.date < opts.from || it.date > opts.to) continue
+    if (keyOf(it) !== opts.key) continue
+    if (opts.part === 'project' && !it.project_id) continue
+    if (opts.part === 'overhead' && it.project_id) continue
+    const r =
+      out.get(it.invoice_id) ??
+      { invoice_id: it.invoice_id, invoice_number: it.invoice_number, seller_name: it.seller_name, date: it.date, net: 0, lines: 0, split: !!it.split, project_ids: new Set<string>(), overhead: false }
+    r.net += it.net
+    r.lines += 1
+    if (it.project_id) r.project_ids.add(it.project_id)
+    else r.overhead = true
+    out.set(it.invoice_id, r)
+  }
+  const rows = [...out.values()]
+    .map(({ project_ids, ...r }) => ({ ...r, net: round2(r.net), project_ids: [...project_ids] }))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.net - a.net)
+  return { rows, total: round2(rows.reduce((s, r) => s + r.net, 0)) }
 }
 
 /**
