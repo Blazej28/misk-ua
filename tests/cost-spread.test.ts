@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   allocate,
   expensesByCategory,
+  invoicesInGroup,
   overheadForYear,
   projectProfitability,
   resolveSpread,
@@ -109,5 +110,44 @@ describe('zestawienia', () => {
       [],
     )
     expect(p.rows.map(r => r.id)).toEqual(['d', 'c', 'a', 'b', 'e'])
+  })
+})
+
+describe('faktury wiersza zestawienia', () => {
+  const base = (p: Partial<CostItem> & { invoice_id: string; net: number; date: string }): CostItem => ({
+    invoice_number: p.invoice_id.toUpperCase(),
+    seller_name: 'Hurtownia',
+    start: p.date,
+    category_id: null,
+    project_id: null,
+    spread: { mode: 'one_time', months: 1, source: 'default' },
+    ...p,
+  })
+  const items = [
+    base({ invoice_id: 'a', net: 100, date: '2026-03-01', category_id: 'ma' }),
+    base({ invoice_id: 'b', net: 50, date: '2026-04-01', category_id: null, project_id: 'p1' }),
+    // faktura podzielona: dwie pozycje bez kategorii (projekt i ogólne), jedna z kategorią
+    base({ invoice_id: 'c', net: 30, date: '2026-05-01', category_id: null, project_id: 'p1', split: true }),
+    base({ invoice_id: 'c', net: 20, date: '2026-05-01', category_id: null, split: true }),
+    base({ invoice_id: 'c', net: 70, date: '2026-05-01', category_id: 'ma', split: true }),
+    base({ invoice_id: 'd', net: 999, date: '2025-12-31', category_id: null }),
+  ]
+
+  it('„Bez kategorii”: jedna pozycja na fakturę, tylko pasujące pozycje, w okresie', () => {
+    const r = invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31' })
+    expect(r.rows.map(x => x.invoice_id)).toEqual(['c', 'b'])
+    expect(r.rows[0]).toMatchObject({ net: 50, lines: 2, split: true, overhead: true, project_ids: ['p1'] })
+    expect(r.total).toBe(100)
+  })
+
+  it('tylko projekty albo tylko koszty ogólne', () => {
+    expect(invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'project' }).total).toBe(80)
+    expect(invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'overhead' }).rows).toHaveLength(1)
+  })
+
+  it('liczba faktur w zestawieniu to faktury, nie pozycje', () => {
+    const e = expensesByCategory(items, cats, '2026-01-01', '2026-12-31')
+    expect(e.rows.find(r => r.id === 'none')?.count).toBe(2)
+    expect(e.rows.find(r => r.id === 'ma')?.count).toBe(2)
   })
 })

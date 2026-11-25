@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
 import { spreadText } from '@/components/invoicing/cost-spread-ui'
 import type { SpreadMode } from '@/lib/reports/cost-spread'
+import { GroupInvoicesDialog, type DrillPart, type DrillTarget } from '@/components/reports/group-invoices-dialog'
 
 interface Expenses {
   total: number
@@ -137,6 +138,7 @@ export default function ClientReportsPage() {
   // Zakres prac: filtr wydatków i kosztów ogólnych oraz grupowanie wydatków
   const [scope, setScope] = useState('all')
   const [groupBy, setGroupBy] = useState<'category' | 'scope'>('category')
+  const [drill, setDrill] = useState<DrillTarget | null>(null)
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -173,7 +175,7 @@ export default function ClientReportsPage() {
   const hasScopes = !!data?.scopes?.length
   const byScope = groupBy === 'scope' && hasScopes && !!data?.expensesByScope
   const exp: Expenses | undefined = data ? (byScope ? data.expensesByScope! : data.expenses) : undefined
-  const expenseChart = useMemo(() => (exp?.rows ?? []).slice(0, 12).map(r => ({ name: r.name, net: r.net })), [exp])
+  const expenseChart = useMemo(() => (exp?.rows ?? []).slice(0, 12).map(r => ({ id: r.id, color: r.color, name: r.name, net: r.net })), [exp])
   const scopeName = data?.scopes?.find(s => s.id === scope)?.name
 
   const scopeFilter = hasScopes ? (
@@ -297,7 +299,18 @@ export default function ClientReportsPage() {
                             <XAxis type="number" tickFormatter={short} tick={{ fontSize: 11 }} className="fill-muted-foreground" axisLine={false} tickLine={false} />
                             <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} interval={0} />
                             <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.5 }} content={<ChartTip labels={{ net: 'Netto' }} />} />
-                            <Bar dataKey="net" name="Netto" fill="var(--chart-1)" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false} />
+                            <Bar
+                              dataKey="net"
+                              name="Netto"
+                              fill="var(--chart-1)"
+                              radius={[0, 4, 4, 0]}
+                              barSize={18}
+                              isAnimationActive={false}
+                              className="cursor-pointer"
+                              onClick={(d: { payload?: { id: string; name: string; color: string } }) =>
+                                d?.payload && setDrill({ key: d.payload.id, name: d.payload.name, color: d.payload.color, part: 'all' })
+                              }
+                            />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -307,6 +320,7 @@ export default function ClientReportsPage() {
                   <Card className="2xl:col-span-3">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-base">{byScope ? 'Zakresy' : 'Kategorie'}</CardTitle>
+                      <CardDescription>Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</CardDescription>
                     </CardHeader>
                     <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                       <Table>
@@ -321,21 +335,50 @@ export default function ClientReportsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {exp.rows.map(r => (
-                            <TableRow key={r.id}>
+                          {exp.rows.map(r => {
+                            const open = (part: DrillPart) => (e: React.MouseEvent) => {
+                              e.stopPropagation()
+                              setDrill({ key: r.id, name: r.name, color: r.color, part })
+                            }
+                            return (
+                            <TableRow
+                              key={r.id}
+                              className="cursor-pointer"
+                              tabIndex={0}
+                              title="Pokaż faktury"
+                              onClick={open('all')}
+                              onKeyDown={e => e.key === 'Enter' && setDrill({ key: r.id, name: r.name, color: r.color, part: 'all' })}
+                            >
                               <TableCell className="whitespace-normal">
                                 <span className="flex items-center gap-2">
                                   <Dot color={r.color} />
-                                  <span className={r.id === 'none' ? 'text-muted-foreground' : ''}>{r.name}</span>
+                                  <span className={`underline-offset-2 hover:underline ${r.id === 'none' ? 'text-muted-foreground' : ''}`}>{r.name}</span>
                                 </span>
                               </TableCell>
                               <TableCell className="text-right font-medium tabular-nums">{money(r.net)}</TableCell>
                               <TableCell className="text-right tabular-nums text-muted-foreground">{r.share.toLocaleString('pl-PL')}%</TableCell>
-                              <TableCell className="hidden text-right tabular-nums md:table-cell">{r.project ? money(r.project) : '—'}</TableCell>
-                              <TableCell className="hidden text-right tabular-nums md:table-cell">{r.overhead ? money(r.overhead) : '—'}</TableCell>
+                              <TableCell className="hidden text-right tabular-nums md:table-cell">
+                                {r.project ? (
+                                  <button type="button" className="tabular-nums underline-offset-2 hover:underline" onClick={open('project')} title="Faktury przypisane do projektów">
+                                    {money(r.project)}
+                                  </button>
+                                ) : (
+                                  '—'
+                                )}
+                              </TableCell>
+                              <TableCell className="hidden text-right tabular-nums md:table-cell">
+                                {r.overhead ? (
+                                  <button type="button" className="tabular-nums underline-offset-2 hover:underline" onClick={open('overhead')} title="Koszty ogólne (bez projektu)">
+                                    {money(r.overhead)}
+                                  </button>
+                                ) : (
+                                  '—'
+                                )}
+                              </TableCell>
                               <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.count}</TableCell>
                             </TableRow>
-                          ))}
+                            )
+                          })}
                         </TableBody>
                         <TableFooter>
                           <TableRow>
@@ -618,6 +661,17 @@ export default function ClientReportsPage() {
           )}
         </TabsContent>
       </Tabs>
+      {activeCompany && (
+        <GroupInvoicesDialog
+          companyId={activeCompany.id}
+          target={drill}
+          group={byScope ? 'scope' : 'category'}
+          from={from}
+          to={to}
+          scope={scope}
+          onClose={() => setDrill(null)}
+        />
+      )}
     </div>
   )
 }
