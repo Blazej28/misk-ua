@@ -57,10 +57,30 @@ async function saveOnServer(sub: PushSubscription) {
   if (!r.ok) throw new Error('Nie udało się zapisać powiadomień na serwerze')
 }
 
+const OFF_KEY = 'miska-push-off'
+
+/** Czy osoba wyłączyła powiadomienia na tym urządzeniu w Ustawieniach (domyślnie włączone). */
+export function pushOptedOut(): boolean {
+  try {
+    return localStorage.getItem(OFF_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function setOptedOut(off: boolean) {
+  try {
+    if (off) localStorage.setItem(OFF_KEY, '1')
+    else localStorage.removeItem(OFF_KEY)
+  } catch {
+    // bez pamięci przeglądarki
+  }
+}
+
 /** Prosi o zgodę (musi być po kliknięciu) i zapisuje tę przeglądarkę. */
 export async function enablePush(): Promise<PushState> {
   if (!supported()) return 'unsupported'
-  const perm = await Notification.requestPermission()
+  setOptedOut(false)
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
   if (perm === 'denied') return 'denied'
   if (perm !== 'granted') return 'off'
   const reg = await registerServiceWorker()
@@ -72,6 +92,40 @@ export async function enablePush(): Promise<PushState> {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) as BufferSource })
   await saveOnServer(sub)
   return 'on'
+}
+
+/** Wyłączenie w Ustawieniach: zapamiętuje wybór na tym urządzeniu i odpina przeglądarkę. */
+export async function turnOffPush(): Promise<void> {
+  setOptedOut(true)
+  await disablePush()
+}
+
+let autoAsked = false
+/**
+ * Powiadomienia domyślnie włączone: przy zgodzie przeglądarki zapisuje urządzenie po cichu,
+ * a gdy zgody jeszcze nie było – prosi o nią przy pierwszym kliknięciu w aplikacji
+ * (przeglądarki pokazują okienko „Zezwalaj” tylko po działaniu osoby). Raz na wejście.
+ */
+export function autoEnablePush(): () => void {
+  if (!supported() || pushOptedOut() || Notification.permission === 'denied') return () => {}
+  if (Notification.permission === 'granted') {
+    enablePush().catch(() => {})
+    return () => {}
+  }
+  if (autoAsked) return () => {}
+  const onGesture = () => {
+    cleanup()
+    if (autoAsked) return
+    autoAsked = true
+    enablePush().catch(() => {})
+  }
+  const cleanup = () => {
+    window.removeEventListener('click', onGesture, true)
+    window.removeEventListener('keydown', onGesture, true)
+  }
+  window.addEventListener('click', onGesture, true)
+  window.addEventListener('keydown', onGesture, true)
+  return cleanup
 }
 
 /** Wyłącza powiadomienia na tej przeglądarce (np. przy wylogowaniu). */

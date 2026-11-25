@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
 import { newSince, refreshUnreadMessages, titleWithCount, useUnreadMessages, type UnreadCounts } from '@/lib/messages/unread-store'
-import { setIconBadge, syncPush } from '@/lib/push/client'
+import { autoEnablePush, setIconBadge, syncPush } from '@/lib/push/client'
 
 /**
  * Ikona Wiadomości w nagłówku (widoczna też na telefonie): czerwona kropka z liczbą nieprzeczytanych
@@ -61,12 +61,17 @@ export function MessagesIndicator() {
   // service worker (powiadomienia push); push przy otwartym oknie odświeża licznik od razu
   useEffect(() => {
     syncPush().catch(() => {})
-    if (!('serviceWorker' in navigator)) return
+    // domyślnie włączone dla wszystkich; wyłączyć można w Ustawieniach › Powiadomienia
+    const stopAuto = autoEnablePush()
+    if (!('serviceWorker' in navigator)) return stopAuto
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === 'miska-push') refreshUnreadMessages()
     }
     navigator.serviceWorker.addEventListener('message', onMsg)
-    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
+    return () => {
+      stopAuto()
+      navigator.serviceWorker.removeEventListener('message', onMsg)
+    }
   }, [])
 
   const label = total > 0 ? `Wiadomości: ${total} nowe` : 'Wiadomości'

@@ -11,8 +11,8 @@ export interface PushPayload {
   title: string
   body: string
   url: string
-  /** liczba na ikonie aplikacji (nieprzeczytane + do podpisu) */
-  badge: number
+  /** liczba na ikonie aplikacji (nieprzeczytane + do podpisu); brak = bez zmiany licznika */
+  badge?: number
   tag?: string
 }
 
