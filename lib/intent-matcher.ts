@@ -134,18 +134,21 @@ export function clearPatternCache(): void {
  */
 export async function matchIntentFromPatterns(
   messageText: string,
-  patterns?: AIIntentPattern[]
+  patterns?: AIIntentPattern[],
+  opts?: { quiet?: boolean }
 ): Promise<IntentMatchResult> {
+  // quiet: bez logowania treści pytań (np. przeliczanie statystyk MiSKI)
+  const log = opts?.quiet ? () => {} : (...a: unknown[]) => console.log(...a)
   const normalizedMessage = normalizeText(messageText)
   const originalLower = messageText.toLowerCase().trim()
   
-  console.log('[intent-matcher] Matching message:', normalizedMessage.substring(0, 80))
+  log('[intent-matcher] Matching message:', normalizedMessage.substring(0, 80))
   
   // Get patterns from DB if not provided
   const activePatterns = patterns || await getAIPatterns()
   
   if (!activePatterns || activePatterns.length === 0) {
-    console.log('[intent-matcher] No active patterns found')
+    log('[intent-matcher] No active patterns found')
     return createUnknownResult()
   }
   
@@ -166,11 +169,11 @@ export async function matchIntentFromPatterns(
       if (normalizedMessage === normalizedPhrase) {
         score += 50
         matchedPhrases.push(phrase)
-        console.log('[intent-matcher] Exact phrase match:', phrase, '+50')
+        log('[intent-matcher] Exact phrase match:', phrase, '+50')
       } else if (normalizedMessage.includes(normalizedPhrase) && normalizedPhrase.length > 3) {
         score += 30
         matchedPhrases.push(phrase)
-        console.log('[intent-matcher] Partial phrase match:', phrase, '+30')
+        log('[intent-matcher] Partial phrase match:', phrase, '+30')
       }
     }
     
@@ -182,7 +185,7 @@ export async function matchIntentFromPatterns(
       if (normalizedMessage.includes(normalizedKeyword)) {
         score += 15
         matchedKeywords.push(keyword)
-        console.log('[intent-matcher] Keyword match:', keyword, '+15')
+        log('[intent-matcher] Keyword match:', keyword, '+15')
       } else {
         // Check for partial word match in multi-word keywords (+10)
         const keywordWords = normalizedKeyword.split(' ')
@@ -191,7 +194,7 @@ export async function matchIntentFromPatterns(
           if (matchCount >= keywordWords.length / 2) {
             score += 10
             matchedKeywords.push(keyword)
-            console.log('[intent-matcher] Partial keyword match:', keyword, '+10')
+            log('[intent-matcher] Partial keyword match:', keyword, '+10')
           }
         }
       }
@@ -236,7 +239,7 @@ export async function matchIntentFromPatterns(
     return createUnknownResult(activePatterns)
   }
   
-  console.log('[intent-matcher] Best match:', bestMatch.intentKey, 'confidence:', bestMatch.confidence)
+  log('[intent-matcher] Best match:', bestMatch.intentKey, 'confidence:', bestMatch.confidence)
   
   return bestMatch
 }
