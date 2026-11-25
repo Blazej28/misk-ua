@@ -139,14 +139,14 @@ function LoginInner() {
 
         <div className="relative flex w-full max-w-2xl flex-col items-center gap-[clamp(0.75rem,2.2vh,2rem)] text-center">
           {/* Logo z miękką poświatą */}
-          <div className="relative aspect-square w-[clamp(8rem,27vh,24rem)]">
+          <div className="relative aspect-[1135/808] w-[clamp(11rem,37vh,33rem)]">
             <div aria-hidden className="absolute inset-[8%] rounded-full bg-sky-200/35 blur-3xl" />
             <Image
-              src="/images/logo-soft.png"
+              src="/images/logo-miska-soft.png"
               alt="MiSKA – Moja Interaktywna Super Księgowa AI"
               fill
               priority
-              sizes="416px"
+              sizes="528px"
               className="relative object-contain drop-shadow-[0_20px_45px_rgba(56,189,248,0.25)]"
             />
           </div>
@@ -197,13 +197,13 @@ function LoginInner() {
         <div className="w-full max-w-[420px] space-y-6">
           {/* Logo na telefonie */}
           <div className="flex justify-center lg:hidden">
-            <div className="relative h-52 w-52 sm:h-60 sm:w-60">
+            <div className="relative aspect-[1135/808] w-64 sm:w-80">
               <Image
-                src="/images/logo-soft.png"
+                src="/images/logo-miska-soft.png"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 priority
-                sizes="208px"
+                sizes="320px"
                 className="object-contain"
               />
             </div>
