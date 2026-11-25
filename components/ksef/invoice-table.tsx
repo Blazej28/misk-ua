@@ -66,6 +66,9 @@ interface InvoiceTableProps {
   /** Gdy podane i niepuste: pod kategorią wybór zakresu prac */
   scopes?: CategoryRow[]
   onScopeChange?: (invoice: KsefImportedInvoice, scopeId: string | null) => void
+  /** Gdy podane i niepuste: wybór sklepu */
+  stores?: CategoryRow[]
+  onStoreChange?: (invoice: KsefImportedInvoice, storeId: string | null) => void
   /** Gdy podane: pod kategorią wybór projektu (pusto = koszt ogólny) z „+ Dodaj projekt…” */
   projects?: ProjectChoice[]
   onProjectChange?: (invoice: KsefImportedInvoice, projectId: string | null) => void
@@ -93,6 +96,8 @@ export function InvoiceTable({
   onCategoryChange,
   scopes,
   onScopeChange,
+  stores,
+  onStoreChange,
   projects,
   onProjectChange,
   onProjectCreate,
@@ -298,6 +303,9 @@ export function InvoiceTable({
           )}
           {!split && !!scopes?.length && !!onScopeChange && (
             <DictSelect items={scopes} value={invoice.scope_id} noneLabel="Bez zakresu" onChange={v => onScopeChange(invoice, v)} />
+          )}
+          {!!stores?.length && !!onStoreChange && (
+            <DictSelect items={stores} value={invoice.store_id} noneLabel="Bez sklepu" onChange={v => onStoreChange(invoice, v)} />
           )}
           {showProject && (
             <div className="w-[10rem]">

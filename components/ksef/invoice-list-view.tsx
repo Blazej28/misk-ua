@@ -109,6 +109,7 @@ export function InvoiceListView({
   const withProjects = withCategories && projectsOn
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [scopes, setScopes] = useState<CategoryRow[]>([])
+  const [stores, setStores] = useState<CategoryRow[]>([])
   const [category, setCategory] = useState(searchParams.get('kat') || 'all')
   // „Niezapłacone” na liście zakupów: grupy według kontrahenta, w grupie od najbliższego terminu
   const groupBySeller = withCategories && unpaid
@@ -183,6 +184,12 @@ export function InvoiceListView({
       .then(r => (r.ok ? r.json() : { categories: [] }))
       .then(d => {
         if (!off) setScopes(d.categories ?? [])
+      })
+      .catch(() => {})
+    fetch(`/api/invoicing/stores?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : { categories: [] }))
+      .then(d => {
+        if (!off) setStores(d.categories ?? [])
       })
       .catch(() => {})
     return () => {
@@ -264,6 +271,22 @@ export function InvoiceListView({
       if (category !== 'all') fetchInvoices(pagination.page)
     } catch (e) {
       setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: prev } : i)))
+      toast.error((e as Error).message)
+    }
+  }
+
+  const changeStore = async (invoice: KsefImportedInvoice, storeId: string | null) => {
+    const prev = invoice.store_id ?? null
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, store_id: storeId } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_id: storeId }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Nie zapisano sklepu')
+    } catch (e) {
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, store_id: prev } : i)))
       toast.error((e as Error).message)
     }
   }
@@ -631,6 +654,8 @@ export function InvoiceListView({
         onCategoryChange={withCategories ? changeCategory : undefined}
         scopes={withProjects ? scopes : undefined}
         onScopeChange={withProjects ? changeScope : undefined}
+        stores={withCategories ? stores : undefined}
+        onStoreChange={withCategories ? changeStore : undefined}
         projects={withProjects ? projects : undefined}
         onProjectChange={withProjects ? changeProject : undefined}
         onProjectCreate={withProjects ? createProjectFor : undefined}

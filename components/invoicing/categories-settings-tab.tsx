@@ -67,6 +67,21 @@ const TEXT = {
     pick: 'Wybierz zakres',
     what: 'co zrobić z zakresem',
   },
+  stores: {
+    base: '/api/invoicing/stores',
+    title: 'Sklepy',
+    one: 'sklep',
+    added: 'Dodano sklep',
+    deleted: 'Usunięto sklep',
+    archived: 'Zarchiwizowano sklep',
+    restored: 'Przywrócono sklep',
+    empty: 'Brak aktywnych sklepów.',
+    placeholder: 'Nowy sklep, np. Castorama',
+    inUse: (n: string) => `Sklep „${n}” jest używany`,
+    replace: 'Zamień na inny sklep i usuń',
+    pick: 'Wybierz sklep',
+    what: 'co zrobić ze sklepem',
+  },
 } as const
 
 export function CategoriesSettingsTab({
@@ -76,8 +91,8 @@ export function CategoriesSettingsTab({
 }: {
   companyId: string
   readOnly?: boolean
-  /** categories: kategorie kosztów (z rozłożeniem kosztu); scopes: zakresy prac */
-  kind?: 'categories' | 'scopes'
+  /** categories: kategorie kosztów (z rozłożeniem kosztu); scopes: zakresy prac; stores: sklepy */
+  kind?: 'categories' | 'scopes' | 'stores'
 }) {
   const T = TEXT[kind]
   const isCat = kind === 'categories'

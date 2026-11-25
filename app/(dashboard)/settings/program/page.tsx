@@ -74,6 +74,13 @@ export default function ProgramSettingsPage() {
             <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
             <CategoriesSettingsTab companyId={activeCompany.id} />
           </section>
+          <section id="sklepy" className="scroll-mt-20 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Sklepy</h2>
+              <p className="text-sm text-muted-foreground">Skąd był zakup. Gdy lista jest pusta, wybór sklepu nie pojawia się na fakturach.</p>
+            </div>
+            <CategoriesSettingsTab companyId={activeCompany.id} kind="stores" />
+          </section>
         </>
       )}
       {activeCompany && isAdmin && moduleOn(access, 'projects') && (

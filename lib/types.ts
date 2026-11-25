@@ -1619,6 +1619,7 @@ export interface KsefImportedInvoice {
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
   scope_id?: string | null // zakres prac (invoice_scopes)
+  store_id?: string | null // sklep (invoice_stores)
   project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)
   cost_split?: boolean // „KILKA”: projekt i kategoria przypisane do każdej pozycji osobno (invoice_line_allocations)
   
