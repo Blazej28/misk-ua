@@ -76,7 +76,7 @@ export default function HrDocumentsPage() {
   }, [load])
 
   const person = useMemo(() => new Map(workers.map(w => [w.id, `${w.last_name} ${w.first_name}`])), [workers])
-  const open = docs.filter(x => x.important && !x.handled_at).sort((a, b) => (a.ai_deadline ?? '9999').localeCompare(b.ai_deadline ?? '9999'))
+  const open = docs.filter(x => x.important && !x.handled_at && x.kind !== 'contract' && x.kind !== 'annex').sort((a, b) => (a.ai_deadline ?? '9999').localeCompare(b.ai_deadline ?? '9999'))
   const list = docs.filter(
     x =>
       (kind === 'all' || x.kind === kind) &&
@@ -219,7 +219,13 @@ export default function HrDocumentsPage() {
                       </Select>
                       {x.kind === 'contract' && x.signed && <Badge variant="outline" className="text-green-700 dark:text-green-400">podpisana</Badge>}
                       {x.important && x.handled_at && <Badge variant="secondary">załatwione {d(x.handled_at)}</Badge>}
-                      {x.ai_deadline && !x.handled_at && <Badge variant="outline">termin {d(x.ai_deadline)}</Badge>}
+                      {x.ai_deadline && (x.kind === 'contract' || x.kind === 'annex') ? (
+                        <Badge variant="outline" className={x.ai_deadline < todayIso() ? 'text-muted-foreground' : ''}>
+                          {x.ai_deadline < todayIso() ? 'umowa wygasła' : 'umowa do'} {d(x.ai_deadline)}
+                        </Badge>
+                      ) : (
+                        x.ai_deadline && !x.handled_at && <Badge variant="outline">termin {d(x.ai_deadline)}</Badge>
+                      )}
                     </div>
                     <button className="flex max-w-full items-center gap-1.5 text-left text-sm text-muted-foreground hover:underline" onClick={() => show(x.id)}>
                       <FileText className="h-4 w-4 shrink-0 text-blue-600" />

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
-import { readHrDocument } from '@/lib/hr/contracts/ai'
+import { docDeadline, readHrDocument } from '@/lib/hr/contracts/ai'
 import { contractUpdate, matchWorker } from '@/lib/hr/contracts/sign'
 import { KINDS } from '@/lib/hr/documents/kinds'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
@@ -94,8 +94,8 @@ export async function POST(request: NextRequest) {
     const a = (body.analysis ?? {}) as Record<string, unknown>
     const actions = Array.isArray(a.actions) ? a.actions.filter((x): x is string => typeof x === 'string').map(x => x.slice(0, 300)).slice(0, 6) : []
     const summary = typeof a.summary === 'string' ? a.summary.slice(0, 600) || null : null
-    const deadline = isoOrNull(a.deadline)
-    const important = a.important === true
+    const f0 = (body.fields ?? {}) as Record<string, unknown>
+    const { deadline, important } = docDeadline(kind, { deadline: isoOrNull(a.deadline), important: a.important === true, contract_end: isoOrNull(f0.contract_end) })
     const { data: doc, error: docErr } = await supabase
       .from('attendance_worker_documents')
       .insert({

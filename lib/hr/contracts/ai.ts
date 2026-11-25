@@ -14,6 +14,15 @@ export type HrDocKind = (typeof HR_DOC_KINDS)[number]
 /** Pisma, o których od razu powiadamiamy księgową (wpływają na wynagrodzenie, ZUS albo terminy). */
 export const ALWAYS_IMPORTANT: HrDocKind[] = ['garnishment', 'termination', 'sick_leave']
 
+/**
+ * Umowa i aneks to nie „pismo do obsługi”: ich datą jest koniec obowiązywania umowy (nie termin
+ * zgłoszenia do ZUS ani inny krok z listy), a pilnowaniem zajmuje się stan podpisu i przypomnienia o końcu umowy.
+ */
+export function docDeadline(kind: string, d: { deadline?: string | null; important?: boolean; contract_end?: string | null }) {
+  if (kind === 'contract' || kind === 'annex') return { deadline: d.contract_end ?? null, important: false }
+  return { deadline: d.deadline ?? null, important: !!d.important }
+}
+
 const MODELS = [process.env.HR_CONTRACT_AI_MODEL, process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5'].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
@@ -118,8 +127,11 @@ export function toHrReading(raw: unknown): HrContractReading | null {
     doc_kind: a.doc_kind,
     summary: str(a.summary, 600),
     actions: a.actions.map(x => str(x, 300)).filter((x): x is string => !!x).slice(0, 6),
-    deadline: isoDate(a.deadline),
-    important: a.important || ALWAYS_IMPORTANT.includes(a.doc_kind),
+    ...docDeadline(a.doc_kind, {
+      deadline: isoDate(a.deadline),
+      important: a.important || ALWAYS_IMPORTANT.includes(a.doc_kind),
+      contract_end: isoDate(a.contract_end) && (!isoDate(a.contract_start) || isoDate(a.contract_end)! >= isoDate(a.contract_start)!) ? isoDate(a.contract_end) : null,
+    }),
     first_name: str(a.first_name, 100),
     last_name: str(a.last_name, 100),
     pesel: pesel.length === 11 ? pesel : null,

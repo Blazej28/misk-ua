@@ -170,3 +170,23 @@ describe('kto może generować i wgrywać umowy', async () => {
     }
   })
 })
+
+describe('data umowy na karcie dokumentu', () => {
+  it('umowa: datą jest koniec umowy, nie termin zgłoszenia do ZUS, i nie trafia do „Do obsługi”', () => {
+    const r = toHrReading({
+      doc_kind: 'contract',
+      contract_start: '2026-07-22',
+      contract_end: '2026-12-31',
+      deadline: '2026-07-29',
+      important: true,
+      actions: ['Zgłoś zleceniobiorcę do ZUS w 7 dni'],
+    })!
+    expect(r.deadline).toBe('2026-12-31')
+    expect(r.important).toBe(false)
+    expect(r.actions).toHaveLength(1)
+  })
+  it('umowa bezterminowa nie ma daty, pismo komornicze zachowuje swój termin', () => {
+    expect(toHrReading({ doc_kind: 'contract', contract_start: '2026-07-22', deadline: '2026-07-29' })!.deadline).toBeNull()
+    expect(toHrReading({ doc_kind: 'garnishment', deadline: '2026-12-01', contract_end: '2027-01-01' })!).toMatchObject({ deadline: '2026-12-01', important: true })
+  })
+})

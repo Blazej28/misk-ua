@@ -221,7 +221,14 @@ export async function PATCH(request: NextRequest) {
   if (auth.error) return auth.error
   const patch: Record<string, unknown> = {}
   if (typeof body.handled === 'boolean') Object.assign(patch, { handled_at: body.handled ? new Date().toISOString() : null, handled_by: body.handled ? auth.access.user.id : null })
-  if (typeof body.kind === 'string' && KINDS.includes(body.kind)) patch.kind = body.kind
+  if (typeof body.kind === 'string' && KINDS.includes(body.kind)) {
+    patch.kind = body.kind
+    // umowa nie jest pismem „do obsługi”; jej datą jest koniec umowy z kartoteki
+    if (body.kind === 'contract' || body.kind === 'annex') {
+      const { data: w } = await createServiceRoleClient().from('attendance_workers').select('contract_end').eq('id', g.doc.worker_id as string).maybeSingle()
+      Object.assign(patch, { important: false, ai_deadline: (w?.contract_end as string | null) ?? null })
+    }
+  }
   if (!Object.keys(patch).length) return jsonError(400, 'Brak zmian')
   const { data, error } = await createServiceRoleClient().from('attendance_worker_documents').update(patch).eq('id', g.doc.id).select(DOC_COLUMNS).single()
   if (error) return jsonError(500, 'Nie udało się zapisać zmian')
