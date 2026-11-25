@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({
       total,
+      projectsOn,
       count: rows.length,
       invoices: rows.map(r => ({ ...r, projects: r.project_ids.map(id => names.get(id) ?? 'Projekt') })),
     })

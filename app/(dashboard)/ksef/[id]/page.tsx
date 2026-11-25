@@ -73,6 +73,7 @@ export default function KsefInvoicePreviewPage({
   const { id } = use(params)
   const sp = use(searchParams)
   const fromInvoices = sp.from === 'invoices'
+  const fromReports = sp.from === 'reports'
   const router = useRouter()
   // Dokładny adres listy (zakładka, miesiąc, strona), z której otwarto fakturę
   const backHref =
@@ -80,7 +81,9 @@ export default function KsefInvoicePreviewPage({
       ? sp.back
       : fromInvoices
         ? '/invoices?tab=purchases'
-        : '/ksef'
+        : fromReports
+          ? '/client/reports'
+          : '/ksef'
   const goBack = (e: React.MouseEvent) => {
     // Jeden krok wstecz w historii — wraca do listy w tym samym stanie
     if (window.history.length > 1 && sp.back) {
@@ -135,7 +138,7 @@ export default function KsefInvoicePreviewPage({
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button variant="ghost" className="-ml-2" asChild>
           <Link href={backHref} onClick={goBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : 'Faktury z KSeF'}
+            <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : fromReports ? 'Zestawienia' : 'Faktury z KSeF'}
           </Link>
         </Button>
         <div className="flex gap-2">
