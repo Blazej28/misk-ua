@@ -355,6 +355,15 @@ export function AppSidebar() {
     setOpenClientGroups(prev =>
       open ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(g => g !== id),
     )
+    // Grupa na dole menu (np. Kadry i płace) rozwijała się poza widocznym obszarem i wyglądało,
+    // jakby kliknięcie nic nie robiło. Po rozwinięciu przewijamy menu tak, żeby było widać jej pozycje.
+    if (open && typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        document
+          .querySelector(`[data-nav-group="${id}"]`)
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      }, 60)
+    }
   }
 
   return (
@@ -420,7 +429,7 @@ export function AppSidebar() {
                       open={isOpen}
                       onOpenChange={(open) => toggleClientGroup(group.id, open)}
                     >
-                      <SidebarMenuItem>
+                      <SidebarMenuItem data-nav-group={group.id}>
                         <CollapsibleTrigger asChild>
                           <SidebarMenuButton
                             className="nav-item nav-group"
@@ -492,7 +501,7 @@ export function AppSidebar() {
                       open={isOpen}
                       onOpenChange={(open) => toggleClientGroup(group.id, open)}
                     >
-                      <SidebarMenuItem>
+                      <SidebarMenuItem data-nav-group={group.id}>
                         <CollapsibleTrigger asChild>
                           <SidebarMenuButton
                             className="nav-item nav-group"
