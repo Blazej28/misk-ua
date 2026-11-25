@@ -124,6 +124,8 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   exemption_type: string | null
   exemption_basis: string | null
   split_payment: boolean
+  /** 'pl' albo 'pl-de' (faktura dwujęzyczna) */
+  doc_language?: string | null
   reverse_charge: boolean
   cash_method: boolean
   self_billing?: boolean

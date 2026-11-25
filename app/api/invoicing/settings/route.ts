@@ -10,6 +10,7 @@ import {
   type NumberReset,
 } from '@/lib/invoicing/numbering'
 import { normalizeBdo } from '@/lib/invoicing/bdo'
+import { cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
 import { detectFromKsef, previewNextNumber, usedSeqFloor } from '@/lib/invoicing/ksef-numbering'
 import { numberingContext, seriesOptions } from '@/lib/invoicing/number-series'
 
@@ -28,6 +29,7 @@ const DEFAULTS = {
   seller_phone: null as string | null,
   seller_country: 'PL',
   bdo_number: null as string | null,
+  invoice_language: 'pl' as string,
 }
 
 /** GET /api/invoicing/settings?company_id=… — ustawienia, konta bankowe i dane sprzedawcy. */
@@ -142,6 +144,7 @@ export async function PUT(request: NextRequest) {
     seller_phone: str(body.seller_phone),
     seller_country: (str(body.seller_country) ?? 'PL').toUpperCase().slice(0, 2),
     bdo_number: bdo.value,
+    invoice_language: cleanInvoiceLanguage(body.invoice_language),
     updated_at: new Date().toISOString(),
   }
   const supabase = createServiceRoleClient()

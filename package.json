@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/i18n-catalog.mjs --if-vercel && next build",
+    "i18n:catalog": "node scripts/i18n-catalog.mjs",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n:dict": "node scripts/i18n-dict.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

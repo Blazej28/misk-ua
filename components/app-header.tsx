@@ -15,6 +15,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Separator } from '@/components/ui/separator'
 import { CompanySwitcher } from '@/components/company-switcher'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { LanguageSwitcher } from '@/components/language-switcher'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
@@ -58,6 +59,9 @@ export function AppHeader() {
         </kbd>
       </div>
       
+      {/* Język programu */}
+      <LanguageSwitcher />
+
       {/* Theme Toggle */}
       <ThemeToggle />
       

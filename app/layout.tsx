@@ -5,6 +5,7 @@ import { AuthProvider } from '@/lib/auth'
 import { ThemeProvider } from '@/lib/theme-provider'
 import { ThemeVariantProvider } from '@/components/theme-variant-provider'
 import { Toaster } from '@/components/ui/sonner'
+import { LanguageProvider } from '@/components/language-provider'
 import './globals.css'
 
 const inter = Inter({ 
@@ -37,8 +38,10 @@ export default function RootLayout({
         <ThemeVariantProvider>
           <AuthProvider>
             <ThemeProvider>
-              {children}
-              <Toaster richColors position="top-right" />
+              <LanguageProvider>
+                {children}
+                <Toaster richColors position="top-right" />
+              </LanguageProvider>
             </ThemeProvider>
           </AuthProvider>
         </ThemeVariantProvider>

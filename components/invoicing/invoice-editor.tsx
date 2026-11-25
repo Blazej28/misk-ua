@@ -28,6 +28,7 @@ interface Settings {
   default_place_of_issue: string | null
   default_calc_from: CalcFrom
   default_notes: string | null
+  invoice_language?: string | null
 }
 interface BankAccount {
   id: string
@@ -82,6 +83,8 @@ type Form = {
   correction_reason: string
   /** Seria numeracji (wzór); pusty = główna */
   number_pattern: string
+  /** Język faktury: 'pl' albo dwujęzyczna 'pl-de' */
+  doc_language: string
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -187,6 +190,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     correction_type: 'amount',
     correction_reason: '',
     number_pattern: '',
+    doc_language: 'pl',
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
   const isCorrection = !!correctId || existing?.kind === 'KOR'
@@ -253,6 +257,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
 
         const fromInvoice = (inv: SalesInvoice): Partial<Form> => ({
           number_pattern: s((inv as { number_pattern?: string | null }).number_pattern),
+          doc_language: inv.doc_language === 'pl-de' ? 'pl-de' : 'pl',
           sale_date: s(inv.sale_date),
           place_of_issue: s(inv.place_of_issue),
           payment_method: inv.payment_method,
@@ -339,6 +344,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
             calc_from: fromAdvanceId ? p.calc_from : st.settings.default_calc_from,
             notes: fromAdvanceId ? p.notes : st.settings.default_notes ?? '',
+            doc_language: fromAdvanceId ? p.doc_language : st.settings.invoice_language === 'pl-de' ? 'pl-de' : 'pl',
             bank_account_id: fromAdvanceId && p.bank_account_id ? p.bank_account_id : def?.id ?? '',
           }))
         }
@@ -802,6 +808,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox checked={f.self_billing} onCheckedChange={v => set('self_billing', !!v)} />
               Samofakturowanie (fakturę wystawia nabywca)
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={f.doc_language === 'pl-de'} onCheckedChange={v => set('doc_language', v ? 'pl-de' : 'pl')} />
+              Faktura dwujęzyczna: polski i niemiecki (etykiety pól w obu językach, np. „Sprzedawca / Verkäufer”)
             </label>
             {items.some(i => i.vat_rate === 'marza') && (
               <div className="space-y-1.5 sm:col-span-2">
