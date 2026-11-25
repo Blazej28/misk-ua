@@ -6,6 +6,7 @@ import { ArrowLeft, Building2, ChevronDown, ChevronRight, Clock, Loader2, MouseP
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { ActionsList, Coverage, formatDuration, type ActionItem, type CatalogData } from './coverage'
 
 interface PanelTop {
   path: string
@@ -48,7 +49,9 @@ interface Data {
   companies: CompanyRow[]
   users: UserRow[]
   panels: PanelRow[]
-  perUser: { user_id: string; panels: PanelRow[] }[]
+  perUser: { user_id: string; panels: PanelRow[]; actions: ActionItem[] }[]
+  actions: ActionItem[]
+  catalog: CatalogData
 }
 
 const ROLE: Record<string, string> = {
@@ -61,14 +64,6 @@ const ROLE: Record<string, string> = {
   client: 'klient',
 }
 
-function formatDuration(sec: number): string {
-  if (!sec) return '0 min'
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  if (h) return `${h} h ${m} min`
-  if (m) return `${m} min`
-  return `${sec} s`
-}
 
 
 function PanelList({
@@ -282,6 +277,34 @@ export default function AktywnoscPage() {
             </CardContent>
           </Card>
 
+          <Card className="border-zinc-800 bg-zinc-900">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base text-zinc-100">
+                Co jest używane, a co nie{companyLabel ? ` · ${companyLabel}` : ''}{userLabel ? ` · ${userLabel}` : ''}
+              </CardTitle>
+              <p className="text-xs text-zinc-400">
+                Wszystkie panele z menu i ich zakładki, także te, na które nikt nie wszedł. Na czerwono to, czego w wybranym okresie nie użyto.
+              </p>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-4">
+              <Coverage panels={data.panels} catalog={data.catalog} />
+            </CardContent>
+          </Card>
+
+          <Card className="border-zinc-800 bg-zinc-900">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base text-zinc-100">
+                Najczęściej klikane przyciski{companyLabel ? ` · ${companyLabel}` : ''}{userLabel ? ` · ${userLabel}` : ''}
+              </CardTitle>
+              <p className="text-xs text-zinc-400">
+                Które funkcje na panelach są faktycznie uruchamiane (np. „Dodaj fakturę”, „Eksport JPK”). Napisy z kwotami, datami i numerami nie są zapisywane.
+              </p>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-4">
+              <ActionsList actions={data.actions} />
+            </CardContent>
+          </Card>
+
           {!company && (
             <Card className="border-zinc-800 bg-zinc-900">
               <CardHeader className="pb-2">
@@ -392,6 +415,27 @@ export default function AktywnoscPage() {
                     </CardHeader>
                     <CardContent className="space-y-1 p-2 sm:p-4">
                       <PanelList panels={pu.panels} open={open} toggle={toggle} keyPrefix={`${pu.user_id}:`} showUsers={false} />
+                      {pu.actions.length > 0 && (
+                        <div className="mt-3 border-t border-zinc-800 pt-3">
+                          <div className="mb-2 text-xs font-semibold text-zinc-400">Najczęściej klikane przyciski</div>
+                          <ActionsList actions={pu.actions} showUsers={false} />
+                        </div>
+                      )}
+                      <div className="mt-3 border-t border-zinc-800 pt-3">
+                        <button
+                          type="button"
+                          className="flex items-center gap-1 text-xs font-semibold text-zinc-400 hover:text-zinc-200"
+                          onClick={() => toggle(`unused:${pu.user_id}`)}
+                        >
+                          {open[`unused:${pu.user_id}`] ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          Czego ta osoba nie używa
+                        </button>
+                        {open[`unused:${pu.user_id}`] && (
+                          <div className="mt-2">
+                            <Coverage panels={pu.panels} catalog={data.catalog} compact />
+                          </div>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 )

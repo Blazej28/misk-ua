@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeActivityPath, normalizeTabLabel } from '@/lib/activity/path'
+import { normalizeActionLabel, normalizeActivityPath, normalizeTabLabel } from '@/lib/activity/path'
 
 describe('statystyki aktywności: ścieżki i zakładki', () => {
   it('zamienia identyfikatory na :id', () => {
@@ -15,5 +15,14 @@ describe('statystyki aktywności: ścieżki i zakładki', () => {
     expect(normalizeTabLabel('Do zatwierdzenia (3)')).toBe('Do zatwierdzenia')
     expect(normalizeTabLabel('PIT-11')).toBe('PIT-11')
     expect(normalizeTabLabel(null)).toBe('')
+  })
+  it('napisy przycisków bez danych', () => {
+    expect(normalizeActionLabel(' Dodaj fakturę ')).toBe('Dodaj fakturę')
+    expect(normalizeActionLabel('Eksport JPK_V7')).toBe('Eksport JPK_V7')
+    expect(normalizeActionLabel('Zapłać 1 234,56 zł')).toBe('')
+    expect(normalizeActionLabel('FV 2026/11/003')).toBe('')
+    expect(normalizeActionLabel('jan@firma.pl')).toBe('')
+    expect(normalizeActionLabel('×')).toBe('')
+    expect(normalizeActionLabel('Zakładka › Podzakładka')).toBe('Zakładka › Podzakładka')
   })
 })

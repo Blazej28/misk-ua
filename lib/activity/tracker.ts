@@ -1,6 +1,6 @@
 'use client'
 
-import { normalizeActivityPath, normalizeTabLabel } from './path'
+import { normalizeActionLabel, normalizeActivityPath, normalizeTabLabel } from './path'
 
 /**
  * Licznik aktywności w przeglądarce: ile razy ktoś wszedł na panel/zakładkę
@@ -30,6 +30,11 @@ let lastTick = 0
 let lastInput = 0
 let carryMs = 0
 const pending = new Map<string, Row>()
+/** Kliknięcia w przyciski: firma|panel|napis → liczba. */
+const actions = new Map<string, { company_id: string | null; path: string; action: string; clicks: number }>()
+/** Zakładki widoczne na panelach (także nieklikane) – katalog do listy „nieużywane”. */
+const catalog = new Map<string, Set<string>>()
+const catalogSent = new Set<string>()
 let timers: number[] = []
 
 const keyOf = () => `${companyId ?? ''}|${path}|${tab}`
@@ -71,8 +76,12 @@ export function flushActivity(useBeacon = false) {
   tick()
   const rows = [...pending.values()].filter(r => r.visits > 0 || r.seconds > 0)
   pending.clear()
-  if (!rows.length) return
-  const body = JSON.stringify({ rows })
+  const acts = [...actions.values()]
+  actions.clear()
+  const cat = [...catalog.entries()].map(([p, tabs]) => ({ path: p, tabs: [...tabs] }))
+  catalog.clear()
+  if (!rows.length && !acts.length && !cat.length) return
+  const body = JSON.stringify({ rows, actions: acts, catalog: cat })
   try {
     if (useBeacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/activity', new Blob([body], { type: 'application/json' }))
@@ -136,16 +145,32 @@ export function startActivityTracking(): () => void {
     }
   }
   const onHide = () => flushActivity(true)
+  const onClick = (e: MouseEvent) => {
+    const target = e.target as Element | null
+    const el = target?.closest?.('button, [role="button"], [role="menuitem"], a[data-track-label]') as HTMLElement | null
+    if (!el || !path) return
+    // pomijamy zakładki, menu boczne, nagłówek i wiersze list (tam napis to zwykle dane, np. nazwa kontrahenta)
+    if (el.closest('[data-slot="tabs-trigger"], [data-sidebar], header, tr, [role="row"], [role="option"], [data-no-track]')) return
+    if (!el.closest('main, [role="dialog"], [role="alertdialog"], [role="menu"]')) return
+    const label = normalizeActionLabel(el.dataset.trackLabel || el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '')
+    if (!label) return
+    const k = `${companyId ?? ''}|${path}|${label}`
+    const a = actions.get(k) ?? { company_id: companyId, path, action: label, clicks: 0 }
+    a.clicks += 1
+    actions.set(k, a)
+  }
   const evs = ['pointerdown', 'keydown', 'scroll', 'wheel', 'touchstart', 'mousemove'] as const
   evs.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }))
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('pagehide', onHide)
+  document.addEventListener('click', onClick, { capture: true })
   timers = [window.setInterval(tick, TICK_MS), window.setInterval(() => flushActivity(false), SEND_MS)]
   return () => {
     flushActivity(true)
     evs.forEach(e => window.removeEventListener(e, onInput, { capture: true }))
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', onHide)
+    document.removeEventListener('click', onClick, { capture: true })
     timers.forEach(t => window.clearInterval(t))
     timers = []
     enabled = false
@@ -154,25 +179,62 @@ export function startActivityTracking(): () => void {
   }
 }
 
-/**
- * Zakładki (komponent Tabs): liczymy tylko główne zakładki strony,
- * nie te w okienkach dialogowych ani zagnieżdżone.
- */
+/** Zakładki: główne zakładki strony i zagnieżdżone („Zakładka › Podzakładka”), bez okienek dialogowych. */
+const TABS = '[data-slot="tabs"]'
+const ownTriggers = (el: HTMLElement, sel = '') =>
+  Array.from(el.querySelectorAll<HTMLElement>(`[data-slot="tabs-trigger"]${sel}`)).filter(t => t.closest(TABS) === el)
+const triggerLabel = (t: HTMLElement) => normalizeTabLabel(t.dataset.trackLabel || t.textContent || '')
+const activeLabel = (el: HTMLElement) => {
+  const t = ownTriggers(el, '[data-state="active"]')[0]
+  return t ? triggerLabel(t) : ''
+}
+/** Najbliższe zakładki zagnieżdżone w aktywnej treści (nieaktywne treści Radix nie renderuje). */
+const nestedTabs = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll<HTMLElement>(TABS)).find(n => n.parentElement?.closest(TABS) === el) ?? null
+
+function topTabs(el: HTMLElement): HTMLElement {
+  let top = el
+  for (let p = el.parentElement?.closest<HTMLElement>(TABS); p && p.closest('main'); p = p.parentElement?.closest<HTMLElement>(TABS)) top = p
+  return top
+}
+
 export function reportTabsElement(el: HTMLElement | null, active: boolean) {
   if (!el || !enabled) return
   if (el.closest('[role="dialog"],[role="alertdialog"]')) return
   if (!el.closest('main')) return
-  if (el.parentElement?.closest('[data-slot="tabs"]')) return
+  const nested = !!el.parentElement?.closest(TABS)
   if (!active) {
+    if (nested) return
     // zakładki zniknęły (np. przejście na inny panel): bez nowego wejścia
     tick()
     tab = ''
     return
   }
-  const triggers = Array.from(el.querySelectorAll<HTMLElement>('[data-slot="tabs-trigger"][data-state="active"]')).filter(
-    t => t.closest('[data-slot="tabs"]') === el,
-  )
-  const t = triggers[0]
-  if (!t) return
-  setActivityTab(t.dataset.trackLabel || t.textContent || '')
+  if (!path) return
+
+  // pełna ścieżka zakładek od najwyższej do najgłębszej aktywnej
+  const chain: string[] = []
+  const prefixOf = new Map<HTMLElement, string>()
+  for (let cur: HTMLElement | null = topTabs(el); cur && chain.length < 4; cur = nestedTabs(cur)) {
+    prefixOf.set(cur, chain.join(' › '))
+    const l = activeLabel(cur)
+    if (!l) break
+    chain.push(l)
+  }
+
+  // katalog: wszystkie zakładki widocznych poziomów (także nieklikane)
+  for (const [lvl, prefix] of prefixOf) {
+    for (const t of ownTriggers(lvl)) {
+      const name = triggerLabel(t)
+      if (!name) continue
+      const label = normalizeTabLabel(prefix ? `${prefix} › ${name}` : name)
+      const k = `${path}|${label}`
+      if (catalogSent.has(k)) continue
+      catalogSent.add(k)
+      const set = catalog.get(path) ?? new Set<string>()
+      set.add(label)
+      catalog.set(path, set)
+    }
+  }
+  if (chain.length) setActivityTab(chain.join(' › '))
 }

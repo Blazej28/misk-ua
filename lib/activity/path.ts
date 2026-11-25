@@ -25,12 +25,24 @@ export function normalizeActivityPath(raw: string): string | null {
   return '/' + segs.join('/')
 }
 
-/** Nazwa zakładki: bez liczników na końcu („Faktury 12” → „Faktury”), maks. 60 znaków. */
+/** Nazwa zakładki: bez liczników na końcu („Faktury 12” → „Faktury”), maks. 120 znaków. */
 export function normalizeTabLabel(raw: string | null | undefined): string {
   return (raw || '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/(\s+\(?\d+\)?)+$/, '')
     .trim()
-    .slice(0, 60)
+    .slice(0, 120)
+}
+
+/**
+ * Napis przycisku do statystyk kliknięć. Pomijamy napisy, które mogą zawierać dane
+ * (kwoty, daty, numery dokumentów, e-maile) i zbyt długie – liczymy funkcje, nie treść.
+ */
+export function normalizeActionLabel(raw: string | null | undefined): string {
+  const t = normalizeTabLabel(raw).slice(0, 60)
+  if (t.length < 2 || t.length > 40) return ''
+  if (/@|\d{3,}|\d+[.,:/-]\d+|zł|PLN|EUR/i.test(t)) return ''
+  if (!/\p{L}/u.test(t)) return ''
+  return t
 }
