@@ -1,9 +1,11 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Printer, Undo2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Undo2 } from 'lucide-react'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
+import { safeFilePart } from '@/lib/invoicing/print-name'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -22,6 +24,7 @@ interface Data {
 /** Protokół od protokolanta w firmie: podgląd, zatwierdzenie z fakturą albo odesłanie do poprawy. */
 export default function SiteProtocolPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const docRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -73,9 +76,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         <SiteProtocolStatusBadge status={p.status} invoiced={data.invoice?.status === 'issued'} />
         {data.writer && <span className="text-sm text-muted-foreground">sporządził: {data.writer.name}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => window.print()}>
-            <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
-          </Button>
+          <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           {p.signed_file && (
             <Button variant="outline" asChild>
               <a href={`/api/invoicing/site-protocols/${id}/file?download=1`}>
@@ -112,7 +113,9 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół ponownie.
         </p>
       )}
-      <SiteProtocolDocument p={p} className="border" />
+      <div ref={docRef}>
+        <SiteProtocolDocument p={p} className="border" />
+      </div>
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent>
           <DialogHeader>

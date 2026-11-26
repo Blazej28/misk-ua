@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, Loader2, Printer } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
+import { safeFilePart } from '@/lib/invoicing/print-name'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,6 +30,7 @@ const pl = (iso: string) => iso.split('-').reverse().join('.')
 
 export default function DemandLetterPage() {
   const { id } = useParams<{ id: string }>()
+  const docRef = useRef<HTMLDivElement>(null)
   const [inv, setInv] = useState<any>(null)
   const [date, setDate] = useState(today())
   const [deadlineDays, setDeadlineDays] = useState(7)
@@ -94,9 +97,9 @@ export default function DemandLetterPage() {
           </Button>
           <h1 className="text-2xl font-bold">Wezwanie do zapłaty · {inv.number}</h1>
         </div>
-        <Button onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <PrintPdfButtons target={docRef} fileName={`Wezwanie_${safeFilePart(inv.number)}`} />
+        </div>
       </div>
 
       <Card className="print:hidden">
@@ -143,7 +146,7 @@ export default function DemandLetterPage() {
         </CardContent>
       </Card>
 
-      <div className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div ref={docRef} className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <div className="flex justify-between gap-6">
           <div>
             <div className="font-semibold">{seller.name}</div>

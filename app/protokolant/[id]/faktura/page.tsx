@@ -1,16 +1,18 @@
 'use client'
 
-import { use, useEffect, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Printer } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { Button } from '@/components/ui/button'
-import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
+import { invoiceFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 
 /** Faktura wystawiona przez firmę do protokołu protokolanta (podgląd, wydruk, PDF). */
 export default function ProtocolistInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const docRef = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<{ invoice: SalesInvoice; items: SalesInvoiceItem[]; app_footer?: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -35,11 +37,13 @@ export default function ProtocolistInvoicePage({ params }: { params: Promise<{ i
             <ArrowLeft className="mr-1.5 h-4 w-4" /> Protokół
           </Link>
         </Button>
-        <Button size="sm" onClick={() => printWithFileName(invoiceFileName(inv.number, inv.buyer_name))}>
-          <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <PrintPdfButtons size="sm" target={docRef} fileName={invoiceFileName(inv.number, inv.buyer_name)} />
+        </div>
       </div>
-      <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
+      <div ref={docRef}>
+        <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
+      </div>
     </div>
   )
 }

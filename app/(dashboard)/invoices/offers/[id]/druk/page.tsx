@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, Loader2, Printer } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/components/invoicing/api'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
+import { invoiceFileName } from '@/lib/invoicing/print-name'
 import { amountInWords, calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import type { Offer } from '@/lib/invoicing/offers'
@@ -27,6 +29,8 @@ const qty = (v: string) => Number(v).toLocaleString('pl-PL', { maximumFractionDi
 export default function OfferPrintPage() {
   const { id } = useParams<{ id: string }>()
   const [data, setData] = useState<{ offer: Offer; seller: Seller; seller_logo: string | null } | null>(null)
+
+  const docRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     api<{ offer: Offer; seller: Seller; seller_logo: string | null }>(`/api/invoicing/offers/${id}`)
@@ -57,12 +61,12 @@ export default function OfferPrintPage() {
           </Button>
           <h1 className="text-2xl font-bold">Oferta {o.number}</h1>
         </div>
-        <Button onClick={() => window.print()}>
-          <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <PrintPdfButtons target={docRef} fileName={`Oferta_${invoiceFileName(o.number, o.buyer_name)}`} />
+        </div>
       </div>
 
-      <div className="mx-auto max-w-[210mm] bg-white p-10 text-[12.5px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div ref={docRef} className="mx-auto max-w-[210mm] bg-white p-10 text-[12.5px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <div className="flex items-start justify-between gap-6">
           <div>
             {seller_logo && (

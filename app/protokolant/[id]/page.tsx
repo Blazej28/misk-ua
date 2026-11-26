@@ -1,9 +1,11 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, FileText, Loader2, Pencil, Printer, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, FileText, Loader2, Pencil, Send, Trash2 } from 'lucide-react'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
+import { safeFilePart } from '@/lib/invoicing/print-name'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -23,6 +25,7 @@ interface Data {
 /** Własny protokół protokolanta: podgląd, wydruk, poprawki (do zatwierdzenia przez firmę) i faktura. */
 export default function ProtocolistProtocolPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const docRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -102,9 +105,7 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
             </Button>
           )}
           {!editing && (
-            <Button variant="outline" onClick={() => window.print()}>
-              <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
-            </Button>
+            <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           )}
           {editable && !editing && (
             <Button variant="outline" onClick={() => setEditing(true)}>
@@ -146,7 +147,9 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
       {editing ? (
         <SiteProtocolForm key={p.updated_at} number={p.number} busy={busy} onSave={save} initial={emptyProtocolForm(p as unknown as Record<string, unknown>)} />
       ) : (
-        <SiteProtocolDocument p={p} />
+        <div ref={docRef}>
+          <SiteProtocolDocument p={p} />
+        </div>
       )}
     </div>
   )

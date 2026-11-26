@@ -1,17 +1,18 @@
 'use client'
 
 import { ModuleOnly } from '@/components/modules/module-only'
-import { use, useCallback, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Printer, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
+import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { ProtocolProjectPanel } from '@/components/invoicing/protocol-project-panel'
-import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
+import { invoiceFileName } from '@/lib/invoicing/print-name'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useFollowCompany } from '@/lib/use-follow-company'
@@ -30,6 +31,7 @@ const LOCKED = ['queued', 'sending', 'processing', 'accepted']
 
 export default function SalesInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const docRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   // Powrót tam, skąd otwarto fakturę (np. ?back=/invoices/bank); tylko ścieżki w aplikacji
   const backParam = useSearchParams().get('back')
@@ -274,9 +276,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           {inv.status === 'issued' && (
             <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />
           )}
-          <Button variant="outline" onClick={() => printWithFileName(invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name))}>
-            <Printer className="mr-2 h-4 w-4" /> Drukuj / PDF
-          </Button>
+          <PrintPdfButtons target={docRef} fileName={invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name)} primary="print" />
           {inv.status === 'issued' && !locked && (
             <Button
               variant="ghost"
@@ -398,7 +398,9 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
-        <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} />
+        <div ref={docRef}>
+          <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} />
+        </div>
       </div>
     </div>
   )
