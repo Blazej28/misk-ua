@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { del } from '@vercel/blob'
+import { del, get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -102,12 +102,36 @@ export async function DELETE(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const u = await requireUser()
   if (u.error) return u.error
-  const body = (await request.json().catch(() => ({}))) as { id?: string; kind?: string; form?: string | null; year?: number | null; owner?: string }
+  const body = (await request.json().catch(() => ({}))) as { id?: string; kind?: string; form?: string | null; year?: number | null; owner?: string; reread?: boolean }
   const who = await resolvePersonalOwner(u.user, body.owner ?? null)
   if (!who) return NextResponse.json({ error: 'Nie masz dostępu do tego konta' }, { status: 403 })
   const supabase = createServiceRoleClient()
-  const { data: doc } = await supabase.from('personal_tax_documents').select('id, extracted').eq('id', body.id ?? '').eq('user_id', who.ownerId).maybeSingle()
+  const { data: doc } = await supabase.from('personal_tax_documents').select('id, kind, year, extracted, file_path, mime').eq('id', body.id ?? '').eq('user_id', who.ownerId).maybeSingle()
   if (!doc) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+
+  // Ponowne odczytanie zapisanego pliku (np. starszy odczyt bez kwot PIT-38 / stawek PIT-28). Raz na dokument.
+  if (body.reread) {
+    const prev = (doc.extracted as Record<string, unknown>) ?? {}
+    if (prev.reread_at) return NextResponse.json({ ok: true, skipped: true })
+    if (!doc.file_path) return NextResponse.json({ error: 'Brak pliku' }, { status: 400 })
+    try {
+      const file = await get(doc.file_path, { access: 'private' })
+      if (!file || file.statusCode !== 200) throw new Error('Nie znaleziono pliku')
+      const buf = new Uint8Array(await new Response(file.stream).arrayBuffer())
+      const fresh = await readPersonalDoc(buf, doc.mime || file.blob.contentType || 'application/pdf', doc.kind as DocKind)
+      const { kind: _kind, ...rest } = fresh
+      void _kind
+      const extracted = { ...prev, ...rest, form: fresh.form ?? prev.form ?? null, reread_at: new Date().toISOString() }
+      const { data, error } = await supabase.from('personal_tax_documents').update({ extracted, year: doc.year ?? fresh.year }).eq('id', doc.id).eq('user_id', who.ownerId).select('*').single()
+      if (error) throw error
+      return NextResponse.json({ ok: true, document: data })
+    } catch (e) {
+      // zapamiętaj próbę, żeby nie odczytywać w kółko
+      await supabase.from('personal_tax_documents').update({ extracted: { ...prev, reread_at: new Date().toISOString() } }).eq('id', doc.id).eq('user_id', who.ownerId)
+      return NextResponse.json({ error: (e as Error).message || 'Nie udało się odczytać' }, { status: 500 })
+    }
+  }
+
   const patch: Record<string, unknown> = {}
   if (body.kind !== undefined) {
     if (!(DOC_KINDS as readonly string[]).includes(body.kind)) return NextResponse.json({ error: 'Nieznany rodzaj dokumentu' }, { status: 400 })

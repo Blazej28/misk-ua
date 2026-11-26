@@ -49,8 +49,8 @@ export interface DocExtract {
   tax_due: number | null
   to_pay: number | null
   refund: number | null
-  /** PIT-28: przychód z ryczałtu (np. najem) i wpłacony ryczałt */
-  ryczalt: { revenue: number; advances: number } | null
+  /** PIT-28: przychód z ryczałtu (najem albo działalność), przychód wg stawek, odliczenia i wpłacony ryczałt */
+  ryczalt: { revenue: number; advances: number; byRate?: Record<string, number>; social?: number; health?: number } | null
   /** przychód z zeznania – potrzebny jako „kwota autoryzująca” przy wysyłce następnego zeznania */
   total_revenue: number | null
   summary: string | null
@@ -66,11 +66,11 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
   "payer_nip": NIP płatnika (same cyfry) albo null,
   "incomes": [ { "label": "Umowa o pracę" | "Umowa zlecenia" | "Umowa o dzieło" | "Emerytura/renta" | inne, "revenue": przychód, "costs": koszty uzyskania, "social": składki społeczne pobrane, "advance": zaliczka na podatek pobrana } ],
   "health": składka zdrowotna pobrana (suma) albo 0,
-  "capital": { "revenue": przychód, "costs": koszty } albo null (tylko PIT-8C),
+  "capital": { "revenue": przychód, "costs": koszty } albo null (PIT-8C oraz zeznanie PIT-38: przychód i koszty z papierów wartościowych/pochodnych),
   "form": symbol zeznania (np. "PIT-37", "PIT-28", "PIT-36L") albo null,
   "correction": true jeśli to korekta zeznania (cel złożenia "korekta zeznania", pole 2) albo UPO korekty, inaczej false,
   "filed_at": data złożenia/wysłania w formacie "RRRR-MM-DD" albo null,
-  "ryczalt": { "revenue": przychód opodatkowany ryczałtem (np. z najmu), "advances": ryczałt wpłacony w roku } albo null (tylko PIT-28),
+  "ryczalt": { "revenue": łączny przychód opodatkowany ryczałtem, "byRate": { "5.5": przychód, "8.5": przychód, "12": przychód, ... } (klucz = stawka w %, tylko niezerowe), "social": składki społeczne odliczone, "health": składka zdrowotna odliczona, "advances": ryczałt wpłacony w roku (suma zaliczek) } albo null (tylko PIT-28),
   "upo_number": numer referencyjny z UPO albo null,
   "tax_due": podatek należny z zeznania albo null,
   "to_pay": kwota do zapłaty z zeznania albo null,
@@ -93,6 +93,27 @@ const str = (v: unknown, max = 200): string | null => {
   if (typeof v !== 'string') return null
   const s = v.trim().slice(0, max)
   return s || null
+}
+
+const RATE_KEYS = ['2', '3', '5.5', '8.5', '10', '12', '12.5', '14', '15', '17']
+function parseRyczalt(v: unknown): DocExtract['ryczalt'] {
+  if (!v || typeof v !== 'object') return null
+  const r = v as Record<string, unknown>
+  const byRate: Record<string, number> = {}
+  if (r.byRate && typeof r.byRate === 'object') {
+    for (const [k, val] of Object.entries(r.byRate as Record<string, unknown>)) {
+      const key = String(k).replace('%', '').replace(',', '.').trim()
+      const amt = num(val)
+      if (RATE_KEYS.includes(key) && amt > 0) byRate[key] = amt
+    }
+  }
+  return {
+    revenue: num(r.revenue),
+    advances: num(r.advances),
+    ...(Object.keys(byRate).length ? { byRate } : {}),
+    ...(r.social !== undefined && r.social !== null ? { social: num(r.social) } : {}),
+    ...(r.health !== undefined && r.health !== null ? { health: num(r.health) } : {}),
+  }
 }
 
 /** Wyciąga obiekt JSON z odpowiedzi modelu i normalizuje pola. Nieznane wartości → bezpieczne domyślne. */
@@ -125,7 +146,7 @@ export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtra
     incomes,
     health: num(raw.health),
     capital: cap && typeof cap === 'object' ? { revenue: num(cap.revenue), costs: num(cap.costs) } : null,
-    ryczalt: raw.ryczalt && typeof raw.ryczalt === 'object' ? { revenue: num((raw.ryczalt as Record<string, unknown>).revenue), advances: num((raw.ryczalt as Record<string, unknown>).advances) } : null,
+    ryczalt: parseRyczalt(raw.ryczalt),
     form: normalizeForm(raw.form),
     correction: raw.correction === true || raw.correction === 'true',
     filed_at: typeof raw.filed_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.filed_at.trim()) ? raw.filed_at.trim() : null,
@@ -154,6 +175,8 @@ export interface FormSuggestion {
   /** formularz z dokumentów, gdy nie liczymy go w koncie prywatnym (np. PIT-36L, PIT-39) */
   detected: string | null
   reason: string
+  /** wszystkie liczone u nas formularze złożone w ostatnim roku (np. PIT-28 i PIT-38) */
+  forms: PersonalFormId[]
 }
 
 /**
@@ -163,22 +186,40 @@ export interface FormSuggestion {
  * 3) brak danych → wybór z listy.
  */
 export function suggestForm(docs: { kind: string; year: number | null; extracted: Partial<DocExtract> }[], year: number): FormSuggestion {
-  const filed = docs
-    .filter(d => (d.kind === 'ZEZNANIE' || d.kind === 'UPO') && d.extracted?.form && d.year && d.year <= year)
-    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
+  const filed = docs.filter(d => (d.kind === 'ZEZNANIE' || d.kind === 'UPO') && d.extracted?.form && d.year && d.year <= year)
   const thisYear = docs.filter(d => d.year === year)
   const hasCapital = thisYear.some(d => d.kind === 'PIT-8C')
   const hasWork = thisYear.some(d => d.kind === 'PIT-11' || d.kind === 'PIT-11A' || d.kind === 'PIT-40A')
   if (filed.length) {
-    const last = filed[0]
-    const f = normalizeForm(last.extracted.form) ?? ''
-    const when = last.year === year ? `za ${year}` : `za ${last.year}`
-    if ((PERSONAL_FORMS as readonly string[]).includes(f)) return { form: f as PersonalFormId, detected: f, reason: `Twoje zeznanie ${when} to ${f}, więc proponujemy tę samą formę.` }
-    return { form: hasWork ? 'PIT-37' : null, detected: f, reason: `Twoje zeznanie ${when} to ${f}. Tego formularza nie liczymy jeszcze w koncie prywatnym${f === 'PIT-36L' || f === 'PIT-28' ? ' (działalność rozliczasz w koncie firmowym)' : ''}.` }
+    const lastYear = Math.max(...filed.map(d => d.year ?? 0))
+    const all = Array.from(new Set(filed.filter(d => d.year === lastYear).map(d => normalizeForm(d.extracted.form) ?? '').filter(Boolean)))
+    const ours = all.filter(f => (PERSONAL_FORMS as readonly string[]).includes(f)) as PersonalFormId[]
+    const other = all.filter(f => !ours.includes(f as PersonalFormId))
+    const when = `za ${lastYear}`
+    if (ours.length) {
+      const list = ours.join(' i ')
+      return {
+        form: ours[0],
+        forms: ours,
+        detected: other[0] ?? null,
+        reason: ours.length > 1
+          ? `Za ${lastYear} złożyłeś ${list}, więc proponujemy te same formularze (każdy liczysz osobno).`
+          : `Twoje zeznanie ${when} to ${list}, więc proponujemy tę samą formę.`,
+      }
+    }
+    const f = other[0]
+    return { form: hasWork ? 'PIT-37' : null, forms: hasWork ? ['PIT-37'] : [], detected: f, reason: `Twoje zeznanie ${when} to ${f}. Tego formularza nie liczymy jeszcze w koncie prywatnym${f === 'PIT-36L' ? ' (działalność rozliczasz w koncie firmowym)' : ''}.` }
   }
-  if (hasCapital && !hasWork) return { form: 'PIT-38', detected: null, reason: `Masz PIT-8C za ${year}, więc zyski z giełdy rozliczasz w PIT-38.` }
-  if (hasWork) return { form: 'PIT-37', detected: null, reason: `Masz PIT-11 za ${year}, więc proponujemy PIT-37.${hasCapital ? ' Do PIT-8C złóż dodatkowo PIT-38.' : ''}` }
-  return { form: null, detected: null, reason: 'Nie znamy jeszcze Twoich dokumentów. Wgraj zeznanie z poprzedniego roku albo PIT-11, a podpowiemy formularz, albo wybierz go z listy.' }
+  if (hasCapital && !hasWork) return { form: 'PIT-38', forms: ['PIT-38'], detected: null, reason: `Masz PIT-8C za ${year}, więc zyski z giełdy rozliczasz w PIT-38.` }
+  if (hasWork) return { form: 'PIT-37', forms: hasCapital ? ['PIT-37', 'PIT-38'] : ['PIT-37'], detected: null, reason: `Masz PIT-11 za ${year}, więc proponujemy PIT-37.${hasCapital ? ' Do PIT-8C złóż dodatkowo PIT-38.' : ''}` }
+  return { form: null, forms: [], detected: null, reason: 'Nie znamy jeszcze Twoich dokumentów. Wgraj zeznanie z poprzedniego roku albo PIT-11, a podpowiemy formularz, albo wybierz go z listy.' }
+}
+
+/** Kwoty do zeznania danego roku i formularza z wgranych dokumentów (złożone zeznanie ma pierwszeństwo przed informacjami od płatników). */
+export function filedReturn<T extends { kind: string; year: number | null; extracted: Partial<DocExtract>; created_at?: string }>(docs: T[], year: number, form: string): T | null {
+  return docs
+    .filter(d => d.kind === 'ZEZNANIE' && d.year === year && normalizeForm(d.extracted?.form) === form)
+    .sort((a, b) => Number(!!b.extracted.correction) - Number(!!a.extracted.correction) || String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0] ?? null
 }
 
 /** Rodzaj dokumentu z nazwy pliku (podpowiedź, gdy AI nie rozpozna). */

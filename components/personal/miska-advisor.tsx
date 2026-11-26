@@ -38,6 +38,7 @@ export function MiskaAdvisor() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPlans, setShowPlans] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
@@ -49,7 +50,7 @@ export function MiskaAdvisor() {
     load()
   }, [load])
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [messages, busy])
 
   const ask = async (q?: string) => {
@@ -91,88 +92,88 @@ export function MiskaAdvisor() {
   const info = state?.plans[state.plan]
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-      <Card className="flex min-h-[520px] flex-col">
-        <CardHeader className="pb-2">
+    <Card className="flex h-[calc(100dvh-16.5rem)] min-h-[420px] flex-col">
+      <CardHeader className="space-y-1 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zapytaj MiSKĘ o swoje podatki</CardTitle>
-          <CardDescription>MiSKA widzi tylko Twoje prywatne zeznania i dokumenty z tego konta, a przepisy sprawdza w oficjalnych źródłach (podatki.gov.pl, interpretacje KIS, ISAP) i podaje linki. Nie ma dostępu do danych żadnej firmy.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-1 flex-col gap-3">
-          <div className="flex-1 space-y-3 overflow-y-auto rounded-xl bg-muted/40 p-3">
-            {messages.length === 0 && (
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Na przykład:</p>
-                <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map(s => (
-                    <button key={s} type="button" onClick={() => ask(s)} className="rounded-full border bg-card px-3 py-1.5 text-left text-xs hover:border-primary hover:text-primary">{s}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-primary text-primary-foreground' : 'border bg-card'}`}>
-                  {m.content}
-                  {m.repeated && <p className="mt-1 text-[10px] opacity-70">To samo pytanie było niedawno: odpowiedź z pamięci, nie zużywa limitu.</p>}
-                </div>
-              </div>
-            ))}
-            {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> MiSKA myśli…</div>}
-            <div ref={endRef} />
-          </div>
-          <div className="flex items-end gap-2">
-            <Textarea
-              value={text}
-              onChange={e => setText(e.target.value)}
-              onKeyDown={e => {
-                if (isSendEnter(e)) {
-                  e.preventDefault()
-                  ask()
-                }
-              }}
-              rows={2}
-              maxLength={1500}
-              placeholder="Napisz pytanie o swój PIT…"
-              className="resize-none"
-            />
-            <Button onClick={() => ask()} disabled={busy || !text.trim()} size="icon" className="h-11 w-11 shrink-0"><Send className="h-4 w-4" /></Button>
-          </div>
           {state && (
-            <p className="text-xs text-muted-foreground">
-              Pakiet {info?.name}: zostało {state.remaining} z {state.limit} pytań w tym roku. Powtórzone pytanie nie zużywa limitu.
-            </p>
+            <div className="flex items-center gap-2 text-xs">
+              <Badge variant="secondary">Pakiet {info?.name}{state.validUntil ? ` do ${state.validUntil}` : ''}</Badge>
+              <span className="text-muted-foreground">zostało {state.remaining} z {state.limit} pytań</span>
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setShowPlans(v => !v)}>{showPlans ? 'Ukryj pakiety' : 'Pakiety'}</Button>
+            </div>
           )}
-        </CardContent>
-      </Card>
-
-      <div className="space-y-3">
-        <p className="text-sm font-semibold">Pakiety na rok rozliczeniowy</p>
-        {state && (Object.keys(state.plans) as PersonalPlan[]).map(p => {
-          const pl = state.plans[p]
-          const current = state.plan === p
-          return (
-            <Card key={p} className={current ? 'border-primary' : ''}>
-              <CardContent className="space-y-2 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">{pl.name}</span>
-                  <span className="text-sm font-semibold">{pl.price ? `${pl.price} zł / rok` : 'bezpłatnie'}</span>
+        </div>
+        <CardDescription className="text-xs">Widzi tylko Twoje prywatne zeznania i dokumenty. Przepisy sprawdza w oficjalnych źródłach (podatki.gov.pl, KIS, ISAP) i podaje linki. Powtórzone pytanie nie zużywa limitu.</CardDescription>
+        {showPlans && state && (
+          <div className="grid gap-2 pt-1 sm:grid-cols-2 xl:grid-cols-4">
+            {(Object.keys(state.plans) as PersonalPlan[]).map(p => {
+              const pl = state.plans[p]
+              const current = state.plan === p
+              return (
+                <div key={p} title={pl.features.join(' · ')} className={`flex flex-col gap-1 rounded-lg border p-2.5 text-xs ${current ? 'border-primary bg-primary/5' : 'bg-card'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{pl.name}</span>
+                    <span className="font-semibold">{pl.price ? `${pl.price} zł/rok` : '0 zł'}</span>
+                  </div>
+                  <p className="line-clamp-2 text-muted-foreground">{pl.features.slice(1).join(' · ')}</p>
+                  <div className="mt-auto pt-1">
+                    {current ? (
+                      <span className="flex items-center gap-1 text-primary"><Check className="h-3 w-3" /> Twój pakiet</span>
+                    ) : p !== 'free' && (
+                      state.requestedPlan === p
+                        ? <span className="text-muted-foreground">Prośba wysłana</span>
+                        : <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => requestPlan(p)}>Chcę ten pakiet</Button>
+                    )}
+                  </div>
                 </div>
-                <ul className="space-y-1 text-xs text-muted-foreground">
-                  {pl.features.map(f => <li key={f} className="flex gap-1.5"><Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" /> {f}</li>)}
-                </ul>
-                {current ? (
-                  <Badge variant="secondary">Twój pakiet{state.validUntil ? ` do ${state.validUntil}` : ''}</Badge>
-                ) : p !== 'free' && (
-                  state.requestedPlan === p
-                    ? <Badge variant="outline">Prośba wysłana, odezwiemy się</Badge>
-                    : <Button size="sm" variant="outline" className="w-full" onClick={() => requestPlan(p)}>Chcę ten pakiet</Button>
-                )}
-              </CardContent>
-            </Card>
-          )
-        })}
-        <p className="text-[11px] text-muted-foreground">Płatność online pojawi się wkrótce. Teraz po wybraniu pakietu odezwiemy się z danymi do wpłaty i włączymy pakiet.</p>
-      </div>
-    </div>
+              )
+            })}
+            <p className="text-[11px] text-muted-foreground sm:col-span-2 xl:col-span-4">Płatność online pojawi się wkrótce. Po wybraniu pakietu odezwiemy się z danymi do wpłaty.</p>
+          </div>
+        )}
+      </CardHeader>
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-2">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl bg-muted/40 p-3">
+          {messages.length === 0 && (
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Na przykład:</p>
+              <div className="flex flex-wrap gap-2">
+                {SUGGESTIONS.map(s => (
+                  <button key={s} type="button" onClick={() => ask(s)} className="rounded-full border bg-card px-3 py-1.5 text-left text-xs hover:border-primary hover:text-primary">{s}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {messages.map((m, i) => (
+            <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-primary text-primary-foreground' : 'border bg-card'}`}>
+                {m.content}
+                {m.repeated && <p className="mt-1 text-[10px] opacity-70">To samo pytanie było niedawno: odpowiedź z pamięci, nie zużywa limitu.</p>}
+              </div>
+            </div>
+          ))}
+          {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> MiSKA myśli…</div>}
+          <div ref={endRef} />
+        </div>
+        <div className="flex shrink-0 items-end gap-2">
+          <Textarea
+            value={text}
+            onChange={e => setText(e.target.value)}
+            onKeyDown={e => {
+              if (isSendEnter(e)) {
+                e.preventDefault()
+                ask()
+              }
+            }}
+            rows={2}
+            maxLength={1500}
+            placeholder="Napisz pytanie o swój PIT…"
+            className="resize-none"
+          />
+          <Button onClick={() => ask()} disabled={busy || !text.trim()} size="icon" className="h-11 w-11 shrink-0"><Send className="h-4 w-4" /></Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

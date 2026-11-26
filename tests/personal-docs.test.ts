@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capitalForReturn, incomesForReturn, kindFromFileName, normalizeForm, parsePersonalDoc, suggestForm } from '@/lib/personal/docs'
+import { capitalForReturn, filedReturn, incomesForReturn, kindFromFileName, normalizeForm, parsePersonalDoc, suggestForm } from '@/lib/personal/docs'
 import { isSafeBlobPath, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { computeAnnual } from '@/lib/pit/annual'
 
@@ -90,5 +90,26 @@ describe('dostęp księgowej', () => {
     expect(isEmail('anna@biuro.pl')).toBe(true)
     expect(isEmail('anna@biuro')).toBe(false)
     expect(isEmail(' ')).toBe(false)
+  })
+})
+
+describe('kwoty z wgranych zeznań', () => {
+  it('odczytuje stawki ryczałtu i odliczenia', () => {
+    const d = parsePersonalDoc('{"kind":"ZEZNANIE","form":"PIT-28","ryczalt":{"revenue":1639483.48,"advances":90419,"byRate":{"5,5%":1639483.48,"8.5":0},"social":12000,"health":3000}}')
+    expect(d.ryczalt).toEqual({ revenue: 1639483.48, advances: 90419, byRate: { '5.5': 1639483.48 }, social: 12000, health: 3000 })
+  })
+  it('podpowiada kilka formularzy z tego samego roku', () => {
+    const s = suggestForm([
+      { kind: 'ZEZNANIE', year: 2024, extracted: { form: 'PIT-28' } },
+      { kind: 'UPO', year: 2024, extracted: { form: 'PIT-38' } },
+    ], 2025)
+    expect(s.forms.sort()).toEqual(['PIT-28', 'PIT-38'])
+  })
+  it('bierze korektę przed pierwotnym zeznaniem', () => {
+    const docs = [
+      { kind: 'ZEZNANIE', year: 2025, extracted: { form: 'PIT-28', correction: false }, created_at: '2026-01-02' },
+      { kind: 'ZEZNANIE', year: 2025, extracted: { form: 'PIT-28', correction: true }, created_at: '2026-01-01' },
+    ]
+    expect(filedReturn(docs, 2025, 'PIT-28')?.extracted.correction).toBe(true)
   })
 })

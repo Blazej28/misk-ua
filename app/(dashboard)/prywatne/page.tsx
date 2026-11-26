@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { computeAnnual, type AnnualForm, type AnnualInput, type AnnualResult, type EmploymentSource } from '@/lib/pit/annual'
-import { capitalForReturn, DOC_KIND_LABELS, DOC_KINDS, incomesForReturn, suggestForm, type DocExtract, type DocKind } from '@/lib/personal/docs'
+import { capitalForReturn, DOC_KIND_LABELS, DOC_KINDS, filedReturn, incomesForReturn, suggestForm, type DocExtract, type DocKind } from '@/lib/personal/docs'
 
 type PersonalForm = 'PIT-37' | 'PIT-36' | 'PIT-38' | 'PIT-28'
 const FORM_LABELS: Record<PersonalForm, string> = {
@@ -35,7 +35,7 @@ interface SavedReturn {
   year: number
   form: AnnualForm
   taxpayer_name: string | null
-  input: AnnualInput & { rent?: { revenue: number; advances: number } }
+  input: AnnualInput & { rent?: { revenue: number; advances: number; rates?: Record<string, number> | null; deducted?: number } }
   result: AnnualResult
   status: string
   upo_number: string | null
@@ -106,7 +106,8 @@ function PersonalTaxes() {
   const [joint, setJoint] = useState(false)
   const [spouse, setSpouse] = useState({ income: '', social: '', advances: '' })
   const [capital, setCapital] = useState({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
-  const [rent, setRent] = useState({ revenue: '', advances: '' })
+  const EMPTY_RENT = { revenue: '', advances: '', deducted: '', rates: null as Record<string, number> | null }
+  const [rent, setRent] = useState(EMPTY_RENT)
   const [opp, setOpp] = useState('')
 
   const hasAccount = !!personal.account || !!klient
@@ -139,11 +140,12 @@ function PersonalTaxes() {
     setJoint(false)
     setSpouse({ income: '', social: '', advances: '' })
     setCapital({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
-    setRent({ revenue: '', advances: '' })
+    setRent(EMPTY_RENT)
+    autoFilled.current = null
     setOpp('')
   }
 
-  const input: AnnualInput & { rent?: { revenue: number; advances: number } } = useMemo(() => {
+  const input: AnnualInput & { rent?: { revenue: number; advances: number; rates?: Record<string, number> | null; deducted?: number } } = useMemo(() => {
     const rentRev = n(rent.revenue)
     return {
       form,
@@ -152,13 +154,13 @@ function PersonalTaxes() {
         ? {
             revenue: rentRev,
             costs: 0,
-            revenueByRate: { '8.5': Math.min(rentRev, 100_000), ...(rentRev > 100_000 ? { '12.5': rentRev - 100_000 } : {}) },
-            social: 0,
+            revenueByRate: rent.rates ?? { '8.5': Math.min(rentRev, 100_000), ...(rentRev > 100_000 ? { '12.5': rentRev - 100_000 } : {}) },
+            social: n(rent.deducted),
             health: 0,
             advancesPaid: n(rent.advances),
           }
         : undefined,
-      rent: form === 'PIT-28' ? { revenue: rentRev, advances: n(rent.advances) } : undefined,
+      rent: form === 'PIT-28' ? { revenue: rentRev, advances: n(rent.advances), rates: rent.rates, deducted: n(rent.deducted) } : undefined,
       employment: form === 'PIT-36' || form === 'PIT-37' ? emp.map(e => ({ payer: e.payer, revenue: n(e.revenue), costs: n(e.costs), social: n(e.social), advance: n(e.advance) })) : [],
       capital: form === 'PIT-38' ? (Object.fromEntries(Object.entries(capital).map(([k, v]) => [k, n(v)])) as AnnualInput['capital']) : undefined,
       deductions: Object.fromEntries(Object.entries(ded).map(([k, v]) => [k, form === 'PIT-37' && k === 'otherIncome' ? 0 : n(v)])),
@@ -206,7 +208,7 @@ function PersonalTaxes() {
     setJoint(!!i.spouse)
     if (i.spouse) setSpouse({ income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances) })
     if (i.capital) setCapital(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, String(v)])) as typeof capital)
-    setRent(i.rent ? { revenue: String(i.rent.revenue), advances: String(i.rent.advances) } : { revenue: '', advances: '' })
+    setRent(i.rent ? { revenue: String(i.rent.revenue), advances: String(i.rent.advances), deducted: i.rent.deducted ? String(i.rent.deducted) : '', rates: i.rent.rates ?? null } : EMPTY_RENT)
     setOpp(i.oppKrs ?? '')
   }
 
@@ -221,13 +223,60 @@ function PersonalTaxes() {
     autoApplied.current = key
     setForm(suggestion.form)
   }, [data, editId, suggestion.form, year])
-  const ryczaltDoc = docsForYear.find(d => d.kind === 'ZEZNANIE' && d.extracted?.form === 'PIT-28' && d.extracted?.ryczalt)
-  const fillFromRyczalt = () => {
-    const r = ryczaltDoc?.extracted.ryczalt
-    if (!r) return
-    setRent({ revenue: String(r.revenue), advances: String(r.advances) })
-    toast.success('Podstawiono kwoty z wgranego PIT-28')
+  const ryczaltDoc = filedReturn(data?.documents ?? [], year, 'PIT-28')
+  const pit38Doc = filedReturn(data?.documents ?? [], year, 'PIT-38')
+  const rentFromDoc = (doc: PersonalDoc | null) => {
+    const r = doc?.extracted.ryczalt
+    if (!r) return false
+    setRent({ revenue: String(r.revenue), advances: String(r.advances), deducted: (r.social ?? 0) + (r.health ?? 0) ? String(Math.round(((r.social ?? 0) + (r.health ?? 0)) * 100) / 100) : '', rates: r.byRate ?? null })
+    return true
   }
+  const capitalFromDocs = () => {
+    const c = pit38Doc?.extracted.capital ?? (pit8c.revenue || pit8c.costs ? pit8c : null)
+    if (!c) return false
+    setCapital(x => ({ ...x, revenue: String(Math.round(c.revenue * 100) / 100), costs: String(Math.round(c.costs * 100) / 100) }))
+    return true
+  }
+  const fillFromRyczalt = () => {
+    if (rentFromDoc(ryczaltDoc)) toast.success('Podstawiono kwoty z wgranego PIT-28')
+  }
+  // Same z siebie: nowe zeznanie (bez edycji zapisanego) wypełniamy kwotami z wgranych dokumentów tego roku, raz na rok i formularz.
+  const autoFilled = useRef<string | null>(null)
+  useEffect(() => {
+    if (!data || editId) return
+    const key = `${year}:${form}:${data.documents.length}`
+    if (autoFilled.current === key) return
+    autoFilled.current = key
+    let ok = false
+    if (form === 'PIT-28' && !n(rent.revenue)) ok = rentFromDoc(ryczaltDoc)
+    else if (form === 'PIT-38' && !n(capital.revenue)) ok = capitalFromDocs()
+    else if ((form === 'PIT-37' || form === 'PIT-36') && !emp.length && pit11.length) {
+      setEmp(pit11.map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
+      ok = true
+    }
+    if (ok) toast.success(`Podstawiliśmy kwoty z Twoich dokumentów za ${year}. Sprawdź je.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, editId, year, form])
+  // Starsze odczyty bez kwot (PIT-38 bez przychodu/kosztów, PIT-28 bez stawek): odczytaj plik jeszcze raz, raz na dokument.
+  const rereadTried = useRef(new Set<string>())
+  useEffect(() => {
+    if (!data) return
+    const todo = data.documents.filter(d => d.kind === 'ZEZNANIE' && d.file_path && !(d.extracted as Record<string, unknown>).reread_at && !rereadTried.current.has(d.id) &&
+      ((d.extracted.form === 'PIT-38' && !d.extracted.capital) || (d.extracted.form === 'PIT-28' && d.extracted.ryczalt && !d.extracted.ryczalt.byRate)))
+    if (!todo.length) return
+    todo.forEach(d => rereadTried.current.add(d.id))
+    ;(async () => {
+      let changed = false
+      for (const d of todo.slice(0, 6)) {
+        const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id, reread: true, owner: klient ?? undefined }) }).catch(() => null)
+        if (res?.ok) changed = true
+      }
+      if (changed) {
+        autoFilled.current = null
+        load()
+      }
+    })()
+  }, [data, klient, load])
   const newcomer = !!data && !data.documents.length && !data.history.length
   const patchDoc = async (id: string, patch: Record<string, unknown>) => {
     const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch, owner: klient ?? undefined }) })
@@ -392,12 +441,54 @@ function PersonalTaxes() {
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span>{suggestion.reason}{suggestion.form && form !== suggestion.form ? ` Teraz wybrany jest ${form}.` : ''}</span>
               </p>
-              {suggestion.form && form !== suggestion.form && (
-                <Button size="sm" onClick={() => setForm(suggestion.form!)}>Użyj {suggestion.form}</Button>
-              )}
-              {suggestion.form && form === suggestion.form && <span className="flex items-center gap-1 text-xs text-primary"><CheckCircle2 className="h-4 w-4" /> Wybrany</span>}
+              <div className="flex flex-wrap gap-2">
+                {suggestion.forms.map(f => f === form
+                  ? <span key={f} className="flex items-center gap-1 text-xs text-primary"><CheckCircle2 className="h-4 w-4" /> {f} wybrany</span>
+                  : <Button key={f} size="sm" variant={suggestion.forms.length > 1 ? 'outline' : 'default'} onClick={() => { if (!editId) resetForm(); setForm(f) }}>Licz {f}</Button>)}
+              </div>
             </div>
           )}
+
+          {(() => {
+            const filed = docsForYear.filter(d => d.kind === 'ZEZNANIE')
+            if (!filed.length) return null
+            const upos = docsForYear.filter(d => d.kind === 'UPO')
+            return (
+              <Card className="print:hidden">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Złożone w urzędzie za {year}</CardTitle>
+                  <CardDescription>Odczytane z wgranych zeznań. Pełne pliki znajdziesz w „Dokumenty i UPO”.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {filed.map(d => {
+                    const x = d.extracted ?? {}
+                    const hasUpo = upos.some(u => !u.extracted?.form || u.extracted.form === x.form)
+                    const rev = x.ryczalt?.revenue ?? x.capital?.revenue ?? x.total_revenue
+                    return (
+                      <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <strong>{x.form ?? 'Zeznanie'}</strong>
+                          {x.correction && <Badge variant="outline">korekta</Badge>}
+                          {x.filed_at && <span className="text-xs text-muted-foreground">złożone {x.filed_at}</span>}
+                          {rev ? <span className="text-muted-foreground">· przychód {pln(rev)}</span> : null}
+                          {x.capital?.costs ? <span className="text-muted-foreground">· koszty {pln(x.capital.costs)}</span> : null}
+                          {x.tax_due != null && <span className="text-muted-foreground">· podatek {pln(x.tax_due)}</span>}
+                          {x.to_pay ? <span className="font-medium text-red-600 dark:text-red-400">· do zapłaty {pln(x.to_pay)}</span> : x.refund ? <span className="font-medium text-emerald-700 dark:text-emerald-400">· zwrot {pln(x.refund)}</span> : null}
+                        </span>
+                        <span className="flex items-center gap-2 text-xs">
+                          {hasUpo ? <span className="flex items-center gap-1 text-primary"><CheckCircle2 className="h-3.5 w-3.5" /> UPO</span> : <span className="text-amber-700 dark:text-amber-400">brak UPO</span>}
+                          {d.file_path && <a className="text-primary hover:underline" href={`/api/files/${d.file_path}`} target="_blank" rel="noreferrer">Otwórz</a>}
+                          {(x.form === 'PIT-28' || x.form === 'PIT-38') && x.form !== form && (
+                            <button type="button" className="text-primary hover:underline" onClick={() => { if (!editId) resetForm(); setForm(x.form as PersonalForm) }}>Pokaż w kalkulatorze</button>
+                          )}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </CardContent>
+              </Card>
+            )
+          })()}
           {data && data.returns.length > 0 && (
             <Card className="print:hidden">
               <CardHeader className="pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
@@ -494,12 +585,17 @@ function PersonalTaxes() {
               {form === 'PIT-28' && (
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Najem prywatny</CardTitle>
-                    <CardDescription>Ryczałt 8,5% do 100 000 zł przychodu, 12,5% od nadwyżki. Przy wspólności majątkowej każdy z małżonków rozlicza swoją część.</CardDescription>
+                    <CardTitle className="text-base">Ryczałt: najem albo działalność</CardTitle>
+                    <CardDescription>
+                      {rent.rates
+                        ? `Stawki z Twojego zeznania: ${Object.entries(rent.rates).map(([r, v]) => `${r.replace('.', ',')}% od ${pln(v)}`).join(', ')}.`
+                        : 'Najem prywatny: 8,5% do 100 000 zł przychodu, 12,5% od nadwyżki. Przy wspólności majątkowej każdy z małżonków rozlicza swoją część.'}
+                    </CardDescription>
                   </CardHeader>
                   <CardContent className="grid gap-3 sm:grid-cols-2">
-                    {field('Przychód z najmu za rok', rent.revenue, v => setRent(s => ({ ...s, revenue: v })))}
+                    {field('Przychód za rok', rent.revenue, v => setRent(s => ({ ...s, revenue: v, rates: null })), rent.rates ? 'Zmiana kwoty wyłączy stawki z zeznania (liczymy wtedy jak najem 8,5% / 12,5%).' : undefined)}
                     {field('Ryczałt wpłacony w ciągu roku', rent.advances, v => setRent(s => ({ ...s, advances: v })))}
+                    {(rent.rates || n(rent.deducted) > 0) && field('Odliczone składki (społeczne i zdrowotna)', rent.deducted, v => setRent(s => ({ ...s, deducted: v })))}
                   </CardContent>
                 </Card>
               )}
