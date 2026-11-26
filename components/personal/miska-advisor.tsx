@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Loader2, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,26 @@ export function MiskaAdvisor() {
   const [busy, setBusy] = useState(false)
   const [showPlans, setShowPlans] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState<number | null>(null)
+
+  // Czat zajmuje dokładnie resztę ekranu pod nagłówkiem, więc pole pytania jest zawsze widoczne bez przewijania.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = cardRef.current
+      if (!el) return
+      const main = el.closest('main')
+      const bottomPad = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 16
+      setHeight(Math.max(380, Math.floor(window.innerHeight - el.getBoundingClientRect().top - bottomPad)))
+    }
+    fit()
+    const t = setTimeout(fit, 300)
+    window.addEventListener('resize', fit)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('resize', fit)
+    }
+  }, [state?.ready])
 
   const load = useCallback(async () => {
     const res = await fetch('/api/pit-prywatny/miska', { cache: 'no-store' })
@@ -93,7 +113,7 @@ export function MiskaAdvisor() {
   const info = state?.plans[state.plan]
 
   return (
-    <Card className="flex h-[calc(100dvh-14.5rem)] min-h-[420px] flex-col">
+    <Card ref={cardRef} style={height ? { height } : undefined} className="flex h-[calc(100dvh-12rem)] min-h-[380px] flex-col gap-0 py-0">
       <CardHeader className="space-y-1 p-3 pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zapytaj MiSKĘ o swoje podatki <InfoTip>Widzi tylko Twoje prywatne zeznania i dokumenty. Przepisy sprawdza w oficjalnych źródłach (podatki.gov.pl, KIS, ISAP) i podaje linki. Powtórzone pytanie nie zużywa limitu.</InfoTip></CardTitle>

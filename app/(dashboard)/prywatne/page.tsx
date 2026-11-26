@@ -438,7 +438,7 @@ function PersonalTaxes() {
   const historyYears = Array.from(new Set([...(data?.history ?? []).map(r => r.year), ...(data?.documents ?? []).filter(d => d.kind === 'ZEZNANIE' || d.kind === 'UPO').map(d => d.year ?? 0)])).filter(Boolean).sort((a, b) => b - a)
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 [&_[data-slot=card]]:gap-0 [&_[data-slot=card]]:py-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -475,21 +475,18 @@ function PersonalTaxes() {
         ))}
       </div>
 
-      {newcomer && !klient && tab !== 'urzad' && tab !== 'ksiegowa' && (
-        <Card className="border-primary/30 bg-primary/5 print:hidden">
-          <CardContent className="space-y-2 p-3 text-sm">
-            <p className="flex flex-wrap items-center gap-x-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów <span className="text-xs font-normal text-muted-foreground">Nie musisz wiedzieć, jaki PIT składasz. Rozpoznamy to z tego, co wgrasz.</span></p>
-            <ol className="grid gap-2 text-xs sm:grid-cols-3">
-              <li className="rounded-lg border bg-card p-2"><strong>1. Pobierz z Twój e-PIT</strong><br /><span className="text-muted-foreground">zeznania z ostatnich lat <strong>razem z UPO</strong> oraz PIT-11 i inne informacje od płatników.</span></li>
-              <li className="rounded-lg border bg-card p-2"><strong>2. Wgraj wszystko tutaj</strong><br /><span className="text-muted-foreground">PDF, XML albo zdjęcie. Każdy PIT, także korekty.</span></li>
-              <li className="rounded-lg border bg-card p-2"><strong>3. Podpowiemy rozliczenie</strong><br /><span className="text-muted-foreground">MiSKA rozpozna formularz, odczyta kwoty i zaproponuje tę samą formę na ten rok.</span></li>
-            </ol>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setTab('urzad')}><Landmark className="mr-2 h-4 w-4" /> Jak pobrać dokumenty i UPO</Button>
-              <Button size="sm" variant="outline" onClick={() => setTab('dokumenty')}><FileUp className="mr-2 h-4 w-4" /> Wgraj dokumenty</Button>
-            </div>
-          </CardContent>
-        </Card>
+      {newcomer && !klient && (tab === 'zeznanie' || tab === 'historia') && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm print:hidden">
+          <span className="flex items-center gap-1.5 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów</span>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            Pobierz z Twój e-PIT zeznania z UPO i PIT-11, wgraj je, a my podpowiemy rozliczenie.
+            <InfoTip>1. Pobierz z Twój e-PIT zeznania z ostatnich lat razem z UPO oraz PIT-11 i inne informacje od płatników. 2. Wgraj wszystko tutaj: PDF, XML albo zdjęcie, każdy PIT, także korekty. 3. MiSKA rozpozna formularz, odczyta kwoty i zaproponuje tę samą formę na ten rok.</InfoTip>
+          </span>
+          <span className="ml-auto flex gap-2">
+            <Button size="sm" className="h-7" onClick={() => setTab('urzad')}><Landmark className="mr-1.5 h-3.5 w-3.5" /> Jak pobrać</Button>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setTab('dokumenty')}><FileUp className="mr-1.5 h-3.5 w-3.5" /> Wgraj dokumenty</Button>
+          </span>
+        </div>
       )}
 
       {tab === 'zeznanie' && (
