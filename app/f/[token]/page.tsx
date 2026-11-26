@@ -92,34 +92,51 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
         </div>
       </div>
 
+      {/* Protokół na górze strony: trudniej go przeoczyć niż pod fakturą */}
+      {hasProtocol && (
+        <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden">
+          <div className="space-y-2 rounded-lg border-2 border-primary/30 bg-white p-3 text-sm text-black shadow-sm">
+            <p className="font-semibold">Protokół odbioru do tej faktury</p>
+            {attachments.map(a => (
+              <div key={a.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">Podpisany protokół: {a.file_name}</span>
+                <Button variant="outline" size="sm" asChild>
+                  <a href={fileUrl(a, false)} target="_blank" rel="noopener noreferrer">
+                    <Eye className="mr-1.5 h-4 w-4" /> Podgląd
+                  </a>
+                </Button>
+                <Button size="sm" asChild>
+                  <a href={fileUrl(a, true)}>
+                    <Download className="mr-1.5 h-4 w-4" /> Pobierz
+                  </a>
+                </Button>
+              </div>
+            ))}
+            {protocols.map(p => (
+              <div key={p.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">Protokół {p.number} z dnia {p.protocol_date.split('-').reverse().join('.')}</span>
+                <Button variant="outline" size="sm" asChild>
+                  <a href={`#protokol-${p.id}`}>
+                    <Eye className="mr-1.5 h-4 w-4" /> Podgląd
+                  </a>
+                </Button>
+                <Button size="sm" onClick={() => printProtocol(p.number)}>
+                  <Download className="mr-1.5 h-4 w-4" /> Pobierz PDF
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className={printOnly === 'protocol' ? 'print:hidden' : ''}>
         <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
       </div>
 
-      {hasProtocol && (
+      {protocols.length > 0 && (
         <div className={`mx-auto mt-8 max-w-[210mm] space-y-4 px-4 print:mt-0 print:px-0 ${printOnly === 'invoice' ? 'print:hidden' : ''}`}>
-          <h2 className="text-lg font-semibold print:hidden">Protokół odbioru do faktury</h2>
-          {attachments.length > 0 && (
-            <div className="space-y-2 rounded-md border bg-white p-3 text-sm text-black print:hidden">
-              {attachments.map(a => (
-                <div key={a.id} className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate">Podpisany protokół: {a.file_name}</span>
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={fileUrl(a, false)} target="_blank" rel="noopener noreferrer">
-                      <Eye className="mr-1.5 h-4 w-4" /> Podgląd
-                    </a>
-                  </Button>
-                  <Button size="sm" asChild>
-                    <a href={fileUrl(a, true)}>
-                      <Download className="mr-1.5 h-4 w-4" /> Pobierz
-                    </a>
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
           {protocols.map(p => (
-            <div key={p.id} className="space-y-2 print:break-before-page">
+            <div key={p.id} id={`protokol-${p.id}`} className="scroll-mt-4 space-y-2 print:break-before-page">
               <div className="flex justify-end print:hidden">
                 <Button variant="outline" size="sm" onClick={() => printProtocol(p.number)}>
                   <Printer className="mr-2 h-4 w-4" /> Protokół: drukuj / PDF
