@@ -65,7 +65,7 @@ Program obsługuje wiele firm i wielu użytkowników z uprawnieniami. Działa w 
     url: '/welcome',
     text: `Faktury: wystawianie faktur do KSeF (Krajowy System e-Faktur), korekty, faktury zaliczkowe, proformy, faktury cykliczne, faktury dwujęzyczne, serie numeracji, wezwanie do zapłaty z odsetkami z karty faktury, wysyłka faktury e-mailem i link do faktury dla kontrahenta.
 KSeF: codzienne automatyczne pobieranie faktur sprzedaży i zakupu z KSeF dla wszystkich klientów biura, przegląd, kategorie kosztów, akceptacja. Firma, która wystawia faktury w innym programie (np. w innym programie do fakturowania lub w aplikacji banku), nie musi niczego wysyłać: biuro pobiera jej faktury z KSeF. Firma bez własnego programu może wystawiać faktury w MiSKA.
-Do pobierania faktur z KSeF firma nadaje biuru uprawnienie w KSeF (instrukcja jest w programie).`,
+Do pobierania faktur z KSeF firma nadaje w KSeF uprawnienie osobie wskazanej przez biuro (identyfikator PESEL, dokładne dane i instrukcja są w programie).`,
   },
   {
     id: 'sprzedaz',

@@ -1,5 +1,6 @@
 'use client'
 
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -104,7 +105,7 @@ export default function KsefAuthPage() {
                   <Input
                     id="nip"
                     type="text"
-                    placeholder="np. 7712928529"
+                    placeholder="np. 1234567890"
                     value={companyNip}
                     onChange={(e) => {
                       // Allow only digits
@@ -191,15 +192,15 @@ export default function KsefAuthPage() {
                   <li className="flex gap-3">
                     <span className="flex-shrink-0 w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-bold">2</span>
                     <div className="text-sm">
-                      <p className="font-medium text-gray-900">Przejdź do "Ustawienia" → "Uprawnienia"</p>
-                      <p className="text-gray-600">Wyszukaj biuro rachunkowe "Twoja Super Księgowa"</p>
+                      <p className="font-medium text-gray-900">Przejdź do "Uprawnienia" → "Nadaj uprawnienie"</p>
+                      <p className="text-gray-600">Wybierz uprawnienie dla <strong>osoby</strong>, identyfikator PESEL: <strong>{KSEF_GRANT_TARGET.pesel}</strong>, imię i nazwisko: <strong>{KSEF_GRANT_TARGET.name}</strong></p>
                     </div>
                   </li>
                   <li className="flex gap-3">
                     <span className="flex-shrink-0 w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-bold">3</span>
                     <div className="text-sm">
                       <p className="font-medium text-gray-900">Udziel dostępu</p>
-                      <p className="text-gray-600">Zaznacz "Pobieranie faktur zakupowych" i potwierdź</p>
+                      <p className="text-gray-600">Zaznacz "przeglądania faktur" i "wystawiania faktur", potem "Nadaj uprawnienia"</p>
                     </div>
                   </li>
                   <li className="flex gap-3">

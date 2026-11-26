@@ -280,8 +280,8 @@ export default function KsefIntegrationPage() {
             <p className="text-sm font-medium text-gray-700 mb-3">Gdzie wpisać dane - Visual Guide:</p>
             <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
               <Image
-                src="/images/ksef-nadaj-uprawnienia-guide.jpg"
-                alt="Przewodnik: Gdzie wpisać dane uprawnień KSeF"
+                src="/images/ksef-nadaj-uprawnienia-osobie.jpg"
+                alt="Przewodnik: uprawnienia osobie w KSeF, PESEL i imię i nazwisko"
                 width={1000}
                 height={700}
                 className="w-full h-auto"
