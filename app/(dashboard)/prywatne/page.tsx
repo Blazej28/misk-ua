@@ -629,9 +629,18 @@ function PersonalTaxes() {
               <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Jak pobrać PIT-11 i poprzednie zeznania z e-Urzędu Skarbowego</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <ol className="list-decimal space-y-1.5 pl-5">
-                <li>Wejdź na <a className="text-primary hover:underline" href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer">e-Urząd Skarbowy</a> i zaloguj się profilem zaufanym, e-dowodem albo bankowością.</li>
-                <li>W „Twój e-PIT” albo w zakładce dokumentów pobierz PIT-11, PIT-8C, poprzednie zeznania i UPO (PDF albo XML).</li>
+              <ol className="list-decimal space-y-2 pl-5">
+                <li>Wejdź na <a className="text-primary hover:underline" href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer">e-Urząd Skarbowy</a> i zaloguj się profilem zaufanym, e-dowodem albo bankowością. Wybierz kafelek <strong>Twój e-PIT</strong>.</li>
+                <li>
+                  Po lewej stronie zobaczysz menu z trzema pozycjami:
+                  <div className="my-2 overflow-hidden rounded-lg border bg-card text-xs">
+                    <div className="border-b px-3 py-2 text-muted-foreground">Złóż PIT <span className="ml-1">– tu urząd składa zeznanie za Ciebie (nie musisz tu wchodzić)</span></div>
+                    <div className="border-b bg-primary/5 px-3 py-2"><strong>Złożone dokumenty</strong> <span className="text-muted-foreground">– Twoje poprzednie zeznania i UPO</span></div>
+                    <div className="bg-primary/5 px-3 py-2"><strong>Dane źródłowe</strong> <span className="text-muted-foreground">– PIT-11 od pracodawców, PIT-11A z ZUS, PIT-8C z giełdy</span></div>
+                  </div>
+                </li>
+                <li>Kliknij <strong>Dane źródłowe</strong>, wybierz rok i przy każdej informacji (PIT-11, PIT-11A, PIT-8C) kliknij „Pobierz” (PDF).</li>
+                <li>Kliknij <strong>Złożone dokumenty</strong> i pobierz poprzednie zeznania razem z UPO. Przydadzą się do historii i do przyszłej wysyłki z naszej aplikacji.</li>
                 <li>Wgraj pliki tutaj w zakładce <button type="button" className="text-primary hover:underline" onClick={() => setTab('dokumenty')}>PIT-11 i dokumenty</button>. MiSKA odczyta kwoty.</li>
                 <li>W „Moje zeznanie” kliknij „Podstaw z PIT-11”, sprawdź wynik i zapisz.</li>
               </ol>
