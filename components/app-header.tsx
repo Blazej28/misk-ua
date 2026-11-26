@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SidebarTrigger } from '@/components/ui/sidebar'
+import { HeaderBackButton } from '@/components/pwa/back-button'
 import { Separator } from '@/components/ui/separator'
 import { CompanySwitcher } from '@/components/company-switcher'
 import { AccountTypeSwitcher, isPersonalPath } from '@/components/personal/account-type-switcher'
@@ -43,6 +44,8 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-border/70 bg-background/75 px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
       <SidebarTrigger className="-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground" />
+      {/* W zainstalowanej aplikacji nie ma paska przeglądarki, więc własne „Wstecz” */}
+      <HeaderBackButton />
       
       <Separator orientation="vertical" className="mx-1 h-6 bg-border/80" />
       

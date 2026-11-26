@@ -6,6 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'MiSKA – Moja Interaktywna Super Księgowa AI',
     description: 'Osobista asystentka Twojej firmy: faktury, księgowość, kadry, finanse i automatyzacja.',
     start_url: '/',
+    // Chrome/Edge na komputerze: okno z przyciskami Wstecz i Odśwież.
+    // Gdzie minimal-ui nie działa (np. iPhone), zostaje standalone z przyciskiem w programie.
+    display_override: ['minimal-ui'],
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: '#0f766e',

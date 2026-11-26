@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/lib/theme-provider'
 import { ThemeVariantProvider } from '@/components/theme-variant-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { LanguageProvider } from '@/components/language-provider'
+import { PublicBackButton } from '@/components/pwa/back-button'
 import './globals.css'
 
 const inter = Inter({ 
@@ -40,6 +41,7 @@ export default function RootLayout({
             <ThemeProvider>
               <LanguageProvider>
                 {children}
+                <PublicBackButton />
                 <Toaster richColors position="top-right" />
               </LanguageProvider>
             </ThemeProvider>
