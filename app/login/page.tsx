@@ -362,6 +362,10 @@ function LoginInner() {
                 albo poproś biuro o kod zaproszenia.
               </p>
               <p className="text-center text-xs text-muted-foreground">
+                <Link href="/o-nas" className="hover:underline">
+                  O nas
+                </Link>
+                {' · '}
                 <Link href="/polityka-prywatnosci" className="hover:underline">
                   Polityka prywatności i RODO
                 </Link>

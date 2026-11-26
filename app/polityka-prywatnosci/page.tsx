@@ -25,7 +25,10 @@ export default function PrivacyPolicyPage() {
     <main className="min-h-screen bg-background px-4 py-10">
       <article className="mx-auto max-w-3xl space-y-8">
         <header className="space-y-2">
-          <Link href="/login" className="text-sm text-primary hover:underline">← Wróć do aplikacji</Link>
+          <p className="flex gap-4 text-sm">
+            <Link href="/login" className="text-primary hover:underline">← Wróć do aplikacji</Link>
+            <Link href="/o-nas" className="text-primary hover:underline">O nas</Link>
+          </p>
           <h1 className="text-2xl font-bold">Polityka prywatności i ochrona danych (RODO)</h1>
           <p className="text-sm text-muted-foreground">Wersja z {versionDate}</p>
         </header>

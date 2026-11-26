@@ -28,12 +28,17 @@ export default function Home() {
               </span>
             </div>
           </div>
-          <Button asChild>
-            <Link href="/login">
-              Zaloguj się
-              <ArrowRight className="h-4 w-4 ml-2" />
+          <div className="flex items-center gap-4">
+            <Link href="/o-nas" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+              O nas
             </Link>
-          </Button>
+            <Button asChild>
+              <Link href="/login">
+                Zaloguj się
+                <ArrowRight className="h-4 w-4 ml-2" />
+              </Link>
+            </Button>
+          </div>
         </nav>
       </header>
 
@@ -114,6 +119,11 @@ export default function Home() {
       <footer className="container mx-auto px-4 py-8 border-t mt-20">
         <p className="text-center text-sm text-muted-foreground">
           MiSKA – Moja Interaktywna Super Księgowa AI · Faktury, Księgowość, Kadry, Finanse, Automatyzacja
+        </p>
+        <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-sm text-muted-foreground">
+          <Link href="/o-nas" className="hover:underline">O nas – V TASK sp. z o.o.</Link>
+          <Link href="/polityka-prywatnosci" className="hover:underline">Polityka prywatności</Link>
+          <a href="tel:+48731282923" className="hover:underline">Pytania i wdrożenia: 731 282 923</a>
         </p>
       </footer>
       <VisitorChatWidget />

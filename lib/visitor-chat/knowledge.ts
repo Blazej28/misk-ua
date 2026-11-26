@@ -1,4 +1,5 @@
 import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
+import { COMPANY, companyRegistryLines } from '@/lib/company/info'
 
 /**
  * Wiedza czatu MiSKA dla odwiedzających (niezalogowanych gości na stronie).
@@ -8,7 +9,7 @@ import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
  * Każda sekcja ma identyfikator, który model podaje jako źródło odpowiedzi,
  * a okienko pokazuje gościowi tytuł i link do strony, z której pochodzi informacja.
  *
- * Aktualizuj razem ze stroną logowania, stroną główną (/welcome) i cennikiem (lib/personal/plans.ts).
+ * Aktualizuj razem ze stroną logowania, stroną główną (/welcome), stroną /o-nas (lib/company/info.ts) i cennikiem (lib/personal/plans.ts).
  */
 export interface KnowledgeSection {
   id: string
@@ -29,6 +30,20 @@ function plansText(): string {
     ...lines,
     'Pakiet płatny działa do końca okresu ważności, potem konto wraca do bezpłatnego pakietu Start. Płatności online jeszcze nie ma: wybrany pakiet zamawia się w aplikacji przyciskiem przy pakiecie, a po wpłacie administrator go włącza.',
     'To samo pytanie zadane ponownie dostaje zapisaną odpowiedź i nie zużywa limitu. Dodatkowo obowiązuje limit 25 pytań dziennie.',
+  ].join('\n')
+}
+
+function companyText(): string {
+  const registry = companyRegistryLines()
+  return [
+    `Program MiSKA tworzy i rozwija ${COMPANY.name}, polski software house realizujący projekty w całej Europie: aplikacje webowe i mobilne, sklepy eCommerce, strony internetowe, systemy CRM, rozwiązania AI (odczyt faktur i umów, chatboty na danych firmy, klasyfikacja zgłoszeń, automatyczne raporty) oraz utrzymanie i modernizację istniejących systemów.`,
+    `Telefon w sprawie pytań o program i wdrożenia: ${COMPANY.phone}.`,
+    `Własny produkt firmy: aplikacja vtask (${COMPANY.appUrl}), marketplace pracy tymczasowej łączący firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć.`,
+    `Zarząd: ${COMPANY.board.map(m => `${m.name} (${m.role})`).join('; ')}.`,
+    registry.length
+      ? `Dane rejestrowe: ${registry.join('; ')}.`
+      : 'Adresu, NIP, REGON ani KRS spółki nie ma w tym opisie: jeśli gość o nie pyta, poproś o kontakt telefoniczny lub zostawienie kontaktu w czacie.',
+    'Więcej na stronie „O nas” (/o-nas).',
   ].join('\n')
 }
 
@@ -132,10 +147,16 @@ AI: korzystamy wyłącznie z płatnych usług AI, które nie trenują modeli na 
 Szczegóły: polityka prywatności (/polityka-prywatnosci).`,
   },
   {
+    id: 'o-firmie',
+    title: `O nas: ${COMPANY.name}`,
+    url: '/o-nas',
+    text: companyText(),
+  },
+  {
     id: 'kontakt',
     title: 'Kontakt',
-    url: null,
-    text: `Najszybszy kontakt: zostaw w tym czacie telefon lub e-mail (przycisk „Zostaw kontakt”), odezwiemy się w godzinach pracy: poniedziałek–piątek, 8:00–16:00. Po godzinach zapisujemy kontakt i oddzwaniamy następnego dnia roboczego.`,
+    url: '/o-nas',
+    text: `Najszybszy kontakt: zadzwoń pod ${COMPANY.phone} (pytania o program i wdrożenia) albo zostaw w tym czacie telefon lub e-mail (przycisk „Zostaw kontakt”), odezwiemy się w godzinach pracy: poniedziałek–piątek, 8:00–16:00. Po godzinach zapisujemy kontakt i oddzwaniamy następnego dnia roboczego.`,
   },
 ]
 
