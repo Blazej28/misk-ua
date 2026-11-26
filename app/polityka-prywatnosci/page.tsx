@@ -48,6 +48,7 @@ export default function PrivacyPolicyPage() {
             <li>Dane firm i ich kontrahentów: NIP, adresy, faktury, płatności, dokumenty. Cel: prowadzenie księgowości, wystawianie faktur, KSeF, rozliczenia.</li>
             <li>Dane pracowników (moduł Kadry): w zakresie potrzebnym do umów, ewidencji i list płac.</li>
             <li>Dane techniczne: adres IP i przeglądarka przy logowaniu i akceptacji tej polityki. Cel: bezpieczeństwo i rozliczalność.</li>
+            <li>Czat MiSKA na stronie (dla osób niezalogowanych): treść pytań i odpowiedzi oraz skrót adresu IP (sam adres nie jest zapisywany), a jeśli je zostawisz, imię, telefon lub e-mail. Cel: odpowiedź na pytania o program, kontakt zwrotny na Twoją prośbę i ochrona przed nadużyciami. Czat odpowiada wyłącznie z opisu programu i nie ma dostępu do danych klientów.</li>
           </ul>
           <p>Podstawy prawne: wykonanie umowy (art. 6 ust. 1 lit. b RODO), obowiązki podatkowe i rachunkowe (lit. c) oraz nasz prawnie uzasadniony interes w zapewnieniu bezpieczeństwa (lit. f).</p>
         </Section>

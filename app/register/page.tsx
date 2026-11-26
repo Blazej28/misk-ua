@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
 import { guessLegalForm, legalFormFromGus, normalizePkd, taxFormsFor } from '@/lib/tax-forms'
+import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 
 interface AccountantInfo {
   name: string
@@ -590,6 +591,7 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
+    <>
     <Suspense fallback={
       <div className="flex items-center justify-center min-h-screen bg-background">
         <Card className="w-full max-w-md">
@@ -602,5 +604,7 @@ export default function RegisterPage() {
     }>
       <RegisterForm />
     </Suspense>
+    <VisitorChatWidget />
+    </>
   )
 }

@@ -8,7 +8,7 @@ import {
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
   Pause, Play, Bell, Key, AlertCircle, Archive,
-  Receipt, MousePointerClick,
+  Receipt, MousePointerClick, MessagesSquare,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -1186,6 +1186,22 @@ export default function NimdaPage() {
                 <div>
                   <p className="text-lg font-bold text-white">MiSKA</p>
                   <p className="text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/nimda/czat-na-stronie">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-rose-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-rose-500/20">
+                  <MessagesSquare className="h-6 w-6 text-rose-400" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-white">Czat na stronie</p>
+                  <p className="text-sm text-zinc-400">Kontakty gości i pytania bez odpowiedzi</p>
                 </div>
               </div>
             </CardContent>

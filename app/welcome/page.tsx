@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Bot, FileText, MessageSquare, Shield, Sparkles, Users } from 'lucide-react'
+import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 
 export default function Home() {
   return (
@@ -115,6 +116,7 @@ export default function Home() {
           MiSKA – Moja Interaktywna Super Księgowa AI · Faktury, Księgowość, Kadry, Finanse, Automatyzacja
         </p>
       </footer>
+      <VisitorChatWidget />
     </div>
   )
 }

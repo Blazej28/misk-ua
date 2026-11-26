@@ -76,6 +76,9 @@ describe('proxy: trasy publiczne', () => {
     ['GET', '/api/cron/ksef-sync'],
     ['GET', '/api/ksef/auth/session/abc'],
     ['POST', '/api/ksef/auth/authenticate'],
+    ['GET', '/api/visitor-chat'],
+    ['POST', '/api/visitor-chat'],
+    ['POST', '/api/visitor-chat/lead'],
   ]
   it.each(publicRoutes)('%s %s przechodzi bez sesji', (m, u) => {
     expect(isBlocked(proxy(req(m, u)))).toBe(false)
