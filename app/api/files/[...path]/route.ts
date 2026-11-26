@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { requireThreadMember } from '@/lib/messages/access'
+import { hasAdvisorAccess } from '@/lib/personal/access'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,10 +24,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const u = await requireUser()
   if (u.error) return u.error
 
-  // Dokumenty konta prywatnego (PIT-11, UPO): tylko właściciel, także superadmin ich nie widzi
+  // Dokumenty konta prywatnego (PIT-11, UPO): tylko właściciel i księgowa, której dał dostęp; superadmin ich nie widzi
   const personalOwner = personalOwnerFromPath(pathname)
   if (personalOwner) {
-    if (personalOwner !== u.user.id) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    if (personalOwner !== u.user.id && !(u.user.email && (await hasAdvisorAccess(personalOwner, u.user.email))))
+      return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
     return streamFile(pathname)
   }
 

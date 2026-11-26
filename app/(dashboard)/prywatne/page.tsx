@@ -11,7 +11,8 @@ import { useApp } from '@/lib/context'
 import { usePersonal } from '@/lib/personal/use-personal'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { MiskaAdvisor } from '@/components/personal/miska-advisor'
-import { PERSONAL_TABS, type PersonalTab } from '@/components/personal/personal-nav'
+import { ADVISOR_TABS, PERSONAL_TABS, type PersonalTab } from '@/components/personal/personal-nav'
+import { AccountantAccess, AdvisorClients, useAccountantData } from '@/components/personal/accountant-access'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -79,8 +80,12 @@ export default function PersonalTaxesPage() {
 
 function PersonalTaxes() {
   const router = useRouter()
-  const tab = (useSearchParams()?.get('tab') ?? 'zeznanie') as PersonalTab
-  const setTab = (t: PersonalTab) => router.replace(`/prywatne?tab=${t}`)
+  const params = useSearchParams()
+  /** Księgowa otwiera konto klienta, który dał jej dostęp. */
+  const klient = params?.get('klient') || null
+  const rawTab = (params?.get('tab') ?? 'zeznanie') as PersonalTab
+  const tab = klient && !ADVISOR_TABS.includes(rawTab) ? 'zeznanie' : rawTab
+  const setTab = (t: PersonalTab) => router.replace(`/prywatne?tab=${t}${klient ? `&klient=${encodeURIComponent(klient)}` : ''}`)
   const { currentUser } = useApp()
   const personal = usePersonal()
   const [createOpen, setCreateOpen] = useState(false)
@@ -104,13 +109,14 @@ function PersonalTaxes() {
   const [rent, setRent] = useState({ revenue: '', advances: '' })
   const [opp, setOpp] = useState('')
 
-  const hasAccount = !!personal.account
+  const hasAccount = !!personal.account || !!klient
+  const ownerQ = klient ? `&owner=${encodeURIComponent(klient)}` : ''
 
   const load = useCallback(async () => {
     if (!hasAccount) return
     setLoading(true)
     try {
-      const res = await fetch(`/api/pit-prywatny?year=${year}`, { cache: 'no-store' })
+      const res = await fetch(`/api/pit-prywatny?year=${year}${ownerQ}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Nie udało się wczytać danych')
       setData(json)
@@ -120,7 +126,7 @@ function PersonalTaxes() {
     } finally {
       setLoading(false)
     }
-  }, [hasAccount, year])
+  }, [hasAccount, year, ownerQ])
   useEffect(() => {
     load()
   }, [load])
@@ -173,7 +179,7 @@ function PersonalTaxes() {
   const post = async (payload: Record<string, unknown>, ok: string) => {
     setBusy(true)
     try {
-      const res = await fetch('/api/pit-prywatny', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const res = await fetch('/api/pit-prywatny', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, owner: klient ?? undefined }) })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Nie udało się')
       toast.success(ok)
@@ -224,7 +230,7 @@ function PersonalTaxes() {
   }
   const newcomer = !!data && !data.documents.length && !data.history.length
   const patchDoc = async (id: string, patch: Record<string, unknown>) => {
-    const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch }) })
+    const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch, owner: klient ?? undefined }) })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) return toast.error(json.error || 'Nie udało się zapisać')
     toast.success('Zapisano')
@@ -257,6 +263,7 @@ function PersonalTaxes() {
         const fd = new FormData()
         fd.append('file', file)
         fd.append('year', String(year))
+        if (klient) fd.append('owner', klient)
         const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'POST', body: fd })
         const json = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(json.error || `Nie udało się wgrać ${file.name}`)
@@ -305,6 +312,7 @@ function PersonalTaxes() {
             <Button onClick={() => setCreateOpen(true)} disabled={!personal.ready}><Plus className="mr-2 h-4 w-4" /> Załóż konto prywatne</Button>
           </CardContent>
         </Card>
+        <div className="mt-4"><ClientsForAdvisor /></div>
         <CreatePersonalDialog open={createOpen} onOpenChange={setCreateOpen} defaultName={currentUser?.name} onCreated={() => window.location.reload()} />
       </div>
     )
@@ -325,11 +333,20 @@ function PersonalTaxes() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/12 text-primary"><Home className="h-5 w-5" /></span>
-            Dzień dobry{data?.account.first_name ? `, ${data.account.first_name}` : ''}
+            {klient
+              ? `Rozliczenie klienta${data ? `: ${[data.account.first_name, data.account.last_name].filter(Boolean).join(' ')}` : ''}`
+              : `Dzień dobry${data?.account.first_name ? `, ${data.account.first_name}` : ''}`}
           </h1>
-          <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" /> Twoja prywatna przestrzeń. Nie widzi jej żaden pracodawca, firma ani księgowa, tylko Ty.
-          </p>
+          {klient ? (
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground">
+              <Lock className="h-3.5 w-3.5" /> Masz dostęp, bo ta osoba Ci go dała. Widzisz tylko jej prywatne dokumenty i zeznania.
+              <Link href="/prywatne?tab=ksiegowa" className="text-primary hover:underline">Wróć do listy klientów</Link>
+            </p>
+          ) : (
+            <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
+              <Lock className="h-3.5 w-3.5" /> Twoja prywatna przestrzeń. Widzisz ją tylko Ty i księgowa, której sam dasz dostęp.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1"><Label className="text-xs">Rok podatkowy</Label><Input type="number" className="w-24" value={year} onChange={e => { resetForm(); setYear(Number(e.target.value) || year) }} /></div>
@@ -339,7 +356,7 @@ function PersonalTaxes() {
 
       {/* Zakładki (na telefonie menu boczne jest schowane) */}
       <div className="flex gap-1 overflow-x-auto rounded-xl border bg-muted/40 p-1 print:hidden">
-        {PERSONAL_TABS.map(t => (
+        {PERSONAL_TABS.filter(t => !klient || ADVISOR_TABS.includes(t.id)).map(t => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)}
             className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === t.id ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
             <t.icon className="h-4 w-4" /> {t.title}
@@ -347,7 +364,7 @@ function PersonalTaxes() {
         ))}
       </div>
 
-      {newcomer && tab !== 'urzad' && (
+      {newcomer && !klient && tab !== 'urzad' && tab !== 'ksiegowa' && (
         <Card className="border-primary/30 bg-primary/5 print:hidden">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów</CardTitle>
@@ -399,7 +416,7 @@ function PersonalTaxes() {
                         }}>
                         {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </select>
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => confirm('Usunąć zapisane zeznanie?') && post({ action: 'delete', id: r.id }, 'Usunięto')}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      {!klient && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => confirm('Usunąć zapisane zeznanie?') && post({ action: 'delete', id: r.id }, 'Usunięto')}><Trash2 className="h-3.5 w-3.5" /></Button>}
                     </div>
                   </div>
                 ))}
@@ -593,6 +610,8 @@ function PersonalTaxes() {
 
       {tab === 'miska' && <MiskaAdvisor />}
 
+      {tab === 'ksiegowa' && <AccountantAccess isSuperAdmin={currentUser?.role === 'super_admin'} />}
+
       {tab === 'dokumenty' && (
         <div className="space-y-4">
           <Card>
@@ -659,7 +678,7 @@ function PersonalTaxes() {
                           <a href={`/api/files/${d.file_path}`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a>
                         </Button>
                       )}
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Usuń" onClick={() => removeDoc(d.id)}><Trash2 className="h-4 w-4" /></Button>
+                      {!klient && <Button size="icon" variant="ghost" className="h-8 w-8" title="Usuń" onClick={() => removeDoc(d.id)}><Trash2 className="h-4 w-4" /></Button>}
                     </div>
                   </div>
                 )
@@ -764,4 +783,10 @@ function PersonalTaxes() {
       )}
     </div>
   )
+}
+
+/** Ekran bez konta prywatnego: księgowa i tak widzi klientów, którzy dali jej dostęp. */
+function ClientsForAdvisor() {
+  const { data } = useAccountantData()
+  return <AdvisorClients clients={data?.clients ?? []} />
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { FileSignature, FolderUp, History, Landmark, Sparkles } from 'lucide-react'
+import { FileSignature, FolderUp, History, Landmark, Sparkles, UserCheck } from 'lucide-react'
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 
 export const PERSONAL_TABS = [
@@ -11,7 +11,11 @@ export const PERSONAL_TABS = [
   { id: 'dokumenty', title: 'Dokumenty i UPO', icon: FolderUp },
   { id: 'historia', title: 'Historia zeznań', icon: History },
   { id: 'urzad', title: 'e-Urząd Skarbowy', icon: Landmark },
+  { id: 'ksiegowa', title: 'Moja księgowa', icon: UserCheck },
 ] as const
+/** Zakładki dostępne dla księgowej, która otwiera konto klienta. */
+export const ADVISOR_TABS: readonly PersonalTabId[] = ['zeznanie', 'dokumenty', 'historia']
+type PersonalTabId = (typeof PERSONAL_TABS)[number]['id']
 export type PersonalTab = (typeof PERSONAL_TABS)[number]['id']
 
 /** Menu boczne konta prywatnego. */

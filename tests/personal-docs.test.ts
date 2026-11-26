@@ -83,3 +83,12 @@ describe('rozpoznawanie formularza i podpowiedź', () => {
     expect(suggestForm([], 2025).form).toBeNull()
   })
 })
+
+describe('dostęp księgowej', () => {
+  it('sprawdza e-mail księgowej', async () => {
+    const { isEmail } = await import('@/lib/personal/access')
+    expect(isEmail('anna@biuro.pl')).toBe(true)
+    expect(isEmail('anna@biuro')).toBe(false)
+    expect(isEmail(' ')).toBe(false)
+  })
+})

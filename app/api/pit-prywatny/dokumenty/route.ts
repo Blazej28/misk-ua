@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { readPersonalDoc } from '@/lib/personal/ai'
+import { resolvePersonalOwner } from '@/lib/personal/access'
 import { DOC_KINDS, kindFromFileName, normalizeForm, type DocKind } from '@/lib/personal/docs'
 
 export const maxDuration = 120
@@ -20,11 +21,14 @@ const ALLOWED = /^(application\/pdf|application\/xml|text\/xml|image\/(png|jpeg|
 export async function POST(request: NextRequest) {
   const u = await requireUser()
   if (u.error) return u.error
+  const form = await request.formData().catch(() => null)
+  const who = await resolvePersonalOwner(u.user, String(form?.get('owner') ?? '') || null)
+  if (!who) return NextResponse.json({ error: 'Nie masz dostępu do tego konta' }, { status: 403 })
+  const ownerId = who.ownerId
   const supabase = createServiceRoleClient()
-  const { data: account } = await supabase.from('personal_accounts').select('user_id').eq('user_id', u.user.id).maybeSingle()
+  const { data: account } = await supabase.from('personal_accounts').select('user_id').eq('user_id', ownerId).maybeSingle()
   if (!account) return NextResponse.json({ error: 'Najpierw załóż konto prywatne' }, { status: 404 })
 
-  const form = await request.formData().catch(() => null)
   const file = form?.get('file')
   if (!(file instanceof File)) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
   if (file.size > MAX_BYTES) return NextResponse.json({ error: 'Plik jest za duży (max 10 MB)' }, { status: 400 })
@@ -38,7 +42,7 @@ export async function POST(request: NextRequest) {
   const buf = new Uint8Array(await file.arrayBuffer())
 
   const ext = mime === 'application/pdf' ? 'pdf' : /xml/.test(mime) ? 'xml' : mime.split('/')[1].replace('jpeg', 'jpg')
-  const safeUser = u.user.id.replace(/[^A-Za-z0-9_-]/g, '')
+  const safeUser = ownerId.replace(/[^A-Za-z0-9_-]/g, '')
   const path = `personal/${safeUser}/${crypto.randomUUID()}.${ext}`
   let stored: { url: string } | null = null
   try {
@@ -58,7 +62,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase
     .from('personal_tax_documents')
     .insert({
-      user_id: u.user.id,
+      user_id: ownerId,
       year,
       kind: extracted?.kind ?? hint ?? 'INNE',
       payer_name: extracted?.payer_name ?? null,
@@ -98,9 +102,11 @@ export async function DELETE(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const u = await requireUser()
   if (u.error) return u.error
-  const body = (await request.json().catch(() => ({}))) as { id?: string; kind?: string; form?: string | null; year?: number | null }
+  const body = (await request.json().catch(() => ({}))) as { id?: string; kind?: string; form?: string | null; year?: number | null; owner?: string }
+  const who = await resolvePersonalOwner(u.user, body.owner ?? null)
+  if (!who) return NextResponse.json({ error: 'Nie masz dostępu do tego konta' }, { status: 403 })
   const supabase = createServiceRoleClient()
-  const { data: doc } = await supabase.from('personal_tax_documents').select('id, extracted').eq('id', body.id ?? '').eq('user_id', u.user.id).maybeSingle()
+  const { data: doc } = await supabase.from('personal_tax_documents').select('id, extracted').eq('id', body.id ?? '').eq('user_id', who.ownerId).maybeSingle()
   if (!doc) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
   const patch: Record<string, unknown> = {}
   if (body.kind !== undefined) {
@@ -116,7 +122,7 @@ export async function PATCH(request: NextRequest) {
     patch.extracted = { ...((doc.extracted as Record<string, unknown>) ?? {}), form: normalizeForm(body.form) }
   }
   if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
-  const { data, error } = await supabase.from('personal_tax_documents').update(patch).eq('id', doc.id).eq('user_id', u.user.id).select('*').single()
+  const { data, error } = await supabase.from('personal_tax_documents').update(patch).eq('id', doc.id).eq('user_id', who.ownerId).select('*').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true, document: data })
 }
