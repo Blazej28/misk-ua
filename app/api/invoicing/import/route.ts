@@ -210,7 +210,8 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
   if (!ctx.dryRun) {
     const statusCols = (inv: Inv) => {
       const p = paymentOf(inv)
-      if (!p) return { payment_status: inv.payment && inv.gross_amount > 0 ? 'unpaid' : null }
+      // Zawsze te same kolumny: w jednym zapytaniu wiele wierszy, a brak kolumny w wierszu to NULL
+      if (!p) return { paid_amount: 0, payment_status: inv.payment && inv.gross_amount > 0 ? 'unpaid' : null, paid_at: null, retention_amount: 0 }
       const st = paymentStatusFor(inv.gross_amount, p.paid)
       return {
         paid_amount: p.paid,
