@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { isMissingTable } from '@/lib/db-missing'
-import { PERSONAL_INTRO_NOTICE } from '@/lib/personal/notice'
+import { PERSONAL_INTRO_NOTICE, introDue } from '@/lib/personal/notice'
 
 export const dynamic = 'force-dynamic'
+
 
 
 /**
@@ -15,13 +16,14 @@ export async function GET() {
   const u = await requireUser()
   if (u.error) return u.error
   const supabase = createServiceRoleClient()
-  const [{ data: account, error }, { data: notice }] = await Promise.all([
+  const [{ data: account, error }, { data: notice }, { data: me }] = await Promise.all([
     supabase.from('personal_accounts').select('*').eq('user_id', u.user.id).maybeSingle(),
     supabase.from('user_notices').select('seen_at').eq('user_id', u.user.id).eq('notice', PERSONAL_INTRO_NOTICE).maybeSingle(),
+    supabase.from('users').select('created_at, is_demo').eq('id', u.user.id).maybeSingle(),
   ])
   if (isMissingTable(error)) return NextResponse.json({ ready: false, account: null, introSeen: true })
   return NextResponse.json(
-    { ready: true, account: account ?? null, introSeen: !!notice, user: { name: u.user.name, email: u.user.email } },
+    { ready: true, account: account ?? null, introSeen: !!notice || !introDue(me), user: { name: u.user.name, email: u.user.email } },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
