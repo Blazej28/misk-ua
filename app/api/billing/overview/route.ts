@@ -1,29 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
+import { billingCompany, BILLING_COMPANY_SETTING } from '@/lib/billing/seller'
 import { getPricing, getUsage, isMonth, usageLines, USAGE_ITEMS, type UsageCounts } from '@/lib/billing/usage'
 
 export const dynamic = 'force-dynamic'
 
-const SETTING = 'billing_company_id'
-// Domyślny wystawca: V TASK sp. z o.o. (właściciel aplikacji)
-const DEFAULT_BILLING_NIP = '9542901862'
-
-async function billingCompany() {
-  const supabase = createServiceRoleClient()
-  const { data: s } = await supabase.from('system_settings').select('value').eq('key', SETTING).maybeSingle()
-  if (s?.value) {
-    const { data } = await supabase.from('companies').select('id, name, nip').eq('id', s.value).maybeSingle()
-    if (data) return data
-  }
-  const { data } = await supabase
-    .from('companies')
-    .select('id, name, nip')
-    .eq('nip', DEFAULT_BILLING_NIP)
-    .is('deleted_at', null)
-    .limit(1)
-  return data?.[0] ?? null
-}
+const SETTING = BILLING_COMPANY_SETTING
 
 /**
  * GET /api/billing/overview?month=YYYY-MM (tylko superadmin)

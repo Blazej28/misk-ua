@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/components/invoicing/api'
+import type { UsagePricing } from '@/lib/billing/usage'
 
 const FIELDS = [
   { key: 'sales_invoice_price', label: 'Faktura sprzedaży', unit: 'zł / szt.' },
@@ -22,9 +23,27 @@ type Key = (typeof FIELDS)[number]['key']
  * Cennik zużycia firmy wystawiającej faktury cykliczne (ceny netto).
  * Pozycja z ceną 0 nie trafia na fakturę.
  */
-export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved?: () => void }) {
+export function PricingForm({
+  companyId,
+  onSaved,
+  suggested,
+}: {
+  companyId: string
+  onSaved?: () => void
+  /** Ceny z kalkulatora: wypełniają pola, zapis dalej wymaga „Zapisz cennik”. */
+  suggested?: UsagePricing | null
+}) {
   const [values, setValues] = useState<Record<Key, string> | null>(null)
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
+
+  useEffect(() => {
+    if (!suggested) return
+    const v = {} as Record<Key, string>
+    for (const f of FIELDS) v[f.key] = String(suggested[f.key] ?? 0)
+    setValues(v)
+    setDirty(true)
+  }, [suggested])
 
   useEffect(() => {
     let cancelled = false
@@ -47,6 +66,7 @@ export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved
     try {
       await api('/api/billing/pricing', { method: 'PUT', body: JSON.stringify({ company_id: companyId, ...values }) })
       toast.success('Zapisano cennik')
+      setDirty(false)
       onSaved?.()
     } catch (e) {
       toast.error((e as Error).message)
@@ -69,6 +89,11 @@ export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved
           Cennik nie jest jeszcze ustawiony (same zera), więc zużycie nie trafi na faktury. Wpisz ceny netto i kliknij „Zapisz cennik”.
         </p>
       )}
+      {dirty && (
+        <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+          Wstawiono ceny z kalkulatora. Nie są jeszcze zapisane: sprawdź je i kliknij „Zapisz cennik”.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {FIELDS.map(f => (
           <div key={f.key} className="space-y-1.5">
@@ -79,7 +104,10 @@ export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved
               id={`price-${f.key}`}
               inputMode="decimal"
               value={values[f.key]}
-              onChange={e => setValues({ ...values, [f.key]: e.target.value })}
+              onChange={e => {
+                setValues({ ...values, [f.key]: e.target.value })
+                setDirty(true)
+              }}
             />
             <p className="text-[11px] text-muted-foreground">{f.unit} netto</p>
           </div>

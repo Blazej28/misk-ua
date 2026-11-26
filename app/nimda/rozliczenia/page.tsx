@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ChevronLeft, ChevronRight, FilePlus2, Loader2, Receipt, RefreshCw, Repeat } from 'lucide-react'
+import { ArrowLeft, Calculator, ChevronDown, ChevronLeft, ChevronRight, FilePlus2, Loader2, Receipt, RefreshCw, Repeat } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PricingForm } from '@/components/billing/pricing-form'
+import { CostCalculator } from '@/components/billing/cost-calculator'
+import type { UsagePricing } from '@/lib/billing/usage'
 
 interface Usage {
   sales_invoices: number
@@ -53,6 +55,8 @@ export default function BillingOverviewPage() {
   const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(false)
+  const [suggested, setSuggested] = useState<UsagePricing | null>(null)
+  const [calcOpen, setCalcOpen] = useState(true)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -134,7 +138,33 @@ export default function BillingOverviewPage() {
       {seller && (
         <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
           <p className="mb-3 text-sm font-medium">Cennik zużycia {seller.name}</p>
-          <PricingForm companyId={seller.id} onSaved={load} />
+          <PricingForm companyId={seller.id} onSaved={load} suggested={suggested} />
+        </div>
+      )}
+
+      {seller && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between text-left text-sm font-medium"
+            onClick={() => setCalcOpen(o => !o)}
+            aria-expanded={calcOpen}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Calculator className="h-4 w-4 text-zinc-400" /> Kalkulator cennika z kosztów aplikacji
+            </span>
+            <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform ${calcOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {calcOpen && (
+            <div className="mt-4">
+              <CostCalculator
+                onApply={p => {
+                  setSuggested({ ...p })
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
 
