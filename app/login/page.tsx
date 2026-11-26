@@ -243,6 +243,12 @@ function LoginInner() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                {!error && params.get('expired') === '1' && (
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>Sesja wygasła. Zaloguj się ponownie, a wrócisz na stronę, na której byłeś.</AlertDescription>
+                  </Alert>
+                )}
                 {error && (
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />

@@ -1,10 +1,11 @@
 'use client'
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { mockUsers, getUserCompanies } from './mock-data'
 import type { User } from './types'
 import { disablePush } from './push/client'
+import { installSessionExpiryHandler, isPublicPage, loginUrlFor } from './auth/session-expiry'
 
 /**
  * Logowanie SuperKsięgowej.
@@ -119,6 +120,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     load()
   }, [])
+
+  // Wygasła sesja: automatycznie na logowanie i z powrotem na tę samą stronę (lib/auth/session-expiry.ts)
+  const userRef = useRef<User | null>(null)
+  userRef.current = currentUser
+  useEffect(
+    () =>
+      installSessionExpiryHandler({
+        isActive: () => !!userRef.current && readStored(LS_SOURCE) !== 'mock',
+        onExpired: () => {
+          clearStored()
+          const { pathname, search } = window.location
+          if (isPublicPage(pathname)) {
+            setCurrentUser(null)
+            return
+          }
+          window.location.replace(loginUrlFor(pathname, search, true))
+        },
+      }),
+    [],
+  )
 
   const userType = currentUser
     ? isAccountantRole(currentUser.role) || currentUser.company_accountant ? 'accountant' : 'client'
