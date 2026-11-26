@@ -43,6 +43,8 @@ export interface ItemCosting {
   overhead_pct?: string | null
   /** Tryb „Dla Andrzeja”: robocizna dla klienta (P) wpisana ręcznie */
   client_labor?: string | null
+  /** Zestaw materiałów / system (zakładka „Zużycie materiałów”), z którego wzięto materiały */
+  kit_id?: string | null
 }
 
 /** Domyślne wartości z arkusza: straty i transport 10%, koszty stałe 32%, zysk 15%. */
@@ -170,6 +172,7 @@ export function cleanItemCosting(v: unknown): ItemCosting | null {
     profit_pct: optPct(r.profit_pct),
     overhead_pct: optPct(r.overhead_pct),
     client_labor: hasValue(r.client_labor) ? money(r.client_labor) : null,
+    kit_id: typeof r.kit_id === 'string' && /^[0-9a-f-]{36}$/i.test(r.kit_id) ? r.kit_id : null,
   }
 }
 

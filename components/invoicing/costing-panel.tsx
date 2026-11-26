@@ -10,8 +10,29 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatMoney } from '@/lib/invoicing/calc'
 import { calcCosting, type CostingResult, type ItemCosting, type ItemPriceHistory, type OfferCosting, type OverheadSuggestion } from '@/lib/invoicing/costing'
+import { kitCost, type CostingKit, type CostingMaterial } from '@/lib/invoicing/materials'
 import { cn } from '@/lib/utils'
 import { api } from './api'
+
+/** Zestaw materiałów / system do wyboru w pozycji oferty (koszty na j.m. policzone z zakładki „Zużycie materiałów”). */
+export interface KitOption {
+  id: string
+  name: string
+  unit: string
+  category: string | null
+  aux: number
+  base: number
+  hasBase: boolean
+  proposals: number
+}
+
+export function kitOptionsFrom(kits: CostingKit[], materials: CostingMaterial[]): KitOption[] {
+  const map = new Map(materials.map(m => [m.id, m]))
+  return kits.map(k => {
+    const c = kitCost(k, map)
+    return { id: k.id, name: k.name, unit: k.unit, category: k.category, aux: c.aux, base: c.base, hasBase: k.items.some(i => i.role === 'base'), proposals: c.proposals }
+  })
+}
 
 /** Czy firma ma kalkulację cen z kosztów (na razie tylko FACHOWCY) i jej domyślne procenty. */
 export function useCostingSettings(companyId: string | undefined) {
@@ -230,16 +251,42 @@ function Stat({ label, value, strong, tone }: { label: string; value: string; st
   )
 }
 
-function MoneyField({ label, value, onChange, hint, highlight }: { label: string; value: string; onChange?: (v: string) => void; hint?: string; highlight?: boolean }) {
+function MoneyField({
+  label,
+  value,
+  onChange,
+  hint,
+  highlight,
+  warn,
+}: {
+  label: string
+  value: string
+  onChange?: (v: string) => void
+  hint?: string
+  highlight?: boolean
+  /** Czerwone oznaczenie: wartość do sprawdzenia (propozycja AI) */
+  warn?: string
+}) {
   return (
     <div className="space-y-1">
-      <Label className="text-[11px] text-muted-foreground">{label}</Label>
+      <Label className={cn('text-[11px]', warn ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>{label}</Label>
       {onChange ? (
-        <Input inputMode="decimal" className={cn('h-8 text-sm', highlight && 'border-primary')} value={value} placeholder="0" onChange={e => onChange(e.target.value)} />
+        <Input
+          inputMode="decimal"
+          className={cn('h-8 text-sm', highlight && 'border-primary', warn && 'border-red-400 text-red-600 dark:text-red-400')}
+          title={warn}
+          value={value}
+          placeholder="0"
+          onChange={e => onChange(e.target.value)}
+        />
       ) : (
         <div className="flex h-8 items-center rounded-md bg-muted/60 px-2 text-sm tabular-nums">{value}</div>
       )}
-      {hint && <p className="text-[10px] leading-tight text-muted-foreground">{hint}</p>}
+      {warn ? (
+        <p className="text-[10px] font-medium leading-tight text-red-600 dark:text-red-400">propozycja AI, sprawdź</p>
+      ) : (
+        hint && <p className="text-[10px] leading-tight text-muted-foreground">{hint}</p>
+      )}
     </div>
   )
 }
@@ -264,8 +311,9 @@ function PctOverride({ label, value, placeholder, onChange }: { label: string; v
 
 /** Podpowiedzi z cennika i z wcześniejszych ofert, z przyciskiem „użyj”. */
 export interface ItemCostingHints {
-  catalog?: { base: number | null; aux: number | null; labor: number | null } | null
+  catalog?: { base: number | null; aux: number | null; labor: number | null; labor_proposal?: boolean; labor_note?: string | null } | null
   history?: ItemPriceHistory | null
+  kits?: KitOption[]
 }
 
 function HintChip({ label, aux, labor, onUse, title }: { label: string; aux: number; labor: number; onUse: () => void; title?: string }) {
@@ -306,12 +354,46 @@ export function ItemCostingFields({
   const h = hints?.history
   const cat = hints?.catalog
   const use = (aux: number, labor: number) => set({ aux: String(aux), labor: String(labor) })
+  const kits = hints?.kits ?? []
+  const kit = costing.kit_id ? kits.find(k => k.id === costing.kit_id) : undefined
+  const laborWarn = cat?.labor_proposal && cat.labor != null && Number(String(costing.labor).replace(',', '.')) === Number(cat.labor) ? (cat.labor_note ?? 'Propozycja AI') : undefined
+  const pickKit = (id: string) => {
+    const k = kits.find(x => x.id === id)
+    if (!k) return set({ kit_id: null })
+    set({ kit_id: k.id, aux: String(k.aux), ...(k.hasBase ? { base: String(k.base) } : {}) })
+  }
   return (
     <div className="space-y-2 rounded-md bg-muted/30 p-2 md:col-span-12">
+      {kits.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Zestaw materiałów / system:</span>
+          <select
+            className="h-7 max-w-full rounded-md border bg-background px-2 text-xs"
+            value={costing.kit_id ?? ''}
+            onChange={e => pickKit(e.target.value)}
+          >
+            <option value="">— bez zestawu —</option>
+            {kits.map(k => (
+              <option key={k.id} value={k.id}>
+                {k.name} (pom. {fmt(k.aux)}
+                {k.hasBase ? ` · podst. ${fmt(k.base)}` : ''} zł/{k.unit})
+              </option>
+            ))}
+          </select>
+          {kit && kit.proposals > 0 && (
+            <span className="font-medium text-red-600 dark:text-red-400">zestaw ma {kit.proposals} wartości do sprawdzenia</span>
+          )}
+          {kit && (Number(costing.aux) !== kit.aux || (kit.hasBase && Number(costing.base) !== kit.base)) && (
+            <button type="button" className="text-primary hover:underline" onClick={() => pickKit(kit.id)}>
+              wstaw ponownie z zestawu
+            </button>
+          )}
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <MoneyField label="Mat. podstawowy / j.m." value={costing.base} onChange={v => set({ base: v })} hint="płytki, kasetony…" />
         <MoneyField label="Mat. pomocniczy / j.m." value={costing.aux} onChange={v => set({ aux: v })} />
-        <MoneyField label="Robocizna (wypłata) / j.m." value={costing.labor} onChange={v => set({ labor: v })} />
+        <MoneyField label="Robocizna (wypłata) / j.m." value={costing.labor} onChange={v => set({ labor: v })} warn={laborWarn} />
         <PctOverride label="Straty i transport %" value={costing.waste_pct} placeholder={offer.waste_pct} onChange={v => set({ waste_pct: v })} />
         <PctOverride label="Koszty stałe %" value={costing.overhead_pct} placeholder={offer.overhead_pct} onChange={v => set({ overhead_pct: v })} />
         <PctOverride label="Zysk %" value={costing.profit_pct} placeholder={offer.profit_pct} onChange={v => set({ profit_pct: v })} />

@@ -21,7 +21,8 @@ import { useApp } from '@/lib/context'
 import { api } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
-import { ItemCostingFields, OfferCostingCard, OfferCostingTable, useCostingSettings, type CostingTotals } from './costing-panel'
+import { ItemCostingFields, OfferCostingCard, OfferCostingTable, kitOptionsFrom, useCostingSettings, type CostingTotals, type KitOption } from './costing-panel'
+import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
 import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -38,7 +39,7 @@ const s0 = (v: number | null | undefined) => (v === null || v === undefined ? ''
 /** Składniki z cennika (gdy pozycja ma rozpisane koszty). */
 const productCosting = (p: Partial<CatalogProduct>): ItemCosting | null =>
   p.cost_labor != null || p.cost_aux_material != null || p.cost_base_material != null
-    ? { base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }
+    ? { base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor), kit_id: p.kit_id ?? null }
     : null
 /** Tryb „Dla Andrzeja” startuje od ceny robocizny dla klienta wyliczonej z kosztów. */
 const withClientLabor = (c: ItemCosting, offer: OfferCosting): ItemCosting =>
@@ -218,6 +219,19 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     // costing jako flaga włączenia: nie pobieramy ponownie przy każdej zmianie procentów
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!costing, costedIds, companyId, offerId])
+  // Zestawy materiałów i systemy (np. ściany Rigips) do wyboru w pozycji
+  const [kitOptions, setKitOptions] = useState<KitOption[]>([])
+  useEffect(() => {
+    if (!costing || !companyId) return
+    let off = false
+    api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`)
+      .then(r => !off && setKitOptions(kitOptionsFrom(r.kits ?? [], r.materials ?? [])))
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!costing, companyId])
   const costingFor = (p: CatalogProduct) => {
     if (!costing) return null
     const c = productCosting(p)
@@ -234,6 +248,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           profit_pct: s(a.profit_pct),
           overhead_pct: s(a.overhead_pct),
           client_labor: costing.mode === 'client' ? s(a.client_labor) : null,
+          kit_id: c.kit_id ?? null,
         }
       : null
     return withClientLabor(fromAccepted ?? c, costing)
@@ -670,8 +685,17 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   hints={(() => {
                     const p = it.product_id ? products.find(x => x.id === it.product_id) : null
                     return {
-                      catalog: p ? { base: p.cost_base_material ?? null, aux: p.cost_aux_material ?? null, labor: p.cost_labor ?? null } : null,
+                      catalog: p
+                        ? {
+                            base: p.cost_base_material ?? null,
+                            aux: p.cost_aux_material ?? null,
+                            labor: p.cost_labor ?? null,
+                            labor_proposal: !!p.cost_labor_proposal,
+                            labor_note: p.cost_labor_note ?? null,
+                          }
+                        : null,
                       history: it.product_id ? history[it.product_id] ?? null : null,
+                      kits: kitOptions,
                     }
                   })()}
                 />

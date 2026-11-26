@@ -44,7 +44,7 @@ describe('kalkulacja jak w arkuszu „Zestawienie cen robocizny”', () => {
   it('czyści dane z żądania', () => {
     expect(cleanOfferCosting(null)).toBeNull()
     expect(cleanOfferCosting({ waste_pct: '12,5', overhead_pct: -1, mode: 'x' })).toEqual({ waste_pct: 12.5, overhead_pct: 32, profit_pct: 15, mode: 'cost' })
-    expect(cleanItemCosting({ base: '1,5', aux: 'abc', labor: -5, profit_pct: '' })).toEqual({ base: '1.5', aux: '0', labor: '0', waste_pct: null, profit_pct: null, overhead_pct: null, client_labor: null })
+    expect(cleanItemCosting({ base: '1,5', aux: 'abc', labor: -5, profit_pct: '' })).toEqual({ base: '1.5', aux: '0', labor: '0', waste_pct: null, profit_pct: null, overhead_pct: null, client_labor: null, kit_id: null })
   })
 
   it('serwer liczy cenę pozycji z kalkulacji, a bez kalkulacji usuwa składniki', () => {

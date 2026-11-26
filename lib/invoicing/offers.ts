@@ -119,6 +119,11 @@ export interface CatalogProduct {
   cost_base_material?: number | null
   cost_aux_material?: number | null
   cost_labor?: number | null
+  /** Zestaw materiałów (zakładka „Zużycie materiałów”), z którego liczy się materiał pomocniczy */
+  kit_id?: string | null
+  /** Robocizna zaproponowana przez AI, do zatwierdzenia (pokazywana na czerwono) */
+  cost_labor_proposal?: boolean | null
+  cost_labor_note?: string | null
 }
 
 /** Jednostki proponowane w cenniku (można wpisać własną). */

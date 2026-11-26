@@ -48,6 +48,14 @@ export function productFromBody(
     if (x < 0) return { error: 'Koszt nie może być ujemny' }
     row[k] = Math.round(x * 10000) / 10000
   }
+  // Zestaw materiałów (zakładka „Zużycie materiałów”) i propozycja robocizny od AI
+  if ('kit_id' in body) {
+    const k = body.kit_id
+    if (k !== null && k !== '' && (typeof k !== 'string' || !/^[0-9a-f-]{36}$/i.test(k))) return { error: 'Nieznany zestaw materiałów' }
+    row.kit_id = k || null
+  }
+  if ('cost_labor_proposal' in body) row.cost_labor_proposal = !!body.cost_labor_proposal
+  if ('cost_labor_note' in body) row.cost_labor_note = str(body.cost_labor_note)?.slice(0, 1000) ?? null
   return { row }
 }
 
@@ -60,8 +68,12 @@ export async function withoutNewColumns<T extends { error: { message: string } |
   run: (row: Record<string, unknown>) => PromiseLike<T>,
 ): Promise<T> {
   const r = await run(row)
-  if (r.error && /(category|description|cost_)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
-    const { category: _c, description: _d, cost_base_material: _b, cost_aux_material: _a, cost_labor: _l, ...rest } = row
+  if (r.error && /(category|description|cost_|kit_id)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
+    const { kit_id: _k, cost_labor_proposal: _p, cost_labor_note: _n, ...without077 } = row
+    // Najpierw bez kolumn z 077 (zestawy, propozycje robocizny); gdy dalej błąd, bez kolumn z 061/076
+    const r2 = await run(without077)
+    if (!r2.error || !/column|schema cache/i.test(r2.error.message)) return r2
+    const { category: _c, description: _d, cost_base_material: _b, cost_aux_material: _a, cost_labor: _l, ...rest } = without077
     return run(rest)
   }
   return r
