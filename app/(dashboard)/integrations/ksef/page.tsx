@@ -314,6 +314,18 @@ export default function KsefIntegrationPage() {
               </div>
             </div>
           </div>
+
+          {/* Common mistakes */}
+          <div className="border border-red-200 bg-red-50 rounded-lg p-4">
+            <h4 className="font-semibold text-red-900 mb-2">Nadal „brak uprawnień”? Sprawdź najczęstsze błędy</h4>
+            <ul className="list-disc list-inside space-y-1 text-sm text-red-900">
+              <li>Uprawnienie nadano w kontekście <strong>NIP firmy</strong>, a nie z prywatnego konta (PESEL) ani z innej działalności wspólnika. Po zalogowaniu wybierz kontekst z NIP-em firmy, którą obsługujemy.</li>
+              <li>Spółki (jawne, z o.o. itd.) mogą wejść w kontekst firmy dopiero po złożeniu w urzędzie skarbowym formularza <strong>ZAW-FA</strong> albo przez osobę, której firma nadała uprawnienie do zarządzania uprawnieniami.</li>
+              <li>Wybrano „uprawnienia <strong>podmiotowi</strong>”, a nie „osobie”, i wpisano NIP <strong>7712928529</strong>.</li>
+              <li>Zaznaczono <strong>przeglądanie faktur</strong> (bez niego nie pobierzemy faktur).</li>
+              <li>Nadano w portalu produkcyjnym <strong>ap.ksef.mf.gov.pl</strong>, a nie w wersji testowej lub demo.</li>
+            </ul>
+          </div>
         </CardContent>
       </Card>
 
