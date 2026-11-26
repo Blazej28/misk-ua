@@ -383,3 +383,8 @@ export function taxFieldsFromRegistry(
   if (keepTax) return { legal_form: legal, pkd_main: pkd }
   return { legal_form: legal, pkd_main: pkd, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, ip_box: false }
 }
+
+/** JDG i spółka cywilna nie są w KRS – pole KRS w formularzach jest dla nich ukryte. */
+export function noKrs(legalForm: LegalForm | null | undefined): boolean {
+  return legalForm === 'jdg' || legalForm === 'spolka_cywilna'
+}

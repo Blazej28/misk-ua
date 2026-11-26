@@ -15,7 +15,7 @@ import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } fro
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
-import { taxFieldsFromRegistry } from '@/lib/tax-forms'
+import { noKrs, taxFieldsFromRegistry } from '@/lib/tax-forms'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 
 interface AccountantInfo {
@@ -139,7 +139,7 @@ function RegisterForm() {
     }
 
     if (formData.password.length < 8) {
-      setPasswordError('Haslo musi miec co najmniej 8 znakow')
+      setPasswordError('Hasło musi mieć co najmniej 8 znaków')
       return
     }
     setPasswordError(null)
@@ -251,7 +251,7 @@ function RegisterForm() {
     const nip = formData.nip.replace(/[\s-]/g, '')
     
     if (!nip || nip.length !== 10) {
-      toast.error('Wprowadz poprawny NIP (10 cyfr)')
+      toast.error('Wprowadź poprawny NIP (10 cyfr)')
       return
     }
 
@@ -294,10 +294,10 @@ function RegisterForm() {
           setTaxForm(prev => ({ ...prev, legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false }))
           lastLookupNip.current = null
         }
-        toast.error('Nie znaleziono firmy. Wpisz dane recznie.')
+        toast.error('Nie znaleziono firmy. Wpisz dane ręcznie.')
       }
     } catch {
-      toast.error('Blad podczas pobierania danych')
+      toast.error('Błąd podczas pobierania danych')
     } finally {
       setIsFetchingGUS(false)
     }
@@ -491,7 +491,7 @@ function RegisterForm() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Wpisz NIP i kliknij przycisk, aby pobrac dane firmy
+                  Wpisz NIP i kliknij przycisk, aby pobrać dane firmy
                 </p>
                 {nipExists && (
                   <Alert className="border-amber-200 bg-amber-50">
@@ -538,8 +538,8 @@ function RegisterForm() {
                 </div>
               </div>
 
-              {/* REGON i KRS */}
-              <div className="grid grid-cols-2 gap-4">
+              {/* REGON i KRS (KRS tylko dla spółek – JDG i s.c. go nie mają) */}
+              <div className={noKrs(taxForm.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
                 <div className="grid gap-2">
                   <Label htmlFor="regon">REGON</Label>
                   <Input
@@ -550,8 +550,9 @@ function RegisterForm() {
                     onChange={handleChange}
                   />
                 </div>
+                {!noKrs(taxForm.legal_form) && (
                 <div className="grid gap-2">
-                  <Label htmlFor="krs">KRS (dla spolek)</Label>
+                  <Label htmlFor="krs">KRS (dla spółek)</Label>
                   <Input
                     id="krs"
                     name="krs"
@@ -560,6 +561,7 @@ function RegisterForm() {
                     onChange={handleChange}
                   />
                 </div>
+                )}
               </div>
 
               {/* Adres */}
@@ -568,7 +570,7 @@ function RegisterForm() {
                 <Input
                   id="address"
                   name="address"
-                  placeholder="ul. Przykladowa 1/2"
+                  placeholder="ul. Przykładowa 1/2"
                   value={formData.address}
                   onChange={handleChange}
                 />
@@ -617,15 +619,15 @@ function RegisterForm() {
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Wybierz role" />
+                    <SelectValue placeholder="Wybierz rolę" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="administrator">Administrator</SelectItem>
-                    <SelectItem value="owner">Wlasciciel</SelectItem>
+                    <SelectItem value="owner">Właściciel</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Administrator zarzadza dokumentami, Wlasciciel ma pelny dostep do firmy
+                  Administrator zarządza dokumentami, Właściciel ma pełny dostęp do firmy
                 </p>
               </div>
 
@@ -634,14 +636,14 @@ function RegisterForm() {
 
               {/* Password */}
               <div className="grid gap-2">
-                <Label htmlFor="password">Haslo</Label>
+                <Label htmlFor="password">Hasło</Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
                     name="password"
                     type="password"
-                    placeholder="Minimum 8 znakow"
+                    placeholder="Minimum 8 znaków"
                     value={formData.password}
                     onChange={(e) => {
                       handleChange(e)

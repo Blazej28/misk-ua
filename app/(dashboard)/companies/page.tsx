@@ -86,6 +86,7 @@ import {
   isAccountingRecords,
   isLegalForm,
   normalizeTaxForm,
+  noKrs,
   taxFieldsFromRegistry,
   type AccountingRecords,
   type CompanyTaxForm,
@@ -1139,15 +1140,17 @@ export default function CompaniesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={noKrs(editingCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
                 <div className="space-y-2">
                   <Label>REGON</Label>
                   <Input value={editingCompany.regon} onChange={(e) => setEditingCompany({ ...editingCompany, regon: e.target.value })} />
                 </div>
-                <div className="space-y-2">
-                  <Label>KRS</Label>
-                  <Input value={editingCompany.krs} onChange={(e) => setEditingCompany({ ...editingCompany, krs: e.target.value })} />
-                </div>
+                {!noKrs(editingCompany.legal_form) && (
+                  <div className="space-y-2">
+                    <Label>KRS (dla spółek)</Label>
+                    <Input value={editingCompany.krs} onChange={(e) => setEditingCompany({ ...editingCompany, krs: e.target.value })} />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -1472,15 +1475,17 @@ export default function CompaniesPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className={noKrs(newCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
               <div className="space-y-2">
                 <Label>REGON</Label>
                 <Input value={newCompany.regon} onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })} />
               </div>
-              <div className="space-y-2">
-                <Label>KRS</Label>
-                <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
-              </div>
+              {!noKrs(newCompany.legal_form) && (
+                <div className="space-y-2">
+                  <Label>KRS (dla spółek)</Label>
+                  <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
