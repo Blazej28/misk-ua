@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Loader2 } from 'lucide-react'
+import { Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat } from 'lucide-react'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { DEMO_INFO, DEMO_KINDS, type DemoKind } from '@/lib/demo/kinds'
 import { cn } from '@/lib/utils'
@@ -17,24 +17,12 @@ const SHOT: Record<DemoKind, { src: string; alt: string }> = {
 const TOP = 3
 
 /**
- * Karty wyboru dema. Wybrana karta jest podświetlona i ma przycisk „Wejdź do dema” (onEnter).
+ * Karty wyboru dema w wierszach (obrazek po lewej). Wybrana karta jest podświetlona.
  */
-export function DemoKindPicker({
-  value,
-  onChange,
-  onEnter,
-  disabled,
-  busy,
-}: {
-  value: DemoKind | null
-  onChange: (k: DemoKind) => void
-  onEnter?: (k: DemoKind) => void
-  disabled?: boolean
-  busy?: boolean
-}) {
+export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind | null; onChange: (k: DemoKind) => void; disabled?: boolean }) {
   const [open, setOpen] = useState<Partial<Record<DemoKind, boolean>>>({})
   return (
-    <div className={d.grid} role="radiogroup" aria-label="Wybierz demo">
+    <div className={d.list} role="radiogroup" aria-label="Wybierz branżę">
       {DEMO_KINDS.map(k => {
         const info = DEMO_INFO[k]
         const Icon = ICON[k]
@@ -60,12 +48,7 @@ export function DemoKindPicker({
           >
             <div className={d.shot}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={SHOT[k].src} alt={SHOT[k].alt} loading="lazy" />
-              {on && (
-                <span className={d.badge}>
-                  <Check /> Wybrane
-                </span>
-              )}
+              <img src={SHOT[k].src} alt={SHOT[k].alt} />
             </div>
             <div className={d.body}>
               <div className={d.title}>
@@ -73,6 +56,11 @@ export function DemoKindPicker({
                   <Icon />
                 </span>
                 <h3>{info.title}</h3>
+                {on && (
+                  <span className={d.badge}>
+                    <Check /> Wybrane
+                  </span>
+                )}
               </div>
               <p className={d.short}>{info.short}</p>
               <ul className={d.points}>
@@ -89,40 +77,22 @@ export function DemoKindPicker({
                       {s}
                     </li>
                   ))}
-              </ul>
-              {more.length > 0 && (
-                <button
-                  type="button"
-                  className={cn(d.more, isOpen && d.moreOpen)}
-                  aria-expanded={isOpen}
-                  onClick={e => {
-                    e.stopPropagation()
-                    setOpen(o => ({ ...o, [k]: !o[k] }))
-                  }}
-                >
-                  {isOpen ? 'Mniej' : `Więcej (${more.length})`} <ChevronDown />
-                </button>
-              )}
-              <div className={d.cta}>
-                {on && onEnter ? (
-                  <button
-                    type="button"
-                    className={d.enter}
-                    disabled={disabled}
-                    onClick={e => {
-                      e.stopPropagation()
-                      onEnter(k)
-                    }}
-                  >
-                    {busy ? <Loader2 className="animate-spin" /> : null}
-                    Wejdź do dema <ArrowRight />
-                  </button>
-                ) : (
-                  <span className={d.pick} aria-hidden>
-                    Wybierz to demo
-                  </span>
+                {more.length > 0 && (
+                  <li>
+                    <button
+                      type="button"
+                      className={cn(d.more, isOpen && d.moreOpen)}
+                      aria-expanded={isOpen}
+                      onClick={e => {
+                        e.stopPropagation()
+                        setOpen(o => ({ ...o, [k]: !o[k] }))
+                      }}
+                    >
+                      {isOpen ? 'Mniej' : `Więcej (${more.length})`} <ChevronDown />
+                    </button>
+                  </li>
                 )}
-              </div>
+              </ul>
             </div>
           </div>
         )
