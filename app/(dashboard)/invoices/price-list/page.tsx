@@ -13,7 +13,6 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
@@ -320,78 +319,7 @@ export default function PriceListPage() {
                 <h2 className="font-semibold">{g.name}</h2>
                 <span className="text-xs text-muted-foreground">{g.items.length} poz.</span>
               </div>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Usługa</TableHead>
-                      <TableHead>J.m.</TableHead>
-                      {costing && <TableHead className="text-right">Mat. pomocn. / robocizna</TableHead>}
-                      {costing && <TableHead className="text-right">Zysk</TableHead>}
-                      <TableHead className="text-right">Cena netto</TableHead>
-                      <TableHead>VAT</TableHead>
-                      <TableHead className="text-right">Cena brutto</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {g.items.map(p => {
-                      const rate = getVatRate(p.vat_rate)
-                      const gross = Number(p.net_price) * (1 + (rate.taxed ? rate.percent : 0) / 100)
-                      return (
-                        <TableRow key={p.id} className={p.active ? '' : 'opacity-50'}>
-                          <TableCell className="min-w-[14rem] max-w-[28rem]">
-                            <div className="font-medium">{p.name}</div>
-                            {(p.description || !p.active || p.kind === 'product') && (
-                              <div className="text-xs text-muted-foreground">
-                                {[p.kind === 'product' ? 'towar' : null, p.description, !p.active ? 'nieaktywna' : null].filter(Boolean).join(' · ')}
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell>{p.unit}</TableCell>
-                          {costing && (
-                            <TableCell className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
-                              {hasCatalogCosts(p) ? (
-                                <>
-                                  {Number(p.cost_base_material) > 0 && <div>podst. {money(p.cost_base_material ?? 0)}</div>}
-                                  <div>
-                                    {money(p.cost_aux_material ?? 0)} / {money(p.cost_labor ?? 0)}
-                                  </div>
-                                </>
-                              ) : (
-                                '—'
-                              )}
-                            </TableCell>
-                          )}
-                          {costing && (
-                            <TableCell className="whitespace-nowrap text-right text-xs tabular-nums">
-                              {hasCatalogCosts(p)
-                                ? money(
-                                    Number(p.net_price) -
-                                      calcCosting({ base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }, costing).cost,
-                                  )
-                                : '—'}
-                            </TableCell>
-                          )}
-                          <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
-                            {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
-                          </TableCell>
-                          <TableCell>{rate.label}</TableCell>
-                          <TableCell className="whitespace-nowrap text-right tabular-nums text-muted-foreground">{money(gross)}</TableCell>
-                          <TableCell className="whitespace-nowrap text-right">
-                            <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => startEdit(p)}>
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button size="sm" variant="ghost" aria-label="Usuń" onClick={() => remove(p)}>
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+              <PriceRows items={g.items} costing={costing} onEdit={startEdit} onRemove={remove} />
             </CardContent>
           </Card>
         ))
@@ -548,6 +476,129 @@ export default function PriceListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+const num = (v: number | string | null | undefined) => (v === null || v === undefined || v === '' ? '—' : money(v))
+
+/**
+ * Wiersze cennika: na komputerze siatka ze stałymi kolumnami liczb (nazwa zawija się w swojej kolumnie),
+ * na telefonie karty. Z kalkulacją dochodzą kolumny kosztów i zysku.
+ */
+function PriceRows({
+  items,
+  costing,
+  onEdit,
+  onRemove,
+}: {
+  items: CatalogProduct[]
+  costing: OfferCosting | null
+  onEdit: (p: CatalogProduct) => void
+  onRemove: (p: CatalogProduct) => void
+}) {
+  const cols = costing
+    ? 'lg:grid-cols-[minmax(0,1fr)_2.75rem_4.5rem_4.5rem_4.5rem_4.5rem_6rem_2.75rem_5rem_4.5rem]'
+    : 'lg:grid-cols-[minmax(0,1fr)_4rem_7rem_4rem_7rem_4.5rem]'
+  const head = 'text-[11px] font-semibold uppercase tracking-wide text-muted-foreground'
+  return (
+    <div className="divide-y">
+      <div className={`hidden gap-2 px-4 py-2 lg:grid ${cols} ${head}`}>
+        <div>Usługa</div>
+        <div>J.m.</div>
+        {costing && (
+          <>
+            <div className="text-right">Mat. podst.</div>
+            <div className="text-right">Mat. pom.</div>
+            <div className="text-right">Robocizna</div>
+            <div className="text-right">Zysk</div>
+          </>
+        )}
+        <div className="text-right">Cena netto</div>
+        <div>VAT</div>
+        <div className="text-right">Cena brutto</div>
+        <div />
+      </div>
+      {items.map(p => {
+        const rate = getVatRate(p.vat_rate)
+        const gross = Number(p.net_price) * (1 + (rate.taxed ? rate.percent : 0) / 100)
+        const costs = !!costing && hasCatalogCosts(p)
+        const profit = costs
+          ? Number(p.net_price) - calcCosting({ base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }, costing!).cost
+          : null
+        const sub = [p.kind === 'product' ? 'towar' : null, p.description, !p.active ? 'nieaktywna' : null].filter(Boolean).join(' · ')
+        const actions = (
+          <div className="flex justify-end">
+            <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => onEdit(p)}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="Usuń" onClick={() => onRemove(p)}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        )
+        return (
+          <div key={p.id} className={p.active ? '' : 'opacity-50'}>
+            {/* Komputer */}
+            <div className={`hidden items-center gap-2 px-4 py-3 text-sm lg:grid ${cols}`}>
+              <div className="min-w-0">
+                <div className="break-words font-medium leading-snug">{p.name}</div>
+                {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
+              </div>
+              <div className="text-muted-foreground">{p.unit}</div>
+              {costing && (
+                <>
+                  <div className="text-right tabular-nums text-muted-foreground">{costs && Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}</div>
+                  <div className="text-right tabular-nums text-muted-foreground">{costs ? num(p.cost_aux_material) : '—'}</div>
+                  <div className="text-right tabular-nums text-muted-foreground">{costs ? num(p.cost_labor) : '—'}</div>
+                  <div className="text-right tabular-nums text-emerald-600 dark:text-emerald-400">{profit !== null ? money(profit) : '—'}</div>
+                </>
+              )}
+              <div className="whitespace-nowrap text-right font-semibold tabular-nums">
+                {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
+              </div>
+              <div className="text-muted-foreground">{rate.label}</div>
+              <div className="whitespace-nowrap text-right tabular-nums text-muted-foreground">{money(gross)}</div>
+              {actions}
+            </div>
+            {/* Telefon i tablet */}
+            <div className="space-y-2 px-4 py-3 text-sm lg:hidden">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="break-words font-medium leading-snug">{p.name}</div>
+                  {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
+                </div>
+                {actions}
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="text-base font-semibold tabular-nums">
+                  {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
+                  <span className="text-xs font-normal text-muted-foreground"> netto / {p.unit}</span>
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  VAT {rate.label} · brutto {money(gross)}
+                </span>
+              </div>
+              {costs && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 rounded-md bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
+                  <span className="text-muted-foreground">
+                    Mat. podst. <span className="tabular-nums text-foreground">{Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    Mat. pomocn. <span className="tabular-nums text-foreground">{num(p.cost_aux_material)}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    Robocizna <span className="tabular-nums text-foreground">{num(p.cost_labor)}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    Zysk <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{profit !== null ? money(profit) : '—'}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
