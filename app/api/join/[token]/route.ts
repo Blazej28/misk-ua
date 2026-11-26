@@ -16,11 +16,11 @@ async function load(token: string) {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_invitations')
-    .select('id, company_id, kind, email, role, permissions, status, expires_at, companies:company_id (name, deleted_at)')
+    .select('id, company_id, kind, email, role, permissions, status, expires_at, requester_name, requester_phone, companies:company_id (name, deleted_at)')
     .eq('token', token)
     .eq('kind', 'invite')
     .maybeSingle()
-  return data as (InvitationRow & { companies: { name: string; deleted_at: string | null } | null }) | null
+  return data as (InvitationRow & { requester_name?: string | null; requester_phone?: string | null; companies: { name: string; deleted_at: string | null } | null }) | null
 }
 
 /** GET /api/join/[token] → podstawowe dane zaproszenia (bez logowania). */
@@ -43,6 +43,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     // Pełny adres tylko dla rejestracji z tego linku (niezalogowany, zaproszenie aktywne): formularz wpisuje go
     // i blokuje, a /api/auth/register i tak odrzuci inny adres. Link trafia tylko na zaproszony e-mail.
     registerEmail: !user && inv.status === 'pending' && !expired ? inv.email : null,
+    // Zatwierdzona prośba z rejestracji: imię i telefon, które osoba już podała (bez wpisywania drugi raz)
+    registerName: !user && inv.status === 'pending' && !expired ? inv.requester_name ?? null : null,
+    registerPhone: !user && inv.status === 'pending' && !expired ? inv.requester_phone ?? null : null,
   })
 }
 

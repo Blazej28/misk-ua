@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   Check,
+  Clock,
   Copy,
+  Flag,
   Crown,
   Loader2,
   Mail,
@@ -67,9 +69,12 @@ interface JoinRequest {
   id: string
   name: string
   email: string
+  phone: string | null
+  has_account: boolean
   message: string | null
   created_at: string
 }
+type Draft = { role: TeamRole; permissions: Permission[] }
 interface TeamData {
   company: { id: string; name: string; nip: string | null }
   canManage: boolean
@@ -82,7 +87,6 @@ interface TeamData {
 
 type Editor =
   | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[] }
-  | { mode: 'approve'; request: JoinRequest; role: TeamRole; permissions: Permission[] }
   | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[] }
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('pl-PL')
@@ -115,6 +119,10 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState(false)
   const [createdLink, setCreatedLink] = useState<{ link: string; email: string; emailSent: boolean } | null>(null)
   const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string } | null>(null)
+  // Oczekujące osoby: wybrana rola i zaznaczone uprawnienia (przed „Zatwierdź”)
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [pendingBusy, setPendingBusy] = useState<string | null>(null)
+  const [abuse, setAbuse] = useState<{ request: JoinRequest; note: string } | null>(null)
 
   const savePhone = async () => {
     if (!phoneEdit) return
@@ -167,12 +175,6 @@ export function TeamManager({ companyId }: { companyId: string }) {
           }),
         })
         setCreatedLink({ link: res.link, email: editor.email, emailSent: res.emailSent })
-      } else if (editor.mode === 'approve') {
-        await call(`/api/team/requests/${editor.request.id}`, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'approve', role: editor.role, permissions: editor.permissions }),
-        })
-        toast.success(`${editor.request.name || editor.request.email} ma teraz dostęp`)
       } else {
         await call(`/api/team/members/${editor.member.id}`, {
           method: 'PATCH',
@@ -199,6 +201,44 @@ export function TeamManager({ companyId }: { companyId: string }) {
     }
   }
 
+  const draftOf = (r: JoinRequest): Draft => drafts[r.id] ?? { role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] }
+  const setDraft = (r: JoinRequest, d: Draft) => setDrafts(prev => ({ ...prev, [r.id]: d }))
+
+  const decide = async (r: JoinRequest, action: 'approve' | 'reject' | 'report', note?: string) => {
+    setPendingBusy(r.id)
+    try {
+      const d = draftOf(r)
+      const res = await call(`/api/team/requests/${r.id}`, {
+        method: 'POST',
+        body: JSON.stringify(action === 'approve' ? { action, role: d.role, permissions: d.permissions } : { action, note }),
+      })
+      const who = r.name || r.email
+      if (action === 'approve') {
+        const sent = [res.emailSent && 'e-mail', res.whatsappSent && 'WhatsApp'].filter(Boolean).join(' i ')
+        toast.success(
+          `Zatwierdzono: ${who}.` +
+            (sent ? ` Wysłaliśmy ${sent}, że może się zalogować.` : ' Nie udało się wysłać powiadomienia – przekaż tej osobie, że może się zalogować.') +
+            (res.needsPassword ? ' Przy pierwszym wejściu ustawi hasło.' : ''),
+        )
+      } else if (action === 'report') {
+        toast.success(`Zgłoszono nadużycie i usunięto z listy: ${who}`)
+        setAbuse(null)
+      } else {
+        toast.success(`Odrzucono: ${who}`)
+      }
+      setDrafts(prev => {
+        const n = { ...prev }
+        delete n[r.id]
+        return n
+      })
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się')
+    } finally {
+      setPendingBusy(null)
+    }
+  }
+
   if (error) {
     return (
       <Card>
@@ -221,58 +261,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
 
   return (
     <div className="space-y-6">
-      {data.canManage && data.requests.length > 0 && (
-        <Card className="border-amber-300/60">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <UserPlus className="h-5 w-5 text-amber-600" />
-              Prośby o dostęp ({data.requests.length})
-            </CardTitle>
-            <CardDescription>Te osoby chcą dołączyć do firmy. Zdecyduj, co mogą robić.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {data.requests.map(r => (
-              <div key={r.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="font-medium">{r.name || r.email}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {r.email} · {fmt(r.created_at)}
-                  </div>
-                  {r.message && <div className="mt-1 text-sm italic text-muted-foreground">„{r.message}”</div>}
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      setEditor({ mode: 'approve', request: r, role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
-                    }
-                  >
-                    <Check className="h-4 w-4 mr-1" /> Akceptuj
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      act(
-                        () => call(`/api/team/requests/${r.id}`, { method: 'POST', body: JSON.stringify({ action: 'reject' }) }),
-                        'Odrzucono prośbę',
-                      )
-                    }
-                  >
-                    <X className="h-4 w-4 mr-1" /> Odrzuć
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Users className="h-5 w-5" /> Osoby z dostępem ({data.members.length})
+              {data.canManage && data.requests.length > 0 && (
+                <span className="text-sm font-normal text-amber-700">· {data.requests.length} czeka na zatwierdzenie</span>
+              )}
             </CardTitle>
             <CardDescription>{data.company.name}</CardDescription>
           </div>
@@ -288,6 +284,103 @@ export function TeamManager({ companyId }: { companyId: string }) {
           )}
         </CardHeader>
         <CardContent className="divide-y">
+          {data.canManage &&
+            data.requests.map(r => {
+              const d = draftOf(r)
+              const busyRow = pendingBusy === r.id
+              return (
+                <div key={`req-${r.id}`} className="-mx-3 flex flex-col gap-2 rounded-lg bg-amber-50/70 px-3 py-3 dark:bg-amber-950/20">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{r.name || r.email}</span>
+                    <Badge variant="outline" className="gap-1 border-amber-400 text-amber-800 dark:text-amber-300">
+                      <Clock className="h-3 w-3" /> Czeka na zatwierdzenie
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {r.email} · prośba z {fmt(r.created_at)}
+                    {r.has_account ? '' : ' · nie ma jeszcze konta'}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    <Phone className="h-3 w-3" />
+                    {r.phone ? `WhatsApp: ${r.phone}` : 'brak numeru WhatsApp'}
+                  </div>
+                  {r.message && <div className="text-sm italic text-muted-foreground">„{r.message}”</div>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted-foreground">Rola:</span>
+                    <Select
+                      value={d.role}
+                      onValueChange={v => {
+                        const role = v as TeamRole
+                        setDraft(r, { role, permissions: [...DEFAULT_PERMISSIONS[role]] })
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-auto min-w-[160px] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(isOwnerActor ? (['company_owner', ...roleChoices] as TeamRole[]) : roleChoices).map(role => (
+                          <SelectItem key={role} value={role}>
+                            {TEAM_ROLE_LABELS[role]} · {TEAM_ROLE_HINTS[role]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {d.role === 'company_owner' ? (
+                    <p className="text-xs text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
+                      {permissionChoices.map(p => {
+                        const on = d.permissions.includes(p.key)
+                        return (
+                          <button
+                            key={p.key}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() =>
+                              setDraft(r, {
+                                ...d,
+                                permissions: on ? d.permissions.filter(x => x !== p.key) : [...d.permissions, p.key],
+                              })
+                            }
+                            className={
+                              'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors ' +
+                              (on
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-dashed bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground')
+                            }
+                          >
+                            {on && <Check className="h-3 w-3" />}
+                            {p.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Kliknij dostępy, które ma mieć ta osoba. Bez zaznaczeń tylko przegląda dane firmy.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={busyRow} onClick={() => decide(r, 'approve')}>
+                      {busyRow ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
+                      Zatwierdź
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busyRow} onClick={() => decide(r, 'reject')}>
+                      <X className="h-4 w-4 mr-1" /> Odrzuć
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      disabled={busyRow}
+                      onClick={() => setAbuse({ request: r, note: '' })}
+                    >
+                      <Flag className="h-4 w-4 mr-1" /> Zgłoś nadużycie
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
           {data.members.map(m => (
             <div key={m.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
@@ -409,18 +502,16 @@ export function TeamManager({ companyId }: { companyId: string }) {
         </p>
       )}
 
-      {/* Zaproszenie / akceptacja prośby / zmiana uprawnień */}
+      {/* Zaproszenie / zmiana uprawnień */}
       <Dialog open={!!editor} onOpenChange={o => !o && setEditor(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {editor?.mode === 'invite'
                 ? 'Zaproś osobę do firmy'
-                : editor?.mode === 'approve'
-                  ? `Akceptuj: ${editor.request.name || editor.request.email}`
-                  : editor?.mode === 'edit'
-                    ? `Uprawnienia: ${editor.member.name}`
-                    : ''}
+                : editor?.mode === 'edit'
+                  ? `Uprawnienia: ${editor.member.name}`
+                  : ''}
             </DialogTitle>
             <DialogDescription>
               {editor?.mode === 'invite'
@@ -507,7 +598,43 @@ export function TeamManager({ companyId }: { companyId: string }) {
             </Button>
             <Button onClick={saveEditor} disabled={busy || (editor?.mode === 'invite' && !editor.email.includes('@'))}>
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {editor?.mode === 'invite' ? 'Wyślij zaproszenie' : editor?.mode === 'approve' ? 'Dodaj do firmy' : 'Zapisz'}
+              {editor?.mode === 'invite' ? 'Wyślij zaproszenie' : 'Zapisz'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Zgłoszenie nadużycia przez właściciela */}
+      <Dialog open={!!abuse} onOpenChange={o => !o && setAbuse(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Zgłoś nadużycie: {abuse?.request.name || abuse?.request.email}</DialogTitle>
+            <DialogDescription>
+              Próba nieautoryzowanego dostępu. Osoba zniknie z listy, nie dostanie dostępu ani powiadomienia, a zgłoszenie
+              (e-mail, telefon, IP, urządzenie, czas i liczba prób) zapiszemy w dzienniku bezpieczeństwa i przekażemy
+              administratorowi systemu. Przy powtarzających się próbach można je zgłosić dalej, np. na policję.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="abuse-note">Uwagi (opcjonalnie)</Label>
+            <Input
+              id="abuse-note"
+              placeholder="np. nie znam tej osoby, kolejna próba w tym tygodniu"
+              value={abuse?.note ?? ''}
+              onChange={e => abuse && setAbuse({ ...abuse, note: e.target.value })}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAbuse(null)} disabled={!!pendingBusy}>
+              Anuluj
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!!pendingBusy}
+              onClick={() => abuse && decide(abuse.request, 'report', abuse.note)}
+            >
+              {pendingBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              <Flag className="h-4 w-4 mr-1" /> Zgłoś i usuń z listy
             </Button>
           </DialogFooter>
         </DialogContent>

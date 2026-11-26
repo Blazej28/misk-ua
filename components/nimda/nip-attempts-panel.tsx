@@ -25,6 +25,10 @@ interface Attempt {
     ip?: string | null
     user_agent?: string | null
     device?: string | null
+    abuse_report?: boolean
+    attempts?: number
+    reported_by_name?: string | null
+    note?: string | null
   } | null
 }
 
@@ -61,7 +65,7 @@ export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void })
     if (!rows) return []
     if (!t) return rows
     return rows.filter(r =>
-      [r.company_name, r.company_nip, r.actor_name, r.details?.email, r.details?.phone, r.details?.ip]
+      [r.company_name, r.company_nip, r.actor_name, r.details?.email, r.details?.phone, r.details?.ip, r.details?.abuse_report ? 'nadużycie' : null]
         .filter(Boolean)
         .some(v => String(v).toLowerCase().includes(t)),
     )
@@ -135,6 +139,15 @@ export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void })
                         <Badge variant="outline" className="ml-1 border-amber-700 text-amber-300">
                           zgłoszono właścicielowi
                         </Badge>
+                      )}
+                      {r.details?.abuse_report && (
+                        <div className="mt-1">
+                          <Badge variant="outline" className="border-red-700 text-red-300">
+                            nadużycie zgłoszone przez {r.details.reported_by_name ?? 'właściciela'}
+                          </Badge>
+                          <div className="mt-1 text-xs text-zinc-400">prób tej osoby: {r.details.attempts ?? 0}</div>
+                          {r.details.note && <div className="text-xs text-zinc-400">„{r.details.note}”</div>}
+                        </div>
                       )}
                       {r.details?.message && <div className="mt-1 text-xs text-zinc-400">„{r.details.message}”</div>}
                     </TableCell>

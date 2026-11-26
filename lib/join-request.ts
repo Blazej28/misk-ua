@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { appUrl, teamManagerEmails, trySendEmail } from '@/lib/team-server'
+import { appUrl, exactILike, teamManagerEmails, trySendEmail } from '@/lib/team-server'
+import { normalizePhone } from '@/lib/phone'
 import { sendPushToUser } from '@/lib/push/send'
 import { sendWhatsAppText, sessionOpen, twilioConfigured } from '@/lib/whatsapp/send'
 
@@ -277,8 +278,9 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
   const text =
     `Ktoś zakłada konto i podał NIP Twojej firmy ${company.name}. Ta osoba NIE ma dostępu do danych firmy.\n\n` +
     attemptDetailsText(a) +
-    `\n\nCzy chcesz ją dodać? Jeśli tak, wyślij zaproszenie na adres ${email} w „Użytkownicy i uprawnienia” i wybierz rolę. ` +
-    `Jeśli jej nie znasz albo to podejrzana próba, nic nie rób – superadmin też dostał tę informację.`
+    `\n\nTa osoba jest już na liście „Osoby z dostępem” w „Użytkownicy i uprawnienia” jako oczekująca. ` +
+    `Jeśli chcesz ją dodać, zaznacz, do czego ma mieć dostęp, i kliknij „Zatwierdź” – dostanie e-mail i WhatsApp, że może się zalogować. ` +
+    `Jeśli jej nie znasz albo to podejrzana próba, kliknij „Odrzuć” – superadmin też dostał tę informację.`
 
   const { error: nErr } = await supabase.from('client_notifications').insert({
     company_id: company.id,
@@ -293,7 +295,7 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
   const ownerEmails = [...new Set(owners.map(o => o.email).filter((e): e is string => !!e))]
   const to = ownerEmails.length > 0 ? ownerEmails : await teamManagerEmails(company.id)
   await trySendEmail(to, `${name} chce dołączyć do firmy ${company.name}`, text, {
-    label: 'Zaproś tę osobę',
+    label: 'Zatwierdź lub odrzuć',
     url: `${appUrl()}${link}`,
   })
   await Promise.all(
@@ -306,7 +308,7 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
       if (!o.phone || !(await sessionOpen(o.phone))) continue
       await sendWhatsAppText({
         to: o.phone,
-        body: `${name} (${email}) zakłada konto z NIP-em firmy ${company.name}. Bez Twojej zgody nie widzi danych. Chcesz dodać? ${appUrl()}${link}`,
+        body: `${name} (${email}) zakłada konto z NIP-em firmy ${company.name}. Bez Twojej zgody nie widzi danych. Czeka na liście osób – zaznacz dostępy i zatwierdź: ${appUrl()}${link}`,
         companyId: company.id,
         companyName: company.name,
       })
@@ -340,6 +342,68 @@ export async function handleSignupNipAttempt(
   }
   const { repeated, flood } = await reportNipAttempt(attempt)
   if (!hasContact) return { notified: false }
+  // Osoba od razu na liście „Osoby z dostępem” jako oczekująca (bez konta i bez dostępu do danych)
+  if (!flood) {
+    await upsertPendingSignupRequest(company, { name, email, phone: attempt.phone ?? null }).catch(e =>
+      console.error('[signup-attempt] prośba:', (e as Error).message),
+    )
+  }
   if (!repeated && !flood) await notifyOwnersAboutSignupAttempt(attempt)
   return { notified: true }
+}
+
+/**
+ * Oczekująca prośba osoby bez konta (rejestracja z NIP-em firmy z systemu). Jedna na adres i firmę:
+ * powtórka tylko odświeża imię i telefon. Nie zakłada konta i nie daje żadnego dostępu –
+ * dopiero właściciel zaznacza uprawnienia i zatwierdza (POST /api/team/requests/[id]).
+ */
+export async function upsertPendingSignupRequest(
+  company: { id: string; name: string },
+  person: { name: string; email: string; phone: string | null },
+): Promise<'created' | 'updated' | 'member'> {
+  const supabase = createServiceRoleClient()
+  const email = person.email.trim().toLowerCase()
+  const phone = normalizePhone(person.phone) ?? (person.phone?.trim() || null)
+
+  // Ma już konto i jest w tej firmie – nie ma czego zatwierdzać
+  const { data: user } = await supabase.from('users').select('id').ilike('email', exactILike(email)).limit(1)
+  const userId = (user?.[0]?.id as string | undefined) ?? null
+  if (userId) {
+    const { data: link } = await supabase
+      .from('company_users')
+      .select('id')
+      .eq('company_id', company.id)
+      .eq('user_id', userId)
+      .limit(1)
+    if (link && link.length > 0) return 'member'
+  }
+
+  const { data: pending } = await supabase
+    .from('company_invitations')
+    .select('id')
+    .eq('company_id', company.id)
+    .eq('kind', 'request')
+    .eq('status', 'pending')
+    .ilike('email', exactILike(email))
+    .limit(1)
+  const existing = pending?.[0]?.id as string | undefined
+  if (existing) {
+    await supabase
+      .from('company_invitations')
+      .update({ requester_name: person.name || null, ...(phone ? { requester_phone: phone } : {}) })
+      .eq('id', existing)
+    return 'updated'
+  }
+
+  const { error } = await supabase.from('company_invitations').insert({
+    company_id: company.id,
+    kind: 'request',
+    email,
+    user_id: null,
+    requester_name: person.name || null,
+    requester_phone: phone,
+    created_by: null,
+  })
+  if (error && error.code !== '23505') throw new Error(error.message)
+  return 'created'
 }

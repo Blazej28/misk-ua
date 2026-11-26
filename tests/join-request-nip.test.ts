@@ -74,7 +74,15 @@ describe('NIP firmy, która już jest w systemie', () => {
     expect(json.nipExists).toBe(true)
     expect(json.company).toBeUndefined()
     expect(inserts.some(i => i.table === 'users')).toBe(false)
-    expect(inserts.some(i => i.table === 'company_invitations')).toBe(false)
+    expect(inserts.some(i => i.table === 'company_users')).toBe(false)
+    // od razu na liście „Osoby z dostępem” jako oczekująca – bez konta, bez dostępu
+    expect(inserts.find(i => i.table === 'company_invitations')?.row).toMatchObject({
+      company_id: 'B',
+      kind: 'request',
+      email: 'w@x.pl',
+      user_id: null,
+      requester_name: 'Wspólnik',
+    })
     expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_nip: '1234567890' })
     expect(json.notified).toBe(true)
     expect(inserts.some(i => i.table === 'client_notifications' && i.row.company_id === 'B')).toBe(true)

@@ -85,7 +85,12 @@ function RegisterForm() {
       .then(j => {
         if (j.success && j.registerEmail) {
           setInvite({ email: j.registerEmail, company: j.company })
-          setFormData(prev => ({ ...prev, email: j.registerEmail }))
+          setFormData(prev => ({
+            ...prev,
+            email: j.registerEmail,
+            name: prev.name || j.registerName || '',
+            phone: prev.phone || j.registerPhone || '',
+          }))
         }
       })
       .catch(() => undefined)
@@ -500,8 +505,9 @@ function RegisterForm() {
                       <p className="font-medium">Firma o NIP {nipExists.nip} jest już zarejestrowana.</p>
                       {nipExists.notified ? (
                         <p className="text-sm">
-                          Twoje dane zostały wysłane do administratora z prośbą o dołączenie. Jeśli Cię doda, dostaniesz
-                          zaproszenie e-mailem. Bez jego zgody nie zobaczysz danych tej firmy.
+                          Twoje dane zostały wysłane do właściciela firmy z prośbą o dołączenie. Gdy ją zatwierdzi,
+                          dostaniesz e-mail i wiadomość WhatsApp, że możesz się zalogować. Bez jego zgody nie zobaczysz
+                          danych tej firmy.
                         </p>
                       ) : (
                         <p className="text-sm">Bez zgody administratora tej firmy nie zobaczysz jej danych.</p>

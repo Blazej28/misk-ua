@@ -4,6 +4,8 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
+import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
+import type { SessionUser } from '@/lib/session'
 import { findCompanyByNip, handleSignupNipAttempt, reportNipAttempt, requestMeta, requestJoinCompany } from '@/lib/join-request'
 
 export async function POST(request: NextRequest) {
@@ -329,6 +331,26 @@ export async function POST(request: NextRequest) {
       await supabase.rpc('increment_referral_uses', { code_id: referralCodeData.id })
 
       console.log(`[v0] New user ${email} registered with referral code ${referralCode}, assigned to accountant ${accountantId}`)
+    }
+
+    // Rejestracja z linku zaproszenia (adres sprawdzony wyżej): od razu dołączamy do firmy z nadanymi
+    // uprawnieniami – właściciel już zatwierdził tę osobę, więc po zalogowaniu nie trzeba nic klikać.
+    if (inviteToken) {
+      const { data: inv } = await supabase
+        .from('company_invitations')
+        .select('id, company_id, kind, email, role, permissions, status, expires_at')
+        .eq('token', String(inviteToken))
+        .eq('kind', 'invite')
+        .maybeSingle()
+      if (inv) {
+        const res = await acceptInvitation(inv as InvitationRow, {
+          id: newUser.id,
+          email: newUser.email,
+          name: newUser.name,
+          role: newUser.role,
+        } as unknown as SessionUser).catch(e => ({ success: false as const, error: (e as Error).message, status: 500 }))
+        if (!res.success) console.error('[register] przyjęcie zaproszenia:', res.error)
+      }
     }
 
     // Podany NIP należy do firmy z systemu: tylko prośba do właściciela, bez dostępu do danych
