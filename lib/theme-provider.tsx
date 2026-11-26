@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/auth'
 
 type Theme = 'light' | 'dark' | 'system'
@@ -19,8 +20,17 @@ function getSystemTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function applyTheme(theme: Theme) {
-  const resolved = theme === 'system' ? getSystemTheme() : theme
+/** Strony publiczne (dla gości) zawsze w jasnej odsłonie, niezależnie od motywu systemu i panelu. */
+const PUBLIC_LIGHT_PREFIXES = ['/welcome', '/o-nas', '/demo', '/login', '/register', '/polityka-prywatnosci']
+
+export function isPublicLightPath(pathname: string | null, loggedIn: boolean): boolean {
+  if (!pathname) return false
+  if (pathname === '/') return !loggedIn
+  return PUBLIC_LIGHT_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))
+}
+
+function applyTheme(theme: Theme, forceLight = false) {
+  const resolved = forceLight ? 'light' : theme === 'system' ? getSystemTheme() : theme
   
   if (resolved === 'dark') {
     document.documentElement.classList.add('dark')
@@ -33,6 +43,8 @@ function applyTheme(theme: Theme) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { currentUser } = useAuth()
+  const pathname = usePathname()
+  const forceLight = isPublicLightPath(pathname, !!currentUser?.id)
   const [theme, setThemeState] = useState<Theme>('light')
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light')
   const [isLoading, setIsLoading] = useState(true)
@@ -65,17 +77,23 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       }
       
       setThemeState(savedTheme)
-      const resolved = applyTheme(savedTheme)
+      const resolved = applyTheme(savedTheme, forceLight)
       setResolvedTheme(resolved)
       setIsLoading(false)
     }
     
     loadTheme()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id])
+
+  // Zmiana strony (np. z logowania do panelu) przełącza między wymuszonym jasnym a motywem użytkownika
+  useEffect(() => {
+    setResolvedTheme(applyTheme(theme, forceLight))
+  }, [forceLight, theme])
   
   // Listen for system theme changes
   useEffect(() => {
-    if (theme !== 'system') return
+    if (theme !== 'system' || forceLight) return
     
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     
@@ -86,11 +104,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     
     mediaQuery.addEventListener('change', handleChange)
     return () => mediaQuery.removeEventListener('change', handleChange)
-  }, [theme])
+  }, [theme, forceLight])
   
   const setTheme = useCallback(async (newTheme: Theme) => {
     setThemeState(newTheme)
-    const resolved = applyTheme(newTheme)
+    const resolved = applyTheme(newTheme, forceLight)
     setResolvedTheme(resolved)
     localStorage.setItem('theme', newTheme)
     
@@ -106,7 +124,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         console.error('Failed to save theme to server:', error)
       }
     }
-  }, [currentUser?.id])
+  }, [currentUser?.id, forceLight])
   
   return (
     <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, isLoading }}>
