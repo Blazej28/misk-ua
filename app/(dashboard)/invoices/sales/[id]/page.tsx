@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
+import { ProtocolProjectPanel } from '@/components/invoicing/protocol-project-panel'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -41,6 +42,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const showAppFooter = useModuleEnabled(data?.invoice.company_id, 'app_footer')
+  const projectsOn = useModuleEnabled(data?.invoice.company_id, 'projects')
   useFollowCompany(data?.invoice.company_id)
 
   const load = useCallback(async () => {
@@ -162,6 +164,10 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
     )
   }
   const inv = data.invoice
+  // Ostrzeżenie o braku projektu zastępuje panel projektu poniżej (gdy moduł Projekty jest włączony)
+  const protocolWarnings = ((inv as { source_protocol?: { warnings?: string[] } | null }).source_protocol?.warnings ?? []).filter(
+    w => !(projectsOn && w.startsWith('Nie znalazłem projektu')),
+  )
   const locked = LOCKED.includes(inv.ksef_status)
   const ks = KSEF_STATUS[inv.ksef_status] ?? KSEF_STATUS.not_sent
 
@@ -361,13 +367,14 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           <p className="mt-1 text-muted-foreground">
             Sprawdź nabywcę, kwoty i stawkę VAT. Faktura zostanie wystawiona dopiero po kliknięciu „Wystaw”.
           </p>
-          {((inv as { source_protocol?: { warnings?: string[] } }).source_protocol?.warnings ?? []).length > 0 && (
+          {protocolWarnings.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              {(inv as { source_protocol?: { warnings?: string[] } }).source_protocol!.warnings!.map(w => (
+              {protocolWarnings.map(w => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
           )}
+          {projectsOn && <ProtocolProjectPanel invoiceId={id} onChange={load} />}
         </div>
       )}
 

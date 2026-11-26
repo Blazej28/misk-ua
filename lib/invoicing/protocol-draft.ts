@@ -16,6 +16,7 @@ import {
   normContract,
   plDate,
   plMoney,
+  projectNameFromProtocol,
   splitAddress,
   todayPl,
   vatRateFromAmounts,
@@ -230,7 +231,8 @@ export async function setDraftProject(
   invoiceId: string,
   name: string | null,
   create: boolean,
-): Promise<{ ok: true; name: string | null } | { error: string }> {
+  projectId?: string | null,
+): Promise<{ ok: true; id: string | null; name: string | null } | { error: string }> {
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('id, company_id, status, buyer_name, buyer_nip, source_protocol').eq('id', invoiceId).maybeSingle()
   if (!inv) return { error: 'Nie znalazłem szkicu' }
@@ -242,11 +244,16 @@ export async function setDraftProject(
       .from('sales_invoices')
       .update({ source_protocol: { ...sp, project_how: how, warnings: (sp.warnings ?? []).filter(w => !w.startsWith('Nie znalazłem projektu')) } })
       .eq('id', invoiceId)
-    return { ok: true as const, name: label }
+    return { ok: true as const, id: projectId, name: label }
+  }
+  const { list } = await companyProjects(inv.company_id)
+  if (projectId) {
+    const chosen = list.find(p => p.id === projectId)
+    if (!chosen) return { error: 'Nie znalazłem tego projektu' }
+    return save(chosen.id, chosen.name, 'wybrany przez Ciebie')
   }
   if (!name) return save(null, null, null)
 
-  const { list } = await companyProjects(inv.company_id)
   if (create) {
     const existing = list.find(p => nameScore(name, p.name) === 1 && nameScore(p.name, name) === 1)
     if (existing) return save(existing.id, existing.name, 'wybrany przez Ciebie')
@@ -259,6 +266,7 @@ export async function setDraftProject(
           buyer_nip: inv.buyer_nip,
           contract_number: typeof sp.contract_number === 'string' ? sp.contract_number : null,
           start_date: typeof sp.period_from === 'string' ? sp.period_from : null,
+          notes: typeof sp.site_address === 'string' && sp.site_address ? `Adres budowy: ${sp.site_address}` : null,
         }),
         company_id: inv.company_id,
       })
@@ -307,6 +315,9 @@ export async function createProtocolDraft(opts: {
   else if (buyer.matchedBy === 'name') warnings.push(`Nabywcę dopasowałem po nazwie do faktur z historii (NIP ${buyer.nip}).`)
 
   const project = await findProject(companyId, reading, buyer?.nip ?? null)
+  // Budowa z protokołu, której nie ma na liście projektów: proponujemy założenie projektu jednym kliknięciem
+  const projectSuggestion = project ? null : projectNameFromProtocol(reading)
+  if (projectSuggestion) warnings.push(`Nie znalazłem projektu „${projectSuggestion}” na liście projektów – możesz go założyć jednym kliknięciem i przypisać do niego tę fakturę.`)
 
   // Stawka VAT: z protokołu, potem jak na poprzednich fakturach dla tego nabywcy, na końcu 23%
   let vat = reading.vat_rate
@@ -422,7 +433,7 @@ export async function createProtocolDraft(opts: {
     }
   }
   if (reading.confidence < 0.7 || reading.note) warnings.push(reading.note ?? 'Odczyt protokołu jest niepewny – sprawdź kwoty.')
-  await supabase.from('sales_invoices').update({ source_protocol: { ...reading, warnings, project_how: project?.how ?? null } }).eq('id', row.id)
+  await supabase.from('sales_invoices').update({ source_protocol: { ...reading, warnings, project_how: project?.how ?? null, project_suggestion: projectSuggestion } }).eq('id', row.id)
 
   return { invoiceId: row.id, summary: await draftSummary(row.id, warnings) }
 }
@@ -467,6 +478,7 @@ export async function draftSummary(invoiceId: string, warnings?: string[]): Prom
     projectName: (project as { data: { name?: string } | null }).data?.name ?? null,
     projectHow: (inv.project_id && (inv.source_protocol as { project_how?: string | null } | null)?.project_how) || null,
     projectOptions: inv.project_id ? [] : await projectOptions(inv.company_id),
+    projectSuggestion: inv.project_id ? null : ((inv.source_protocol as { project_suggestion?: string | null } | null)?.project_suggestion ?? null),
     nextNumber,
     warnings: warnings ?? ((inv.source_protocol as { warnings?: string[] } | null)?.warnings ?? []),
     link: `${APP_URL()}/invoices/sales/${invoiceId}`,

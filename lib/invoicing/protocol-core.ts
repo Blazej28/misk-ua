@@ -93,6 +93,26 @@ export const plMoney = (n: number, currency = 'PLN') =>
 /** Powyżej tej kwoty brutto faktura za usługi budowlane (zał. 15 do ustawy o VAT) musi mieć „mechanizm podzielonej płatności”. */
 export const MPP_THRESHOLD = 15_000
 
+/**
+ * Nazwa nowego projektu z protokołu, gdy budowy nie ma na liście projektów:
+ * nazwa budowy / obiektu, potem adres budowy, na końcu numer umowy. Bez danych → null.
+ */
+export function projectNameFromProtocol(r: { site?: string | null; site_address?: string | null; contract_number?: string | null }): string | null {
+  const clean = (s: string | null | undefined) =>
+    (s ?? '')
+      .replace(/\s+/g, ' ')
+      .replace(/^(budowa|inwestycja|obiekt|projekt)\s*[:\-–]?\s*/i, '')
+      .replace(/^["„”']+|["„”']+$/g, '')
+      .trim()
+      .slice(0, 200)
+  const site = clean(r.site)
+  if (site) return site
+  const addr = clean(r.site_address)
+  if (addr) return addr
+  const contract = clean(r.contract_number)
+  return contract ? `Umowa ${contract}`.slice(0, 200) : null
+}
+
 export interface DraftSummary {
   invoiceId: string
   companyName: string
@@ -112,6 +132,8 @@ export interface DraftSummary {
   projectHow: string | null
   /** Aktywne projekty firmy do wyboru, gdy żadnego nie rozpoznano */
   projectOptions: string[]
+  /** Nazwa projektu / budowy z protokołu, której nie ma na liście projektów (propozycja założenia) */
+  projectSuggestion?: string | null
   nextNumber: string | null
   warnings: string[]
   link: string
@@ -128,9 +150,11 @@ export function formatDraftForWhatsApp(s: DraftSummary): string {
     `Data sprzedaży ${plDate(s.saleDate)} · termin płatności ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} dni)` : ''}${s.splitPayment ? ' · MPP' : ''}`,
     s.projectName
       ? `Projekt: *${s.projectName}*${s.projectHow ? ` (rozpoznany ${s.projectHow})` : ''}`
-      : `Projekt: ❓ nie rozpoznałem${s.projectOptions.length ? ` – Twoje projekty: ${s.projectOptions.join(', ')}` : ''}`,
+      : s.projectSuggestion
+        ? `Projekt: ❓ budowy „${s.projectSuggestion}” nie ma na liście projektów – załóż ją odpisując *PROJEKT NOWY ${s.projectSuggestion}*`
+        : `Projekt: ❓ nie rozpoznałem${s.projectOptions.length ? ` – Twoje projekty: ${s.projectOptions.join(', ')}` : ''}`,
     ...(s.nextNumber ? [`Numer po wystawieniu: ${s.nextNumber}`] : []),
-    ...s.warnings.map(w => `⚠️ ${w}`),
+    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith('Nie znalazłem projektu'))).map(w => `⚠️ ${w}`),
     '',
     'Odpisz:',
     '*TAK* – wystawię fakturę i wyślę do KSeF',

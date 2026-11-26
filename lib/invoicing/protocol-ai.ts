@@ -84,7 +84,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "buyer_nip": NIP zleceniodawcy, tylko jeśli jest w dokumencie (NIE nasz NIP), inaczej null,
  "buyer_address": adres zleceniodawcy albo null,
  "contract_number": numer umowy / zlecenia albo null,
- "site": nazwa budowy / obiektu / inwestycji bez słowa "budowa" (np. "Central Park") albo null,
+ "site": nazwa projektu / budowy / obiektu / inwestycji / zadania (np. z pól "Budowa", "Obiekt", "Inwestycja", "Projekt", "Zadanie", "Nazwa zadania") bez słów "budowa" i "projekt" (np. "Central Park"), albo null,
  "site_address": adres budowy / obiektu (ulica, miasto), jeśli jest podany, albo null,
  "protocol_date": data sporządzenia protokołu "YYYY-MM-DD" albo null,
  "period_from", "period_to": okres wykonania prac "YYYY-MM-DD" albo null,

@@ -4,6 +4,7 @@ import {
   nameScore,
   normContract,
   parseProtocolReply,
+  projectNameFromProtocol,
   splitAddress,
   vatRateFromAmounts,
   type DraftSummary,
@@ -155,6 +156,26 @@ describe('podsumowanie szkicu', () => {
     expect(formatDraftForWhatsApp({ ...s, projectName: 'Central Park', projectHow: 'po numerze umowy 07/12/2025' })).toContain(
       'Projekt: *Central Park* (rozpoznany po numerze umowy 07/12/2025)',
     )
+  })
+  it('proponuje założenie projektu z budowy z protokołu', () => {
+    const s: DraftSummary = {
+      invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
+      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '8' }],
+      net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: null, dueDate: null, dueDays: null, splitPayment: false,
+      projectName: null, projectHow: null, projectOptions: ['Leśna'], projectSuggestion: 'Osiedle Zielone Wzgórze',
+      nextNumber: null,
+      warnings: ['Nie znalazłem projektu „Osiedle Zielone Wzgórze” na liście projektów – możesz go założyć jednym kliknięciem i przypisać do niego tę fakturę.'],
+      link: 'https://example.test/x',
+    }
+    const t = formatDraftForWhatsApp(s)
+    expect(t).toContain('*PROJEKT NOWY Osiedle Zielone Wzgórze*')
+    expect(t).not.toContain('⚠️ Nie znalazłem projektu')
+  })
+  it('nazwa nowego projektu: budowa, potem adres, potem umowa', () => {
+    expect(projectNameFromProtocol({ site: 'Budowa: „Central Park”', site_address: 'ul. Prosta 1' })).toBe('Central Park')
+    expect(projectNameFromProtocol({ site: null, site_address: 'ul. Leśna 5, Gdańsk' })).toBe('ul. Leśna 5, Gdańsk')
+    expect(projectNameFromProtocol({ site: ' ', contract_number: '07/12/2025' })).toBe('Umowa 07/12/2025')
+    expect(projectNameFromProtocol({})).toBeNull()
   })
   it('rozbija adres z Białej Listy', () => {
     expect(splitAddress('UL. PROSTA 1, 00-001 WARSZAWA')).toEqual({ address: 'UL. PROSTA 1', postal_code: '00-001', city: 'WARSZAWA' })
