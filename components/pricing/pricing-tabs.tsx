@@ -117,8 +117,10 @@ export function PricingTabs() {
       )}
 
       <p className="text-center text-sm text-muted-foreground">
-        Potrzebujesz wyceny indywidualnej? Zadzwoń:{' '}
-        <a href="tel:+48731282923" className="font-medium text-primary hover:underline">731 282 923</a>
+        Potrzebujesz wyceny indywidualnej?{' '}
+        <a href="tel:+48731282923" className="font-medium text-primary hover:underline">Zadzwoń: 731 282 923</a>
+        {' albo '}
+        <a href="https://wa.me/48731282923" target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">napisz na WhatsApp</a>
       </p>
     </div>
   )

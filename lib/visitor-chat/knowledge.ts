@@ -38,7 +38,7 @@ function companyText(): string {
   const registry = companyRegistryLines()
   return [
     `Program MiSKA tworzy i rozwija ${COMPANY.name}, polski software house realizujący projekty w całej Europie: aplikacje webowe i mobilne, sklepy eCommerce, strony internetowe, systemy CRM, rozwiązania AI (odczyt faktur i umów, chatboty na danych firmy, klasyfikacja zgłoszeń, automatyczne raporty) oraz utrzymanie i modernizację istniejących systemów.`,
-    `Telefon w sprawie pytań o program i wdrożenia: ${COMPANY.phone}.`,
+    `Telefon w sprawie pytań o program i wdrożenia: ${COMPANY.phone} (można zadzwonić albo napisać na WhatsApp).`,
     `Własny produkt firmy: aplikacja vtask (${COMPANY.appUrl}), marketplace pracy tymczasowej łączący firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć.`,
     `Zarząd: ${COMPANY.board.map(m => `${m.name} (${m.role})`).join('; ')}.`,
     registry.length
@@ -157,7 +157,7 @@ Szczegóły: polityka prywatności (/polityka-prywatnosci).`,
     id: 'kontakt',
     title: 'Kontakt',
     url: '/o-nas',
-    text: `Najszybszy kontakt: zadzwoń pod ${COMPANY.phone} (pytania o program i wdrożenia) albo zostaw w tym czacie telefon lub e-mail (przycisk „Zostaw kontakt”), odezwiemy się w godzinach pracy: poniedziałek–piątek, 8:00–16:00. Po godzinach zapisujemy kontakt i oddzwaniamy następnego dnia roboczego.`,
+    text: `Najszybszy kontakt: zadzwoń albo napisz na WhatsApp pod ${COMPANY.phone} (pytania o program i wdrożenia) albo zostaw w tym czacie telefon lub e-mail (przycisk „Zostaw kontakt”), odezwiemy się w godzinach pracy: poniedziałek–piątek, 8:00–16:00. Po godzinach zapisujemy kontakt i oddzwaniamy następnego dnia roboczego.`,
   },
 ]
 

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { COMPANY } from '@/lib/company/info'
 import s from '@/components/public-site/site.module.css'
+import { PhoneActions } from '@/components/public-site/phone-actions'
 import { siteFonts } from '@/components/public-site/fonts'
 
 export const metadata: Metadata = {
@@ -74,6 +75,7 @@ export default function AboutPage() {
               </p>
               <div className={s.actions}>
                 <a href={COMPANY.phoneHref} className={s.btn}>Zadzwoń: 731 282 923 →</a>
+                <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnLine}`}>Napisz na WhatsApp</a>
                 <a href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnLine}`}>
                   Zobacz vtask.app
                 </a>
@@ -91,7 +93,7 @@ export default function AboutPage() {
                 {COMPANY.nip && <li><span>NIP</span><span>{COMPANY.nip}</span></li>}
                 {COMPANY.regon && <li><span>REGON</span><span>{COMPANY.regon}</span></li>}
                 {COMPANY.krs && <li><span>KRS</span><span>{COMPANY.krs}</span></li>}
-                <li><span>Telefon</span><span><a href={COMPANY.phoneHref}>{COMPANY.phone}</a></span></li>
+                <li><span>Telefon</span><span><a href={COMPANY.phoneHref}>{COMPANY.phone}</a> · <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a></span></li>
               </ul>
               <div className={`${s.cardFoot} ${s.mono}`}>pytania o program i wdrożenia: pon.–pt. 8:00–16:00</div>
             </aside>
@@ -103,7 +105,7 @@ export default function AboutPage() {
             <div className={s.fact}><strong>Katowice</strong><span>siedziba spółki, projekty w całej Europie</span></div>
             <div className={s.fact}><strong>2 produkty</strong><span>MiSKA (księgowość z AI) i vtask (praca tymczasowa)</span></div>
             <div className={s.fact}><strong>PL · EN</strong><span>pracujemy po polsku i angielsku</span></div>
-            <div className={s.fact}><strong>731 282 923</strong><span>pytania i wdrożenia</span></div>
+            <div className={s.fact}><strong><a href={COMPANY.phoneHref} className={s.plainLink}>731 282 923</a></strong><span>pytania i wdrożenia · <a href={COMPANY.phoneHref}>zadzwoń</a> · <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a></span></div>
           </div>
         </section>
 
@@ -231,10 +233,11 @@ export default function AboutPage() {
               <p>Zadzwoń w sprawie MiSKA, wdrożenia albo własnego projektu. Możesz też zostawić kontakt w czacie MiSKA w prawym dolnym rogu.</p>
             </div>
             <div className={s.reach}>
-              <a className={s.reachRow} href={COMPANY.phoneHref}>
-                <span>{COMPANY.phone}</span>
+              <div className={s.reachRow}>
+                <a href={COMPANY.phoneHref} className={s.reachNumber}>{COMPANY.phone}</a>
                 <small>pytania i wdrożenia</small>
-              </a>
+                <PhoneActions className={s.reachActions} />
+              </div>
               <a className={s.reachRow} href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer">
                 <span>{COMPANY.appLabel}</span>
                 <small>nasza aplikacja</small>

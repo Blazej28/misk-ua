@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { PricingTabs } from '@/components/pricing/pricing-tabs'
+import { PhoneActions } from '@/components/public-site/phone-actions'
 import { COMPANY } from '@/lib/company/info'
 import s from '@/components/public-site/site.module.css'
 import { siteFonts } from '@/components/public-site/fonts'
@@ -192,10 +193,11 @@ export default function Home() {
               <p>Zarejestruj firmę w kilka minut: podajesz NIP, a dane uzupełniają się z rejestrów. Masz pytania o wdrożenie? Zadzwoń albo napisz do MiSKI w czacie.</p>
             </div>
             <div className={s.reach}>
-              <a className={s.reachRow} href={COMPANY.phoneHref}>
-                <span>{COMPANY.phone}</span>
+              <div className={s.reachRow}>
+                <a href={COMPANY.phoneHref} className={s.reachNumber}>{COMPANY.phone}</a>
                 <small>pytania i wdrożenia</small>
-              </a>
+                <PhoneActions className={s.reachActions} />
+              </div>
               <Link className={s.reachRow} href="/register">
                 <span>Zarejestruj firmę</span>
                 <small>bezpłatny start</small>
@@ -237,7 +239,8 @@ export default function Home() {
           <div className={s.bottom}>
             <span className={`${s.mono} ${s.muted}`}>© 2026 {COMPANY.name}</span>
             <span className={`${s.mono} ${s.muted}`}>
-              <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>
+              <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>{' · '}
+              <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a>
             </span>
           </div>
         </div>

@@ -9,6 +9,8 @@ export const COMPANY = {
   /** telefon w sprawie pytań o program i wdrożenia */
   phone: '+48 731 282 923',
   phoneHref: 'tel:+48731282923',
+  /** Czat WhatsApp z tym samym numerem. */
+  whatsappHref: 'https://wa.me/48731282923',
   appUrl: 'https://vtask.app',
   appLabel: 'vtask.app',
   address: 'ul. Wiosny Ludów 46, 40-373 Katowice' as string | null,

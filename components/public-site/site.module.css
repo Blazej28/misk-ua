@@ -161,6 +161,13 @@
 .reachRow:hover { border-color: var(--band-ink); }
 .reachRow span { font: 600 clamp(1.05rem, .9rem + .8vw, 1.4rem) var(--font-plex-mono), monospace; overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .reachRow small { color: var(--band-muted); }
+.reachNumber { white-space: nowrap; font: 600 clamp(1.05rem, .9rem + .8vw, 1.4rem) var(--font-plex-mono), monospace; text-decoration: none; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.reachActions { display: flex; gap: 8px; flex-basis: 100%; flex-wrap: wrap; }
+.phoneBtn { font-family: var(--font-plex), sans-serif; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: .88rem; font-weight: 600; text-decoration: none; border: 1px solid color-mix(in srgb, var(--band-ink) 25%, transparent); color: var(--band-ink) !important; transition: border-color .2s, background .2s; }
+.phoneBtn:hover { border-color: var(--band-ink); }
+.phoneBtnCall { background: var(--btn-bg); border-color: transparent; color: #fff !important; }
+.phoneBtnWa { background: #25d366; border-color: transparent; color: #06301a !important; }
+.plainLink { text-decoration: none; }
 
 /* Stopka */
 .footer { padding-block: 56px 32px; }
