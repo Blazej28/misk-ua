@@ -32,6 +32,8 @@ interface RawTx {
   currency: string
   type: string[]
   desc: string[]
+  /** Blokada kartowa „W rozliczeniu” — jeszcze nie zaksięgowana (brak daty operacji), nie zapisujemy jej. */
+  pending?: boolean
 }
 
 /**
@@ -139,8 +141,12 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
     const top = amtHdr.y - 15 // pod dwuwierszowym nagłówkiem tabeli
     const foot = items.find(i => /^Dokument elektroniczny/.test(i.s))?.y ?? 0
     const body = items.filter(i => i.y < top && i.y > foot + 2)
-    const starts = body.filter(i => i.x < typeHdr.x - 40 && i.x < 100 && DATE.test(i.s)).map(i => i.y)
     const sameRow = (a: number, b: number) => Math.abs(a - b) <= 2
+    const opDates = body.filter(i => i.x < typeHdr.x - 40 && i.x < 100 && DATE.test(i.s))
+    // Blokady kartowe („W rozliczeniu”) mają tylko datę w drugiej kolumnie — to też początek wiersza,
+    // inaczej ich opis doklejał się do poprzedniej operacji
+    const holds = body.filter(i => i.x >= 100 && i.x < typeHdr.x - 5 && DATE.test(i.s) && !opDates.some(o => sameRow(o.y, i.y)))
+    const starts = [...opDates, ...holds].map(i => i.y).sort((a, b) => b - a)
     // Każdy element należy do operacji, której wiersz startowy jest najbliżej nad nim (albo do operacji z poprzedniej strony)
     const pageTx: RawTx[] = starts.map(y => {
       const row = body.filter(i => sameRow(i.y, y))
@@ -153,6 +159,7 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
         currency,
         type: [],
         desc: [],
+        pending: !opDates.some(o => sameRow(o.y, y)),
       }
     })
     const ordered = [...body].sort((a, b) => b.y - a.y || a.x - b.x)
@@ -170,7 +177,9 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
 
   const transactions: ParsedTx[] = []
   let bad = 0
+  const holds = raw.filter(r => r.pending)
   for (const r of raw) {
+    if (r.pending) continue
     if (!Number.isFinite(r.amount) || r.amount === 0) {
       bad++
       continue
@@ -190,9 +199,21 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
   const inc = transactions.filter(t => t.amount > 0)
   const out = transactions.filter(t => t.amount < 0)
   const sum = (l: ParsedTx[]) => round2(l.reduce((s, t) => s + t.amount, 0))
-  if ((credits && (credits.count !== inc.length || Math.abs(credits.sum - sum(inc)) > 0.01)) || (debits && (debits.count !== out.length || Math.abs(debits.sum - sum(out)) > 0.01))) {
+  // Blokady są w podsumowaniu banku, ale nie są jeszcze operacjami — pojawią się po zaksięgowaniu (w kolejnej historii lub wyciągu)
+  const holdOut = holds.filter(h => h.amount < 0)
+  const holdIn = holds.filter(h => h.amount > 0)
+  const holdSum = (l: RawTx[]) => round2(l.reduce((s, h) => s + (Number.isFinite(h.amount) ? h.amount : 0), 0))
+  if (holds.length) {
     warnings.push(
-      `Odczytane operacje nie zgadzają się z podsumowaniem banku (uznania ${inc.length}/${credits?.count ?? '?'}, obciążenia ${out.length}/${debits?.count ?? '?'}). Sprawdź podgląd.`,
+      `${holds.length} ${holds.length === 1 ? 'blokada kartowa' : holds.length < 5 ? 'blokady kartowe' : 'blokad kartowych'} „W rozliczeniu” (razem ${holdSum(holds).toFixed(2).replace('.', ',')} zł) nie ${holds.length === 1 ? 'jest zapisywana' : 'są zapisywane'} — bank jeszcze ich nie zaksięgował. Pojawią się jako zwykłe operacje w kolejnej historii rachunku lub wyciągu.`,
+    )
+  }
+  const fullIn = [...inc.map(t => t.amount), ...holdIn.map(h => h.amount)]
+  const fullOut = [...out.map(t => t.amount), ...holdOut.map(h => h.amount)]
+  const total = (l: number[]) => round2(l.reduce((s, a) => s + a, 0))
+  if ((credits && (credits.count !== fullIn.length || Math.abs(credits.sum - total(fullIn)) > 0.01)) || (debits && (debits.count !== fullOut.length || Math.abs(debits.sum - total(fullOut)) > 0.01))) {
+    warnings.push(
+      `Odczytane operacje nie zgadzają się z podsumowaniem banku (uznania ${fullIn.length}/${credits?.count ?? '?'}, obciążenia ${fullOut.length}/${debits?.count ?? '?'}). Sprawdź podgląd.`,
     )
   }
 
