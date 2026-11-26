@@ -22,10 +22,10 @@ export async function GET(request: NextRequest) {
     .single()
   
   if (error) {
-    return NextResponse.json({ theme: 'system' })
+    return NextResponse.json({ theme: 'light' })
   }
   
-  return NextResponse.json({ theme: data?.theme_preference || 'system' })
+  return NextResponse.json({ theme: data?.theme_preference || 'light' })
 }
 
 // POST - zapisz preferencję motywu użytkownika
