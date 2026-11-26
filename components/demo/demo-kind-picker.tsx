@@ -1,19 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat } from 'lucide-react'
+import { Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Scissors, Truck } from 'lucide-react'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { DEMO_INFO, DEMO_KINDS, type DemoKind } from '@/lib/demo/kinds'
 import { cn } from '@/lib/utils'
 import d from './demo.module.css'
 
-const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2 }
+const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2, salon: Scissors, transport: Truck }
 const SHOT: Record<DemoKind, { src: string; alt: string }> = {
   budowlana: { src: '/demo/karta-budowlana.svg', alt: 'Podgląd dema firmy budowlanej: projekt z budżetem, faktury i magazyn' },
   auto: { src: '/demo/karta-auto.svg', alt: 'Podgląd dema myjni: oferta z autem klienta i protokół odbioru ze zdjęciami' },
   kwiaciarnia: { src: '/demo/karta-kwiaciarnia.svg', alt: 'Podgląd dema kwiaciarni: faktury cykliczne za abonament i sprzedaż z kasy' },
+  salon: { src: '/demo/karta-salon.svg', alt: 'Podgląd dema salonu beauty: karnety i bony oraz utarg z kasy fiskalnej' },
+  transport: { src: '/demo/karta-transport.svg', alt: 'Podgląd dema firmy transportowej: terminy polis i przeglądów floty oraz zlecenie przewozu' },
 }
-/** Ile punktów pokazać od razu; reszta pod „więcej”. */
+/** Ile punktów pokazać na wybranej karcie; reszta pod „więcej”. */
 const TOP = 3
 
 /**
@@ -27,8 +29,10 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
         const info = DEMO_INFO[k]
         const Icon = ICON[k]
         const on = value === k
-        const more = info.shows.slice(TOP)
         const isOpen = !!open[k]
+        // Zwinięta karta: tylko opis; wybrana: 3 najmocniejsze punkty; rozwinięta: wszystko
+        const visible = isOpen ? info.shows : on ? info.shows.slice(0, TOP) : []
+        const hidden = info.shows.length - visible.length
         const select = () => !disabled && onChange(k)
         return (
           <div
@@ -64,20 +68,13 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
               </div>
               <p className={d.short}>{info.short}</p>
               <ul className={d.points}>
-                {info.shows.slice(0, TOP).map(s => (
-                  <li key={s}>
+                {visible.map((s, i) => (
+                  <li key={s} className={i >= TOP ? d.extra : undefined}>
                     <CheckCircle2 />
                     {s}
                   </li>
                 ))}
-                {isOpen &&
-                  more.map(s => (
-                    <li key={s} className={d.extra}>
-                      <CheckCircle2 />
-                      {s}
-                    </li>
-                  ))}
-                {more.length > 0 && (
+                {(isOpen || hidden > 0) && (
                   <li>
                     <button
                       type="button"
@@ -88,7 +85,7 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
                         setOpen(o => ({ ...o, [k]: !o[k] }))
                       }}
                     >
-                      {isOpen ? 'Mniej' : `Więcej (${more.length})`} <ChevronDown />
+                      {isOpen ? 'Mniej' : on ? `Więcej (${hidden})` : `Co jest w demo (${hidden})`} <ChevronDown />
                     </button>
                   </li>
                 )}

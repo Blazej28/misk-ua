@@ -652,4 +652,240 @@ const kwiaciarnia: DemoDataset = {
   ],
 }
 
-export const DEMO_DATA: Record<DemoKind, DemoDataset> = { budowlana, auto, kwiaciarnia }
+// ============================================================================
+// SALON BEAUTY / FRYZJER
+// ============================================================================
+const S_HURT: DemoParty = { name: 'Hurtownia Fryzjersko-Kosmetyczna Lok Demo sp. z o.o.', nip: fakeNip(71), ...city('ul. Grzebieniowa 12', '00-990', 'Wrocław'), email: 'zamowienia@lok-hurt.example.com' }
+const S_KOSM: DemoParty = { name: 'Kosmetyki Profesjonalne Demo s.c.', nip: fakeNip(72), ...city('ul. Kremowa 3', '00-991', 'Wrocław') }
+const S_NAJEM: DemoParty = { name: 'Galeria Pasaż Demo sp. z o.o.', nip: fakeNip(73), ...city('ul. Handlowa 1', '00-992', 'Wrocław') }
+const S_PRAD: DemoParty = { name: 'Energia Miejska Demo S.A.', nip: fakeNip(34), ...city('ul. Energetyków 2', '00-973', 'Poznań') }
+const S_SYSTEM: DemoParty = { name: 'Rezerwacje Online Demo sp. z o.o.', nip: fakeNip(74), ...city('ul. Kalendarzowa 8', '00-993', 'Warszawa') }
+const S_PRANIE: DemoParty = { name: 'Pralnia Ręczników Biała Demo', nip: fakeNip(75), ...city('ul. Pralnicza 6', '00-994', 'Wrocław') }
+const S_REKLAMA: DemoParty = { name: 'Reklama Lokalna Demo', nip: fakeNip(36), ...city('ul. Plakatowa 9', '00-975', 'Poznań') }
+
+const S_HOTEL: DemoParty = { name: 'Hotel Spa Odra Demo sp. z o.o.', nip: fakeNip(81), ...city('ul. Nadbrzeżna 15', '00-995', 'Wrocław'), email: 'spa@odra-hotel.example.com' }
+const S_FIRMA: DemoParty = { name: 'Software House Kod Demo sp. z o.o.', nip: fakeNip(82), ...city('ul. Programistów 9', '00-996', 'Wrocław'), email: 'hr@kod-demo.example.com' }
+const S_PANNA: DemoParty = { name: 'Aleksandra Przykładowa', ...city('ul. Ślubna 2/4', '00-997', 'Wrocław'), email: 'ola.przykladowa@example.com', phone: '+48 000 700 801' }
+
+const salon: DemoDataset = {
+  company: {
+    name: 'Studio Urody Demo Kamila Nowicka',
+    nip: fakeNip(4),
+    regon: '000000004',
+    street: 'ul. Piękna 7',
+    postal: '00-998',
+    city: 'Wrocław',
+    voivodeship: 'dolnośląskie',
+    legal_form: 'jdg',
+    tax_form: 'skala',
+    accounting_records: 'kpir',
+    pkd_main: '96.02.Z',
+    email: 'rezerwacje@studio-urody-demo.example.com',
+    phone: '+48 000 800 900',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: ['Kosmetyki do zabiegów', 'Kosmetyki na sprzedaż', 'Najem lokalu', 'Media', 'System rezerwacji', 'Pranie ręczników', 'Reklama'],
+  projects: [],
+  products: [
+    { name: 'Strzyżenie damskie z modelowaniem', kind: 'service', unit: 'usł.', price: 120, vat: '8', category: 'Fryzjer' },
+    { name: 'Strzyżenie męskie', kind: 'service', unit: 'usł.', price: 65, vat: '8', category: 'Fryzjer' },
+    { name: 'Koloryzacja (włosy średnie)', kind: 'service', unit: 'usł.', price: 290, vat: '8', category: 'Fryzjer' },
+    { name: 'Balayage', kind: 'service', unit: 'usł.', price: 520, vat: '8', category: 'Fryzjer' },
+    { name: 'Manicure hybrydowy', kind: 'service', unit: 'usł.', price: 110, vat: '8', category: 'Paznokcie' },
+    { name: 'Pedicure hybrydowy', kind: 'service', unit: 'usł.', price: 140, vat: '8', category: 'Paznokcie' },
+    { name: 'Oczyszczanie wodorowe twarzy', kind: 'service', unit: 'usł.', price: 220, vat: '8', category: 'Kosmetyka' },
+    { name: 'Laminacja brwi z regulacją', kind: 'service', unit: 'usł.', price: 130, vat: '8', category: 'Kosmetyka' },
+    { name: 'Makijaż ślubny z próbą', kind: 'service', unit: 'usł.', price: 450, vat: '8', category: 'Ślub' },
+    { name: 'Upięcie ślubne z próbą', kind: 'service', unit: 'usł.', price: 400, vat: '8', category: 'Ślub' },
+    { name: 'Karnet 5 × manicure hybrydowy', kind: 'service', unit: 'szt.', price: 490, vat: '8', category: 'Karnety i bony' },
+    { name: 'Bon podarunkowy 200 zł', kind: 'service', unit: 'szt.', price: 185.19, vat: '8', category: 'Karnety i bony' },
+    { name: 'Szampon regenerujący 300 ml', kind: 'product', unit: 'szt.', price: 79, vat: '23', category: 'Sprzedaż', stock: 18, minStock: 6, purchasePrice: 41 },
+    { name: 'Odżywka bez spłukiwania 150 ml', kind: 'product', unit: 'szt.', price: 69, vat: '23', category: 'Sprzedaż', stock: 4, minStock: 6, purchasePrice: 34 },
+    { name: 'Farba do włosów 60 ml', kind: 'product', unit: 'tuba', price: 32, vat: '23', category: 'Zabiegi', stock: 46, minStock: 30, purchasePrice: 17 },
+    { name: 'Lakier hybrydowy 7 ml', kind: 'product', unit: 'szt.', price: 39, vat: '23', category: 'Zabiegi', stock: 62, minStock: 20, purchasePrice: 18 },
+    { name: 'Rękawiczki nitrylowe (100 szt.)', kind: 'product', unit: 'op.', price: 29, vat: '23', category: 'Zabiegi', stock: 5, minStock: 8, purchasePrice: 16 },
+  ],
+  sales: [
+    { daysAgo: 58, buyer: S_HOTEL, paid: 'paid', lines: [{ name: 'Zabiegi dla gości hotelu (rozliczenie miesięczne)', unit: 'usł.', qty: 34, price: 180, vat: '8' }] },
+    { daysAgo: 28, buyer: S_HOTEL, paid: 'paid', lines: [{ name: 'Zabiegi dla gości hotelu (rozliczenie miesięczne)', unit: 'usł.', qty: 41, price: 180, vat: '8' }] },
+    { daysAgo: 2, buyer: S_HOTEL, paid: 'unpaid', dueDays: 14, lines: [{ name: 'Zabiegi dla gości hotelu (rozliczenie miesięczne)', unit: 'usł.', qty: 38, price: 180, vat: '8' }] },
+    { daysAgo: 40, buyer: S_FIRMA, paid: 'paid', lines: [{ name: 'Bon podarunkowy 200 zł', unit: 'szt.', qty: 25, price: 185.19, vat: '8' }] },
+    { daysAgo: 12, buyer: S_FIRMA, paid: 'partial', lines: [{ name: 'Dzień urody w biurze: manicure i masaż dłoni', unit: 'usł.', qty: 18, price: 95, vat: '8' }] },
+    { daysAgo: 33, buyer: null, buyerPerson: 'Aleksandra Przykładowa', paid: 'paid', method: 'transfer', lines: [
+      { name: 'Makijaż ślubny z próbą', unit: 'usł.', qty: 1, price: 450, vat: '8' },
+      { name: 'Upięcie ślubne z próbą', unit: 'usł.', qty: 1, price: 400, vat: '8' },
+    ] },
+    { daysAgo: 6, buyer: null, buyerPerson: 'Klientka detaliczna', paid: 'paid', method: 'card', lines: [{ name: 'Karnet 5 × manicure hybrydowy', unit: 'szt.', qty: 1, price: 490, vat: '8' }] },
+  ],
+  purchases: [
+    { daysAgo: 70, seller: S_HURT, title: 'Farby, oksydanty, rozjaśniacze', net: 2140, vat: '23', category: 'Kosmetyki do zabiegów', paid: true },
+    { daysAgo: 62, seller: S_NAJEM, title: 'Najem lokalu – miesiąc', net: 4800, vat: '23', category: 'Najem lokalu', paid: true },
+    { daysAgo: 60, seller: S_SYSTEM, title: 'Abonament systemu rezerwacji online', net: 149, vat: '23', category: 'System rezerwacji', paid: true },
+    { daysAgo: 55, seller: S_KOSM, title: 'Kosmetyki na sprzedaż (szampony, odżywki)', net: 1680, vat: '23', category: 'Kosmetyki na sprzedaż', paid: true },
+    { daysAgo: 48, seller: S_PRANIE, title: 'Pranie ręczników i fartuchów', net: 390, vat: '23', category: 'Pranie ręczników', paid: true },
+    { daysAgo: 41, seller: S_HURT, title: 'Lakiery hybrydowe, frezy, waciki', net: 1240, vat: '23', category: 'Kosmetyki do zabiegów', paid: true },
+    { daysAgo: 32, seller: S_NAJEM, title: 'Najem lokalu – miesiąc', net: 4800, vat: '23', category: 'Najem lokalu', paid: true },
+    { daysAgo: 30, seller: S_SYSTEM, title: 'Abonament systemu rezerwacji online', net: 149, vat: '23', category: 'System rezerwacji', paid: true },
+    { daysAgo: 27, seller: S_PRAD, title: 'Energia elektryczna', net: 620, vat: '23', category: 'Media', paid: true },
+    { daysAgo: 22, seller: S_REKLAMA, title: 'Kampania w mediach społecznościowych', net: 900, vat: '23', category: 'Reklama', paid: true },
+    { daysAgo: 16, seller: S_HURT, title: 'Farby i pielęgnacja – zamówienie miesięczne', net: 2310, vat: '23', category: 'Kosmetyki do zabiegów', paid: true },
+    { daysAgo: 3, seller: S_NAJEM, title: 'Najem lokalu – miesiąc', net: 4800, vat: '23', category: 'Najem lokalu', paid: false, review: 'new', dueDays: 10 },
+    { daysAgo: 1, seller: S_KOSM, title: 'Kosmetyki na sprzedaż – zamówienie świąteczne', net: 2950, vat: '23', category: 'Kosmetyki na sprzedaż', paid: false, review: 'new', dueDays: 14 },
+  ],
+  offers: [
+    { daysAgo: 10, title: 'Pakiet ślubny: włosy i makijaż panny młodej i świadkowych', status: 'sent', buyer: S_PANNA, lines: [
+      { name: 'Makijaż ślubny z próbą', unit: 'usł.', qty: 1, price: 450, vat: '8' },
+      { name: 'Upięcie ślubne z próbą', unit: 'usł.', qty: 1, price: 400, vat: '8' },
+      { name: 'Makijaż okolicznościowy (świadkowe, mama)', unit: 'usł.', qty: 3, price: 220, vat: '8' },
+      { name: 'Dojazd do domu panny młodej', unit: 'usł.', qty: 1, price: 150, vat: '8' },
+    ], notes: 'Rezerwacja terminu po wpłacie zadatku 300 zł. Próba makijażu i fryzury 3–4 tygodnie przed ślubem.' },
+    { daysAgo: 5, title: 'Bony świąteczne dla pracowników', status: 'draft', buyer: S_FIRMA, lines: [{ name: 'Bon podarunkowy 200 zł', unit: 'szt.', qty: 40, price: 185.19, vat: '8' }], notes: 'Bony ważne 6 miesięcy, do wykorzystania na wszystkie usługi.' },
+    { daysAgo: 45, title: 'Strefa urody dla gości hotelu', status: 'accepted', buyer: S_HOTEL, lines: [{ name: 'Zabiegi dla gości hotelu (stawka za zabieg)', unit: 'usł.', qty: 40, price: 180, vat: '8' }] },
+  ],
+  protocols: [],
+  workers: [
+    { first: 'Weronika', last: 'Lis', position: 'Stylistka fryzur', kind: 'employment_contract', gross: 5400, startDaysAgo: 640 },
+    { first: 'Patrycja', last: 'Mazur', position: 'Stylistka paznokci', kind: 'employment_contract', gross: 4800, startDaysAgo: 380 },
+    { first: 'Daria', last: 'Kowalczyk', position: 'Kosmetolożka', kind: 'employment_contract', gross: 5100, startDaysAgo: 260 },
+    { first: 'Oliwia', last: 'Pawlak', position: 'Recepcja (weekendy)', kind: 'civil_law', hourly: 30.5, startDaysAgo: 80, endInDays: 100 },
+  ],
+  vehicles: [
+    { registration: 'DW 7DEMO', make: 'Toyota', model: 'Yaris', year: 2022, vin: 'VNKDEM00000000007', fuel: 'petrol', odometer: 41200, inspectionInDays: 75, driver: 'Kamila Nowicka' },
+  ],
+  policies: [
+    { number: 'OCD/2026/015530', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC działalności: salon fryzjerski i kosmetyczny, w tym zabiegi na skórze', startDaysAgo: 140, premium: 860, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Obejmuje szkody po zabiegach (np. reakcja alergiczna na farbę).' },
+    { number: 'MAJ/2026/007842', type: 'property', insurer: 'Ochrona Demo TUiR S.A.', object: 'Wyposażenie salonu: fotele, myjki, lampy, sprzęt kosmetyczny', startDaysAgo: 345, endInDays: 20, premium: 940, frequency: 'annual' },
+    { number: 'KOM/2026/701266', type: 'oc_auto', insurer: 'TU Bezpieczna Demo S.A.', object: 'Toyota Yaris DW 7DEMO', vehicle: 0, startDaysAgo: 180, premium: 1260, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'OC + AC, dojazdy do klientek (śluby).' },
+  ],
+  bankExtras: [
+    { daysAgo: 52, amount: -5120, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 22, amount: -5160, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 49, amount: -11480, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -11620, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 46, amount: 14280.4, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 16, amount: 15912.8, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 38, amount: 4200, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
+    { daysAgo: 8, amount: 3900, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
+  ],
+  // Usługi dla klientek indywidualnych (8%) i kosmetyki na sprzedaż (23%): paragony z kasy
+  cashReports: [
+    { monthsAgo: 3, receipts: 512, gross: { '8': 52340.0, '23': 3880.0 }, register: 'BFC 22015873' },
+    { monthsAgo: 2, receipts: 548, gross: { '8': 55910.5, '23': 4215.0 }, register: 'BFC 22015873' },
+    { monthsAgo: 1, receipts: 603, gross: { '8': 61270.0, '23': 5102.0 }, register: 'BFC 22015873' },
+    { daysAgo: 3, receipts: 21, gross: { '8': 2340.0, '23': 158.0 }, register: 'BFC 22015873' },
+    { daysAgo: 2, receipts: 25, gross: { '8': 2815.0, '23': 237.0 }, register: 'BFC 22015873' },
+    { daysAgo: 1, receipts: 19, gross: { '8': 2090.0, '23': 79.0 }, register: 'BFC 22015873' },
+  ],
+}
+
+// ============================================================================
+// FIRMA TRANSPORTOWA
+// ============================================================================
+const T_PALIWO: DemoParty = { name: 'Sieć Stacji Diesel Demo S.A.', nip: fakeNip(91), ...city('al. Kierowców 200', '00-910', 'Warszawa'), email: 'karty@diesel-demo.example.com' }
+const T_OPONY: DemoParty = { name: 'Opony Ciężarowe Demo sp. z o.o.', nip: fakeNip(92), ...city('ul. Bieżnikowa 4', '00-911', 'Piotrków Trybunalski') }
+const T_SERWIS: DemoParty = { name: 'Serwis Truck Demo sp. z o.o.', nip: fakeNip(93), ...city('ul. Warsztatowa 18', '00-912', 'Piotrków Trybunalski') }
+const T_LEASING: DemoParty = { name: 'Leasing Pojazdów Demo sp. z o.o.', nip: fakeNip(19), ...city('ul. Ratalna 12', '00-958', 'Warszawa') }
+const T_MYTO: DemoParty = { name: 'Operator Opłat Drogowych Demo S.A.', nip: fakeNip(94), ...city('ul. Autostradowa 1', '00-913', 'Warszawa') }
+const T_GPS: DemoParty = { name: 'Telematyka Flot Demo sp. z o.o.', nip: fakeNip(95), ...city('ul. Satelitarna 7', '00-914', 'Łódź') }
+const T_BAZA: DemoParty = { name: 'Plac Parkingowy Demo', nip: fakeNip(96), ...city('ul. Postojowa 2', '00-915', 'Piotrków Trybunalski') }
+const T_BIURO: DemoParty = { name: 'Biuro Rachunkowe Liczydło sp. z o.o.', nip: fakeNip(18), ...city('ul. Bilansowa 3', '00-957', 'Łódź') }
+
+const T_SPED: DemoParty = { name: 'Spedycja Szybki Ładunek Demo sp. z o.o.', nip: fakeNip(97), ...city('ul. Spedytorów 5', '00-916', 'Łódź'), email: 'zlecenia@szybki-ladunek.example.com' }
+const T_MEBLE: DemoParty = { name: 'Fabryka Mebli Dębowy Demo sp. z o.o.', nip: fakeNip(98), ...city('ul. Stolarska 30', '00-917', 'Radomsko'), email: 'logistyka@debowy.example.com' }
+const T_MARKET: DemoParty = { name: 'Centrum Dystrybucji Market Demo sp. z o.o.', nip: fakeNip(99), ...city('ul. Logistyczna 100', '00-918', 'Stryków'), email: 'transport@market-demo.example.com' }
+
+const transport: DemoDataset = {
+  company: {
+    name: 'TransRoad Demo sp. z o.o.',
+    nip: fakeNip(5),
+    regon: '000000005',
+    street: 'ul. Transportowa 21',
+    postal: '00-919',
+    city: 'Piotrków Trybunalski',
+    voivodeship: 'łódzkie',
+    legal_form: 'spolka_zoo',
+    tax_form: 'cit_9',
+    accounting_records: 'pelna_ksiegowosc',
+    pkd_main: '49.41.Z',
+    email: 'dyspozytor@transroad-demo.example.com',
+    phone: '+48 000 900 100',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: ['Paliwo', 'Opłaty drogowe', 'Serwis i naprawy', 'Opony', 'Leasing aut', 'Ubezpieczenia', 'Telematyka (GPS)', 'Parking i baza', 'Księgowość'],
+  projects: [],
+  products: [
+    { name: 'Transport krajowy – całopojazdowy (stawka za km)', kind: 'service', unit: 'km', price: 4.9, vat: '23', category: 'Transport' },
+    { name: 'Transport krajowy – bus do 3,5 t (stawka za km)', kind: 'service', unit: 'km', price: 2.8, vat: '23', category: 'Transport' },
+    { name: 'Postój pojazdu ponad 24 h', kind: 'service', unit: 'doba', price: 450, vat: '23', category: 'Opłaty dodatkowe' },
+    { name: 'Załadunek / rozładunek dodatkowy', kind: 'service', unit: 'szt.', price: 150, vat: '23', category: 'Opłaty dodatkowe' },
+    { name: 'Dopłata paliwowa', kind: 'service', unit: 'kurs', price: 120, vat: '23', category: 'Opłaty dodatkowe' },
+    { name: 'AdBlue 10 l', kind: 'product', unit: 'kanister', price: 45, vat: '23', category: 'Materiały eksploatacyjne', stock: 14, minStock: 10, purchasePrice: 29 },
+    { name: 'Olej silnikowy 15W-40 20 l', kind: 'product', unit: 'kanister', price: 420, vat: '23', category: 'Materiały eksploatacyjne', stock: 3, minStock: 4, purchasePrice: 298 },
+    { name: 'Pasy transportowe 50 mm', kind: 'product', unit: 'szt.', price: 38, vat: '23', category: 'Wyposażenie', stock: 36, minStock: 20, purchasePrice: 19 },
+  ],
+  sales: [
+    { daysAgo: 61, buyer: T_SPED, paid: 'paid', lines: [{ name: 'Transport Łódź – Gdańsk, zlecenie SL/2026/0912', unit: 'km', qty: 345, price: 4.9, vat: '23' }, { name: 'Transport Gdańsk – Poznań, zlecenie SL/2026/0915', unit: 'km', qty: 300, price: 4.9, vat: '23' }] },
+    { daysAgo: 31, buyer: T_SPED, paid: 'paid', lines: [{ name: 'Transport Łódź – Szczecin, zlecenie SL/2026/1011', unit: 'km', qty: 470, price: 4.9, vat: '23' }, { name: 'Postój pojazdu ponad 24 h', unit: 'doba', qty: 1, price: 450, vat: '23' }] },
+    { daysAgo: 4, buyer: T_SPED, paid: 'unpaid', dueDays: 60, lines: [{ name: 'Transport Łódź – Wrocław, zlecenie SL/2026/1107', unit: 'km', qty: 220, price: 4.9, vat: '23' }, { name: 'Transport Wrocław – Katowice, zlecenie SL/2026/1109', unit: 'km', qty: 200, price: 4.9, vat: '23' }] },
+    { daysAgo: 52, buyer: T_MEBLE, paid: 'paid', lines: [{ name: 'Przewóz mebli Radomsko – Warszawa (8 kursów)', unit: 'kurs', qty: 8, price: 1350, vat: '23' }, { name: 'Załadunek / rozładunek dodatkowy', unit: 'szt.', qty: 4, price: 150, vat: '23' }] },
+    { daysAgo: 22, buyer: T_MEBLE, paid: 'partial', dueDays: 30, lines: [{ name: 'Przewóz mebli Radomsko – Warszawa (10 kursów)', unit: 'kurs', qty: 10, price: 1350, vat: '23' }, { name: 'Dopłata paliwowa', unit: 'kurs', qty: 10, price: 120, vat: '23' }] },
+    { daysAgo: 45, buyer: T_MARKET, paid: 'paid', lines: [{ name: 'Dostawy do sklepów – trasa Stryków – Łódź (bus)', unit: 'km', qty: 2600, price: 2.8, vat: '23' }] },
+    { daysAgo: 15, buyer: T_MARKET, paid: 'unpaid', dueDays: 45, lines: [{ name: 'Dostawy do sklepów – trasa Stryków – Łódź (bus)', unit: 'km', qty: 2840, price: 2.8, vat: '23' }] },
+    { daysAgo: 1, buyer: T_MARKET, paid: 'unpaid', draft: true, lines: [{ name: 'Dostawy do sklepów – trasa Stryków – Łódź (bus)', unit: 'km', qty: 1200, price: 2.8, vat: '23' }] },
+  ],
+  purchases: [
+    { daysAgo: 65, seller: T_PALIWO, title: 'Paliwo – karty flotowe (3 auta)', net: 18640, vat: '23', category: 'Paliwo', paid: true },
+    { daysAgo: 64, seller: T_MYTO, title: 'Opłaty drogowe e-myto – miesiąc', net: 3920, vat: '23', category: 'Opłaty drogowe', paid: true },
+    { daysAgo: 60, seller: T_LEASING, title: 'Raty leasingowe – DAF XF i Volvo FH', net: 14200, vat: '23', category: 'Leasing aut', paid: true },
+    { daysAgo: 58, seller: T_GPS, title: 'Lokalizatory GPS i tachograf online – abonament', net: 357, vat: '23', category: 'Telematyka (GPS)', paid: true },
+    { daysAgo: 56, seller: T_BAZA, title: 'Parking dla zestawów – miesiąc', net: 900, vat: '23', category: 'Parking i baza', paid: true },
+    { daysAgo: 55, seller: T_BIURO, title: 'Usługi księgowe i kadry kierowców', net: 1900, vat: '23', category: 'Księgowość', paid: true },
+    { daysAgo: 47, seller: T_SERWIS, title: 'Przegląd okresowy i wymiana klocków – DAF XF', net: 4380, vat: '23', category: 'Serwis i naprawy', paid: true },
+    { daysAgo: 35, seller: T_PALIWO, title: 'Paliwo – karty flotowe (3 auta)', net: 19870, vat: '23', category: 'Paliwo', paid: true },
+    { daysAgo: 34, seller: T_MYTO, title: 'Opłaty drogowe e-myto – miesiąc', net: 4105, vat: '23', category: 'Opłaty drogowe', paid: true },
+    { daysAgo: 30, seller: T_LEASING, title: 'Raty leasingowe – DAF XF i Volvo FH', net: 14200, vat: '23', category: 'Leasing aut', paid: true },
+    { daysAgo: 26, seller: T_OPONY, title: 'Opony zimowe – oś napędowa Volvo FH (4 szt.)', net: 6960, vat: '23', category: 'Opony', paid: true },
+    { daysAgo: 25, seller: T_BIURO, title: 'Usługi księgowe i kadry kierowców', net: 1900, vat: '23', category: 'Księgowość', paid: true },
+    { daysAgo: 6, seller: T_PALIWO, title: 'Paliwo – karty flotowe (3 auta)', net: 17420, vat: '23', category: 'Paliwo', paid: false, review: 'new', dueDays: 14 },
+    { daysAgo: 3, seller: T_SERWIS, title: 'Naprawa układu chłodzenia – Iveco Daily', net: 2740, vat: '23', category: 'Serwis i naprawy', paid: false, review: 'new', dueDays: 14 },
+  ],
+  offers: [
+    { daysAgo: 7, title: 'Stała obsługa trasy Radomsko – Poznań (2 kursy tygodniowo)', status: 'sent', buyer: T_MEBLE, lines: [
+      { name: 'Transport krajowy – całopojazdowy (stawka za km)', unit: 'km', qty: 2400, price: 4.9, vat: '23' },
+      { name: 'Załadunek / rozładunek dodatkowy', unit: 'szt.', qty: 8, price: 150, vat: '23' },
+    ], notes: 'Stawka za miesiąc przy 8 kursach. Naczepa firanka 13,6 m, 33 palety. Termin płatności 30 dni.' },
+    { daysAgo: 2, title: 'Dostawy świąteczne – dodatkowy bus', status: 'draft', buyer: T_MARKET, lines: [{ name: 'Transport krajowy – bus do 3,5 t (stawka za km)', unit: 'km', qty: 3000, price: 2.8, vat: '23' }] },
+    { daysAgo: 90, title: 'Obsługa zleceń spedycyjnych – stawka ramowa', status: 'accepted', buyer: T_SPED, lines: [{ name: 'Transport krajowy – całopojazdowy (stawka za km)', unit: 'km', qty: 1000, price: 4.9, vat: '23' }] },
+  ],
+  protocols: [],
+  workers: [
+    { first: 'Robert', last: 'Kamiński', position: 'Kierowca C+E', kind: 'employment_contract', gross: 7400, startDaysAgo: 820 },
+    { first: 'Sławomir', last: 'Jankowski', position: 'Kierowca C+E', kind: 'employment_contract', gross: 7200, startDaysAgo: 540 },
+    { first: 'Łukasz', last: 'Wróbel', position: 'Kierowca kat. B (bus)', kind: 'employment_contract', gross: 5300, startDaysAgo: 310 },
+    { first: 'Agnieszka', last: 'Stępień', position: 'Dyspozytorka', kind: 'employment_contract', gross: 6100, startDaysAgo: 450 },
+    { first: 'Tomasz', last: 'Górski', position: 'Kierowca na zastępstwa', kind: 'civil_law', hourly: 40, startDaysAgo: 60, endInDays: 30 },
+  ],
+  vehicles: [
+    { registration: 'EPI 1DEMO', make: 'DAF', model: 'XF 480', year: 2022, vin: 'XLRDEM00000000008', fuel: 'diesel', odometer: 312400, inspectionInDays: 19, driver: 'Robert Kamiński' },
+    { registration: 'EPI 2DEMO', make: 'Volvo', model: 'FH 500', year: 2021, vin: 'YV2DEM00000000009', fuel: 'diesel', odometer: 418900, inspectionInDays: 120, driver: 'Sławomir Jankowski' },
+    { registration: 'EPI 3DEMO', make: 'Iveco', model: 'Daily 35S', year: 2023, vin: 'ZCFDEM00000000010', fuel: 'diesel', odometer: 98700, inspectionInDays: 240, driver: 'Łukasz Wróbel' },
+  ],
+  policies: [
+    { number: 'OCP/2026/003318', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC przewoźnika drogowego (OCP), suma 200 000 EUR na zdarzenie', startDaysAgo: 160, premium: 5400, frequency: 'quarterly', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Wymagane przez spedycje przy każdym zleceniu, warto mieć skan pod ręką.' },
+    { number: 'KOM/2026/880101', type: 'oc_auto', insurer: 'TU Bezpieczna Demo S.A.', object: 'DAF XF 480 EPI 1DEMO + naczepa', vehicle: 0, startDaysAgo: 348, endInDays: 17, premium: 9800, frequency: 'quarterly', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'OC + AC + assistance Europa.' },
+    { number: 'KOM/2026/880102', type: 'oc_auto', insurer: 'Ochrona Demo TUiR S.A.', object: 'Volvo FH 500 EPI 2DEMO + naczepa', vehicle: 1, startDaysAgo: 200, premium: 10400, frequency: 'quarterly' },
+    { number: 'KOM/2026/880103', type: 'oc_auto', insurer: 'Ochrona Demo TUiR S.A.', object: 'Iveco Daily EPI 3DEMO', vehicle: 2, startDaysAgo: 90, premium: 3100, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa' },
+  ],
+  bankExtras: [
+    { daysAgo: 52, amount: -11840, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 22, amount: -11920, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 52, amount: -2980, name: 'Urząd Skarbowy', title: 'PIT-4 zaliczki pracowników' },
+    { daysAgo: 22, amount: -3010, name: 'Urząd Skarbowy', title: 'PIT-4 zaliczki pracowników' },
+    { daysAgo: 49, amount: -26840, name: 'Wynagrodzenia', title: 'Wypłaty i diety kierowców za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -27310, name: 'Wynagrodzenia', title: 'Wypłaty i diety kierowców za poprzedni miesiąc' },
+    { daysAgo: 30, amount: -49, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+    { daysAgo: 0, amount: -49, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+  ],
+}
+
+export const DEMO_DATA: Record<DemoKind, DemoDataset> = { budowlana, auto, kwiaciarnia, salon, transport }

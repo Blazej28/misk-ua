@@ -22,10 +22,10 @@
 .colTitle b { font-family: var(--font-plex-mono), ui-monospace, monospace; font-size: .72rem; letter-spacing: .12em; color: var(--site-accent); }
 .colTitle h2 { font-size: 1.15rem; font-weight: 700; }
 
-.list { display: grid; gap: 10px; }
+.list { display: grid; gap: 8px; }
 
 .card {
-  position: relative; display: grid; grid-template-columns: 168px minmax(0, 1fr); text-align: left; cursor: pointer;
+  position: relative; display: grid; grid-template-columns: 140px minmax(0, 1fr); text-align: left; cursor: pointer;
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   box-shadow: 0 1px 2px oklch(0.25 0.05 262 / 0.05), 0 18px 36px -30px oklch(0.25 0.05 262 / 0.45);
   transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow .25s, border-color .2s, background .2s, opacity .2s;
@@ -42,11 +42,11 @@
 .dim:hover { opacity: 1; }
 @media (max-width: 560px) { .card { grid-template-columns: 104px minmax(0, 1fr); } }
 
-.shot { position: relative; overflow: hidden; border-right: 1px solid var(--line); background: var(--bg-alt); min-height: 112px; }
+.shot { position: relative; overflow: hidden; border-right: 1px solid var(--line); background: var(--bg-alt); min-height: 92px; }
 .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s cubic-bezier(0.16, 1, 0.3, 1); }
 .card:hover .shot img { transform: scale(1.04); }
 
-.body { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 12px; min-width: 0; }
+.body { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; min-width: 0; }
 .title { display: flex; align-items: center; gap: 9px; }
 .title h3 { font-size: 1.05rem; font-weight: 700; }
 .icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: oklch(0.95 0.03 180); color: var(--site-accent); flex: none; }
@@ -56,7 +56,8 @@
   background: var(--site-accent); color: #fff; white-space: nowrap;
 }
 .badge svg { width: 13px; height: 13px; }
-.short { color: var(--site-muted); font-size: .86rem; line-height: 1.4; }
+.short { color: var(--site-muted); font-size: .84rem; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cardOn .short { -webkit-line-clamp: unset; }
 .points { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .points li { display: flex; gap: 5px; font-size: .84rem; line-height: 1.35; }
 .points li svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--site-accent); }
@@ -64,7 +65,7 @@
 .more { background: none; border: 0; padding: 0; color: var(--site-accent); font-weight: 600; font-size: .82rem; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
 .more svg { width: 14px; height: 14px; transition: transform .2s; }
 .moreOpen svg { transform: rotate(180deg); }
-@media (max-width: 560px) { .short { display: none; } }
+
 
 .formCard {
   scroll-margin-top: 84px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
@@ -110,3 +111,6 @@
 .formCard .safe { margin-top: 10px; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 420px) { .headLeft :global(small) { display: none; } }
+
+/* Niski ekran laptopa: krótsze hero, żeby 5 kart i formularz zmieściły się bez przewijania */
+@media (min-width: 1000px) and (max-height: 900px) { .hero .lead { display: none; } .hero { padding-block: 14px 12px; } }

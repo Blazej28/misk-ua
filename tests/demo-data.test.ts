@@ -13,10 +13,10 @@ import { offerFieldsFromBody, isStandardVin } from '@/lib/invoicing/offers'
 import { protocolFieldsFromBody } from '@/lib/invoicing/work-protocols'
 import { isValidNip, isValidAccount } from '@/lib/invoicing/validators'
 import { cleanPolicyInput } from '@/lib/insurance/policy-input'
-import { DEMO_INFO } from '@/lib/demo/kinds'
+import { DEMO_INFO, DEMO_KINDS } from '@/lib/demo/kinds'
 test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, protokoły)', async () => {
   const problems: string[] = []
-  for (const k of ['budowlana', 'auto', 'kwiaciarnia'] as const) {
+  for (const k of DEMO_KINDS) {
     log.length = 0
     await createDemoCompany('u', k, 'demo-x-' + k)
     const rows = (t: string) => log.filter(e => e.table === t).flatMap(e => e.rows)
@@ -32,7 +32,7 @@ test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, p
     const vehicleIds = new Set(rows('vehicles').map(v => v.id))
     if (!vehicleIds.size) problems.push(`${k}: brak aut firmowych`)
     const cash = rows('cash_register_reports')
-    if (k !== 'budowlana' && !cash.some(c => c.report_type === 'monthly')) problems.push(`${k}: brak sprzedaży z kasy`)
+    if (k !== 'budowlana' && k !== 'transport' && !cash.some(c => c.report_type === 'monthly')) problems.push(`${k}: brak sprzedaży z kasy`)
     for (const c of cash) if (c.status !== 'ok' || c.gross_total <= 0) problems.push(`${k} kasa ${c.date_from}: ${c.verification_note ?? 'zła kwota'}`)
     const policies = rows('insurance_policies')
     if (!policies.some(p => p.policy_type === 'oc_firm')) problems.push(`${k}: brak polisy OC firmy`)
@@ -50,6 +50,9 @@ test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, p
     for (const c of rows('sales_invoices')) if (c.buyer_nip && !isValidNip(c.buyer_nip)) problems.push(`${k} invoice buyer nip ${c.buyer_nip}`)
     for (const c of rows('ksef_imported_invoices')) if (!isValidNip(c.seller_nip)) problems.push(`${k} purchase seller nip ${c.seller_name} ${c.seller_nip}`)
     for (const c of rows('projects')) if (c.buyer_nip && !isValidNip(c.buyer_nip)) problems.push(`${k} project nip ${c.buyer_nip}`)
+    const nips = rows('invoice_contractors').filter(c => c.nip).map(c => c.nip)
+    if (new Set(nips).size !== nips.length) problems.push(`${k}: powtórzony NIP kontrahenta`)
+    if (rows('companies').some(c => nips.includes(c.nip))) problems.push(`${k}: NIP firmy taki jak kontrahenta`)
     for (const a of rows('company_bank_accounts')) if (!isValidAccount(a.account_number)) problems.push(`${k} bank ${a.account_number}`)
   }
   expect(problems).toEqual([])

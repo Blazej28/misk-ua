@@ -4,9 +4,9 @@ import type { ModuleKey } from '@/lib/modules'
  * Dema dla nowych osób („Wypróbuj demo”). Moduł bez zależności serwerowych,
  * używany przez stronę /demo, baner demo i serwer.
  */
-export type DemoKind = 'budowlana' | 'auto' | 'kwiaciarnia'
+export type DemoKind = 'budowlana' | 'auto' | 'kwiaciarnia' | 'salon' | 'transport'
 
-export const DEMO_KINDS: DemoKind[] = ['budowlana', 'auto', 'kwiaciarnia']
+export const DEMO_KINDS: DemoKind[] = ['budowlana', 'auto', 'kwiaciarnia', 'salon', 'transport']
 
 export interface DemoKindInfo {
   kind: DemoKind
@@ -67,10 +67,42 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
     ],
     disabledModules: ['projects', 'reports', 'whatsapp'],
   },
+  salon: {
+    kind: 'salon',
+    title: 'Salon beauty i fryzjer',
+    companyName: 'Studio Urody Demo Kamila Nowicka',
+    short: 'Fryzjer, paznokcie i kosmetyka. Kasa fiskalna, karnety i bony, kosmetyki na sprzedaż.',
+    shows: [
+      'Sprzedaż z kasy fiskalnej (usługi 8%, kosmetyki 23%)',
+      'Karnety i bony podarunkowe, także dla firm',
+      'Magazyn kosmetyków do zabiegów i na sprzedaż',
+      'Oferta pakietu ślubnego (włosy i makijaż)',
+      'Faktury dla hotelu za zabiegi gości',
+      'Stylistki na umowach i lista płac',
+      'Polisa OC zabiegów, wyposażenie salonu, auto z polisą',
+    ],
+    disabledModules: ['projects', 'reports', 'whatsapp'],
+  },
+  transport: {
+    kind: 'transport',
+    title: 'Firma transportowa',
+    companyName: 'TransRoad Demo sp. z o.o.',
+    short: 'Przewozy krajowe zestawami i busem. Flota z przeglądami, OCP przewoźnika, paliwo i myto.',
+    shows: [
+      'Flota: 2 ciągniki i bus z terminami przeglądów',
+      'Polisy OC/AC aut i OCP przewoźnika z przypomnieniami',
+      'Faktury za zlecenia spedycyjne z długim terminem płatności',
+      'Koszty: paliwo z kart flotowych, e-myto, serwis, opony',
+      'Kierowcy na umowach, wypłaty i diety na wyciągu',
+      'Oferta na stałą obsługę trasy',
+      'Magazyn: AdBlue, oleje, pasy transportowe',
+    ],
+    disabledModules: ['projects', 'whatsapp'],
+  },
 }
 
 export function isDemoKind(v: unknown): v is DemoKind {
-  return v === 'budowlana' || v === 'auto' || v === 'kwiaciarnia'
+  return typeof v === 'string' && (DEMO_KINDS as string[]).includes(v)
 }
 
 /** Po tylu dniach bez wejścia firma demo jest usuwana (dane leada zostają). */
