@@ -122,10 +122,26 @@ export interface DemoVehicle {
   model: string
   year: number
   vin: string
-  fuel: 'diesel' | 'petrol'
+  fuel: 'diesel' | 'petrol' | 'electric'
   odometer: number
   inspectionInDays: number
   driver: string
+}
+
+export interface DemoPolicy {
+  number: string
+  type: 'oc_auto' | 'ac_auto' | 'oc_firm' | 'property' | 'other'
+  insurer: string
+  object: string
+  /** Numer auta z listy vehicles (polisa auta) */
+  vehicle?: number
+  startDaysAgo: number
+  /** Ile dni do końca (domyślnie rok od początku) */
+  endInDays?: number
+  premium: number
+  frequency: 'annual' | 'quarterly' | 'monthly'
+  agent?: string
+  notes?: string
 }
 
 export interface DemoDataset {
@@ -155,6 +171,8 @@ export interface DemoDataset {
   protocols: DemoProtocol[]
   workers: DemoWorker[]
   vehicles: DemoVehicle[]
+  /** Polisy: OC firmy, majątek i polisy aut */
+  policies: DemoPolicy[]
   /** Wydatki bez faktur na wyciągu (ZUS, podatki, opłaty) */
   bankExtras: { daysAgo: number; amount: number; name: string; title: string }[]
 }
@@ -304,8 +322,14 @@ const budowlana: DemoDataset = {
     { first: 'Oleksandr', last: 'Kowal', position: 'Monter płyt GK', kind: 'civil_law', hourly: 40, startDaysAgo: 120, endInDays: 5 },
   ],
   vehicles: [
-    { registration: 'EL 0DEMO1', make: 'Ford', model: 'Transit', year: 2022, vin: 'WF0XXXTTGXDEMO001', fuel: 'diesel', odometer: 84200, inspectionInDays: 24, driver: 'Krzysztof Malinowski' },
-    { registration: 'EL 0DEMO2', make: 'Renault', model: 'Master', year: 2020, vin: 'VF1MADEMO00000002', fuel: 'diesel', odometer: 151300, inspectionInDays: 160, driver: 'Adam Nowakowski' },
+    { registration: 'EL 0DEMO1', make: 'Ford', model: 'Transit', year: 2022, vin: 'WF0XXXTTGXDEM0001', fuel: 'diesel', odometer: 84200, inspectionInDays: 24, driver: 'Krzysztof Malinowski' },
+    { registration: 'EL 0DEMO2', make: 'Renault', model: 'Master', year: 2020, vin: 'VF1MADEM000000002', fuel: 'diesel', odometer: 151300, inspectionInDays: 160, driver: 'Adam Nowakowski' },
+  ],
+  policies: [
+    { number: 'OCD/2026/004512', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC działalności: roboty budowlane i wykończeniowe, suma 1 000 000 zł', startDaysAgo: 220, premium: 4800, frequency: 'quarterly', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Obejmuje szkody wyrządzone podwykonawcom i w mieniu powierzonym.' },
+    { number: 'MAJ/2026/001187', type: 'property', insurer: 'Ochrona Demo TUiR S.A.', object: 'Sprzęt i narzędzia budowlane (rusztowania, elektronarzędzia)', startDaysAgo: 340, endInDays: 25, premium: 1650, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa' },
+    { number: 'KOM/2026/778201', type: 'oc_auto', insurer: 'TU Bezpieczna Demo S.A.', object: 'Ford Transit EL 0DEMO1', vehicle: 0, startDaysAgo: 150, premium: 2140, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Pakiet OC + AC + NNW, assistance 24h.' },
+    { number: 'KOM/2026/778202', type: 'oc_auto', insurer: 'Ochrona Demo TUiR S.A.', object: 'Renault Master EL 0DEMO2', vehicle: 1, startDaysAgo: 352, endInDays: 13, premium: 1380, frequency: 'annual' },
   ],
   bankExtras: [
     { daysAgo: 52, amount: -9840, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
@@ -335,10 +359,10 @@ const A_JAN: DemoParty = { name: 'Jan Przykładowy', ...city('ul. Słoneczna 4/1
 const A_ANNA: DemoParty = { name: 'Anna Testowa', ...city('os. Zielone 9/3', '00-979', 'Poznań'), email: 'anna.testowa@example.com', phone: '+48 000 300 402' }
 const A_PIOTR: DemoParty = { name: 'Piotr Demonstracyjny', ...city('ul. Brzozowa 11', '00-980', 'Swarzędz'), phone: '+48 000 300 403' }
 
-const RAV4: DemoVehicleInfo = { registration: 'PO 1DEMO', vin: 'JTMRDEMO000000001', make: 'Toyota', model: 'RAV4 Hybrid', year: 2024, color: 'biały perłowy', mileage: 8400 }
-const BMW: DemoVehicleInfo = { registration: 'PZ 2DEMO', vin: 'WBADEMO0000000002', make: 'BMW', model: 'Seria 3 Touring', year: 2021, color: 'czarny metalik', mileage: 61200 }
-const OCTAVIA: DemoVehicleInfo = { registration: 'PSW 3DEM', vin: 'TMBDEMO0000000003', make: 'Skoda', model: 'Octavia', year: 2019, color: 'szary', mileage: 128900 }
-const SPRINTER: DemoVehicleInfo = { registration: 'PO 4DEMO', vin: 'WDBDEMO0000000004', make: 'Mercedes-Benz', model: 'Sprinter', year: 2023, color: 'biały', mileage: 45100 }
+const RAV4: DemoVehicleInfo = { registration: 'PO 1DEMO', vin: 'JTMRDEM0000000001', make: 'Toyota', model: 'RAV4 Hybrid', year: 2024, color: 'biały perłowy', mileage: 8400 }
+const BMW: DemoVehicleInfo = { registration: 'PZ 2DEMO', vin: 'WBADEM00000000002', make: 'BMW', model: 'Seria 3 Touring', year: 2021, color: 'czarny metalik', mileage: 61200 }
+const OCTAVIA: DemoVehicleInfo = { registration: 'PSW 3DEM', vin: 'TMBDEM00000000003', make: 'Skoda', model: 'Octavia', year: 2019, color: 'szary', mileage: 128900 }
+const SPRINTER: DemoVehicleInfo = { registration: 'PO 4DEMO', vin: 'WDBDEM00000000004', make: 'Mercedes-Benz', model: 'Sprinter', year: 2023, color: 'biały', mileage: 45100 }
 
 const auto: DemoDataset = {
   company: {
@@ -455,7 +479,14 @@ const auto: DemoDataset = {
     { first: 'Natalia', last: 'Kaczmarek', position: 'Obsługa klienta', kind: 'employment_contract', gross: 4900, startDaysAgo: 210 },
     { first: 'Bartosz', last: 'Zieliński', position: 'Myjący (weekendy)', kind: 'civil_law', hourly: 32, startDaysAgo: 90, endInDays: 60 },
   ],
-  vehicles: [],
+  vehicles: [
+    { registration: 'PO 5DEMO', make: 'Fiat', model: 'Doblo Maxi', year: 2021, vin: 'ZFA26300000DEM005', fuel: 'diesel', odometer: 96400, inspectionInDays: 35, driver: 'Kacper Wójcik' },
+  ],
+  policies: [
+    { number: 'OCD/2026/009934', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC działalności: myjnia, detailing i oklejanie aut, w tym auta klientów w przechowaniu', startDaysAgo: 120, premium: 3200, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Rozszerzenie o szkody w pojazdach klientów pozostawionych w studiu.' },
+    { number: 'MAJ/2026/004410', type: 'property', insurer: 'Ochrona Demo TUiR S.A.', object: 'Hala studia, myjnia bezdotykowa, zapas folii', startDaysAgo: 300, endInDays: 40, premium: 2280, frequency: 'annual' },
+    { number: 'KOM/2026/551903', type: 'oc_auto', insurer: 'TU Bezpieczna Demo S.A.', object: 'Fiat Doblo PO 5DEMO (mobilne mycie)', vehicle: 0, startDaysAgo: 340, endInDays: 18, premium: 1490, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'OC + AC, holowanie do 200 km.' },
+  ],
   bankExtras: [
     { daysAgo: 52, amount: -6210, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
     { daysAgo: 22, amount: -6250, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
@@ -568,7 +599,14 @@ const kwiaciarnia: DemoDataset = {
     { first: 'Julia', last: 'Sadowska', position: 'Florystka (pół etatu)', kind: 'employment_contract', gross: 2700, startDaysAgo: 180 },
     { first: 'Damian', last: 'Rosiński', position: 'Kierowca – dostawy', kind: 'civil_law', hourly: 31, startDaysAgo: 100, endInDays: 45 },
   ],
-  vehicles: [],
+  vehicles: [
+    { registration: 'KR 6DEMO', make: 'Renault', model: 'Kangoo E-Tech', year: 2023, vin: 'VF1FWDEM000000006', fuel: 'electric', odometer: 27800, inspectionInDays: 210, driver: 'Damian Rosiński' },
+  ],
+  policies: [
+    { number: 'OCD/2026/012077', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC działalności: kwiaciarnia, dekoracje eventowe i dostawy', startDaysAgo: 90, premium: 980, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa' },
+    { number: 'MAJ/2026/006215', type: 'property', insurer: 'Ochrona Demo TUiR S.A.', object: 'Lokal, chłodnia na kwiaty, wyposażenie', startDaysAgo: 330, endInDays: 30, premium: 1240, frequency: 'annual', notes: 'Obejmuje awarię chłodni i utratę towaru.' },
+    { number: 'KOM/2026/660418', type: 'oc_auto', insurer: 'Ochrona Demo TUiR S.A.', object: 'Renault Kangoo E-Tech KR 6DEMO', vehicle: 0, startDaysAgo: 200, premium: 1720, frequency: 'quarterly', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'OC + AC + assistance, ładowanie awaryjne.' },
+  ],
   bankExtras: [
     { daysAgo: 52, amount: -3980, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
     { daysAgo: 22, amount: -4010, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },

@@ -33,6 +33,9 @@ export interface OfferVehicle {
   mileage?: number | null
 }
 
+/** Czy VIN wygląda na standardowy 17-znakowy (bez I, O, Q). Tylko podpowiedź, nie blokuje zapisu. */
+export const isStandardVin = (vin: string) => /^[A-HJ-NPR-Z0-9]{17}$/.test(vin.toUpperCase().replace(/\s/g, ''))
+
 /** Czyści dane auta z żądania. null = bez auta. */
 export function cleanOfferVehicle(v: unknown): OfferVehicle | null | { error: string } {
   if (v === null || v === undefined || v === '') return null
@@ -43,7 +46,8 @@ export function cleanOfferVehicle(v: unknown): OfferVehicle | null | { error: st
   const make = str(r.make, 60)
   const model = str(r.model, 80)
   if (!registration && !vin && !make && !model) return null
-  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return { error: 'VIN ma 17 znaków (litery bez I, O, Q i cyfry)' }
+  // Starsze auta i pojazdy spoza UE mają VIN krótszy lub z I/O/Q, więc nie blokujemy zapisu: tylko litery i cyfry, maks. 17
+  if (vin && !/^[A-Z0-9]{1,17}$/.test(vin)) return { error: 'Pole VIN: tylko litery i cyfry, najwyżej 17 znaków' }
   const int = (x: unknown, max: number) => {
     const n = Math.round(num(x as string))
     return n > 0 && n <= max ? n : null

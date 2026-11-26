@@ -15,7 +15,7 @@ import { ProjectSelect } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
-import { OFFER_STATUS_LABEL, PRICE_UNITS, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
+import { OFFER_STATUS_LABEL, PRICE_UNITS, isStandardVin, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useApp } from '@/lib/context'
 import { api } from './api'
@@ -370,12 +370,16 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               <Label>VIN</Label>
               <Input
                 value={vehicle.vin}
-                onChange={e => setV('vin', e.target.value.toUpperCase().replace(/\s/g, ''))}
+                onChange={e => setV('vin', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 maxLength={17}
                 placeholder="17 znaków"
                 className="font-mono"
               />
-              {vehicle.vin && vehicle.vin.length !== 17 && <p className="text-xs text-amber-600">VIN ma 17 znaków (teraz: {vehicle.vin.length})</p>}
+              {vehicle.vin && !isStandardVin(vehicle.vin) && (
+                <p className="text-xs text-amber-600">
+                  Sprawdź VIN: zwykle ma 17 znaków bez liter I, O i Q (teraz: {vehicle.vin.length}). Ofertę zapiszesz i tak.
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Rok produkcji</Label>

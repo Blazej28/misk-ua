@@ -713,11 +713,12 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
   }
 
   // Auta firmowe (bez przypomnień – demo niczego nie wysyła)
+  const vehicleIds = ds.vehicles.map(() => uuid())
   await insert(
     supabase,
     'vehicles',
-    ds.vehicles.map(v => ({
-      id: uuid(),
+    ds.vehicles.map((v, i) => ({
+      id: vehicleIds[i],
       company_id: companyId,
       registration: v.registration,
       make: v.make,
@@ -733,6 +734,41 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       reminders_enabled: false,
       created_by: userId,
     })),
+  )
+
+  // Polisy: OC firmy, majątek, polisy aut (bez przypomnień – demo niczego nie wysyła)
+  await insert(
+    supabase,
+    'insurance_policies',
+    ds.policies.map(p => {
+      const start = day(p.startDaysAgo, base)
+      const end = p.endInDays !== undefined ? day(-p.endInDays, base) : day(-(365 - p.startDaysAgo), base)
+      const perYear = p.frequency === 'annual' ? 1 : p.frequency === 'quarterly' ? 4 : 12
+      return {
+        id: uuid(),
+        company_id: companyId,
+        policy_number: p.number,
+        policy_type: p.type,
+        status: p.endInDays !== undefined && p.endInDays <= 30 ? 'expiring_soon' : 'active',
+        insurer_name: p.insurer,
+        insured_object: p.object,
+        start_date: start,
+        end_date: end,
+        premium_amount: p.premium,
+        premium_frequency: p.frequency,
+        next_payment_date: perYear > 1 ? day(-30, base) : null,
+        next_payment_amount: perYear > 1 ? round2(p.premium / perYear) : null,
+        agent_name: p.agent ?? null,
+        agent_phone: p.agent ? '+48 000 700 800' : null,
+        agent_email: p.agent ? 'agent@ubezpieczenia-demo.example.com' : null,
+        notes: p.notes ?? null,
+        source: 'manual',
+        reminders_enabled: false,
+        payment_confirmed_at: `${start}T10:00:00Z`,
+        vehicle_id: p.vehicle !== undefined ? vehicleIds[p.vehicle] ?? null : null,
+        created_by: userId,
+      }
+    }),
   )
 
   // Zobowiązania podatkowe: VAT i ZUS za dwa poprzednie miesiące

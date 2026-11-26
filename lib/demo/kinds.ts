@@ -31,6 +31,7 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
       'Magazyn materiałów i cennik usług',
       'Oferty dla klientów',
       'Pracownicy, umowy i lista płac',
+      'Polisy OC firmy, sprzętu i aut z przypomnieniami',
     ],
     disabledModules: ['whatsapp'],
   },
@@ -45,8 +46,9 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
       'Cennik usług: mycie, detailing, oklejanie',
       'Magazyn folii i chemii',
       'Faktury, wyciąg bankowy, podatki',
+      'Polisa OC firmy i auto firmowe z polisą',
     ],
-    disabledModules: ['projects', 'reports', 'insurance', 'recurring', 'vehicles', 'whatsapp'],
+    disabledModules: ['projects', 'reports', 'recurring', 'whatsapp'],
   },
   kwiaciarnia: {
     kind: 'kwiaciarnia',
@@ -60,8 +62,9 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
       'Magazyn kwiatów ciętych, doniczek i akcesoriów',
       'Zakupy od hurtowni i wyciąg bankowy',
       'Florystki i dostawca na umowach',
+      'Polisy OC i lokalu, auto dostawcze z polisą',
     ],
-    disabledModules: ['projects', 'reports', 'insurance', 'whatsapp'],
+    disabledModules: ['projects', 'reports', 'whatsapp'],
   },
 }
 

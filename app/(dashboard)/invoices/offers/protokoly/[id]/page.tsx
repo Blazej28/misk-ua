@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/components/invoicing/api'
-import type { OfferVehicle } from '@/lib/invoicing/offers'
+import { isStandardVin, type OfferVehicle } from '@/lib/invoicing/offers'
 import {
   MAX_PROTOCOL_PHOTOS,
   PHOTO_STAGE_LABEL,
@@ -237,7 +237,10 @@ export default function ProtocolPage() {
           </div>
           <div className="space-y-1.5 lg:col-span-2">
             <Label>VIN</Label>
-            <Input className="font-mono" maxLength={17} value={vehicle.vin} onChange={e => setV('vin', e.target.value.toUpperCase().replace(/\s/g, ''))} />
+            <Input className="font-mono" maxLength={17} value={vehicle.vin} onChange={e => setV('vin', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+            {vehicle.vin && !isStandardVin(vehicle.vin) && (
+              <p className="text-xs text-amber-600">Sprawdź VIN: zwykle ma 17 znaków bez liter I, O i Q. Protokół zapiszesz i tak.</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Przebieg przy odbiorze (km)</Label>
