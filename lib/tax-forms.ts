@@ -327,3 +327,59 @@ export function companyFormSummary(c: { legal_form?: string | null; tax_form?: s
   }
   return parts.join(' · ') || 'Forma nieustawiona'
 }
+
+// ---------------------------------------------------------------------------
+// Dane z rejestru („Pobierz dane”)
+// ---------------------------------------------------------------------------
+
+export interface RegistryLookup {
+  source?: string | null
+  /** opis formy prawnej z rejestru (np. „osoba fizyczna”) */
+  legalForm?: string | null
+  /** forma prawna wyliczona po stronie serwera (company-by-nip) */
+  legalFormKey?: string | null
+  name?: string | null
+  krs?: string | null
+  pkd?: string | null
+}
+
+/**
+ * Forma prawna z danych rejestru: CEIDG i osoba fizyczna z GUS = JDG, potem nazwa firmy,
+ * a gdy jest numer KRS i nic więcej nie wiadomo – spółka z o.o. (najczęstsza spółka w KRS).
+ */
+export function registryLegalForm(d: RegistryLookup): LegalForm | null {
+  if (isLegalForm(d.legalFormKey)) return d.legalFormKey
+  if (d.source === 'CEIDG') return 'jdg'
+  const fromText = legalFormFromGus(d.legalForm) ?? guessLegalForm(d.name)
+  if (fromText) return fromText
+  if ((d.krs ?? '').replace(/\D/g, '')) return 'spolka_zoo'
+  return null
+}
+
+/**
+ * Pola formy prawnej, opodatkowania i PKD po „Pobierz dane”. Forma prawna i PKD zawsze pochodzą z rejestru
+ * (stare wartości poprzedniej firmy nie zostają). Forma opodatkowania i ewidencja zostają tylko dla tego samego
+ * podmiotu (np. odświeżenie danych w edycji firmy) przy niezmienionej formie prawnej; w innym wypadku są czyszczone.
+ */
+export function taxFieldsFromRegistry(
+  prev: { legal_form: LegalForm | null; tax_form: CompanyTaxForm; pkd_main?: string | null },
+  d: RegistryLookup,
+  opts: { sameEntity: boolean },
+): {
+  legal_form: LegalForm | null
+  pkd_main: string | null
+  tax_form?: CompanyTaxForm
+  ryczalt_rate?: number | null
+  accounting_records?: AccountingRecords | null
+  ip_box?: boolean
+} {
+  const fromRegistry = registryLegalForm(d)
+  const legal = fromRegistry ?? (opts.sameEntity ? prev.legal_form : null)
+  const pkd = normalizePkd(d.pkd ?? '') ?? (opts.sameEntity ? (prev.pkd_main ?? null) : null)
+  const keepTax =
+    opts.sameEntity &&
+    legal === prev.legal_form &&
+    (prev.tax_form === 'not_set' || taxFormsFor(legal).includes(prev.tax_form))
+  if (keepTax) return { legal_form: legal, pkd_main: pkd }
+  return { legal_form: legal, pkd_main: pkd, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, ip_box: false }
+}

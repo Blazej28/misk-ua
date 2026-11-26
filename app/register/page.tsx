@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -15,7 +15,7 @@ import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } fro
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
-import { guessLegalForm, legalFormFromGus, normalizePkd, taxFormsFor } from '@/lib/tax-forms'
+import { taxFieldsFromRegistry } from '@/lib/tax-forms'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 
 interface AccountantInfo {
@@ -202,10 +202,16 @@ function RegisterForm() {
   }
 
   // NIP zajęty: czyścimy NIP i dane firmy, wracamy kursorem do pola NIP (osoba podaje inny podmiot)
+  // NIP ostatnio pobranej firmy: ten sam podmiot zachowuje wybraną formę opodatkowania
+  const lastLookupNip = useRef<string | null>(null)
+
   const showNipTaken = (nip: string, notified: boolean) => {
     setNipExists({ nip, notified })
     setGusSource(null)
     setFormData(prev => ({ ...prev, nip: '', companyName: '', regon: '', krs: '', address: '', city: '', postalCode: '' }))
+    // forma prawna, opodatkowanie i PKD też nie zostają po zajętej firmie
+    setTaxForm(prev => ({ ...prev, legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false }))
+    lastLookupNip.current = null
     setTimeout(() => {
       const el = document.getElementById('nip')
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -251,40 +257,28 @@ function RegisterForm() {
 
     setIsFetchingGUS(true)
     setGusSource(null)
-    if (await checkNipTaken(nip)) {
-      setIsFetchingGUS(false)
-      return
-    }
     
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${nip}&pkd=1`)
+      // Sprawdzenie „czy firma już jest w systemie” i rejestry równolegle (wcześniej po kolei)
+      const [taken, response] = await Promise.all([checkNipTaken(nip), fetch(`/api/company-by-nip?nip=${nip}&pkd=1`)])
+      if (taken) return
       const data = await response.json()
       
       if (response.ok && data.name) {
+        // Każde pobranie podmienia wszystkie dane z rejestru (nic nie zostaje po poprzedniej firmie)
         setFormData(prev => ({
           ...prev,
-          companyName: data.name || prev.companyName,
-          regon: data.regon || prev.regon,
-          krs: data.krs || prev.krs,
-          address: data.street || prev.address,
-          city: data.city || prev.city,
-          postalCode: data.postalCode || prev.postalCode,
+          companyName: data.name || '',
+          regon: data.regon || '',
+          krs: data.krs || '',
+          address: data.street || '',
+          city: data.city || '',
+          postalCode: data.postalCode || '',
         }))
-        // Forma prawna z rejestru (CEIDG = JDG) albo z nazwy; PKD z CEIDG, jeśli jest
-        const guessed = (data.source === 'CEIDG' ? 'jdg' : null) ?? legalFormFromGus(data.legalForm) ?? guessLegalForm(data.name)
-        setTaxForm(prev => {
-          const next = { ...prev }
-          if (!prev.legal_form && guessed) {
-            next.legal_form = guessed
-            if (prev.tax_form !== 'not_set' && !taxFormsFor(guessed).includes(prev.tax_form)) {
-              next.tax_form = 'not_set'
-              next.ryczalt_rate = null
-              next.accounting_records = null
-            }
-          }
-          if (!prev.pkd_main && normalizePkd(data.pkd)) next.pkd_main = normalizePkd(data.pkd)
-          return next
-        })
+        // Forma prawna (CEIDG = JDG, KRS = spółka) i PKD z rejestru; opodatkowanie czyszczone przy innej firmie
+        const sameEntity = lastLookupNip.current === nip
+        setTaxForm(prev => ({ ...prev, ...taxFieldsFromRegistry(prev, data, { sameEntity }) }))
+        lastLookupNip.current = nip
         
         const sourceLabels: Record<string, string> = {
           'CEIDG': 'CEIDG',
@@ -294,6 +288,12 @@ function RegisterForm() {
         setGusSource(sourceLabels[data.source] || data.source)
         toast.success(`Pobrano dane z ${sourceLabels[data.source] || data.source}`)
       } else {
+        // Nie zostawiamy danych poprzednio pobranej firmy pod nowym NIP-em
+        if (lastLookupNip.current && lastLookupNip.current !== nip) {
+          setFormData(prev => ({ ...prev, companyName: '', regon: '', krs: '', address: '', city: '', postalCode: '' }))
+          setTaxForm(prev => ({ ...prev, legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false }))
+          lastLookupNip.current = null
+        }
         toast.error('Nie znaleziono firmy. Wpisz dane recznie.')
       }
     } catch {

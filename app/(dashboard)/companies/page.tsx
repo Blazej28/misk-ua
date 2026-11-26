@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { 
   Building2,
@@ -83,23 +83,16 @@ import { PkdPanel } from '@/components/company/pkd-panel'
 import {
   companyFormSummary,
   guessLegalForm,
-  normalizePkd,
   isAccountingRecords,
   isLegalForm,
   normalizeTaxForm,
-  taxFormsFor,
+  taxFieldsFromRegistry,
   type AccountingRecords,
   type CompanyTaxForm,
   type LegalForm,
 } from '@/lib/tax-forms'
 
 /** Ustawia rozpoznaną formę prawną, gdy jeszcze jej nie ma, i zeruje formę opodatkowania, jeśli do niej nie pasuje. */
-function withLegalForm<T extends { legal_form: LegalForm | null; tax_form: CompanyTaxForm }>(prev: T, guessed: LegalForm | null) {
-  if (prev.legal_form || !guessed) return {}
-  const fits = prev.tax_form === 'not_set' || taxFormsFor(guessed).includes(prev.tax_form)
-  return fits ? { legal_form: guessed } : { legal_form: guessed, tax_form: 'not_set' as CompanyTaxForm, ryczalt_rate: null, accounting_records: null }
-}
-
 interface CompanyWithRole extends Company {
   user_role: CompanyUserRole
 }
@@ -174,6 +167,8 @@ export default function CompaniesPage() {
     role: 'viewer' as CompanyUserRole,
   })
   
+  // NIP ostatnio pobranej firmy w „Dodaj firmę”: inna firma = czyścimy formę opodatkowania
+  const lastNewLookupNip = useRef<string | null>(null)
   const [newCompany, setNewCompany] = useState({
     name: '',
     nip: '',
@@ -372,7 +367,8 @@ export default function CompaniesPage() {
     setNipSuccess(null)
 
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}&pkd=1`)
+      const nipDigits = newCompany.nip.replace(/\D/g, '')
+      const response = await fetch(`/api/company-by-nip?nip=${nipDigits}&pkd=1`)
       const data = await response.json()
 
       if (response.ok && data.name) {
@@ -387,10 +383,10 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
-          // Główne PKD z KRS / CEIDG (zostawiamy wpisane ręcznie, gdy rejestr go nie podał)
-          pkd_main: normalizePkd(data.pkd ?? '') ?? prev.pkd_main,
-          ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
+          // Forma prawna i PKD z rejestru; opodatkowanie czyszczone, gdy to inna firma niż poprzednio pobrana
+          ...taxFieldsFromRegistry(prev, data, { sameEntity: lastNewLookupNip.current === nipDigits }),
         }))
+        lastNewLookupNip.current = nipDigits
         
         const sourceLabels: Record<string, string> = {
           'CEIDG': 'CEIDG',
@@ -417,7 +413,14 @@ export default function CompaniesPage() {
           postal_code: '',
           voivodeship: '',
           vat_payer: false,
+          legal_form: null,
+          tax_form: 'not_set' as CompanyTaxForm,
+          ryczalt_rate: null,
+          accounting_records: null,
+          pkd_main: null,
+          ip_box: false,
         }))
+        lastNewLookupNip.current = null
         toast.error(
           'Firma nie znaleziona. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.',
           {
@@ -678,9 +681,8 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
-          // Główne PKD z KRS / CEIDG (zostawiamy wpisane ręcznie, gdy rejestr go nie podał)
-          pkd_main: normalizePkd(data.pkd ?? '') ?? prev.pkd_main,
-          ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
+          // Ten sam podmiot: forma prawna i PKD z rejestru, opodatkowanie zostaje, jeśli pasuje do formy prawnej
+          ...taxFieldsFromRegistry(prev, data, { sameEntity: true }),
         }))
         toast.success('Dane zostały pobrane z rejestru')
         // Pełna lista PKD do panelu „Kody PKD” (zapis w tle)

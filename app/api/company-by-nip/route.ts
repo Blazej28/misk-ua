@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { fetchCompanyPkd, type PkdCode } from '@/lib/registry/pkd'
-import { guessLegalForm, normalizePkd } from '@/lib/tax-forms'
+import { fetchCompanyPkd, fetchKrsPkd, parseCeidgPkd, type PkdCode } from '@/lib/registry/pkd'
+import { guessLegalForm, normalizePkd, registryLegalForm, type LegalForm } from '@/lib/tax-forms'
 
 /**
  * API Route: /api/company-by-nip
@@ -34,6 +34,7 @@ interface CompanyData {
   pkd?: string          // Główny kod PKD (z CEIDG / KRS)
   pkdCodes?: PkdCode[]  // Wszystkie kody PKD (przy ?pkd=1)
   pkdSource?: 'CEIDG' | 'KRS' | null
+  legalFormKey?: LegalForm | null  // forma prawna do formularza (jdg, spolka_zoo…)
 }
 
 interface ErrorResponse {
@@ -69,7 +70,7 @@ function normalizeNip(nip: string): string {
 }
 
 // Source 1: CEIDG API v3 (dane.biznes.gov.pl)
-async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; error?: string }> {
+async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: CompanyData | null; error?: string; pkdCodes?: PkdCode[] }> {
   if (!CEIDG_API_TOKEN) {
     console.log('[v0] CEIDG_API_TOKEN not configured')
     return { data: null, error: 'ceidg_token_missing' }
@@ -85,7 +86,7 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
           'Accept': 'application/json',
           'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
         },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(8000),
       }
     )
 
@@ -117,15 +118,17 @@ async function fetchFromCeidg(nip: string): Promise<{ data: CompanyData | null; 
     if (firma) {
       const adresDzialalnosci = firma.adresDzialalnosci as Record<string, string> | undefined
       const hasAddress = adresDzialalnosci && Object.keys(adresDzialalnosci).length > 0
+      const listPkd = parseCeidgPkd(firma)
       
-      // Jeśli brak adresu, spróbuj pobrać szczegółowe dane z /firma/{id}
-      if (!hasAddress && firma.link) {
-        console.log('[v0] CEIDG: No address in basic response, fetching detailed data...')
+      // Brak adresu albo (przy ?pkd=1) brak PKD: jedno pobranie szczegółów z /firma/{id} daje oba
+      if ((!hasAddress || (wantPkd && listPkd.length === 0)) && firma.link) {
+        console.log('[v0] CEIDG: fetching detailed data...')
         const detailedData = await fetchCeidgDetails(firma.link as string)
         if (detailedData) {
-          return parseCeidgResponse({ firmy: [detailedData] }, nip)
+          return { ...parseCeidgResponse({ firmy: [detailedData] }, nip), pkdCodes: parseCeidgPkd(detailedData) }
         }
       }
+      return { ...parseCeidgResponse(data, nip), pkdCodes: listPkd }
     }
     
     return parseCeidgResponse(data, nip)
@@ -149,7 +152,7 @@ async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> 
         'Accept': 'application/json',
         'Authorization': `Bearer ${CEIDG_API_TOKEN}`,
       },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(6000),
     })
     
     if (!response.ok) {
@@ -286,7 +289,7 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
         'Content-Type': 'application/soap+xml; charset=utf-8',
       },
       body: loginEnvelope,
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(7000),
     })
 
     if (!loginResponse.ok) {
@@ -329,7 +332,7 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
         'sid': sessionId,
       },
       body: searchEnvelope,
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(7000),
     })
 
     if (!searchResponse.ok) {
@@ -413,62 +416,51 @@ function parseGusResponse(xml: string, nip: string): CompanyData | null {
   }
 }
 
-// Source 3: VAT Whitelist (Biała Lista) - fallback
-async function fetchFromVatWhitelist(nip: string): Promise<{ data: CompanyData | null; error?: string }> {
+// Source 3: VAT Whitelist (Biała Lista) – jedno zapytanie daje dane firmy (zapas), status VAT i numer KRS
+type WhitelistSubject = { name?: string; regon?: string; krs?: string | null; statusVat?: string; workingAddress?: string; residenceAddress?: string }
+
+async function fetchWhitelist(nip: string): Promise<{ subject: WhitelistSubject | null; ok: boolean; error?: string }> {
   try {
     const today = new Date().toISOString().split('T')[0]
-    
-    const response = await fetch(
-      `https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`,
-      {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000),
-      }
-    )
-
+    const response = await fetch(`https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`, {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    })
     if (!response.ok) {
       console.log('[v0] VAT Whitelist API error:', response.status)
-      return { data: null, error: 'vat_whitelist_unavailable' }
+      return { subject: null, ok: false, error: 'vat_whitelist_unavailable' }
     }
-
     const data = await response.json()
-    const subject = data?.result?.subject || data?.result?.subjects?.[0]
-    
-    if (!subject) {
-      return { data: null }
-    }
-
-    // Parse address
-    const address = subject.workingAddress || subject.residenceAddress || ''
-    const { street, city, postalCode } = parseAddress(address)
-    
-    // Determine voivodeship from postal code
-    const voivodeship = getVoivodeshipFromPostalCode(postalCode)
-
-    const companyData: CompanyData = {
-      name: subject.name || '',
-      nip: nip,
-      regon: subject.regon || '',
-      krs: subject.krs || '',
-      street: street,
-      city: city,
-      postalCode: postalCode,
-      voivodeship: voivodeship,
-      status: subject.statusVat === 'Czynny' ? 'active' : 'inactive',
-      source: 'VAT_WHITELIST',
-    }
-
-    console.log('[v0] VAT Whitelist found:', companyData.name)
-    return { data: companyData }
-
+    return { subject: data?.result?.subject || data?.result?.subjects?.[0] || null, ok: true }
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      console.log('[v0] VAT Whitelist timeout')
-      return { data: null, error: 'vat_whitelist_timeout' }
-    }
-    console.error('[v0] VAT Whitelist error:', error)
-    return { data: null, error: 'vat_whitelist_unavailable' }
+    const timeout = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
+    return { subject: null, ok: false, error: timeout ? 'vat_whitelist_timeout' : 'vat_whitelist_unavailable' }
   }
+}
+
+function whitelistCompany(subject: WhitelistSubject, nip: string): CompanyData | null {
+  if (!subject.name) return null
+  const { street, city, postalCode } = parseAddress(subject.workingAddress || subject.residenceAddress || '')
+  return {
+    name: subject.name,
+    nip,
+    regon: subject.regon || '',
+    krs: subject.krs || '',
+    street,
+    city,
+    postalCode,
+    voivodeship: getVoivodeshipFromPostalCode(postalCode),
+    status: subject.statusVat === 'Czynny' ? 'active' : 'inactive',
+    source: 'VAT_WHITELIST',
+  }
+}
+
+/** Status VAT z Białej listy: brak na liście = nie jest czynnym podatnikiem VAT. */
+function vatInfoFrom(wl: { subject: WhitelistSubject | null; ok: boolean }): { isVatPayer: boolean; vatStatus: string } {
+  if (!wl.ok) return { isVatPayer: false, vatStatus: 'unknown' }
+  if (!wl.subject) return { isVatPayer: false, vatStatus: 'not_registered' }
+  const statusVat = wl.subject.statusVat || ''
+  return { isVatPayer: statusVat.toLowerCase() === 'czynny', vatStatus: statusVat }
 }
 
 // Helper: Get voivodeship from postal code (first two digits)
@@ -634,45 +626,6 @@ function mapCeidgStatus(status: string): 'active' | 'inactive' | 'unknown' {
   return 'unknown'
 }
 
-// Helper: Check VAT status from Biała Lista (only VAT status, not company data)
-async function checkVatStatus(nip: string): Promise<{ isVatPayer: boolean; vatStatus: string }> {
-  try {
-    const today = new Date().toISOString().split('T')[0]
-    
-    const response = await fetch(
-      `https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`,
-      {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(5000),
-      }
-    )
-
-    if (!response.ok) {
-      return { isVatPayer: false, vatStatus: 'unknown' }
-    }
-
-    const data = await response.json()
-    const subject = data?.result?.subject || data?.result?.subjects?.[0]
-    
-    console.log('[v0] VAT Whitelist statusVat for', nip, ':', subject?.statusVat)
-    
-    if (!subject) {
-      // Firma nie jest na Białej Liście = nie jest czynnym płatnikiem VAT
-      return { isVatPayer: false, vatStatus: 'not_registered' }
-    }
-
-    // statusVat może być: "Czynny", "Zwolniony", "Niezarejestrowany"
-    const statusVat = subject.statusVat || ''
-    const isVatPayer = statusVat.toLowerCase() === 'czynny'
-    
-    console.log('[v0] VAT check result - isVatPayer:', isVatPayer, 'vatStatus:', statusVat)
-    
-    return { isVatPayer, vatStatus: statusVat }
-  } catch {
-    return { isVatPayer: false, vatStatus: 'unknown' }
-  }
-}
-
 // Main API handler
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
@@ -711,49 +664,46 @@ export async function GET(request: NextRequest) {
   // Track errors for final response
   const errors: string[] = []
 
-  // Source 1: CEIDG
-  const ceidgResult = await fetchFromCeidg(nip)
+  // Wszystkie rejestry naraz (wcześniej po kolei: CEIDG → GUS → Biała lista → drugi raz Biała lista → PKD).
+  // Pierwszeństwo danych bez zmian: CEIDG, potem GUS, na końcu Biała lista.
+  const wlP = fetchWhitelist(nip)
+  const ceidgP = fetchFromCeidg(nip, wantPkd)
+  const gusP = fetchFromGus(nip)
+  // PKD spółki z KRS startuje, gdy tylko Biała lista poda numer KRS
+  const krsPkdP = wantPkd
+    ? wlP.then(w => (w.subject?.krs ? fetchKrsPkd(w.subject.krs).then(r => ({ krs: w.subject!.krs as string, ...r })) : null))
+    : Promise.resolve(null)
+  // nieobsłużone odrzucenie nie może wywrócić funkcji, gdy wynik nie będzie potrzebny
+  krsPkdP.catch(() => null)
+  gusP.catch(() => null)
+
+  let base: CompanyData | null = null
+  let ceidgCodes: PkdCode[] = []
+  const ceidgResult = await ceidgP
   if (ceidgResult.data) {
-    // Sprawdź status VAT z Białej Listy
-    const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json(await withPkd({
-      ...ceidgResult.data,
-      isVatPayer: vatInfo.isVatPayer,
-      vatStatus: vatInfo.vatStatus,
-    }, wantPkd))
-  }
-  if (ceidgResult.error) {
+    base = ceidgResult.data
+    ceidgCodes = ceidgResult.pkdCodes ?? []
+  } else if (ceidgResult.error) {
     errors.push(`CEIDG: ${ceidgResult.error}`)
   }
 
-  // Source 2: GUS REGON
-  const gusResult = await fetchFromGus(nip)
-  if (gusResult.data) {
-    // Sprawdź status VAT z Białej Listy
-    const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json(await withPkd({
-      ...gusResult.data,
-      isVatPayer: vatInfo.isVatPayer,
-      vatStatus: vatInfo.vatStatus,
-    }, wantPkd))
-  }
-  if (gusResult.error) {
-    errors.push(`GUS: ${gusResult.error}`)
+  if (!base) {
+    const gusResult = await gusP
+    if (gusResult.data) base = gusResult.data
+    else if (gusResult.error) errors.push(`GUS: ${gusResult.error}`)
   }
 
-  // Source 3: VAT Whitelist (fallback)
-  const vatResult = await fetchFromVatWhitelist(nip)
-  if (vatResult.data) {
-    // Dane z Białej Listy - firma jest na liście więc sprawdź status
-    const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json(await withPkd({
-      ...vatResult.data,
-      isVatPayer: vatInfo.isVatPayer,
-      vatStatus: vatInfo.vatStatus,
-    }, wantPkd))
-  }
-  if (vatResult.error) {
-    errors.push(`VAT: ${vatResult.error}`)
+  const wl = await wlP
+  if (!base && wl.subject) base = whitelistCompany(wl.subject, nip)
+  if (!base && wl.error) errors.push(`VAT: ${wl.error}`)
+
+  if (base) {
+    const vat = vatInfoFrom(wl)
+    const krs = base.krs || wl.subject?.krs || ''
+    let data: CompanyData = { ...base, krs: krs || undefined, isVatPayer: vat.isVatPayer, vatStatus: vat.vatStatus }
+    if (wantPkd) data = await withPkd(data, ceidgCodes, krsPkdP)
+    data.legalFormKey = registryLegalForm(data)
+    return NextResponse.json(data)
   }
 
   // No data found in any source
@@ -808,17 +758,36 @@ function ceidgMainPkd(firma: Record<string, unknown>): string | undefined {
 }
 
 /**
- * Wszystkie kody PKD i główne PKD (formularze zakładania i edycji firmy, ?pkd=1): spółki z KRS
- * (numer z odpowiedzi albo z Białej listy), JDG ze szczegółów CEIDG. Błąd rejestru PKD nie psuje danych firmy.
+ * Wszystkie kody PKD i główne PKD (formularze zakładania i edycji firmy, ?pkd=1): JDG ze szczegółów CEIDG
+ * (pobranych razem z danymi firmy), spółki z KRS (numer z Białej listy, pobierane równolegle).
+ * Gdy żadne z nich nie dało kodów – dotychczasowa ścieżka fetchCompanyPkd. Błąd rejestru PKD nie psuje danych firmy.
  */
-async function withPkd(data: CompanyData, wantPkd: boolean): Promise<CompanyData> {
-  if (!wantPkd) return data
+async function withPkd(
+  data: CompanyData,
+  ceidgCodes: PkdCode[],
+  krsPkdP: Promise<{ krs: string; codes: PkdCode[]; error: string | null } | null>,
+): Promise<CompanyData> {
+  const finish = (codes: PkdCode[], source: 'CEIDG' | 'KRS' | null, krs?: string | null): CompanyData => {
+    if (!codes.length) return { ...data, pkd: normalizePkd(data.pkd ?? '') ?? data.pkd, pkdCodes: [], pkdSource: null }
+    const main = codes.find(c => c.main)?.code ?? normalizePkd(data.pkd ?? '') ?? codes[0].code
+    return { ...data, krs: data.krs || krs || undefined, pkd: main, pkdCodes: codes, pkdSource: source }
+  }
   try {
-    const legal = data.legalForm === 'osoba fizyczna' ? 'jdg' : guessLegalForm(data.name)
-    const r = await fetchCompanyPkd({ nip: data.nip, krs: data.krs || null, legal_form: legal })
-    if (!r.codes.length) return { ...data, pkd: normalizePkd(data.pkd ?? '') ?? data.pkd, pkdCodes: [], pkdSource: null }
-    const main = r.codes.find(c => c.main)?.code ?? normalizePkd(data.pkd ?? '') ?? r.codes[0].code
-    return { ...data, krs: data.krs || r.krs || undefined, pkd: main, pkdCodes: r.codes, pkdSource: r.source }
+    if (data.source === 'CEIDG' && ceidgCodes.length) return finish(ceidgCodes, 'CEIDG')
+    if (data.source !== 'CEIDG') {
+      const k = await krsPkdP.catch(() => null)
+      if (k?.codes.length) return finish(k.codes, 'KRS', k.krs)
+      // numer KRS z rejestru innego niż Biała lista
+      if (!k && data.krs) {
+        const r = await fetchKrsPkd(data.krs)
+        if (r.codes.length) return finish(r.codes, 'KRS', data.krs)
+      }
+    }
+    const legal = data.source === 'CEIDG' || data.legalForm === 'osoba fizyczna' ? 'jdg' : guessLegalForm(data.name)
+    // KRS już sprawdzony wyżej – dla spółek nie pytamy drugi raz
+    if (data.source !== 'CEIDG' && data.krs) return finish([], null)
+    const r = await fetchCompanyPkd({ nip: data.nip, krs: null, legal_form: legal })
+    return finish(r.codes, r.source, r.krs)
   } catch (e) {
     console.error('[company-by-nip] PKD error', e instanceof Error ? e.message : e)
     return data
