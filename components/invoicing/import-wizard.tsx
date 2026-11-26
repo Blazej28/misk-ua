@@ -14,8 +14,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from './api'
 import { readImportFile, type ReadResult } from '@/lib/import/read-file'
+import { isDocumentFile } from '@/lib/import/read-documents'
+import { looksLikeRetention } from '@/lib/import/invoice-pdf'
+import { OnlyAppSetting } from './only-app-setting'
+import { RetentionPicker, invoiceKeyOf } from './import-retention'
 import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis } from '@/lib/import/tabular'
-import type { ImportDataset, ParsedImport } from '@/lib/import/types'
+import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
 
 interface ImportResult {
   batch_id: string
@@ -25,10 +29,14 @@ interface ImportResult {
   updated: number
   duplicates: Array<{ ref: string; reason: string }>
   invalid: Array<{ ref: string; reason: string }>
+  payments?: number
+  retentions?: number
+  retention_total?: number
+  completed?: Array<{ ref: string; reason: string }>
 }
 type Results = Partial<Record<ImportDataset, ImportResult>>
 
-const CHUNK = 500
+const CHUNK = 200
 const fmtMoney = (n: number, cur = 'PLN') =>
   n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'PLN' ? ' zł' : ` ${cur}`)
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -68,12 +76,21 @@ async function send(
     total.updated += r.updated
     total.duplicates.push(...r.duplicates)
     total.invalid.push(...r.invalid)
+    if (r.payments !== undefined) {
+      total.payments = (total.payments ?? 0) + r.payments
+      total.retentions = (total.retentions ?? 0) + (r.retentions ?? 0)
+      total.retention_total = Math.round(((total.retention_total ?? 0) + (r.retention_total ?? 0)) * 100) / 100
+      total.completed = [...(total.completed ?? []), ...(r.completed ?? [])]
+    }
   }
   return total
 }
 
-export function ImportWizard({ companyId }: { companyId: string }) {
+export function ImportWizard({ companyId, companyNip }: { companyId: string; companyNip?: string | null }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  /** Faktury częściowo zapłacone: czy pozostała kwota to kaucja (klucz: numer|data) */
+  const [retention, setRetention] = useState<Record<string, boolean>>({})
   const [fileName, setFileName] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
@@ -93,7 +110,36 @@ export function ImportWizard({ companyId }: { companyId: string }) {
     setReadError(null)
     setCheck(null)
     setDone(null)
+    setProgress(null)
+    setRetention({})
     if (inputRef.current) inputRef.current.value = ''
+  }
+
+  const onFiles = async (list: FileList | File[] | null | undefined) => {
+    const files = Array.from(list ?? [])
+    if (!files.length) return
+    if (files.some(f => isDocumentFile(f.name))) {
+      reset()
+      setFileName(files.length === 1 ? files[0].name : `${files.length} plików (${files[0].name}…)`)
+      setReading(true)
+      try {
+        const { readInvoiceDocuments } = await import('@/lib/import/read-documents')
+        const parsed = await readInvoiceDocuments(files, companyNip ?? null, (done, total) => setProgress({ done, total }))
+        setRead({ kind: 'jpk', parsed })
+        // Domyślnie: niewielka reszta po wpłacie to kaucja
+        const r: Record<string, boolean> = {}
+        for (const inv of parsed.invoices) if (looksLikeRetention(inv.payment, inv.gross_amount)) r[invoiceKeyOf(inv)] = true
+        setRetention(r)
+        setBatchId(crypto.randomUUID())
+      } catch (e) {
+        setReadError(e instanceof Error ? e.message : 'Nie udało się odczytać plików')
+      } finally {
+        setReading(false)
+        setProgress(null)
+      }
+      return
+    }
+    return onFile(files[0])
   }
 
   const onFile = async (file: File | undefined) => {
@@ -124,12 +170,17 @@ export function ImportWizard({ companyId }: { companyId: string }) {
   const payload = useMemo(() => {
     if (!parsed) return [] as Array<[ImportDataset, unknown[]]>
     const out: Array<[ImportDataset, unknown[]]> = []
-    if (parsed.invoices.length) out.push(['invoices', parsed.invoices])
+    const invoices: ImportInvoice[] = parsed.invoices.map(inv =>
+      inv.payment
+        ? { ...inv, payment: { ...inv.payment, retention_amount: retention[invoiceKeyOf(inv)] ? inv.payment.remaining : 0 } }
+        : inv,
+    )
+    if (invoices.length) out.push(['invoices', invoices])
     const contractorsFromInvoices = parsed.invoices.length > 0
     if (parsed.contractors.length && (!contractorsFromInvoices || withContractors)) out.push(['contractors', parsed.contractors])
     if (parsed.products.length) out.push(['products', parsed.products])
     return out
-  }, [parsed, withContractors])
+  }, [parsed, withContractors, retention])
 
   const changeDataset = (ds: ImportDataset) => {
     if (read?.kind !== 'table') return
@@ -238,8 +289,10 @@ export function ImportWizard({ companyId }: { companyId: string }) {
             <TabsContent value="fakturowo" className="text-sm">
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
-                  <b>Faktury:</b> menu <b>Raporty</b> → raport faktur sprzedaży za wybrany okres → <b>Pobierz raport</b> jako{' '}
-                  <b>JPK (XML)</b>. To najlepszy format, bo zawiera także pozycje faktur. Można też pobrać listę faktur w CSV.
+                  <b>Faktury z wpłatami i kaucjami:</b> na liście faktur zaznacz wszystkie (najlepiej cały okres naraz) i wybierz{' '}
+                  <b>Pobierz ZIP</b>. Wgraj tutaj cały plik ZIP: odczytamy każdą fakturę, datę i kwotę zapłaty, to, co zostało do
+                  zapłaty, i podpowiemy, które kwoty to kaucje. <b>Pobierz PDF</b> (jeden plik) też zadziała.{' '}
+                  <b>Pobierz XML dla KSeF</b> przeniesie faktury, ale zwykle bez późniejszych wpłat.
                 </li>
                 <li>
                   <b>Kontrahenci:</b> <b>Raporty</b> → lista kontrahentów → <b>CSV</b> (albo Integracje → eksport klientów do CSV).
@@ -277,23 +330,36 @@ export function ImportWizard({ companyId }: { companyId: string }) {
             onDragOver={e => e.preventDefault()}
             onDrop={e => {
               e.preventDefault()
-              onFile(e.dataTransfer.files?.[0])
+              onFiles(e.dataTransfer.files)
             }}
           >
             <Upload className="h-8 w-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Przeciągnij plik albo wybierz z dysku: JPK (XML), CSV lub Excel (.xlsx)</p>
+            <p className="text-sm text-muted-foreground">
+              Przeciągnij plik albo wybierz z dysku: faktury w ZIP lub PDF (także kilka PDF naraz), JPK (XML), CSV lub Excel (.xlsx)
+            </p>
             <input
               ref={inputRef}
               type="file"
-              accept=".xml,.csv,.txt,.xlsx,.tsv"
+              multiple
+              accept=".zip,.pdf,.xml,.csv,.txt,.xlsx,.tsv"
               className="hidden"
-              onChange={e => onFile(e.target.files?.[0])}
+              onChange={e => onFiles(e.target.files)}
             />
             <Button onClick={() => inputRef.current?.click()} disabled={reading || importing}>
               {reading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />}
               Wybierz plik
             </Button>
             {fileName && <p className="text-xs text-muted-foreground">{fileName}</p>}
+            {progress && progress.total > 1 && (
+              <div className="w-full max-w-sm space-y-1">
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary transition-all" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Czytam faktury: {progress.done} z {progress.total}
+                </p>
+              </div>
+            )}
           </div>
 
           {readError && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{readError}</p>}
@@ -383,9 +449,21 @@ export function ImportWizard({ companyId }: { companyId: string }) {
             {parsed.invoices.length > 0 && (
               <>
                 <PreviewInvoices parsed={parsed} />
+                <PaymentsOverview invoices={parsed.invoices} />
+                {parsed.invoices.some(i => i.payment && i.payment.paid_amount > 0 && i.payment.remaining > 0.005) && (
+                  <RetentionPicker
+                    invoices={parsed.invoices}
+                    value={retention}
+                    onChange={v => {
+                      setRetention(v)
+                      setCheck(null)
+                    }}
+                  />
+                )}
                 <p className="text-xs text-muted-foreground">
-                  Faktury trafią do zakładki <b>Archiwum</b> w Fakturach: do wglądu i historii. Nie są wysyłane do KSeF i nie
-                  zmieniają numeracji. Faktury, które już są w aplikacji (z KSeF albo wystawione tutaj), pominiemy.
+                  Faktury trafią do zakładki <b>Archiwum</b> w Fakturach, razem z wpłatami i kaucjami. Nie są wysyłane do KSeF.
+                  Faktur wystawionych w MiSKA pomijamy. Faktur już pobranych z KSeF nie dublujemy: uzupełnimy im tylko zapłatę
+                  i kaucję, jeśli ich jeszcze nie mają.
                 </p>
                 {parsed.contractors.length > 0 && (
                   <label className="flex items-center gap-2 text-sm">
@@ -455,6 +533,12 @@ export function ImportWizard({ companyId }: { companyId: string }) {
                 </Button>
               )}
             </div>
+            {done.invoices && (done.invoices.added > 0 || (done.invoices.completed?.length ?? 0) > 0) && (
+              <div className="space-y-2 pt-2">
+                <p className="text-sm font-medium">Skończyłeś przenosić faktury?</p>
+                <OnlyAppSetting companyId={companyId} compact />
+              </div>
+            )}
             {done.products && done.products.added > 0 && (
               <p className="text-xs text-muted-foreground">
                 Produkty dodane z pliku możesz poprawić lub usunąć na liście produktów (cofnięcie importu ich nie usuwa).
@@ -481,11 +565,17 @@ function Summary({ results, dry }: { results: Results; dry?: boolean }) {
               {r.duplicates.length > 0 && `, już w aplikacji ${r.duplicates.length}`}
               {r.invalid.length > 0 && `, z błędami ${r.invalid.length}`}
             </p>
-            {(r.duplicates.length > 0 || r.invalid.length > 0) && (
+            {ds === 'invoices' && r.payments !== undefined && (r.payments > 0 || (r.retentions ?? 0) > 0) && (
+              <p className="ml-4 text-muted-foreground">
+                {dry ? 'Wpłaty do zapisania' : 'Zapisane wpłaty'}: {r.payments}
+                {(r.retentions ?? 0) > 0 && ` · kaucje: ${r.retentions} na ${fmtMoney(r.retention_total ?? 0)}`}
+              </p>
+            )}
+            {(r.duplicates.length > 0 || r.invalid.length > 0 || (r.completed?.length ?? 0) > 0) && (
               <details className="ml-4 text-xs text-muted-foreground">
                 <summary className="cursor-pointer">Szczegóły</summary>
                 <ul className="mt-1 list-disc pl-5">
-                  {[...r.invalid, ...r.duplicates].slice(0, 100).map((d, i) => (
+                  {[...r.invalid, ...(r.completed ?? []), ...r.duplicates].slice(0, 200).map((d, i) => (
                     <li key={i}>
                       {d.ref}: {d.reason}
                     </li>
@@ -513,6 +603,7 @@ function PreviewInvoices({ parsed }: { parsed: ParsedImport }) {
             <TableHead className="text-right">Netto</TableHead>
             <TableHead className="text-right">Brutto</TableHead>
             <TableHead className="text-right">Pozycje</TableHead>
+            {parsed.invoices.some(i => i.payment) && <TableHead>Zapłata</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -527,6 +618,17 @@ function PreviewInvoices({ parsed }: { parsed: ParsedImport }) {
               <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(i.net_amount, i.currency)}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(i.gross_amount, i.currency)}</TableCell>
               <TableCell className="text-right">{i.items.length || '—'}</TableCell>
+              {parsed.invoices.some(x => x.payment) && (
+                <TableCell className="whitespace-nowrap text-xs">
+                  {!i.payment
+                    ? '—'
+                    : i.payment.remaining <= 0.005
+                      ? `zapłacona${i.payment.payment_date ? ` ${fmtDate(i.payment.payment_date)}` : ''}`
+                      : i.payment.paid_amount > 0
+                        ? `zostało ${fmtMoney(i.payment.remaining, i.currency)}`
+                        : 'niezapłacona'}
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -598,6 +700,33 @@ function PreviewProducts({ parsed }: { parsed: ParsedImport }) {
       {parsed.products.length > rows.length && (
         <p className="p-2 text-xs text-muted-foreground">…i {parsed.products.length - rows.length} więcej</p>
       )}
+    </div>
+  )
+}
+
+function PaymentsOverview({ invoices }: { invoices: ImportInvoice[] }) {
+  const withPay = invoices.filter(i => i.payment && i.gross_amount > 0)
+  if (!withPay.length) return null
+  const paid = withPay.filter(i => i.payment!.remaining <= 0.005)
+  const partial = withPay.filter(i => i.payment!.paid_amount > 0 && i.payment!.remaining > 0.005)
+  const unpaid = withPay.filter(i => i.payment!.paid_amount <= 0 && i.payment!.remaining > 0.005)
+  const sum = (l: ImportInvoice[]) => l.reduce((s, i) => s + i.payment!.remaining, 0)
+  return (
+    <div className="grid gap-2 sm:grid-cols-3">
+      <div className="rounded-lg border p-3">
+        <p className="text-xs text-muted-foreground">Zapłacone w całości</p>
+        <p className="text-lg font-semibold">{paid.length}</p>
+      </div>
+      <div className="rounded-lg border p-3">
+        <p className="text-xs text-muted-foreground">Zapłacone częściowo</p>
+        <p className="text-lg font-semibold">{partial.length}</p>
+        {partial.length > 0 && <p className="text-xs text-muted-foreground">zostało {fmtMoney(sum(partial))}</p>}
+      </div>
+      <div className="rounded-lg border p-3">
+        <p className="text-xs text-muted-foreground">Niezapłacone</p>
+        <p className="text-lg font-semibold">{unpaid.length}</p>
+        {unpaid.length > 0 && <p className="text-xs text-muted-foreground">do zapłaty {fmtMoney(sum(unpaid))}</p>}
+      </div>
     </div>
   )
 }

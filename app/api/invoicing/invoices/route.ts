@@ -82,8 +82,12 @@ export async function GET(request: NextRequest) {
     const safe = text.replace(/[%,()]/g, ' ')
     kq = kq.or(`invoice_number.ilike.%${safe}%,buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
   }
-  const { data: kData, error: kErr } = await kq
+  const [{ data: kData, error: kErr }, { data: onlyApp }] = await Promise.all([
+    kq,
+    supabase.from('invoice_settings').select('only_this_app, only_this_app_since').eq('company_id', companyId!).maybeSingle(),
+  ])
   if (kErr) return dbError(kErr.message)
+  const onlySince = onlyApp?.only_this_app ? ((onlyApp.only_this_app_since as string | null) ?? null) : null
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const fromKsef = (kData ?? [])
     .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
@@ -111,6 +115,7 @@ export async function GET(request: NextRequest) {
       project_id: r.project_id ?? null,
       created_at: r.imported_at,
       source: 'ksef' as const,
+      outside_app: !!onlySince && String(r.issue_date ?? '') >= onlySince,
     }))
   const all = [...own, ...fromKsef].sort((a, b) => {
     if (!a.number !== !b.number) return a.number ? 1 : -1 // szkice na górze

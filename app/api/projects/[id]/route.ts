@@ -73,7 +73,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (Array.isArray(body.add) || Array.isArray(body.remove)) {
       for (const r of (body.add as { source: unknown; id: unknown }[]) ?? []) {
         const ref = parseRef(r?.source, r?.id)
-        if (!ref) continue
+        if (!ref || ref.source === 'archive') continue
         const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('*').eq('id', ref.id).maybeSingle()
         if (data?.company_id !== p.company_id) continue
         if (ref.source === 'ksef' && data.subject_type !== 'Subject1') continue
@@ -81,7 +81,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       }
       for (const r of (body.remove as { source: unknown; id: unknown }[]) ?? []) {
         const ref = parseRef(r?.source, r?.id)
-        if (!ref) continue
+        if (!ref || ref.source === 'archive') continue
         const { data } = await supabase.from(ref.source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices').select('company_id, project_id').eq('id', ref.id).maybeSingle()
         if (data?.project_id !== p.id) continue
         await assignInvoiceToProject(ref, null)

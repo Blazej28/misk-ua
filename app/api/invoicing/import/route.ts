@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { paymentStatusFor, recalcPayments } from '@/lib/invoicing/payments'
 import {
   contractorKey,
   contractorPatch,
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
   const dryRun = body.dry_run === true
   const batchId = typeof body.batch_id === 'string' && UUID.test(body.batch_id) ? body.batch_id : randomUUID()
   const fileName = typeof body.file_name === 'string' ? body.file_name.slice(0, 200) : null
-  const format = ['jpk_fa', 'jpk_v7', 'csv', 'xlsx'].includes(body.source_format) ? body.source_format : 'csv'
+  const format = ['jpk_fa', 'jpk_v7', 'csv', 'xlsx', 'pdf', 'ksef_xml'].includes(body.source_format) ? body.source_format : 'csv'
   const supabase = createServiceRoleClient()
   const ctx = { supabase, companyId: companyId!, userId: g.user.id, dryRun, batchId, fileName, format }
 
@@ -76,56 +77,200 @@ interface Result {
   updated: number
   duplicates: Invalid[]
   invalid: Invalid[]
+  /** Faktury: ile wpłat dopisano (także do faktur już pobranych z KSeF) */
+  payments?: number
+  /** Faktury: ile kaucji ustawiono i na jaką łączną kwotę */
+  retentions?: number
+  retention_total?: number
+  /** Faktury z KSeF / archiwum, którym uzupełniono zapłatę lub kaucję */
+  completed?: Invalid[]
+}
+
+type Inv = ReturnType<typeof sanitizeList<import('@/lib/import/sanitize').ImportInvoice>>['ok'][number]
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Płatność z faktury gotowa do zapisu: zapłacono (max brutto), kaucja (max reszta). Korekty bez płatności. */
+function paymentOf(inv: Inv) {
+  const p = inv.payment
+  if (!p || inv.gross_amount <= 0) return null
+  const paid = round2(Math.min(p.paid_amount, inv.gross_amount))
+  const retention = round2(Math.min(p.retention_amount, Math.max(0, inv.gross_amount - paid)))
+  return { paid, retention, date: p.payment_date ?? inv.due_date ?? inv.issue_date, method: p.method ?? 'transfer' }
 }
 
 async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
   const { ok, invalid } = sanitizeList(raw, invoiceSchema, (r, i) => String((r as { number?: unknown })?.number ?? `pozycja ${i + 1}`))
   const { supabase, companyId } = ctx
   const numbers = [...new Set(ok.map(i => i.number))]
-  const known = new Map<string, string>() // klucz numeru → gdzie już jest
-  const archived = new Set<string>() // numer|data w archiwum
+  const ksefNumbers = [...new Set(ok.map(i => i.ksef_number).filter((v): v is string => !!v))]
+  const inApp = new Set<string>()
+  type KsefRow = { id: string; invoice_number: string | null; ksef_number: string | null; gross_amount: number | null; paid_amount: number | null; retention_amount: number | null }
+  const ksefByKey = new Map<string, KsefRow>()
+  type ArchRow = { id: string; number: string; issue_date: string; payment_status: string | null }
+  const archived = new Map<string, ArchRow>() // numer|data
+  const ksefCols = 'id, invoice_number, ksef_number, gross_amount, paid_amount, retention_amount'
   for (const part of chunks(numbers)) {
     const [a, s, k] = await Promise.all([
-      supabase.from('archived_invoices').select('number, issue_date').eq('company_id', companyId).eq('kind', 'sale').in('number', part),
+      supabase.from('archived_invoices').select('id, number, issue_date, payment_status').eq('company_id', companyId).eq('kind', 'sale').in('number', part),
       supabase.from('sales_invoices').select('number').eq('company_id', companyId).in('number', part),
-      supabase.from('ksef_imported_invoices').select('invoice_number').eq('company_id', companyId).eq('subject_type', 'Subject1').in('invoice_number', part),
+      supabase.from('ksef_imported_invoices').select(ksefCols).eq('company_id', companyId).eq('subject_type', 'Subject1').in('invoice_number', part),
     ])
     for (const r of [a, s, k]) if (r.error) throw new Error(r.error.message)
-    for (const r of a.data ?? []) archived.add(`${invoiceKey(r.number)}|${r.issue_date}`)
-    for (const r of s.data ?? []) if (r.number) known.set(invoiceKey(r.number), 'wystawiona w aplikacji')
-    for (const r of k.data ?? []) if (r.invoice_number) known.set(invoiceKey(r.invoice_number), 'już pobrana z KSeF')
+    for (const r of (a.data ?? []) as ArchRow[]) archived.set(`${invoiceKey(r.number)}|${r.issue_date}`, r)
+    for (const r of s.data ?? []) if (r.number) inApp.add(invoiceKey(r.number))
+    for (const r of (k.data ?? []) as KsefRow[]) if (r.invoice_number) ksefByKey.set(invoiceKey(r.invoice_number), r)
   }
+  for (const part of chunks(ksefNumbers)) {
+    const { data, error } = await supabase.from('ksef_imported_invoices').select(ksefCols).eq('company_id', companyId).eq('subject_type', 'Subject1').in('ksef_number', part)
+    if (error) throw new Error(error.message)
+    for (const r of (data ?? []) as KsefRow[]) if (r.ksef_number) ksefByKey.set(`ksef:${r.ksef_number}`, r)
+  }
+
   const duplicates: Invalid[] = []
+  const completed: Invalid[] = []
   const seen = new Set<string>()
-  const fresh = ok.filter(inv => {
+  const fresh: Inv[] = []
+  const paymentRows: Record<string, unknown>[] = []
+  const ksefUpdates: Array<{ id: string; patch: Record<string, unknown> }> = []
+  const archUpdates: Array<{ id: string; inv: Inv }> = []
+  let retentions = 0
+  let retentionTotal = 0
+  const payRow = (col: string, id: string, p: NonNullable<ReturnType<typeof paymentOf>>, number: string) => ({
+    company_id: companyId,
+    [col]: id,
+    amount: p.paid,
+    payment_date: p.date,
+    method: p.method,
+    kind: 'payment',
+    note: `Z poprzedniego programu (${ctx.fileName ?? 'import'})`.slice(0, 500),
+    source: 'import',
+    import_batch_id: ctx.batchId,
+    created_by: ctx.userId,
+    _ref: number,
+  })
+
+  for (const inv of ok) {
     const key = invoiceKey(inv.number)
     const full = `${key}|${inv.issue_date}`
-    const where = known.get(key) ?? (archived.has(full) ? 'zaimportowana wcześniej' : seen.has(full) ? 'powtórzona w pliku' : null)
-    if (where) {
-      duplicates.push({ ref: inv.number, reason: where })
-      return false
+    if (inApp.has(key)) {
+      duplicates.push({ ref: inv.number, reason: 'wystawiona w aplikacji' })
+      continue
+    }
+    const p = paymentOf(inv)
+    const ks = ksefByKey.get(key) ?? (inv.ksef_number ? ksefByKey.get(`ksef:${inv.ksef_number}`) : undefined)
+    if (ks) {
+      // Faktura jest już z KSeF: nie dublujemy, tylko uzupełniamy zapłatę i kaucję, jeśli ich brak
+      const what: string[] = []
+      const patch: Record<string, unknown> = {}
+      const gross = Number(ks.gross_amount ?? inv.gross_amount)
+      if (p && p.paid > 0 && Number(ks.paid_amount ?? 0) === 0) {
+        paymentRows.push(payRow('ksef_invoice_id', ks.id, p, inv.number))
+        Object.assign(patch, { paid_amount: p.paid, payment_status: paymentStatusFor(gross, p.paid), paid_at: paymentStatusFor(gross, p.paid) === 'paid' ? p.date : null })
+        what.push('zapłata')
+      }
+      if (p && p.retention > 0 && Number(ks.retention_amount ?? 0) === 0) {
+        Object.assign(patch, { retention_amount: p.retention, import_batch_id: ctx.batchId })
+        retentions++
+        retentionTotal += p.retention
+        what.push('kaucja')
+      }
+      if (what.length) {
+        ksefUpdates.push({ id: ks.id, patch })
+        completed.push({ ref: inv.number, reason: `z KSeF, uzupełniono: ${what.join(' i ')}` })
+      } else duplicates.push({ ref: inv.number, reason: 'już pobrana z KSeF' })
+      continue
+    }
+    const arch = archived.get(full)
+    if (arch) {
+      if (p && arch.payment_status === null) {
+        archUpdates.push({ id: arch.id, inv })
+        paymentRows.push(payRow('archived_invoice_id', arch.id, p, inv.number))
+        if (p.retention > 0) {
+          retentions++
+          retentionTotal += p.retention
+        }
+        completed.push({ ref: inv.number, reason: 'w archiwum, uzupełniono zapłatę' })
+      } else duplicates.push({ ref: inv.number, reason: 'zaimportowana wcześniej' })
+      continue
+    }
+    if (seen.has(full)) {
+      duplicates.push({ ref: inv.number, reason: 'powtórzona w pliku' })
+      continue
     }
     seen.add(full)
-    return true
-  })
-  if (!ctx.dryRun) {
-    for (const part of chunks(fresh, 500)) {
-      const { error } = await supabase.from('archived_invoices').upsert(
-        part.map(inv => ({
-          ...inv,
-          company_id: companyId,
-          kind: 'sale',
-          source_format: ctx.format,
-          file_name: ctx.fileName,
-          batch_id: ctx.batchId,
-          created_by: ctx.userId,
-        })),
-        { onConflict: 'company_id,kind,number,issue_date', ignoreDuplicates: true },
-      )
-      if (error) throw new Error(error.message)
+    fresh.push(inv)
+    if (p && p.retention > 0) {
+      retentions++
+      retentionTotal += p.retention
     }
   }
-  return { batch_id: ctx.batchId, dry_run: ctx.dryRun, total: raw.length, added: fresh.length, updated: 0, duplicates, invalid }
+  const newPayments = fresh.filter(i => (paymentOf(i)?.paid ?? 0) > 0).length
+
+  if (!ctx.dryRun) {
+    const statusCols = (inv: Inv) => {
+      const p = paymentOf(inv)
+      if (!p) return { payment_status: inv.payment && inv.gross_amount > 0 ? 'unpaid' : null }
+      const st = paymentStatusFor(inv.gross_amount, p.paid)
+      return {
+        paid_amount: p.paid,
+        payment_status: st,
+        paid_at: st === 'paid' ? p.date : null,
+        retention_amount: p.retention,
+      }
+    }
+    for (const part of chunks(fresh, 300)) {
+      const { data, error } = await supabase
+        .from('archived_invoices')
+        .upsert(
+          part.map(({ payment: _p, ...inv }) => ({
+            ...inv,
+            ...statusCols({ ...inv, payment: _p } as Inv),
+            company_id: companyId,
+            kind: 'sale',
+            source_format: ctx.format,
+            file_name: ctx.fileName,
+            batch_id: ctx.batchId,
+            created_by: ctx.userId,
+          })),
+          { onConflict: 'company_id,kind,number,issue_date', ignoreDuplicates: true },
+        )
+        .select('id, number, issue_date')
+      if (error) throw new Error(error.message)
+      const ids = new Map((data ?? []).map(r => [`${invoiceKey(r.number)}|${r.issue_date}`, r.id as string]))
+      for (const inv of part) {
+        const p = paymentOf(inv)
+        const id = ids.get(`${invoiceKey(inv.number)}|${inv.issue_date}`)
+        if (p && p.paid > 0 && id) paymentRows.push(payRow('archived_invoice_id', id, p, inv.number))
+      }
+    }
+    for (const u of archUpdates) {
+      const { error } = await supabase.from('archived_invoices').update(statusCols(u.inv)).eq('id', u.id).eq('company_id', companyId)
+      if (error) throw new Error(error.message)
+    }
+    const rows = paymentRows.filter(r => Number(r.amount) > 0).map(({ _ref: _r, ...r }) => r)
+    for (const part of chunks(rows, 500)) {
+      const { error } = await supabase.from('sales_invoice_payments').insert(part)
+      if (error) throw new Error(error.message)
+    }
+    for (const part of chunks(ksefUpdates, 10)) {
+      const res = await Promise.all(part.map(u => supabase.from('ksef_imported_invoices').update(u.patch).eq('id', u.id).eq('company_id', companyId)))
+      for (const r of res) if (r.error) throw new Error(r.error.message)
+    }
+  }
+  return {
+    batch_id: ctx.batchId,
+    dry_run: ctx.dryRun,
+    total: raw.length,
+    added: fresh.length,
+    updated: completed.length,
+    duplicates,
+    invalid,
+    payments: newPayments + paymentRows.length,
+    retentions,
+    retention_total: round2(retentionTotal),
+    completed,
+  }
 }
 
 async function importContractors(ctx: Ctx, raw: unknown[]): Promise<Result> {
@@ -219,6 +364,30 @@ export async function DELETE(request: NextRequest) {
   const batchId = sp.get('batch_id') ?? ''
   if (!UUID.test(batchId)) return NextResponse.json({ error: 'Brak identyfikatora importu' }, { status: 400 })
   const supabase = createServiceRoleClient()
+  // Wpłaty i kaucje, które import dopisał do faktur z KSeF
+  const { data: touched } = await supabase
+    .from('sales_invoice_payments')
+    .select('ksef_invoice_id')
+    .eq('company_id', companyId!)
+    .eq('import_batch_id', batchId)
+    .not('ksef_invoice_id', 'is', null)
+  const { data: withRetention } = await supabase
+    .from('ksef_imported_invoices')
+    .select('id')
+    .eq('company_id', companyId!)
+    .eq('import_batch_id', batchId)
+  const p = await supabase.from('sales_invoice_payments').delete().eq('company_id', companyId!).eq('import_batch_id', batchId)
+  if (p.error) return dbError(p.error.message)
+  if (withRetention?.length) {
+    const r = await supabase
+      .from('ksef_imported_invoices')
+      .update({ retention_amount: 0, import_batch_id: null })
+      .eq('company_id', companyId!)
+      .eq('import_batch_id', batchId)
+    if (r.error) return dbError(r.error.message)
+  }
+  const ksefIds = new Set([...(touched ?? []).map(t => t.ksef_invoice_id as string), ...(withRetention ?? []).map(t => t.id as string)])
+  for (const id of ksefIds) await recalcPayments({ source: 'ksef', id }).catch(() => null)
   const [a, c] = await Promise.all([
     supabase.from('archived_invoices').delete({ count: 'exact' }).eq('company_id', companyId!).eq('batch_id', batchId),
     supabase.from('invoice_contractors').delete({ count: 'exact' }).eq('company_id', companyId!).eq('batch_id', batchId),

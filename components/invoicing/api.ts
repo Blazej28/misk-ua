@@ -51,6 +51,8 @@ export interface SalesInvoiceListRow {
   proforma_id?: string | null
   /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
   source?: 'app' | 'ksef'
+  /** Faktura z KSeF wystawiona poza MiSKA po włączeniu „Fakturuję tylko w MiSKA” */
+  outside_app?: boolean
   project_id?: string | null
   /** Kto utworzył / wystawił (imię i nazwisko) i jakim kanałem powstał szkic */
   created_by_name?: string | null

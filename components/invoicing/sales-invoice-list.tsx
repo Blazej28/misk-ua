@@ -388,6 +388,15 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                               z KSeF
                             </Badge>
                           )}
+                          {r.outside_app && (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/50 px-1.5 py-0 text-[10px] text-amber-700 dark:text-amber-400"
+                              title="Fakturujesz tylko w MiSKA, a ta faktura została wystawiona w innym programie"
+                            >
+                              spoza MiSKA
+                            </Badge>
+                          )}
                           {KIND_BADGE[r.kind] && (
                             <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                               {KIND_BADGE[r.kind]}

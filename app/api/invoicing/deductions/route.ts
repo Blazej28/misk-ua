@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 async function target(source: unknown, id: unknown, permission?: 'invoices') {
   const ref = parseRef(source, id)
-  if (!ref) return { error: NextResponse.json({ error: 'Brak faktury' }, { status: 400 }) }
+  if (!ref || ref.source === 'archive') return { error: NextResponse.json({ error: 'Brak faktury' }, { status: 400 }) }
   const t = await loadTarget(ref)
   if (!t) return { error: NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 }) }
   const g = await guardCompany(t.company_id, permission)

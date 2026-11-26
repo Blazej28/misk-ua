@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from './api'
+import { InvoicePaymentsPanel, paymentBadge } from './invoice-payments-panel'
 
 interface ArchivedItem {
   name: string
@@ -34,6 +35,24 @@ interface ArchivedInvoice {
   items: ArchivedItem[]
   source_format: string
   file_name: string | null
+  ksef_number: string | null
+  notes: string | null
+  /** null: nie wiadomo (plik bez informacji o wpłatach) */
+  payment_status: string | null
+  paid_amount: number
+  retention_amount: number
+  retention_released_at: string | null
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+/** Ile zostało do zapłaty i ile z tego to zatrzymana kaucja. */
+function dues(r: ArchivedInvoice) {
+  const gross = Number(r.gross_amount)
+  const paid = Number(r.paid_amount ?? 0)
+  const retention = Math.min(Number(r.retention_amount ?? 0), gross)
+  const remaining = round2(Math.max(0, gross - paid))
+  const retentionHeld = r.retention_released_at ? 0 : round2(Math.min(retention, remaining))
+  return { remaining, retentionHeld, withheld: retentionHeld > 0 && round2(remaining - retentionHeld) <= 0 }
 }
 
 const TYPE_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', UPR: 'uproszczona' }
@@ -51,6 +70,8 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
   const [q, setQ] = useState('')
   const [year, setYear] = useState('all')
   const [open, setOpen] = useState<string | null>(null)
+  const [pay, setPay] = useState('all')
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -60,6 +81,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
         const p = new URLSearchParams({ company_id: companyId })
         if (q.trim()) p.set('q', q.trim())
         if (year !== 'all') p.set('year', year)
+        if (pay !== 'all') p.set('payment', pay)
         const r = await api<{ invoices: ArchivedInvoice[] }>(`/api/invoicing/archive?${p}`)
         if (!cancelled) {
           setRows(r.invoices)
@@ -75,7 +97,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
       cancelled = true
       clearTimeout(t)
     }
-  }, [companyId, q, year])
+  }, [companyId, q, year, pay, reload])
 
   const years = useMemo(() => {
     const now = new Date().getFullYear()
@@ -85,7 +107,18 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
     () =>
       rows
         .filter(r => r.currency === 'PLN')
-        .reduce((s, r) => ({ net: s.net + Number(r.net_amount), gross: s.gross + Number(r.gross_amount) }), { net: 0, gross: 0 }),
+        .reduce(
+          (s, r) => {
+            const d = r.payment_status ? dues(r) : { remaining: 0, retentionHeld: 0 }
+            return {
+              net: s.net + Number(r.net_amount),
+              gross: s.gross + Number(r.gross_amount),
+              due: s.due + (r.gross_amount > 0 ? d.remaining - d.retentionHeld : 0),
+              retention: s.retention + (r.gross_amount > 0 ? d.retentionHeld : 0),
+            }
+          },
+          { net: 0, gross: 0, due: 0, retention: 0 },
+        ),
     [rows],
   )
 
@@ -95,7 +128,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
         <div>
           <h2 className="text-2xl font-bold">Archiwum faktur</h2>
           <p className="text-muted-foreground">
-            Faktury przeniesione z poprzedniego programu. Tylko do wglądu: nie są wysyłane do KSeF i nie zmieniają numeracji.
+            Faktury przeniesione z poprzedniego programu, z wpłatami i kaucjami. Nie są wysyłane do KSeF.
           </p>
         </div>
       </div>
@@ -115,16 +148,28 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
             ))}
           </SelectContent>
         </Select>
+        <Select value={pay} onValueChange={setPay}>
+          <SelectTrigger className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Wszystkie</SelectItem>
+            <SelectItem value="unpaid">Do zapłaty</SelectItem>
+            <SelectItem value="retention">Kaucje do odzyskania</SelectItem>
+          </SelectContent>
+        </Select>
         {rows.length > 0 && (
           <span className="text-sm text-muted-foreground">
             {rows.length} faktur · netto {fmtMoney(totals.net)} · brutto {fmtMoney(totals.gross)}
+            {totals.due > 0.005 && ` · do zapłaty ${fmtMoney(totals.due)}`}
+            {totals.retention > 0.005 && ` · kaucje ${fmtMoney(totals.retention)}`}
           </span>
         )}
       </div>
 
       {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
@@ -154,6 +199,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
                 <TableHead className="text-right">Netto</TableHead>
                 <TableHead className="text-right">VAT</TableHead>
                 <TableHead className="text-right">Brutto</TableHead>
+                <TableHead>Płatność</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -179,16 +225,20 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_amount, r.currency)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.vat_amount, r.currency)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.gross_amount, r.currency)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <PaymentCell r={r} />
+                    </TableCell>
                   </TableRow>
                   {open === r.id && (
                     <TableRow className="bg-muted/30 hover:bg-muted/30">
                       <TableCell />
-                      <TableCell colSpan={6} className="space-y-2 py-3 text-sm">
+                      <TableCell colSpan={7} className="space-y-2 py-3 text-sm">
                         <p className="text-muted-foreground">
                           {[
                             r.sale_date && `Data sprzedaży: ${fmtDate(r.sale_date)}`,
                             r.counterparty_address && `Adres nabywcy: ${r.counterparty_address}`,
                             r.corrected_number && `Korygowana faktura: ${r.corrected_number}`,
+                            r.ksef_number && `Numer KSeF: ${r.ksef_number}`,
                             `Źródło: ${r.file_name ?? r.source_format}`,
                           ]
                             .filter(Boolean)
@@ -222,6 +272,12 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
                         ) : (
                           <p className="text-xs text-muted-foreground">Plik nie zawierał pozycji tej faktury.</p>
                         )}
+                        {r.notes && <p className="text-xs text-muted-foreground">Uwagi: {r.notes}</p>}
+                        {r.gross_amount > 0 && (
+                          <div className="pt-2" onClick={e => e.stopPropagation()}>
+                            <InvoicePaymentsPanel source="archive" id={r.id} onChanged={() => setReload(x => x + 1)} />
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   )}
@@ -230,6 +286,24 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
             </TableBody>
           </Table>
         </div>
+      )}
+    </div>
+  )
+}
+
+function PaymentCell({ r }: { r: ArchivedInvoice }) {
+  if (!r.payment_status || r.gross_amount <= 0) return <span className="text-xs text-muted-foreground">—</span>
+  const d = dues(r)
+  const b = paymentBadge(r.payment_status, { retentionWithheld: d.withheld })
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <Badge variant="outline" className={`border-0 ${b.className}`}>
+        {b.label}
+      </Badge>
+      {r.payment_status !== 'paid' && d.remaining > 0 && (
+        <span className="text-[11px] text-muted-foreground">
+          {d.withheld ? 'kaucja' : 'zostało'} {fmtMoney(d.remaining, r.currency)}
+        </span>
       )}
     </div>
   )

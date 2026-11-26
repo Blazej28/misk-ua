@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   try {
-    if ('project_id' in body) {
+    if ('project_id' in body && ref.source !== 'archive') {
       let project: Project | null = null
       if (body.project_id) {
         const { data } = await supabase.from('projects').select('*').eq('id', String(body.project_id)).maybeSingle()

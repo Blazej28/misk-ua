@@ -26,6 +26,7 @@ import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { CompanyLogoCard } from '@/components/invoicing/company-logo-card'
 import { EmailSettingsTab } from '@/components/invoicing/email-settings-tab'
 import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
+import { OnlyAppSetting } from '@/components/invoicing/only-app-setting'
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -219,13 +220,14 @@ export default function InvoiceSettingsPage() {
             </p>
             <CategoriesSettingsTab companyId={activeCompany.id} readOnly />
           </TabsContent>
-          <TabsContent value="import" className="mt-4">
+          <TabsContent value="import" className="mt-4 space-y-4">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Przenieś dane z innego programu</CardTitle>
                 <CardDescription>
-                  Fakturownia, fakturowo.pl, inFakt, wFirma i inne: starsze faktury (plik JPK), kontrahenci i produkty (CSV lub
-                  Excel). Duplikaty pomijamy, a import można cofnąć. Faktury trafiają do zakładki Archiwum w Fakturach.
+                  Fakturownia, fakturowo.pl, inFakt, wFirma i inne: historia faktur (ZIP lub PDF z fakturami, także z wpłatami i
+                  kaucjami, albo plik JPK), kontrahenci i produkty (CSV lub Excel). Duplikaty pomijamy, a import można cofnąć.
+                  Faktury trafiają do zakładki Archiwum w Fakturach.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -236,6 +238,7 @@ export default function InvoiceSettingsPage() {
                 </Button>
               </CardContent>
             </Card>
+            <OnlyAppSetting companyId={activeCompany.id} onChange={() => load()} />
           </TabsContent>
         </Tabs>
       )}

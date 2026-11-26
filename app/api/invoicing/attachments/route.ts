@@ -18,7 +18,7 @@ function safeName(name: string) {
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const ref = parseRef(sp.get('source'), sp.get('id'))
-  if (!ref) return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
+  if (!ref || ref.source === 'archive') return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
   const t = await loadTarget(ref)
   if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
   const g = await guardCompany(t.company_id)
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const ref = parseRef(body.source, body.id)
-  if (!ref) return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
+  if (!ref || ref.source === 'archive') return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
   const t = await loadTarget(ref)
   if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
   const g = await guardCompany(t.company_id, 'invoices')

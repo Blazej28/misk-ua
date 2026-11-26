@@ -57,6 +57,8 @@ export interface FaInvoice {
   payment?: {
     paid?: boolean
     paidDate?: string
+    /** Zapłaty częściowe (ZnacznikZaplatyCzesciowej) */
+    partial?: { amount: number; date?: string }[]
     dueDates: string[]
     method?: string
     accounts: { number?: string; bank?: string }[]
@@ -203,6 +205,7 @@ export function parseFaXml(xml: string): FaInvoice {
       ? {
           paid: String(pay.Zaplacono) === '1',
           paidDate: str(pay.DataZaplaty),
+          partial: arr(pay.ZaplataCzesciowa).map((z: Any) => ({ amount: num(z?.KwotaZaplatyCzesciowej), date: str(z?.DataZaplatyCzesciowej) })),
           dueDates: arr(pay.TerminPlatnosci)
             .map((t: Any) => str(t?.Termin) ?? str(t))
             .filter(Boolean) as string[],

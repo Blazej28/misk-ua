@@ -33,6 +33,20 @@ export const invoiceSchema = z.object({
   currency: z.string().trim().regex(/^[A-Z]{3}$/).catch('PLN'),
   corrected_number: s(100),
   items: z.array(itemSchema).max(500).catch([]),
+  ksef_number: s(60),
+  notes: s(1000),
+  payment: z
+    .object({
+      paid_amount: money.min(0),
+      payment_date: date.nullable().catch(null),
+      remaining: money.min(0).catch(0),
+      method: z.enum(['transfer', 'cash', 'card', 'compensation', 'other']).nullable().catch(null),
+      retention_amount: money.min(0).catch(0),
+    })
+    .nullable()
+    .optional()
+    .catch(null)
+    .transform(v => v ?? null),
 })
 
 export const contractorSchema = z.object({

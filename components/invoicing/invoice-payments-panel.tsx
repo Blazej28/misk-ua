@@ -13,7 +13,7 @@ import { api } from './api'
 import { ProjectSelect } from './project-select'
 import { InvoiceDeductions } from './invoice-deductions'
 
-export type InvoiceSource = 'app' | 'ksef'
+export type InvoiceSource = 'app' | 'ksef' | 'archive'
 
 interface Summary {
   gross: number
@@ -32,7 +32,7 @@ interface Payment {
   method: string
   kind: 'payment' | 'retention_release'
   note: string | null
-  source: 'manual' | 'bank_file' | 'bank_api'
+  source: 'manual' | 'bank_file' | 'bank_api' | 'import'
 }
 interface PaymentsData {
   invoice: {
@@ -61,7 +61,7 @@ const METHOD: Record<string, string> = {
   compensation: 'kompensata',
   other: 'inna',
 }
-const SOURCE: Record<string, string> = { manual: 'ręcznie', bank_file: 'z wyciągu', bank_api: 'z banku' }
+const SOURCE: Record<string, string> = { manual: 'ręcznie', bank_file: 'z wyciągu', bank_api: 'z banku', import: 'z poprzedniego programu' }
 
 export const money = (n: number, cur = 'PLN') =>
   new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'PLN' }).format(Number(n) || 0)
@@ -95,6 +95,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
     try {
       const d = await api<PaymentsData>(`/api/invoicing/payments?source=${source}&id=${id}`)
       setData(d)
+      if (source === 'archive') return
       api<{ projects: ProjectOption[] }>(`/api/projects?company_id=${d.invoice.company_id}`)
         .then(r => setProjects(r.projects))
         .catch(() => {})
@@ -232,7 +233,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         />
       </div>
 
-      {inv.project_id && (
+      {inv.project_id && source !== 'archive' && (
         <InvoiceDeductions
           source={source}
           id={id}
@@ -374,7 +375,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           )}
         </div>
 
-        <ModuleOnly module="projects">
+        {source !== 'archive' && <ModuleOnly module="projects">
           <div className="space-y-2">
             <p className="flex items-center gap-1.5 text-sm font-medium">
               <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
@@ -401,7 +402,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
                   : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
             </p>
           </div>
-        </ModuleOnly>
+        </ModuleOnly>}
       </div>
     </div>
   )

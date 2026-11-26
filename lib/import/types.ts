@@ -24,6 +24,11 @@ export interface ImportInvoice {
   currency: string
   corrected_number: string | null
   items: ImportInvoiceItem[]
+  /** Numer KSeF, gdy faktura była wysłana do KSeF */
+  ksef_number?: string | null
+  notes?: string | null
+  /** Płatność z faktury; brak = nie wiadomo (np. JPK, CSV) */
+  payment?: ImportPayment | null
 }
 
 export interface ImportContractor {
@@ -50,7 +55,7 @@ export interface ImportProduct {
 
 export type ImportDataset = 'invoices' | 'contractors' | 'products'
 
-export type SourceFormat = 'jpk_fa' | 'jpk_v7' | 'csv' | 'xlsx'
+export type SourceFormat = 'jpk_fa' | 'jpk_v7' | 'csv' | 'xlsx' | 'pdf' | 'ksef_xml'
 
 export interface ParsedImport {
   format: SourceFormat
@@ -63,4 +68,14 @@ export interface ParsedImport {
   skipped: Array<{ ref: string; reason: string }>
   /** Ostrzeżenia dla użytkownika (np. nierozpoznane kolumny). */
   warnings: string[]
+}
+
+/** Płatność odczytana z faktury (PDF / XML KSeF): ile i kiedy zapłacono, ile zostało, część z tego to kaucja. */
+export interface ImportPayment {
+  paid_amount: number
+  payment_date: string | null
+  remaining: number
+  method: 'transfer' | 'cash' | 'card' | 'compensation' | 'other' | null
+  /** Część pozostałej kwoty zatrzymana jako kaucja (ustawiana w podglądzie importu). */
+  retention_amount: number
 }

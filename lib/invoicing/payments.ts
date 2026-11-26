@@ -3,8 +3,9 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 /**
  * Płatności (częściowe) i kaucja gwarancyjna dla faktur sprzedaży.
  *
- * Faktura sprzedaży może być wystawiona w aplikacji (sales_invoices, source 'app')
- * albo pobrana z KSeF (ksef_imported_invoices z subject_type='Subject1', source 'ksef').
+ * Faktura sprzedaży może być wystawiona w aplikacji (sales_invoices, source 'app'),
+ * pobrana z KSeF (ksef_imported_invoices z subject_type='Subject1', source 'ksef')
+ * albo przeniesiona z poprzedniego programu (archived_invoices, source 'archive').
  * Wszystkie wpłaty są w sales_invoice_payments; paid_amount i payment_status na fakturze
  * są zawsze przeliczane z tej tabeli przez recalcPayments().
  *
@@ -13,7 +14,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
  * i w UI pokazuje się jako „kaucja zatrzymana”.
  */
 
-export type InvoiceSource = 'app' | 'ksef'
+export type InvoiceSource = 'app' | 'ksef' | 'archive'
 export interface InvoiceRef {
   source: InvoiceSource
   id: string
@@ -46,26 +47,50 @@ export interface PaymentTarget {
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 export function parseRef(source: unknown, id: unknown): InvoiceRef | null {
-  if ((source !== 'app' && source !== 'ksef') || typeof id !== 'string' || !id) return null
+  if ((source !== 'app' && source !== 'ksef' && source !== 'archive') || typeof id !== 'string' || !id) return null
   return { source, id }
 }
 
 /** Kolumna w sales_invoice_payments / sales_invoice_attachments wskazująca fakturę. */
 export function refColumn(source: InvoiceSource) {
-  return source === 'app' ? 'invoice_id' : 'ksef_invoice_id'
+  return source === 'app' ? 'invoice_id' : source === 'ksef' ? 'ksef_invoice_id' : 'archived_invoice_id'
 }
 
 export function tableFor(source: InvoiceSource) {
-  return source === 'app' ? 'sales_invoices' : 'ksef_imported_invoices'
+  return source === 'app' ? 'sales_invoices' : source === 'ksef' ? 'ksef_imported_invoices' : 'archived_invoices'
 }
 
 const APP_COLS =
   'id, company_id, number, buyer_name, buyer_nip, issue_date, due_date, currency, gross_total, net_total, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, status'
+const ARCHIVE_COLS =
+  'id, company_id, kind, number, counterparty_name, counterparty_nip, issue_date, due_date, currency, gross_amount, net_amount, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at'
 const KSEF_COLS =
   'id, company_id, invoice_number, buyer_name, buyer_nip, issue_date, currency, gross_amount, net_amount, paid_amount, payment_status, retention_amount, retention_due_date, retention_released_at, project_id, subject_type'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function toTarget(source: InvoiceSource, r: any): PaymentTarget {
+  if (source === 'archive') {
+    return {
+      source,
+      id: r.id,
+      company_id: r.company_id,
+      number: r.number ?? null,
+      buyer_name: r.counterparty_name ?? null,
+      buyer_nip: r.counterparty_nip ?? null,
+      issue_date: r.issue_date ?? null,
+      due_date: r.due_date ?? null,
+      currency: r.currency ?? 'PLN',
+      gross: Number(r.gross_amount ?? 0),
+      net: r.net_amount == null ? null : Number(r.net_amount),
+      paid_amount: Number(r.paid_amount ?? 0),
+      payment_status: r.payment_status ?? 'unpaid',
+      retention_amount: Number(r.retention_amount ?? 0),
+      retention_due_date: r.retention_due_date ?? null,
+      retention_released_at: r.retention_released_at ?? null,
+      project_id: null,
+      status: 'issued',
+    }
+  }
   return {
     source,
     id: r.id,
@@ -88,7 +113,7 @@ export function toTarget(source: InvoiceSource, r: any): PaymentTarget {
   }
 }
 
-export const TARGET_COLUMNS = { app: APP_COLS, ksef: KSEF_COLS }
+export const TARGET_COLUMNS = { app: APP_COLS, ksef: KSEF_COLS, archive: ARCHIVE_COLS }
 
 export async function loadTarget(ref: InvoiceRef): Promise<PaymentTarget | null> {
   const supabase = createServiceRoleClient()
@@ -96,6 +121,8 @@ export async function loadTarget(ref: InvoiceRef): Promise<PaymentTarget | null>
   if (!data) return null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (ref.source === 'ksef' && (data as any).subject_type !== 'Subject1') return null
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (ref.source === 'archive' && (data as any).kind !== 'sale') return null
   return toTarget(ref.source, data)
 }
 
@@ -184,7 +211,7 @@ export async function markPaid(ref: InvoiceRef, paid: boolean, userId: string | 
       if (error) throw new Error(error.message)
     }
   } else {
-    const { error } = await supabase.from('sales_invoice_payments').delete().eq(refColumn(ref.source), ref.id).eq('source', 'manual')
+    const { error } = await supabase.from('sales_invoice_payments').delete().eq(refColumn(ref.source), ref.id).in('source', ['manual', 'import'])
     if (error) throw new Error(error.message)
   }
   return recalcPayments(ref)

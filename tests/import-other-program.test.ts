@@ -228,6 +228,6 @@ describe('migracja 025', () => {
       .map(f => fs.readFileSync(path.join(root, f), 'utf8'))
       .join('\n')
     const used = new Set([...src.matchAll(/\.from\(['"]([a-z_0-9]+)['"]\)/g)].map(m => m[1]))
-    for (const t of used) expect(['archived_invoices', 'invoice_contractors', 'sales_invoices', 'ksef_imported_invoices', 'invoice_products']).toContain(t)
+    for (const t of used) expect(['archived_invoices', 'invoice_contractors', 'sales_invoice_payments', 'sales_invoices', 'ksef_imported_invoices', 'invoice_products']).toContain(t)
   })
 })

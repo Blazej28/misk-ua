@@ -184,7 +184,9 @@ export async function usedSeqFloor(
     .eq('subject_type', 'Subject1')
     .limit(5000)
   if (reset !== 'never') ksef = ksef.gte('issue_date', `${Number(y) - 1}-01-01`).lte('issue_date', `${Number(y) + 1}-12-31`)
-  const [k, s] = await Promise.all([
+  let archive = supabase.from('archived_invoices').select('number').eq('company_id', companyId).eq('kind', 'sale').limit(5000)
+  if (reset !== 'never') archive = archive.gte('issue_date', `${Number(y) - 1}-01-01`).lte('issue_date', `${Number(y) + 1}-12-31`)
+  const [k, s, a] = await Promise.all([
     ksef,
     supabase
       .from('sales_invoices')
@@ -192,13 +194,15 @@ export async function usedSeqFloor(
       .eq('company_id', companyId)
       .not('number', 'is', null)
       .limit(5000),
+    // Faktury przeniesione z poprzedniego programu: ich numery też są zajęte
+    archive,
   ])
   let max = 0
   for (const r of (k.data ?? []) as { invoice_number: string | null }[]) {
     const mm = r.invoice_number?.trim().match(re)
     if (mm) max = Math.max(max, Number(mm[1]))
   }
-  for (const r of (s.data ?? []) as { number: string | null }[]) {
+  for (const r of [...((s.data ?? []) as { number: string | null }[]), ...((a.data ?? []) as { number: string | null }[])]) {
     const mm = r.number?.trim().match(re)
     if (mm) max = Math.max(max, Number(mm[1]))
   }
@@ -213,16 +217,34 @@ export async function usedSeqFloor(
   return Math.max(max, Number(c?.last_number ?? 0))
 }
 
-/** Faktury sprzedaży z KSeF do wykrycia wzoru. */
-export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: string): Promise<DetectedNumbering[]> {
-  const { data } = await supabase
-    .from('ksef_imported_invoices')
-    .select('invoice_number, issue_date')
-    .eq('company_id', companyId)
-    .eq('subject_type', 'Subject1')
-    .order('issue_date', { ascending: false })
-    .limit(2000)
-  return detectAllSeries((data ?? []) as Row[])
+/**
+ * Faktury sprzedaży z KSeF do wykrycia wzoru. withArchive („Fakturuję tylko w MiSKA”): także faktury
+ * przeniesione z poprzedniego programu, żeby numeracja szła dalej od ostatniej z nich.
+ */
+export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: string, withArchive = false): Promise<DetectedNumbering[]> {
+  const [{ data }, arch] = await Promise.all([
+    supabase
+      .from('ksef_imported_invoices')
+      .select('invoice_number, issue_date')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject1')
+      .order('issue_date', { ascending: false })
+      .limit(2000),
+    withArchive
+      ? supabase
+          .from('archived_invoices')
+          .select('number, issue_date')
+          .eq('company_id', companyId)
+          .eq('kind', 'sale')
+          .order('issue_date', { ascending: false })
+          .limit(2000)
+      : Promise.resolve({ data: [] as { number: string; issue_date: string }[] }),
+  ])
+  const seen = new Set(((data ?? []) as Row[]).map(r => r.invoice_number))
+  const fromArchive = ((arch.data ?? []) as { number: string; issue_date: string }[])
+    .filter(r => !seen.has(r.number))
+    .map(r => ({ invoice_number: r.number, issue_date: r.issue_date }))
+  return detectAllSeries([...((data ?? []) as Row[]), ...fromArchive])
 }
 
 export async function detectFromKsef(supabase: SupabaseClient, companyId: string): Promise<DetectedNumbering | null> {

@@ -37,10 +37,13 @@ export interface NumberingContext {
 
 export async function numberingContext(companyId: string): Promise<NumberingContext> {
   const supabase = createServiceRoleClient()
-  const [{ data: s }, detected] = await Promise.all([
-    supabase.from('invoice_settings').select('number_pattern, number_reset, correction_pattern').eq('company_id', companyId).maybeSingle(),
-    detectSeriesFromKsef(supabase, companyId),
-  ])
+  const { data: s } = await supabase
+    .from('invoice_settings')
+    .select('number_pattern, number_reset, correction_pattern, only_this_app')
+    .eq('company_id', companyId)
+    .maybeSingle()
+  // „Fakturuję tylko w MiSKA”: serie i ostatnie numery także z faktur przeniesionych z poprzedniego programu
+  const detected = await detectSeriesFromKsef(supabase, companyId, !!s?.only_this_app)
   const correction = (s?.correction_pattern as string | undefined) ?? detected.find(d => looksLikeCorrectionPattern(d.pattern))?.pattern ?? DEFAULT_CORRECTION_PATTERN
   const nonCorrection = detected.filter(d => seriesKeyOf(d.pattern) !== seriesKeyOf(correction) && !looksLikeCorrectionPattern(d.pattern))
   const mainPattern = (s?.number_pattern as string | undefined) ?? nonCorrection[0]?.pattern ?? DEFAULT_NUMBER_PATTERN
