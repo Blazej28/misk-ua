@@ -151,14 +151,45 @@ function UserDetails({
   if (!detail || (!detail.panels.length && !detail.actions.length)) {
     return <p className="text-xs text-zinc-500">Brak szczegółów w tym okresie.</p>
   }
+  // „Najczęściej otwiera”: panele i zakładki po liczbie wejść
+  const opened = [
+    ...detail.panels.map(p => ({ key: p.path, name: p.label, visits: p.visits, seconds: p.seconds })),
+    ...detail.panels.flatMap(p => p.tabs.map(t => ({ key: `${p.path}|${t.tab}`, name: `${p.label} › ${t.tab}`, visits: t.visits, seconds: t.seconds }))),
+  ]
+    .filter(x => x.visits > 0)
+    .sort((a, b) => b.visits - a.visits || b.seconds - a.seconds)
+    .slice(0, 12)
+  const maxVisits = Math.max(1, ...opened.map(o => o.visits))
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-3">
       <div className="min-w-0">
-        <div className="mb-1 text-xs font-semibold text-zinc-400">Gdzie spędza czas (panele i zakładki)</div>
+        <div className="mb-1 text-xs font-semibold text-zinc-400">Na co spędza najwięcej czasu</div>
         <PanelList panels={detail.panels} open={open} toggle={toggle} keyPrefix={`d:${detail.user_id}:`} showUsers={false} />
       </div>
       <div className="min-w-0">
-        <div className="mb-2 text-xs font-semibold text-zinc-400">W co klika</div>
+        <div className="mb-2 text-xs font-semibold text-zinc-400">Co otwiera najczęściej</div>
+        {opened.length === 0 && <p className="text-xs text-zinc-500">Brak wejść w tym okresie.</p>}
+        <div className="space-y-1.5">
+          {opened.map((o, i) => (
+            <div key={o.key} className="text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate">
+                  <span className="mr-1 text-xs text-zinc-500">{i + 1}.</span>
+                  {o.name}
+                </span>
+                <span className="shrink-0 text-xs text-zinc-400">
+                  <span className="font-semibold text-zinc-100">{o.visits}</span> wejść · {formatDuration(o.seconds)}
+                </span>
+              </div>
+              <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-zinc-800">
+                <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.max(2, (o.visits / maxVisits) * 100)}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="min-w-0">
+        <div className="mb-2 text-xs font-semibold text-zinc-400">W co klika najczęściej</div>
         <ActionsList actions={detail.actions} showUsers={false} />
         {!filtered && (
           <button type="button" className="mt-3 text-xs text-cyan-300 hover:underline" onClick={onFilter}>
