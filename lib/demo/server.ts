@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { calcInvoice } from '@/lib/invoicing/calc'
 import { DEMO_DATA, type DemoDataset, type DemoLine } from './data'
 import { DEMO_INFO, DEMO_TTL_DAYS, type DemoKind } from './kinds'
+import { DEMO_LOGOS } from './logos'
 
 /**
  * Tworzenie, reset i usuwanie firm demo. Każda osoba dostaje własną kopię firmy demo,
@@ -141,7 +142,7 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
   }
 
   try {
-    await seedCompany(supabase, companyId, userId, ds, nip)
+    await seedCompany(supabase, companyId, userId, ds, nip, DEMO_LOGOS[kind] ?? null)
   } catch (e) {
     // Niepełna firma demo nie zostaje
     await purgeDemoCompany(companyId).catch(() => undefined)
@@ -150,7 +151,7 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
   return { companyId, name: ds.company.name }
 }
 
-async function seedCompany(supabase: Supa, companyId: string, userId: string, ds: DemoDataset, nip: string) {
+async function seedCompany(supabase: Supa, companyId: string, userId: string, ds: DemoDataset, nip: string, logo: string | null) {
   const base = new Date()
   const today = day(0, base)
   const co = ds.company
@@ -176,6 +177,8 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     seller_country: 'PL',
     reminders_enabled: false,
     email_copy_to_self: false,
+    // Fikcyjne logo: widoczne na fakturach, ofertach i protokołach demo
+    logo_data: logo,
   })
 
   const accountId = uuid()

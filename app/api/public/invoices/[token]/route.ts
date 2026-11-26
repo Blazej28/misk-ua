@@ -20,7 +20,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .order('is_before')
     .order('position')
   // Dopisek o aplikacji: wyłączany w Ustawieniach programu firmy (moduł app_footer)
-  const appFooter = (await getCompanyModules(String(inv.company_id))).app_footer
+  const [modules, logo] = await Promise.all([
+    getCompanyModules(String(inv.company_id)),
+    supabase.from('invoice_settings').select('logo_data').eq('company_id', inv.company_id).maybeSingle(),
+  ])
+  const appFooter = modules.app_footer
   const seller = (inv.seller ?? {}) as { nip?: string }
   const qr =
     inv.ksef_status === 'accepted' && inv.ksef_number && inv.xml_content && seller.nip
@@ -37,5 +41,5 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     ksef_error: _e,
     ...pub
   } = inv
-  return NextResponse.json({ invoice: { ...pub, ksef_qr_url: qr, has_xml: !!inv.xml_content }, items: items ?? [], app_footer: appFooter })
+  return NextResponse.json({ invoice: { ...pub, ksef_qr_url: qr, has_xml: !!inv.xml_content, seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null }, items: items ?? [], app_footer: appFooter })
 }
