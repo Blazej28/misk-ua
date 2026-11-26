@@ -250,11 +250,11 @@ export function VisitorChatWidget() {
                           <span>Źródło:</span>
                           {m.sources.map(s =>
                             s.url && s.url !== pathname ? (
-                              <Link key={s.id} href={s.url} className="rounded-full bg-muted px-2 py-0.5 hover:text-foreground hover:underline">
+                              <Link key={s.id} href={s.url} className="rounded-full border border-primary/20 bg-card px-2 py-0.5 text-primary hover:underline">
                                 {s.title}
                               </Link>
                             ) : (
-                              <span key={s.id} className="rounded-full bg-muted px-2 py-0.5">
+                              <span key={s.id} className="rounded-full border bg-card px-2 py-0.5 text-foreground/80">
                                 {s.title}
                               </span>
                             ),
