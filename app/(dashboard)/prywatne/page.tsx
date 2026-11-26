@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  Building2, Download, ExternalLink, FileSignature, FileUp, History, Info, Landmark, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserRound,
+  Building2, Download, Home, Lock, ExternalLink, FileSignature, FileUp, History, Info, Landmark, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserRound,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -295,9 +295,12 @@ function PersonalTaxes() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><UserRound className="h-6 w-6 text-primary" /> Moje podatki</h1>
-          <p className="text-muted-foreground">
-            {[data?.account.first_name, data?.account.last_name].filter(Boolean).join(' ') || currentUser?.name}: konto prywatne. Te dane widzisz tylko Ty.
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/12 text-primary"><Home className="h-5 w-5" /></span>
+            Dzień dobry{data?.account.first_name ? `, ${data.account.first_name}` : ''}
+          </h1>
+          <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
+            <Lock className="h-3.5 w-3.5" /> Twoja prywatna przestrzeń. Nie widzi jej żaden pracodawca, firma ani księgowa, tylko Ty.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">

@@ -371,7 +371,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r-0 dashboard-sidebar">
       <SidebarHeader className="px-4 pt-5 pb-5">
-        <Link href={viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
+        <Link href={isPersonalPath(pathname) ? '/prywatne' : viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
           <div className="relative h-11 w-11 shrink-0 rounded-2xl p-[2px] bg-[linear-gradient(140deg,oklch(0.82_0.11_85),oklch(0.70_0.14_166)_55%,oklch(0.45_0.12_262))] shadow-[0_8px_24px_-8px_oklch(0.70_0.14_166/0.55)] transition-transform duration-300 group-hover:scale-[1.04]">
             <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
               <Image
@@ -391,14 +391,15 @@ export function AppSidebar() {
             </span>
           </div>
         </Link>
-        <CompanyLogoBadge companyId={activeCompany?.id} companyName={activeCompany?.name} />
+        {/* Na koncie prywatnym nic nie przypomina firmy: bez logo firmy i bez przełącznika trybów */}
+        {!isPersonalPath(pathname) && <CompanyLogoBadge companyId={activeCompany?.id} companyName={activeCompany?.name} />}
       </SidebarHeader>
       
       <SidebarContent>
         {/* Przełącznik trybów: Superadmin / Księgowa / Użytkownik (tylko tryby, do których konto ma prawo) */}
-        <SidebarGroup className="pb-0">
+        {!isPersonalPath(pathname) && <SidebarGroup className="pb-0">
           <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} current={viewMode} onSelect={setViewMode} />
-        </SidebarGroup>
+        </SidebarGroup>}
         {isPersonalPath(pathname) && <Suspense fallback={null}><PersonalNav /></Suspense>}
 
         {viewMode === 'accountant' && !isPersonalPath(pathname) && (

@@ -57,8 +57,8 @@ export function AppHeader() {
       
       <div className="flex-1" />
       
-      {/* Search */}
-      <div className="relative mr-2 hidden md:block">
+      {/* Search (na koncie prywatnym nie ma czego szukać w danych firmy) */}
+      <div className={`relative mr-2 hidden ${personal ? '' : 'md:block'}`}>
         <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           placeholder="Szukaj..."
@@ -83,10 +83,10 @@ export function AppHeader() {
       </Link>
       
       {/* Wiadomości: czerwona kropka z liczbą nowych */}
-      <MessagesIndicator />
+      {!personal && <MessagesIndicator />}
 
       {/* Notifications */}
-      <NotificationsBell />
+      {!personal && <NotificationsBell />}
       
       {/* User Menu */}
       <DropdownMenu>
@@ -113,7 +113,7 @@ export function AppHeader() {
               Ustawienia
             </Link>
           </DropdownMenuItem>
-          {canInvoiceSettings && (
+          {canInvoiceSettings && !personal && (
           <DropdownMenuItem asChild className="cursor-pointer">
             <Link href="/settings/invoices">
               <ReceiptText className="h-4 w-4 mr-2" />

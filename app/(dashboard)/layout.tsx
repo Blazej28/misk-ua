@@ -40,6 +40,15 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const noCompanies = !!currentUser && currentUser.role !== 'super_admin' && currentUser.has_companies === false
   const needsJoin = noCompanies && !currentUser?.has_personal
   const needsPersonal = noCompanies && !!currentUser?.has_personal && !onPersonal
+  // Konto prywatne ma własną, ciepłą kolorystykę (globals.css: html[data-account="personal"])
+  useEffect(() => {
+    const el = document.documentElement
+    if (onPersonal) el.dataset.account = 'personal'
+    else delete el.dataset.account
+    return () => {
+      delete el.dataset.account
+    }
+  }, [onPersonal])
   useEffect(() => {
     if (needsJoin) router.replace('/join')
     else if (needsPersonal) router.replace('/prywatne')
