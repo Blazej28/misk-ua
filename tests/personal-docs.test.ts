@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capitalForReturn, incomesForReturn, kindFromFileName, parsePersonalDoc } from '@/lib/personal/docs'
+import { capitalForReturn, incomesForReturn, kindFromFileName, normalizeForm, parsePersonalDoc, suggestForm } from '@/lib/personal/docs'
 import { isSafeBlobPath, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { computeAnnual } from '@/lib/pit/annual'
 
@@ -56,5 +56,30 @@ describe('pliki konta prywatnego', () => {
     expect(personalOwnerFromPath('personal/user-1/abc.pdf')).toBe('user-1')
     expect(isSafeBlobPath('personal/../x/abc.pdf')).toBe(false)
     expect(personalOwnerFromPath('documents/c1/abc.pdf')).toBeNull()
+  })
+})
+
+describe('rozpoznawanie formularza i podpowiedź', () => {
+  it('normalizuje symbole PIT', () => {
+    expect(normalizeForm('pit 28')).toBe('PIT-28')
+    expect(normalizeForm('PIT-36L(19)')).toBe('PIT-36L')
+    expect(normalizeForm(null)).toBeNull()
+  })
+  it('odczytuje korektę, datę złożenia i ryczałt', () => {
+    const d = parsePersonalDoc('{"kind":"ZEZNANIE","year":2025,"form":"PIT-28","correction":true,"filed_at":"2026-03-12","to_pay":33179,"ryczalt":{"revenue":"120 000,00","advances":5000}}')
+    expect(d.form).toBe('PIT-28')
+    expect(d.correction).toBe(true)
+    expect(d.filed_at).toBe('2026-03-12')
+    expect(d.to_pay).toBe(33179)
+    expect(d.ryczalt).toEqual({ revenue: 120000, advances: 5000 })
+  })
+  it('podpowiada tę samą formę co w zeszłym roku', () => {
+    const s = suggestForm([{ kind: 'ZEZNANIE', year: 2025, extracted: { form: 'PIT-28' } }], 2026)
+    expect(s.form).toBe('PIT-28')
+  })
+  it('bez zeznań: PIT-11 → PIT-37, sam PIT-8C → PIT-38, nic → wybór z listy', () => {
+    expect(suggestForm([{ kind: 'PIT-11', year: 2025, extracted: {} }], 2025).form).toBe('PIT-37')
+    expect(suggestForm([{ kind: 'PIT-8C', year: 2025, extracted: {} }], 2025).form).toBe('PIT-38')
+    expect(suggestForm([], 2025).form).toBeNull()
   })
 })

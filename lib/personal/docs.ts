@@ -41,16 +41,23 @@ export interface DocExtract {
   capital: { revenue: number; costs: number } | null
   /** zeznanie / UPO */
   form: string | null
+  /** korekta zeznania (cel złożenia: 2) */
+  correction: boolean
+  /** data złożenia / wysłania (RRRR-MM-DD) */
+  filed_at: string | null
   upo_number: string | null
   tax_due: number | null
   to_pay: number | null
   refund: number | null
+  /** PIT-28: przychód z ryczałtu (np. najem) i wpłacony ryczałt */
+  ryczalt: { revenue: number; advances: number } | null
   /** przychód z zeznania – potrzebny jako „kwota autoryzująca” przy wysyłce następnego zeznania */
   total_revenue: number | null
   summary: string | null
 }
 
-export const PERSONAL_DOC_PROMPT = `Jesteś asystentem podatkowym. Odczytaj polski dokument podatkowy (PIT-11, PIT-11A, PIT-8C, PIT-40A, IFT-1, UPO albo zeznanie PIT-37/PIT-36/PIT-36L/PIT-28/PIT-38/PIT-39).
+export const PERSONAL_DOC_PROMPT = `Jesteś asystentem podatkowym. Odczytaj polski dokument podatkowy: informację od płatnika (PIT-11, PIT-11A, PIT-8C, PIT-40A, IFT-1), UPO (urzędowe poświadczenie odbioru) albo dowolne zeznanie lub informację roczną (PIT-37, PIT-36, PIT-36L, PIT-28, PIT-38, PIT-39, PIT-DZ, PIT-OP, PIT-CFC, z załącznikami PIT/O, PIT/D, PIT/ZG, PIT/B).
+Rozpoznaj rodzaj sam, niezależnie od nazwy pliku. Dla zeznania i dla UPO zawsze podaj w "form" symbol zeznania (np. "PIT-28"). Rok to rok podatkowy, za który składa się zeznanie, a nie rok wysyłki.
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
 {
   "kind": "PIT-11" | "PIT-11A" | "PIT-8C" | "PIT-40A" | "IFT-1" | "UPO" | "ZEZNANIE" | "INNE",
@@ -60,7 +67,10 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
   "incomes": [ { "label": "Umowa o pracę" | "Umowa zlecenia" | "Umowa o dzieło" | "Emerytura/renta" | inne, "revenue": przychód, "costs": koszty uzyskania, "social": składki społeczne pobrane, "advance": zaliczka na podatek pobrana } ],
   "health": składka zdrowotna pobrana (suma) albo 0,
   "capital": { "revenue": przychód, "costs": koszty } albo null (tylko PIT-8C),
-  "form": symbol zeznania (np. "PIT-37") albo null,
+  "form": symbol zeznania (np. "PIT-37", "PIT-28", "PIT-36L") albo null,
+  "correction": true jeśli to korekta zeznania (cel złożenia "korekta zeznania", pole 2) albo UPO korekty, inaczej false,
+  "filed_at": data złożenia/wysłania w formacie "RRRR-MM-DD" albo null,
+  "ryczalt": { "revenue": przychód opodatkowany ryczałtem (np. z najmu), "advances": ryczałt wpłacony w roku } albo null (tylko PIT-28),
   "upo_number": numer referencyjny z UPO albo null,
   "tax_due": podatek należny z zeznania albo null,
   "to_pay": kwota do zapłaty z zeznania albo null,
@@ -115,7 +125,10 @@ export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtra
     incomes,
     health: num(raw.health),
     capital: cap && typeof cap === 'object' ? { revenue: num(cap.revenue), costs: num(cap.costs) } : null,
-    form: str(raw.form, 20),
+    ryczalt: raw.ryczalt && typeof raw.ryczalt === 'object' ? { revenue: num((raw.ryczalt as Record<string, unknown>).revenue), advances: num((raw.ryczalt as Record<string, unknown>).advances) } : null,
+    form: normalizeForm(raw.form),
+    correction: raw.correction === true || raw.correction === 'true',
+    filed_at: typeof raw.filed_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.filed_at.trim()) ? raw.filed_at.trim() : null,
     upo_number: str(raw.upo_number, 100),
     tax_due: numOrNull(raw.tax_due),
     to_pay: numOrNull(raw.to_pay),
@@ -123,6 +136,49 @@ export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtra
     total_revenue: numOrNull(raw.total_revenue),
     summary: str(raw.summary, 300),
   }
+}
+
+/** „pit 28” / „PIT28” / „PIT-28(25)” → „PIT-28”. */
+export function normalizeForm(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const m = /PIT[\s_-]*(36L|37|36|38|39|28|DZ|OP|CFC|11A|11|8C|40A)/i.exec(v)
+  return m ? `PIT-${m[1].toUpperCase()}` : str(v, 20)
+}
+
+/** Formularze, które liczymy w koncie prywatnym. */
+export const PERSONAL_FORMS = ['PIT-37', 'PIT-36', 'PIT-38', 'PIT-28'] as const
+export type PersonalFormId = (typeof PERSONAL_FORMS)[number]
+
+export interface FormSuggestion {
+  form: PersonalFormId | null
+  /** formularz z dokumentów, gdy nie liczymy go w koncie prywatnym (np. PIT-36L, PIT-39) */
+  detected: string | null
+  reason: string
+}
+
+/**
+ * Podpowiedź formularza na dany rok na podstawie wgranych dokumentów:
+ * 1) ostatnie zeznanie lub UPO z poprzednich lat (ta sama forma co ostatnio),
+ * 2) informacje za ten rok: PIT-8C → PIT-38, PIT-11 / PIT-11A / PIT-40A → PIT-37,
+ * 3) brak danych → wybór z listy.
+ */
+export function suggestForm(docs: { kind: string; year: number | null; extracted: Partial<DocExtract> }[], year: number): FormSuggestion {
+  const filed = docs
+    .filter(d => (d.kind === 'ZEZNANIE' || d.kind === 'UPO') && d.extracted?.form && d.year && d.year <= year)
+    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
+  const thisYear = docs.filter(d => d.year === year)
+  const hasCapital = thisYear.some(d => d.kind === 'PIT-8C')
+  const hasWork = thisYear.some(d => d.kind === 'PIT-11' || d.kind === 'PIT-11A' || d.kind === 'PIT-40A')
+  if (filed.length) {
+    const last = filed[0]
+    const f = normalizeForm(last.extracted.form) ?? ''
+    const when = last.year === year ? `za ${year}` : `za ${last.year}`
+    if ((PERSONAL_FORMS as readonly string[]).includes(f)) return { form: f as PersonalFormId, detected: f, reason: `Twoje zeznanie ${when} to ${f}, więc proponujemy tę samą formę.` }
+    return { form: hasWork ? 'PIT-37' : null, detected: f, reason: `Twoje zeznanie ${when} to ${f}. Tego formularza nie liczymy jeszcze w koncie prywatnym${f === 'PIT-36L' || f === 'PIT-28' ? ' (działalność rozliczasz w koncie firmowym)' : ''}.` }
+  }
+  if (hasCapital && !hasWork) return { form: 'PIT-38', detected: null, reason: `Masz PIT-8C za ${year}, więc zyski z giełdy rozliczasz w PIT-38.` }
+  if (hasWork) return { form: 'PIT-37', detected: null, reason: `Masz PIT-11 za ${year}, więc proponujemy PIT-37.${hasCapital ? ' Do PIT-8C złóż dodatkowo PIT-38.' : ''}` }
+  return { form: null, detected: null, reason: 'Nie znamy jeszcze Twoich dokumentów. Wgraj zeznanie z poprzedniego roku albo PIT-11, a podpowiemy formularz, albo wybierz go z listy.' }
 }
 
 /** Rodzaj dokumentu z nazwy pliku (podpowiedź, gdy AI nie rozpozna). */
@@ -134,7 +190,7 @@ export function kindFromFileName(name: string): DocKind | undefined {
   if (/PIT-?8C/.test(s)) return 'PIT-8C'
   if (/PIT-?40A/.test(s)) return 'PIT-40A'
   if (/IFT-?1/.test(s)) return 'IFT-1'
-  if (/PIT-?(37|36L?|38|28|39)/.test(s)) return 'ZEZNANIE'
+  if (/PIT-?(37|36L?|38|28|39|DZ|OP)/.test(s)) return 'ZEZNANIE'
   return undefined
 }
 

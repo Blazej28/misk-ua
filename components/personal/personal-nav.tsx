@@ -8,7 +8,7 @@ import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, Side
 export const PERSONAL_TABS = [
   { id: 'zeznanie', title: 'Moje zeznanie', icon: FileSignature },
   { id: 'miska', title: 'Zapytaj MiSKĘ', icon: Sparkles },
-  { id: 'dokumenty', title: 'PIT-11 i dokumenty', icon: FolderUp },
+  { id: 'dokumenty', title: 'Dokumenty i UPO', icon: FolderUp },
   { id: 'historia', title: 'Historia zeznań', icon: History },
   { id: 'urzad', title: 'e-Urząd Skarbowy', icon: Landmark },
 ] as const

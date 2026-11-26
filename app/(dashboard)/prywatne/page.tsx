@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  Building2, Download, Home, Lock, ExternalLink, FileSignature, FileUp, History, Info, Landmark, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserRound,
+  Building2, Download, Home, Sparkles, CheckCircle2, Lock, ExternalLink, FileSignature, FileUp, History, Info, Landmark, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserRound,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -19,7 +19,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { computeAnnual, type AnnualForm, type AnnualInput, type AnnualResult, type EmploymentSource } from '@/lib/pit/annual'
-import { capitalForReturn, DOC_KIND_LABELS, incomesForReturn, type DocExtract, type DocKind } from '@/lib/personal/docs'
+import { capitalForReturn, DOC_KIND_LABELS, DOC_KINDS, incomesForReturn, suggestForm, type DocExtract, type DocKind } from '@/lib/personal/docs'
 
 type PersonalForm = 'PIT-37' | 'PIT-36' | 'PIT-38' | 'PIT-28'
 const FORM_LABELS: Record<PersonalForm, string> = {
@@ -205,11 +205,36 @@ function PersonalTaxes() {
   }
 
   const docsForYear = (data?.documents ?? []).filter(d => d.year === year)
+  const suggestion = useMemo(() => suggestForm(data?.documents ?? [], year), [data, year])
+  const autoApplied = useRef<string | null>(null)
+  useEffect(() => {
+    // Nowe zeznanie bez zapisanych: sami ustawiamy formę podpowiedzianą z dokumentów (raz na rok/formę).
+    if (!data || editId || data.returns.length || !suggestion.form) return
+    const key = `${year}:${suggestion.form}`
+    if (autoApplied.current === key) return
+    autoApplied.current = key
+    setForm(suggestion.form)
+  }, [data, editId, suggestion.form, year])
+  const ryczaltDoc = docsForYear.find(d => d.kind === 'ZEZNANIE' && d.extracted?.form === 'PIT-28' && d.extracted?.ryczalt)
+  const fillFromRyczalt = () => {
+    const r = ryczaltDoc?.extracted.ryczalt
+    if (!r) return
+    setRent({ revenue: String(r.revenue), advances: String(r.advances) })
+    toast.success('Podstawiono kwoty z wgranego PIT-28')
+  }
+  const newcomer = !!data && !data.documents.length && !data.history.length
+  const patchDoc = async (id: string, patch: Record<string, unknown>) => {
+    const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch }) })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) return toast.error(json.error || 'Nie udało się zapisać')
+    toast.success('Zapisano')
+    load()
+  }
   const pit11 = incomesForReturn(data?.documents ?? [], year)
   const pit8c = capitalForReturn(data?.documents ?? [], year)
   const fillFromPit11 = () => {
     if (!pit11.length) {
-      toast.info(`Brak wgranych PIT-11 za ${year}. Wgraj je w zakładce „PIT-11 i dokumenty”.`)
+      toast.info(`Brak wgranych PIT-11 za ${year}. Wgraj je w zakładce „Dokumenty i UPO”.`)
       return
     }
     setEmp(pit11.map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
@@ -238,7 +263,9 @@ function PersonalTaxes() {
         if (json.warning) toast.warning(json.warning)
         else {
           const d = json.document as PersonalDoc
-          toast.success(`${file.name}: ${d.kind}${d.year ? ` za ${d.year}` : ''}${d.payer_name ? `, ${d.payer_name}` : ''}`)
+          const x = d.extracted ?? {}
+          const what = d.kind === 'ZEZNANIE' ? (x.form ?? 'zeznanie') : d.kind === 'UPO' ? `UPO${x.form ? ` do ${x.form}` : ''}` : d.kind === 'INNE' ? 'nie rozpoznano, wybierz rodzaj z listy' : d.kind
+          toast.success(`${file.name}: ${what}${x.correction ? ' (korekta)' : ''}${d.year ? ` za ${d.year}` : ''}${d.payer_name ? `, ${d.payer_name}` : ''}${x.to_pay ? `, do zapłaty ${pln(x.to_pay)}` : x.refund ? `, zwrot ${pln(x.refund)}` : ''}`)
         }
       }
       await load()
@@ -320,8 +347,40 @@ function PersonalTaxes() {
         ))}
       </div>
 
+      {newcomer && tab !== 'urzad' && (
+        <Card className="border-primary/30 bg-primary/5 print:hidden">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów</CardTitle>
+            <CardDescription>Nie musisz wiedzieć, jaki PIT składasz. Rozpoznamy to sami z tego, co wgrasz.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <ol className="grid gap-2 sm:grid-cols-3">
+              <li className="rounded-lg border bg-card p-3"><strong>1. Pobierz z Twój e-PIT</strong><br /><span className="text-muted-foreground">zeznania z ostatnich lat <strong>razem z UPO</strong> oraz PIT-11 i inne informacje od płatników.</span></li>
+              <li className="rounded-lg border bg-card p-3"><strong>2. Wgraj wszystko tutaj</strong><br /><span className="text-muted-foreground">PDF, XML albo zdjęcie. Każdy PIT, także korekty.</span></li>
+              <li className="rounded-lg border bg-card p-3"><strong>3. Podpowiemy rozliczenie</strong><br /><span className="text-muted-foreground">MiSKA rozpozna formularz, odczyta kwoty i zaproponuje tę samą formę na ten rok.</span></li>
+            </ol>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setTab('urzad')}><Landmark className="mr-2 h-4 w-4" /> Jak pobrać dokumenty i UPO</Button>
+              <Button size="sm" variant="outline" onClick={() => setTab('dokumenty')}><FileUp className="mr-2 h-4 w-4" /> Wgraj dokumenty</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {tab === 'zeznanie' && (
         <>
+          {data && !newcomer && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm print:hidden">
+              <p className="flex items-start gap-2">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{suggestion.reason}{suggestion.form && form !== suggestion.form ? ` Teraz wybrany jest ${form}.` : ''}</span>
+              </p>
+              {suggestion.form && form !== suggestion.form && (
+                <Button size="sm" onClick={() => setForm(suggestion.form!)}>Użyj {suggestion.form}</Button>
+              )}
+              {suggestion.form && form === suggestion.form && <span className="flex items-center gap-1 text-xs text-primary"><CheckCircle2 className="h-4 w-4" /> Wybrany</span>}
+            </div>
+          )}
           {data && data.returns.length > 0 && (
             <Card className="print:hidden">
               <CardHeader className="pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
@@ -360,8 +419,11 @@ function PersonalTaxes() {
                     </select>
                   </div>
                   <div className="space-y-1"><Label className="text-xs">Podatnik</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
+                  {form === 'PIT-28' && ryczaltDoc && (
+                    <Button size="sm" variant="outline" className="sm:col-span-2 justify-self-start" onClick={fillFromRyczalt}>Podstaw kwoty z wgranego PIT-28 za {year}</Button>
+                  )}
                   <p className="text-xs text-muted-foreground sm:col-span-2">
-                    Prowadzisz firmę? PIT-36L, PIT-28 z działalności i CIT-8 rozliczasz w koncie firmowym (przełącznik „Firma” u góry).
+                    Nie wiesz, który formularz? Wgraj zeznanie z zeszłego roku albo PIT-11, a podpowiemy. Prowadzisz firmę? PIT-36L, PIT-28 z działalności i CIT-8 rozliczasz w koncie firmowym (przełącznik „Firma” u góry).
                   </p>
                 </CardContent>
               </Card>
@@ -373,7 +435,7 @@ function PersonalTaxes() {
                       Etat, emerytura, zlecenia, dzieło (PIT-11)
                       <Button size="sm" variant="outline" onClick={fillFromPit11}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-11 ({pit11.length})</Button>
                     </CardTitle>
-                    <CardDescription>Kwoty przepisz z PIT-11 albo wgraj PIT-11 w zakładce „PIT-11 i dokumenty”, a MiSKA je odczyta.</CardDescription>
+                    <CardDescription>Kwoty przepisz z PIT-11 albo wgraj PIT-11 w zakładce „Dokumenty i UPO”, a MiSKA je odczyta.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {emp.map((e, i) => (
@@ -535,15 +597,18 @@ function PersonalTaxes() {
         <div className="space-y-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj PIT-11, PIT-8C, UPO albo poprzednie zeznanie</CardTitle>
-              <CardDescription>PDF, XML albo zdjęcie. MiSKA rozpozna dokument i odczyta kwoty, a Ty podstawisz je do zeznania jednym kliknięciem.</CardDescription>
+              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj dowolny PIT, informacje od płatników i UPO</CardTitle>
+              <CardDescription>PDF, XML albo zdjęcie: PIT-37, PIT-36, PIT-28, PIT-38, korekty, PIT-11, PIT-8C i inne. MiSKA sama rozpozna, co to za dokument i za który rok, odczyta kwoty i podpowie formę rozliczenia.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3">
               <input ref={fileRef} type="file" multiple accept=".pdf,.xml,application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp" className="hidden" onChange={e => upload(e.target.files)} />
               <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} {uploading ? 'Odczytuję…' : 'Wybierz pliki'}
               </Button>
-              <Button variant="link" className="px-0" onClick={() => setTab('urzad')}>Skąd wziąć PIT-11 z urzędu skarbowego?</Button>
+              <Button variant="link" className="px-0" onClick={() => setTab('urzad')}>Skąd wziąć dokumenty z urzędu skarbowego?</Button>
+              <p className="w-full rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                Do każdego zeznania dołącz jego <strong>UPO</strong> (urzędowe poświadczenie odbioru). To dowód, że zeznanie dotarło do urzędu, a jego dane będą potrzebne przy wysyłce kolejnego zeznania.
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -557,7 +622,9 @@ function PersonalTaxes() {
                   <div key={d.id} className="flex flex-wrap items-start justify-between gap-2 rounded border p-3 text-sm">
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">{d.kind}</Badge>
+                        <Badge variant="secondary">{d.kind === 'ZEZNANIE' && x.form ? x.form : d.kind}</Badge>
+                        {d.kind === 'UPO' && x.form && <Badge variant="outline">do {x.form}</Badge>}
+                        {x.correction && <Badge variant="outline">korekta</Badge>}
                         {d.year && <span className="font-medium">{d.year}</span>}
                         {d.payer_name && <span className="truncate">{d.payer_name}</span>}
                       </div>
@@ -569,6 +636,22 @@ function PersonalTaxes() {
                         {x.refund ? ` · zwrot ${pln(x.refund)}` : x.to_pay ? ` · do zapłaty ${pln(x.to_pay)}` : ''}
                       </p>
                       {d.file_name && <p className="truncate text-[11px] text-muted-foreground">{d.file_name}</p>}
+                      <details className="text-[11px] text-muted-foreground">
+                        <summary className="cursor-pointer hover:text-foreground">{d.kind === 'INNE' ? 'Nie rozpoznaliśmy dokumentu, wybierz z listy' : 'Źle rozpoznane? Popraw'}</summary>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <select className="h-7 rounded border bg-transparent px-1" value={d.kind} onChange={e => patchDoc(d.id, { kind: e.target.value })}>
+                            {DOC_KINDS.map(k => <option key={k} value={k}>{DOC_KIND_LABELS[k]}</option>)}
+                          </select>
+                          {(d.kind === 'ZEZNANIE' || d.kind === 'UPO') && (
+                            <select className="h-7 rounded border bg-transparent px-1" value={x.form ?? ''} onChange={e => patchDoc(d.id, { form: e.target.value || null })}>
+                              <option value="">Formularz…</option>
+                              {['PIT-37', 'PIT-36', 'PIT-36L', 'PIT-28', 'PIT-38', 'PIT-39', 'PIT-DZ', 'PIT-OP'].map(f => <option key={f} value={f}>{f}</option>)}
+                            </select>
+                          )}
+                          <input type="number" className="h-7 w-20 rounded border bg-transparent px-1" defaultValue={d.year ?? ''} placeholder="Rok"
+                            onBlur={e => { const v = e.target.value ? Number(e.target.value) : null; if (v !== d.year) patchDoc(d.id, { year: v }) }} />
+                        </div>
+                      </details>
                     </div>
                     <div className="flex items-center gap-1">
                       {d.file_path && (
@@ -598,7 +681,7 @@ function PersonalTaxes() {
             <CardDescription>Zeznania zapisane tutaj oraz wgrane zeznania i UPO z poprzednich lat (np. pobrane z e-Urzędu Skarbowego).</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {historyYears.length === 0 && <p className="text-sm text-muted-foreground">Brak zeznań. Zacznij od zakładki „Moje zeznanie” albo wgraj poprzednie zeznania w „PIT-11 i dokumenty”.</p>}
+            {historyYears.length === 0 && <p className="text-sm text-muted-foreground">Brak zeznań. Zacznij od zakładki „Moje zeznanie” albo wgraj poprzednie zeznania w „Dokumenty i UPO”.</p>}
             {historyYears.map(y => (
               <div key={y} className="space-y-2">
                 <p className="text-sm font-semibold">{y}</p>
@@ -610,12 +693,17 @@ function PersonalTaxes() {
                 ))}
                 {(data?.documents ?? []).filter(d => d.year === y && (d.kind === 'ZEZNANIE' || d.kind === 'UPO')).map(d => (
                   <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-dashed p-2 text-sm">
-                    <span><Badge variant="secondary" className="mr-1.5">{d.kind === 'UPO' ? 'UPO' : d.extracted?.form ?? 'Zeznanie'}</Badge>
-                      wgrane{d.extracted?.refund ? ` · zwrot ${pln(d.extracted.refund)}` : d.extracted?.to_pay ? ` · do zapłaty ${pln(d.extracted.to_pay)}` : ''}
+                    <span><Badge variant="secondary" className="mr-1.5">{d.kind === 'UPO' ? `UPO${d.extracted?.form ? ` ${d.extracted.form}` : ''}` : d.extracted?.form ?? 'Zeznanie'}</Badge>
+                      {d.extracted?.correction ? 'korekta · ' : ''}wgrane{d.extracted?.filed_at ? ` (złożone ${d.extracted.filed_at})` : ''}{d.extracted?.refund ? ` · zwrot ${pln(d.extracted.refund)}` : d.extracted?.to_pay ? ` · do zapłaty ${pln(d.extracted.to_pay)}` : ''}
                       {d.extracted?.upo_number ? ` · UPO ${d.extracted.upo_number}` : ''}</span>
                     {d.file_path && <a className="text-xs text-primary hover:underline" href={`/api/files/${d.file_path}`} target="_blank" rel="noreferrer">Otwórz</a>}
                   </div>
                 ))}
+                {(data?.documents ?? []).some(d => d.year === y && d.kind === 'ZEZNANIE') && !(data?.documents ?? []).some(d => d.year === y && d.kind === 'UPO') && (
+                  <p className="rounded-md bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+                    Brakuje UPO do zeznania za {y}. Pobierz je w Twój e-PIT: Złożone dokumenty → {y} → Podgląd → UPO, i <button type="button" className="underline" onClick={() => setTab('dokumenty')}>wgraj tutaj</button>.
+                  </p>
+                )}
               </div>
             ))}
           </CardContent>
@@ -626,7 +714,7 @@ function PersonalTaxes() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Jak pobrać PIT-11 i poprzednie zeznania z e-Urzędu Skarbowego</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Jak pobrać zeznania, UPO i PIT-11 z e-Urzędu Skarbowego</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <ol className="list-decimal space-y-2 pl-5">
@@ -635,14 +723,30 @@ function PersonalTaxes() {
                   Po lewej stronie zobaczysz menu z trzema pozycjami:
                   <div className="my-2 overflow-hidden rounded-lg border bg-card text-xs">
                     <div className="border-b px-3 py-2 text-muted-foreground">Złóż PIT <span className="ml-1">– tu urząd składa zeznanie za Ciebie (nie musisz tu wchodzić)</span></div>
-                    <div className="border-b bg-primary/5 px-3 py-2"><strong>Złożone dokumenty</strong> <span className="text-muted-foreground">– Twoje poprzednie zeznania i UPO</span></div>
+                    <div className="border-b bg-primary/5 px-3 py-2"><strong>Złożone dokumenty</strong> <span className="text-muted-foreground">– Twoje zeznania (każdy rodzaj PIT, także korekty) i UPO</span></div>
                     <div className="bg-primary/5 px-3 py-2"><strong>Dane źródłowe</strong> <span className="text-muted-foreground">– PIT-11 od pracodawców, PIT-11A z ZUS, PIT-8C z giełdy</span></div>
                   </div>
                 </li>
-                <li>Kliknij <strong>Dane źródłowe</strong>, wybierz rok i przy każdej informacji (PIT-11, PIT-11A, PIT-8C) kliknij „Pobierz” (PDF).</li>
-                <li>Kliknij <strong>Złożone dokumenty</strong> i pobierz poprzednie zeznania razem z UPO. Przydadzą się do historii i do przyszłej wysyłki z naszej aplikacji.</li>
-                <li>Wgraj pliki tutaj w zakładce <button type="button" className="text-primary hover:underline" onClick={() => setTab('dokumenty')}>PIT-11 i dokumenty</button>. MiSKA odczyta kwoty.</li>
-                <li>W „Moje zeznanie” kliknij „Podstaw z PIT-11”, sprawdź wynik i zapisz.</li>
+                <li>
+                  Kliknij <strong>Złożone dokumenty</strong>. U góry są zakładki z latami (np. 2025, 2024, 2023… i Archiwum). Dla każdego roku:
+                  <div className="my-2 space-y-1.5 rounded-lg border bg-card p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span><strong>PIT-28</strong> <span className="ml-1 rounded bg-muted px-1.5 py-0.5">Korekta zeznania</span></span>
+                      <span className="text-muted-foreground">Z zeznania wynika kwota do zapłaty…</span>
+                    </div>
+                    <p className="text-muted-foreground">rozwiń strzałką po prawej, potem:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="rounded border px-2 py-1 text-muted-foreground">Zapłać online</span>
+                      <span className="rounded border-2 border-primary px-2 py-1 font-semibold text-primary">Podgląd ▾</span>
+                      <span className="rounded border px-2 py-1 text-muted-foreground">Złóż korektę</span>
+                    </div>
+                  </div>
+                  W menu <strong>Podgląd</strong> pobierz <strong>zeznanie</strong> oraz <strong>UPO</strong>. Zrób to dla każdego zeznania i każdego roku, także dla korekt.
+                </li>
+                <li className="font-medium">Pamiętaj o UPO. To dowód, że zeznanie dotarło do urzędu, a dane z niego przydadzą się przy wysyłce kolejnego zeznania.</li>
+                <li>Kliknij <strong>Dane źródłowe</strong>, wybierz rok i przy każdej informacji (PIT-11, PIT-11A, PIT-8C) kliknij „Pobierz”.</li>
+                <li>Wgraj wszystkie pliki w zakładce <button type="button" className="text-primary hover:underline" onClick={() => setTab('dokumenty')}>Dokumenty</button>. Nie musisz ich opisywać: MiSKA sama rozpozna rodzaj PIT-u, rok, korektę i kwotę do zapłaty albo zwrotu, a zeznania z UPO trafią do historii.</li>
+                <li>W „Moje zeznanie” zobaczysz podpowiedź, jaki formularz złożyć w tym roku (zwykle ten sam co rok temu). Jeśli nic nie rozpoznamy, wybierz formularz z listy.</li>
               </ol>
               <Button asChild variant="outline" size="sm">
                 <a href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" /> Otwórz e-Urząd Skarbowy</a>

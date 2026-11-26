@@ -4,7 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { readPersonalDoc } from '@/lib/personal/ai'
-import { DOC_KINDS, kindFromFileName, type DocKind } from '@/lib/personal/docs'
+import { DOC_KINDS, kindFromFileName, normalizeForm, type DocKind } from '@/lib/personal/docs'
 
 export const maxDuration = 120
 export const dynamic = 'force-dynamic'
@@ -89,4 +89,34 @@ export async function DELETE(request: NextRequest) {
   const { error } = await supabase.from('personal_tax_documents').delete().eq('id', id).eq('user_id', u.user.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
+}
+
+/**
+ * PATCH { id, kind?, form?, year? } – poprawka, gdy MiSKA źle rozpoznała dokument
+ * (np. użytkownik wybiera z listy, jaki to PIT).
+ */
+export async function PATCH(request: NextRequest) {
+  const u = await requireUser()
+  if (u.error) return u.error
+  const body = (await request.json().catch(() => ({}))) as { id?: string; kind?: string; form?: string | null; year?: number | null }
+  const supabase = createServiceRoleClient()
+  const { data: doc } = await supabase.from('personal_tax_documents').select('id, extracted').eq('id', body.id ?? '').eq('user_id', u.user.id).maybeSingle()
+  if (!doc) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  const patch: Record<string, unknown> = {}
+  if (body.kind !== undefined) {
+    if (!(DOC_KINDS as readonly string[]).includes(body.kind)) return NextResponse.json({ error: 'Nieznany rodzaj dokumentu' }, { status: 400 })
+    patch.kind = body.kind
+  }
+  if (body.year !== undefined) {
+    const y = body.year === null ? null : Number(body.year)
+    if (y !== null && !(Number.isInteger(y) && y >= 2000 && y <= 2100)) return NextResponse.json({ error: 'Nieprawidłowy rok' }, { status: 400 })
+    patch.year = y
+  }
+  if (body.form !== undefined) {
+    patch.extracted = { ...((doc.extracted as Record<string, unknown>) ?? {}), form: normalizeForm(body.form) }
+  }
+  if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+  const { data, error } = await supabase.from('personal_tax_documents').update(patch).eq('id', doc.id).eq('user_id', u.user.id).select('*').single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true, document: data })
 }
