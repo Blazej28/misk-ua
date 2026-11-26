@@ -12,6 +12,7 @@ const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|
 const PUBLIC_BY_DESIGN = new Set([
   'auth/logout',
   'auth/register',
+  'auth/check-nip', // formularz rejestracji: tylko tak/nie, bez nazwy firmy; próby trafiają do dziennika
   'auth/verify-password', // wyłączony (410)
   'company-by-nip', // dane z rejestru do formularza rejestracji
   'company/lookup-nip', // dane z rejestru

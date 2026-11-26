@@ -63,7 +63,7 @@ describe('NIP firmy, która już jest w systemie', () => {
     expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_id: 'B' })
   })
 
-  it('rejestracja z cudzym NIP bez wyboru: bez błędu, bez konta, informacja + wpis dla superadmina', async () => {
+  it('rejestracja z cudzym NIP: bez błędu, bez konta, automatyczne zgłoszenie do właściciela i superadmina', async () => {
     me = null
     const { POST } = await import('@/app/api/auth/register/route')
     const res = await POST(
@@ -76,6 +76,31 @@ describe('NIP firmy, która już jest w systemie', () => {
     expect(inserts.some(i => i.table === 'users')).toBe(false)
     expect(inserts.some(i => i.table === 'company_invitations')).toBe(false)
     expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_nip: '1234567890' })
+    expect(json.notified).toBe(true)
+    expect(inserts.some(i => i.table === 'client_notifications' && i.row.company_id === 'B')).toBe(true)
+  })
+
+  it('sprawdzenie NIP w formularzu: zgłoszenie z IP i urządzeniem, bez nazwy firmy', async () => {
+    const { POST } = await import('@/app/api/auth/check-nip/route')
+    const req = new NextRequest(new URL('/api/auth/check-nip', 'https://x'), {
+      method: 'POST',
+      body: JSON.stringify({ nip: '1234567890', name: 'Pracownik', email: 'p@x.pl', phone: '+48500100200' }),
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7, 10.0.0.1', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0' },
+    })
+    const res = await POST(req)
+    const json = await res.json()
+    expect(json).toMatchObject({ exists: true, notified: true })
+    expect(JSON.stringify(json)).not.toContain('TASK')
+    const ev = inserts.find(i => i.table === 'company_admin_events')
+    expect(ev?.row.details).toMatchObject({ email: 'p@x.pl', phone: '+48500100200', ip: '203.0.113.7', device: 'Chrome, Windows' })
+    expect(inserts.some(i => i.table === 'users' || i.table === 'company_users')).toBe(false)
+  })
+
+  it('sprawdzenie wolnego NIP: exists=false i nic nie zapisuje', async () => {
+    const { POST } = await import('@/app/api/auth/check-nip/route')
+    const res = await POST(post('/api/auth/check-nip', { nip: '9999999999' }))
+    expect(await res.json()).toMatchObject({ exists: false })
+    expect(inserts).toHaveLength(0)
   })
 
   it('rejestracja z cudzym NIP i przyciskiem „wyślij prośbę”: konto bez firmy + prośba, bez company_users', async () => {

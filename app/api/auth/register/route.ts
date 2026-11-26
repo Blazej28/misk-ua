@@ -4,7 +4,7 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
-import { findCompanyByNip, reportNipAttempt, requestJoinCompany } from '@/lib/join-request'
+import { findCompanyByNip, handleSignupNipAttempt, reportNipAttempt, requestMeta, requestJoinCompany } from '@/lib/join-request'
 
 export async function POST(request: NextRequest) {
   try {
@@ -80,19 +80,24 @@ export async function POST(request: NextRequest) {
     const cleanNip = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : ''
     const existingCompany = cleanNip ? await findCompanyByNip(cleanNip) : null
 
-    // Bez świadomego wyboru nie zakładamy konta: pokazujemy informację i dwie drogi
-    // (prośba do właściciela albo rejestracja na inny NIP). Próba trafia do superadmina.
+    // NIP należy do firmy z systemu: konta nie zakładamy i nie dajemy dostępu do jej danych.
+    // Automatycznie: zgłoszenie do właściciela (czy chce dodać tę osobę) i do superadmina.
     if (existingCompany && existingNipAction !== 'request') {
-      await reportNipAttempt({
-        company: existingCompany,
-        nip: cleanNip,
-        name: typeof name === 'string' ? name : null,
-        email: typeof email === 'string' ? email : null,
-        source: 'register',
-        joinRequested: false,
-      }).catch(e => console.error('[register] nip attempt:', (e as Error).message))
+      const { notified } = await handleSignupNipAttempt(
+        existingCompany,
+        cleanNip,
+        {
+          name: typeof name === 'string' ? name : null,
+          email: typeof email === 'string' ? email : null,
+          phone: typeof phone === 'string' ? phone : null,
+        },
+        requestMeta(request),
+      ).catch(e => {
+        console.error('[register] nip attempt:', (e as Error).message)
+        return { notified: false }
+      })
       // nazwy firmy nie zdradzamy osobie bez konta – wystarczy NIP
-      return NextResponse.json({ success: false, nipExists: true, nip: cleanNip })
+      return NextResponse.json({ success: false, nipExists: true, nip: cleanNip, notified })
     }
 
     // Validate referral code if provided
@@ -331,7 +336,7 @@ export async function POST(request: NextRequest) {
     if (existingCompany) {
       const jr = await requestJoinCompany(existingCompany, { id: newUser.id, name: newUser.name ?? name, email: newUser.email ?? email })
       joinRequest = { company: existingCompany.name, status: jr.status }
-      await reportNipAttempt({
+      await reportNipAttempt({ meta: requestMeta(request), phone: typeof phone === "string" ? phone : null,
         company: existingCompany,
         nip: cleanNip,
         name: newUser.name ?? name,

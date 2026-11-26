@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
-import { findCompanyByNip, reportNipAttempt } from '@/lib/join-request'
+import { findCompanyByNip, reportNipAttempt, requestMeta } from '@/lib/join-request'
 
 // GET /api/companies - pobierz firmy użytkownika
 export async function GET(request: NextRequest) {
@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
       if (mine && mine.length > 0) {
         return NextResponse.json({ success: false, error: 'Masz już dostęp do tej firmy' }, { status: 409 })
       }
-      await reportNipAttempt({
+      await reportNipAttempt({ meta: requestMeta(request),
         company: existingCompany, nip: String(nip).replace(/\D/g, ''), name: __s.user.name, email: __s.user.email,
         userId: __s.user.id, source: 'add_company', joinRequested: false,
       }).catch(() => undefined)

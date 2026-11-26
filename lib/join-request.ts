@@ -149,62 +149,197 @@ export async function notifyOwnersAboutJoinRequest(
   }
 }
 
-/**
- * Próba użycia NIP-u firmy, która już jest w systemie (rejestracja albo dodanie firmy).
- * Każda próba trafia do dziennika (company_admin_events) i do superadmina (e-mail + push),
- * także gdy osoba nie wysłała prośby i nic dalej nie zrobiła.
- * Ten sam adres + NIP: najwyżej jeden e-mail na godzinę (bez spamu z powtarzanych prób).
- */
-export async function reportNipAttempt(opts: {
+/** Skąd przyszła próba: IP i przeglądarka/urządzenie (do dziennika bezpieczeństwa). */
+export interface AttemptMeta {
+  ip: string | null
+  userAgent: string | null
+}
+
+export function requestMeta(req: Request): AttemptMeta {
+  const h = req.headers
+  const ip = (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || null
+  const ua = h.get('user-agent')
+  return { ip: ip ? ip.slice(0, 64) : null, userAgent: ua ? ua.slice(0, 300) : null }
+}
+
+/** Krótki opis urządzenia z user-agenta, np. „Chrome, Windows”. */
+export function describeDevice(ua: string | null | undefined): string {
+  if (!ua) return 'nieznane urządzenie'
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'przeglądarka'
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'system nieznany'
+  return `${browser}, ${os}`
+}
+
+export interface NipAttempt {
   company: { id: string; name: string }
   nip: string
   name: string | null
   email: string | null
+  phone?: string | null
+  message?: string | null
   userId?: string | null
   source: 'register' | 'add_company'
   joinRequested: boolean
-}) {
+  meta?: AttemptMeta | null
+}
+
+/** Treść „kto, kiedy, skąd” – ta sama dla właściciela i superadmina. */
+export function attemptDetailsText(a: NipAttempt, at = new Date()): string {
+  const when = at.toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' })
+  return [
+    `Kto: ${a.name ?? 'nie podano'}`,
+    `E-mail: ${a.email ?? 'nie podano'}`,
+    `Telefon: ${a.phone || 'nie podano'}`,
+    `Kiedy: ${when}`,
+    `Firma: ${a.company.name}, NIP ${a.nip}`,
+    `Gdzie: ${a.source === 'register' ? 'formularz rejestracji' : 'dodawanie firmy w panelu (zalogowany)'}`,
+    `IP: ${a.meta?.ip ?? 'nieznane'}`,
+    `Urządzenie: ${describeDevice(a.meta?.userAgent)}`,
+    a.message ? `Wiadomość: ${a.message}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * Próba użycia NIP-u firmy, która już jest w systemie (rejestracja albo dodanie firmy).
+ * Zabezpieczenie przed przejęciem firmy: każda próba trafia do dziennika (company_admin_events,
+ * z e-mailem, telefonem, IP i urządzeniem) i do superadmina (e-mail + push).
+ * Ten sam adres + NIP: najwyżej jeden e-mail na godzinę; ponad 10 prób na firmę w godzinę – tylko dziennik.
+ */
+export async function reportNipAttempt(a: NipAttempt): Promise<{ repeated: boolean; flood: boolean }> {
   const supabase = createServiceRoleClient()
-  const email = (opts.email ?? '').trim().toLowerCase() || null
+  const email = (a.email ?? '').trim().toLowerCase() || null
   const since = new Date(Date.now() - 3600_000).toISOString()
   const { data: recent } = await supabase
     .from('company_admin_events')
     .select('id, details')
-    .eq('company_id', opts.company.id)
+    .eq('company_id', a.company.id)
     .eq('action', 'nip_attempt')
     .gte('created_at', since)
-    .limit(20)
-  const repeated = (recent ?? []).some(
-    r => (r.details as { email?: string; join_requested?: boolean } | null)?.email === email &&
-      (r.details as { join_requested?: boolean } | null)?.join_requested === opts.joinRequested,
-  )
+    .limit(50)
+  const flood = (recent ?? []).length >= 10
+  const repeated = (recent ?? []).some(r => {
+    const d = r.details as { email?: string; join_requested?: boolean } | null
+    return d?.email === email && d?.join_requested === a.joinRequested
+  })
 
   const { error } = await supabase.from('company_admin_events').insert({
-    company_id: opts.company.id,
-    company_name: opts.company.name,
-    company_nip: opts.nip,
+    company_id: a.company.id,
+    company_name: a.company.name,
+    company_nip: a.nip,
     action: 'nip_attempt',
-    actor_id: opts.userId ?? null,
-    actor_name: opts.name,
-    details: { email, source: opts.source, join_requested: opts.joinRequested },
+    actor_id: a.userId ?? null,
+    actor_name: a.name,
+    details: {
+      email,
+      phone: a.phone || null,
+      message: a.message || null,
+      source: a.source,
+      join_requested: a.joinRequested,
+      ip: a.meta?.ip ?? null,
+      user_agent: a.meta?.userAgent ?? null,
+      device: describeDevice(a.meta?.userAgent),
+    },
   })
   if (error) console.error('[nip-attempt] dziennik:', error.message)
-  if (repeated) return
+  if (repeated || flood) return { repeated, flood }
 
   const { data: admins } = await supabase.from('users').select('id, email').eq('role', 'super_admin').limit(10)
-  const who = `${opts.name ?? 'Ktoś'}${email ? ` (${email})` : ''}`
-  const where = opts.source === 'register' ? 'przy rejestracji' : 'przy dodawaniu firmy'
-  const title = opts.joinRequested
-    ? `Prośba o dołączenie: NIP ${opts.nip}`
-    : `Próba użycia istniejącego NIP ${opts.nip}`
+  const who = `${a.name ?? 'Ktoś'}${email ? ` (${email})` : ''}`
+  const title = `Próba dołączenia do firmy: NIP ${a.nip}`
   const text =
-    `${who} podał(a) ${where} NIP ${opts.nip}, który należy już do firmy ${opts.company.name}.\n\n` +
-    (opts.joinRequested
-      ? 'Osoba wysłała prośbę o dołączenie. Właściciel firmy dostał powiadomienie i sam zdecyduje.'
-      : 'Osoba nie wysłała (jeszcze) prośby o dołączenie. Nie ma dostępu do danych tej firmy.')
-  const to = (admins ?? []).map(a => a.email as string).filter(Boolean)
+    `Ktoś podał NIP firmy, która już jest w systemie. Nie dostał dostępu do jej danych.\n\n` +
+    attemptDetailsText({ ...a, email }) +
+    `\n\n${a.joinRequested ? 'Właściciel firmy dostał pytanie, czy chce dodać tę osobę.' : 'Osoba nie wysłała prośby o dołączenie.'}` +
+    `\nWszystkie próby: panel superadmina → „Próby NIP”.`
+  const to = (admins ?? []).map(x => x.email as string).filter(Boolean)
   await trySendEmail(to, title, text, { label: 'Otwórz panel superadmina', url: `${appUrl()}/nimda` })
   await Promise.all(
-    (admins ?? []).map(a => sendPushToUser(a.id as string, { title, body: `${who}: ${opts.company.name}`, url: '/nimda', tag: 'nip-attempt' }).catch(() => 0)),
+    (admins ?? []).map(x => sendPushToUser(x.id as string, { title, body: `${who}: ${a.company.name}`, url: '/nimda', tag: 'nip-attempt' }).catch(() => 0)),
   )
+  return { repeated, flood }
+}
+
+/**
+ * Rejestracja: osoba (jeszcze bez konta) podała NIP firmy z systemu. Właściciel dostaje pytanie,
+ * czy chce ją dodać – jeśli tak, wysyła zaproszenie na jej adres w „Użytkownicy i uprawnienia”.
+ * Osoba nie dostaje żadnego dostępu ani nazwy firmy.
+ */
+export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
+  const supabase = createServiceRoleClient()
+  const company = a.company
+  const name = a.name ?? 'Ktoś'
+  const email = a.email ?? ''
+  const owners = await ownersOf(company.id)
+  const link = '/users'
+  const title = `Ktoś chce dołączyć do firmy: ${name}`
+  const text =
+    `Ktoś zakłada konto i podał NIP Twojej firmy ${company.name}. Ta osoba NIE ma dostępu do danych firmy.\n\n` +
+    attemptDetailsText(a) +
+    `\n\nCzy chcesz ją dodać? Jeśli tak, wyślij zaproszenie na adres ${email} w „Użytkownicy i uprawnienia” i wybierz rolę. ` +
+    `Jeśli jej nie znasz albo to podejrzana próba, nic nie rób – superadmin też dostał tę informację.`
+
+  const { error: nErr } = await supabase.from('client_notifications').insert({
+    company_id: company.id,
+    title,
+    body: text,
+    type: 'system',
+    status: 'unread',
+    metadata: { kind: 'signup_nip_attempt', email, link },
+  })
+  if (nErr) console.error('[signup-attempt] dzwonek:', nErr.message)
+
+  const ownerEmails = [...new Set(owners.map(o => o.email).filter((e): e is string => !!e))]
+  const to = ownerEmails.length > 0 ? ownerEmails : await teamManagerEmails(company.id)
+  await trySendEmail(to, `${name} chce dołączyć do firmy ${company.name}`, text, {
+    label: 'Zaproś tę osobę',
+    url: `${appUrl()}${link}`,
+  })
+  await Promise.all(
+    owners.map(o =>
+      sendPushToUser(o.id, { title, body: `${name} (${email}) podał(a) NIP ${company.name}`, url: link, tag: 'signup-attempt' }).catch(() => 0),
+    ),
+  )
+  if (twilioConfigured()) {
+    for (const o of owners) {
+      if (!o.phone || !(await sessionOpen(o.phone))) continue
+      await sendWhatsAppText({
+        to: o.phone,
+        body: `${name} (${email}) zakłada konto z NIP-em firmy ${company.name}. Bez Twojej zgody nie widzi danych. Chcesz dodać? ${appUrl()}${link}`,
+        companyId: company.id,
+        companyName: company.name,
+      })
+    }
+  }
+}
+
+/**
+ * Formularz rejestracji: podany NIP należy do firmy z systemu. Konta nie zakładamy.
+ * Automatycznie: wpis w dzienniku + superadmin + pytanie do właściciela, czy chce dodać tę osobę
+ * (tylko gdy jest imię i poprawny e-mail; bez spamu przy powtórkach i zalewie prób).
+ */
+export async function handleSignupNipAttempt(
+  company: { id: string; name: string },
+  nip: string,
+  person: { name: string | null; email: string | null; phone: string | null },
+  meta: AttemptMeta,
+): Promise<{ notified: boolean }> {
+  const email = (person.email ?? '').trim().toLowerCase()
+  const name = (person.name ?? '').trim().slice(0, 120)
+  const hasContact = !!name && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  const attempt: NipAttempt = {
+    company,
+    nip,
+    name: name || null,
+    email: email || null,
+    phone: (person.phone ?? '').trim().slice(0, 40) || null,
+    source: 'register',
+    joinRequested: hasContact,
+    meta,
+  }
+  const { repeated, flood } = await reportNipAttempt(attempt)
+  if (!hasContact) return { notified: false }
+  if (!repeated && !flood) await notifyOwnersAboutSignupAttempt(attempt)
+  return { notified: true }
 }

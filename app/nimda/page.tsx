@@ -10,6 +10,7 @@ import {
   Pause, Play, Bell, Key, AlertCircle, Archive,
   Receipt, MousePointerClick, MessagesSquare,
   UserCheck,
+  ShieldAlert,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,7 @@ import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
+import { NipAttemptsPanel } from '@/components/nimda/nip-attempts-panel'
 import { TeamManager } from '@/components/team/team-manager'
 import { ConfirmationDialog, type ConfirmationState, initialConfirmationState, type ConfirmationVariant } from '@/components/nimda/confirmation-dialog'
 
@@ -95,6 +97,7 @@ export default function NimdaPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('companies')
   const [deletedCount, setDeletedCount] = useState(0)
+  const [nipAttempts24h, setNipAttempts24h] = useState(0)
   const [teamCompany, setTeamCompany] = useState<{ id: string; name: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState<'problems' | 'name' | 'newest' | 'most-problems'>('problems')
@@ -1308,6 +1311,13 @@ export default function NimdaPage() {
               <span className="ml-2 rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-300">{deletedCount}</span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="nip-attempts" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
+            <ShieldAlert className="h-4 w-4 mr-2" />
+            Próby NIP
+            {nipAttempts24h > 0 && (
+              <span className="ml-2 rounded-full bg-red-500/20 px-1.5 text-xs text-red-300">{nipAttempts24h}</span>
+            )}
+          </TabsTrigger>
         </TabsList>
 
         <Dialog open={!!teamCompany} onOpenChange={o => !o && setTeamCompany(null)}>
@@ -1319,6 +1329,10 @@ export default function NimdaPage() {
             {teamCompany && <TeamManager companyId={teamCompany.id} />}
           </DialogContent>
         </Dialog>
+
+        <TabsContent value="nip-attempts" className="space-y-4" forceMount hidden={activeTab !== 'nip-attempts'}>
+          <NipAttemptsPanel onCount={setNipAttempts24h} />
+        </TabsContent>
 
         <TabsContent value="deleted" className="space-y-4" forceMount hidden={activeTab !== 'deleted'}>
           <DeletedCompaniesPanel onChanged={setDeletedCount} />

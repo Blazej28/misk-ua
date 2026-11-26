@@ -3,7 +3,7 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
-import { findCompanyByNip, reportNipAttempt } from '@/lib/join-request'
+import { findCompanyByNip, reportNipAttempt, requestMeta } from '@/lib/join-request'
 
 interface CreateCompanyRequest {
   name: string
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
         }, { status: 409 })
       }
       // Bez dostępu do danych tej firmy. Prośbę o dołączenie osoba wysyła świadomie (przycisk w oknie).
-      await reportNipAttempt({
+      await reportNipAttempt({ meta: requestMeta(request),
         company: existingCompany, nip: cleanNip, name: user.name, email: user.email, userId: user.id,
         source: 'add_company', joinRequested: false,
       }).catch(e => console.error('[company] nip attempt:', (e as Error).message))

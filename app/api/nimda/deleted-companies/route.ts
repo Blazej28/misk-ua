@@ -42,6 +42,7 @@ export async function GET() {
     supabase
       .from('company_admin_events')
       .select('id, company_id, company_name, company_nip, action, actor_name, details, created_at')
+      .in('action', ['deleted', 'restored', 'retention_set', 'purged'])
       .order('created_at', { ascending: false })
       .limit(100),
   ])
