@@ -1,14 +1,10 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { COMPANY } from '@/lib/company/info'
-import s from './o-nas.module.css'
-
-const bricolage = Bricolage_Grotesque({ subsets: ['latin', 'latin-ext'], weight: ['500', '700', '800'], variable: '--font-bricolage', display: 'swap' })
-const plex = IBM_Plex_Sans({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600'], variable: '--font-plex', display: 'swap' })
-const plexMono = IBM_Plex_Mono({ subsets: ['latin', 'latin-ext'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' })
+import s from '@/components/public-site/site.module.css'
+import { siteFonts } from '@/components/public-site/fonts'
 
 export const metadata: Metadata = {
   title: 'O nas – V TASK sp. z o.o. | Moja Super Księgowa',
@@ -48,7 +44,7 @@ const BOARD = [
 
 export default function AboutPage() {
   return (
-    <div className={`${s.page} ${bricolage.variable} ${plex.variable} ${plexMono.variable}`}>
+    <div className={`${s.page} ${siteFonts}`}>
       <header className={s.header}>
         <div className={s.wrap}>
           <Link href="/welcome" className={s.logo} aria-label="Strona główna MiSKA">
