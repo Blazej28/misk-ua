@@ -21,6 +21,8 @@ import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { matchesSearch } from '@/lib/search-text'
 import { PRICE_UNITS, parsePriceLine, type CatalogProduct } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { CostingPercentFields, useCostingSettings } from '@/components/invoicing/costing-panel'
+import { calcCosting, catalogPrice, hasCatalogCosts, type OfferCosting } from '@/lib/invoicing/costing'
 
 const NO_CATEGORY = 'Bez kategorii'
 
@@ -33,7 +35,11 @@ const EMPTY = {
   net_price: '',
   vat_rate: '8',
   active: true,
+  cost_base_material: '',
+  cost_aux_material: '',
+  cost_labor: '',
 }
+const s0 = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v)))
 
 const money = (v: number | string) => Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -52,6 +58,33 @@ export default function PriceListPage() {
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [pasteVat, setPasteVat] = useState('8')
+  // Kalkulacja cen z kosztów (cennik robocizny, tylko firmy z włączoną kalkulacją)
+  const costingSettings = useCostingSettings(companyId)
+  const costing = costingSettings.settings
+  const [costingDraft, setCostingDraft] = useState<OfferCosting | null>(null)
+  const [costingSaving, setCostingSaving] = useState(false)
+  useEffect(() => setCostingDraft(costing), [costing])
+  const costingChanged =
+    !!costing && !!costingDraft && (costing.waste_pct !== costingDraft.waste_pct || costing.overhead_pct !== costingDraft.overhead_pct || costing.profit_pct !== costingDraft.profit_pct)
+  const saveCosting = async (reprice: boolean) => {
+    if (!costingDraft) return
+    setCostingSaving(true)
+    try {
+      const r = await api<{ settings: OfferCosting; repriced: number }>('/api/invoicing/costing', {
+        method: 'PUT',
+        body: JSON.stringify({ company_id: companyId, ...costingDraft, reprice }),
+      })
+      costingSettings.setSettings(r.settings)
+      toast.success(reprice ? `Zapisano. Nowe ceny w cenniku: ${r.repriced}` : 'Zapisano procenty kalkulacji')
+      if (reprice) await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setCostingSaving(false)
+    }
+  }
+  const formHasCosts = !!costing && [form.cost_base_material, form.cost_aux_material, form.cost_labor].some(v => v.trim() !== '')
+  const formPrice = formHasCosts && costing ? catalogPrice(form, costing) : null
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -107,6 +140,9 @@ export default function PriceListPage() {
       net_price: String(p.net_price),
       vat_rate: p.vat_rate,
       active: p.active,
+      cost_base_material: s0(p.cost_base_material),
+      cost_aux_material: s0(p.cost_aux_material),
+      cost_labor: s0(p.cost_labor),
     })
     setOpen(true)
   }
@@ -115,10 +151,13 @@ export default function PriceListPage() {
     if (!form.name.trim()) return toast.error('Podaj nazwę usługi')
     setSaving(true)
     try {
+      // Bez kalkulacji w firmie nie wysyłamy pól kosztów; z kalkulacją cena netto = wynik wzoru
+      const { cost_base_material, cost_aux_material, cost_labor, ...plain } = form
+      const payload = costing ? { ...plain, cost_base_material, cost_aux_material, cost_labor, ...(formPrice !== null ? { net_price: String(formPrice) } : {}) } : plain
       if (editId) {
-        await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(form) })
+        await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) })
       } else {
-        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...form, company_id: companyId, currency: 'PLN' }) })
+        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...payload, company_id: companyId, currency: 'PLN' }) })
       }
       toast.success(editId ? 'Zapisano zmiany' : 'Dodano do cennika')
       setOpen(false)
@@ -225,6 +264,31 @@ export default function PriceListPage() {
         </label>
       </div>
 
+      {costing && costingDraft && (
+        <Card className="border-primary/30">
+          <CardContent className="space-y-3 p-4">
+            <div>
+              <h2 className="font-semibold">Kalkulacja cen z kosztów</h2>
+              <p className="text-sm text-muted-foreground">
+                Cena netto pozycji z rozpisanymi kosztami = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe firmy i zysk. Te
+                procenty są domyślne dla nowych ofert; w ofercie zmienisz je dla całej oferty albo pozycji.
+              </p>
+            </div>
+            <CostingPercentFields companyId={companyId} value={costingDraft} onChange={setCostingDraft} />
+            {costingChanged && (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={costingSaving} onClick={() => saveCosting(false)}>
+                  Zapisz procenty
+                </Button>
+                <Button size="sm" disabled={costingSaving} onClick={() => saveCosting(true)}>
+                  {costingSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz i przelicz ceny w cenniku
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {products === null ? (
         <div className="flex justify-center p-10">
           <Loader2 className="h-6 w-6 animate-spin" />
@@ -262,6 +326,8 @@ export default function PriceListPage() {
                     <TableRow>
                       <TableHead>Usługa</TableHead>
                       <TableHead>J.m.</TableHead>
+                      {costing && <TableHead className="text-right">Mat. pomocn. / robocizna</TableHead>}
+                      {costing && <TableHead className="text-right">Zysk</TableHead>}
                       <TableHead className="text-right">Cena netto</TableHead>
                       <TableHead>VAT</TableHead>
                       <TableHead className="text-right">Cena brutto</TableHead>
@@ -283,6 +349,30 @@ export default function PriceListPage() {
                             )}
                           </TableCell>
                           <TableCell>{p.unit}</TableCell>
+                          {costing && (
+                            <TableCell className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
+                              {hasCatalogCosts(p) ? (
+                                <>
+                                  {Number(p.cost_base_material) > 0 && <div>podst. {money(p.cost_base_material ?? 0)}</div>}
+                                  <div>
+                                    {money(p.cost_aux_material ?? 0)} / {money(p.cost_labor ?? 0)}
+                                  </div>
+                                </>
+                              ) : (
+                                '—'
+                              )}
+                            </TableCell>
+                          )}
+                          {costing && (
+                            <TableCell className="whitespace-nowrap text-right text-xs tabular-nums">
+                              {hasCatalogCosts(p)
+                                ? money(
+                                    Number(p.net_price) -
+                                      calcCosting({ base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }, costing).cost,
+                                  )
+                                : '—'}
+                            </TableCell>
+                          )}
                           <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
                             {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
                           </TableCell>
@@ -337,9 +427,32 @@ export default function PriceListPage() {
                 <Label>Jednostka</Label>
                 <Input list="price-units" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} />
               </div>
+              {costing && (
+                <div className="col-span-2 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Mat. podstawowy</Label>
+                    <Input inputMode="decimal" value={form.cost_base_material} placeholder="w ofercie" onChange={e => setForm({ ...form, cost_base_material: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Mat. pomocniczy</Label>
+                    <Input inputMode="decimal" value={form.cost_aux_material} placeholder="0" onChange={e => setForm({ ...form, cost_aux_material: e.target.value })} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Robocizna (wypłata)</Label>
+                    <Input inputMode="decimal" value={form.cost_labor} placeholder="0" onChange={e => setForm({ ...form, cost_labor: e.target.value })} />
+                  </div>
+                  <p className="col-span-3 text-[11px] text-muted-foreground">
+                    Za jednostkę, netto. Z kosztami cena liczy się sama ({costing.waste_pct}% straty i transport, {costing.overhead_pct}% koszty stałe, {costing.profit_pct}% zysk).
+                  </p>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label>Cena netto (zł)</Label>
-                <Input inputMode="decimal" value={form.net_price} placeholder="0,00" onChange={e => setForm({ ...form, net_price: e.target.value })} />
+                {formPrice !== null ? (
+                  <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm font-medium tabular-nums">{money(formPrice)}</div>
+                ) : (
+                  <Input inputMode="decimal" value={form.net_price} placeholder="0,00" onChange={e => setForm({ ...form, net_price: e.target.value })} />
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Stawka VAT</Label>

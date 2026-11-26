@@ -1,5 +1,6 @@
 import { calcInvoice, num, round2 } from './calc'
 import { isVatRateCode } from './vat'
+import { calcCosting, cleanItemCosting, cleanOfferCosting, type ItemCosting, type OfferCosting } from './costing'
 
 /** Pozycja oferty (zapisana w sales_offers.items). Cena zawsze netto. */
 export interface OfferItem {
@@ -11,6 +12,8 @@ export interface OfferItem {
   unit_price: string
   discount_pct: string
   vat_rate: string
+  /** Kalkulacja z kosztów (tylko firmy z włączoną kalkulacją); cena netto liczona z tych składników */
+  costing?: ItemCosting | null
 }
 
 export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'rejected'
@@ -93,6 +96,7 @@ export interface Offer {
   notes: string | null
   invoice_id: string | null
   vehicle?: OfferVehicle | null
+  costing?: OfferCosting | null
   created_at: string
   updated_at: string
 }
@@ -111,6 +115,10 @@ export interface CatalogProduct {
   active: boolean
   category?: string | null
   description?: string | null
+  /** Składniki kalkulacji (cennik robocizny): materiał podstawowy, pomocniczy, robocizna za jednostkę */
+  cost_base_material?: number | null
+  cost_aux_material?: number | null
+  cost_labor?: number | null
 }
 
 /** Jednostki proponowane w cenniku (można wpisać własną). */
@@ -142,9 +150,16 @@ export function cleanOfferItems(v: unknown): OfferItem[] | { error: string } {
       unit_price: String(round2(price)),
       discount_pct: String(disc),
       vat_rate: rate,
+      ...(r.costing ? { costing: cleanItemCosting(r.costing) } : {}),
     })
   }
   return out
+}
+
+/** Cena netto pozycji z kalkulacją liczona od nowa ze składników (serwer nie ufa cenie z formularza). */
+export function applyOfferCosting(items: OfferItem[], costing: OfferCosting | null): OfferItem[] {
+  if (!costing) return items.map(({ costing: _c, ...rest }) => rest)
+  return items.map(it => (it.costing ? { ...it, unit_price: String(round2(calcCosting(it.costing, costing).price)) } : it))
 }
 
 export function offerTotals(items: OfferItem[]) {
@@ -185,9 +200,12 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
     if (vehicle && 'error' in vehicle) return vehicle
     row.vehicle = vehicle
   }
+  if ('costing' in body) row.costing = cleanOfferCosting(body.costing)
   if ('items' in body) {
-    const items = cleanOfferItems(body.items)
-    if ('error' in items) return items
+    const cleaned = cleanOfferItems(body.items)
+    if ('error' in cleaned) return cleaned
+    // Kalkulacja przychodzi razem z pozycjami; bez niej pozycje nie niosą składników kosztów
+    const items = 'costing' in body ? applyOfferCosting(cleaned, row.costing as OfferCosting | null) : cleaned
     row.items = items
     Object.assign(row, offerTotals(items))
   }

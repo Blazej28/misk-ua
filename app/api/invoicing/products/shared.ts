@@ -36,6 +36,18 @@ export function productFromBody(
   if ('category' in body) row.category = str(body.category)?.slice(0, 100) ?? null
   if ('description' in body) row.description = str(body.description)?.slice(0, 2000) ?? null
   if ('active' in body) row.active = !!body.active
+  // Składniki kalkulacji (cennik robocizny); pusty = brak
+  for (const k of ['cost_base_material', 'cost_aux_material', 'cost_labor'] as const) {
+    if (!(k in body)) continue
+    const v = body[k]
+    if (v === null || v === undefined || (typeof v === 'string' && !v.trim())) {
+      row[k] = null
+      continue
+    }
+    const x = num(v as string)
+    if (x < 0) return { error: 'Koszt nie może być ujemny' }
+    row[k] = Math.round(x * 10000) / 10000
+  }
   return { row }
 }
 
@@ -48,8 +60,8 @@ export async function withoutNewColumns<T extends { error: { message: string } |
   run: (row: Record<string, unknown>) => PromiseLike<T>,
 ): Promise<T> {
   const r = await run(row)
-  if (r.error && /(category|description)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
-    const { category: _c, description: _d, ...rest } = row
+  if (r.error && /(category|description|cost_)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
+    const { category: _c, description: _d, cost_base_material: _b, cost_aux_material: _a, cost_labor: _l, ...rest } = row
     return run(rest)
   }
   return r

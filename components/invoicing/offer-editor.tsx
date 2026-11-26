@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Car, ClipboardCheck, FileText, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Calculator, Car, ClipboardCheck, FileText, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,8 @@ import { useApp } from '@/lib/context'
 import { api } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
+import { ItemCostingFields, OfferCostingCard, useCostingSettings, type CostingTotals } from './costing-panel'
+import { calcCosting, round2 as round2c, type ItemCosting, type OfferCosting } from '@/lib/invoicing/costing'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (iso: string, n: number) => {
@@ -30,6 +32,19 @@ const addDays = (iso: string, n: number) => {
 }
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const emptyItem = (): OfferItem => ({ name: '', unit: 'm²', quantity: '1', unit_price: '', discount_pct: '0', vat_rate: '8', description: '' })
+
+const emptyCosting = (): ItemCosting => ({ base: '', aux: '', labor: '' })
+const s0 = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v)))
+/** Składniki z cennika (gdy pozycja ma rozpisane koszty). */
+const productCosting = (p: Partial<CatalogProduct>): ItemCosting | null =>
+  p.cost_labor != null || p.cost_aux_material != null || p.cost_base_material != null
+    ? { base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }
+    : null
+/** Tryb „Dla Andrzeja” startuje od ceny robocizny dla klienta wyliczonej z kosztów. */
+const withClientLabor = (c: ItemCosting, offer: OfferCosting): ItemCosting =>
+  offer.mode === 'client' && (c.client_labor === null || c.client_labor === undefined || c.client_labor === '')
+    ? { ...c, client_labor: String(round2c(calcCosting({ ...c, client_labor: null }, { ...offer, mode: 'cost' }).client_labor)) }
+    : c
 
 const fromProduct = (p: CatalogPickerProduct & { vat_rate?: string }): OfferItem => ({
   product_id: p.id,
@@ -71,6 +86,10 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
   const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [items, setItems] = useState<OfferItem[]>([])
   const { activeCompany } = useApp()
+  const costingSettings = useCostingSettings(companyId)
+  // Kalkulacja ceny z kosztów (cennik robocizny, tylko firmy z włączoną kalkulacją); null = zwykłe ceny
+  const [costing, setCosting] = useState<OfferCosting | null>(null)
+  const [costingTouched, setCostingTouched] = useState(false)
   // Auto klienta (myjnia, detailing, oklejanie): w demo myjni nowa oferta ma je od razu
   const [vehicle, setVehicle] = useState<VehicleForm | null>(() => (!offerId && activeCompany?.demo_kind === 'auto' ? emptyVehicle() : null))
   const setV = (k: keyof VehicleForm, v: string) => setVehicle(p => ({ ...(p ?? emptyVehicle()), [k]: v }))
@@ -122,6 +141,8 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
             notes: s(o.notes),
           })
           setItems(o.items.length ? o.items.map(i => ({ ...i, description: i.description ?? '' })) : [])
+          setCosting(o.costing ?? null)
+          setCostingTouched(true)
           setVehicle(
             o.vehicle
               ? {
@@ -147,7 +168,51 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     }
   }, [companyId, offerId])
 
-  const calc = useMemo(() => calcInvoice(items, 'net'), [items])
+  // Nowa oferta w firmie z kalkulacją: od razu z procentami firmy
+  useEffect(() => {
+    if (!offerId && !costingTouched && costingSettings.settings) {
+      setCosting({ ...costingSettings.settings, mode: 'cost' })
+      setCostingTouched(true)
+    }
+  }, [offerId, costingTouched, costingSettings.settings])
+
+  // Pozycje z kalkulacją mają cenę netto liczoną ze składników
+  const priced = useMemo(
+    () => (costing ? items.map(it => (it.costing ? { ...it, unit_price: String(round2c(calcCosting(it.costing, costing).price)) } : it)) : items),
+    [items, costing],
+  )
+  const calc = useMemo(() => calcInvoice(priced, 'net'), [priced])
+  const costingTotals = useMemo<CostingTotals>(() => {
+    const t = { cost: 0, net: 0, profit: 0, labor: 0, material: 0 }
+    if (!costing) return t
+    priced.forEach((it, i) => {
+      if (!it.costing) return
+      const q = Number(String(it.quantity).replace(',', '.')) || 0
+      const r = calcCosting(it.costing, costing)
+      const net = calc.items[i]?.net ?? 0
+      t.cost += r.cost * q
+      t.net += net
+      t.labor += r.labor * q
+      t.material += r.material * q
+      t.profit += net - r.cost * q
+    })
+    return t
+  }, [priced, costing, calc])
+  const changeMode = (mode: OfferCosting['mode']) => {
+    if (!costing) return
+    const next = { ...costing, mode }
+    setItems(prev => prev.map(it => (it.costing ? { ...it, costing: mode === 'client' ? withClientLabor({ ...it.costing, client_labor: null }, next) : { ...it.costing, client_labor: null } } : it)))
+    setCosting(next)
+  }
+  const costingFor = (p: CatalogProduct) => {
+    if (!costing) return null
+    const c = productCosting(p)
+    return c ? withClientLabor(c, costing) : null
+  }
+  const addProduct = (p: CatalogProduct) => {
+    const c = costingFor(p)
+    return { ...fromProduct(p), ...(c ? { costing: c } : {}) }
+  }
   const updateItem = (i: number, patch: Partial<OfferItem>) => setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
 
   const pickBuyer = (b: BuyerSuggestion) =>
@@ -169,7 +234,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     }
     setSaving(true)
     try {
-      const body = { ...h, project_id: h.project_id || null, items: filled, vehicle }
+      const body = { ...h, project_id: h.project_id || null, items: priced.filter(i => i.name.trim()), vehicle, ...(costingSettings.settings || costing ? { costing } : {}) }
       if (offerId) {
         const r = await api<{ offer: Offer }>(`/api/invoicing/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify(body) })
         setOffer(r.offer)
@@ -411,6 +476,43 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
         </div>
       )}
 
+      {costing ? (
+        <OfferCostingCard
+          companyId={companyId}
+          costing={costing}
+          onChange={setCosting}
+          onModeChange={changeMode}
+          onDisable={() => {
+            if (!window.confirm('Wyłączyć kalkulację w tej ofercie? Ceny pozycji zostaną takie, jak są teraz.')) return
+            setItems(priced.map(({ costing: _c, ...it }) => it))
+            setCosting(null)
+          }}
+          totals={costingTotals}
+        />
+      ) : (
+        costingSettings.settings && (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = { ...costingSettings.settings!, mode: 'cost' as const }
+                setCosting(next)
+                setItems(prev =>
+                  prev.map(it => {
+                    const p = products.find(x => x.id === it.product_id)
+                    const c = p ? productCosting(p) : null
+                    return c ? { ...it, costing: c } : it
+                  }),
+                )
+              }}
+            >
+              <Calculator className="mr-1.5 h-4 w-4" /> Włącz kalkulację ceny z kosztów
+            </Button>
+          </div>
+        )
+      )}
+
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
           <CardTitle className="text-base">Pozycje</CardTitle>
@@ -421,7 +523,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   products={products}
                   placeholder="+ Dodaj z cennika…"
                   className="h-9 text-sm text-primary"
-                  onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), fromProduct(p as CatalogProduct)])}
+                  onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), addProduct(p as CatalogProduct)])}
                 />
               </div>
             ) : (
@@ -429,7 +531,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                 Uzupełnij cennik usług
               </Link>
             )}
-            <Button size="sm" variant="outline" onClick={() => setItems(prev => [...prev, emptyItem()])}>
+            <Button size="sm" variant="outline" onClick={() => setItems(prev => [...prev, costing ? { ...emptyItem(), costing: withClientLabor(emptyCosting(), costing) } : emptyItem()])}>
               <Plus className="mr-1 h-4 w-4" /> Pusta pozycja
             </Button>
           </div>
@@ -450,7 +552,17 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   <Label className="text-xs">
                     {i + 1}. Nazwa
                   </Label>
-                  {products.length > 0 && <CatalogPicker products={products} onPick={p => updateItem(i, { ...fromProduct(p as CatalogProduct), quantity: it.quantity })} />}
+                  {products.length > 0 && (
+                    <CatalogPicker
+                      products={products}
+                      onPick={p => {
+                        const next = addProduct(p as CatalogProduct)
+                        // Materiał podstawowy wpisany ręcznie zostaje przy zmianie pozycji z cennika
+                        const base = it.costing?.base
+                        updateItem(i, { costing: null, ...next, ...(next.costing && base ? { costing: { ...next.costing, base } } : {}), quantity: it.quantity })
+                      }}
+                    />
+                  )}
                 </div>
                 <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
                 <Input
@@ -470,7 +582,26 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               </div>
               <div className="space-y-1 md:col-span-2">
                 <Label className="text-xs">Cena netto</Label>
-                <Input inputMode="decimal" value={it.unit_price} onChange={e => updateItem(i, { unit_price: e.target.value })} />
+                {costing && it.costing ? (
+                  <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm font-medium tabular-nums" title="Liczona z kalkulacji poniżej">
+                    {priced[i]?.unit_price}
+                  </div>
+                ) : (
+                  <Input inputMode="decimal" value={it.unit_price} onChange={e => updateItem(i, { unit_price: e.target.value })} />
+                )}
+                {costing && (
+                  <button
+                    type="button"
+                    className="text-[11px] text-primary hover:underline"
+                    onClick={() =>
+                      it.costing
+                        ? updateItem(i, { costing: null, unit_price: priced[i]?.unit_price ?? it.unit_price })
+                        : updateItem(i, { costing: withClientLabor(productCosting(products.find(p => p.id === it.product_id) ?? {}) ?? emptyCosting(), costing) })
+                    }
+                  >
+                    {it.costing ? 'cena ręcznie' : 'licz z kosztów'}
+                  </button>
+                )}
               </div>
               <div className="space-y-1 md:col-span-1">
                 <Label className="text-xs">Rabat %</Label>
@@ -500,6 +631,15 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
+              {costing && it.costing && (
+                <ItemCostingFields
+                  costing={it.costing}
+                  offer={costing}
+                  quantity={Number(String(it.quantity).replace(',', '.')) || 0}
+                  lineNet={calc.items[i]?.net ?? 0}
+                  onChange={c => updateItem(i, { costing: c })}
+                />
+              )}
             </div>
           ))}
           {items.length > 0 && (
