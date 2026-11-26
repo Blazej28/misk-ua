@@ -57,8 +57,11 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
   }
 
   const wordsColor = colorWords.trim() ? colorFromWords(colorWords) : null
+  const picked_color = color
 
   const submit = async () => {
+    // Opis koloru działa też bez klikania „Ustaw”; gdy nic nie wybrano, próbujemy odczytać kolor z opisu potrzeb
+    const color = picked_color ?? wordsColor ?? (needs.trim() ? colorFromWords(needs) : null)
     setBusy(true)
     try {
       const r = await fetch('/api/demo/personalize', {
@@ -102,7 +105,7 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
     }
   }
 
-  const canSave = !!needs.trim() || chosen.length > 0 || !!color
+  const canSave = !!needs.trim() || chosen.length > 0 || !!color || !!wordsColor
 
   return (
     <Dialog open={open} onOpenChange={o => !busy && onOpenChange(o)}>

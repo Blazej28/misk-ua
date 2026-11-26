@@ -38,6 +38,8 @@ export const EXISTING_FEATURES: Feature[] = [
 export interface MissingFeature {
   id: string
   label: string
+  /** Krótka nazwa do menu */
+  short: string
   /** Co ta funkcja będzie robić (strona „Napiszemy dla Ciebie”) */
   desc: string
   re: RegExp
@@ -45,23 +47,23 @@ export interface MissingFeature {
 
 /** Rzeczy, o które klienci pytają, a których program jeszcze nie ma: pokazujemy je jako „stworzymy dla Ciebie”. */
 export const MISSING_FEATURES: MissingFeature[] = [
-  { id: 'calendar', desc: 'Kalendarz wizyt z rezerwacją online: klient sam wybiera termin, a Ty widzisz grafik dnia i od razu wystawiasz paragon lub fakturę po wizycie.', label: 'Kalendarz wizyt i rezerwacje online', re: /kalendar|rezerwac|wizy[tc]|terminarz|umawian/ },
-  { id: 'reminders', desc: 'Automatyczny SMS albo e-mail dzień przed wizytą, z możliwością potwierdzenia lub odwołania terminu.', label: 'SMS i e-mail z przypomnieniem o wizycie', re: /przypomn\w* (o )?wizy[tc]|sms.*wizy[tc]|wizy[tc].*sms/ },
-  { id: 'shifts', desc: 'Grafik pracy na tydzień i miesiąc: zmiany, dyżury i urlopy w jednym widoku, z podglądem godzin do listy płac.', label: 'Grafik pracy i zmian pracowników', re: /grafik|zmian[ay]? prac|harmonogram prac|dyżur|dyzur/ },
-  { id: 'commission', desc: 'Prowizje od sprzedaży i usług liczone dla każdego pracownika, gotowe do doliczenia do wypłaty.', label: 'Prowizje pracowników od sprzedaży', re: /prowizj/ },
-  { id: 'loyalty', desc: 'Punkty i rabaty dla stałych klientów, naliczane przy każdym zakupie.', label: 'Program lojalnościowy i punkty dla klientów', re: /lojaln|punkt[yó]w? dla klient|karta stał/ },
-  { id: 'vouchers', desc: 'Ewidencja bonów podarunkowych: sprzedaż, numer, termin ważności i wykorzystanie, z poprawnym rozliczeniem VAT.', label: 'Ewidencja bonów podarunkowych i ich wykorzystania', re: /bon[yó]?w?\b|voucher|karta podarunk/ },
-  { id: 'shop', desc: 'Sklep internetowy połączony z programem: zamówienia, płatności i faktury bez przepisywania.', label: 'Sklep internetowy i zamówienia online', re: /sklep\w* (internet|online)|e-?commerce|woocommerce|shoper|zamówienia online|zamowienia online/ },
-  { id: 'marketplace', desc: 'Zamówienia z Allegro i innych platform trafiają do programu, a faktury i stany magazynu aktualizują się same.', label: 'Integracja z Allegro i marketplace’ami', re: /allegro|amazon|marketplace|olx/ },
-  { id: 'crm', desc: 'Historia kontaktu z każdym klientem, lejek sprzedaży i przypomnienia o kolejnym telefonie.', label: 'CRM: lejek sprzedaży i historia kontaktu z klientem', re: /crm|lejek|lead|historia kontakt/ },
-  { id: 'transport', desc: 'Zlecenia transportowe, dokumenty CMR i rozliczenie tras z kilometrami i kosztami.', label: 'Zlecenia transportowe, CMR i rozliczenie tras', re: /cmr|zlecen\w* transport|tras[ay]?\b|kilometrówk|kilometrowk|spedyc/ },
-  { id: 'tacho', desc: 'Odczyt danych z tachografu i pilnowanie czasu jazdy kierowców.', label: 'Odczyt tachografu i czasu jazdy kierowców', re: /tachograf|czas jazdy/ },
-  { id: 'fx', desc: 'Faktury w euro i innych walutach z kursem NBP z dnia poprzedniego i rozrachunki różnic kursowych.', label: 'Faktury w EUR z kursem NBP i rozrachunki walutowe', re: /\beur\b|euro|walut|kurs nbp/ },
-  { id: 'gps', desc: 'Mapa z lokalizacją aut i ekip, z historią przejazdów.', label: 'Lokalizacja aut i ekip na mapie', re: /gps|lokalizac|na mapie|śledzen|sledzen/ },
-  { id: 'portal', desc: 'Panel dla Twojego klienta: status zlecenia, dokumenty i faktury w jednym miejscu.', label: 'Panel dla klienta końcowego (status zlecenia, dokumenty)', re: /panel (dla )?klient|portal klient|status zlecen/ },
-  { id: 'workshops', desc: 'Zapisy na warsztaty, degustacje i wydarzenia: lista miejsc, przedpłaty i przypomnienia dla uczestników.', label: 'Zapisy na warsztaty i wydarzenia', re: /warsztat|degustac|wydarze|zapis\w* na|kurs[yó]w?\b|szkoleni/ },
-  { id: 'expiry', desc: 'Partie towaru z datą ważności i ostrzeżenie, zanim coś się przeterminuje.', label: 'Daty ważności i partie towaru', re: /ważnoś|waznos|przydatnoś|przydatnos|parti[aei] towar/ },
-  { id: 'esign', desc: 'Podpis umów i protokołów palcem na telefonie lub tablecie, z PDF-em od razu w dokumentach.', label: 'Podpis umów i protokołów na telefonie', re: /podpis/ },
+  { id: 'calendar', short: 'Kalendarz wizyt', desc: 'Kalendarz wizyt z rezerwacją online: klient sam wybiera termin, a Ty widzisz grafik dnia i od razu wystawiasz paragon lub fakturę po wizycie.', label: 'Kalendarz wizyt i rezerwacje online', re: /kalendar|rezerwac|wizy[tc]|terminarz|umawian/ },
+  { id: 'reminders', short: 'SMS o wizycie', desc: 'Automatyczny SMS albo e-mail dzień przed wizytą, z możliwością potwierdzenia lub odwołania terminu.', label: 'SMS i e-mail z przypomnieniem o wizycie', re: /przypomn\w* (o )?wizy[tc]|sms.*wizy[tc]|wizy[tc].*sms/ },
+  { id: 'shifts', short: 'Grafik pracy', desc: 'Grafik pracy na tydzień i miesiąc: zmiany, dyżury i urlopy w jednym widoku, z podglądem godzin do listy płac.', label: 'Grafik pracy i zmian pracowników', re: /grafik|zmian[ay]? prac|harmonogram prac|dyżur|dyzur/ },
+  { id: 'commission', short: 'Prowizje', desc: 'Prowizje od sprzedaży i usług liczone dla każdego pracownika, gotowe do doliczenia do wypłaty.', label: 'Prowizje pracowników od sprzedaży', re: /prowizj/ },
+  { id: 'loyalty', short: 'Program lojalnościowy', desc: 'Punkty i rabaty dla stałych klientów, naliczane przy każdym zakupie.', label: 'Program lojalnościowy i punkty dla klientów', re: /lojaln|punkt[yó]w? dla klient|karta stał/ },
+  { id: 'vouchers', short: 'Bony podarunkowe', desc: 'Ewidencja bonów podarunkowych: sprzedaż, numer, termin ważności i wykorzystanie, z poprawnym rozliczeniem VAT.', label: 'Ewidencja bonów podarunkowych i ich wykorzystania', re: /bon[yó]?w?\b|voucher|karta podarunk/ },
+  { id: 'shop', short: 'Sklep internetowy', desc: 'Sklep internetowy połączony z programem: zamówienia, płatności i faktury bez przepisywania.', label: 'Sklep internetowy i zamówienia online', re: /sklep\w* (internet|online)|e-?commerce|woocommerce|shoper|zamówienia online|zamowienia online/ },
+  { id: 'marketplace', short: 'Allegro i marketplace', desc: 'Zamówienia z Allegro i innych platform trafiają do programu, a faktury i stany magazynu aktualizują się same.', label: 'Integracja z Allegro i marketplace’ami', re: /allegro|amazon|marketplace|olx/ },
+  { id: 'crm', short: 'CRM i lejek sprzedaży', desc: 'Historia kontaktu z każdym klientem, lejek sprzedaży i przypomnienia o kolejnym telefonie.', label: 'CRM: lejek sprzedaży i historia kontaktu z klientem', re: /crm|lejek|lead|historia kontakt/ },
+  { id: 'transport', short: 'Zlecenia transportowe i CMR', desc: 'Zlecenia transportowe, dokumenty CMR i rozliczenie tras z kilometrami i kosztami.', label: 'Zlecenia transportowe, CMR i rozliczenie tras', re: /cmr|zlecen\w* transport|tras[ay]?\b|kilometrówk|kilometrowk|spedyc/ },
+  { id: 'tacho', short: 'Tachograf', desc: 'Odczyt danych z tachografu i pilnowanie czasu jazdy kierowców.', label: 'Odczyt tachografu i czasu jazdy kierowców', re: /tachograf|czas jazdy/ },
+  { id: 'fx', short: 'Faktury w walutach', desc: 'Faktury w euro i innych walutach z kursem NBP z dnia poprzedniego i rozrachunki różnic kursowych.', label: 'Faktury w EUR z kursem NBP i rozrachunki walutowe', re: /\beur\b|euro|walut|kurs nbp/ },
+  { id: 'gps', short: 'Mapa aut i ekip', desc: 'Mapa z lokalizacją aut i ekip, z historią przejazdów.', label: 'Lokalizacja aut i ekip na mapie', re: /gps|lokalizac|na mapie|śledzen|sledzen/ },
+  { id: 'portal', short: 'Panel dla klienta', desc: 'Panel dla Twojego klienta: status zlecenia, dokumenty i faktury w jednym miejscu.', label: 'Panel dla klienta końcowego (status zlecenia, dokumenty)', re: /panel (dla )?klient|portal klient|status zlecen/ },
+  { id: 'workshops', short: 'Zapisy na warsztaty', desc: 'Zapisy na warsztaty, degustacje i wydarzenia: lista miejsc, przedpłaty i przypomnienia dla uczestników.', label: 'Zapisy na warsztaty i wydarzenia', re: /warsztat|degustac|wydarze|zapis\w* na|kurs[yó]w?\b|szkoleni/ },
+  { id: 'expiry', short: 'Daty ważności', desc: 'Partie towaru z datą ważności i ostrzeżenie, zanim coś się przeterminuje.', label: 'Daty ważności i partie towaru', re: /ważnoś|waznos|przydatnoś|przydatnos|parti[aei] towar/ },
+  { id: 'esign', short: 'Podpis na telefonie', desc: 'Podpis umów i protokołów palcem na telefonie lub tablecie, z PDF-em od razu w dokumentach.', label: 'Podpis umów i protokołów na telefonie', re: /podpis/ },
 ]
 
 export interface NeedsAnalysis {

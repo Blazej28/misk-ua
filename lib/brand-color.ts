@@ -28,6 +28,8 @@ export function normalizeHex(v: unknown): string | null {
 
 /** Kolor opisany słowami („butelkowa zieleń”, „ciemny fiolet”) → #rrggbb. Zwraca null, gdy nie rozpoznamy. */
 const WORDS: [RegExp, string][] = [
+  [/terakot|ceglast|boho|ziemist|rdzaw/, '#b85c38'],
+  [/szałwi|szalwi/, '#6b8f71'],
   [/butelkow|ciemn\w* ziel|zieleń butel/, '#14532d'],
   [/miętow|mint/, '#10b981'],
   [/oliwk|khaki/, '#65712b'],

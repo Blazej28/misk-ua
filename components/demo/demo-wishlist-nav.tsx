@@ -51,12 +51,12 @@ export function DemoWishlistNav({ companyId }: { companyId: string | null }) {
               <SidebarMenuButton
                 asChild
                 isActive={active === f.id}
-                className="nav-item h-auto min-h-10 border border-dashed border-sidebar-primary/45 bg-sidebar-primary/10 py-2"
+                className="nav-item border border-dashed border-sidebar-primary/45 bg-sidebar-primary/10"
               >
-                <Link href={`/dla-ciebie?f=${f.id}`}>
+                <Link href={`/dla-ciebie?f=${f.id}`} title={f.label}>
                   <Wand2 className="h-4 w-4 shrink-0 text-sidebar-primary" />
-                  <span className="flex-1 whitespace-normal leading-tight">{f.label}</span>
-                  <span className="shrink-0 rounded-full bg-sidebar-primary px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-sidebar-primary-foreground">
+                  <span className="min-w-0 flex-1 truncate">{f.short}</span>
+                  <span className="shrink-0 rounded-full bg-sidebar-primary px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sidebar-primary-foreground">
                     wkrótce
                   </span>
                 </Link>
