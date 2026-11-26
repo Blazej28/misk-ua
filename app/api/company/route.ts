@@ -163,7 +163,6 @@ export async function POST(request: NextRequest) {
         connection_status: 'not_configured',
         can_receive_invoices: false,
         can_send_invoices: false,
-        is_deleted: false,
       })
 
     if (ksefError) {
