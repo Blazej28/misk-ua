@@ -472,12 +472,33 @@ export default function CompaniesPage() {
 
       const data = await response.json()
 
-      if (data.joinRequestSent) {
-        // NIP należy do firmy, która już jest w systemie: tylko prośba do właściciela, bez dostępu do danych
-        setIsAddDialogOpen(false)
-        toast.info(data.alreadyPending ? 'Prośba do właściciela już czeka' : 'Wysłano prośbę do właściciela firmy', {
-          description: data.error,
-          duration: 10000,
+      if (data.nipExists) {
+        // NIP należy do firmy, która już jest w systemie: bez dostępu do jej danych.
+        // Prośbę o dołączenie wysyłamy tylko na świadome kliknięcie.
+        const existingNip = String(data.nip || newCompany.nip)
+        setSaveError(data.error || `Firma o NIP ${existingNip} jest już zarejestrowana.`)
+        toast.warning(`Firma o NIP ${existingNip} jest już zarejestrowana`, {
+          description: 'Możesz wysłać administratorowi tej firmy prośbę o dołączenie albo dodać firmę z innym NIP.',
+          duration: 20000,
+          action: {
+            label: 'Wyślij prośbę',
+            onClick: async () => {
+              const r = await fetch('/api/join', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'request', nip: existingNip }),
+              })
+              const j = await r.json().catch(() => ({}))
+              if (r.ok && j.success) {
+                setIsAddDialogOpen(false)
+                toast.success(
+                  j.alreadyPending
+                    ? 'Prośba do administratora już czeka na akceptację'
+                    : 'Wysłano prośbę do administratora firmy. Do czasu akceptacji nie widzisz jej danych.',
+                )
+              } else toast.error(j.error || 'Nie udało się wysłać prośby')
+            },
+          },
         })
       } else if (response.ok && data.success) {
         // Dodaj nową firmę do listy

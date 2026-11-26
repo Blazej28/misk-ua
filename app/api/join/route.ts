@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
-import { requestJoinCompany } from '@/lib/join-request'
+import { reportNipAttempt, requestJoinCompany } from '@/lib/join-request'
 import { roleLabel } from '@/lib/team'
 
 export const dynamic = 'force-dynamic'
@@ -149,7 +149,12 @@ export async function POST(request: NextRequest) {
   for (const c of targets) {
     const jr = await requestJoinCompany(c, { id: user.id, name: user.name, email: user.email }, message)
     if (jr.status === 'error') return NextResponse.json({ success: false, error: jr.error }, { status: 500 })
-    if (jr.status === 'created') created++
+    if (jr.status === 'created') {
+      created++
+      await reportNipAttempt({
+        company: c, nip, name: user.name, email: user.email, userId: user.id, source: 'add_company', joinRequested: true,
+      }).catch(() => undefined)
+    }
   }
 
   return NextResponse.json({

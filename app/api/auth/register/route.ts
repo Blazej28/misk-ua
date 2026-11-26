@@ -4,7 +4,7 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
-import { findCompanyByNip, requestJoinCompany } from '@/lib/join-request'
+import { findCompanyByNip, reportNipAttempt, requestJoinCompany } from '@/lib/join-request'
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
       role, // 'administrator' lub 'owner'
       referralCode,
       inviteToken,
+      existingNipAction, // 'request' = świadomie wysyła prośbę do właściciela firmy o tym NIP
       legalForm, taxForm, ryczaltRate, accountingRecords, pkdMain, ipBox,
     } = body
 
@@ -78,6 +79,21 @@ export async function POST(request: NextRequest) {
     // a do właściciela idzie prośba o dołączenie – dostęp nada dopiero on.
     const cleanNip = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : ''
     const existingCompany = cleanNip ? await findCompanyByNip(cleanNip) : null
+
+    // Bez świadomego wyboru nie zakładamy konta: pokazujemy informację i dwie drogi
+    // (prośba do właściciela albo rejestracja na inny NIP). Próba trafia do superadmina.
+    if (existingCompany && existingNipAction !== 'request') {
+      await reportNipAttempt({
+        company: existingCompany,
+        nip: cleanNip,
+        name: typeof name === 'string' ? name : null,
+        email: typeof email === 'string' ? email : null,
+        source: 'register',
+        joinRequested: false,
+      }).catch(e => console.error('[register] nip attempt:', (e as Error).message))
+      // nazwy firmy nie zdradzamy osobie bez konta – wystarczy NIP
+      return NextResponse.json({ success: false, nipExists: true, nip: cleanNip })
+    }
 
     // Validate referral code if provided
     let referralCodeData = null
@@ -315,12 +331,21 @@ export async function POST(request: NextRequest) {
     if (existingCompany) {
       const jr = await requestJoinCompany(existingCompany, { id: newUser.id, name: newUser.name ?? name, email: newUser.email ?? email })
       joinRequest = { company: existingCompany.name, status: jr.status }
+      await reportNipAttempt({
+        company: existingCompany,
+        nip: cleanNip,
+        name: newUser.name ?? name,
+        email: newUser.email ?? email,
+        userId: newUser.id,
+        source: 'register',
+        joinRequested: true,
+      }).catch(e => console.error('[register] nip attempt:', (e as Error).message))
     }
 
     return NextResponse.json({
       success: true,
       joinRequestSent: !!joinRequest,
-      joinRequestCompany: joinRequest?.company ?? null,
+      joinRequestNip: joinRequest ? cleanNip : null,
       user: {
         id: newUser.id,
         email: newUser.email,

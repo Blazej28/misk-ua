@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
-import { findCompanyByNip, requestJoinCompany } from '@/lib/join-request'
+import { findCompanyByNip, reportNipAttempt } from '@/lib/join-request'
 
 // GET /api/companies - pobierz firmy użytkownika
 export async function GET(request: NextRequest) {
@@ -150,21 +150,26 @@ export async function POST(request: NextRequest) {
       if (userId !== __s.user.id) {
         return NextResponse.json({ success: false, error: `Firma o NIP ${nip} jest już w systemie` }, { status: 409 })
       }
-      const jr = await requestJoinCompany(existingCompany, { id: __s.user.id, name: __s.user.name, email: __s.user.email })
-      if (jr.status === 'already_member') {
+      const { data: mine } = await supabase
+        .from('company_users')
+        .select('id')
+        .eq('company_id', existingCompany.id)
+        .eq('user_id', __s.user.id)
+        .limit(1)
+      if (mine && mine.length > 0) {
         return NextResponse.json({ success: false, error: 'Masz już dostęp do tej firmy' }, { status: 409 })
       }
-      if (jr.status === 'error') {
-        return NextResponse.json({ success: false, error: 'Nie udało się wysłać prośby do właściciela firmy' }, { status: 500 })
-      }
+      await reportNipAttempt({
+        company: existingCompany, nip: String(nip).replace(/\D/g, ''), name: __s.user.name, email: __s.user.email,
+        userId: __s.user.id, source: 'add_company', joinRequested: false,
+      }).catch(() => undefined)
       return NextResponse.json(
         {
           success: false,
-          joinRequestSent: true,
-          alreadyPending: jr.status === 'already_pending',
-          error: 'Firma o tym NIP jest już w systemie. Wysłaliśmy prośbę do właściciela; do czasu akceptacji nie widzisz jej danych.',
+          nipExists: true,
+          error: 'Firma o tym NIP jest już zarejestrowana. Możesz wysłać administratorowi tej firmy prośbę o dołączenie (/join).',
         },
-        { status: 202 },
+        { status: 409 },
       )
     }
 

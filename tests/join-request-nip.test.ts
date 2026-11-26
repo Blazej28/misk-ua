@@ -25,7 +25,7 @@ vi.mock('@/lib/supabase/server', () => ({
         }
         return q
       }
-      for (const op of ['select', 'eq', 'in', 'is', 'order', 'limit', 'update', 'insert', 'ilike', 'maybeSingle', 'single'])
+      for (const op of ['select', 'eq', 'in', 'is', 'order', 'limit', 'update', 'insert', 'ilike', 'gte', 'maybeSingle', 'single'])
         q[op] = chain(op)
       q.then = (res: (v: unknown) => void) => {
         if (inserted) return res({ data: { id: 'new', ...inserted }, error: null })
@@ -50,21 +50,20 @@ const post = (url: string, body: unknown) =>
   new NextRequest(new URL(url, 'https://x'), { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
 
 describe('NIP firmy, która już jest w systemie', () => {
-  it('dodanie firmy z cudzym NIP: tylko prośba do właściciela, bez dostępu do danych', async () => {
+  it('dodanie firmy z cudzym NIP: informacja + wpis dla superadmina, bez prośby i bez dostępu', async () => {
     me = { id: 'emp', role: 'client', email: 'emp@x.pl', name: 'Pracownik' }
     const { POST } = await import('@/app/api/company/route')
     const res = await POST(post('/api/company', { name: 'TASK', nip: '123-456-78-90', userId: 'emp' }))
     const json = await res.json()
-    expect(res.status).toBe(202)
-    expect(json.joinRequestSent).toBe(true)
+    expect(res.status).toBe(409)
+    expect(json.nipExists).toBe(true)
     expect(inserts.some(i => i.table === 'company_users')).toBe(false)
     expect(inserts.some(i => i.table === 'companies')).toBe(false)
-    const req = inserts.find(i => i.table === 'company_invitations')
-    expect(req?.row).toMatchObject({ company_id: 'B', kind: 'request', user_id: 'emp' })
-    expect(inserts.some(i => i.table === 'client_notifications' && i.row.company_id === 'B')).toBe(true)
+    expect(inserts.some(i => i.table === 'company_invitations')).toBe(false)
+    expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_id: 'B' })
   })
 
-  it('rejestracja z cudzym NIP: konto bez firmy + prośba, bez company_users', async () => {
+  it('rejestracja z cudzym NIP bez wyboru: bez błędu, bez konta, informacja + wpis dla superadmina', async () => {
     me = null
     const { POST } = await import('@/app/api/auth/register/route')
     const res = await POST(
@@ -72,12 +71,30 @@ describe('NIP firmy, która już jest w systemie', () => {
     )
     const json = await res.json()
     expect(res.status).toBe(200)
+    expect(json.nipExists).toBe(true)
+    expect(json.company).toBeUndefined()
+    expect(inserts.some(i => i.table === 'users')).toBe(false)
+    expect(inserts.some(i => i.table === 'company_invitations')).toBe(false)
+    expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_nip: '1234567890' })
+  })
+
+  it('rejestracja z cudzym NIP i przyciskiem „wyślij prośbę”: konto bez firmy + prośba, bez company_users', async () => {
+    me = null
+    const { POST } = await import('@/app/api/auth/register/route')
+    const res = await POST(
+      post('/api/auth/register', {
+        name: 'Wspólnik', email: 'w@x.pl', password: 'haslo12345', companyName: 'TASK', nip: '1234567890', role: 'owner',
+        existingNipAction: 'request',
+      }),
+    )
+    const json = await res.json()
+    expect(res.status).toBe(200)
     expect(json.joinRequestSent).toBe(true)
     expect(json.companyId).toBeNull()
     expect(inserts.some(i => i.table === 'company_users')).toBe(false)
     expect(inserts.some(i => i.table === 'companies')).toBe(false)
-    const user = inserts.find(i => i.table === 'users')
-    expect(user?.row.role).toBe('client')
+    expect(inserts.find(i => i.table === 'users')?.row.role).toBe('client')
     expect(inserts.some(i => i.table === 'company_invitations' && i.row.company_id === 'B')).toBe(true)
+    expect(inserts.some(i => i.table === 'company_admin_events' && (i.row.details as { join_requested: boolean }).join_requested)).toBe(true)
   })
 })

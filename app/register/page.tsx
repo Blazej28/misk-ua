@@ -46,7 +46,9 @@ function RegisterForm() {
   // Konto z tym adresem już jest (np. księgowa dodana wcześniej): pokaż przejście do logowania
   const [emailTaken, setEmailTaken] = useState(false)
   // NIP należy do firmy, która już jest w systemie: konto powstało osobno, a do właściciela poszła prośba
-  const [joinRequestCompany, setJoinRequestCompany] = useState<string | null>(null)
+  const [joinRequestNip, setJoinRequestNip] = useState<string | null>(null)
+  // Podany NIP jest już zarejestrowany: osoba wybiera – prośba do administratora firmy albo inny NIP
+  const [nipExists, setNipExists] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   // Forma prawna i opodatkowania firmy – od nich zależą moduły księgowości (KPiR / pełna księgowość, CIT)
   const [taxForm, setTaxForm] = useState<TaxFormValue>({
@@ -122,6 +124,10 @@ function RegisterForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    await submitRegistration()
+  }
+
+  const submitRegistration = async (existingNipAction?: 'request') => {
     setError(null)
     setEmailTaken(false)
 
@@ -150,6 +156,7 @@ function RegisterForm() {
         pkdMain: taxForm.pkd_main,
         ipBox: taxForm.ip_box,
         email: invite ? invite.email : formData.email,
+        existingNipAction,
       }
       console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
       
@@ -161,9 +168,13 @@ function RegisterForm() {
 
       if (response.ok) {
         const okData = await response.json().catch(() => ({}))
+        if (okData?.nipExists) {
+          setNipExists(okData.nip || formData.nip)
+          return
+        }
         if (okData?.joinRequestSent) {
           clearSession()
-          setJoinRequestCompany(okData.joinRequestCompany || 'tej firmy')
+          setJoinRequestNip(okData.joinRequestNip || formData.nip)
           return
         }
         // Clear any existing session (both localStorage and React state) before redirecting to login
@@ -183,10 +194,17 @@ function RegisterForm() {
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.name === 'nip') setNipExists(null)
     setFormData(prev => ({
       ...prev,
       [e.target.name]: e.target.value,
     }))
+  }
+
+  const chooseOtherNip = () => {
+    setNipExists(null)
+    setFormData(prev => ({ ...prev, nip: '' }))
+    setTimeout(() => document.getElementById('nip')?.focus(), 0)
   }
 
   // Pobierz dane firmy z API company-by-nip
@@ -261,7 +279,7 @@ function RegisterForm() {
     )
   }
 
-  if (joinRequestCompany) {
+  if (joinRequestNip) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background p-4">
         <Card className="w-full max-w-lg">
@@ -273,7 +291,7 @@ function RegisterForm() {
             <Alert className="border-amber-200 bg-amber-50">
               <Building2 className="h-4 w-4 text-amber-700" />
               <AlertDescription className="text-amber-900">
-                Firma o podanym NIP ({joinRequestCompany}) jest już w systemie. Właściciel dostał prośbę o połączenie
+                Firma o NIP {joinRequestNip} jest już w systemie. Administrator tej firmy dostał prośbę o dołączenie
                 Twojego konta z firmą. Dopóki jej nie zaakceptuje, nie widzisz danych tej firmy, a Twoje konto działa
                 osobno.
               </AlertDescription>
@@ -609,7 +627,31 @@ function RegisterForm() {
               . Akceptację zapiszemy po pierwszym zalogowaniu.
             </p>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
+            {nipExists && (
+              <Alert className="border-amber-200 bg-amber-50">
+                <Building2 className="h-4 w-4 text-amber-700" />
+                <AlertDescription className="text-amber-900 space-y-3">
+                  <p>
+                    <span className="font-medium">Firma o NIP {nipExists} jest już zarejestrowana.</span> Nie możesz
+                    założyć jej drugi raz ani zobaczyć jej danych bez zgody administratora tej firmy.
+                  </p>
+                  <p className="text-sm">
+                    Możesz wysłać mu prośbę o dołączenie do grona użytkowników albo zarejestrować się na inny NIP.
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button type="button" disabled={isSubmitting} onClick={() => submitRegistration('request')}>
+                      {isSubmitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                      Wyślij prośbę do administratora o dołączenie
+                    </Button>
+                    <Button type="button" variant="outline" disabled={isSubmitting} onClick={chooseOtherNip}>
+                      Zarejestruj na inny NIP
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <Button type="submit" className="w-full" disabled={isSubmitting || !!nipExists}>
               {isSubmitting ? 'Rejestrowanie...' : 'Zarejestruj się'}
             </Button>
           </form>

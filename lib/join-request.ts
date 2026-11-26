@@ -148,3 +148,63 @@ export async function notifyOwnersAboutJoinRequest(
     }
   }
 }
+
+/**
+ * Próba użycia NIP-u firmy, która już jest w systemie (rejestracja albo dodanie firmy).
+ * Każda próba trafia do dziennika (company_admin_events) i do superadmina (e-mail + push),
+ * także gdy osoba nie wysłała prośby i nic dalej nie zrobiła.
+ * Ten sam adres + NIP: najwyżej jeden e-mail na godzinę (bez spamu z powtarzanych prób).
+ */
+export async function reportNipAttempt(opts: {
+  company: { id: string; name: string }
+  nip: string
+  name: string | null
+  email: string | null
+  userId?: string | null
+  source: 'register' | 'add_company'
+  joinRequested: boolean
+}) {
+  const supabase = createServiceRoleClient()
+  const email = (opts.email ?? '').trim().toLowerCase() || null
+  const since = new Date(Date.now() - 3600_000).toISOString()
+  const { data: recent } = await supabase
+    .from('company_admin_events')
+    .select('id, details')
+    .eq('company_id', opts.company.id)
+    .eq('action', 'nip_attempt')
+    .gte('created_at', since)
+    .limit(20)
+  const repeated = (recent ?? []).some(
+    r => (r.details as { email?: string; join_requested?: boolean } | null)?.email === email &&
+      (r.details as { join_requested?: boolean } | null)?.join_requested === opts.joinRequested,
+  )
+
+  const { error } = await supabase.from('company_admin_events').insert({
+    company_id: opts.company.id,
+    company_name: opts.company.name,
+    company_nip: opts.nip,
+    action: 'nip_attempt',
+    actor_id: opts.userId ?? null,
+    actor_name: opts.name,
+    details: { email, source: opts.source, join_requested: opts.joinRequested },
+  })
+  if (error) console.error('[nip-attempt] dziennik:', error.message)
+  if (repeated) return
+
+  const { data: admins } = await supabase.from('users').select('id, email').eq('role', 'super_admin').limit(10)
+  const who = `${opts.name ?? 'Ktoś'}${email ? ` (${email})` : ''}`
+  const where = opts.source === 'register' ? 'przy rejestracji' : 'przy dodawaniu firmy'
+  const title = opts.joinRequested
+    ? `Prośba o dołączenie: NIP ${opts.nip}`
+    : `Próba użycia istniejącego NIP ${opts.nip}`
+  const text =
+    `${who} podał(a) ${where} NIP ${opts.nip}, który należy już do firmy ${opts.company.name}.\n\n` +
+    (opts.joinRequested
+      ? 'Osoba wysłała prośbę o dołączenie. Właściciel firmy dostał powiadomienie i sam zdecyduje.'
+      : 'Osoba nie wysłała (jeszcze) prośby o dołączenie. Nie ma dostępu do danych tej firmy.')
+  const to = (admins ?? []).map(a => a.email as string).filter(Boolean)
+  await trySendEmail(to, title, text, { label: 'Otwórz panel superadmina', url: `${appUrl()}/nimda` })
+  await Promise.all(
+    (admins ?? []).map(a => sendPushToUser(a.id as string, { title, body: `${who}: ${opts.company.name}`, url: '/nimda', tag: 'nip-attempt' }).catch(() => 0)),
+  )
+}
