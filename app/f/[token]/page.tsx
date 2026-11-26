@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
+import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 import type { PublicAttachment, PublicSiteProtocol } from '@/lib/invoicing/public-invoice'
 
@@ -129,6 +130,11 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           ))}
         </div>
       )}
+
+      {/* MiSKA w rogu: odbiorca może zapytać o program (reklama); nie trafia na wydruk ani do PDF */}
+      <div className="print:hidden">
+        <VisitorChatWidget nudgeText="Ta faktura powstała w programie Moja Super Księgowa. Jestem MiSKA – zapytaj mnie, jak to działa!" />
+      </div>
     </div>
   )
 }

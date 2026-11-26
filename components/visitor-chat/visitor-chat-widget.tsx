@@ -54,8 +54,11 @@ function RichText({ text }: { text: string }) {
   )
 }
 
-export function VisitorChatWidget() {
+/** nudgeText: dymek zachęty (np. na stronie faktury z linku: reklama programu dla odbiorcy). */
+export function VisitorChatWidget({ nudgeText }: { nudgeText?: string } = {}) {
   const pathname = usePathname()
+  // Link do faktury zawiera tajny token: do logów czatu zapisujemy tylko, że to strona faktury
+  const pageForLog = pathname?.startsWith('/f/') ? '/f' : pathname
   const [open, setOpen] = useState(false)
   const [sessionId, setSessionId] = useState('')
   const [messages, setMessages] = useState<Msg[]>([])
@@ -135,7 +138,7 @@ export function VisitorChatWidget() {
       const r = await fetch('/api/visitor-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, page: pathname, messages: next.map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({ sessionId, page: pageForLog, messages: next.map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || !d.success) {
@@ -166,7 +169,7 @@ export function VisitorChatWidget() {
               onClick={() => setOpen(true)}
               className="mb-2 hidden max-w-[220px] rounded-2xl rounded-br-sm border bg-card px-3 py-2 text-left text-sm text-card-foreground shadow-lg animate-in fade-in slide-in-from-bottom-2 sm:block"
             >
-              Cześć! Jestem MiSKA. Zapytaj mnie o program, funkcje albo ceny.
+              {nudgeText ?? 'Cześć! Jestem MiSKA. Zapytaj mnie o program, funkcje albo ceny.'}
             </button>
           )}
           <button
@@ -300,7 +303,7 @@ export function VisitorChatWidget() {
               </>
             )}
 
-            {view === 'lead' && <LeadForm sessionId={sessionId} page={pathname} afterHours={afterHours} onCancel={() => setView('chat')} onSent={() => setView('thanks')} />}
+            {view === 'lead' && <LeadForm sessionId={sessionId} page={pageForLog ?? ''} afterHours={afterHours} onCancel={() => setView('chat')} onSent={() => setView('thanks')} />}
 
             {view === 'thanks' && (
               <div className="flex flex-col items-center gap-3 px-2 py-8 text-center">
