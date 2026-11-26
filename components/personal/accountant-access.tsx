@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Globe2, Loader2, Lock, MapPin, ShieldCheck, UserCheck, Users, X } from 'lucide-react'
+import { Copy, Globe2, Loader2, Lock, MapPin, MessageSquare, ShieldCheck, UserCheck, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -104,10 +104,11 @@ export function AccountantAccess() {
         <CardContent className="space-y-1.5 p-3 pt-0">
           {!active.length && <p className="text-sm text-muted-foreground">Nikt nie ma dostępu do Twojego konta prywatnego.</p>}
           {active.map(g => (
-            <div key={g.id} className="flex items-center justify-between gap-2 rounded border p-2 text-sm">
+            <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
               <span className="min-w-0"><UserCheck className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{g.advisor_name || g.advisor_email}</strong>{g.advisor_name && <span className="text-muted-foreground"> · {g.advisor_email}</span>} <span className="text-xs text-muted-foreground">od {date(g.created_at)}</span></span>
-              <span className="flex shrink-0 items-center gap-1">
-              <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={() => run({ action: 'resend', id: g.id }, '')}>Wyślij zaproszenie ponownie</Button>
+              <span className="flex shrink-0 flex-wrap items-center gap-1">
+              <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={() => run({ action: 'resend', id: g.id }, '')}>Wyślij e-mail ponownie</Button>
+              <SmsInvite grantId={g.id} />
               <Button size="sm" variant="outline" className="h-7 shrink-0 border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950" disabled={busy} onClick={() => confirm('Cofnąć dostęp tej księgowej?') && run({ action: 'revoke', id: g.id }, 'Dostęp cofnięty.')}>
                 <X className="mr-1 h-3.5 w-3.5" /> Cofnij dostęp
               </Button>
@@ -128,7 +129,7 @@ export function AccountantAccess() {
             <Button disabled={busy || !email.trim()} onClick={async () => { if (await run({ action: 'grant', email, name }, 'Dostęp nadany.')) { setEmail(''); setName('') } }}>
               Daj dostęp
             </Button>
-            <p className="text-[11px] text-muted-foreground sm:col-span-3">„Daj dostęp” wysyła księgowej zaproszenie e-mailem. Po zalogowaniu na ten adres zobaczy Twoje prywatne zeznania i dokumenty (bez rozmów z MiSKĄ i konta firmowego) i może przygotować rozliczenie. Dostęp cofasz przyciskiem „Cofnij dostęp”.</p>
+            <p className="text-[11px] text-muted-foreground sm:col-span-3">„Daj dostęp” wysyła księgowej zaproszenie e-mailem. Po zalogowaniu na ten adres zobaczy Twoje prywatne zeznania i dokumenty (bez rozmów z MiSKĄ i konta firmowego) i może przygotować rozliczenie. Link możesz też wysłać SMS-em albo przez WhatsApp (przycisk „SMS / WhatsApp” przy dostępie). Dostęp cofasz przyciskiem „Cofnij dostęp”.</p>
           </CardContent>
         </Card>
 
@@ -215,5 +216,66 @@ export function AdvisorsAdmin({ list, onSaved }: { list: Advisor[]; onSaved: () 
         ))}
       </CardContent>
     </Card>
+  )
+}
+
+/** Zaproszenie SMS-em: przez Twilio, gdy jest skonfigurowane, a w przeciwnym razie otwiera SMS w telefonie z gotową treścią. */
+function SmsInvite({ grantId }: { grantId: string }) {
+  const [open, setOpen] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const get = async () => {
+    setBusy(true)
+    try {
+      return (await call({ action: 'sms', id: grantId, phone })) as { sent: boolean; error?: string | null; text: string; phone: string | null }
+    } catch (e) {
+      toast.error((e as Error).message)
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+  const sms = async () => {
+    const r = await get()
+    if (!r) return
+    if (r.sent) {
+      toast.success(`SMS wysłany na ${r.phone}.`)
+      setOpen(false)
+      return
+    }
+    // iOS i Android rozumieją „?body=” i „?&body=”; ten drugi zapis działa w obu.
+    window.location.href = `sms:${r.phone ?? ''}?&body=${encodeURIComponent(r.text)}`
+    setOpen(false)
+  }
+  const whatsapp = async () => {
+    // Okno otwieramy od razu po kliknięciu, inaczej przeglądarka może je zablokować.
+    const w = window.open('', '_blank')
+    const r = await get()
+    if (!r) return w?.close()
+    const num = (r.phone ?? '').replace(/\D/g, '')
+    const url = `https://wa.me/${num}?text=${encodeURIComponent(r.text)}`
+    if (w) w.location.href = url
+    else window.location.href = url
+    setOpen(false)
+  }
+  const copy = async () => {
+    const r = await get()
+    if (!r) return
+    try {
+      await navigator.clipboard.writeText(r.text)
+      toast.success('Skopiowane. Wklej w SMS-ie albo komunikatorze.')
+    } catch {
+      toast.message(r.text, { duration: 20000 })
+    }
+  }
+  if (!open) return <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setOpen(true)}><MessageSquare className="mr-1 h-3.5 w-3.5" /> SMS / WhatsApp</Button>
+  return (
+    <span className="flex items-center gap-1">
+      <Input className="h-7 w-36 text-xs" type="tel" inputMode="tel" placeholder="Telefon (opcjonalnie)" value={phone} onChange={e => setPhone(e.target.value)} />
+      <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={sms}>Wyślij SMS</Button>
+      <Button size="sm" variant="outline" className="h-7 border-emerald-300 text-xs text-emerald-700 dark:border-emerald-800 dark:text-emerald-400" disabled={busy} onClick={whatsapp}>WhatsApp</Button>
+      <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={copy}><Copy className="mr-1 h-3.5 w-3.5" /> Kopiuj</Button>
+      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setOpen(false)} title="Zamknij"><X className="h-3.5 w-3.5" /></Button>
+    </span>
   )
 }

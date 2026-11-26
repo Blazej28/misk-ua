@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/company-access'
 import { isMissingTable } from '@/lib/db-missing'
 import { isEmail } from '@/lib/personal/access'
 import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { normalizePhone, sendSms, smsConfigured } from '@/lib/sms/send'
 
 export const dynamic = 'force-dynamic'
 
@@ -103,6 +104,19 @@ export async function POST(request: NextRequest) {
     const { data: account } = await supabase.from('personal_accounts').select('first_name, last_name').eq('user_id', u.user.id).maybeSingle()
     const who = [account?.first_name, account?.last_name].filter(Boolean).join(' ') || u.user.name || 'Twój klient'
     return NextResponse.json({ ok: true, ...(await sendInvite(request, g.advisor_email, who, u.user.email)) })
+  }
+
+  if (body.action === 'sms') {
+    const { data: g } = await supabase.from('personal_access_grants').select('advisor_email').eq('id', String(body.id ?? '')).eq('owner_user_id', u.user.id).eq('status', 'active').maybeSingle()
+    if (!g) return NextResponse.json({ error: 'Nie znaleziono dostępu' }, { status: 404 })
+    const { data: account } = await supabase.from('personal_accounts').select('first_name, last_name').eq('user_id', u.user.id).maybeSingle()
+    const who = [account?.first_name, account?.last_name].filter(Boolean).join(' ') || u.user.name || 'Twój klient'
+    const link = `${request.nextUrl.origin}/prywatne?tab=ksiegowa`
+    const text = `${who} daje Ci dostęp do swojego rozliczenia PIT w SuperKsięgowej. Zaloguj się adresem ${g.advisor_email}: ${link}`
+    const phone = normalizePhone(body.phone)
+    if (!phone || !smsConfigured()) return NextResponse.json({ ok: true, sent: false, text, phone })
+    const r = await sendSms(phone, text)
+    return NextResponse.json({ ok: true, sent: r.ok, error: r.ok ? null : r.error, text, phone })
   }
 
   if (body.action === 'revoke') {
