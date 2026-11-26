@@ -11,6 +11,7 @@ import { useApp } from '@/lib/context'
 import { usePersonal } from '@/lib/personal/use-personal'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { MiskaAdvisor } from '@/components/personal/miska-advisor'
+import { InfoTip } from '@/components/personal/info-tip'
 import { AmountInput } from '@/components/personal/amount-input'
 import { fmtAmount } from '@/lib/personal/format'
 import { ADVISOR_TABS, PERSONAL_TABS, type PersonalTab } from '@/components/personal/personal-nav'
@@ -420,9 +421,11 @@ function PersonalTaxes() {
 
   const field = (label: string, value: string, onChange: (v: string) => void, hint?: string, locked?: boolean) => (
     <div className="space-y-1">
-      <Label className="text-xs">{label}</Label>
+      <Label className="flex min-h-4 items-center gap-1 text-xs">
+        <span className="truncate" title={label}>{label}</span>
+        {hint && (hint.length > 28 ? <InfoTip>{hint}</InfoTip> : <span className="shrink-0 font-normal text-muted-foreground">({hint})</span>)}
+      </Label>
       <AmountInput value={value} onChange={onChange} locked={locked || ro} />
-      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
     </div>
   )
   /** Znaczek „Pobrane z …” z przyciskiem odblokowania. */
@@ -435,29 +438,30 @@ function PersonalTaxes() {
   const historyYears = Array.from(new Set([...(data?.history ?? []).map(r => r.year), ...(data?.documents ?? []).filter(d => d.kind === 'ZEZNANIE' || d.kind === 'UPO').map(d => d.year ?? 0)])).filter(Boolean).sort((a, b) => b - a)
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/12 text-primary"><Home className="h-5 w-5" /></span>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary"><Home className="h-4 w-4" /></span>
             {klient
               ? `Rozliczenie klienta${data ? `: ${[data.account.first_name, data.account.last_name].filter(Boolean).join(' ')}` : ''}`
               : `Dzień dobry${data?.account.first_name ? `, ${data.account.first_name}` : ''}`}
           </h1>
           {klient ? (
-            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-              <Lock className="h-3.5 w-3.5" /> Masz dostęp, bo ta osoba Ci go dała. Widzisz tylko jej prywatne dokumenty i zeznania.
-              <Link href="/prywatne?tab=ksiegowa" className="text-primary hover:underline">Wróć do listy klientów</Link>
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="h-3 w-3" /> Dostęp od tej osoby, tylko jej prywatne dokumenty.
+              <Link href="/prywatne?tab=ksiegowa" className="text-primary hover:underline">Lista klientów</Link>
             </p>
           ) : (
-            <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
-              <Lock className="h-3.5 w-3.5" /> Twoja prywatna przestrzeń. Widzisz ją tylko Ty i księgowa, której sam dasz dostęp.
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Lock className="h-3 w-3" /> Widzisz tylko Ty i księgowa, której dasz dostęp.
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1"><Label className="text-xs">Rok podatkowy</Label><Input type="number" className="w-24" value={year} onChange={e => { resetForm(); setYear(Number(e.target.value) || year) }} /></div>
-          <Button variant="outline" size="icon" onClick={load} disabled={loading} title="Odśwież"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button>
+        <div className="flex items-center gap-1.5">
+          <Label className="text-xs text-muted-foreground">Rok</Label>
+          <Input type="number" className="h-8 w-20" value={year} onChange={e => { resetForm(); setYear(Number(e.target.value) || year) }} />
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={load} disabled={loading} title="Odśwież"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></Button>
         </div>
       </div>
 
@@ -465,7 +469,7 @@ function PersonalTaxes() {
       <div className="flex gap-1 overflow-x-auto rounded-xl border bg-muted/40 p-1 print:hidden">
         {PERSONAL_TABS.filter(t => !klient || ADVISOR_TABS.includes(t.id)).map(t => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === t.id ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-sm font-medium ${tab === t.id ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
             <t.icon className="h-4 w-4" /> {t.title}
           </button>
         ))}
@@ -473,15 +477,12 @@ function PersonalTaxes() {
 
       {newcomer && !klient && tab !== 'urzad' && tab !== 'ksiegowa' && (
         <Card className="border-primary/30 bg-primary/5 print:hidden">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów</CardTitle>
-            <CardDescription>Nie musisz wiedzieć, jaki PIT składasz. Rozpoznamy to sami z tego, co wgrasz.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <ol className="grid gap-2 sm:grid-cols-3">
-              <li className="rounded-lg border bg-card p-3"><strong>1. Pobierz z Twój e-PIT</strong><br /><span className="text-muted-foreground">zeznania z ostatnich lat <strong>razem z UPO</strong> oraz PIT-11 i inne informacje od płatników.</span></li>
-              <li className="rounded-lg border bg-card p-3"><strong>2. Wgraj wszystko tutaj</strong><br /><span className="text-muted-foreground">PDF, XML albo zdjęcie. Każdy PIT, także korekty.</span></li>
-              <li className="rounded-lg border bg-card p-3"><strong>3. Podpowiemy rozliczenie</strong><br /><span className="text-muted-foreground">MiSKA rozpozna formularz, odczyta kwoty i zaproponuje tę samą formę na ten rok.</span></li>
+          <CardContent className="space-y-2 p-3 text-sm">
+            <p className="flex flex-wrap items-center gap-x-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Zacznijmy od Twoich dokumentów <span className="text-xs font-normal text-muted-foreground">Nie musisz wiedzieć, jaki PIT składasz. Rozpoznamy to z tego, co wgrasz.</span></p>
+            <ol className="grid gap-2 text-xs sm:grid-cols-3">
+              <li className="rounded-lg border bg-card p-2"><strong>1. Pobierz z Twój e-PIT</strong><br /><span className="text-muted-foreground">zeznania z ostatnich lat <strong>razem z UPO</strong> oraz PIT-11 i inne informacje od płatników.</span></li>
+              <li className="rounded-lg border bg-card p-2"><strong>2. Wgraj wszystko tutaj</strong><br /><span className="text-muted-foreground">PDF, XML albo zdjęcie. Każdy PIT, także korekty.</span></li>
+              <li className="rounded-lg border bg-card p-2"><strong>3. Podpowiemy rozliczenie</strong><br /><span className="text-muted-foreground">MiSKA rozpozna formularz, odczyta kwoty i zaproponuje tę samą formę na ten rok.</span></li>
             </ol>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => setTab('urzad')}><Landmark className="mr-2 h-4 w-4" /> Jak pobrać dokumenty i UPO</Button>
@@ -513,17 +514,16 @@ function PersonalTaxes() {
             const upos = docsForYear.filter(d => d.kind === 'UPO')
             return (
               <Card className="print:hidden">
-                <CardHeader className="p-4 pb-2">
-                  <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Złożone w urzędzie za {year}</CardTitle>
-                  <CardDescription>Odczytane z wgranych zeznań. Pełne pliki znajdziesz w „Dokumenty i UPO”.</CardDescription>
+                <CardHeader className="p-3 pb-1.5">
+                  <CardTitle className="flex items-center gap-2 text-sm"><Landmark className="h-4 w-4" /> Złożone w urzędzie za {year} <InfoTip>Odczytane z wgranych zeznań. Pełne pliki znajdziesz w „Dokumenty i UPO”.</InfoTip></CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-2 p-4 pt-0">
+                <CardContent className="space-y-1.5 p-3 pt-0">
                   {filed.map(d => {
                     const x = d.extracted ?? {}
                     const hasUpo = upos.some(u => !u.extracted?.form || u.extracted.form === x.form)
                     const rev = x.ryczalt?.revenue ?? x.capital?.revenue ?? x.total_revenue
                     return (
-                      <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
+                      <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border px-2 py-1.5 text-sm">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <strong>{x.form ?? 'Zeznanie'}</strong>
                           {x.correction && <Badge variant="outline">korekta</Badge>}
@@ -549,8 +549,8 @@ function PersonalTaxes() {
           })()}
           {data && data.returns.length > 0 && !ro && (
             <Card className="print:hidden">
-              <CardHeader className="p-4 pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
-              <CardContent className="space-y-2 p-4 pt-0">
+              <CardHeader className="p-3 pb-1.5"><CardTitle className="text-sm">Zapisane zeznania za {year}</CardTitle></CardHeader>
+              <CardContent className="space-y-1.5 p-3 pt-0">
                 {data.returns.map(r => (
                   <div key={r.id} className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm ${editId === r.id ? 'border-primary' : ''}`}>
                     <button type="button" className="rounded text-left hover:text-primary hover:underline" onClick={() => openSaved(r)}>
@@ -574,7 +574,7 @@ function PersonalTaxes() {
             </Card>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+          <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
             <div className="space-y-3">
               <Card>
                 <CardContent className="grid items-end gap-3 p-3 sm:grid-cols-[1.4fr_1fr_auto]">
@@ -593,62 +593,55 @@ function PersonalTaxes() {
 
               {(form === 'PIT-36' || form === 'PIT-37') && (
                 <Card>
-                  <CardHeader className="p-4 pb-2">
-                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-                      <span className="flex flex-wrap items-center gap-2">Etat, emerytura, zlecenia, dzieło (PIT-11) {sourceBadge('emp')}</span>
-                      <Button size="sm" variant="outline" onClick={fillFromPit11}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-11 ({pit11.length})</Button>
+                  <CardHeader className="p-3 pb-1.5">
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="flex flex-wrap items-center gap-2">Etat, emerytura, zlecenia, dzieło (PIT-11) <InfoTip>Kwoty przepisz z PIT-11 albo wgraj PIT-11 w zakładce „Dokumenty i UPO”, a MiSKA je odczyta.</InfoTip> {sourceBadge('emp')}</span>
+                      <Button size="sm" variant="outline" className="h-7" onClick={fillFromPit11}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-11 ({pit11.length})</Button>
                     </CardTitle>
-                    <CardDescription>Kwoty przepisz z PIT-11 albo wgraj PIT-11 w zakładce „Dokumenty i UPO”, a MiSKA je odczyta.</CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-3">
+                  <CardContent className="space-y-2 p-3 pt-0">
                     {emp.map((e, i) => (
-                      <div key={i} className="grid gap-2 rounded border p-2 sm:grid-cols-6">
-                        <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Płatnik</Label><Input value={e.payer} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, payer: ev.target.value } : x)))} /></div>
+                      <div key={i} className="grid items-end gap-2 rounded border p-2 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]">
+                        <div className="space-y-1"><Label className="text-xs">Płatnik</Label><Input value={e.payer} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, payer: ev.target.value } : x)))} /></div>
                         {(['revenue', 'costs', 'social', 'advance'] as const).map(k => (
                           <div key={k} className="space-y-1">
                             <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', advance: 'Zaliczka' }[k]}</Label>
                             <AmountInput value={e[k]} locked={!!src.emp || ro} onChange={v => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)))} />
                           </div>
                         ))}
-                        <Button size="sm" variant="ghost" className="sm:col-span-6 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
+                        <Button size="icon" variant="ghost" className="h-9 w-9" title="Usuń" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
                       </div>
                     ))}
-                    <Button size="sm" variant="outline" onClick={() => setEmp(a => [...a, { ...EMPTY_EMP }])}><Plus className="mr-2 h-4 w-4" /> Dodaj ręcznie</Button>
+                    <Button size="sm" variant="outline" className="h-7" onClick={() => setEmp(a => [...a, { ...EMPTY_EMP }])}><Plus className="mr-1.5 h-3.5 w-3.5" /> Dodaj ręcznie</Button>
                   </CardContent>
                 </Card>
               )}
 
               {form === 'PIT-38' && (
                 <Card>
-                  <CardHeader className="p-4 pb-2">
-                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-                      <span className="flex flex-wrap items-center gap-2">Giełda, dywidendy i kryptowaluty {sourceBadge('capital')}</span>
-                      <Button size="sm" variant="outline" onClick={fillFromPit8c}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-8C i zestawień</Button>
+                  <CardHeader className="p-3 pb-1.5">
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="flex flex-wrap items-center gap-2">Giełda, dywidendy i kryptowaluty <InfoTip>Gdzie wpisać w PIT-38: papiery i pochodne w części C (PIT-8C albo „Inne przychody”, gdy broker jest zagraniczny), kryptowaluty w części E, dywidendy i odsetki z zagranicy w części G. Przy zagranicznym brokerze może być potrzebny załącznik PIT/ZG (zapytaj MiSKĘ).</InfoTip> {sourceBadge('capital')}</span>
+                      <Button size="sm" variant="outline" className="h-7" onClick={fillFromPit8c}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-8C i zestawień</Button>
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-3 p-4 pt-0">
+                  <CardContent className="grid gap-x-3 gap-y-2 p-3 pt-0 sm:grid-cols-3 xl:grid-cols-4">
                     {field('Przychód z papierów', capital.revenue, v => setCapital(s => ({ ...s, revenue: v })), undefined, !!src.capital)}
                     {field('Koszty', capital.costs, v => setCapital(s => ({ ...s, costs: v })), undefined, !!src.capital)}
                     {field('Podatek zapłacony za granicą', capital.foreignTaxPaid, v => setCapital(s => ({ ...s, foreignTaxPaid: v })))}
                     {field('Przychód z kryptowalut', capital.cryptoRevenue, v => setCapital(s => ({ ...s, cryptoRevenue: v })), undefined, !!src.capital)}
                     {field('Koszty kryptowalut', capital.cryptoCosts, v => setCapital(s => ({ ...s, cryptoCosts: v })), undefined, !!src.capital)}
-                    {field('Nadwyżka kosztów krypto z lat ubiegłych', capital.cryptoLossFromPrevYears, v => setCapital(s => ({ ...s, cryptoLossFromPrevYears: v })))}
-                    {field('Dywidendy i odsetki z zagranicy (brutto)', capital.dividends, v => setCapital(s => ({ ...s, dividends: v })), 'polskie rozlicza płatnik', !!src.capital)}
-                    {field('Podatek od nich pobrany za granicą', capital.dividendsTaxPaid, v => setCapital(s => ({ ...s, dividendsTaxPaid: v })), undefined, !!src.capital)}
+                    {field('Strata krypto z lat ubiegłych', capital.cryptoLossFromPrevYears, v => setCapital(s => ({ ...s, cryptoLossFromPrevYears: v })))}
+                    {field('Dywidendy i odsetki z zagranicy', capital.dividends, v => setCapital(s => ({ ...s, dividends: v })), 'Kwota brutto. Polskie dywidendy i odsetki rozlicza płatnik, nie wpisuj ich tutaj.', !!src.capital)}
+                    {field('Podatek od dywidend za granicą', capital.dividendsTaxPaid, v => setCapital(s => ({ ...s, dividendsTaxPaid: v })), undefined, !!src.capital)}
                     {(() => {
                       const st = statementsForReturn(data?.documents ?? [], year)
                       return (
-                        <div className="space-y-1 text-[11px] text-muted-foreground sm:col-span-3">
-                          {st.otherCurrency.length > 0 && (
-                            <p className="rounded bg-amber-500/10 px-2 py-1 text-amber-800 dark:text-amber-300">
-                              {st.otherCurrency.join(', ')}: kwoty nie są w złotych. Przelicz je kursem NBP z dnia roboczego przed każdą transakcją (albo poproś brokera o raport w PLN) i wpisz tutaj. MiSKA pomoże w zakładce „Zapytaj MiSKĘ”.
-                            </p>
-                          )}
-                          <p>
-                            Gdzie wpisać w PIT-38: papiery i pochodne w części C (PIT-8C albo „Inne przychody”, gdy broker jest zagraniczny), kryptowaluty w części E, dywidendy i odsetki z zagranicy w części G.
-                            {st.foreign ? ' Przy zagranicznym brokerze może być potrzebny załącznik PIT/ZG (zapytaj MiSKĘ).' : ''}
+                        st.otherCurrency.length > 0 ? (
+                          <p className="rounded bg-amber-500/10 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-300 sm:col-span-3 xl:col-span-4">
+                            {st.otherCurrency.join(', ')}: kwoty nie są w złotych. Przelicz je kursem NBP z dnia roboczego przed każdą transakcją (albo poproś brokera o raport w PLN) i wpisz tutaj. MiSKA pomoże w zakładce „Zapytaj MiSKĘ”.
                           </p>
-                        </div>
+                        ) : null
                       )
                     })()}
                   </CardContent>
@@ -657,15 +650,15 @@ function PersonalTaxes() {
 
               {form === 'PIT-28' && (
                 <Card>
-                  <CardHeader className="p-4 pb-2">
-                    <CardTitle className="flex flex-wrap items-center gap-2 text-base">Ryczałt: najem albo działalność {sourceBadge('rent')}</CardTitle>
-                    <CardDescription>
+                  <CardHeader className="p-3 pb-1.5">
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-sm">Ryczałt: najem albo działalność {sourceBadge('rent')}</CardTitle>
+                    <CardDescription className="text-xs">
                       {rent.rates
                         ? `Stawki z Twojego zeznania: ${Object.entries(rent.rates).map(([r, v]) => `${r.replace('.', ',')}% od ${pln(v)}`).join(', ')}.`
                         : 'Najem prywatny: 8,5% do 100 000 zł przychodu, 12,5% od nadwyżki. Przy wspólności majątkowej każdy z małżonków rozlicza swoją część.'}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-2 p-4 pt-0">
+                  <CardContent className="grid gap-x-3 gap-y-2 p-3 pt-0 sm:grid-cols-3">
                     {field('Przychód za rok', rent.revenue, v => setRent(s => ({ ...s, revenue: v, rates: null })), rent.rates && !src.rent ? 'Zmiana kwoty wyłączy stawki z zeznania (liczymy wtedy jak najem 8,5% / 12,5%).' : undefined, !!src.rent)}
                     {field('Ryczałt wpłacony w ciągu roku', rent.advances, v => setRent(s => ({ ...s, advances: v })), undefined, !!src.rent)}
                     {(rent.rates || n(rent.deducted) > 0) && field('Odliczone składki (społeczne i zdrowotna)', rent.deducted, v => setRent(s => ({ ...s, deducted: v })), undefined, !!src.rent)}
@@ -674,78 +667,62 @@ function PersonalTaxes() {
               )}
 
               <details className="group rounded-xl border bg-card" open={(Object.values(ded).some(v => n(v)) || children.length > 0 || joint || !!opp.trim())}>
-                <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-sm font-medium">
+                <summary className="flex cursor-pointer items-center justify-between px-3 py-2 text-sm font-medium">
                   <span>Odliczenia, ulgi{form === 'PIT-36' || form === 'PIT-37' ? ', małżonek' : ''} i 1,5% dla OPP <span className="font-normal text-muted-foreground">(opcjonalnie)</span></span>
                   <span className="text-xs text-primary group-open:hidden">Rozwiń</span>
                   <span className="hidden text-xs text-primary group-open:inline">Zwiń</span>
                 </summary>
-                <div className="space-y-3 border-t p-3">
-              {form !== 'PIT-38' && (
-                <Card>
-                  <CardHeader className="p-3 pb-1"><CardTitle className="flex flex-wrap items-center gap-2 text-sm">Odliczenia i ulgi {sourceBadge('ded')}</CardTitle></CardHeader>
-                  <CardContent className="grid gap-3 p-3 pt-0 sm:grid-cols-3">
-                    {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })), undefined, !!src.ded)}
+                <div className="space-y-2 border-t p-3">
+                  {form !== 'PIT-38' && sourceBadge('ded')}
+                  <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3 xl:grid-cols-4">
+                    {form !== 'PIT-38' && field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })), undefined, !!src.ded)}
                     {(form === 'PIT-36' || form === 'PIT-37') && (
                       <>
-                        {field('Darowizny', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'do 6% dochodu', !!src.ded)}
+                        {field('Darowizny', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'do 6%', !!src.ded)}
                         {field('Internet', ded.internet, v => setDed(s => ({ ...s, internet: v })), 'do 760 zł', !!src.ded)}
-                        {field('Ulga rehabilitacyjna', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })), undefined, !!src.ded)}
-                        {field('Termomodernizacja', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'do 53 000 zł', !!src.ded)}
-                        {form === 'PIT-36' && field('Inne dochody (np. najem na skali, zagranica)', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })))}
+                        {field('Rehabilitacja', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })), undefined, !!src.ded)}
+                        {field('Termomodernizacja', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'Do 53 000 zł łącznie na wszystkie lata.', !!src.ded)}
+                        {form === 'PIT-36' && field('Inne dochody', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })), 'Np. najem na skali albo dochody z zagranicy.')}
                       </>
                     )}
-                    {(form === 'PIT-36' || form === 'PIT-37') && (
-                      <div className="space-y-2 sm:col-span-3">
-                        <Label className="text-xs">Ulga na dzieci (miesiące w roku dla każdego dziecka)</Label>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {children.map((m, i) => (
-                            <div key={i} className="flex items-center gap-1">
-                              <Input className="w-16" value={m} onChange={e => setChildren(a => a.map((x, j) => (j === i ? e.target.value : x)))} />
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                            </div>
-                          ))}
-                          <Button size="sm" variant="outline" onClick={() => setChildren(a => [...a, '12'])}><Plus className="mr-1 h-3.5 w-3.5" /> Dziecko</Button>
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
-
-              {(form === 'PIT-36' || form === 'PIT-37') && (
-                <Card>
-                  <CardHeader className="p-4 pb-2">
-                    <CardTitle className="flex items-center justify-between text-base">
-                      Wspólne rozliczenie z małżonkiem
-                      <Switch checked={joint} onCheckedChange={setJoint} />
-                    </CardTitle>
-                  </CardHeader>
-                  {joint && (
-                    <CardContent className="grid gap-3 sm:grid-cols-3 p-4 pt-0">
-                      {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
-                      {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
-                      {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
-                    </CardContent>
+                    <div className="space-y-1">
+                      <Label className="flex min-h-4 items-center gap-1 text-xs">KRS organizacji <span className="font-normal text-muted-foreground">(1,5%)</span></Label>
+                      <Input value={opp} readOnly={ro || (!!src.ded && !!opp)} onChange={e => setOpp(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="0000000000" className={src.ded && opp ? 'cursor-not-allowed bg-muted/60 font-medium tabular-nums' : 'tabular-nums'} />
+                    </div>
+                  </div>
+                  {(form === 'PIT-36' || form === 'PIT-37') && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium">Dzieci</span> <span className="text-muted-foreground">(miesiące ulgi)</span>
+                        {children.map((m, i) => (
+                          <span key={i} className="flex items-center">
+                            <Input className="h-7 w-12 px-1.5 text-center text-xs" value={m} onChange={e => setChildren(a => a.map((x, j) => (j === i ? e.target.value : x)))} />
+                            <Button size="icon" variant="ghost" className="h-6 w-6" title="Usuń" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3 w-3" /></Button>
+                          </span>
+                        ))}
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setChildren(a => [...a, '12'])}><Plus className="mr-1 h-3 w-3" /> Dziecko</Button>
+                      </span>
+                      <label className="flex items-center gap-2 font-medium"><Switch checked={joint} onCheckedChange={setJoint} /> Wspólnie z małżonkiem</label>
+                    </div>
                   )}
-                </Card>
-              )}
-
-              <Card>
-                <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
-                  <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} readOnly={ro || (!!src.ded && !!opp)} onChange={e => setOpp(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="0000000000" className={src.ded && opp ? 'cursor-not-allowed bg-muted/60 font-medium tabular-nums' : 'tabular-nums'} /></div>
-                </CardContent>
-              </Card>
+                  {(form === 'PIT-36' || form === 'PIT-37') && joint && (
+                    <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3">
+                      {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
+                      {field('Składki społ. małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
+                      {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
+                    </div>
+                  )}
                 </div>
               </details>
             </div>
 
             <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
               <Card>
-                <CardHeader className="p-4 pb-2">
+                <CardHeader className="p-3 pb-1.5">
                   <CardTitle className="flex flex-wrap items-center gap-2 text-base">{form} za {year} {ro && <Badge variant="secondary">złożone</Badge>}{correcting && <Badge variant="outline">korekta</Badge>}</CardTitle>
-                  <CardDescription>{name}</CardDescription>
+                  <CardDescription className="text-xs">{name}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-1 text-sm p-4 pt-0">
+                <CardContent className="space-y-0.5 p-3 pt-0 text-sm">
                   {'err' in result && <p className="text-destructive">{result.err}</p>}
                   {'ok' in result && result.ok && (
                     <>
@@ -759,10 +736,11 @@ function PersonalTaxes() {
                     </>
                   )}
                   {ro ? (
-                    <div className="space-y-2 pt-3 print:hidden">
+                    <div className="space-y-2 pt-2 print:hidden">
                       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>Złożone{filedDocForForm?.extracted.correction ? ' (korekta)' : ''}{filedDocForForm?.extracted.filed_at ? ` ${filedDocForForm.extracted.filed_at}` : ''}{filedUpo ? ' · UPO jest' : ' · brak UPO'}{filedUpo?.extracted.upo_number ? ` (${filedUpo.extracted.upo_number.slice(0, 12)}…)` : ''}</span>
+                        <span className="flex-1">Złożone{filedDocForForm?.extracted.correction ? ' (korekta)' : ''}{filedDocForForm?.extracted.filed_at ? ` ${filedDocForForm.extracted.filed_at}` : ''}{filedUpo ? ' · UPO jest' : ' · brak UPO'}{filedUpo?.extracted.upo_number ? ` (${filedUpo.extracted.upo_number.slice(0, 12)}…)` : ''}</span>
+                        <InfoTip>To zeznanie jest już w urzędzie, dlatego kwoty są tylko do odczytu. Korektę przygotujesz, gdy coś się zmieniło albo był błąd.</InfoTip>
                       </div>
                       <div className="flex gap-2">
                         <Button variant="outline" className="flex-1" onClick={() => { setCorrecting(true); setEditId(null); setSrc({ rent: null, capital: null, emp: null, ded: null }) }}>
@@ -770,23 +748,20 @@ function PersonalTaxes() {
                         </Button>
                         <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
                       </div>
-                      <p className="text-[11px] text-muted-foreground">To zeznanie jest już w urzędzie, dlatego kwoty są tylko do odczytu. Korektę przygotujesz, gdy coś się zmieniło albo był błąd.</p>
                     </div>
                   ) : (
                     <>
-                      <div className="flex gap-2 pt-3 print:hidden">
+                      <div className="flex items-center gap-2 pt-2 print:hidden">
                         <Button className="flex-1" disabled={busy || 'err' in result} onClick={async () => {
                           const r = await post({ action: 'save', id: editId, year, form, taxpayer_name: name, input }, correcting ? 'Korekta zapisana' : 'Zeznanie zapisane')
                           if (r?.id) setEditId(r.id)
                         }}>
                           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} {correcting ? 'Zapisz korektę (wersja robocza)' : editId ? 'Zapisz zmiany' : 'Zapisz wersję roboczą'}
                         </Button>
-                        <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
+                        <Button variant="outline" size="icon" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
+                        <InfoTip label="Co robi „Zapisz”?"><strong>Zapisz</strong> zachowuje to wyliczenie w „Historii zeznań”, żebyś mógł do niego wrócić. Nic nie wysyła do urzędu. Termin złożenia: 30 kwietnia {year + 1}. Do czasu wysyłki z aplikacji przepisz kwoty w Twoim e-PIT i zapisz tu numer UPO.</InfoTip>
                       </div>
                       {correcting && <button type="button" className="text-xs text-primary hover:underline print:hidden" onClick={() => { setCorrecting(false); resetForm() }}>Anuluj korektę</button>}
-                      <p className="pt-2 text-[11px] text-muted-foreground print:hidden">
-                        <strong>Zapisz</strong> zachowuje to wyliczenie w „Historii zeznań”, żebyś mógł do niego wrócić. Nic nie wysyła do urzędu. Termin złożenia: 30 kwietnia {year + 1}. Do czasu wysyłki z aplikacji przepisz kwoty w Twoim e-PIT i zapisz tu numer UPO.
-                      </p>
                     </>
                   )}
                 </CardContent>
@@ -805,32 +780,33 @@ function PersonalTaxes() {
       {tab === 'ksiegowa' && <AccountantAccess />}
 
       {tab === 'dokumenty' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj dowolny PIT, UPO, informacje od płatników i zestawienia od brokera lub banku</CardTitle>
-              <CardDescription>PDF, XML albo zdjęcie: PIT-37, PIT-36, PIT-28, PIT-38, korekty, PIT-11, PIT-8C, roczne raporty podatkowe od brokera (np. zagranicznego) i zestawienia odsetek z banku. MiSKA sama rozpozna, co to za dokument i za który rok, odczyta kwoty i podpowie formę rozliczenia.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center gap-3">
+            <CardContent className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
               <input ref={fileRef} type="file" multiple accept=".pdf,.xml,application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp" className="hidden" onChange={e => upload(e.target.files)} />
-              <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
+              <Button size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} {uploading ? 'Odczytuję…' : 'Wybierz pliki'}
               </Button>
-              <Button variant="link" className="px-0" onClick={() => setTab('urzad')}>Skąd wziąć dokumenty z urzędu skarbowego?</Button>
-              <p className="w-full rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                Do każdego zeznania dołącz jego <strong>UPO</strong> (urzędowe poświadczenie odbioru). To dowód, że zeznanie dotarło do urzędu, a jego dane będą potrzebne przy wysyłce kolejnego zeznania.
+              <span className="flex items-center gap-1 text-sm">
+                Dowolny PIT, UPO, PIT-11, PIT-8C, zestawienie od brokera lub banku
+                <InfoTip>PDF, XML albo zdjęcie: PIT-37, PIT-36, PIT-28, PIT-38, korekty, PIT-11, PIT-8C, roczne raporty podatkowe od brokera (np. zagranicznego) i zestawienia odsetek z banku. MiSKA sama rozpozna, co to za dokument i za który rok, odczyta kwoty i podpowie formę rozliczenia.</InfoTip>
+              </span>
+              <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setTab('urzad')}>Skąd wziąć dokumenty?</Button>
+              <p className="flex w-full items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
+                Do każdego zeznania dołącz jego <strong>UPO</strong>.
+                <InfoTip>UPO (urzędowe poświadczenie odbioru) to dowód, że zeznanie dotarło do urzędu. Jego dane będą potrzebne przy wysyłce kolejnego zeznania.</InfoTip>
               </p>
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">Moje dokumenty</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
+            <CardHeader className="p-3 pb-1.5"><CardTitle className="text-sm">Moje dokumenty</CardTitle></CardHeader>
+            <CardContent className="space-y-1.5 p-3 pt-0">
               {!data?.documents.length && <p className="text-sm text-muted-foreground">Nie masz jeszcze wgranych dokumentów.</p>}
               {data?.documents.map(d => {
                 const x = d.extracted ?? {}
                 const inc = (x.incomes ?? []).reduce((s, i) => ({ revenue: s.revenue + i.revenue, advance: s.advance + i.advance }), { revenue: 0, advance: 0 })
                 return (
-                  <div key={d.id} className="flex flex-wrap items-start justify-between gap-2 rounded border p-3 text-sm">
+                  <div key={d.id} className="flex flex-wrap items-start justify-between gap-2 rounded border px-2.5 py-2 text-sm">
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary">{d.kind === 'ZEZNANIE' && x.form ? x.form : d.kind}</Badge>
@@ -847,9 +823,8 @@ function PersonalTaxes() {
                         {x.upo_number ? ` · UPO ${x.upo_number}` : ''}
                         {x.refund ? ` · zwrot ${pln(x.refund)}` : x.to_pay ? ` · do zapłaty ${pln(x.to_pay)}` : ''}
                       </p>
-                      {d.file_name && <p className="truncate text-[11px] text-muted-foreground">{d.file_name}</p>}
                       <details className="text-[11px] text-muted-foreground">
-                        <summary className="cursor-pointer hover:text-foreground">{d.kind === 'INNE' ? 'Nie rozpoznaliśmy dokumentu, wybierz z listy' : 'Źle rozpoznane? Popraw'}</summary>
+                        <summary className="cursor-pointer truncate hover:text-foreground">{d.file_name ? `${d.file_name} · ` : ''}{d.kind === 'INNE' ? 'Nie rozpoznaliśmy dokumentu, wybierz z listy' : 'Źle rozpoznane? Popraw'}</summary>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <select className="h-7 rounded border bg-transparent px-1" value={d.kind} onChange={e => patchDoc(d.id, { kind: e.target.value })}>
                             {DOC_KINDS.map(k => <option key={k} value={k}>{DOC_KIND_LABELS[k]}</option>)}
@@ -888,23 +863,22 @@ function PersonalTaxes() {
 
       {tab === 'historia' && (
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4" /> Historia zeznań</CardTitle>
-            <CardDescription>Zeznania zapisane tutaj oraz wgrane zeznania i UPO z poprzednich lat (np. pobrane z e-Urzędu Skarbowego).</CardDescription>
+          <CardHeader className="p-3 pb-1.5">
+            <CardTitle className="flex items-center gap-2 text-sm"><History className="h-4 w-4" /> Historia zeznań <InfoTip>Zeznania zapisane tutaj oraz wgrane zeznania i UPO z poprzednich lat (np. pobrane z e-Urzędu Skarbowego).</InfoTip></CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3 p-3 pt-0">
             {historyYears.length === 0 && <p className="text-sm text-muted-foreground">Brak zeznań. Zacznij od zakładki „Moje zeznanie” albo wgraj poprzednie zeznania w „Dokumenty i UPO”.</p>}
             {historyYears.map(y => (
-              <div key={y} className="space-y-2">
+              <div key={y} className="space-y-1">
                 <p className="text-sm font-semibold">{y}</p>
                 {(data?.history ?? []).filter(r => r.year === y).map(r => (
-                  <button key={r.id} type="button" onClick={() => openSaved(r)} className="flex w-full flex-wrap items-center justify-between gap-2 rounded border p-2 text-left text-sm hover:border-primary">
+                  <button key={r.id} type="button" onClick={() => openSaved(r)} className="flex w-full flex-wrap items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-sm hover:border-primary">
                     <span><FileSignature className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{r.form}</strong> · {r.result.toPay ? `do zapłaty ${pln(r.result.toPay)}` : `zwrot ${pln(r.result.refund)}`}</span>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">{r.upo_number && `UPO ${r.upo_number}`}<Badge variant="outline">{STATUS[r.status]}</Badge></span>
                   </button>
                 ))}
                 {(data?.documents ?? []).filter(d => d.year === y && (d.kind === 'ZEZNANIE' || d.kind === 'UPO')).map(d => (
-                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-dashed p-2 text-sm">
+                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-dashed px-2 py-1.5 text-sm">
                     <span><Badge variant="secondary" className="mr-1.5">{d.kind === 'UPO' ? `UPO${d.extracted?.form ? ` ${d.extracted.form}` : ''}` : d.extracted?.form ?? 'Zeznanie'}</Badge>
                       {d.extracted?.correction ? 'korekta · ' : ''}wgrane{d.extracted?.filed_at ? ` (złożone ${d.extracted.filed_at})` : ''}{d.extracted?.refund ? ` · zwrot ${pln(d.extracted.refund)}` : d.extracted?.to_pay ? ` · do zapłaty ${pln(d.extracted.to_pay)}` : ''}
                       {d.extracted?.upo_number ? ` · UPO ${d.extracted.upo_number}` : ''}</span>
@@ -923,13 +897,13 @@ function PersonalTaxes() {
       )}
 
       {tab === 'urzad' && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Jak pobrać zeznania, UPO i PIT-11 z e-Urzędu Skarbowego</CardTitle>
+            <CardHeader className="p-3 pb-1.5">
+              <CardTitle className="flex items-center gap-2 text-sm"><Landmark className="h-4 w-4" /> Jak pobrać zeznania, UPO i PIT-11 z e-Urzędu Skarbowego</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <ol className="list-decimal space-y-2 pl-5">
+            <CardContent className="space-y-2 p-3 pt-0 text-sm">
+              <ol className="list-decimal space-y-1.5 pl-5">
                 <li>Wejdź na <a className="text-primary hover:underline" href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer">e-Urząd Skarbowy</a> i zaloguj się profilem zaufanym, e-dowodem albo bankowością. Wybierz kafelek <strong>Twój e-PIT</strong>.</li>
                 <li>
                   Po lewej stronie zobaczysz menu z trzema pozycjami:
@@ -966,8 +940,8 @@ function PersonalTaxes() {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Info className="h-4 w-4" /> Dlaczego nie pobieramy tego automatycznie?</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
+            <CardHeader className="p-3 pb-1.5"><CardTitle className="flex items-center gap-2 text-sm"><Info className="h-4 w-4" /> Dlaczego nie pobieramy tego automatycznie?</CardTitle></CardHeader>
+            <CardContent className="space-y-2 p-3 pt-0 text-xs text-muted-foreground">
               <p>Ministerstwo Finansów nie udostępnia programom takim jak nasz dostępu do Twojego konta w e-Urzędzie Skarbowym. PIT-11 i poprzednie zeznania może pobrać tylko osoba zalogowana swoim profilem zaufanym, dlatego robisz to sam, a my odczytujemy pliki.</p>
               <p>Wysyłanie gotowych zeznań przez programy jest możliwe (bramka e-Deklaracje). Taką wysyłkę z UPO przygotowujemy. Do jej podpisania potrzebna będzie kwota przychodu z Twojego zeznania za poprzedni rok, więc warto wgrać poprzednie zeznanie już teraz.</p>
             </CardContent>

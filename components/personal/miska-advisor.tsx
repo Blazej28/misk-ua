@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { isSendEnter } from '@/lib/send-on-enter'
 import type { PersonalPlan, PlanInfo } from '@/lib/personal/plans'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface State {
   ready: boolean
@@ -92,10 +93,10 @@ export function MiskaAdvisor() {
   const info = state?.plans[state.plan]
 
   return (
-    <Card className="flex h-[calc(100dvh-16.5rem)] min-h-[420px] flex-col">
-      <CardHeader className="space-y-1 pb-2">
+    <Card className="flex h-[calc(100dvh-14.5rem)] min-h-[420px] flex-col">
+      <CardHeader className="space-y-1 p-3 pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zapytaj MiSKĘ o swoje podatki</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Zapytaj MiSKĘ o swoje podatki <InfoTip>Widzi tylko Twoje prywatne zeznania i dokumenty. Przepisy sprawdza w oficjalnych źródłach (podatki.gov.pl, KIS, ISAP) i podaje linki. Powtórzone pytanie nie zużywa limitu.</InfoTip></CardTitle>
           {state && (
             <div className="flex items-center gap-2 text-xs">
               <Badge variant="secondary">Pakiet {info?.name}{state.validUntil ? ` do ${state.validUntil}` : ''}</Badge>
@@ -104,7 +105,6 @@ export function MiskaAdvisor() {
             </div>
           )}
         </div>
-        <CardDescription className="text-xs">Widzi tylko Twoje prywatne zeznania i dokumenty. Przepisy sprawdza w oficjalnych źródłach (podatki.gov.pl, KIS, ISAP) i podaje linki. Powtórzone pytanie nie zużywa limitu.</CardDescription>
         {showPlans && state && (
           <div className="grid gap-2 pt-1 sm:grid-cols-2 xl:grid-cols-4">
             {(Object.keys(state.plans) as PersonalPlan[]).map(p => {
@@ -133,7 +133,7 @@ export function MiskaAdvisor() {
           </div>
         )}
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-2">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-3 pt-0">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl bg-muted/40 p-3">
           {messages.length === 0 && (
             <div className="space-y-2">

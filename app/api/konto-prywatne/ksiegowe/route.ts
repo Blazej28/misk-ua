@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       email = String(body.email).trim().toLowerCase()
       advisorName = String(body.name ?? '').trim().slice(0, 120) || null
     }
-    if (email.toLowerCase() === u.user.email.trim().toLowerCase()) return NextResponse.json({ error: 'To Twój własny e-mail' }, { status: 400 })
+    if (email.toLowerCase() === u.user.email.trim().toLowerCase()) return NextResponse.json({ error: 'To Twój własny e-mail. Dostęp daje się innej osobie, np. księgowej.' }, { status: 400 })
     const { data: existing } = await supabase.from('personal_access_grants').select('id').eq('owner_user_id', u.user.id).eq('status', 'active').ilike('advisor_email', likeEsc(email)).limit(1)
     if (existing?.length) return NextResponse.json({ ok: true, already: true })
     const { error } = await supabase

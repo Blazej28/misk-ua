@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Grant { id: string; advisor_email: string; advisor_name: string | null; advisor_id: string | null; status: string; created_at: string; revoked_at: string | null }
 interface Advisor { id: string; name: string; city: string | null; online: boolean; bio: string | null; email?: string; active?: boolean }
@@ -43,11 +44,10 @@ export function AdvisorClients({ clients }: { clients: Client[] }) {
   if (!clients.length) return null
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" /> Klienci, którzy dali Ci dostęp do PIT</CardTitle>
-        <CardDescription>Widzisz tylko ich prywatne dokumenty i zeznania. Właściciel może cofnąć dostęp w każdej chwili.</CardDescription>
+      <CardHeader className="p-3 pb-1.5">
+        <CardTitle className="flex items-center gap-2 text-sm"><Users className="h-4 w-4" /> Klienci, którzy dali Ci dostęp do PIT <InfoTip>Widzisz tylko ich prywatne dokumenty i zeznania. Właściciel może cofnąć dostęp w każdej chwili.</InfoTip></CardTitle>
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-1.5 p-3 pt-0">
         {clients.map(c => (
           <div key={c.owner} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
             <span><UserCheck className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{c.name}</strong> <span className="text-xs text-muted-foreground">od {date(c.since)}</span></span>
@@ -91,20 +91,19 @@ export function AccountantAccess() {
   if (!data.ready) return <p className="text-sm text-muted-foreground">Dostęp dla księgowej włączy się za chwilę (trwa aktualizacja bazy).</p>
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <AdvisorClients clients={data.clients} />
 
       <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" /> Kto ma dostęp do Twojego PIT</CardTitle>
-          <CardDescription className="flex items-start gap-1.5"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Domyślnie nikt. Księgowa, której dasz dostęp, widzi tylko Twoje prywatne dokumenty i zeznania (nie widzi rozmów z MiSKĄ ani konta firmowego). Możesz cofnąć dostęp jednym kliknięciem.</CardDescription>
+        <CardHeader className="p-3 pb-1.5">
+          <CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck className="h-4 w-4" /> Kto ma dostęp do Twojego PIT <InfoTip><Lock className="mr-1 inline h-3 w-3" />Domyślnie nikt. Księgowa, której dasz dostęp, widzi tylko Twoje prywatne dokumenty i zeznania (nie widzi rozmów z MiSKĄ ani konta firmowego). Możesz cofnąć dostęp jednym kliknięciem.</InfoTip></CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-1.5 p-3 pt-0">
           {!active.length && <p className="text-sm text-muted-foreground">Nikt nie ma dostępu do Twojego konta prywatnego.</p>}
           {active.map(g => (
-            <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
-              <span><UserCheck className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{g.advisor_name || g.advisor_email}</strong>{g.advisor_name && <span className="text-muted-foreground"> · {g.advisor_email}</span>} <span className="text-xs text-muted-foreground">od {date(g.created_at)}</span></span>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => confirm('Cofnąć dostęp tej księgowej?') && run({ action: 'revoke', id: g.id }, 'Dostęp cofnięty.')}>
+            <div key={g.id} className="flex items-center justify-between gap-2 rounded border p-2 text-sm">
+              <span className="min-w-0"><UserCheck className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{g.advisor_name || g.advisor_email}</strong>{g.advisor_name && <span className="text-muted-foreground"> · {g.advisor_email}</span>} <span className="text-xs text-muted-foreground">od {date(g.created_at)}</span></span>
+              <Button size="sm" variant="outline" className="h-7 shrink-0 border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950" disabled={busy} onClick={() => confirm('Cofnąć dostęp tej księgowej?') && run({ action: 'revoke', id: g.id }, 'Dostęp cofnięty.')}>
                 <X className="mr-1 h-3.5 w-3.5" /> Cofnij dostęp
               </Button>
             </div>
@@ -112,27 +111,26 @@ export function AccountantAccess() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Masz swoją księgową?</CardTitle>
-            <CardDescription>Podaj jej e-mail. Wyślemy zaproszenie, a po zalogowaniu na ten adres zobaczy Twoje rozliczenie.</CardDescription>
+          <CardHeader className="p-3 pb-1.5">
+            <CardTitle className="flex items-center gap-2 text-sm">Masz swoją księgową? <InfoTip>Podaj jej e-mail. Wyślemy zaproszenie, a po zalogowaniu na ten adres zobaczy Twoje rozliczenie.</InfoTip></CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="grid items-end gap-2 p-3 pt-0 sm:grid-cols-[1fr_1fr_auto]">
             <div className="space-y-1"><Label className="text-xs">E-mail księgowej</Label><Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="ksiegowa@biuro.pl" /></div>
             <div className="space-y-1"><Label className="text-xs">Imię i nazwisko (opcjonalnie)</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
             <Button disabled={busy || !email.trim()} onClick={async () => { if (await run({ action: 'grant', email, name }, 'Dostęp nadany.')) { setEmail(''); setName('') } }}>
               Daj dostęp
             </Button>
+            <p className="text-[11px] text-muted-foreground sm:col-span-3">„Daj dostęp” wysyła księgowej zaproszenie e-mailem. Po zalogowaniu na ten adres zobaczy Twoje prywatne zeznania i dokumenty (bez rozmów z MiSKĄ i konta firmowego) i może przygotować rozliczenie. Dostęp cofasz przyciskiem „Cofnij dostęp”.</p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Nie masz księgowej? Wybierz jedną z naszych</CardTitle>
-            <CardDescription>Współpracujące z nami księgowe. Większość pracuje online, ale możesz wybrać kogoś ze swojego miasta.</CardDescription>
+          <CardHeader className="p-3 pb-1.5">
+            <CardTitle className="flex items-center gap-2 text-sm">Nie masz księgowej? Wybierz jedną z naszych <InfoTip>Współpracujące z nami księgowe. Większość pracuje online, ale możesz wybrać kogoś ze swojego miasta.</InfoTip></CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2 p-3 pt-0">
             <div className="flex flex-wrap items-center gap-3">
               <select className={selectCls} value={city} onChange={e => setCity(e.target.value)}>
                 <option value="">Wszystkie miasta</option>
@@ -143,7 +141,7 @@ export function AccountantAccess() {
             {!data.advisors.length && <p className="text-sm text-muted-foreground">Lista naszych księgowych pojawi się wkrótce.</p>}
             {data.advisors.length > 0 && !advisors.length && <p className="text-sm text-muted-foreground">Brak księgowych dla tego wyboru.</p>}
             {advisors.map(a => (
-              <div key={a.id} className="space-y-1 rounded border p-3 text-sm">
+              <div key={a.id} className="space-y-1 rounded border p-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong>{a.name}</strong>
                   <div className="flex flex-wrap gap-1">
