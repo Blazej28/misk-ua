@@ -93,19 +93,16 @@ export async function POST(request: NextRequest) {
       .insert({ owner_user_id: u.user.id, advisor_email: email, advisor_id: advisorId, advisor_name: advisorName })
     if (error) return fail(error)
 
-    let mailed = false
-    if (emailConfigured()) {
-      const who = [account.first_name, account.last_name].filter(Boolean).join(' ') || u.user.name || 'Twój klient'
-      const url = `${request.nextUrl.origin}/prywatne?tab=ksiegowa`
-      const r = await sendEmail({
-        to: [email],
-        subject: `${who} udostępnia Ci swoje rozliczenie PIT`,
-        html: `<p>Dzień dobry,</p><p><strong>${esc(who)}</strong> dał(a) Ci dostęp do swojego prywatnego konta podatkowego w SuperKsięgowej, żebyś pomogła w rozliczeniu PIT.</p><p>Zaloguj się albo załóż konto na ten adres e-mail (${esc(email)}) i otwórz: <a href="${url}">${url}</a> (zakładka „Moja księgowa”, sekcja „Klienci”).</p><p>Widzisz tylko dokumenty i zeznania tej osoby. Właściciel może cofnąć dostęp w każdej chwili.</p>`,
-        replyTo: u.user.email || null,
-      })
-      mailed = !('error' in r)
-    }
-    return NextResponse.json({ ok: true, mailed })
+    const who = [account.first_name, account.last_name].filter(Boolean).join(' ') || u.user.name || 'Twój klient'
+    return NextResponse.json({ ok: true, ...(await sendInvite(request, email, who, u.user.email)) })
+  }
+
+  if (body.action === 'resend') {
+    const { data: g } = await supabase.from('personal_access_grants').select('advisor_email').eq('id', String(body.id ?? '')).eq('owner_user_id', u.user.id).eq('status', 'active').maybeSingle()
+    if (!g) return NextResponse.json({ error: 'Nie znaleziono dostępu' }, { status: 404 })
+    const { data: account } = await supabase.from('personal_accounts').select('first_name, last_name').eq('user_id', u.user.id).maybeSingle()
+    const who = [account?.first_name, account?.last_name].filter(Boolean).join(' ') || u.user.name || 'Twój klient'
+    return NextResponse.json({ ok: true, ...(await sendInvite(request, g.advisor_email, who, u.user.email)) })
   }
 
   if (body.action === 'revoke') {
@@ -140,4 +137,32 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+}
+
+/** Nadawca bez nazwy wyświetlanej, np. „faktury@mojasuperksiegowa.pl”. */
+function senderAddress(): string | null {
+  const from = process.env.EMAIL_FROM
+  if (!from) return null
+  return from.match(/<([^>]+)>/)?.[1] ?? from.trim()
+}
+
+/** Wysyła zaproszenie do księgowej. Zwraca, czy poszło, z jakiego adresu i ewentualny powód błędu. */
+async function sendInvite(request: NextRequest, email: string, who: string, replyTo: string | null | undefined) {
+  if (!emailConfigured()) {
+    console.error('[ksiegowe] zaproszenie nie wysłane: brak RESEND_API_KEY albo EMAIL_FROM')
+    return { mailed: false, mail_error: 'Wysyłka e-maili nie jest skonfigurowana na serwerze.', from: null, link: `${request.nextUrl.origin}/prywatne?tab=ksiegowa` }
+  }
+  const url = `${request.nextUrl.origin}/prywatne?tab=ksiegowa`
+  const r = await sendEmail({
+    to: [email],
+    subject: `${who} udostępnia Ci swoje rozliczenie PIT`,
+    html: `<p>Dzień dobry,</p><p><strong>${esc(who)}</strong> dał(a) Ci dostęp do swojego prywatnego konta podatkowego w SuperKsięgowej, żebyś pomogła w rozliczeniu PIT.</p><p>Zaloguj się albo załóż konto na ten adres e-mail (${esc(email)}) i otwórz: <a href="${url}">${url}</a> (zakładka „Moja księgowa”, sekcja „Klienci”).</p><p>Widzisz tylko dokumenty i zeznania tej osoby. Właściciel może cofnąć dostęp w każdej chwili.</p>`,
+    replyTo: replyTo || null,
+  })
+  if ('error' in r) {
+    console.error('[ksiegowe] zaproszenie nie wysłane:', r.error)
+    return { mailed: false, mail_error: r.error, from: senderAddress(), link: url }
+  }
+  console.log('[ksiegowe] zaproszenie wysłane', r.id)
+  return { mailed: true, mail_error: null, from: senderAddress(), link: url }
 }

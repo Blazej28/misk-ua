@@ -76,7 +76,10 @@ export function AccountantAccess() {
     setBusy(true)
     try {
       const r = await call(payload)
-      toast.success(r.already ? 'Ta księgowa ma już dostęp' : r.mailed ? `${ok} Wysłaliśmy jej e-mail z zaproszeniem.` : ok)
+      if (r.already) toast.success('Ta księgowa ma już dostęp')
+      else if (r.mailed) toast.success(`${ok ? `${ok} ` : ''}Zaproszenie wysłane e-mailem${r.from ? ` z adresu ${r.from}` : ''}. Jeśli nie dotrze, niech sprawdzi spam.`)
+      else if ('mailed' in r) toast.warning(`${ok ? `${ok} ` : ''}E-maila nie udało się wysłać (${r.mail_error}). Przekaż księgowej link: ${r.link}`, { duration: 15000 })
+      else toast.success(ok)
       await load()
       return true
     } catch (e) {
@@ -103,9 +106,12 @@ export function AccountantAccess() {
           {active.map(g => (
             <div key={g.id} className="flex items-center justify-between gap-2 rounded border p-2 text-sm">
               <span className="min-w-0"><UserCheck className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{g.advisor_name || g.advisor_email}</strong>{g.advisor_name && <span className="text-muted-foreground"> · {g.advisor_email}</span>} <span className="text-xs text-muted-foreground">od {date(g.created_at)}</span></span>
+              <span className="flex shrink-0 items-center gap-1">
+              <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={() => run({ action: 'resend', id: g.id }, '')}>Wyślij zaproszenie ponownie</Button>
               <Button size="sm" variant="outline" className="h-7 shrink-0 border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950" disabled={busy} onClick={() => confirm('Cofnąć dostęp tej księgowej?') && run({ action: 'revoke', id: g.id }, 'Dostęp cofnięty.')}>
                 <X className="mr-1 h-3.5 w-3.5" /> Cofnij dostęp
               </Button>
+              </span>
             </div>
           ))}
         </CardContent>
