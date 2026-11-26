@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Przyciemnione szyby">
+<rect width="800" height="600" fill="#ecfccb"/>
+<rect y="430" width="800" height="170" fill="#9ca3af" opacity=".35"/>
+<path d="M120 400 L150 320 Q170 290 220 285 L300 280 L380 210 Q400 195 440 195 L560 195 Q600 195 625 225 L680 285 Q730 295 745 330 L760 400 Z" fill="#f8fafc"/>
+<path d="M330 280 L395 222 Q405 214 425 214 L495 214 L495 280 Z" fill="#1f2937"/>
+<path d="M510 214 L560 214 Q585 214 600 232 L640 280 L510 280 Z" fill="#1f2937"/>
+<rect x="120" y="380" width="640" height="22" rx="8" fill="#111827" opacity=".55"/>
+<circle cx="245" cy="410" r="52" fill="#111827"/><circle cx="245" cy="410" r="24" fill="#9ca3af"/>
+<circle cx="635" cy="410" r="52" fill="#111827"/><circle cx="635" cy="410" r="24" fill="#9ca3af"/>
+<rect x="700" y="320" width="40" height="14" rx="5" fill="#fde68a"/>
+<path d="M200 300 Q400 250 680 300" stroke="#ffffff" stroke-width="10" fill="none" opacity=".7"/><path d="M230 340 Q420 300 700 345" stroke="#ffffff" stroke-width="5" fill="none" opacity=".5"/>
+<text x="40" y="70" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">Przyciemnione szyby</text>
+<text x="40" y="105" font-family="Arial, sans-serif" font-size="20" fill="#4b5563">Zdjęcie przykładowe (demo)</text>
+</svg>

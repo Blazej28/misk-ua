@@ -70,6 +70,7 @@ function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_com
     has_companies: u.has_companies,
     company_accountant: u.company_accountant,
     has_personal: u.has_personal,
+    is_demo: u.is_demo,
     id: u.id,
     email: u.email ?? '',
     name: u.name ?? '',

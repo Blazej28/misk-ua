@@ -224,6 +224,8 @@ export async function GET(request: NextRequest) {
           ip_box,
           vat_payer,
           status,
+          is_demo,
+          demo_kind,
           deleted_at,
           created_at,
           updated_at
@@ -253,6 +255,7 @@ export async function GET(request: NextRequest) {
         .from('companies')
         .select('id, name, nip, regon, krs, address, street, city, postal_code, voivodeship, tax_form, vat_payer, status, created_at, updated_at')
         .is('deleted_at', null)
+        .eq('is_demo', false) // firmy demo z „Wypróbuj demo” nie zaśmiecają listy superadmina
         .order('name', { ascending: true })
         .limit(5000)
       if (allError) {

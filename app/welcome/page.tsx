@@ -41,6 +41,7 @@ export default function Home() {
             <a href="#funkcje" className={s.navHide}>Funkcje</a>
             <a href="#cennik" className={s.navHide}>Cennik</a>
             <Link href="/o-nas" className={s.navHide}>O nas</Link>
+            <Link href="/demo" className={s.navHide}>Demo</Link>
             <Link href="/login" className={s.navHide}>Zaloguj się</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>Zarejestruj firmę</Link>
           </nav>
@@ -61,6 +62,7 @@ export default function Home() {
               </p>
               <div className={s.actions}>
                 <Link href="/register" className={s.btn}>Zarejestruj firmę →</Link>
+                <Link href="/demo" className={`${s.btn} ${s.btnLine}`}>Wypróbuj demo</Link>
                 <Link href="/login" className={`${s.btn} ${s.btnLine}`}>Zaloguj się</Link>
               </div>
             </div>

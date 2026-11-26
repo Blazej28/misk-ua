@@ -1,3 +1,4 @@
+import { DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import crypto from 'crypto'
 import axios, { type AxiosError } from 'axios'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -155,6 +156,10 @@ async function applyStatus(supabase: Supa, invoiceId: string, st: InvoiceStatus)
  * Faktury muszą być wystawione i jeszcze nie przyjęte przez KSeF.
  */
 export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]): Promise<SendResult[]> {
+  // Firma demo nigdy nie łączy się z KSeF (lib/demo/guard.ts)
+  if ((await isDemoCompany(companyId)) || (await isDemoRequest())) {
+    return invoiceIds.map(id => ({ id, number: null, status: 'error' as const, message: DEMO_BLOCKED_MESSAGE }))
+  }
   const supabase = createServiceRoleClient()
   const { data: rows } = await supabase
     .from('sales_invoices')

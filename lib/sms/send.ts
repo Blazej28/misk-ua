@@ -1,4 +1,5 @@
 import twilio from 'twilio'
+import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoRequest } from '@/lib/demo/guard'
 
 /**
  * Zwykłe SMS-y przez Twilio. Wymaga TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN i TWILIO_SMS_FROM
@@ -18,6 +19,7 @@ export function normalizePhone(v: unknown): string | null {
 }
 
 export async function sendSms(to: string, body: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if ((await isDemoRequest()) || (await anyDemoPhone([to]))) return { ok: false, error: DEMO_BLOCKED_MESSAGE }
   if (!smsConfigured()) return { ok: false, error: 'SMS nie są skonfigurowane' }
   try {
     await twilio(process.env.TWILIO_ACCOUNT_SID!, process.env.TWILIO_AUTH_TOKEN!).messages.create({ from: process.env.TWILIO_SMS_FROM!, to, body: body.slice(0, 600) })

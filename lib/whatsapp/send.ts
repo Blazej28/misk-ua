@@ -1,4 +1,5 @@
 import twilio from 'twilio'
+import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /** Numer nadawcy z konfiguracji (whatsapp:+…). */
@@ -24,6 +25,9 @@ export async function sendWhatsAppText(opts: {
   companyName?: string | null
   userName?: string | null
 }): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
+  if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
+    return { ok: false, error: DEMO_BLOCKED_MESSAGE }
+  }
   const from = whatsappFrom()
   const sid = process.env.TWILIO_ACCOUNT_SID
   const token = process.env.TWILIO_AUTH_TOKEN

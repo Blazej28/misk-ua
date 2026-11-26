@@ -8,7 +8,7 @@ import { checkOfferProject, offerDbError } from './shared'
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS =
-  'id, number, title, status, issue_date, valid_until, buyer_name, buyer_nip, buyer_city, currency, net_total, gross_total, invoice_id, project_id, updated_at'
+  'id, number, title, status, issue_date, valid_until, buyer_name, buyer_nip, buyer_city, currency, net_total, gross_total, invoice_id, project_id, vehicle, updated_at'
 
 /** GET /api/invoicing/offers?company_id=… — lista ofert firmy (najnowsze na górze). */
 export async function GET(request: NextRequest) {

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { isPublicApi } from '@/lib/auth/api-access'
+import { demoBlockedApi } from '@/lib/demo/api-block'
+import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/kinds'
 
 /**
  * Pierwsza linia obrony API: każde żądanie do /api/* (poza listą w lib/auth/api-access.ts)
@@ -26,6 +28,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.json(
       { success: false, error: 'Zaloguj się ponownie' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+  // Konto demo: żadnych połączeń z KSeF, integracjami ani zakładania prawdziwych firm (lib/demo/api-block.ts)
+  if (session.demo && demoBlockedApi(request.method, pathname)) {
+    return NextResponse.json(
+      { success: false, demo: true, error: DEMO_BLOCKED_MESSAGE },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
     )
   }
   return NextResponse.next()

@@ -1,3 +1,4 @@
+import { anyDemoEmail, DEMO_BLOCKED_MESSAGE, isDemoRequest } from '@/lib/demo/guard'
 /**
  * Wysyłka e-maili przez Resend (https://resend.com) — bez dodatkowych bibliotek, zwykłym fetch.
  * Wymaga zmiennych środowiskowych:
@@ -29,6 +30,9 @@ export const EMAIL_NOT_CONFIGURED =
   'Wysyłka e-maili nie jest jeszcze skonfigurowana (brak RESEND_API_KEY i EMAIL_FROM w ustawieniach Vercel).'
 
 export async function sendEmail(msg: EmailMessage): Promise<{ id: string } | { error: string }> {
+  // Demo: nic nie wychodzi (sesja demo albo adresat to konto demo), patrz lib/demo/guard.ts
+  const recipients = [msg.to, msg.cc ?? []].flat().filter((v): v is string => typeof v === 'string')
+  if ((await isDemoRequest()) || (await anyDemoEmail(recipients))) return { error: DEMO_BLOCKED_MESSAGE }
   if (!emailConfigured()) return { error: EMAIL_NOT_CONFIGURED }
   try {
     const res = await fetch('https://api.resend.com/emails', {

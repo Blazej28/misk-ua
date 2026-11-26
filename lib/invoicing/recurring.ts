@@ -1,3 +1,4 @@
+import { demoCompanySet } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { emailConfigured } from '@/lib/email/send'
@@ -303,9 +304,12 @@ export async function runRecurringInvoices(deadline: number, today = new Date().
     .order('next_run')
     .limit(200)
   // Firmy z wyłączonymi fakturami cyklicznymi: harmonogramy czekają, aż moduł zostanie włączony
-  const paused = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'recurring')
+  const companyIds = [...new Set((data ?? []).map(r => r.company_id as string))]
+  const paused = await companiesWithModuleDisabled(companyIds, 'recurring')
+  // Firmy demo: harmonogramy są tylko do pokazania, nic nie wystawiamy ani nie wysyłamy
+  const demo = await demoCompanySet(companyIds)
   for (const row of data ?? []) {
-    if (paused.has(row.company_id as string)) continue
+    if (paused.has(row.company_id as string) || demo.has(row.company_id as string)) continue
     let s = row as Schedule
     out.schedules++
     for (let i = 0; i < 3 && s.next_run <= today && Date.now() < deadline; i++) {

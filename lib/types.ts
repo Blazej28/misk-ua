@@ -54,6 +54,8 @@ export interface User {
   company_accountant?: boolean
   /** Ma konto prywatne do rozliczania własnych podatków (bez firmy). */
   has_personal?: boolean
+  /** Konto demo („Wypróbuj demo”): nic nie wychodzi na zewnątrz */
+  is_demo?: boolean
   created_at: string
   updated_at: string
 }
@@ -87,6 +89,9 @@ export interface Company {
   updated_at: string
   /** Superadmin widzi firmę, choć nie jest jej członkiem (tryb superadmina). */
   superadmin_access?: boolean
+  /** Firma demo („Wypróbuj demo”) i jej rodzaj (lib/demo/kinds.ts) */
+  is_demo?: boolean
+  demo_kind?: string | null
 }
 
 export interface CompanyUser {

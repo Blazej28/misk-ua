@@ -1246,6 +1246,22 @@ export default function NimdaPage() {
           </Card>
         </Link>
 
+        <Link href="/nimda/leady-demo">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-sky-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-sky-500/20">
+                  <UserPlus className="h-6 w-6 text-sky-400" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-white">Leady z demo</p>
+                  <p className="text-sm text-zinc-400">Osoby, które weszły w „Wypróbuj demo”</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link href="/nimda/rozliczenia">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6">

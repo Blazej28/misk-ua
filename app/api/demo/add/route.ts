@@ -1,0 +1,39 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireDemoOwner } from '@/lib/demo/api'
+import { requireUser } from '@/lib/auth/company-access'
+import { isDemoKind } from '@/lib/demo/kinds'
+import { createDemoCompany } from '@/lib/demo/server'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+/**
+ * POST /api/demo/add { kind } — dodaje na koncie demo kolejne demo (np. myjnię obok firmy budowlanej).
+ * Jeśli to demo już jest, zwraca istniejącą firmę.
+ */
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  if (!isDemoKind(body.kind)) return NextResponse.json({ error: 'Wybierz demo' }, { status: 400 })
+  const u = await requireUser()
+  if (u.error) return u.error
+  const g = await requireDemoOwner(u.user.id)
+  if ('error' in g) return g.error
+  const supabase = createServiceRoleClient()
+  const { data: own } = await supabase
+    .from('company_users')
+    .select('company_id, companies!inner(id, is_demo, demo_kind)')
+    .eq('user_id', g.userId)
+    .eq('companies.is_demo', true)
+    .eq('companies.demo_kind', body.kind)
+    .limit(1)
+  if (own && own.length) return NextResponse.json({ success: true, companyId: own[0].company_id, existed: true })
+  try {
+    const r = await createDemoCompany(g.userId, body.kind)
+    await supabase.from('demo_leads').update({ last_seen_at: new Date().toISOString() }).eq('user_id', g.userId)
+    return NextResponse.json({ success: true, companyId: r.companyId })
+  } catch (e) {
+    console.error('[demo/add]', (e as Error).message)
+    return NextResponse.json({ error: 'Nie udało się przygotować demo. Spróbuj ponownie.' }, { status: 500 })
+  }
+}

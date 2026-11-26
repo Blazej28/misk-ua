@@ -1,4 +1,5 @@
 import { normalizePhone } from '@/lib/phone'
+import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -7,6 +8,8 @@ import { parseTaxFields } from '@/lib/tax-forms'
 import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
 import type { SessionUser } from '@/lib/session'
 import { findCompanyByNip, handleSignupNipAttempt, reportNipAttempt, requestMeta, requestJoinCompany } from '@/lib/join-request'
+
+const uniqueId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
 export async function POST(request: NextRequest) {
   try {
@@ -64,7 +67,17 @@ export async function POST(request: NextRequest) {
     // Check if user already exists
     // ilike bez znaków specjalnych: w bazie e-mail bywa zapisany wielkimi literami (logowanie też porównuje bez wielkości liter)
     const emailPattern = String(email).trim().replace(/[\\%_]/g, (m: string) => '\\' + m)
-    const { data: existingUsers } = await supabase.from('users').select('id').ilike('email', emailPattern).limit(1)
+    let { data: existingUsers } = await supabase.from('users').select('id, is_demo').ilike('email', emailPattern).limit(1)
+
+    // Konto demo z tym adresem: osoba zakłada prawdziwe konto, więc demo (konto i firmy demo) usuwamy.
+    // Lead z demo zostaje (demo_leads.user_id → null).
+    if (existingUsers?.[0] && (existingUsers[0] as { is_demo?: boolean }).is_demo === true) {
+      const removed = await removeDemoAccount(existingUsers[0].id).catch(e => {
+        console.error('[register] usunięcie konta demo:', (e as Error).message)
+        return false
+      })
+      if (removed) existingUsers = []
+    }
 
     if (existingUsers && existingUsers.length > 0) {
       return NextResponse.json(
@@ -141,22 +154,9 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await bcrypt.hash(password, 12)
 
-    // Generate user ID - get next sequence number
-    const { data: lastUser } = await supabase
-      .from('users')
-      .select('id')
-      .order('created_at', { ascending: false })
-      .limit(1)
-
-    let nextNumber = 1
-    if (lastUser && lastUser.length > 0) {
-      const lastId = lastUser[0].id
-      const match = lastId.match(/user-(\d+)$/)
-      if (match) {
-        nextNumber = parseInt(match[1]) + 1
-      }
-    }
-    const userId = `user-${nextNumber}`
+    // Unikalne id (wcześniej kolejny numer z ostatniego konta: id kont demo i firm z innych tras
+    // nie pasowały do wzorca user-N/company-N i numeracja wracała do 1, co dawało duplikaty)
+    const userId = uniqueId('user')
 
     // Create user
     // Rola konta: właściciel/administrator tylko wtedy, gdy zakłada firmę. Osoba dołączająca
@@ -202,22 +202,7 @@ export async function POST(request: NextRequest) {
     let companyId = null
     console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
     if (createsCompany) {
-      // Generate sequential company ID
-      const { data: lastCompany } = await supabase
-        .from('companies')
-        .select('id')
-        .order('created_at', { ascending: false })
-        .limit(1)
-
-      let companyNumber = 1
-      if (lastCompany && lastCompany.length > 0) {
-        const lastId = lastCompany[0].id
-        const match = lastId.match(/company-(\d+)$/)
-        if (match) {
-          companyNumber = parseInt(match[1]) + 1
-        }
-      }
-      const generatedCompanyId = `company-${companyNumber}`
+      const generatedCompanyId = uniqueId('company')
       console.log('[v0] Creating company with name:', companyName || `Firma ${name}`, 'id:', generatedCompanyId)
       const { data: newCompany, error: companyError } = await supabase
         .from('companies')
@@ -248,21 +233,7 @@ export async function POST(request: NextRequest) {
         after(() => refreshCompanyPkd(createdId).then(() => undefined).catch(() => undefined))
 
         // Link user to company with selected role (owner/admin)
-        const { data: lastCU } = await supabase
-          .from('company_users')
-          .select('id')
-          .order('created_at', { ascending: false })
-          .limit(1)
-
-        let cuNumber = 1
-        if (lastCU && lastCU.length > 0) {
-          const lastId = lastCU[0].id
-          const match = lastId.match(/cu-(\d+)$/)
-          if (match) {
-            cuNumber = parseInt(match[1]) + 1
-          }
-        }
-        const cuId = `cu-${cuNumber}`
+        const cuId = uniqueId('cu')
         const { error: cuError } = await supabase
           .from('company_users')
           .insert({
@@ -280,21 +251,7 @@ export async function POST(request: NextRequest) {
 
         // If referral code was used, also add accountant to this company
         if (accountantId) {
-          const { data: lastCU } = await supabase
-            .from('company_users')
-            .select('id')
-            .order('created_at', { ascending: false })
-            .limit(1)
-
-          let cuNumber = 1
-          if (lastCU && lastCU.length > 0) {
-            const lastId = lastCU[0].id
-            const match = lastId.match(/cu-(\d+)$/)
-            if (match) {
-              cuNumber = parseInt(match[1]) + 1
-            }
-          }
-          const accCuId = `cu-${cuNumber}`
+          const accCuId = uniqueId('cu')
           const { error: accError } = await supabase
             .from('company_users')
             .insert({

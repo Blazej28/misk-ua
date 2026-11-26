@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Przed pracami">
+<rect width="800" height="600" fill="#f5f5f4"/>
+<rect y="430" width="800" height="170" fill="#9ca3af" opacity=".35"/>
+<path d="M120 400 L150 320 Q170 290 220 285 L300 280 L380 210 Q400 195 440 195 L560 195 Q600 195 625 225 L680 285 Q730 295 745 330 L760 400 Z" fill="#a8a29e"/>
+<path d="M330 280 L395 222 Q405 214 425 214 L495 214 L495 280 Z" fill="#cbd5e1"/>
+<path d="M510 214 L560 214 Q585 214 600 232 L640 280 L510 280 Z" fill="#cbd5e1"/>
+<rect x="120" y="380" width="640" height="22" rx="8" fill="#111827" opacity=".55"/>
+<circle cx="245" cy="410" r="52" fill="#111827"/><circle cx="245" cy="410" r="24" fill="#9ca3af"/>
+<circle cx="635" cy="410" r="52" fill="#111827"/><circle cx="635" cy="410" r="24" fill="#9ca3af"/>
+<rect x="700" y="320" width="40" height="14" rx="5" fill="#fde68a"/>
+<circle cx="200" cy="350" r="14" fill="#78716c" opacity=".55"/><circle cx="260" cy="330" r="9" fill="#78716c" opacity=".55"/><circle cx="330" cy="360" r="18" fill="#78716c" opacity=".55"/><circle cx="420" cy="340" r="11" fill="#78716c" opacity=".55"/><circle cx="520" cy="355" r="15" fill="#78716c" opacity=".55"/><circle cx="600" cy="335" r="10" fill="#78716c" opacity=".55"/><circle cx="690" cy="360" r="13" fill="#78716c" opacity=".55"/><circle cx="470" cy="300" r="8" fill="#78716c" opacity=".55"/><circle cx="160" cy="380" r="10" fill="#78716c" opacity=".55"/>
+<text x="40" y="70" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">Przed pracami</text>
+<text x="40" y="105" font-family="Arial, sans-serif" font-size="20" fill="#4b5563">Zdjęcie przykładowe (demo)</text>
+</svg>

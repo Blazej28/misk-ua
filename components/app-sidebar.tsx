@@ -40,6 +40,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Mail,
   Sparkles,
   type LucideIcon,
+  ClipboardCheck,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -219,6 +220,10 @@ export function AppSidebar() {
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
+        // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
+        ...(activeCompany?.demo_kind === 'auto'
+          ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
+          : []),
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
         { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],

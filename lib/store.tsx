@@ -966,6 +966,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           vat_payer: c.vat_payer ?? true,
           status: c.status || 'active',
           superadmin_access: c.superadmin_access === true,
+          is_demo: c.is_demo === true,
+          demo_kind: (c.demo_kind as string | null) ?? null,
           created_at: c.created_at || new Date().toISOString(),
           updated_at: c.updated_at || new Date().toISOString(),
         }))

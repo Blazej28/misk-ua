@@ -8,6 +8,7 @@ import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runContractReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
+import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -41,6 +42,8 @@ export async function GET(request: NextRequest) {
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
+  // Firmy demo nieużywane od 14 dni (konto i lead zostają)
+  const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
-  return NextResponse.json({ ok: true, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, signatures, vehicles, closedMonths })
+  return NextResponse.json({ ok: true, demo, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, signatures, vehicles, closedMonths })
 }

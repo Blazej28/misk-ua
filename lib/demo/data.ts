@@ -1,0 +1,584 @@
+import type { DemoKind } from './kinds'
+
+/**
+ * Fikcyjne dane dem. Wszystko jest wymyślone: nazwy firm i osób, adresy, kwoty.
+ * NIP-y zaczynają się od 000 (taki urząd skarbowy nie istnieje), więc żaden nie należy do prawdziwej firmy,
+ * a adresy e-mail są w domenie example.com (zarezerwowanej do przykładów).
+ */
+
+export interface DemoParty {
+  name: string
+  nip?: string | null
+  street?: string
+  postal?: string
+  city?: string
+  email?: string | null
+  phone?: string | null
+}
+
+export interface DemoLine {
+  name: string
+  unit: string
+  qty: number
+  price: number // netto
+  vat: '23' | '8' | '5' | 'zw'
+}
+
+export interface DemoSale {
+  daysAgo: number
+  buyer: DemoParty | null // null = osoba prywatna bez NIP
+  buyerPerson?: string
+  lines: DemoLine[]
+  project?: number
+  paid: 'paid' | 'unpaid' | 'partial'
+  method?: 'transfer' | 'cash' | 'card'
+  dueDays?: number
+  draft?: boolean
+  recurringTemplate?: boolean
+}
+
+export interface DemoPurchase {
+  daysAgo: number
+  seller: DemoParty
+  title: string
+  net: number
+  vat: '23' | '8' | '5' | 'zw'
+  category: string
+  project?: number
+  paid: boolean
+  review?: 'accepted' | 'new'
+  dueDays?: number
+}
+
+export interface DemoProject {
+  name: string
+  buyer: DemoParty
+  contract: string
+  startDaysAgo: number
+  endInDays: number
+  retention: number
+  status: 'active' | 'finished'
+}
+
+export interface DemoProduct {
+  name: string
+  kind: 'product' | 'service'
+  unit: string
+  price: number
+  vat: '23' | '8' | '5'
+  category: string
+  description?: string
+  /** stan w magazynie (dla towarów) */
+  stock?: number
+  minStock?: number
+  purchasePrice?: number
+}
+
+export interface DemoOffer {
+  daysAgo: number
+  title: string
+  status: 'draft' | 'sent' | 'accepted' | 'rejected'
+  buyer: DemoParty
+  lines: DemoLine[]
+  notes?: string
+  vehicle?: DemoVehicleInfo
+  project?: number
+}
+
+export interface DemoVehicleInfo {
+  registration: string
+  vin: string
+  make: string
+  model: string
+  year?: number
+  color?: string
+  mileage?: number
+}
+
+export interface DemoProtocol {
+  offerIndex: number
+  daysAgo: number
+  works: { name: string; done: boolean; note?: string }[]
+  photos: { url: string; label: string; stage: 'before' | 'after' }[]
+  notes: string
+  handedOverTo: string
+  status: 'draft' | 'done'
+}
+
+export interface DemoWorker {
+  first: string
+  last: string
+  position: string
+  kind: 'employment_contract' | 'civil_law'
+  gross?: number // umowa o pracę
+  hourly?: number // zlecenie
+  startDaysAgo: number
+  endInDays?: number
+}
+
+export interface DemoVehicle {
+  registration: string
+  make: string
+  model: string
+  year: number
+  vin: string
+  fuel: 'diesel' | 'petrol'
+  odometer: number
+  inspectionInDays: number
+  driver: string
+}
+
+export interface DemoDataset {
+  company: {
+    name: string
+    nip: string
+    regon: string
+    street: string
+    postal: string
+    city: string
+    voivodeship: string
+    legal_form: string
+    tax_form: string
+    accounting_records: string
+    pkd_main: string
+    email: string
+    phone: string
+    bank: string
+  }
+  categories: string[]
+  scopes?: string[]
+  projects: DemoProject[]
+  products: DemoProduct[]
+  sales: DemoSale[]
+  purchases: DemoPurchase[]
+  offers: DemoOffer[]
+  protocols: DemoProtocol[]
+  workers: DemoWorker[]
+  vehicles: DemoVehicle[]
+  /** Wydatki bez faktur na wyciągu (ZUS, podatki, opłaty) */
+  bankExtras: { daysAgo: number; amount: number; name: string; title: string }[]
+}
+
+/** NIP z prefiksem 000 i poprawną sumą kontrolną (fikcyjny, nie należy do żadnej firmy). */
+export function fakeNip(seed: number): string {
+  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7]
+  for (let k = 0; k < 50; k++) {
+    const body = ('000' + String((seed * 7919 + k * 104729) % 1000000).padStart(6, '0')).slice(0, 9)
+    const sum = w.reduce((s, x, i) => s + x * Number(body[i]), 0) % 11
+    if (sum < 10) return body + String(sum)
+  }
+  return '0000000000'
+}
+
+const city = (street: string, postal: string, c: string) => ({ street, postal, city: c })
+
+// ============================================================================
+// FIRMA BUDOWLANA
+// ============================================================================
+const B_HURT: DemoParty = { name: 'Hurtownia Budowlana Cegiełka sp. z o.o.', nip: fakeNip(11), ...city('ul. Magazynowa 4', '00-950', 'Łódź'), email: 'faktury@cegielka.example.com' }
+const B_FARBY: DemoParty = { name: 'Farby i Tynki Kolorowo sp. j.', nip: fakeNip(12), ...city('ul. Malarska 18', '00-951', 'Łódź') }
+const B_HYDRO: DemoParty = { name: 'Instal-Bud Usługi Hydrauliczne Piotr Wrona', nip: fakeNip(13), ...city('ul. Rurowa 7', '00-952', 'Zgierz') }
+const B_ELEKTR: DemoParty = { name: 'Elektro-Montaż Kamil Iskra', nip: fakeNip(14), ...city('ul. Prądowa 2', '00-953', 'Pabianice') }
+const B_PALIWO: DemoParty = { name: 'Stacja Paliw Szybki Bak sp. z o.o.', nip: fakeNip(15), ...city('al. Kierowców 100', '00-954', 'Łódź') }
+const B_RUSZT: DemoParty = { name: 'Rental-Up Rusztowania na wynajem', nip: fakeNip(16), ...city('ul. Stalowa 9', '00-955', 'Łódź') }
+const B_TEL: DemoParty = { name: 'Telefonia Komórkowa Demo S.A.', nip: fakeNip(17), ...city('ul. Antenowa 1', '00-956', 'Warszawa') }
+const B_BIURO: DemoParty = { name: 'Biuro Rachunkowe Liczydło sp. z o.o.', nip: fakeNip(18), ...city('ul. Bilansowa 3', '00-957', 'Łódź') }
+const B_LEASING: DemoParty = { name: 'Leasing Pojazdów Demo sp. z o.o.', nip: fakeNip(19), ...city('ul. Ratalna 12', '00-958', 'Warszawa') }
+const B_WYWOZ: DemoParty = { name: 'Eko-Kontener Wywóz Gruzu', nip: fakeNip(20), ...city('ul. Odpadowa 5', '00-959', 'Łódź') }
+
+const B_WSP: DemoParty = { name: 'Wspólnota Mieszkaniowa Lipowa 12', nip: fakeNip(21), ...city('ul. Lipowa 12', '00-960', 'Łódź'), email: 'zarzad@lipowa12.example.com' }
+const B_DEV: DemoParty = { name: 'Dom Pod Klonem Inwestycje sp. z o.o.', nip: fakeNip(22), ...city('ul. Klonowa 40', '00-961', 'Łódź'), email: 'biuro@dompodklonem.example.com' }
+const B_HALA: DemoParty = { name: 'Wiśniowa Logistyka sp. z o.o.', nip: fakeNip(23), ...city('ul. Przeładunkowa 8', '00-962', 'Stryków'), email: 'ksiegowosc@wisniowa.example.com' }
+const B_SZKOLA: DemoParty = { name: 'Przedszkole Niepubliczne Słoneczko', nip: fakeNip(24), ...city('ul. Wesoła 3', '00-963', 'Łódź') }
+
+const budowlana: DemoDataset = {
+  company: {
+    name: 'Budmar Demo sp. z o.o.',
+    nip: fakeNip(1),
+    regon: '000000001',
+    street: 'ul. Budowlanych 15',
+    postal: '00-940',
+    city: 'Łódź',
+    voivodeship: 'łódzkie',
+    legal_form: 'spolka_zoo',
+    tax_form: 'cit_9',
+    accounting_records: 'pelna_ksiegowosc',
+    pkd_main: '43.39.Z',
+    email: 'biuro@budmar-demo.example.com',
+    phone: '+48 000 100 200',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: ['Materiały budowlane', 'Usługi podwykonawców', 'Paliwo', 'Wynajem sprzętu', 'Telefony i internet', 'Księgowość', 'Leasing aut', 'Wywóz gruzu', 'BHP'],
+  scopes: ['Malowanie', 'Płytki', 'Ścianki GK', 'Instalacje', 'Elewacja', 'Ocieplenie'],
+  projects: [
+    { name: 'Remont klatek schodowych – Lipowa 12', buyer: B_WSP, contract: 'U/03/2026', startDaysAgo: 95, endInDays: 25, retention: 5, status: 'active' },
+    { name: 'Wykończenie lokali – Osiedle Pod Klonem, bud. B', buyer: B_DEV, contract: 'U/07/2026', startDaysAgo: 80, endInDays: 60, retention: 10, status: 'active' },
+    { name: 'Docieplenie hali magazynowej – Stryków', buyer: B_HALA, contract: 'U/09/2026', startDaysAgo: 70, endInDays: -5, retention: 5, status: 'finished' },
+  ],
+  products: [
+    { name: 'Malowanie ścian i sufitów (2 warstwy)', kind: 'service', unit: 'm²', price: 18, vat: '8', category: 'Malowanie' },
+    { name: 'Gładź gipsowa', kind: 'service', unit: 'm²', price: 32, vat: '8', category: 'Malowanie' },
+    { name: 'Układanie płytek ściennych', kind: 'service', unit: 'm²', price: 120, vat: '8', category: 'Płytki' },
+    { name: 'Układanie płytek podłogowych', kind: 'service', unit: 'm²', price: 110, vat: '8', category: 'Płytki' },
+    { name: 'Ścianka działowa z płyt GK', kind: 'service', unit: 'm²', price: 95, vat: '8', category: 'Ścianki GK' },
+    { name: 'Ocieplenie styropianem 15 cm z tynkiem', kind: 'service', unit: 'm²', price: 165, vat: '23', category: 'Ocieplenie' },
+    { name: 'Roboczogodzina ekipy', kind: 'service', unit: 'godz.', price: 75, vat: '23', category: 'Robocizna' },
+    { name: 'Farba lateksowa biała 10 l', kind: 'product', unit: 'szt.', price: 189, vat: '23', category: 'Materiały', stock: 42, minStock: 10, purchasePrice: 128 },
+    { name: 'Klej do płytek C2TE 25 kg', kind: 'product', unit: 'worek', price: 59, vat: '23', category: 'Materiały', stock: 64, minStock: 20, purchasePrice: 38 },
+    { name: 'Płyta gipsowo-kartonowa 12,5 mm', kind: 'product', unit: 'szt.', price: 34, vat: '23', category: 'Materiały', stock: 120, minStock: 40, purchasePrice: 22 },
+    { name: 'Profil CW 50 / 3 m', kind: 'product', unit: 'szt.', price: 16, vat: '23', category: 'Materiały', stock: 8, minStock: 30, purchasePrice: 10.5 },
+    { name: 'Styropian fasadowy 15 cm', kind: 'product', unit: 'm³', price: 290, vat: '23', category: 'Materiały', stock: 14, minStock: 5, purchasePrice: 205 },
+    { name: 'Gładź szpachlowa 20 kg', kind: 'product', unit: 'worek', price: 48, vat: '23', category: 'Materiały', stock: 3, minStock: 15, purchasePrice: 31 },
+  ],
+  sales: [
+    // Wspólnota – faktury częściowe co miesiąc
+    { daysAgo: 62, buyer: B_WSP, project: 0, paid: 'paid', lines: [{ name: 'Remont klatek schodowych – etap I (klatki A, B)', unit: 'kpl.', qty: 1, price: 38500, vat: '8' }] },
+    { daysAgo: 32, buyer: B_WSP, project: 0, paid: 'paid', lines: [{ name: 'Remont klatek schodowych – etap II (klatki C, D)', unit: 'kpl.', qty: 1, price: 41200, vat: '8' }] },
+    { daysAgo: 3, buyer: B_WSP, project: 0, paid: 'unpaid', lines: [{ name: 'Remont klatek schodowych – etap III (klatka E, poręcze)', unit: 'kpl.', qty: 1, price: 27800, vat: '8' }] },
+    // Deweloper
+    { daysAgo: 58, buyer: B_DEV, project: 1, paid: 'paid', lines: [
+      { name: 'Ścianki działowe GK – lokale 1–6', unit: 'm²', qty: 412, price: 95, vat: '23' },
+      { name: 'Gładzie i malowanie – lokale 1–6', unit: 'm²', qty: 1260, price: 48, vat: '23' },
+    ] },
+    { daysAgo: 28, buyer: B_DEV, project: 1, paid: 'partial', lines: [
+      { name: 'Płytki w łazienkach – lokale 1–6', unit: 'm²', qty: 288, price: 120, vat: '23' },
+      { name: 'Biały montaż – lokale 1–6', unit: 'kpl.', qty: 6, price: 1450, vat: '23' },
+    ] },
+    { daysAgo: 6, buyer: B_DEV, project: 1, paid: 'unpaid', dueDays: 30, lines: [
+      { name: 'Ścianki działowe GK – lokale 7–12', unit: 'm²', qty: 398, price: 95, vat: '23' },
+    ] },
+    // Hala
+    { daysAgo: 50, buyer: B_HALA, project: 2, paid: 'paid', lines: [{ name: 'Docieplenie ściany północnej hali (styropian 15 cm z tynkiem)', unit: 'm²', qty: 620, price: 165, vat: '23' }] },
+    { daysAgo: 12, buyer: B_HALA, project: 2, paid: 'unpaid', dueDays: 14, lines: [{ name: 'Docieplenie ścian wschodniej i zachodniej hali', unit: 'm²', qty: 540, price: 165, vat: '23' }, { name: 'Obróbki blacharskie', unit: 'mb', qty: 120, price: 65, vat: '23' }] },
+    // Drobne zlecenia
+    { daysAgo: 45, buyer: B_SZKOLA, paid: 'paid', lines: [{ name: 'Malowanie sal zabaw (3 sale)', unit: 'm²', qty: 380, price: 22, vat: '23' }] },
+    { daysAgo: 21, buyer: null, buyerPerson: 'Tomasz Przykładowy', paid: 'paid', method: 'cash', lines: [{ name: 'Remont łazienki – płytki i biały montaż', unit: 'kpl.', qty: 1, price: 14800, vat: '8' }] },
+    { daysAgo: 9, buyer: null, buyerPerson: 'Ewa Testowa', paid: 'paid', method: 'transfer', lines: [{ name: 'Malowanie mieszkania 54 m²', unit: 'm²', qty: 190, price: 18, vat: '8' }, { name: 'Gładź gipsowa', unit: 'm²', qty: 60, price: 32, vat: '8' }] },
+    { daysAgo: 1, buyer: B_SZKOLA, paid: 'unpaid', draft: true, lines: [{ name: 'Wymiana płytek w kuchni przedszkola', unit: 'm²', qty: 34, price: 110, vat: '23' }] },
+  ],
+  purchases: [
+    { daysAgo: 88, seller: B_HURT, title: 'Płyty GK, profile, wkręty', net: 18420, vat: '23', category: 'Materiały budowlane', project: 1, paid: true },
+    { daysAgo: 75, seller: B_FARBY, title: 'Farby, grunty, gładzie', net: 9860, vat: '23', category: 'Materiały budowlane', project: 0, paid: true },
+    { daysAgo: 70, seller: B_RUSZT, title: 'Wynajem rusztowań – hala Stryków (30 dni)', net: 7200, vat: '23', category: 'Wynajem sprzętu', project: 2, paid: true },
+    { daysAgo: 66, seller: B_HURT, title: 'Styropian fasadowy, klej, siatka', net: 31750, vat: '23', category: 'Materiały budowlane', project: 2, paid: true },
+    { daysAgo: 60, seller: B_HYDRO, title: 'Podwykonawstwo – instalacje wod-kan, lokale 1–6', net: 16800, vat: '23', category: 'Usługi podwykonawców', project: 1, paid: true },
+    { daysAgo: 58, seller: B_PALIWO, title: 'Paliwo – karta flotowa', net: 2140.5, vat: '23', category: 'Paliwo', paid: true },
+    { daysAgo: 56, seller: B_TEL, title: 'Abonament telefoniczny', net: 389, vat: '23', category: 'Telefony i internet', paid: true },
+    { daysAgo: 55, seller: B_BIURO, title: 'Usługi księgowe', net: 1500, vat: '23', category: 'Księgowość', paid: true },
+    { daysAgo: 54, seller: B_LEASING, title: 'Rata leasingowa – Ford Transit', net: 2380, vat: '23', category: 'Leasing aut', paid: true },
+    { daysAgo: 44, seller: B_FARBY, title: 'Farby i grunty – klatki C, D', net: 7420, vat: '23', category: 'Materiały budowlane', project: 0, paid: true },
+    { daysAgo: 40, seller: B_RUSZT, title: 'Wynajem rusztowań – hala Stryków (30 dni)', net: 7200, vat: '23', category: 'Wynajem sprzętu', project: 2, paid: true },
+    { daysAgo: 38, seller: B_WYWOZ, title: 'Wywóz gruzu – kontener 7 m³ ×2', net: 1300, vat: '8', category: 'Wywóz gruzu', project: 0, paid: true },
+    { daysAgo: 33, seller: B_ELEKTR, title: 'Podwykonawstwo – instalacja elektryczna, lokale 1–6', net: 12400, vat: '23', category: 'Usługi podwykonawców', project: 1, paid: true },
+    { daysAgo: 29, seller: B_PALIWO, title: 'Paliwo – karta flotowa', net: 2380.2, vat: '23', category: 'Paliwo', paid: true },
+    { daysAgo: 26, seller: B_TEL, title: 'Abonament telefoniczny', net: 389, vat: '23', category: 'Telefony i internet', paid: true },
+    { daysAgo: 25, seller: B_BIURO, title: 'Usługi księgowe', net: 1500, vat: '23', category: 'Księgowość', paid: true },
+    { daysAgo: 24, seller: B_LEASING, title: 'Rata leasingowa – Ford Transit', net: 2380, vat: '23', category: 'Leasing aut', paid: true },
+    { daysAgo: 19, seller: B_HURT, title: 'Płytki, klej, fugi – lokale 1–6', net: 22960, vat: '23', category: 'Materiały budowlane', project: 1, paid: false, dueDays: 30 },
+    { daysAgo: 11, seller: B_HURT, title: 'Odzież robocza, kaski, rękawice', net: 1840, vat: '23', category: 'BHP', paid: true },
+    { daysAgo: 4, seller: B_HYDRO, title: 'Podwykonawstwo – biały montaż, lokale 1–6', net: 5400, vat: '23', category: 'Usługi podwykonawców', project: 1, paid: false, review: 'new', dueDays: 14 },
+    { daysAgo: 2, seller: B_PALIWO, title: 'Paliwo – karta flotowa', net: 2210.8, vat: '23', category: 'Paliwo', paid: false, review: 'new', dueDays: 14 },
+  ],
+  offers: [
+    { daysAgo: 15, title: 'Remont klatek schodowych – Wspólnota Lipowa 14', status: 'sent', buyer: { name: 'Wspólnota Mieszkaniowa Lipowa 14', nip: fakeNip(25), ...city('ul. Lipowa 14', '00-960', 'Łódź'), email: 'zarzad@lipowa14.example.com' }, lines: [
+      { name: 'Gładź gipsowa', unit: 'm²', qty: 640, price: 32, vat: '8' },
+      { name: 'Malowanie ścian i sufitów (2 warstwy)', unit: 'm²', qty: 1180, price: 18, vat: '8' },
+      { name: 'Malowanie balustrad farbą do metalu', unit: 'mb', qty: 96, price: 45, vat: '8' },
+    ], notes: 'Termin realizacji: 6 tygodni od podpisania umowy. Materiały w cenie.' },
+    { daysAgo: 8, title: 'Wykończenie biura 120 m²', status: 'draft', buyer: { name: 'Pracownia Architektoniczna Kreska', nip: fakeNip(26), ...city('ul. Projektantów 6', '00-964', 'Łódź') }, lines: [
+      { name: 'Ścianka działowa z płyt GK', unit: 'm²', qty: 86, price: 95, vat: '23' },
+      { name: 'Malowanie ścian i sufitów (2 warstwy)', unit: 'm²', qty: 410, price: 18, vat: '23' },
+      { name: 'Układanie płytek podłogowych', unit: 'm²', qty: 24, price: 110, vat: '23' },
+    ] },
+    { daysAgo: 100, title: 'Docieplenie hali magazynowej', status: 'accepted', project: 2, buyer: B_HALA, lines: [{ name: 'Ocieplenie styropianem 15 cm z tynkiem', unit: 'm²', qty: 1160, price: 165, vat: '23' }, { name: 'Obróbki blacharskie', unit: 'mb', qty: 120, price: 65, vat: '23' }] },
+    { daysAgo: 35, title: 'Remont łazienki', status: 'rejected', buyer: { name: 'Marek Przykładowy', ...city('ul. Kwiatowa 8/3', '00-965', 'Łódź') }, lines: [{ name: 'Remont łazienki – płytki i biały montaż', unit: 'kpl.', qty: 1, price: 16500, vat: '8' }] },
+    { daysAgo: 3, title: 'Malowanie elewacji przedszkola', status: 'sent', buyer: B_SZKOLA, lines: [{ name: 'Malowanie elewacji farbą silikonową', unit: 'm²', qty: 520, price: 38, vat: '23' }, { name: 'Wynajem rusztowań', unit: 'dzień', qty: 14, price: 180, vat: '23' }] },
+  ],
+  protocols: [],
+  workers: [
+    { first: 'Adam', last: 'Nowakowski', position: 'Kierownik robót', kind: 'employment_contract', gross: 9800, startDaysAgo: 900 },
+    { first: 'Krzysztof', last: 'Malinowski', position: 'Brygadzista', kind: 'employment_contract', gross: 7600, startDaysAgo: 700 },
+    { first: 'Joanna', last: 'Wiśniewska', position: 'Specjalistka ds. biura', kind: 'employment_contract', gross: 6200, startDaysAgo: 420 },
+    { first: 'Paweł', last: 'Dąbek', position: 'Glazurnik', kind: 'civil_law', hourly: 42, startDaysAgo: 200, endInDays: 20 },
+    { first: 'Marcin', last: 'Lis', position: 'Malarz', kind: 'civil_law', hourly: 38, startDaysAgo: 150, endInDays: 90 },
+    { first: 'Oleksandr', last: 'Kowal', position: 'Monter płyt GK', kind: 'civil_law', hourly: 40, startDaysAgo: 120, endInDays: 5 },
+  ],
+  vehicles: [
+    { registration: 'EL 0DEMO1', make: 'Ford', model: 'Transit', year: 2022, vin: 'WF0XXXTTGXDEMO001', fuel: 'diesel', odometer: 84200, inspectionInDays: 24, driver: 'Krzysztof Malinowski' },
+    { registration: 'EL 0DEMO2', make: 'Renault', model: 'Master', year: 2020, vin: 'VF1MADEMO00000002', fuel: 'diesel', odometer: 151300, inspectionInDays: 160, driver: 'Adam Nowakowski' },
+  ],
+  bankExtras: [
+    { daysAgo: 52, amount: -9840, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 22, amount: -9910, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 52, amount: -2410, name: 'Urząd Skarbowy', title: 'PIT-4 zaliczki pracowników' },
+    { daysAgo: 22, amount: -2455, name: 'Urząd Skarbowy', title: 'PIT-4 zaliczki pracowników' },
+    { daysAgo: 49, amount: -14320, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -14460, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 30, amount: -45.9, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+    { daysAgo: 0, amount: -45.9, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+  ],
+}
+
+// ============================================================================
+// MYJNIA I OKLEJANIE AUT
+// ============================================================================
+const A_FOLIE: DemoParty = { name: 'Folie Premium Hurt sp. z o.o.', nip: fakeNip(31), ...city('ul. Foliowa 21', '00-970', 'Poznań'), email: 'zamowienia@foliepremium.example.com' }
+const A_CHEMIA: DemoParty = { name: 'Chemia Detailing Pro', nip: fakeNip(32), ...city('ul. Polerska 5', '00-971', 'Poznań') }
+const A_WODA: DemoParty = { name: 'Wodociągi Miejskie Demo sp. z o.o.', nip: fakeNip(33), ...city('ul. Wodna 1', '00-972', 'Poznań') }
+const A_PRAD: DemoParty = { name: 'Energia Miejska Demo S.A.', nip: fakeNip(34), ...city('ul. Energetyków 2', '00-973', 'Poznań') }
+const A_HALA: DemoParty = { name: 'Wynajem Hal Przemysłowa 5 sp. z o.o.', nip: fakeNip(35), ...city('ul. Przemysłowa 5', '00-974', 'Poznań') }
+const A_REKLAMA: DemoParty = { name: 'Reklama Lokalna Demo', nip: fakeNip(36), ...city('ul. Plakatowa 9', '00-975', 'Poznań') }
+
+const A_FLOTA: DemoParty = { name: 'Flota Kurierska Demo sp. z o.o.', nip: fakeNip(41), ...city('ul. Paczkowa 30', '00-976', 'Poznań'), email: 'flota@kurierdemo.example.com', phone: '+48 000 200 300' }
+const A_SALON: DemoParty = { name: 'Autoplac Demo Salon Samochodowy', nip: fakeNip(42), ...city('ul. Motoryzacyjna 77', '00-977', 'Poznań'), email: 'serwis@autoplac.example.com' }
+const A_JAN: DemoParty = { name: 'Jan Przykładowy', ...city('ul. Słoneczna 4/12', '00-978', 'Poznań'), email: 'jan.przykladowy@example.com', phone: '+48 000 300 401' }
+const A_ANNA: DemoParty = { name: 'Anna Testowa', ...city('os. Zielone 9/3', '00-979', 'Poznań'), email: 'anna.testowa@example.com', phone: '+48 000 300 402' }
+const A_PIOTR: DemoParty = { name: 'Piotr Demonstracyjny', ...city('ul. Brzozowa 11', '00-980', 'Swarzędz'), phone: '+48 000 300 403' }
+
+const RAV4: DemoVehicleInfo = { registration: 'PO 1DEMO', vin: 'JTMRDEMO000000001', make: 'Toyota', model: 'RAV4 Hybrid', year: 2024, color: 'biały perłowy', mileage: 8400 }
+const BMW: DemoVehicleInfo = { registration: 'PZ 2DEMO', vin: 'WBADEMO0000000002', make: 'BMW', model: 'Seria 3 Touring', year: 2021, color: 'czarny metalik', mileage: 61200 }
+const OCTAVIA: DemoVehicleInfo = { registration: 'PSW 3DEM', vin: 'TMBDEMO0000000003', make: 'Skoda', model: 'Octavia', year: 2019, color: 'szary', mileage: 128900 }
+const SPRINTER: DemoVehicleInfo = { registration: 'PO 4DEMO', vin: 'WDBDEMO0000000004', make: 'Mercedes-Benz', model: 'Sprinter', year: 2023, color: 'biały', mileage: 45100 }
+
+const auto: DemoDataset = {
+  company: {
+    name: 'AutoBlask Demo sp. z o.o.',
+    nip: fakeNip(2),
+    regon: '000000002',
+    street: 'ul. Lakiernicza 3',
+    postal: '00-969',
+    city: 'Poznań',
+    voivodeship: 'wielkopolskie',
+    legal_form: 'spolka_zoo',
+    tax_form: 'cit_9',
+    accounting_records: 'pelna_ksiegowosc',
+    pkd_main: '45.20.Z',
+    email: 'kontakt@autoblask-demo.example.com',
+    phone: '+48 000 400 500',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: ['Folie i materiały', 'Chemia i kosmetyki', 'Media (woda, prąd)', 'Najem hali', 'Reklama', 'Narzędzia'],
+  projects: [],
+  products: [
+    { name: 'Mycie ręczne zewnętrzne', kind: 'service', unit: 'usł.', price: 65, vat: '23', category: 'Mycie' },
+    { name: 'Mycie kompleksowe (zewnątrz + wnętrze)', kind: 'service', unit: 'usł.', price: 149, vat: '23', category: 'Mycie' },
+    { name: 'Pranie tapicerki', kind: 'service', unit: 'usł.', price: 280, vat: '23', category: 'Detailing' },
+    { name: 'Korekta lakieru jednoetapowa', kind: 'service', unit: 'usł.', price: 890, vat: '23', category: 'Detailing' },
+    { name: 'Powłoka ceramiczna 3 lata', kind: 'service', unit: 'usł.', price: 1590, vat: '23', category: 'Detailing' },
+    { name: 'Folia PPF – pełny przód (maska, zderzak, błotniki, lusterka)', kind: 'service', unit: 'kpl.', price: 4200, vat: '23', category: 'Oklejanie' },
+    { name: 'Folia PPF – całe auto', kind: 'service', unit: 'kpl.', price: 11900, vat: '23', category: 'Oklejanie' },
+    { name: 'Zmiana koloru folią (całe auto)', kind: 'service', unit: 'kpl.', price: 7900, vat: '23', category: 'Oklejanie' },
+    { name: 'Przyciemnianie szyb tylnych', kind: 'service', unit: 'kpl.', price: 690, vat: '23', category: 'Oklejanie' },
+    { name: 'Dechroming (czarne listwy)', kind: 'service', unit: 'kpl.', price: 950, vat: '23', category: 'Oklejanie' },
+    { name: 'Abonament mycia floty (auto dostawcze)', kind: 'service', unit: 'szt.', price: 95, vat: '23', category: 'Flota' },
+    { name: 'Folia PPF błyszcząca 152 cm', kind: 'product', unit: 'mb', price: 420, vat: '23', category: 'Folie', stock: 38, minStock: 15, purchasePrice: 285 },
+    { name: 'Folia kolorowa satynowa – szary Nardo 152 cm', kind: 'product', unit: 'mb', price: 160, vat: '23', category: 'Folie', stock: 9, minStock: 18, purchasePrice: 98 },
+    { name: 'Folia do przyciemniania szyb 50 cm', kind: 'product', unit: 'mb', price: 45, vat: '23', category: 'Folie', stock: 60, minStock: 20, purchasePrice: 21 },
+    { name: 'Szampon aktywny 20 l', kind: 'product', unit: 'kanister', price: 210, vat: '23', category: 'Chemia', stock: 6, minStock: 3, purchasePrice: 140 },
+    { name: 'Powłoka ceramiczna 50 ml', kind: 'product', unit: 'szt.', price: 390, vat: '23', category: 'Chemia', stock: 4, minStock: 5, purchasePrice: 240 },
+    { name: 'Mikrofibra 40×40', kind: 'product', unit: 'szt.', price: 9, vat: '23', category: 'Akcesoria', stock: 140, minStock: 50, purchasePrice: 4.2 },
+  ],
+  sales: [
+    { daysAgo: 70, buyer: A_FLOTA, paid: 'paid', lines: [{ name: 'Abonament mycia floty (auto dostawcze)', unit: 'szt.', qty: 48, price: 95, vat: '23' }] },
+    { daysAgo: 40, buyer: A_FLOTA, paid: 'paid', lines: [{ name: 'Abonament mycia floty (auto dostawcze)', unit: 'szt.', qty: 52, price: 95, vat: '23' }] },
+    { daysAgo: 10, buyer: A_FLOTA, paid: 'unpaid', dueDays: 21, lines: [{ name: 'Abonament mycia floty (auto dostawcze)', unit: 'szt.', qty: 50, price: 95, vat: '23' }, { name: 'Pranie tapicerki – Sprinter PO 4DEMO', unit: 'usł.', qty: 1, price: 280, vat: '23' }] },
+    { daysAgo: 64, buyer: A_SALON, paid: 'paid', lines: [{ name: 'Przygotowanie aut do sprzedaży (mycie + korekta)', unit: 'szt.', qty: 6, price: 640, vat: '23' }] },
+    { daysAgo: 30, buyer: A_SALON, paid: 'partial', lines: [{ name: 'Folia PPF – pełny przód (maska, zderzak, błotniki, lusterka)', unit: 'kpl.', qty: 2, price: 4200, vat: '23' }] },
+    { daysAgo: 55, buyer: null, buyerPerson: 'Jan Przykładowy', paid: 'paid', method: 'card', lines: [{ name: 'Powłoka ceramiczna 3 lata', unit: 'usł.', qty: 1, price: 1590, vat: '23' }, { name: 'Korekta lakieru jednoetapowa', unit: 'usł.', qty: 1, price: 890, vat: '23' }] },
+    { daysAgo: 18, buyer: null, buyerPerson: 'Anna Testowa', paid: 'paid', method: 'card', lines: [{ name: 'Folia PPF – pełny przód (maska, zderzak, błotniki, lusterka) – Toyota RAV4 PO 1DEMO', unit: 'kpl.', qty: 1, price: 4200, vat: '23' }, { name: 'Przyciemnianie szyb tylnych', unit: 'kpl.', qty: 1, price: 690, vat: '23' }] },
+    { daysAgo: 14, buyer: null, buyerPerson: 'Piotr Demonstracyjny', paid: 'paid', method: 'cash', lines: [{ name: 'Mycie kompleksowe (zewnątrz + wnętrze)', unit: 'usł.', qty: 1, price: 149, vat: '23' }, { name: 'Pranie tapicerki', unit: 'usł.', qty: 1, price: 280, vat: '23' }] },
+    { daysAgo: 4, buyer: null, buyerPerson: 'Klient detaliczny', paid: 'paid', method: 'card', lines: [{ name: 'Dechroming (czarne listwy)', unit: 'kpl.', qty: 1, price: 950, vat: '23' }] },
+  ],
+  purchases: [
+    { daysAgo: 80, seller: A_FOLIE, title: 'Folia PPF 152 cm – 30 mb', net: 8550, vat: '23', category: 'Folie i materiały', paid: true },
+    { daysAgo: 72, seller: A_CHEMIA, title: 'Szampony, glinki, pady polerskie', net: 2380, vat: '23', category: 'Chemia i kosmetyki', paid: true },
+    { daysAgo: 65, seller: A_HALA, title: 'Najem hali – miesiąc', net: 6500, vat: '23', category: 'Najem hali', paid: true },
+    { daysAgo: 62, seller: A_WODA, title: 'Woda i ścieki', net: 1240, vat: '8', category: 'Media (woda, prąd)', paid: true },
+    { daysAgo: 60, seller: A_PRAD, title: 'Energia elektryczna', net: 1890, vat: '23', category: 'Media (woda, prąd)', paid: true },
+    { daysAgo: 48, seller: A_FOLIE, title: 'Folia satynowa szary Nardo – 20 mb', net: 1960, vat: '23', category: 'Folie i materiały', paid: true },
+    { daysAgo: 35, seller: A_HALA, title: 'Najem hali – miesiąc', net: 6500, vat: '23', category: 'Najem hali', paid: true },
+    { daysAgo: 33, seller: A_REKLAMA, title: 'Banery i ulotki', net: 1150, vat: '23', category: 'Reklama', paid: true },
+    { daysAgo: 31, seller: A_PRAD, title: 'Energia elektryczna', net: 2010, vat: '23', category: 'Media (woda, prąd)', paid: true },
+    { daysAgo: 20, seller: A_CHEMIA, title: 'Powłoki ceramiczne, mikrofibry', net: 3120, vat: '23', category: 'Chemia i kosmetyki', paid: true },
+    { daysAgo: 5, seller: A_HALA, title: 'Najem hali – miesiąc', net: 6500, vat: '23', category: 'Najem hali', paid: false, dueDays: 10 },
+    { daysAgo: 2, seller: A_FOLIE, title: 'Folia PPF 152 cm – 20 mb', net: 5700, vat: '23', category: 'Folie i materiały', paid: false, review: 'new', dueDays: 14 },
+  ],
+  offers: [
+    { daysAgo: 24, title: 'Folia PPF pełny przód + przyciemnianie szyb', status: 'accepted', buyer: A_ANNA, vehicle: RAV4, lines: [
+      { name: 'Folia PPF – pełny przód (maska, zderzak, błotniki, lusterka)', unit: 'kpl.', qty: 1, price: 4200, vat: '23' },
+      { name: 'Przyciemnianie szyb tylnych', unit: 'kpl.', qty: 1, price: 690, vat: '23' },
+    ], notes: 'Czas realizacji: 2 dni robocze. Gwarancja na folię PPF: 10 lat.' },
+    { daysAgo: 6, title: 'Zmiana koloru na szary Nardo satyna', status: 'sent', buyer: A_JAN, vehicle: BMW, lines: [
+      { name: 'Zmiana koloru folią (całe auto)', unit: 'kpl.', qty: 1, price: 7900, vat: '23' },
+      { name: 'Dechroming (czarne listwy)', unit: 'kpl.', qty: 1, price: 950, vat: '23' },
+      { name: 'Mycie kompleksowe (zewnątrz + wnętrze)', unit: 'usł.', qty: 1, price: 149, vat: '23' },
+    ], notes: 'Auto zostawiamy na 5 dni. Przed oklejeniem dekontaminacja lakieru w cenie.' },
+    { daysAgo: 2, title: 'Korekta lakieru i powłoka ceramiczna', status: 'draft', buyer: A_PIOTR, vehicle: OCTAVIA, lines: [
+      { name: 'Korekta lakieru jednoetapowa', unit: 'usł.', qty: 1, price: 890, vat: '23' },
+      { name: 'Powłoka ceramiczna 3 lata', unit: 'usł.', qty: 1, price: 1590, vat: '23' },
+    ] },
+    { daysAgo: 16, title: 'Pranie tapicerki auta flotowego', status: 'accepted', buyer: A_FLOTA, vehicle: SPRINTER, lines: [{ name: 'Pranie tapicerki', unit: 'usł.', qty: 1, price: 280, vat: '23' }] },
+  ],
+  protocols: [
+    {
+      offerIndex: 0,
+      daysAgo: 18,
+      status: 'done',
+      works: [
+        { name: 'Folia PPF – pełny przód (maska, zderzak, błotniki, lusterka)', done: true, note: 'Krawędzie zawinięte, bez łączeń na masce' },
+        { name: 'Przyciemnianie szyb tylnych', done: true, note: 'Folia 20%' },
+      ],
+      photos: [
+        { url: '/demo/auto-przed.svg', label: 'Przód przed oklejeniem', stage: 'before' },
+        { url: '/demo/auto-po.svg', label: 'Przód po oklejeniu folią PPF', stage: 'after' },
+        { url: '/demo/auto-szyby.svg', label: 'Przyciemnione szyby tylne', stage: 'after' },
+      ],
+      notes: 'Klientka poinformowana: nie myć auta myjką ciśnieniową przez 7 dni.',
+      handedOverTo: 'Anna Testowa',
+    },
+    {
+      offerIndex: 3,
+      daysAgo: 12,
+      status: 'done',
+      works: [{ name: 'Pranie tapicerki', done: true, note: 'Plamy z oleju na fotelu kierowcy usunięte częściowo' }],
+      photos: [
+        { url: '/demo/auto-przed.svg', label: 'Stan przy przyjęciu', stage: 'before' },
+        { url: '/demo/auto-po.svg', label: 'Stan po praniu', stage: 'after' },
+      ],
+      notes: 'Przebieg przy odbiorze: 45 180 km.',
+      handedOverTo: 'Kierowca floty',
+    },
+  ],
+  workers: [
+    { first: 'Michał', last: 'Szymański', position: 'Kierownik studia, oklejacz', kind: 'employment_contract', gross: 8200, startDaysAgo: 600 },
+    { first: 'Kacper', last: 'Wójcik', position: 'Detailer', kind: 'employment_contract', gross: 5600, startDaysAgo: 300 },
+    { first: 'Natalia', last: 'Kaczmarek', position: 'Obsługa klienta', kind: 'employment_contract', gross: 4900, startDaysAgo: 210 },
+    { first: 'Bartosz', last: 'Zieliński', position: 'Myjący (weekendy)', kind: 'civil_law', hourly: 32, startDaysAgo: 90, endInDays: 60 },
+  ],
+  vehicles: [],
+  bankExtras: [
+    { daysAgo: 52, amount: -6210, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 22, amount: -6250, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 49, amount: -12120, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -12240, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 50, amount: 3860.4, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 20, amount: 6021.5, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 30, amount: -39, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+  ],
+}
+
+// ============================================================================
+// KWIACIARNIA
+// ============================================================================
+const K_GIELDA: DemoParty = { name: 'Giełda Kwiatowa Hurt Demo sp. z o.o.', nip: fakeNip(51), ...city('ul. Ogrodnicza 50', '00-981', 'Kraków'), email: 'zamowienia@gielda.example.com' }
+const K_DONICZKI: DemoParty = { name: 'Ceramika i Doniczki Demo', nip: fakeNip(52), ...city('ul. Garncarska 7', '00-982', 'Kraków') }
+const K_OPAK: DemoParty = { name: 'Wstążki i Opakowania Demo s.c.', nip: fakeNip(53), ...city('ul. Papierowa 2', '00-983', 'Kraków') }
+const K_KURIER: DemoParty = { name: 'Dostawy Miejskie Demo', nip: fakeNip(54), ...city('ul. Kurierska 11', '00-984', 'Kraków') }
+const K_NAJEM: DemoParty = { name: 'Kamienica Rynek Demo sp. z o.o.', nip: fakeNip(55), ...city('ul. Kwiatowa 1', '00-985', 'Kraków') }
+const K_PRAD: DemoParty = { name: 'Energia Miejska Demo S.A.', nip: fakeNip(34), ...city('ul. Energetyków 2', '00-973', 'Poznań') }
+
+const K_KANCELARIA: DemoParty = { name: 'Kancelaria Prawna Paragraf Demo', nip: fakeNip(61), ...city('ul. Sądowa 4', '00-986', 'Kraków'), email: 'sekretariat@paragraf.example.com' }
+const K_BIURO: DemoParty = { name: 'Biuro Projektowe Linia Demo sp. z o.o.', nip: fakeNip(62), ...city('ul. Kreślarska 15', '00-987', 'Kraków'), email: 'biuro@linia.example.com' }
+const K_HOTEL: DemoParty = { name: 'Hotel Pod Różą Demo sp. z o.o.', nip: fakeNip(63), ...city('ul. Różana 20', '00-988', 'Kraków'), email: 'recepcja@podroza.example.com' }
+const K_PARA: DemoParty = { name: 'Katarzyna i Michał Przykładowi', ...city('ul. Weselna 5', '00-989', 'Wieliczka'), email: 'para.mloda@example.com', phone: '+48 000 500 601' }
+
+const kwiaciarnia: DemoDataset = {
+  company: {
+    name: 'Kwiaciarnia Demo Anna Zielińska',
+    nip: fakeNip(3),
+    regon: '000000003',
+    street: 'ul. Kwiatowa 1/2',
+    postal: '00-985',
+    city: 'Kraków',
+    voivodeship: 'małopolskie',
+    legal_form: 'jdg',
+    tax_form: 'skala',
+    accounting_records: 'kpir',
+    pkd_main: '47.76.Z',
+    email: 'zamowienia@kwiaciarnia-demo.example.com',
+    phone: '+48 000 600 700',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: ['Kwiaty cięte (towar)', 'Doniczki i rośliny', 'Opakowania i wstążki', 'Dostawy', 'Najem lokalu', 'Media'],
+  projects: [],
+  products: [
+    { name: 'Bukiet okolicznościowy (mały)', kind: 'product', unit: 'szt.', price: 69, vat: '8', category: 'Bukiety' },
+    { name: 'Bukiet okolicznościowy (duży)', kind: 'product', unit: 'szt.', price: 159, vat: '8', category: 'Bukiety' },
+    { name: 'Bukiet ślubny', kind: 'product', unit: 'szt.', price: 380, vat: '8', category: 'Śluby' },
+    { name: 'Dekoracja kościoła (ławki + ołtarz)', kind: 'service', unit: 'kpl.', price: 2400, vat: '8', category: 'Śluby' },
+    { name: 'Dekoracja stołu weselnego', kind: 'service', unit: 'mb', price: 120, vat: '8', category: 'Śluby' },
+    { name: 'Abonament kwiatowy do biura (wymiana co tydzień)', kind: 'service', unit: 'mies.', price: 690, vat: '8', category: 'Firmy' },
+    { name: 'Dostawa na terenie miasta', kind: 'service', unit: 'usł.', price: 25, vat: '23', category: 'Dostawa' },
+    { name: 'Wieniec pogrzebowy', kind: 'product', unit: 'szt.', price: 290, vat: '8', category: 'Okolicznościowe' },
+    { name: 'Róża czerwona 60 cm', kind: 'product', unit: 'szt.', price: 9, vat: '8', category: 'Kwiaty cięte', stock: 180, minStock: 100, purchasePrice: 3.6 },
+    { name: 'Tulipan mix', kind: 'product', unit: 'szt.', price: 4.5, vat: '8', category: 'Kwiaty cięte', stock: 250, minStock: 100, purchasePrice: 1.7 },
+    { name: 'Eustoma biała', kind: 'product', unit: 'szt.', price: 12, vat: '8', category: 'Kwiaty cięte', stock: 40, minStock: 50, purchasePrice: 5.1 },
+    { name: 'Gipsówka', kind: 'product', unit: 'pęczek', price: 18, vat: '8', category: 'Kwiaty cięte', stock: 22, minStock: 10, purchasePrice: 7.5 },
+    { name: 'Storczyk Phalaenopsis w doniczce', kind: 'product', unit: 'szt.', price: 79, vat: '8', category: 'Rośliny', stock: 14, minStock: 8, purchasePrice: 38 },
+    { name: 'Osłonka ceramiczna 14 cm', kind: 'product', unit: 'szt.', price: 35, vat: '23', category: 'Akcesoria', stock: 30, minStock: 10, purchasePrice: 14 },
+    { name: 'Papier florystyczny (rolka)', kind: 'product', unit: 'rolka', price: 45, vat: '23', category: 'Akcesoria', stock: 4, minStock: 6, purchasePrice: 22 },
+  ],
+  sales: [
+    { daysAgo: 60, buyer: K_KANCELARIA, paid: 'paid', recurringTemplate: true, lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 1, price: 690, vat: '8' }] },
+    { daysAgo: 30, buyer: K_KANCELARIA, paid: 'paid', lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 1, price: 690, vat: '8' }] },
+    { daysAgo: 1, buyer: K_KANCELARIA, paid: 'unpaid', lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 1, price: 690, vat: '8' }] },
+    { daysAgo: 60, buyer: K_BIURO, paid: 'paid', lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 2, price: 690, vat: '8' }] },
+    { daysAgo: 30, buyer: K_BIURO, paid: 'paid', lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 2, price: 690, vat: '8' }] },
+    { daysAgo: 1, buyer: K_BIURO, paid: 'unpaid', lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 2, price: 690, vat: '8' }] },
+    { daysAgo: 47, buyer: K_HOTEL, paid: 'paid', lines: [{ name: 'Kompozycje do recepcji i restauracji', unit: 'szt.', qty: 6, price: 210, vat: '8' }, { name: 'Dostawa na terenie miasta', unit: 'usł.', qty: 2, price: 25, vat: '23' }] },
+    { daysAgo: 15, buyer: K_HOTEL, paid: 'partial', lines: [{ name: 'Dekoracja sali na konferencję', unit: 'kpl.', qty: 1, price: 1850, vat: '8' }] },
+    { daysAgo: 38, buyer: null, buyerPerson: 'Katarzyna i Michał Przykładowi', paid: 'paid', method: 'transfer', lines: [
+      { name: 'Bukiet ślubny', unit: 'szt.', qty: 1, price: 380, vat: '8' },
+      { name: 'Dekoracja kościoła (ławki + ołtarz)', unit: 'kpl.', qty: 1, price: 2400, vat: '8' },
+      { name: 'Dekoracja stołu weselnego', unit: 'mb', qty: 24, price: 120, vat: '8' },
+    ] },
+    { daysAgo: 25, buyer: null, buyerPerson: 'Klient detaliczny', paid: 'paid', method: 'card', lines: [{ name: 'Wieniec pogrzebowy', unit: 'szt.', qty: 2, price: 290, vat: '8' }] },
+    { daysAgo: 7, buyer: null, buyerPerson: 'Klient detaliczny', paid: 'paid', method: 'cash', lines: [{ name: 'Bukiet okolicznościowy (duży)', unit: 'szt.', qty: 1, price: 159, vat: '8' }, { name: 'Dostawa na terenie miasta', unit: 'usł.', qty: 1, price: 25, vat: '23' }] },
+  ],
+  purchases: [
+    { daysAgo: 63, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 1820, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 56, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 1640, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 49, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 1980, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 42, seller: K_GIELDA, title: 'Kwiaty na wesele (eustoma, róże, gipsówka)', net: 1460, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 60, seller: K_NAJEM, title: 'Najem lokalu – miesiąc', net: 3200, vat: '23', category: 'Najem lokalu', paid: true },
+    { daysAgo: 30, seller: K_NAJEM, title: 'Najem lokalu – miesiąc', net: 3200, vat: '23', category: 'Najem lokalu', paid: true },
+    { daysAgo: 1, seller: K_NAJEM, title: 'Najem lokalu – miesiąc', net: 3200, vat: '23', category: 'Najem lokalu', paid: false, review: 'new', dueDays: 10 },
+    { daysAgo: 44, seller: K_DONICZKI, title: 'Storczyki i osłonki', net: 980, vat: '8', category: 'Doniczki i rośliny', paid: true },
+    { daysAgo: 37, seller: K_OPAK, title: 'Papier florystyczny, wstążki, gąbki', net: 640, vat: '23', category: 'Opakowania i wstążki', paid: true },
+    { daysAgo: 28, seller: K_KURIER, title: 'Dostawy kurierskie – miesiąc', net: 520, vat: '23', category: 'Dostawy', paid: true },
+    { daysAgo: 21, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 1720, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 14, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 1890, vat: '8', category: 'Kwiaty cięte (towar)', paid: true },
+    { daysAgo: 12, seller: K_PRAD, title: 'Energia elektryczna (chłodnia)', net: 410, vat: '23', category: 'Media', paid: true },
+    { daysAgo: 7, seller: K_GIELDA, title: 'Kwiaty cięte – dostawa tygodniowa', net: 2040, vat: '8', category: 'Kwiaty cięte (towar)', paid: false, dueDays: 7 },
+  ],
+  offers: [
+    { daysAgo: 9, title: 'Dekoracja kwiatowa ślubu i wesela – 14 czerwca', status: 'sent', buyer: K_PARA, lines: [
+      { name: 'Bukiet ślubny', unit: 'szt.', qty: 1, price: 380, vat: '8' },
+      { name: 'Butonierki', unit: 'szt.', qty: 6, price: 35, vat: '8' },
+      { name: 'Dekoracja kościoła (ławki + ołtarz)', unit: 'kpl.', qty: 1, price: 2400, vat: '8' },
+      { name: 'Dekoracja stołu weselnego', unit: 'mb', qty: 30, price: 120, vat: '8' },
+      { name: 'Dostawa i montaż dekoracji', unit: 'usł.', qty: 1, price: 350, vat: '23' },
+    ], notes: 'Kolorystyka: biel i szałwia. Zadatek 30% przy rezerwacji terminu.' },
+    { daysAgo: 4, title: 'Abonament kwiatowy dla recepcji hotelu', status: 'draft', buyer: K_HOTEL, lines: [{ name: 'Abonament kwiatowy do biura (wymiana co tydzień)', unit: 'mies.', qty: 3, price: 690, vat: '8' }] },
+    { daysAgo: 50, title: 'Kwiaty na wigilię firmową', status: 'accepted', buyer: K_BIURO, lines: [{ name: 'Stroiki świąteczne na stoły', unit: 'szt.', qty: 12, price: 95, vat: '8' }] },
+  ],
+  protocols: [],
+  workers: [
+    { first: 'Magdalena', last: 'Kwiatkowska', position: 'Florystka', kind: 'employment_contract', gross: 5200, startDaysAgo: 500 },
+    { first: 'Julia', last: 'Sadowska', position: 'Florystka (pół etatu)', kind: 'employment_contract', gross: 2700, startDaysAgo: 180 },
+    { first: 'Damian', last: 'Rosiński', position: 'Kierowca – dostawy', kind: 'civil_law', hourly: 31, startDaysAgo: 100, endInDays: 45 },
+  ],
+  vehicles: [],
+  bankExtras: [
+    { daysAgo: 52, amount: -3980, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 22, amount: -4010, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 49, amount: -6850, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -6890, name: 'Wynagrodzenia', title: 'Wypłaty za poprzedni miesiąc' },
+    { daysAgo: 45, amount: 8420.6, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 15, amount: 9135.2, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
+    { daysAgo: 40, amount: 5600, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
+    { daysAgo: 10, amount: 6100, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
+  ],
+}
+
+export const DEMO_DATA: Record<DemoKind, DemoDataset> = { budowlana, auto, kwiaciarnia }

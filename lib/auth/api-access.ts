@@ -28,6 +28,7 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET'], pattern: /^\/api\/i18n\/prefill$/, why: 'jednorazowy klucz (skrót w system_settings)' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/visitor-chat$/, why: 'czat MiSKA dla gości strony (tylko wiedza o programie, limit na IP)' },
   { methods: ['POST'], pattern: /^\/api\/visitor-chat\/lead$/, why: 'kontakt zostawiony w czacie dla gości (limit na IP)' },
+  { methods: ['POST'], pattern: /^\/api\/demo\/start$/, why: '„Wypróbuj demo”: zapis leada i konto demo (limit na IP)' },
 ]
 
 export function isPublicApi(method: string, pathname: string): boolean {

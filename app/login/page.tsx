@@ -28,7 +28,8 @@ import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
-function getRedirectPath(user: { role?: string; has_companies?: boolean }): string {
+function getRedirectPath(user: { role?: string; has_companies?: boolean; is_demo?: boolean }): string {
+  if (user.is_demo && user.has_companies === false) return '/demo'
   if (user.role !== 'super_admin' && user.has_companies === false) return '/join'
   switch (user.role) {
     case 'super_admin':
@@ -360,6 +361,12 @@ function LoginInner() {
                   Zarejestruj firmę
                 </Link>{' '}
                 albo poproś biuro o kod zaproszenia.
+              </p>
+              <p className="text-center text-sm text-muted-foreground">
+                Chcesz najpierw zobaczyć program?{' '}
+                <Link href="/demo" className="font-medium text-primary hover:underline">
+                  Wypróbuj demo
+                </Link>
               </p>
               <p className="text-center text-xs text-muted-foreground">
                 <Link href="/o-nas" className="hover:underline">

@@ -11,6 +11,8 @@ export interface SessionPayload {
   uid: string
   role: string
   exp: number // unix ms
+  /** Konto demo: nic nie wychodzi na zewnątrz (e-mail, SMS, WhatsApp, KSeF), patrz lib/demo/guard.ts */
+  demo?: boolean
 }
 
 export function getSessionSecret(): string {

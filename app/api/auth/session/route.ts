@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSession, getSessionUser } from '@/lib/session'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds } from '@/lib/auth/company-access'
+import { touchDemoUser } from '@/lib/demo/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,8 +22,10 @@ export async function GET() {
   const accountantIn = await accountantCompanyIds(user.id)
   // Konto prywatne (rozliczanie własnych podatków): osoba bez firmy, ale z kontem prywatnym, nie musi dołączać do firmy
   const { data: personal } = await createServiceRoleClient().from('personal_accounts').select('user_id').eq('user_id', user.id).maybeSingle()
+  // Konto demo: odnotowujemy wejście (firmy demo nieużywane przez 14 dni są kasowane)
+  if (session.demo) await touchDemoUser(user.id).catch(() => undefined)
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal, is_demo: session.demo === true },
     expiresAt: session.exp,
   })
 }

@@ -22,6 +22,49 @@ export const OFFER_STATUS_LABEL: Record<OfferStatus, string> = {
   rejected: 'Odrzucona',
 }
 
+/** Auto klienta w ofercie (myjnia, detailing, oklejanie): sales_offers.vehicle */
+export interface OfferVehicle {
+  registration: string
+  vin?: string | null
+  make?: string | null
+  model?: string | null
+  year?: number | null
+  color?: string | null
+  mileage?: number | null
+}
+
+/** Czyści dane auta z żądania. null = bez auta. */
+export function cleanOfferVehicle(v: unknown): OfferVehicle | null | { error: string } {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v !== 'object') return { error: 'Nieprawidłowe dane auta' }
+  const r = v as Record<string, unknown>
+  const registration = (str(r.registration, 20) ?? '').toUpperCase()
+  const vin = (str(r.vin, 30) ?? '').toUpperCase().replace(/\s/g, '')
+  const make = str(r.make, 60)
+  const model = str(r.model, 80)
+  if (!registration && !vin && !make && !model) return null
+  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return { error: 'VIN ma 17 znaków (litery bez I, O, Q i cyfry)' }
+  const int = (x: unknown, max: number) => {
+    const n = Math.round(num(x as string))
+    return n > 0 && n <= max ? n : null
+  }
+  return {
+    registration,
+    vin: vin || null,
+    make,
+    model,
+    year: int(r.year, 2100),
+    color: str(r.color, 40),
+    mileage: int(r.mileage, 5_000_000),
+  }
+}
+
+/** Krótki opis auta: „Toyota RAV4 · PO 1DEMO · VIN …” */
+export function vehicleLabel(v: OfferVehicle | null | undefined): string {
+  if (!v) return ''
+  return [[v.make, v.model].filter(Boolean).join(' '), v.registration, v.vin ? `VIN ${v.vin}` : null].filter(Boolean).join(' · ')
+}
+
 export interface Offer {
   id: string
   company_id: string
@@ -45,6 +88,7 @@ export interface Offer {
   gross_total: number
   notes: string | null
   invoice_id: string | null
+  vehicle?: OfferVehicle | null
   created_at: string
   updated_at: string
 }
@@ -132,6 +176,11 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
   }
   if ('project_id' in body) row.project_id = typeof body.project_id === 'string' && body.project_id ? body.project_id : null
   if ('currency' in body) row.currency = (str(body.currency, 3) ?? 'PLN').toUpperCase()
+  if ('vehicle' in body) {
+    const vehicle = cleanOfferVehicle(body.vehicle)
+    if (vehicle && 'error' in vehicle) return vehicle
+    row.vehicle = vehicle
+  }
   if ('items' in body) {
     const items = cleanOfferItems(body.items)
     if ('error' in items) return items

@@ -1,3 +1,4 @@
+import { demoCompanySet } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured } from '@/lib/email/send'
 import {
@@ -26,8 +27,11 @@ export async function runPaymentReminders(deadline: number, today = new Date().t
     .from('invoice_settings')
     .select('company_id, reminder_before_days, reminder_after_days')
     .eq('reminders_enabled', true)
+  // Firmy demo: przypomnień do nabywców nie wysyłamy
+  const demo = await demoCompanySet((settings ?? []).map(r => r.company_id as string))
   for (const s of settings ?? []) {
     if (Date.now() > deadline) break
+    if (demo.has(s.company_id as string)) continue
     out.companies++
     const before = Number(s.reminder_before_days ?? 0)
     const after = ((s.reminder_after_days ?? []) as number[]).map(Number).filter(n => n > 0)

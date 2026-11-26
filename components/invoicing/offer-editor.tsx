@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, FileText, Loader2, Plus, Printer, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Car, ClipboardCheck, FileText, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +17,7 @@ import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { OFFER_STATUS_LABEL, PRICE_UNITS, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { useApp } from '@/lib/context'
 import { api } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
@@ -40,6 +41,9 @@ const fromProduct = (p: CatalogPickerProduct & { vat_rate?: string }): OfferItem
   discount_pct: '0',
   vat_rate: p.vat_rate ?? '23',
 })
+
+type VehicleForm = { registration: string; vin: string; make: string; model: string; year: string; color: string; mileage: string }
+const emptyVehicle = (): VehicleForm => ({ registration: '', vin: '', make: '', model: '', year: '', color: '', mileage: '' })
 
 type Head = {
   title: string
@@ -66,6 +70,10 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
   const [products, setProducts] = useState<CatalogProduct[]>([])
   const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [items, setItems] = useState<OfferItem[]>([])
+  const { activeCompany } = useApp()
+  // Auto klienta (myjnia, detailing, oklejanie): w demo myjni nowa oferta ma je od razu
+  const [vehicle, setVehicle] = useState<VehicleForm | null>(() => (!offerId && activeCompany?.demo_kind === 'auto' ? emptyVehicle() : null))
+  const setV = (k: keyof VehicleForm, v: string) => setVehicle(p => ({ ...(p ?? emptyVehicle()), [k]: v }))
   const [h, setH] = useState<Head>({
     title: '',
     status: 'draft',
@@ -114,6 +122,19 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
             notes: s(o.notes),
           })
           setItems(o.items.length ? o.items.map(i => ({ ...i, description: i.description ?? '' })) : [])
+          setVehicle(
+            o.vehicle
+              ? {
+                  registration: s(o.vehicle.registration),
+                  vin: s(o.vehicle.vin),
+                  make: s(o.vehicle.make),
+                  model: s(o.vehicle.model),
+                  year: s(o.vehicle.year),
+                  color: s(o.vehicle.color),
+                  mileage: s(o.vehicle.mileage),
+                }
+              : null,
+          )
         }
       } catch (e) {
         toast.error((e as Error).message)
@@ -148,7 +169,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     }
     setSaving(true)
     try {
-      const body = { ...h, project_id: h.project_id || null, items: filled }
+      const body = { ...h, project_id: h.project_id || null, items: filled, vehicle }
       if (offerId) {
         const r = await api<{ offer: Offer }>(`/api/invoicing/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify(body) })
         setOffer(r.offer)
@@ -221,6 +242,11 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk`)}>
             <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
           </Button>
+          {vehicle && (
+            <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/protokoly/nowy?oferta=${id}`)}>
+              <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokół odbioru
+            </Button>
+          )}
           <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/new?oferta=${id}`)}>
             <FileText className="mr-1.5 h-4 w-4" /> Wystaw fakturę
           </Button>
@@ -324,6 +350,62 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           </div>
         </CardContent>
       </Card>
+
+      {vehicle ? (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Car className="h-4 w-4" /> Auto klienta
+            </CardTitle>
+            <Button size="sm" variant="ghost" onClick={() => setVehicle(null)} aria-label="Usuń auto z oferty">
+              <X className="mr-1 h-4 w-4" /> Bez auta
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label>Nr rejestracyjny</Label>
+              <Input value={vehicle.registration} onChange={e => setV('registration', e.target.value.toUpperCase())} placeholder="PO 12345" />
+            </div>
+            <div className="space-y-1.5 sm:col-span-1 lg:col-span-2">
+              <Label>VIN</Label>
+              <Input
+                value={vehicle.vin}
+                onChange={e => setV('vin', e.target.value.toUpperCase().replace(/\s/g, ''))}
+                maxLength={17}
+                placeholder="17 znaków"
+                className="font-mono"
+              />
+              {vehicle.vin && vehicle.vin.length !== 17 && <p className="text-xs text-amber-600">VIN ma 17 znaków (teraz: {vehicle.vin.length})</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Rok produkcji</Label>
+              <Input inputMode="numeric" value={vehicle.year} onChange={e => setV('year', e.target.value.replace(/\D/g, '').slice(0, 4))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Marka</Label>
+              <Input value={vehicle.make} onChange={e => setV('make', e.target.value)} placeholder="Toyota" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Model</Label>
+              <Input value={vehicle.model} onChange={e => setV('model', e.target.value)} placeholder="RAV4" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Kolor</Label>
+              <Input value={vehicle.color} onChange={e => setV('color', e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Przebieg (km)</Label>
+              <Input inputMode="numeric" value={vehicle.mileage} onChange={e => setV('mileage', e.target.value.replace(/\D/g, ''))} />
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => setVehicle(emptyVehicle())}>
+            <Car className="mr-1.5 h-4 w-4" /> Dodaj auto klienta (nr rejestracyjny, VIN)
+          </Button>
+        </div>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">

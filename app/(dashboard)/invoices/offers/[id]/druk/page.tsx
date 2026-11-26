@@ -102,6 +102,50 @@ export default function OfferPrintPage() {
           </div>
         )}
 
+        {o.vehicle && (o.vehicle.registration || o.vehicle.vin) && (
+          <div className="mt-6 rounded border border-neutral-300 px-3 py-2">
+            <div className="text-xs uppercase text-neutral-500">Auto</div>
+            <div className="grid grid-cols-2 gap-x-6 sm:grid-cols-4">
+              {(o.vehicle.make || o.vehicle.model) && (
+                <div>
+                  <span className="text-neutral-500">Marka i model: </span>
+                  {[o.vehicle.make, o.vehicle.model].filter(Boolean).join(' ')}
+                </div>
+              )}
+              {o.vehicle.registration && (
+                <div>
+                  <span className="text-neutral-500">Nr rej.: </span>
+                  <b>{o.vehicle.registration}</b>
+                </div>
+              )}
+              {o.vehicle.vin && (
+                <div className="col-span-2">
+                  <span className="text-neutral-500">VIN: </span>
+                  <span className="font-mono">{o.vehicle.vin}</span>
+                </div>
+              )}
+              {o.vehicle.year && (
+                <div>
+                  <span className="text-neutral-500">Rok: </span>
+                  {o.vehicle.year}
+                </div>
+              )}
+              {o.vehicle.color && (
+                <div>
+                  <span className="text-neutral-500">Kolor: </span>
+                  {o.vehicle.color}
+                </div>
+              )}
+              {o.vehicle.mileage && (
+                <div>
+                  <span className="text-neutral-500">Przebieg: </span>
+                  {o.vehicle.mileage.toLocaleString('pl-PL')} km
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {o.title && <h2 className="mt-8 text-base font-semibold">Dotyczy: {o.title}</h2>}
 
         <table className="mt-4 w-full border-collapse text-[11.5px]">

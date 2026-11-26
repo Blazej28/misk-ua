@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ListChecks, Loader2, Plus, Search } from 'lucide-react'
+import { ClipboardCheck, ListChecks, Loader2, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -16,9 +16,9 @@ import { ListHeader, StatCard, StatGrid } from '@/components/invoicing/list-layo
 import { OfferInquiryButton } from '@/components/invoicing/offer-inquiry-dialog'
 import { formatMoney } from '@/lib/invoicing/calc'
 import { matchesSearch } from '@/lib/search-text'
-import { OFFER_STATUS_LABEL, type Offer, type OfferStatus } from '@/lib/invoicing/offers'
+import { OFFER_STATUS_LABEL, vehicleLabel, type Offer, type OfferStatus } from '@/lib/invoicing/offers'
 
-type Row = Pick<Offer, 'id' | 'number' | 'title' | 'status' | 'issue_date' | 'valid_until' | 'buyer_name' | 'buyer_nip' | 'buyer_city' | 'currency' | 'net_total' | 'gross_total' | 'invoice_id'>
+type Row = Pick<Offer, 'id' | 'number' | 'title' | 'status' | 'issue_date' | 'valid_until' | 'buyer_name' | 'buyer_nip' | 'buyer_city' | 'currency' | 'net_total' | 'gross_total' | 'invoice_id' | 'vehicle'>
 
 const STATUS_CLASS: Record<OfferStatus, string> = {
   draft: 'bg-muted text-muted-foreground',
@@ -48,7 +48,7 @@ export default function OffersPage() {
   }, [companyId])
 
   const shown = useMemo(
-    () => (rows ?? []).filter(r => (!status || r.status === status) && matchesSearch([r.number, r.title, r.buyer_name, r.buyer_nip, r.buyer_city], q)),
+    () => (rows ?? []).filter(r => (!status || r.status === status) && matchesSearch([r.number, r.title, r.buyer_name, r.buyer_nip, r.buyer_city, r.vehicle?.registration, r.vehicle?.vin], q)),
     [rows, q, status],
   )
   const sum = (st: OfferStatus) => (rows ?? []).filter(r => r.status === st).reduce((a, r) => a + Number(r.net_total), 0)
@@ -66,6 +66,11 @@ export default function OffersPage() {
             <Button variant="outline" asChild>
               <Link href="/invoices/price-list">
                 <ListChecks className="mr-1.5 h-4 w-4" /> Cennik usług
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/invoices/offers/protokoly">
+                <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokoły odbioru
               </Link>
             </Button>
             <OfferInquiryButton companyId={companyId} variant="outline" />
@@ -143,7 +148,10 @@ export default function OffersPage() {
                   return (
                     <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`/invoices/offers/${r.id}`)}>
                       <TableCell className="whitespace-nowrap font-medium">{r.number}</TableCell>
-                      <TableCell className="max-w-[16rem] truncate">{r.title}</TableCell>
+                      <TableCell className="max-w-[16rem] truncate">
+                        {r.title}
+                        {r.vehicle?.registration && <div className="truncate text-xs text-muted-foreground">{vehicleLabel(r.vehicle)}</div>}
+                      </TableCell>
                       <TableCell className="max-w-[16rem] truncate">{r.buyer_name}</TableCell>
                       <TableCell className="whitespace-nowrap">{pl(r.issue_date)}</TableCell>
                       <TableCell className={`whitespace-nowrap ${expired ? 'text-destructive' : ''}`}>{pl(r.valid_until)}</TableCell>

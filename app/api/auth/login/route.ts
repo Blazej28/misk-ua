@@ -113,7 +113,8 @@ export async function POST(request: NextRequest) {
   attempts.delete(key)
 
   const maxAge = rememberToMs(remember)
-  const token = signSession({ uid: dbUser.id, role: dbUser.role, exp: Date.now() + maxAge })
+  const isDemo = dbUser.is_demo === true
+  const token = signSession({ uid: dbUser.id, role: dbUser.role, exp: Date.now() + maxAge, ...(isDemo ? { demo: true } : {}) })
 
   const user = {
     id: dbUser.id,
@@ -125,6 +126,7 @@ export async function POST(request: NextRequest) {
     created_at: dbUser.created_at,
     updated_at: dbUser.updated_at,
     has_companies: hasCompanies,
+    is_demo: isDemo,
     company_accountant: (await accountantCompanyIds(dbUser.id)).length > 0,
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })

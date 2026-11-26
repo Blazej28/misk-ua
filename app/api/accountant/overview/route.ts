@@ -22,7 +22,7 @@ export async function GET() {
   if (u.error) return u.error
   const supabase = createServiceRoleClient()
   const scope = u.scope
-  let cq = supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate').is('deleted_at', null).order('name').limit(200)
+  let cq = supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate').is('deleted_at', null).eq('is_demo', false).order('name').limit(200)
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
   const { data: companies, error } = await cq
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
