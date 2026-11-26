@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
@@ -352,7 +352,13 @@ function RegisterForm() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background p-4">
+    <div className="relative flex items-center justify-center min-h-screen bg-background p-4 pt-14 sm:pt-4">
+      <Link
+        href="/welcome"
+        className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" /> Strona główna
+      </Link>
       <Card className="w-full max-w-lg">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-4">
