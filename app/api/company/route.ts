@@ -3,6 +3,7 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
+import { findCompanyByNip, requestJoinCompany } from '@/lib/join-request'
 
 interface CreateCompanyRequest {
   name: string
@@ -56,34 +57,39 @@ export async function POST(request: NextRequest) {
 
     const supabase = createServiceRoleClient()
 
-    // Sprawdź czy firma o tym NIP już istnieje
-    const { data: existingCompany } = await supabase
-      .from('companies')
-      .select('id, name, status')
-      .eq('nip', cleanNip)
-      .single()
+    // Firma o tym NIP już istnieje: nie zakładamy drugiej i nie dajemy dostępu do jej danych.
+    // Jeśli to nie Twoja firma, do właściciela idzie prośba o dołączenie (zgodę daje tylko on).
+    const existingCompany = await findCompanyByNip(cleanNip)
+
+    if (existingCompany && body.userId !== __s.user.id) {
+      // superadmin działający w imieniu innej osoby: nie tworzymy prośby za nią
+      return NextResponse.json({
+        error: `Firma "${existingCompany.name}" (NIP: ${cleanNip}) jest już w systemie.`,
+        existingCompanyId: existingCompany.id,
+      }, { status: 409 })
+    }
 
     if (existingCompany) {
-      // Sprawdź czy ten użytkownik już ma dostęp do tej firmy
-      const { data: userHasAccess } = await supabase
-        .from('company_users')
-        .select('id, role')
-        .eq('user_id', body.userId)
-        .eq('company_id', existingCompany.id)
-        .single()
-
-      if (userHasAccess) {
-        return NextResponse.json({ 
-          error: `Masz już dostęp do firmy "${existingCompany.name}" (NIP: ${cleanNip}) jako ${userHasAccess.role}`,
-          existingCompanyId: existingCompany.id
-        }, { status: 409 })
-      } else {
-        return NextResponse.json({ 
-          error: `Firma "${existingCompany.name}" (NIP: ${cleanNip}) jest już dodana w systemie, ale należy do innego użytkownika. Nie masz uprawnień do tej firmy.`,
+      const user = __s.user
+      const jr = await requestJoinCompany(existingCompany, { id: user.id, name: user.name, email: user.email })
+      if (jr.status === 'already_member') {
+        return NextResponse.json({
+          error: `Masz już dostęp do firmy "${existingCompany.name}" (NIP: ${cleanNip}).`,
           existingCompanyId: existingCompany.id,
-          reason: 'no_permission'
-        }, { status: 403 })
+        }, { status: 409 })
       }
+      if (jr.status === 'error') {
+        return NextResponse.json({ error: 'Nie udało się wysłać prośby do właściciela firmy' }, { status: 500 })
+      }
+      return NextResponse.json({
+        success: false,
+        joinRequestSent: true,
+        alreadyPending: jr.status === 'already_pending',
+        reason: 'join_request_sent',
+        error: jr.status === 'already_pending'
+          ? `Firma o NIP ${cleanNip} jest już w systemie. Twoja prośba do właściciela czeka na akceptację.`
+          : `Firma o NIP ${cleanNip} jest już w systemie. Wysłaliśmy prośbę do właściciela. Dopóki jej nie zaakceptuje, nie zobaczysz danych tej firmy.`,
+      }, { status: 202 })
     }
 
     // Generuj unikalne ID dla firmy

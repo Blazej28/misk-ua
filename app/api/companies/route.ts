@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
+import { findCompanyByNip, requestJoinCompany } from '@/lib/join-request'
 
 // GET /api/companies - pobierz firmy użytkownika
 export async function GET(request: NextRequest) {
@@ -142,17 +143,28 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Sprawdź czy firma o tym NIP już istnieje
-    const { data: existingCompany } = await supabase
-      .from('companies')
-      .select('id, name')
-      .eq('nip', nip.replace(/[-\s]/g, ''))
-      .single()
+    // Firma o tym NIP już istnieje: bez dostępu do jej danych, tylko prośba do właściciela
+    const existingCompany = await findCompanyByNip(String(nip))
 
     if (existingCompany) {
+      if (userId !== __s.user.id) {
+        return NextResponse.json({ success: false, error: `Firma o NIP ${nip} jest już w systemie` }, { status: 409 })
+      }
+      const jr = await requestJoinCompany(existingCompany, { id: __s.user.id, name: __s.user.name, email: __s.user.email })
+      if (jr.status === 'already_member') {
+        return NextResponse.json({ success: false, error: 'Masz już dostęp do tej firmy' }, { status: 409 })
+      }
+      if (jr.status === 'error') {
+        return NextResponse.json({ success: false, error: 'Nie udało się wysłać prośby do właściciela firmy' }, { status: 500 })
+      }
       return NextResponse.json(
-        { success: false, error: `Firma o NIP ${nip} już istnieje: ${existingCompany.name}` },
-        { status: 400 }
+        {
+          success: false,
+          joinRequestSent: true,
+          alreadyPending: jr.status === 'already_pending',
+          error: 'Firma o tym NIP jest już w systemie. Wysłaliśmy prośbę do właściciela; do czasu akceptacji nie widzisz jej danych.',
+        },
+        { status: 202 },
       )
     }
 

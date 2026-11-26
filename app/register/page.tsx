@@ -45,6 +45,8 @@ function RegisterForm() {
   const [error, setError] = useState<string | null>(null)
   // Konto z tym adresem już jest (np. księgowa dodana wcześniej): pokaż przejście do logowania
   const [emailTaken, setEmailTaken] = useState(false)
+  // NIP należy do firmy, która już jest w systemie: konto powstało osobno, a do właściciela poszła prośba
+  const [joinRequestCompany, setJoinRequestCompany] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   // Forma prawna i opodatkowania firmy – od nich zależą moduły księgowości (KPiR / pełna księgowość, CIT)
   const [taxForm, setTaxForm] = useState<TaxFormValue>({
@@ -158,6 +160,12 @@ function RegisterForm() {
       })
 
       if (response.ok) {
+        const okData = await response.json().catch(() => ({}))
+        if (okData?.joinRequestSent) {
+          clearSession()
+          setJoinRequestCompany(okData.joinRequestCompany || 'tej firmy')
+          return
+        }
         // Clear any existing session (both localStorage and React state) before redirecting to login
         clearSession()
         toast.success('Konto zostało utworzone!')
@@ -247,6 +255,35 @@ function RegisterForm() {
           <CardContent className="pt-6 text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4" />
             <p className="text-muted-foreground">Weryfikowanie linku rejestracyjnego...</p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (joinRequestCompany) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background p-4">
+        <Card className="w-full max-w-lg">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">Konto utworzone</CardTitle>
+            <CardDescription>Wysłaliśmy prośbę do właściciela firmy</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Alert className="border-amber-200 bg-amber-50">
+              <Building2 className="h-4 w-4 text-amber-700" />
+              <AlertDescription className="text-amber-900">
+                Firma o podanym NIP ({joinRequestCompany}) jest już w systemie. Właściciel dostał prośbę o połączenie
+                Twojego konta z firmą. Dopóki jej nie zaakceptuje, nie widzisz danych tej firmy, a Twoje konto działa
+                osobno.
+              </AlertDescription>
+            </Alert>
+            <p className="text-sm text-muted-foreground">
+              Status prośby zobaczysz po zalogowaniu. Gdy właściciel ją zaakceptuje, dostaniesz e-mail.
+            </p>
+            <Button className="w-full" onClick={() => router.push('/login?next=/join')}>
+              Przejdź do logowania
+            </Button>
           </CardContent>
         </Card>
       </div>

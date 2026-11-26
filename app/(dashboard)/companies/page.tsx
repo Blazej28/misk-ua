@@ -472,7 +472,14 @@ export default function CompaniesPage() {
 
       const data = await response.json()
 
-      if (response.ok && data.success) {
+      if (data.joinRequestSent) {
+        // NIP należy do firmy, która już jest w systemie: tylko prośba do właściciela, bez dostępu do danych
+        setIsAddDialogOpen(false)
+        toast.info(data.alreadyPending ? 'Prośba do właściciela już czeka' : 'Wysłano prośbę do właściciela firmy', {
+          description: data.error,
+          duration: 10000,
+        })
+      } else if (response.ok && data.success) {
         // Dodaj nową firmę do listy
         setUserCompanies([
           ...userCompanies,

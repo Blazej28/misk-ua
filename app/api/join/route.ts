@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { acceptInvitation, appUrl, teamManagerEmails, trySendEmail, type InvitationRow } from '@/lib/team-server'
+import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
+import { requestJoinCompany } from '@/lib/join-request'
 import { roleLabel } from '@/lib/team'
 
 export const dynamic = 'force-dynamic'
@@ -146,29 +147,9 @@ export async function POST(request: NextRequest) {
 
   let created = 0
   for (const c of targets) {
-    const { error } = await supabase.from('company_invitations').insert({
-      company_id: c.id,
-      kind: 'request',
-      email: user.email.toLowerCase(),
-      user_id: user.id,
-      message,
-      created_by: user.id,
-    })
-    if (error) {
-      // unikalny indeks: prośba już czeka
-      if (error.code === '23505') continue
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-    }
-    created++
-    const managers = await teamManagerEmails(c.id)
-    await trySendEmail(
-      managers,
-      `${user.name} prosi o dostęp do firmy ${c.name}`,
-      `${user.name} (${user.email}) prosi o dostęp do firmy ${c.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa.` +
-        (message ? `\n\nWiadomość: ${message}` : '') +
-        `\n\nWejdź w „Użytkownicy i uprawnienia”, aby zaakceptować prośbę i wybrać, co ta osoba może robić.`,
-      { label: 'Rozpatrz prośbę', url: `${appUrl()}/users` },
-    )
+    const jr = await requestJoinCompany(c, { id: user.id, name: user.name, email: user.email }, message)
+    if (jr.status === 'error') return NextResponse.json({ success: false, error: jr.error }, { status: 500 })
+    if (jr.status === 'created') created++
   }
 
   return NextResponse.json({

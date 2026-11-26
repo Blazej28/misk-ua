@@ -4,6 +4,7 @@ import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
+import { findCompanyByNip, requestJoinCompany } from '@/lib/join-request'
 
 export async function POST(request: NextRequest) {
   try {
@@ -72,18 +73,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Firma o tym NIP już istnieje: nie zakładamy drugiej i nie robimy z nowej osoby jej właściciela
-    // (inaczej każdy mógłby „przejąć” cudzy NIP). Do istniejącej firmy dołącza się przez zaproszenie.
+    // Firma o tym NIP już istnieje: nie zakładamy drugiej, nie robimy z nowej osoby jej właściciela
+    // i NIE dajemy żadnego dostępu do jej danych. Konto powstaje jako osobne (bez firmy),
+    // a do właściciela idzie prośba o dołączenie – dostęp nada dopiero on.
     const cleanNip = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : ''
-    if (cleanNip) {
-      const { data: nipTaken } = await supabase.from('companies').select('id').eq('nip', cleanNip).is('deleted_at', null).limit(1)
-      if (nipTaken && nipTaken.length > 0) {
-        return NextResponse.json(
-          { error: 'Firma o tym NIP jest już w systemie. Poproś jej właściciela o zaproszenie.' },
-          { status: 409 },
-        )
-      }
-    }
+    const existingCompany = cleanNip ? await findCompanyByNip(cleanNip) : null
 
     // Validate referral code if provided
     let referralCodeData = null
@@ -155,7 +149,7 @@ export async function POST(request: NextRequest) {
     })
     const companyTaxFields = taxParsed.error ? {} : taxParsed.fields
 
-    const createsCompany = !!(companyName || nip)
+    const createsCompany = !existingCompany && !!(companyName || nip)
     const userRole = !createsCompany ? 'client' : role === 'owner' ? 'company_owner' : 'company_admin'
     const { data: newUser, error: userError } = await supabase
       .from('users')
@@ -184,7 +178,7 @@ export async function POST(request: NextRequest) {
     // If company info provided, create company
     let companyId = null
     console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
-    if (companyName || nip) {
+    if (createsCompany) {
       // Generate sequential company ID
       const { data: lastCompany } = await supabase
         .from('companies')
@@ -316,8 +310,17 @@ export async function POST(request: NextRequest) {
       console.log(`[v0] New user ${email} registered with referral code ${referralCode}, assigned to accountant ${accountantId}`)
     }
 
+    // Podany NIP należy do firmy z systemu: tylko prośba do właściciela, bez dostępu do danych
+    let joinRequest: { company: string; status: string } | null = null
+    if (existingCompany) {
+      const jr = await requestJoinCompany(existingCompany, { id: newUser.id, name: newUser.name ?? name, email: newUser.email ?? email })
+      joinRequest = { company: existingCompany.name, status: jr.status }
+    }
+
     return NextResponse.json({
       success: true,
+      joinRequestSent: !!joinRequest,
+      joinRequestCompany: joinRequest?.company ?? null,
       user: {
         id: newUser.id,
         email: newUser.email,
