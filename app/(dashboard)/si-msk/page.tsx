@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { useQueuedSend } from '@/lib/use-queued-send'
 import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
@@ -100,9 +101,15 @@ export default function SiMskPage() {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [messages.length, busy])
 
+  const { queued, queueIfBusy } = useQueuedSend(busy, text => ask(text))
+
   const ask = async (text: string) => {
     const q = text.trim()
-    if (busy || !companyId) return
+    if (!companyId) return
+    if (busy) {
+      if (queueIfBusy(q)) setInput('')
+      return
+    }
     if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
     if (!q) return
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
@@ -218,6 +225,14 @@ export default function SiMskPage() {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   MiSKA pracuje…
+                </div>
+              )}
+              {queued && (
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground">
+                    {queued}
+                    <p className="mt-1 text-[10px] opacity-80">Wyślę, gdy MiSKA skończy odpowiadać</p>
+                  </div>
                 </div>
               )}
               <div ref={endRef} />

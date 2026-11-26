@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { useQueuedSend } from '@/lib/use-queued-send'
 import type { PersonalPlan, PlanInfo } from '@/lib/personal/plans'
 import { InfoTip } from '@/components/personal/info-tip'
 
@@ -74,9 +75,15 @@ export function MiskaAdvisor() {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [messages, busy])
 
+  const { queued, queueIfBusy } = useQueuedSend(busy, t => ask(t))
+
   const ask = async (q?: string) => {
     const question = (q ?? text).trim()
-    if (!question || busy) return
+    if (!question) return
+    if (busy) {
+      if (queueIfBusy(question)) setText('')
+      return
+    }
     const next: Msg[] = [...messages, { role: 'user', content: question }]
     setMessages(next)
     setText('')
@@ -174,6 +181,14 @@ export function MiskaAdvisor() {
             </div>
           ))}
           {busy && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> MiSKA myśli…</div>}
+          {queued && (
+            <div className="flex justify-end">
+              <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground">
+                {queued}
+                <p className="mt-1 text-[10px] opacity-80">Wyślę, gdy MiSKA skończy odpowiadać</p>
+              </div>
+            </div>
+          )}
           <div ref={endRef} />
         </div>
         <div className="flex shrink-0 items-end gap-2">

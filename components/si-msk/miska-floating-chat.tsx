@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 import { ArrowUp, FileSignature, Loader2, Maximize2, MessageCircle, Paperclip, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { useQueuedSend } from '@/lib/use-queued-send'
 import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
@@ -72,6 +73,8 @@ export function MiskaFloatingChat() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const storeKey = companyId ? `miska_float_${companyId}` : null
+  const askRef = useRef<(text: string) => void>(() => {})
+  const { queued, queueIfBusy } = useQueuedSend(busy, text => askRef.current(text))
 
   // dostęp i limit dla wybranej firmy (403 = rola bez MiSKI → bez ikonki)
   useEffect(() => {
@@ -151,7 +154,10 @@ export function MiskaFloatingChat() {
 
   const ask = async (text: string) => {
     const q = text.trim()
-    if (busy) return
+    if (busy) {
+      if (queueIfBusy(q)) setInput('')
+      return
+    }
     if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
     if (!q) return
     const history = messages.filter(m => !m.error)
@@ -175,6 +181,8 @@ export function MiskaFloatingChat() {
       setBusy(false)
     }
   }
+
+  askRef.current = ask
 
   const disabled = status?.enabled === false
   const noQuestionsLeft = !file && status?.remaining === 0
@@ -288,6 +296,14 @@ export function MiskaFloatingChat() {
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
+              </div>
+            )}
+            {queued && (
+              <div className="flex justify-end">
+                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground">
+                  {queued}
+                  <p className="mt-1 text-[10px] opacity-80">Wyślę, gdy MiSKA skończy odpowiadać</p>
+                </div>
               </div>
             )}
           </div>

@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ArrowUp, BookOpen, Check, Loader2, MessageCircle, Moon, PhoneCall, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isSendEnter } from '@/lib/send-on-enter'
+import { useQueuedSend } from '@/lib/use-queued-send'
 
 /**
  * Okienko czatu MiSKA dla niezalogowanych gości (logowanie, strona główna, rejestracja).
@@ -115,9 +117,15 @@ export function VisitorChatWidget() {
     if (open && view === 'chat') inputRef.current?.focus()
   }, [open, view])
 
+  const { queued, queueIfBusy } = useQueuedSend(sending, t => send(t))
+
   const send = async (text: string) => {
     const q = text.trim()
-    if (!q || sending || !sessionId) return
+    if (!q || !sessionId) return
+    if (sending) {
+      if (queueIfBusy(q)) setInput('')
+      return
+    }
     const next: Msg[] = [...messages, { role: 'user', content: q }]
     setMessages(next)
     setInput('')
@@ -280,6 +288,14 @@ export function VisitorChatWidget() {
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
                   </div>
                 )}
+                {queued && (
+                  <div className="flex justify-end">
+                    <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground">
+                      {queued}
+                      <p className="mt-1 text-[10px] opacity-80">Wyślę, gdy MiSKA skończy odpowiadać</p>
+                    </div>
+                  </div>
+                )}
                 {error && <p className="text-center text-xs text-destructive">{error}</p>}
               </>
             )}
@@ -316,7 +332,7 @@ export function VisitorChatWidget() {
                   value={input}
                   onChange={e => setInput(e.target.value.slice(0, 500))}
                   onKeyDown={e => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (isSendEnter(e)) {
                       e.preventDefault()
                       send(input)
                     }

@@ -51,6 +51,7 @@ import { formatDistanceToNow, format } from 'date-fns'
 import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
+import { isSendEnter } from '@/lib/send-on-enter'
 
 export default function ConversationPage() {
   const params = useParams()
@@ -149,7 +150,7 @@ export default function ConversationPage() {
   }
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (isSendEnter(e)) {
       e.preventDefault()
       handleSendMessage()
     }
