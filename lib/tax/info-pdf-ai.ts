@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { parseTaxInfoLines, TAX_INFO_PROMPT, type TaxInfo } from './info-pdf'
 
 const MODEL = process.env.TAX_PDF_MODEL || process.env.BANK_PDF_MODEL || 'anthropic/claude-haiku-5.5'

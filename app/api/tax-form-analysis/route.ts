@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildKpirBook } from '@/lib/kpir/book'

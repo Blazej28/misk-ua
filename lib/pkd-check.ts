@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { refreshCompanyPkd, type PkdCode } from '@/lib/registry/pkd'

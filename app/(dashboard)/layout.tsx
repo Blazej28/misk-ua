@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth'
 import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
+import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 
 // Lazy load heavy components
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
@@ -54,6 +55,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     <AppProvider initialUserId={currentUser?.id}>
       <KsefDailySync />
       <ActivityTracker />
+      <PrivacyConsentGate />
       <SidebarProvider>
         <div className="contents print:hidden">
           <AppSidebar />

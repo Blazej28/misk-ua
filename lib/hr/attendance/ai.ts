@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { monthRowSchema, matchWorker, parseSimple, type MonthRow, type WorkerLite } from './rows'
 
 const MODEL = process.env.ATTENDANCE_AI_MODEL || 'anthropic/claude-haiku-5.5'

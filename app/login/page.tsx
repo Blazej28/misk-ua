@@ -361,6 +361,11 @@ function LoginInner() {
                 </Link>{' '}
                 albo poproś biuro o kod zaproszenia.
               </p>
+              <p className="text-center text-xs text-muted-foreground">
+                <Link href="/polityka-prywatnosci" className="hover:underline">
+                  Polityka prywatności i RODO
+                </Link>
+              </p>
             </>
           ) : (
             <div className="space-y-5">

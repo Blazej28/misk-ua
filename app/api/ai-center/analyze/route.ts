@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { generateText, Output } from 'ai'
+import { generateText } from '@/lib/ai/private'
+import { Output } from 'ai'
 import { z } from 'zod'
 import { requireRowCompanyAccess, requireStaff } from '@/lib/auth/company-access'
 

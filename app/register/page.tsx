@@ -563,6 +563,14 @@ function RegisterForm() {
               </div>
             </div>
 
+            <p className="text-xs text-muted-foreground">
+              Rejestrując się, potwierdzasz zapoznanie się z{' '}
+              <Link href="/polityka-prywatnosci" target="_blank" className="text-primary hover:underline">
+                polityką prywatności
+              </Link>
+              . Akceptację zapiszemy po pierwszym zalogowaniu.
+            </p>
+
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? 'Rejestrowanie...' : 'Zarejestruj się'}
             </Button>

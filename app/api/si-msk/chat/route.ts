@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateText, stepCountIs } from 'ai'
+import { generateText } from '@/lib/ai/private'
+import { stepCountIs } from 'ai'
 import { purchaseTool } from '@/lib/si-msk/purchases'
 import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'

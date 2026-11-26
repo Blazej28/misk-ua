@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import catalogJson from './catalog.json'
 import type { Dict, TargetLanguage } from './core'

@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { cleanNip } from './validators'

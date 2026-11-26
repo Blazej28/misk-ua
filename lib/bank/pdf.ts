@@ -1,4 +1,4 @@
-import { generateText } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { maskPesel } from '@/lib/security/pii'
 import { z } from 'zod'
 import type { ParsedStatement, ParsedTx } from './parse'
