@@ -59,20 +59,21 @@ export async function POST(request: NextRequest) {
     extracted = null
   }
   const year = extracted?.year ?? (Number.isInteger(hintYear) && hintYear >= 2000 && hintYear <= 2100 ? hintYear : null)
-  const { data, error } = await supabase
-    .from('personal_tax_documents')
-    .insert({
-      user_id: ownerId,
-      year,
-      kind: extracted?.kind ?? hint ?? 'INNE',
-      payer_name: extracted?.payer_name ?? null,
-      file_name: file.name.slice(0, 200),
-      file_path: stored ? path : null,
-      mime,
-      extracted: extracted ?? {},
-    })
-    .select('*')
-    .single()
+  const row = {
+    user_id: ownerId,
+    year,
+    kind: extracted?.kind ?? hint ?? 'INNE',
+    payer_name: extracted?.payer_name ?? (extracted?.statement?.institution ?? null),
+    file_name: file.name.slice(0, 200),
+    file_path: stored ? path : null,
+    mime,
+    extracted: extracted ?? {},
+  }
+  let { data, error } = await supabase.from('personal_tax_documents').insert(row).select('*').single()
+  // Baza bez migracji 066 nie zna rodzaju ZESTAWIENIE: zapisz jako „Inny dokument” (kwoty zostają w extracted.statement)
+  if (error && row.kind === 'ZESTAWIENIE' && /check|violates/i.test(error.message)) {
+    ;({ data, error } = await supabase.from('personal_tax_documents').insert({ ...row, kind: 'INNE' }).select('*').single())
+  }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({
     ok: true,

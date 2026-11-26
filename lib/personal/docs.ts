@@ -4,7 +4,7 @@
  * Tu jest prompt dla AI i bezpieczne parsowanie odpowiedzi (bez zależności od serwera, do testów).
  */
 
-export const DOC_KINDS = ['PIT-11', 'PIT-11A', 'PIT-8C', 'PIT-40A', 'IFT-1', 'UPO', 'ZEZNANIE', 'INNE'] as const
+export const DOC_KINDS = ['PIT-11', 'PIT-11A', 'PIT-8C', 'PIT-40A', 'IFT-1', 'ZESTAWIENIE', 'UPO', 'ZEZNANIE', 'INNE'] as const
 export type DocKind = (typeof DOC_KINDS)[number]
 
 export const DOC_KIND_LABELS: Record<DocKind, string> = {
@@ -13,6 +13,7 @@ export const DOC_KIND_LABELS: Record<DocKind, string> = {
   'PIT-8C': 'PIT-8C (giełda, fundusze)',
   'PIT-40A': 'PIT-40A (rozliczenie przez ZUS)',
   'IFT-1': 'IFT-1 (dochody nierezydenta)',
+  ZESTAWIENIE: 'Zestawienie roczne od brokera lub banku (akcje, dywidendy, odsetki, krypto)',
   UPO: 'UPO (potwierdzenie wysłania zeznania)',
   ZEZNANIE: 'Poprzednie zeznanie (PIT-37, PIT-36, PIT-38…)',
   INNE: 'Inny dokument',
@@ -51,16 +52,30 @@ export interface DocExtract {
   refund: number | null
   /** PIT-28: przychód z ryczałtu (najem albo działalność), przychód wg stawek, odliczenia i wpłacony ryczałt */
   ryczalt: { revenue: number; advances: number; byRate?: Record<string, number>; social?: number; health?: number } | null
+  /** zestawienie roczne od brokera / banku / giełdy krypto (kwoty w PLN, gdy dokument je podaje) */
+  statement: BrokerStatement | null
   /** przychód z zeznania – potrzebny jako „kwota autoryzująca” przy wysyłce następnego zeznania */
   total_revenue: number | null
   summary: string | null
 }
 
+export interface BrokerStatement {
+  institution: string | null
+  /** waluta kwot poniżej; „PLN”, gdy dokument podaje kwoty przeliczone na złote */
+  currency: string
+  foreign: boolean
+  securities: { revenue: number; costs: number }
+  dividends: { gross: number; taxPaid: number }
+  interest: { gross: number; taxPaid: number }
+  crypto: { revenue: number; costs: number }
+}
+
 export const PERSONAL_DOC_PROMPT = `Jesteś asystentem podatkowym. Odczytaj polski dokument podatkowy: informację od płatnika (PIT-11, PIT-11A, PIT-8C, PIT-40A, IFT-1), UPO (urzędowe poświadczenie odbioru) albo dowolne zeznanie lub informację roczną (PIT-37, PIT-36, PIT-36L, PIT-28, PIT-38, PIT-39, PIT-DZ, PIT-OP, PIT-CFC, z załącznikami PIT/O, PIT/D, PIT/ZG, PIT/B).
+Może to być też roczne zestawienie od brokera, banku lub giełdy kryptowalut (np. raport podatkowy, "tax report", "annual statement", zestawienie zysków i strat, dywidend i odsetek) – wtedy "kind": "ZESTAWIENIE" i wypełnij "statement".
 Rozpoznaj rodzaj sam, niezależnie od nazwy pliku. Dla zeznania i dla UPO zawsze podaj w "form" symbol zeznania (np. "PIT-28"). Rok to rok podatkowy, za który składa się zeznanie, a nie rok wysyłki.
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
 {
-  "kind": "PIT-11" | "PIT-11A" | "PIT-8C" | "PIT-40A" | "IFT-1" | "UPO" | "ZEZNANIE" | "INNE",
+  "kind": "PIT-11" | "PIT-11A" | "PIT-8C" | "PIT-40A" | "IFT-1" | "ZESTAWIENIE" | "UPO" | "ZEZNANIE" | "INNE",
   "year": rok podatkowy (liczba) albo null,
   "payer_name": nazwa płatnika (pracodawca, ZUS, biuro maklerskie) albo null,
   "payer_nip": NIP płatnika (same cyfry) albo null,
@@ -71,6 +86,15 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
   "correction": true jeśli to korekta zeznania (cel złożenia "korekta zeznania", pole 2) albo UPO korekty, inaczej false,
   "filed_at": data złożenia/wysłania w formacie "RRRR-MM-DD" albo null,
   "ryczalt": { "revenue": łączny przychód opodatkowany ryczałtem, "byRate": { "5.5": przychód, "8.5": przychód, "12": przychód, ... } (klucz = stawka w %, tylko niezerowe), "social": składki społeczne odliczone, "health": składka zdrowotna odliczona, "advances": ryczałt wpłacony w roku (suma zaliczek) } albo null (tylko PIT-28),
+  "statement": tylko dla ZESTAWIENIE, inaczej null: {
+    "institution": nazwa brokera/banku/giełdy,
+    "currency": waluta kwot ("PLN", jeśli dokument podaje kwoty przeliczone na złote – wtedy użyj kwot w PLN),
+    "foreign": true jeśli instytucja jest zagraniczna (nie wystawia PIT-8C),
+    "securities": { "revenue": przychód ze sprzedaży akcji/ETF/obligacji/instrumentów pochodnych, "costs": koszty nabycia + prowizje },
+    "dividends": { "gross": dywidendy brutto, "taxPaid": podatek pobrany u źródła },
+    "interest": { "gross": odsetki brutto, "taxPaid": podatek pobrany },
+    "crypto": { "revenue": przychód ze zbycia kryptowalut, "costs": koszty nabycia kryptowalut }
+  },
   "upo_number": numer referencyjny z UPO albo null,
   "tax_due": podatek należny z zeznania albo null,
   "to_pay": kwota do zapłaty z zeznania albo null,
@@ -116,6 +140,57 @@ function parseRyczalt(v: unknown): DocExtract['ryczalt'] {
   }
 }
 
+function parseStatement(v: unknown): BrokerStatement | null {
+  if (!v || typeof v !== 'object') return null
+  const r = v as Record<string, Record<string, unknown> | unknown>
+  const pair = (o: unknown, a: string, b: string) => {
+    const x = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>
+    return [num(x[a]), num(x[b])] as const
+  }
+  const [sr, sc] = pair(r.securities, 'revenue', 'costs')
+  const [dg, dt] = pair(r.dividends, 'gross', 'taxPaid')
+  const [ig, it] = pair(r.interest, 'gross', 'taxPaid')
+  const [cr, cc] = pair(r.crypto, 'revenue', 'costs')
+  const cur = (str(r.currency, 8) ?? 'PLN').toUpperCase().replace(/[^A-Z]/g, '') || 'PLN'
+  return {
+    institution: str(r.institution, 120),
+    currency: cur === 'ZL' || cur === 'ZLOTY' ? 'PLN' : cur,
+    foreign: r.foreign === true || r.foreign === 'true',
+    securities: { revenue: sr, costs: sc },
+    dividends: { gross: dg, taxPaid: dt },
+    interest: { gross: ig, taxPaid: it },
+    crypto: { revenue: cr, costs: cc },
+  }
+}
+
+/**
+ * Suma zestawień od brokerów/banków danego roku do PIT-38 (tylko kwoty w PLN).
+ * Polskie dywidendy i odsetki rozlicza płatnik, więc do PIT-38 idą tylko te z zagranicznych instytucji.
+ */
+export function statementsForReturn(docs: { kind: string; year: number | null; extracted: Partial<DocExtract> }[], year: number) {
+  const out = { revenue: 0, costs: 0, cryptoRevenue: 0, cryptoCosts: 0, dividends: 0, dividendsTaxPaid: 0, count: 0, foreign: false, otherCurrency: [] as string[] }
+  for (const d of docs) {
+    const st = d.extracted?.statement
+    if (d.year !== year || !st) continue
+    if (st.currency !== 'PLN') {
+      out.otherCurrency.push(`${st.institution ?? 'zestawienie'} (${st.currency})`)
+      continue
+    }
+    out.count++
+    out.revenue += st.securities.revenue
+    out.costs += st.securities.costs
+    out.cryptoRevenue += st.crypto.revenue
+    out.cryptoCosts += st.crypto.costs
+    if (st.foreign) {
+      out.foreign = true
+      out.dividends += st.dividends.gross + st.interest.gross
+      out.dividendsTaxPaid += st.dividends.taxPaid + st.interest.taxPaid
+    }
+  }
+  const r = (x: number) => Math.round(x * 100) / 100
+  return { ...out, revenue: r(out.revenue), costs: r(out.costs), cryptoRevenue: r(out.cryptoRevenue), cryptoCosts: r(out.cryptoCosts), dividends: r(out.dividends), dividendsTaxPaid: r(out.dividendsTaxPaid) }
+}
+
 /** Wyciąga obiekt JSON z odpowiedzi modelu i normalizuje pola. Nieznane wartości → bezpieczne domyślne. */
 export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtract {
   let raw: Record<string, unknown> = {}
@@ -147,6 +222,7 @@ export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtra
     health: num(raw.health),
     capital: cap && typeof cap === 'object' ? { revenue: num(cap.revenue), costs: num(cap.costs) } : null,
     ryczalt: parseRyczalt(raw.ryczalt),
+    statement: parseStatement(raw.statement),
     form: normalizeForm(raw.form),
     correction: raw.correction === true || raw.correction === 'true',
     filed_at: typeof raw.filed_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.filed_at.trim()) ? raw.filed_at.trim() : null,
@@ -188,7 +264,7 @@ export interface FormSuggestion {
 export function suggestForm(docs: { kind: string; year: number | null; extracted: Partial<DocExtract> }[], year: number): FormSuggestion {
   const filed = docs.filter(d => (d.kind === 'ZEZNANIE' || d.kind === 'UPO') && d.extracted?.form && d.year && d.year <= year)
   const thisYear = docs.filter(d => d.year === year)
-  const hasCapital = thisYear.some(d => d.kind === 'PIT-8C')
+  const hasCapital = thisYear.some(d => d.kind === 'PIT-8C' || !!d.extracted?.statement)
   const hasWork = thisYear.some(d => d.kind === 'PIT-11' || d.kind === 'PIT-11A' || d.kind === 'PIT-40A')
   if (filed.length) {
     const lastYear = Math.max(...filed.map(d => d.year ?? 0))
@@ -210,7 +286,7 @@ export function suggestForm(docs: { kind: string; year: number | null; extracted
     const f = other[0]
     return { form: hasWork ? 'PIT-37' : null, forms: hasWork ? ['PIT-37'] : [], detected: f, reason: `Twoje zeznanie ${when} to ${f}. Tego formularza nie liczymy jeszcze w koncie prywatnym${f === 'PIT-36L' ? ' (działalność rozliczasz w koncie firmowym)' : ''}.` }
   }
-  if (hasCapital && !hasWork) return { form: 'PIT-38', forms: ['PIT-38'], detected: null, reason: `Masz PIT-8C za ${year}, więc zyski z giełdy rozliczasz w PIT-38.` }
+  if (hasCapital && !hasWork) return { form: 'PIT-38', forms: ['PIT-38'], detected: null, reason: `Masz PIT-8C albo zestawienie od brokera za ${year}, więc zyski z giełdy rozliczasz w PIT-38.` }
   if (hasWork) return { form: 'PIT-37', forms: hasCapital ? ['PIT-37', 'PIT-38'] : ['PIT-37'], detected: null, reason: `Masz PIT-11 za ${year}, więc proponujemy PIT-37.${hasCapital ? ' Do PIT-8C złóż dodatkowo PIT-38.' : ''}` }
   return { form: null, forms: [], detected: null, reason: 'Nie znamy jeszcze Twoich dokumentów. Wgraj zeznanie z poprzedniego roku albo PIT-11, a podpowiemy formularz, albo wybierz go z listy.' }
 }
@@ -231,6 +307,7 @@ export function kindFromFileName(name: string): DocKind | undefined {
   if (/PIT-?8C/.test(s)) return 'PIT-8C'
   if (/PIT-?40A/.test(s)) return 'PIT-40A'
   if (/IFT-?1/.test(s)) return 'IFT-1'
+  if (/TAX-?REPORT|ANNUAL-?STATEMENT|RAPORT-?PODATK|ZESTAWIENIE|ACTIVITY-?STATEMENT/.test(s)) return 'ZESTAWIENIE'
   if (/PIT-?(37|36L?|38|28|39|DZ|OP)/.test(s)) return 'ZEZNANIE'
   return undefined
 }

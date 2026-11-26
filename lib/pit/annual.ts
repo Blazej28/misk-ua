@@ -42,7 +42,7 @@ export interface AnnualInput {
     lossDeduction?: number
   }
   employment?: EmploymentSource[]
-  capital?: { revenue: number; costs: number; foreignTaxPaid: number; cryptoRevenue: number; cryptoCosts: number; cryptoLossFromPrevYears: number }
+  capital?: { revenue: number; costs: number; foreignTaxPaid: number; cryptoRevenue: number; cryptoCosts: number; cryptoLossFromPrevYears: number; /** dywidendy i odsetki z zagranicy (brutto, PLN) – część G PIT-38 */ dividends?: number; /** podatek pobrany za granicą od dywidend/odsetek */ dividendsTaxPaid?: number }
   deductions?: {
     ikze?: number
     donations?: number
@@ -107,6 +107,8 @@ export function computeAnnual(input: AnnualInput, params?: PitParams): AnnualRes
   let base = 0
   let tax = 0
   let reliefs = 0
+  /** PIT-38 część G: podatek od dywidend i odsetek z zagranicy (osobno od części C/E) */
+  let dividendTax = 0
   let advances = 0
 
   switch (input.form) {
@@ -189,11 +191,21 @@ export function computeAnnual(input: AnnualInput, params?: PitParams): AnnualRes
       reliefs = Math.min(tax, pos(c.foreignTaxPaid))
       if (crypto < 0) notes.push(`Nadwyżka kosztów kryptowalut ${r2(-crypto).toLocaleString('pl-PL')} zł przechodzi na następny rok`)
       if (gain < 0) notes.push('Strata z papierów wartościowych: można odliczać przez 5 kolejnych lat (do 50% w roku albo do 5 mln zł jednorazowo)')
+      // Część G: zryczałtowany podatek 19% od dywidend i odsetek z zagranicy minus podatek pobrany za granicą (najwyżej do 19%)
+      const div = pos(c.dividends)
+      if (div) {
+        const divTax = r2(div * 0.19)
+        const divPaid = Math.min(divTax, pos(c.dividendsTaxPaid))
+        const divDue = Math.max(0, r0(divTax - divPaid))
+        lines.push({ label: 'Dywidendy i odsetki z zagranicy (brutto)', value: r2(div) })
+        lines.push({ label: 'Podatek 19% od dywidend minus pobrany za granicą', value: divDue })
+        dividendTax = divDue
+      }
       break
     }
   }
 
-  const taxDue = Math.max(0, r0(tax - reliefs))
+  const taxDue = Math.max(0, r0(tax - reliefs)) + dividendTax
   const diff = taxDue - r0(advances)
   const opp = input.oppKrs ? Math.floor(Math.max(0, taxDue) * 0.015 * 10) / 10 : 0
   lines.push({ label: 'Podstawa opodatkowania', value: base, strong: true })

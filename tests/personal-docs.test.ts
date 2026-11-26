@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capitalForReturn, filedReturn, incomesForReturn, kindFromFileName, normalizeForm, parsePersonalDoc, suggestForm } from '@/lib/personal/docs'
+import { capitalForReturn, filedReturn, incomesForReturn, kindFromFileName, normalizeForm, parsePersonalDoc, statementsForReturn, suggestForm } from '@/lib/personal/docs'
 import { isSafeBlobPath, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { computeAnnual } from '@/lib/pit/annual'
 
@@ -111,5 +111,24 @@ describe('kwoty z wgranych zeznań', () => {
       { kind: 'ZEZNANIE', year: 2025, extracted: { form: 'PIT-28', correction: true }, created_at: '2026-01-01' },
     ]
     expect(filedReturn(docs, 2025, 'PIT-28')?.extracted.correction).toBe(true)
+  })
+})
+
+describe('zestawienia od brokera i dywidendy', () => {
+  it('odczytuje zestawienie i sumuje do PIT-38 (tylko PLN, dywidendy tylko z zagranicy)', () => {
+    const a = parsePersonalDoc('{"kind":"ZESTAWIENIE","year":2025,"statement":{"institution":"Broker X","currency":"pln","foreign":true,"securities":{"revenue":10000,"costs":8000},"dividends":{"gross":1000,"taxPaid":150},"interest":{"gross":0,"taxPaid":0},"crypto":{"revenue":0,"costs":0}}}')
+    const b = parsePersonalDoc('{"kind":"ZESTAWIENIE","year":2025,"statement":{"institution":"Bank PL","currency":"PLN","foreign":false,"securities":{"revenue":0,"costs":0},"interest":{"gross":500,"taxPaid":95}}}')
+    const c = parsePersonalDoc('{"kind":"ZESTAWIENIE","year":2025,"statement":{"institution":"US Broker","currency":"USD","securities":{"revenue":5,"costs":1}}}')
+    const sum = statementsForReturn([a, b, c].map(e => ({ kind: e.kind, year: e.year, extracted: e })), 2025)
+    expect(sum.revenue).toBe(10000)
+    expect(sum.costs).toBe(8000)
+    expect(sum.dividends).toBe(1000)
+    expect(sum.dividendsTaxPaid).toBe(150)
+    expect(sum.otherCurrency).toEqual(['US Broker (USD)'])
+  })
+  it('PIT-38 liczy podatek od dywidend z zagranicy (część G)', () => {
+    const r = computeAnnual({ form: 'PIT-38', year: 2025, capital: { revenue: 10000, costs: 8000, foreignTaxPaid: 0, cryptoRevenue: 0, cryptoCosts: 0, cryptoLossFromPrevYears: 0, dividends: 1000, dividendsTaxPaid: 150 } })
+    // 2000 × 19% = 380 + (190 − 150) = 40
+    expect(r.taxDue).toBe(420)
   })
 })

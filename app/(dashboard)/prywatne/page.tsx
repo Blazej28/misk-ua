@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { computeAnnual, type AnnualForm, type AnnualInput, type AnnualResult, type EmploymentSource } from '@/lib/pit/annual'
-import { capitalForReturn, DOC_KIND_LABELS, DOC_KINDS, filedReturn, incomesForReturn, suggestForm, type DocExtract, type DocKind } from '@/lib/personal/docs'
+import { capitalForReturn, DOC_KIND_LABELS, DOC_KINDS, filedReturn, incomesForReturn, statementsForReturn, suggestForm, type DocExtract, type DocKind } from '@/lib/personal/docs'
 
 type PersonalForm = 'PIT-37' | 'PIT-36' | 'PIT-38' | 'PIT-28'
 const FORM_LABELS: Record<PersonalForm, string> = {
@@ -105,7 +105,8 @@ function PersonalTaxes() {
   const [children, setChildren] = useState<string[]>([])
   const [joint, setJoint] = useState(false)
   const [spouse, setSpouse] = useState({ income: '', social: '', advances: '' })
-  const [capital, setCapital] = useState({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
+  const EMPTY_CAP = { revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '', dividends: '', dividendsTaxPaid: '' }
+  const [capital, setCapital] = useState(EMPTY_CAP)
   const EMPTY_RENT = { revenue: '', advances: '', deducted: '', rates: null as Record<string, number> | null }
   const [rent, setRent] = useState(EMPTY_RENT)
   const [opp, setOpp] = useState('')
@@ -139,7 +140,7 @@ function PersonalTaxes() {
     setChildren([])
     setJoint(false)
     setSpouse({ income: '', social: '', advances: '' })
-    setCapital({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
+    setCapital(EMPTY_CAP)
     setRent(EMPTY_RENT)
     autoFilled.current = null
     setOpp('')
@@ -207,7 +208,7 @@ function PersonalTaxes() {
     setChildren((i.children ?? []).map(c => String(c.months)))
     setJoint(!!i.spouse)
     if (i.spouse) setSpouse({ income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances) })
-    if (i.capital) setCapital(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, String(v)])) as typeof capital)
+    setCapital(i.capital ? { ...EMPTY_CAP, ...(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, v ? String(v) : ''])) as Partial<typeof capital>) } : EMPTY_CAP)
     setRent(i.rent ? { revenue: String(i.rent.revenue), advances: String(i.rent.advances), deducted: i.rent.deducted ? String(i.rent.deducted) : '', rates: i.rent.rates ?? null } : EMPTY_RENT)
     setOpp(i.oppKrs ?? '')
   }
@@ -231,11 +232,31 @@ function PersonalTaxes() {
     setRent({ revenue: String(r.revenue), advances: String(r.advances), deducted: (r.social ?? 0) + (r.health ?? 0) ? String(Math.round(((r.social ?? 0) + (r.health ?? 0)) * 100) / 100) : '', rates: r.byRate ?? null })
     return true
   }
-  const capitalFromDocs = () => {
-    const c = pit38Doc?.extracted.capital ?? (pit8c.revenue || pit8c.costs ? pit8c : null)
-    if (!c) return false
-    setCapital(x => ({ ...x, revenue: String(Math.round(c.revenue * 100) / 100), costs: String(Math.round(c.costs * 100) / 100) }))
+  const r2s = (v: number) => (v ? String(Math.round(v * 100) / 100) : '')
+  /** PIT-8C + zestawienia od brokerów/banków (PLN) danego roku → pola PIT-38 */
+  const fillCapitalFromSources = () => {
+    const st = statementsForReturn(data?.documents ?? [], year)
+    const rev = pit8c.revenue + st.revenue
+    const cost = pit8c.costs + st.costs
+    if (!rev && !cost && !st.cryptoRevenue && !st.dividends) return false
+    setCapital(x => ({
+      ...x,
+      revenue: r2s(rev),
+      costs: r2s(cost),
+      cryptoRevenue: st.cryptoRevenue ? r2s(st.cryptoRevenue) : x.cryptoRevenue,
+      cryptoCosts: st.cryptoCosts ? r2s(st.cryptoCosts) : x.cryptoCosts,
+      dividends: st.dividends ? r2s(st.dividends) : x.dividends,
+      dividendsTaxPaid: st.dividendsTaxPaid ? r2s(st.dividendsTaxPaid) : x.dividendsTaxPaid,
+    }))
     return true
+  }
+  const capitalFromDocs = () => {
+    const c = pit38Doc?.extracted.capital
+    if (c) {
+      setCapital(x => ({ ...x, revenue: r2s(c.revenue), costs: r2s(c.costs) }))
+      return true
+    }
+    return fillCapitalFromSources()
   }
   const fillFromRyczalt = () => {
     if (rentFromDoc(ryczaltDoc)) toast.success('Podstawiono kwoty z wgranego PIT-28')
@@ -296,13 +317,13 @@ function PersonalTaxes() {
     toast.success(`Podstawiono ${pit11.length} ${pit11.length === 1 ? 'źródło' : 'źródła'} z PIT-11`)
   }
   const fillFromPit8c = () => {
-    if (!pit8c.revenue && !pit8c.costs) {
-      toast.info(`Brak wgranych PIT-8C za ${year}.`)
+    if (!fillCapitalFromSources()) {
+      toast.info(`Brak PIT-8C i zestawień od brokera za ${year}. Wgraj je w zakładce „Dokumenty i UPO”.`)
       return
     }
-    setCapital(c => ({ ...c, revenue: String(Math.round(pit8c.revenue * 100) / 100), costs: String(Math.round(pit8c.costs * 100) / 100) }))
-    toast.success('Podstawiono kwoty z PIT-8C')
+    toast.success('Podstawiono kwoty z PIT-8C i zestawień od brokera')
   }
+
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
@@ -377,7 +398,7 @@ function PersonalTaxes() {
   const historyYears = Array.from(new Set([...(data?.history ?? []).map(r => r.year), ...(data?.documents ?? []).filter(d => d.kind === 'ZEZNANIE' || d.kind === 'UPO').map(d => d.year ?? 0)])).filter(Boolean).sort((a, b) => b - a)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
@@ -455,11 +476,11 @@ function PersonalTaxes() {
             const upos = docsForYear.filter(d => d.kind === 'UPO')
             return (
               <Card className="print:hidden">
-                <CardHeader className="pb-2">
+                <CardHeader className="p-4 pb-2">
                   <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Złożone w urzędzie za {year}</CardTitle>
                   <CardDescription>Odczytane z wgranych zeznań. Pełne pliki znajdziesz w „Dokumenty i UPO”.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2">
+                <CardContent className="space-y-2 p-4 pt-0">
                   {filed.map(d => {
                     const x = d.extracted ?? {}
                     const hasUpo = upos.some(u => !u.extracted?.form || u.extracted.form === x.form)
@@ -491,8 +512,8 @@ function PersonalTaxes() {
           })()}
           {data && data.returns.length > 0 && (
             <Card className="print:hidden">
-              <CardHeader className="pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
-              <CardContent className="space-y-2">
+              <CardHeader className="p-4 pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
+              <CardContent className="space-y-2 p-4 pt-0">
                 {data.returns.map(r => (
                   <div key={r.id} className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm ${editId === r.id ? 'border-primary' : ''}`}>
                     <button type="button" className="rounded text-left hover:text-primary hover:underline" onClick={() => openSaved(r)}>
@@ -516,10 +537,10 @@ function PersonalTaxes() {
             </Card>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-            <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+            <div className="space-y-3">
               <Card>
-                <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+                <CardContent className="grid items-end gap-3 p-3 sm:grid-cols-[1.4fr_1fr_auto]">
                   <div className="space-y-1">
                     <Label className="text-xs">Formularz</Label>
                     <select className={selectCls} value={form} onChange={e => setForm(e.target.value as PersonalForm)}>
@@ -527,18 +548,15 @@ function PersonalTaxes() {
                     </select>
                   </div>
                   <div className="space-y-1"><Label className="text-xs">Podatnik</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
-                  {form === 'PIT-28' && ryczaltDoc && (
-                    <Button size="sm" variant="outline" className="sm:col-span-2 justify-self-start" onClick={fillFromRyczalt}>Podstaw kwoty z wgranego PIT-28 za {year}</Button>
-                  )}
-                  <p className="text-xs text-muted-foreground sm:col-span-2">
-                    Nie wiesz, który formularz? Wgraj zeznanie z zeszłego roku albo PIT-11, a podpowiemy. Prowadzisz firmę? PIT-36L, PIT-28 z działalności i CIT-8 rozliczasz w koncie firmowym (przełącznik „Firma” u góry).
-                  </p>
+                  {form === 'PIT-28' && ryczaltDoc ? (
+                    <Button size="sm" variant="outline" className="h-9" onClick={fillFromRyczalt}>Podstaw z PIT-28 za {year}</Button>
+                  ) : <span />}
                 </CardContent>
               </Card>
 
               {(form === 'PIT-36' || form === 'PIT-37') && (
                 <Card>
-                  <CardHeader className="pb-2">
+                  <CardHeader className="p-4 pb-2">
                     <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
                       Etat, emerytura, zlecenia, dzieło (PIT-11)
                       <Button size="sm" variant="outline" onClick={fillFromPit11}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-11 ({pit11.length})</Button>
@@ -565,26 +583,44 @@ function PersonalTaxes() {
 
               {form === 'PIT-38' && (
                 <Card>
-                  <CardHeader className="pb-2">
+                  <CardHeader className="p-4 pb-2">
                     <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-                      Giełda, fundusze (PIT-8C) i kryptowaluty
-                      <Button size="sm" variant="outline" onClick={fillFromPit8c}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-8C</Button>
+                      Giełda, dywidendy i kryptowaluty
+                      <Button size="sm" variant="outline" onClick={fillFromPit8c}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-8C i zestawień</Button>
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-3">
+                  <CardContent className="grid gap-3 sm:grid-cols-3 p-4 pt-0">
                     {field('Przychód z papierów', capital.revenue, v => setCapital(s => ({ ...s, revenue: v })))}
                     {field('Koszty', capital.costs, v => setCapital(s => ({ ...s, costs: v })))}
                     {field('Podatek zapłacony za granicą', capital.foreignTaxPaid, v => setCapital(s => ({ ...s, foreignTaxPaid: v })))}
                     {field('Przychód z kryptowalut', capital.cryptoRevenue, v => setCapital(s => ({ ...s, cryptoRevenue: v })))}
                     {field('Koszty kryptowalut', capital.cryptoCosts, v => setCapital(s => ({ ...s, cryptoCosts: v })))}
                     {field('Nadwyżka kosztów krypto z lat ubiegłych', capital.cryptoLossFromPrevYears, v => setCapital(s => ({ ...s, cryptoLossFromPrevYears: v })))}
+                    {field('Dywidendy i odsetki z zagranicy (brutto)', capital.dividends, v => setCapital(s => ({ ...s, dividends: v })), 'polskie rozlicza płatnik')}
+                    {field('Podatek od nich pobrany za granicą', capital.dividendsTaxPaid, v => setCapital(s => ({ ...s, dividendsTaxPaid: v })))}
+                    {(() => {
+                      const st = statementsForReturn(data?.documents ?? [], year)
+                      return (
+                        <div className="space-y-1 text-[11px] text-muted-foreground sm:col-span-3">
+                          {st.otherCurrency.length > 0 && (
+                            <p className="rounded bg-amber-500/10 px-2 py-1 text-amber-800 dark:text-amber-300">
+                              {st.otherCurrency.join(', ')}: kwoty nie są w złotych. Przelicz je kursem NBP z dnia roboczego przed każdą transakcją (albo poproś brokera o raport w PLN) i wpisz tutaj. MiSKA pomoże w zakładce „Zapytaj MiSKĘ”.
+                            </p>
+                          )}
+                          <p>
+                            Gdzie wpisać w PIT-38: papiery i pochodne w części C (PIT-8C albo „Inne przychody”, gdy broker jest zagraniczny), kryptowaluty w części E, dywidendy i odsetki z zagranicy w części G.
+                            {st.foreign ? ' Przy zagranicznym brokerze może być potrzebny załącznik PIT/ZG (zapytaj MiSKĘ).' : ''}
+                          </p>
+                        </div>
+                      )
+                    })()}
                   </CardContent>
                 </Card>
               )}
 
               {form === 'PIT-28' && (
                 <Card>
-                  <CardHeader className="pb-2">
+                  <CardHeader className="p-4 pb-2">
                     <CardTitle className="text-base">Ryczałt: najem albo działalność</CardTitle>
                     <CardDescription>
                       {rent.rates
@@ -592,7 +628,7 @@ function PersonalTaxes() {
                         : 'Najem prywatny: 8,5% do 100 000 zł przychodu, 12,5% od nadwyżki. Przy wspólności majątkowej każdy z małżonków rozlicza swoją część.'}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-2">
+                  <CardContent className="grid gap-3 sm:grid-cols-2 p-4 pt-0">
                     {field('Przychód za rok', rent.revenue, v => setRent(s => ({ ...s, revenue: v, rates: null })), rent.rates ? 'Zmiana kwoty wyłączy stawki z zeznania (liczymy wtedy jak najem 8,5% / 12,5%).' : undefined)}
                     {field('Ryczałt wpłacony w ciągu roku', rent.advances, v => setRent(s => ({ ...s, advances: v })))}
                     {(rent.rates || n(rent.deducted) > 0) && field('Odliczone składki (społeczne i zdrowotna)', rent.deducted, v => setRent(s => ({ ...s, deducted: v })))}
@@ -600,10 +636,17 @@ function PersonalTaxes() {
                 </Card>
               )}
 
+              <details className="group rounded-xl border bg-card" open={(Object.values(ded).some(v => n(v)) || children.length > 0 || joint || !!opp.trim())}>
+                <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-sm font-medium">
+                  <span>Odliczenia, ulgi{form === 'PIT-36' || form === 'PIT-37' ? ', małżonek' : ''} i 1,5% dla OPP <span className="font-normal text-muted-foreground">(opcjonalnie)</span></span>
+                  <span className="text-xs text-primary group-open:hidden">Rozwiń</span>
+                  <span className="hidden text-xs text-primary group-open:inline">Zwiń</span>
+                </summary>
+                <div className="space-y-3 border-t p-3">
               {form !== 'PIT-38' && (
                 <Card>
-                  <CardHeader className="pb-2"><CardTitle className="text-base">Odliczenia i ulgi</CardTitle></CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-3">
+                  <CardHeader className="p-3 pb-1"><CardTitle className="text-sm">Odliczenia i ulgi</CardTitle></CardHeader>
+                  <CardContent className="grid gap-3 p-3 pt-0 sm:grid-cols-3">
                     {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })))}
                     {(form === 'PIT-36' || form === 'PIT-37') && (
                       <>
@@ -634,14 +677,14 @@ function PersonalTaxes() {
 
               {(form === 'PIT-36' || form === 'PIT-37') && (
                 <Card>
-                  <CardHeader className="pb-2">
+                  <CardHeader className="p-4 pb-2">
                     <CardTitle className="flex items-center justify-between text-base">
                       Wspólne rozliczenie z małżonkiem
                       <Switch checked={joint} onCheckedChange={setJoint} />
                     </CardTitle>
                   </CardHeader>
                   {joint && (
-                    <CardContent className="grid gap-3 sm:grid-cols-3">
+                    <CardContent className="grid gap-3 sm:grid-cols-3 p-4 pt-0">
                       {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
                       {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
                       {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
@@ -655,15 +698,17 @@ function PersonalTaxes() {
                   <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} onChange={e => setOpp(e.target.value)} placeholder="0000000000" /></div>
                 </CardContent>
               </Card>
+                </div>
+              </details>
             </div>
 
-            <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+            <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
               <Card>
-                <CardHeader className="pb-2">
+                <CardHeader className="p-4 pb-2">
                   <CardTitle className="text-base">{form} za {year}</CardTitle>
                   <CardDescription>{name}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-1 text-sm">
+                <CardContent className="space-y-1 text-sm p-4 pt-0">
                   {'err' in result && <p className="text-destructive">{result.err}</p>}
                   {'ok' in result && result.ok && (
                     <>
@@ -686,19 +731,14 @@ function PersonalTaxes() {
                     <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
                   </div>
                   <p className="pt-2 text-[10px] text-muted-foreground">
-                    Termin: 30 kwietnia {year + 1}. Wysyłka prosto do urzędu pojawi się wkrótce. Do tego czasu przepisz kwoty w Twoim e-PIT (e-Urząd Skarbowy) i zapisz tu numer UPO.
+                    Termin: 30 kwietnia {year + 1}. Do czasu wysyłki z aplikacji przepisz kwoty w Twoim e-PIT i zapisz tu numer UPO.
                   </p>
                 </CardContent>
               </Card>
-              <Card>
-                <CardContent className="flex gap-3 p-4 text-sm">
-                  <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                  <p className="text-muted-foreground">
-                    <strong className="text-foreground">CIT</strong> płacą spółki i firmy, nie osoby prywatne. Zeznanie CIT-8 jest w koncie firmowym:{' '}
-                    <Link href="/ksiegowosc/sprawozdania" className="text-primary hover:underline">Sprawozdania, CIT, zamknięcie roku</Link>.
-                  </p>
-                </CardContent>
-              </Card>
+              <p className="flex gap-2 px-1 text-xs text-muted-foreground print:hidden">
+                <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>Firma (PIT-36L, PIT-28 z działalności, CIT-8) jest w koncie firmowym: <Link href="/ksiegowosc/sprawozdania" className="text-primary hover:underline">Sprawozdania, CIT</Link>.</span>
+              </p>
             </div>
           </div>
         </>
@@ -712,8 +752,8 @@ function PersonalTaxes() {
         <div className="space-y-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj dowolny PIT, informacje od płatników i UPO</CardTitle>
-              <CardDescription>PDF, XML albo zdjęcie: PIT-37, PIT-36, PIT-28, PIT-38, korekty, PIT-11, PIT-8C i inne. MiSKA sama rozpozna, co to za dokument i za który rok, odczyta kwoty i podpowie formę rozliczenia.</CardDescription>
+              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj dowolny PIT, UPO, informacje od płatników i zestawienia od brokera lub banku</CardTitle>
+              <CardDescription>PDF, XML albo zdjęcie: PIT-37, PIT-36, PIT-28, PIT-38, korekty, PIT-11, PIT-8C, roczne raporty podatkowe od brokera (np. zagranicznego) i zestawienia odsetek z banku. MiSKA sama rozpozna, co to za dokument i za który rok, odczyta kwoty i podpowie formę rozliczenia.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3">
               <input ref={fileRef} type="file" multiple accept=".pdf,.xml,application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp" className="hidden" onChange={e => upload(e.target.files)} />
@@ -747,6 +787,7 @@ function PersonalTaxes() {
                         {x.summary ?? DOC_KIND_LABELS[d.kind]}
                         {inc.revenue ? ` · przychód ${pln(inc.revenue)}, zaliczki ${pln(inc.advance)}` : ''}
                         {x.capital ? ` · przychód ${pln(x.capital.revenue)}, koszty ${pln(x.capital.costs)}` : ''}
+                        {x.statement ? ` · ${x.statement.institution ?? 'broker'}${x.statement.currency !== 'PLN' ? ` (${x.statement.currency})` : ''}: sprzedaż ${x.statement.securities.revenue.toLocaleString('pl-PL')}, koszty ${x.statement.securities.costs.toLocaleString('pl-PL')}${x.statement.dividends.gross ? `, dywidendy ${x.statement.dividends.gross.toLocaleString('pl-PL')}` : ''}${x.statement.interest.gross ? `, odsetki ${x.statement.interest.gross.toLocaleString('pl-PL')}` : ''}${x.statement.crypto.revenue ? `, krypto ${x.statement.crypto.revenue.toLocaleString('pl-PL')}` : ''}` : ''}
                         {x.upo_number ? ` · UPO ${x.upo_number}` : ''}
                         {x.refund ? ` · zwrot ${pln(x.refund)}` : x.to_pay ? ` · do zapłaty ${pln(x.to_pay)}` : ''}
                       </p>
