@@ -513,3 +513,35 @@ html[data-account='personal'] .dashboard-sidebar .nav-item[data-active='true']::
   background: linear-gradient(180deg, oklch(0.86 0.12 80), oklch(0.72 0.13 55));
   box-shadow: 0 0 12px oklch(0.80 0.12 70 / 0.7);
 }
+
+/* ───────────────── Własna kolorystyka firmy (Ustawienia programu → Kolorystyka) ─────────────────
+   lib/brand-color.ts ustawia na <html> data-brand-color i zmienną --brand. Barwimy nią menu boczne,
+   poświatę panelu i akcenty, żeby zmiana była widoczna na całym ekranie. */
+html[data-brand-color] .dashboard-sidebar [data-sidebar='sidebar'] {
+  background:
+    radial-gradient(520px 260px at -10% -40px, color-mix(in oklch, var(--brand) 30%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklch, var(--brand) 48%, oklch(0.17 0.01 260)) 0%, color-mix(in oklch, var(--brand) 32%, oklch(0.13 0.01 260)) 100%);
+}
+html.dark[data-brand-color] .dashboard-sidebar [data-sidebar='sidebar'] {
+  background:
+    radial-gradient(520px 260px at -10% -40px, color-mix(in oklch, var(--brand) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklch, var(--brand) 26%, oklch(0.15 0.01 260)) 0%, color-mix(in oklch, var(--brand) 16%, oklch(0.11 0.01 260)) 100%);
+}
+html[data-brand-color] .dashboard-sidebar .nav-item[data-active='true']::before {
+  background: color-mix(in oklch, var(--brand) 60%, white);
+  box-shadow: 0 0 12px color-mix(in oklch, var(--brand) 70%, transparent);
+}
+html[data-brand-color] .dashboard-inset {
+  background:
+    radial-gradient(1200px 420px at 20% -120px, color-mix(in oklch, var(--brand) 9%, transparent), transparent 70%),
+    var(--background);
+}
+html[data-brand-color]:not(.dark) {
+  --accent: var(--brand);
+  --accent-foreground: var(--brand-foreground);
+  --secondary: var(--brand);
+  --secondary-foreground: var(--brand-foreground);
+}
+html[data-brand-color] ::selection {
+  background: color-mix(in oklch, var(--brand) 22%, transparent);
+}

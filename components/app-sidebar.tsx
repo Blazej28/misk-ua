@@ -71,6 +71,7 @@ import { PersonalNav } from '@/components/personal/personal-nav'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
+import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
 import { accountingScope, scopeForPath } from '@/lib/tax-forms'
 import type { ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
@@ -546,6 +547,11 @@ export function AppSidebar() {
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
+        )}
+        {viewMode === 'client' && !isPersonalPath(pathname) && activeCompany?.is_demo && (
+          <Suspense fallback={null}>
+            <DemoWishlistNav companyId={activeCompany.id} />
+          </Suspense>
         )}
       </SidebarContent>
       

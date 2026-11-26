@@ -69,7 +69,32 @@ export function foregroundFor(hex: string) {
   return luminance(hex) > 0.42 ? '#111827' : '#ffffff'
 }
 
-const VARS = ['--primary', '--primary-foreground', '--ring', '--sidebar-primary', '--sidebar-primary-foreground'] as const
+/**
+ * Zmienne motywu, które podmieniamy. Poza przyciskami barwimy też menu boczne (najbardziej widoczna część ekranu),
+ * podświetlenia i pierwszy kolor wykresów, żeby zmiana kolorystyki była widać od razu.
+ */
+function brandVars(c: string): Record<string, string> {
+  const fg = foregroundFor(c)
+  const mix = (pct: number, other: string) => `color-mix(in oklch, ${c} ${pct}%, ${other})`
+  return {
+    '--brand': c,
+    '--brand-foreground': fg,
+    '--primary': c,
+    '--primary-foreground': fg,
+    '--ring': c,
+    '--chart-1': c,
+    '--hover': mix(7, 'transparent'),
+    '--hover-strong': mix(11, 'transparent'),
+    // Menu boczne: ciemny odcień koloru firmy, akcent w jaśniejszym odcieniu
+    '--sidebar': mix(38, 'oklch(0.16 0.01 260)'),
+    '--sidebar-accent': mix(45, 'oklch(0.24 0.01 260)'),
+    '--sidebar-border': mix(35, 'oklch(0.30 0.01 260)'),
+    '--sidebar-primary': mix(60, 'white'),
+    '--sidebar-primary-foreground': 'oklch(0.18 0.02 260)',
+    '--sidebar-ring': mix(60, 'white'),
+  }
+}
+const VARS = Object.keys(brandVars('#000000'))
 
 /** Ustawia (albo usuwa, gdy null) kolor firmy na całym dokumencie. Styl inline wygrywa z motywem jasnym i ciemnym. */
 export function applyBrandColor(hex: string | null) {
@@ -81,12 +106,7 @@ export function applyBrandColor(hex: string | null) {
     el.removeAttribute('data-brand-color')
     return
   }
-  const fg = foregroundFor(c)
-  el.style.setProperty('--primary', c)
-  el.style.setProperty('--primary-foreground', fg)
-  el.style.setProperty('--ring', c)
-  el.style.setProperty('--sidebar-primary', c)
-  el.style.setProperty('--sidebar-primary-foreground', fg)
+  for (const [k, v] of Object.entries(brandVars(c))) el.style.setProperty(k, v)
   el.setAttribute('data-brand-color', c)
 }
 

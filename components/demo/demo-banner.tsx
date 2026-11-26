@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, RotateCcw, Sparkles, Wand2 } from 'lucide-react'
+import { CheckCircle2, Loader2, RotateCcw, Sparkles, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
@@ -20,7 +20,8 @@ import {
 import { DEMO_DATA } from '@/lib/demo/data'
 import { DEMO_INFO, isDemoKind } from '@/lib/demo/kinds'
 import { writeActiveCompanyId } from '@/lib/active-company'
-import { PersonalizeDemoDialog } from '@/components/demo/personalize-dialog'
+import { PersonalizeDemoDialog, personalizedKey } from '@/components/demo/personalize-dialog'
+import { existingFeature, missingFeature } from '@/lib/demo/personalize'
 
 const STORE_KEY = 'superksiegowa_data'
 const seededKey = (companyId: string) => `demo-warehouse-seeded:${companyId}`
@@ -99,6 +100,76 @@ function useDemoWarehouseSeed(companyId: string | null, kind: string | null | un
   }, [companyId, kind])
 }
 
+interface Personalized {
+  features: string[]
+  missing: string[]
+  color: string | null
+}
+
+/** Po „Dopasuj demo”: co włączyliśmy i co napiszemy (z linkami), aż osoba zamknie podsumowanie. */
+function PersonalizedSummary({ companyId }: { companyId: string }) {
+  const [p, setP] = useState<Personalized | null>(null)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(personalizedKey(companyId))
+      setP(raw ? (JSON.parse(raw) as Personalized) : null)
+    } catch {
+      setP(null)
+    }
+  }, [companyId])
+  if (!p) return null
+  const close = () => {
+    try {
+      sessionStorage.removeItem(personalizedKey(companyId))
+    } catch {
+      /* nic */
+    }
+    setP(null)
+  }
+  const on = p.features.map(existingFeature).filter(f => !!f)
+  const todo = p.missing.map(missingFeature).filter(f => !!f)
+  return (
+    <div className="relative w-full space-y-3 rounded-lg border border-primary/25 bg-background/70 p-3 pr-9">
+      <button type="button" onClick={close} className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label="Zamknij">
+        <X className="h-4 w-4" />
+      </button>
+      <p className="font-medium">
+        Demo dopasowane do Ciebie{p.color ? ', z Twoją kolorystyką' : ''}.
+      </p>
+      {on.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Włączone w Twoim demo</p>
+          <div className="flex flex-wrap gap-1.5">
+            {on.map(f =>
+              f!.href ? (
+                <Link key={f!.id} href={f!.href} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/15">
+                  <CheckCircle2 className="h-3 w-3" /> {f!.label}
+                </Link>
+              ) : (
+                <span key={f!.id} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs">
+                  <CheckCircle2 className="h-3 w-3 text-primary" /> {f!.label}
+                </span>
+              ),
+            )}
+          </div>
+        </div>
+      )}
+      {todo.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Napiszemy dla Ciebie (znajdziesz to też w menu po lewej)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {todo.map(f => (
+              <Link key={f!.id} href={`/dla-ciebie?f=${f!.id}`} className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/50 px-2.5 py-0.5 text-xs font-medium hover:border-primary">
+                <Wand2 className="h-3 w-3 text-primary" /> {f!.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Pasek nad treścią w firmie demo: co to jest, reset, inne demo, przejście na prawdziwe konto. */
 export function DemoBanner() {
   const { activeCompany, currentUser } = useApp()
@@ -152,6 +223,7 @@ export function DemoBanner() {
           <Link href="/register">Załóż prawdziwe konto</Link>
         </Button>
       </div>
+      <PersonalizedSummary companyId={activeCompany.id} />
       <PersonalizeDemoDialog open={personalize} onOpenChange={setPersonalize} companyId={activeCompany.id} userId={currentUser?.id} />
       <AlertDialog open={confirm} onOpenChange={o => !busy && setConfirm(o)}>
         <AlertDialogContent>

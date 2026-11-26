@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireDemoOwner } from '@/lib/demo/api'
 import { requireUser } from '@/lib/auth/company-access'
 import { cleanDisabledModules } from '@/lib/modules'
-import { EXISTING_FEATURES, MISSING_FEATURES, modulesFor } from '@/lib/demo/personalize'
+import { EXISTING_FEATURES, MISSING_FEATURES, isMissingId, modulesFor } from '@/lib/demo/personalize'
 import { normalizeHex } from '@/lib/brand-color'
 
 export const dynamic = 'force-dynamic'
@@ -33,10 +33,12 @@ export async function POST(request: NextRequest) {
   if (!needs && !features.length && !color) return NextResponse.json({ error: 'Opisz, czego potrzebujesz, albo wybierz kolor' }, { status: 400 })
 
   const supabase = createServiceRoleClient()
-  const { data: c } = await supabase.from('companies').select('disabled_modules').eq('id', companyId).maybeSingle()
+  const { data: c } = await supabase.from('companies').select('disabled_modules, demo_wishlist').eq('id', companyId).maybeSingle()
+  const prevWish = ((c as { demo_wishlist?: unknown } | null)?.demo_wishlist ?? []) as unknown[]
+  const wishlist = [...new Set([...(Array.isArray(prevWish) ? prevWish.filter(isMissingId) : []), ...missing])]
   const enable = modulesFor(features)
   const disabled = cleanDisabledModules(((c as { disabled_modules?: string[] | null } | null)?.disabled_modules ?? []).filter(m => !(enable as string[]).includes(m)))
-  const patch: Record<string, unknown> = { disabled_modules: disabled, updated_at: new Date().toISOString() }
+  const patch: Record<string, unknown> = { disabled_modules: disabled, demo_wishlist: wishlist, updated_at: new Date().toISOString() }
   if (color) patch.brand_color = color
   const { error } = await supabase.from('companies').update(patch).eq('id', companyId)
   if (error) {
@@ -71,5 +73,17 @@ export async function POST(request: NextRequest) {
     if (le) console.error('[demo/personalize] lead', le.message)
   }
 
-  return NextResponse.json({ success: true, enabledModules: enable, color })
+  return NextResponse.json({ success: true, enabledModules: enable, color, wishlist })
+}
+
+/** GET /api/demo/personalize?company_id=… — funkcje „napiszemy dla Ciebie” zapisane w firmie demo (do menu). */
+export async function GET(request: NextRequest) {
+  const companyId = request.nextUrl.searchParams.get('company_id')
+  const u = await requireUser()
+  if (u.error) return u.error
+  const g = await requireDemoOwner(u.user.id, companyId)
+  if ('error' in g) return g.error
+  const { data } = await createServiceRoleClient().from('companies').select('demo_wishlist').eq('id', companyId!).maybeSingle()
+  const w = (data as { demo_wishlist?: unknown } | null)?.demo_wishlist
+  return NextResponse.json({ success: true, wishlist: Array.isArray(w) ? w.filter(isMissingId) : [] }, { headers: { 'Cache-Control': 'no-store' } })
 }

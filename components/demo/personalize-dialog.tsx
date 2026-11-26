@@ -11,6 +11,9 @@ import { EXISTING_FEATURES, analyzeNeeds } from '@/lib/demo/personalize'
 import { BRAND_EVENT, BRAND_PRESETS, applyBrandColor, colorFromWords, normalizeHex } from '@/lib/brand-color'
 import { writeActiveCompanyId } from '@/lib/active-company'
 
+/** Podsumowanie ostatniej personalizacji (pokazuje je pasek demo po odświeżeniu). */
+export const personalizedKey = (companyId: string) => `miska-personalized:${companyId}`
+
 interface Props {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -80,6 +83,14 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
           /* nic */
         }
         window.dispatchEvent(new CustomEvent(BRAND_EVENT, { detail: { companyId, color } }))
+      }
+      try {
+        sessionStorage.setItem(
+          personalizedKey(companyId),
+          JSON.stringify({ features: chosen.map(f => f.id), missing: j.wishlist ?? analysis.missing.map(f => f.id), color }),
+        )
+      } catch {
+        /* nic */
       }
       toast.success('Demo dopasowane do Ciebie')
       if (userId) writeActiveCompanyId(userId, companyId)
@@ -174,7 +185,7 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
                   </li>
                 ))}
               </ul>
-              <p className="text-xs text-muted-foreground">Cały Twój opis trafi do naszego zespołu, więc nic nie zginie, nawet jeśli nie ma tego na liście.</p>
+              <p className="text-xs text-muted-foreground">Pojawią się w menu po lewej jako „Napiszemy dla Ciebie”. Cały Twój opis trafi do naszego zespołu, więc nic nie zginie.</p>
             </section>
           )}
 
