@@ -1,9 +1,11 @@
 /* Zmienne strony mają przedrostek --site-: nazwy --muted i --accent zajmują tokeny motywu (bg-muted, bg-accent), z których korzysta okienko czatu MiSKA na tej stronie. */
 /* Wygląd strony „O nas” w stylu strony V TASK: szeroka kolumna, duży nagłówek, ciemne pasy na całą szerokość. */
 .page {
-  --bg: #f5f6f8; --bg-alt: #eaecf1; --surface: #ffffff; --ink: #141821; --site-muted: #5d6474;
-  --line: #d9dce4; --site-accent: #1d4ed8; --site-accent-ink: #ffffff; --signal: #ff6b2c;
-  --band: #141821; --band-ink: #f5f6f8; --band-muted: #a3a9b8; --ok: #15803d;
+  /* kolory panelu aplikacji (app/globals.css): granat + morski akcent */
+  --bg: oklch(0.984 0.004 250); --bg-alt: oklch(0.955 0.01 255); --surface: oklch(1 0 0); --ink: oklch(0.21 0.04 262); --site-muted: oklch(0.50 0.03 260);
+  --line: oklch(0.925 0.008 255); --site-accent: oklch(0.52 0.12 178); --site-accent-ink: oklch(0.99 0 0); --signal: oklch(0.70 0.14 166);
+  --band: oklch(0.205 0.055 262); --band-ink: oklch(0.95 0.01 250); --band-muted: oklch(0.76 0.03 255); --ok: oklch(0.60 0.13 166);
+  --btn-bg: linear-gradient(135deg, oklch(0.62 0.13 180), oklch(0.48 0.15 250));
   --vt-navy: #122154; --vt-navy-ui: #2d4180; --phone-frame: #0b0e14;
   --map-land: #eef0ec; --map-street: #ffffff; --map-road: #fbe7b5; --map-park: #cfe6c9; --map-water: #c7dcf0;
   --text-hero: clamp(2.5rem, 1.2rem + 5.6vw, 5.4rem);
@@ -16,9 +18,9 @@
   -webkit-font-smoothing: antialiased; min-height: 100vh;
 }
 :global(.dark) .page {
-  --bg: #0f1218; --bg-alt: #151a22; --surface: #1a202a; --ink: #eef0f4; --site-muted: #9aa2b2;
-  --line: #2a313d; --site-accent: #7aa2ff; --site-accent-ink: #0f1218; --signal: #ff8a57;
-  --band: #1b2333; --band-ink: #eef0f4; --band-muted: #9aa2b2; --ok: #4ade80;
+  --bg: oklch(0.155 0.025 262); --bg-alt: oklch(0.18 0.028 262); --surface: oklch(0.195 0.03 262); --ink: oklch(0.96 0.005 250); --site-muted: oklch(0.70 0.02 255);
+  --line: oklch(0.28 0.035 262); --site-accent: oklch(0.72 0.14 166); --site-accent-ink: oklch(0.16 0.03 262); --signal: oklch(0.72 0.14 166);
+  --band: oklch(0.13 0.025 262); --band-ink: oklch(0.95 0.008 250); --band-muted: oklch(0.72 0.02 255); --ok: oklch(0.72 0.14 166);
 }
 .page h1, .page h2, .page h3 { font-family: var(--font-bricolage), 'Segoe UI', system-ui, sans-serif; line-height: 1.05; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
 .page p { margin: 0; }
@@ -40,10 +42,10 @@
 @media (max-width: 720px) { .navHide { display: none; } }
 
 /* Przyciski */
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 24px; border-radius: 999px; border: 1px solid transparent; background: var(--site-accent); color: var(--site-accent-ink) !important; font-weight: 600; font-size: .98rem; text-decoration: none; cursor: pointer; transition: transform .2s var(--ease), border-color .2s; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 24px; border-radius: 999px; border: 1px solid transparent; background: var(--btn-bg, var(--site-accent)); color: #fff !important; font-weight: 600; box-shadow: 0 10px 24px -12px oklch(0.55 0.13 200 / 0.6); font-size: .98rem; text-decoration: none; cursor: pointer; transition: transform .2s var(--ease), border-color .2s; }
 .btn:hover { transform: translateY(-2px); }
 .btnSm { padding: 8px 18px; font-size: .9rem; }
-.btnLine { background: transparent; color: var(--ink) !important; border-color: var(--line); }
+.btnLine { background: transparent; box-shadow: none; color: var(--ink) !important; border-color: var(--line); }
 .btnLine:hover { border-color: var(--ink); }
 
 /* Hero */
