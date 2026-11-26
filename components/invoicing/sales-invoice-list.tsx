@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
+import { CloudUpload, FilePen, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -459,7 +459,19 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         <Badge variant="outline">{INVOICE_STATUS[r.status]}</Badge>
                       )}
                     </TableCell>
-                    <TableCell onClick={stop}>
+                    <TableCell onClick={stop} className="whitespace-nowrap">
+                      {r.status === 'issued' && (r.kind === 'VAT' || r.kind === 'UPR' || (r.kind === 'KOR' && r.corrected_invoice_id)) && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" asChild>
+                          <Link
+                            href={`/invoices/new?korekta=${r.kind === 'KOR' ? r.corrected_invoice_id : r.id}`}
+                            onClick={stop}
+                            aria-label="Wystaw korektę"
+                            title="Wystaw korektę"
+                          >
+                            <FilePen className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                      )}
                       {deletable(r) && (
                         <Button
                           variant="ghost"

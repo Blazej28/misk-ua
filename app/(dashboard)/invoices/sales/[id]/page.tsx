@@ -215,10 +215,11 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               </Link>
             </Button>
           )}
-          {inv.status === 'issued' && inv.kind === 'VAT' && (
+          {inv.status === 'issued' && (inv.kind === 'VAT' || inv.kind === 'UPR' || (inv.kind === 'KOR' && inv.corrected_invoice_id)) && (
             <Button variant="outline" asChild>
-              <Link href={`/invoices/new?korekta=${id}`}>
-                <FilePlus2 className="mr-2 h-4 w-4" /> Wystaw korektę
+              {/* Korekta korekty = kolejna korekta pierwotnej faktury (stan „przed” po ostatniej korekcie) */}
+              <Link href={`/invoices/new?korekta=${inv.kind === 'KOR' ? inv.corrected_invoice_id : id}`}>
+                <FilePlus2 className="mr-2 h-4 w-4" /> {inv.kind === 'KOR' ? 'Kolejna korekta' : 'Wystaw korektę'}
               </Link>
             </Button>
           )}

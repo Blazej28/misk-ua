@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Loader2, Plus, RefreshCw, Save, Search, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, CloudUpload, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -98,6 +98,17 @@ const addDays = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+/** Najczęstsze przyczyny korekty: jedno kliknięcie ustawia przyczynę, rodzaj i (przy zwrocie) pozycje. */
+const CORRECTION_PRESETS: { label: string; reason: string; type: 'amount' | 'non_amount'; zero?: boolean }[] = [
+  { label: 'Zwrot całości', reason: 'Zwrot całości towaru/usługi', type: 'amount', zero: true },
+  { label: 'Zwrot części', reason: 'Zwrot części towaru', type: 'amount' },
+  { label: 'Rabat', reason: 'Rabat udzielony po wystawieniu faktury', type: 'amount' },
+  { label: 'Błędna cena', reason: 'Pomyłka w cenie', type: 'amount' },
+  { label: 'Błędna ilość', reason: 'Pomyłka w ilości', type: 'amount' },
+  { label: 'Błędna stawka VAT', reason: 'Pomyłka w stawce VAT', type: 'amount' },
+  { label: 'Dane nabywcy', reason: 'Pomyłka w danych nabywcy', type: 'non_amount' },
+]
+
 const emptyItem = (): SalesInvoiceItem => ({
   name: '',
   unit: 'szt.',
@@ -149,7 +160,7 @@ type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdo
 export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState<'draft' | 'issue' | null>(null)
+  const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -161,6 +172,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
   const [before, setBefore] = useState<SalesInvoiceItem[]>([])
+  const [baseNote, setBaseNote] = useState('')
   const [paymentDays, setPaymentDays] = useState(14)
   const [nipLoading, setNipLoading] = useState(false)
   const [rateLoading, setRateLoading] = useState(false)
@@ -318,9 +330,22 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             if (!off) setOriginal(o.invoice)
           }
         } else if (correctId) {
-          const o = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${correctId}`)
+          const o = await api<{
+            invoice: SalesInvoice
+            items: SalesInvoiceItem[]
+            corrections?: { id: string; number: string | null; status: string }[]
+          }>(`/api/invoicing/invoices/${correctId}`)
           if (off) return
           setOriginal(o.invoice)
+          // Kolejna korekta: stan „przed” to stan po ostatniej wystawionej korekcie, nie pierwotna faktura
+          let baseItems = o.items
+          const lastKor = [...(o.corrections ?? [])].reverse().find(c => c.status === 'issued')
+          if (lastKor) {
+            const k = await api<{ items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${lastKor.id}`)
+            if (off) return
+            baseItems = k.items
+            setBaseNote(`Stan „przed” uwzględnia wcześniejszą korektę ${lastKor.number ?? ''}.`)
+          }
           setProjectId(o.invoice.project_id ?? '')
           setF(p => ({
             ...p,
@@ -328,7 +353,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             issue_date: today(),
             due_date: s(o.invoice.due_date),
           }))
-          const orig = o.items.filter(i => !i.is_before)
+          const orig = baseItems.filter(i => !i.is_before)
           setBefore(orig.map(i => ({ ...i, id: undefined, is_before: true })))
           setItems(orig.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
         } else {
@@ -443,6 +468,15 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
 
   const updateItem = (i: number, patch: Partial<SalesInvoiceItem>) =>
     setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+  // Korekta: pozycje jak przed korektą / wszystko do zera (zwrot całości)
+  const resetItems = () =>
+    setItems(before.map(b => ({ ...b, id: undefined, is_before: false, quantity: s(b.quantity), unit_price: s(b.unit_price), discount_pct: s(b.discount_pct) })))
+  const zeroAll = () =>
+    setItems(before.map(b => ({ ...b, id: undefined, is_before: false, quantity: '0', unit_price: s(b.unit_price), discount_pct: s(b.discount_pct) })))
+  const applyPreset = (p: (typeof CORRECTION_PRESETS)[number]) => {
+    setF(prev => ({ ...prev, correction_reason: p.reason, correction_type: p.type }))
+    if (p.zero) zeroAll()
+  }
 
   const pickProduct = (i: number, productId: string) => {
     const p = products.find(x => x.id === productId)
@@ -541,8 +575,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     }
   }
 
-  const submit = async (issue: boolean) => {
-    setSaving(issue ? 'issue' : 'draft')
+  const submit = async (issue: boolean, sendKsef = false) => {
+    if (sendKsef && !window.confirm('Wystawić korektę i od razu wysłać ją do KSeF? Po przyjęciu ma moc prawną.')) return
+    setSaving(sendKsef ? 'ksef' : issue ? 'issue' : 'draft')
     setErrors([])
     const body = {
       ...f,
@@ -570,7 +605,21 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
         // Oferta dostaje powiązanie z fakturą (status „Zaakceptowana”); błąd nie blokuje faktury
         await api(`/api/invoicing/offers/${fromOfferId}`, { method: 'PATCH', body: JSON.stringify({ invoice_id: r.id }) }).catch(() => {})
       }
-      toast.success(r.number ? `Wystawiono fakturę ${r.number}` : 'Zapisano szkic')
+      toast.success(r.number ? `Wystawiono ${isCorrection ? 'korektę' : 'fakturę'} ${r.number}` : 'Zapisano szkic')
+      if (sendKsef && r.number) {
+        try {
+          const k = await api<{ results: { status: string; message?: string; ksef_number?: string }[] }>('/api/invoicing/ksef/send', {
+            method: 'POST',
+            body: JSON.stringify({ company_id: companyId, invoice_ids: [r.id] }),
+          })
+          const res = k.results[0]
+          if (res?.status === 'accepted') toast.success(`Korekta przyjęta w KSeF: ${res.ksef_number}`)
+          else if (res?.status === 'processing') toast.info('Wysłano do KSeF. Status odświeży się sam.')
+          else toast.error(res?.message ?? 'Korekta wystawiona, ale nie udało się wysłać do KSeF. Spróbuj ponownie z podglądu.')
+        } catch (e) {
+          toast.error(`Korekta wystawiona, ale wysyłka do KSeF nie powiodła się: ${(e as Error).message}`)
+        }
+      }
       router.push(`/invoices/sales/${r.id}`)
     } catch (e) {
       const err = e as Error & { data?: { errors?: string[]; id?: string } }
@@ -620,10 +669,16 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               Zapisz szkic
             </Button>
           )}
-          <Button onClick={() => submit(true)} disabled={!!saving}>
+          <Button variant={isCorrection && !issued ? 'outline' : 'default'} onClick={() => submit(true)} disabled={!!saving}>
             {saving === 'issue' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            {issued ? 'Zapisz zmiany' : 'Wystaw fakturę'}
+            {issued ? 'Zapisz zmiany' : isCorrection ? 'Wystaw korektę' : 'Wystaw fakturę'}
           </Button>
+          {isCorrection && !issued && (
+            <Button onClick={() => submit(true, true)} disabled={!!saving}>
+              {saving === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
+              Wystaw i wyślij do KSeF
+            </Button>
+          )}
         </div>
       </div>
 
@@ -729,6 +784,23 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 placeholder="np. rabat potransakcyjny, zwrot towaru, błąd w nazwie"
                 onChange={e => set('correction_reason', e.target.value)}
               />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label className="text-xs text-muted-foreground">Szybki wybór</Label>
+              <div className="flex flex-wrap gap-2">
+                {CORRECTION_PRESETS.map(p => (
+                  <Button
+                    key={p.reason}
+                    type="button"
+                    size="sm"
+                    variant={f.correction_reason === p.reason ? 'default' : 'outline'}
+                    onClick={() => applyPreset(p)}
+                  >
+                    {p.label}
+                  </Button>
+                ))}
+              </div>
+              {baseNote && <p className="text-xs text-muted-foreground">{baseNote}</p>}
             </div>
           </CardContent>
         </Card>
@@ -1020,19 +1092,63 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
         </CardHeader>
         <CardContent className="space-y-3">
           {isCorrection && before.length > 0 && (
-            <details className="rounded-lg border p-3 text-sm">
-              <summary className="cursor-pointer font-medium">Pozycje przed korektą ({before.length})</summary>
-              <div className="mt-2 space-y-1">
-                {before.map((b, i) => (
-                  <div key={i} className="flex justify-between gap-3 text-muted-foreground">
-                    <span className="truncate">
-                      {b.name} · {s(b.quantity)} {b.unit} × {s(b.unit_price)} · {getVatRate(b.vat_rate).label}
-                    </span>
-                    <span className="whitespace-nowrap">{formatMoney(calcBefore.items[i]?.gross ?? 0, f.currency)}</span>
-                  </div>
-                ))}
+            <div className="space-y-2 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">Przed i po korekcie</span>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={zeroAll} title="Ilości na 0: korekta do zera (zwrot całości)">
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Zwrot całości
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={resetItems} title="Przywróć pozycje jak przed korektą">
+                    <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Cofnij zmiany
+                  </Button>
+                </div>
               </div>
-            </details>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[28rem] text-sm">
+                  <thead className="text-xs text-muted-foreground">
+                    <tr className="border-b">
+                      <th className="py-1 pr-2 text-left font-normal">Pozycja</th>
+                      <th className="px-2 py-1 text-right font-normal">Przed</th>
+                      <th className="px-2 py-1 text-right font-normal">Po</th>
+                      <th className="py-1 pl-2 text-right font-normal">Różnica</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: Math.max(before.length, items.length) }, (_, i) => {
+                      const b = before[i]
+                      const a = items[i]
+                      const gb = b ? calcBefore.items[i]?.gross ?? 0 : 0
+                      const ga = a ? calc.items[i]?.gross ?? 0 : 0
+                      const d = Math.round((ga - gb) * 100) / 100
+                      if (!b && !(a && (a.name || Number(String(a.unit_price).replace(',', '.'))))) return null
+                      return (
+                        <tr key={i} className="border-b last:border-0">
+                          <td className="max-w-[16rem] truncate py-1 pr-2">
+                            {a?.name || b?.name}
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              {b ? `${s(b.quantity)} × ${s(b.unit_price)}` : 'nowa'}
+                              {a ? ` → ${s(a.quantity)} × ${s(a.unit_price)}` : ' → usunięta'}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-1 text-right text-muted-foreground">{formatMoney(gb, f.currency)}</td>
+                          <td className="whitespace-nowrap px-2 py-1 text-right">{formatMoney(ga, f.currency)}</td>
+                          <td
+                            className={`whitespace-nowrap py-1 pl-2 text-right font-medium ${
+                              d < 0 ? 'text-red-600 dark:text-red-400' : d > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
+                            }`}
+                          >
+                            {d > 0 ? '+' : ''}
+                            {formatMoney(d, f.currency)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted-foreground">Zmień ilość lub cenę w pozycjach poniżej. Różnicę liczymy na bieżąco.</p>
+            </div>
           )}
 
           {items.map((it, i) => (
