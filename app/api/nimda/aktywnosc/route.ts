@@ -238,13 +238,12 @@ export async function GET(request: NextRequest) {
   const actionScope = userFilter ? actionsInCompany.filter(r => r.user_id === userFilter) : actionsInCompany
   const actions = rankActions(actionScope, 150)
 
-  const perUser = companyFilter
-    ? userList.map(u => ({
-        user_id: u.id,
-        panels: rankPanels(inCompany.filter(r => r.user_id === u.id)),
-        actions: rankActions(actionsInCompany.filter(r => r.user_id === u.id), 15),
-      }))
-    : []
+  // Szczegóły każdej osoby (rozwijane po kliknięciu w tabeli i karty pracowników firmy)
+  const perUser = userList.map(u => ({
+    user_id: u.id,
+    panels: rankPanels(inCompany.filter(r => r.user_id === u.id)),
+    actions: rankActions(actionsInCompany.filter(r => r.user_id === u.id), 30),
+  }))
 
   // Katalog: wszystkie znane panele i zakładki (także nigdy nieużywane)
   const allPaths = [...new Set([...knownPanels(), ...Object.keys(catalogTabs), ...visible.map(r => r.path)])]

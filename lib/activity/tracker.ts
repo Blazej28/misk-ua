@@ -4,12 +4,14 @@ import { normalizeActionLabel, normalizeActivityPath, normalizeTabLabel } from '
 
 /**
  * Licznik aktywności w przeglądarce: ile razy ktoś wszedł na panel/zakładkę
- * i ile czasu tam spędził. Liczy się tylko czas, gdy karta jest widoczna
- * i użytkownik coś robił w ostatnich 5 minutach. Sumy wysyłamy co minutę
+ * i ile czasu tam spędził. Liczy się tylko faktyczna praca: każde kliknięcie,
+ * pisanie lub przewinięcie kółkiem/palcem daje najwyżej 60 s czasu, i to tylko gdy
+ * okno programu jest na wierzchu (aktywne). Strona otwarta w tle albo bez ruchu się nie liczy. Sumy wysyłamy co minutę
  * i przy zamknięciu strony do /api/activity (superadmina serwer pomija).
  */
 
-const IDLE_MS = 5 * 60_000
+/** Ile czasu po ostatnim kliknięciu/pisaniu uznajemy za pracę (czytanie, myślenie). */
+const ACTIVE_MS = 60_000
 const TICK_MS = 15_000
 const SEND_MS = 60_000
 const MAX_DELTA_MS = 60_000
@@ -50,14 +52,17 @@ function row(): Row | null {
   return r
 }
 
-function tick() {
+/** @param leaving true przy utracie fokusu: rozliczamy czas do tej chwili, choć okno już jest w tle */
+function tick(leaving = false) {
   const now = Date.now()
-  const delta = Math.min(now - lastTick, MAX_DELTA_MS)
+  const from = lastTick
   lastTick = now
-  if (!enabled || !path || delta <= 0) return
-  if (document.visibilityState !== 'visible') return
-  if (now - lastInput > IDLE_MS) return
-  carryMs += delta
+  if (!enabled || !path) return
+  if (!leaving && (document.visibilityState !== 'visible' || !document.hasFocus())) return
+  const until = Math.min(now, lastInput + ACTIVE_MS)
+  const ms = Math.min(until - from, MAX_DELTA_MS)
+  if (ms <= 0) return
+  carryMs += ms
   const secs = Math.floor(carryMs / 1000)
   if (secs > 0) {
     carryMs -= secs * 1000
@@ -73,7 +78,7 @@ function enter() {
 }
 
 export function flushActivity(useBeacon = false) {
-  tick()
+  tick(useBeacon) // przy zamykaniu/ukrywaniu strony rozliczamy czas do tej chwili
   const rows = [...pending.values()].filter(r => r.visits > 0 || r.seconds > 0)
   pending.clear()
   const acts = [...actions.values()]
@@ -114,7 +119,6 @@ export function setActivityPage(rawPath: string, company: string | null) {
   path = p
   companyId = company
   if (!samePath) tab = ''
-  lastInput = Date.now()
   enter()
 }
 
@@ -133,16 +137,16 @@ export function startActivityTracking(): () => void {
   lastTick = Date.now()
   lastInput = Date.now()
   const onInput = () => {
-    const now = Date.now()
-    if (now - lastInput > IDLE_MS) lastTick = now // po bezczynności nie doliczamy przerwy
-    lastInput = now
+    tick() // rozlicz czas do teraz według poprzedniej aktywności
+    lastInput = Date.now()
   }
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') flushActivity(true)
-    else {
-      lastTick = Date.now()
-      lastInput = Date.now()
-    }
+    else lastTick = Date.now() // powrót do karty sam w sobie nie jest pracą
+  }
+  const onBlur = () => tick(true)
+  const onFocus = () => {
+    lastTick = Date.now()
   }
   const onHide = () => flushActivity(true)
   const onClick = (e: MouseEvent) => {
@@ -159,17 +163,22 @@ export function startActivityTracking(): () => void {
     a.clicks += 1
     actions.set(k, a)
   }
-  const evs = ['pointerdown', 'keydown', 'scroll', 'wheel', 'touchstart', 'mousemove'] as const
+  // tylko działania człowieka: klik, pisanie, przewijanie kółkiem/palcem (bez samego ruchu myszą)
+  const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input'] as const
   evs.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }))
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('pagehide', onHide)
+  window.addEventListener('blur', onBlur)
+  window.addEventListener('focus', onFocus)
   document.addEventListener('click', onClick, { capture: true })
-  timers = [window.setInterval(tick, TICK_MS), window.setInterval(() => flushActivity(false), SEND_MS)]
+  timers = [window.setInterval(() => tick(), TICK_MS), window.setInterval(() => flushActivity(false), SEND_MS)]
   return () => {
     flushActivity(true)
     evs.forEach(e => window.removeEventListener(e, onInput, { capture: true }))
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', onHide)
+    window.removeEventListener('blur', onBlur)
+    window.removeEventListener('focus', onFocus)
     document.removeEventListener('click', onClick, { capture: true })
     timers.forEach(t => window.clearInterval(t))
     timers = []
