@@ -159,7 +159,7 @@ export default function Home() {
                   <li>KSeF klientów pobierany codziennie</li>
                   <li>rozliczenie i zamknięcie miesiąca</li>
                 </ul>
-                <a href="#cennik" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>Zobacz warunki</a>
+                <a href="#cennik-biura" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>Zobacz warunki</a>
               </article>
               <article className={s.whoCard}>
                 <p className={s.label}>Prywatnie</p>
@@ -169,7 +169,7 @@ export default function Home() {
                   <li>odczyt PIT-11 przez AI</li>
                   <li>ulgi i rozliczenie z małżonkiem</li>
                 </ul>
-                <a href="#cennik" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>Pakiety od 0 zł</a>
+                <a href="#cennik-prywatnie" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>Pakiety od 0 zł</a>
               </article>
             </div>
           </div>

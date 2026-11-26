@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BUSINESS_EXTRAS, BUSINESS_PLANS, OFFICE_PRICING } from '@/lib/pricing/business'
@@ -34,8 +34,23 @@ function Card({ name, price, unit, sub, items, highlight }: { name: string; pric
   )
 }
 
+/** Kotwice #cennik-firmy, #cennik-biura, #cennik-prywatnie otwierają od razu właściwą zakładkę. */
+const HASH_TAB: Record<string, Tab> = { '#cennik-firmy': 'firmy', '#cennik-biura': 'biura', '#cennik-prywatnie': 'prywatnie' }
+
 export function PricingTabs() {
   const [tab, setTab] = useState<Tab>('firmy')
+
+  useEffect(() => {
+    const fromHash = () => {
+      const t = HASH_TAB[window.location.hash]
+      if (!t) return
+      setTab(t)
+      document.getElementById('cennik')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    fromHash()
+    window.addEventListener('hashchange', fromHash)
+    return () => window.removeEventListener('hashchange', fromHash)
+  }, [])
   return (
     <div className="space-y-5">
       <div role="tablist" aria-label="Cennik" className="mx-auto flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-xl border bg-muted/50 p-1">
