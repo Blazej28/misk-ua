@@ -13,10 +13,25 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'prywatnie', label: 'Prywatnie' },
 ]
 
-function Card({ name, price, unit, sub, items, highlight }: { name: string; price: string; unit?: string; sub?: string; items: string[]; highlight?: boolean }) {
+function Card({ name, price, unit, sub, items, highlight, picked, onPick }: { name: string; price: string; unit?: string; sub?: string; items: string[]; highlight?: boolean; picked?: boolean; onPick?: () => void }) {
+  const active = onPick ? picked : highlight
   return (
-    <div className={cn('flex flex-col gap-2 rounded-2xl border bg-card p-4', highlight && 'border-primary ring-1 ring-primary')}>
-      <p className="font-semibold">{name}</p>
+    <div
+      role={onPick ? 'button' : undefined}
+      tabIndex={onPick ? 0 : undefined}
+      aria-pressed={onPick ? !!picked : undefined}
+      onClick={onPick}
+      onKeyDown={onPick ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick() } } : undefined}
+      className={cn(
+        'flex flex-col gap-2 rounded-2xl border bg-card p-4 text-left transition',
+        onPick && 'cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        active && 'border-primary bg-primary/[0.04] shadow-md ring-2 ring-primary',
+      )}
+    >
+      <p className="flex items-center justify-between gap-2 font-semibold">
+        {name}
+        {onPick && active && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">wybrany</span>}
+      </p>
       <p className="text-2xl font-bold leading-none">
         {price}
         {unit && <span className="ml-1 text-xs font-normal text-muted-foreground">{unit}</span>}
@@ -30,6 +45,18 @@ function Card({ name, price, unit, sub, items, highlight }: { name: string; pric
           </li>
         ))}
       </ul>
+      {onPick && (
+        <a
+          href="/register"
+          onClick={e => e.stopPropagation()}
+          className={cn(
+            'mt-auto inline-flex justify-center rounded-lg px-3 py-2 text-sm font-semibold transition',
+            active ? 'bg-primary !text-primary-foreground hover:brightness-110' : 'border !text-foreground hover:border-primary',
+          )}
+        >
+          Wybieram {name}
+        </a>
+      )}
     </div>
   )
 }
@@ -39,6 +66,8 @@ const HASH_TAB: Record<string, Tab> = { '#cennik-firmy': 'firmy', '#cennik-biura
 
 export function PricingTabs() {
   const [tab, setTab] = useState<Tab>('firmy')
+  const [pickedBusiness, setPickedBusiness] = useState(() => BUSINESS_PLANS.find(p => p.highlight)?.name ?? BUSINESS_PLANS[0].name)
+  const [pickedPersonal, setPickedPersonal] = useState<string>(PERSONAL_PLANS[1] ?? PERSONAL_PLANS[0])
 
   useEffect(() => {
     const fromHash = () => {
@@ -63,7 +92,7 @@ export function PricingTabs() {
             onClick={() => setTab(t.id)}
             className={cn(
               'rounded-lg px-3 py-1.5 text-sm font-medium transition',
-              tab === t.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              tab === t.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-background hover:text-foreground',
             )}
           >
             {t.label}
@@ -75,7 +104,7 @@ export function PricingTabs() {
         <div role="tabpanel" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {BUSINESS_PLANS.map(p => (
-              <Card key={p.name} name={p.name} price={p.price === 0 ? '0 zł' : `${p.price} zł`} unit="netto / mies." sub={p.forWhom} items={p.limits} highlight={p.highlight} />
+              <Card key={p.name} name={p.name} price={p.price === 0 ? '0 zł' : `${p.price} zł`} unit="netto / mies." sub={p.forWhom} items={p.limits} picked={pickedBusiness === p.name} onPick={() => setPickedBusiness(p.name)} />
             ))}
           </div>
           <p className="text-center text-sm text-muted-foreground">
@@ -110,7 +139,7 @@ export function PricingTabs() {
           {PERSONAL_PLANS.map(p => {
             const info = PLAN_INFO[p]
             return (
-              <Card key={p} name={info.name} price={info.price === 0 ? 'Bezpłatnie' : `${info.price} zł`} unit={info.price === 0 ? undefined : 'brutto / rok'} items={info.features} />
+              <Card key={p} name={info.name} price={info.price === 0 ? 'Bezpłatnie' : `${info.price} zł`} unit={info.price === 0 ? undefined : 'brutto / rok'} items={info.features} picked={pickedPersonal === p} onPick={() => setPickedPersonal(p)} />
             )
           })}
         </div>
