@@ -52,12 +52,21 @@ export interface DocExtract {
   refund: number | null
   /** PIT-28: przychód z ryczałtu (najem albo działalność), przychód wg stawek, odliczenia i wpłacony ryczałt */
   ryczalt: { revenue: number; advances: number; byRate?: Record<string, number>; social?: number; health?: number } | null
+  /** KRS organizacji pożytku publicznego (1,5%) z zeznania */
+  opp_krs: string | null
+  /** odliczenia z zeznania (IKZE, darowizny, internet, rehabilitacja, termomodernizacja) */
+  deductions: { ikze: number; donations: number; internet: number; rehabilitation: number; thermo: number } | null
+  /** wersja odczytu (starsze odczytujemy ponownie, gdy dochodzą nowe pola) */
+  extract_v: number
   /** zestawienie roczne od brokera / banku / giełdy krypto (kwoty w PLN, gdy dokument je podaje) */
   statement: BrokerStatement | null
   /** przychód z zeznania – potrzebny jako „kwota autoryzująca” przy wysyłce następnego zeznania */
   total_revenue: number | null
   summary: string | null
 }
+
+/** Podnieś, gdy odczyt zeznań dostaje nowe pola – starsze zeznania zostaną odczytane ponownie (raz). */
+export const EXTRACT_VERSION = 2
 
 export interface BrokerStatement {
   institution: string | null
@@ -95,6 +104,8 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON bez komentarzy, w tym kształcie:
     "interest": { "gross": odsetki brutto, "taxPaid": podatek pobrany },
     "crypto": { "revenue": przychód ze zbycia kryptowalut, "costs": koszty nabycia kryptowalut }
   },
+  "opp_krs": numer KRS organizacji pożytku publicznego (1,5% podatku) z zeznania, same cyfry, albo null,
+  "deductions": odliczenia wykazane w zeznaniu albo null: { "ikze": wpłaty na IKZE, "donations": darowizny, "internet": ulga internetowa, "rehabilitation": ulga rehabilitacyjna, "thermo": ulga termomodernizacyjna },
   "upo_number": numer referencyjny z UPO albo null,
   "tax_due": podatek należny z zeznania albo null,
   "to_pay": kwota do zapłaty z zeznania albo null,
@@ -223,6 +234,14 @@ export function parsePersonalDoc(text: string, fallbackKind?: DocKind): DocExtra
     capital: cap && typeof cap === 'object' ? { revenue: num(cap.revenue), costs: num(cap.costs) } : null,
     ryczalt: parseRyczalt(raw.ryczalt),
     statement: parseStatement(raw.statement),
+    opp_krs: (() => { const k = String(raw.opp_krs ?? '').replace(/\D/g, ''); return k.length >= 5 && k.length <= 10 ? k.padStart(10, '0') : null })(),
+    deductions: (() => {
+      const d = raw.deductions as Record<string, unknown> | null | undefined
+      if (!d || typeof d !== 'object') return null
+      const out = { ikze: num(d.ikze), donations: num(d.donations), internet: num(d.internet), rehabilitation: num(d.rehabilitation), thermo: num(d.thermo) }
+      return Object.values(out).some(Boolean) ? out : null
+    })(),
+    extract_v: EXTRACT_VERSION,
     form: normalizeForm(raw.form),
     correction: raw.correction === true || raw.correction === 'true',
     filed_at: typeof raw.filed_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.filed_at.trim()) ? raw.filed_at.trim() : null,

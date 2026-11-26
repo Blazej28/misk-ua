@@ -132,3 +132,23 @@ describe('zestawienia od brokera i dywidendy', () => {
     expect(r.taxDue).toBe(420)
   })
 })
+
+describe('formatowanie kwot', () => {
+  it('spacja co 3 cyfry', async () => {
+    const { fmtAmount, fmtInput, unfmtInput } = await import('@/lib/personal/format')
+    expect(fmtAmount(1902386.37)).toBe('1 902 386,37')
+    expect(fmtAmount(9911)).toBe('9 911,00')
+    expect(fmtInput('1902386,3')).toBe('1 902 386,3')
+    expect(fmtInput('3456781')).toBe('3 456 781')
+    expect(unfmtInput('3 456 781,5')).toBe('3456781,5')
+  })
+})
+
+describe('KRS i odliczenia z zeznania', () => {
+  it('odczytuje KRS (10 cyfr) i odliczenia', () => {
+    const d = parsePersonalDoc('{"kind":"ZEZNANIE","form":"PIT-28","opp_krs":"KRS 270809","deductions":{"ikze":"9 388,80","donations":0}}')
+    expect(d.opp_krs).toBe('0000270809')
+    expect(d.deductions).toEqual({ ikze: 9388.8, donations: 0, internet: 0, rehabilitation: 0, thermo: 0 })
+    expect(d.extract_v).toBeGreaterThanOrEqual(2)
+  })
+})

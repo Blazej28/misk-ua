@@ -5,7 +5,7 @@ import { requireUser } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { readPersonalDoc } from '@/lib/personal/ai'
 import { resolvePersonalOwner } from '@/lib/personal/access'
-import { DOC_KINDS, kindFromFileName, normalizeForm, type DocKind } from '@/lib/personal/docs'
+import { DOC_KINDS, EXTRACT_VERSION, kindFromFileName, normalizeForm, type DocKind } from '@/lib/personal/docs'
 
 export const maxDuration = 120
 export const dynamic = 'force-dynamic'
@@ -113,7 +113,7 @@ export async function PATCH(request: NextRequest) {
   // Ponowne odczytanie zapisanego pliku (np. starszy odczyt bez kwot PIT-38 / stawek PIT-28). Raz na dokument.
   if (body.reread) {
     const prev = (doc.extracted as Record<string, unknown>) ?? {}
-    if (prev.reread_at) return NextResponse.json({ ok: true, skipped: true })
+    if (Number(prev.extract_v ?? 0) >= EXTRACT_VERSION) return NextResponse.json({ ok: true, skipped: true })
     if (!doc.file_path) return NextResponse.json({ error: 'Brak pliku' }, { status: 400 })
     try {
       const file = await get(doc.file_path, { access: 'private' })
@@ -128,7 +128,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ ok: true, document: data })
     } catch (e) {
       // zapamiętaj próbę, żeby nie odczytywać w kółko
-      await supabase.from('personal_tax_documents').update({ extracted: { ...prev, reread_at: new Date().toISOString() } }).eq('id', doc.id).eq('user_id', who.ownerId)
+      await supabase.from('personal_tax_documents').update({ extracted: { ...prev, extract_v: EXTRACT_VERSION, reread_at: new Date().toISOString() } }).eq('id', doc.id).eq('user_id', who.ownerId)
       return NextResponse.json({ error: (e as Error).message || 'Nie udało się odczytać' }, { status: 500 })
     }
   }
