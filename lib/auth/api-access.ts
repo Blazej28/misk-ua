@@ -19,6 +19,8 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET'], pattern: /^\/api\/referral\/[^/]+$/, why: 'kod polecający w rejestracji' },
   { methods: ['GET'], pattern: /^\/api\/join\/[^/]+$/, why: 'podgląd zaproszenia po tokenie' },
   { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+(\/xml)?$/, why: 'faktura udostępniona linkiem' },
+  { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+\/attachments\/[^/]+$/, why: 'protokół dołączony do faktury udostępnionej linkiem' },
+  { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie\/[^/]+$/, why: 'podgląd zaproszenia protokolanta po tokenie' },
   { methods: ['POST'], pattern: /^\/api\/whatsapp\/webhook$/, why: 'Twilio (podpis X-Twilio-Signature)' },
   { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/ksef\/auth\/session\/[^/]+$/, why: 'link KSeF dla klienta (token sesji)' },

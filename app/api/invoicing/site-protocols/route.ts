@@ -1,0 +1,38 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
+import { invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
+
+export const dynamic = 'force-dynamic'
+
+const LIST =
+  'id, number, status, protocol_date, site, contract_number, client_name, net_total, invoice_id, submitted_at, approved_at, writer_id, signed_file, protocol_writers(name)'
+
+/**
+ * GET /api/invoicing/site-protocols?company_id=… — protokoły robót od protokolantów (bez szkiców,
+ * których protokolant jeszcze nie wysłał). Najnowsze na górze.
+ */
+export async function GET(request: NextRequest) {
+  const companyId = request.nextUrl.searchParams.get('company_id')
+  const g = await guardCompany(companyId)
+  if (g.error) return g.error
+  const { data, error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .select(LIST)
+    .eq('company_id', companyId!)
+    .neq('status', 'draft')
+    .order('protocol_date', { ascending: false })
+    .order('number_seq', { ascending: false })
+    .limit(1000)
+  if (error) return dbError(error.message)
+  const invoices = await invoiceStatusFor((data ?? []).map(r => r.invoice_id as string | null).filter((x): x is string => !!x))
+  return NextResponse.json({
+    protocols: (data ?? []).map(({ protocol_writers, signed_file, ...r }) => ({
+      ...r,
+      net_total: Number(r.net_total ?? 0),
+      writer_name: (protocol_writers as unknown as { name: string } | null)?.name ?? null,
+      has_signed_file: !!signed_file,
+      invoice: r.invoice_id ? (invoices.get(r.invoice_id as string) ?? null) : null,
+    })),
+  })
+}

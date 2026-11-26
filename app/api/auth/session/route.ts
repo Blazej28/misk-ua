@@ -3,6 +3,7 @@ import { getSession, getSessionUser } from '@/lib/session'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds } from '@/lib/auth/company-access'
 import { touchDemoUser } from '@/lib/demo/server'
+import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,8 +25,10 @@ export async function GET() {
   const { data: personal } = await createServiceRoleClient().from('personal_accounts').select('user_id').eq('user_id', user.id).maybeSingle()
   // Konto demo: odnotowujemy wejście (firmy demo nieużywane przez 14 dni są kasowane)
   if (session.demo) await touchDemoUser(user.id).catch(() => undefined)
+  // Protokolant (sporządza protokoły dla innej firmy, bez dostępu do jej danych)
+  const protocolWriter = await isProtocolWriter(user.id).catch(() => false)
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal, is_demo: session.demo === true },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter },
     expiresAt: session.exp,
   })
 }

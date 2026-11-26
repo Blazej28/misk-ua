@@ -1,0 +1,68 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { companyBasics, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+
+export const dynamic = 'force-dynamic'
+
+/** GET /api/protokolant/protocols/[id] — własny protokół protokolanta (+ numer faktury, gdy wystawiona). */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await requireOwnProtocol(id)
+  if ('error' in a) return a.error
+  const { company_id, invoice_id, ...p } = a.protocol
+  const [company, invoices] = await Promise.all([companyBasics(company_id), invoiceStatusFor(invoice_id ? [invoice_id] : [])])
+  const inv = invoice_id ? invoices.get(invoice_id) : null
+  return NextResponse.json(
+    {
+      protocol: { ...p, company_id, signed_file: p.signed_file ? { name: p.signed_file.name, mime: p.signed_file.mime, size: p.signed_file.size } : null },
+      company_name: company.name,
+      invoice: inv && inv.status === 'issued' ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+/** PATCH /api/protokolant/protocols/[id] { …pola, submit? } — poprawki, dopóki firma nie zatwierdziła protokołu. */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await requireOwnProtocol(id)
+  if ('error' in a) return a.error
+  const p = a.protocol
+  if (!writerCanEdit(p.status)) return NextResponse.json({ error: 'Protokół jest już zatwierdzony, nie można go zmienić' }, { status: 409 })
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const fields = siteProtocolFieldsFromBody(body)
+  if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  const merged = { ...p, ...fields } as SiteProtocol
+  const now = new Date().toISOString()
+  const patch: Record<string, unknown> = { ...fields, updated_at: now }
+  if (body.submit === true) {
+    const missing = missingForSubmit(merged)
+    if (missing) return NextResponse.json({ error: missing }, { status: 400 })
+    patch.status = 'submitted'
+    patch.submitted_at = now
+  }
+  // Poprawiony protokół wraca do firmy jako nowa wersja do zatwierdzenia
+  const { data, error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .update(patch)
+    .eq('id', id)
+    .in('status', ['draft', 'submitted', 'rejected'])
+    .select('id, status')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data?.length) return NextResponse.json({ error: 'Protokół jest już zatwierdzony, nie można go zmienić' }, { status: 409 })
+  return NextResponse.json({ ok: true, status: data[0].status })
+}
+
+/** DELETE — usunięcie szkicu (wysłanych do firmy protokołów protokolant nie usuwa). */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await requireOwnProtocol(id)
+  if ('error' in a) return a.error
+  if (a.protocol.status !== 'draft') return NextResponse.json({ error: 'Usunąć można tylko szkic, który nie trafił jeszcze do firmy' }, { status: 409 })
+  const supabase = createServiceRoleClient()
+  const { error } = await supabase.from('site_protocols').delete().eq('id', id).eq('status', 'draft')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (a.protocol.signed_file) await supabase.storage.from(SIGNED_BUCKET).remove([a.protocol.signed_file.path]).catch(() => undefined)
+  return NextResponse.json({ ok: true })
+}

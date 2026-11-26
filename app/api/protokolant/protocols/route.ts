@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { insertSiteProtocol, requireWriter } from '@/lib/invoicing/site-protocols-server'
+import { missingForSubmit, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+
+export const dynamic = 'force-dynamic'
+
+/** POST /api/protokolant/protocols { company_id, …pola, submit? } — nowy protokół (submit: od razu wysłany do firmy). */
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const companyId = typeof body.company_id === 'string' ? body.company_id : null
+  const w = await requireWriter(companyId)
+  if ('error' in w) return w.error
+  const fields = siteProtocolFieldsFromBody(body)
+  if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  const protocolDate = typeof fields.protocol_date === 'string' ? fields.protocol_date : new Date().toISOString().slice(0, 10)
+  const submit = body.submit === true
+  if (submit) {
+    const missing = missingForSubmit({ items: (fields.items ?? []) as SiteProtocol['items'], client_name: (fields.client_name as string | null) ?? null, protocol_date: protocolDate })
+    if (missing) return NextResponse.json({ error: missing }, { status: 400 })
+  }
+  const now = new Date().toISOString()
+  const r = await insertSiteProtocol({
+    ...fields,
+    protocol_date: protocolDate,
+    company_id: companyId!,
+    writer_id: w.writer.id,
+    created_by: w.user.id,
+    status: submit ? 'submitted' : 'draft',
+    submitted_at: submit ? now : null,
+  })
+  if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
+  return NextResponse.json(r)
+}

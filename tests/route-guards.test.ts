@@ -7,7 +7,7 @@ import path from 'path'
  * (proxy.ts sprawdza tylko, czy ktoś jest zalogowany – nie, do której firmy ma dostęp).
  * Wyjątki to trasy z własnym zabezpieczeniem albo celowo publiczne.
  */
-const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireHrAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireAccountantPanel|requireUser|getSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidTwilioSignature|NODE_ENV === 'production'/
+const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireHrAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireAccountantPanel|requireUser|getSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidTwilioSignature|NODE_ENV === 'production'|requireOwnProtocol|requireWriter|requireCompanyProtocol/
 
 const PUBLIC_BY_DESIGN = new Set([
   'auth/logout',
@@ -20,6 +20,7 @@ const PUBLIC_BY_DESIGN = new Set([
   'ksef/auth/session/[sessionId]',
   'public/invoices/[token]', // losowy token udostępnienia
   'public/invoices/[token]/xml',
+  'public/invoices/[token]/attachments/[attId]', // tylko protokół tej jednej faktury z linku
   'referral/[code]',
   'i18n/dict', // same napisy programu (katalog), bez danych firm
   'i18n/translate', // tłumaczy tylko napisy z katalogu programu

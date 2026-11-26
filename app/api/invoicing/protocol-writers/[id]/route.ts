@@ -1,0 +1,55 @@
+import crypto from 'crypto'
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
+import { appBaseUrl } from '@/lib/invoicing/invoice-email'
+import { cleanWriterDefaults } from '@/lib/invoicing/site-protocols'
+
+export const dynamic = 'force-dynamic'
+
+async function load(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const { data } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, status').eq('id', id).maybeSingle()
+  return data as { id: string; company_id: string; status: string } | null
+}
+
+/**
+ * PATCH /api/invoicing/protocol-writers/[id]
+ *  { action: 'new_link' } — nowy link zaproszenia (stary przestaje działać)
+ *  { defaults, name } — zmiana podpowiedzi do formularza
+ */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const w = await load(id)
+  if (!w || w.status === 'revoked') return NextResponse.json({ error: 'Nie znaleziono protokolanta' }, { status: 404 })
+  const g = await guardCompany(w.company_id, 'invoices')
+  if (g.error) return g.error
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const supabase = createServiceRoleClient()
+  if (body.action === 'new_link') {
+    if (w.status !== 'invited') return NextResponse.json({ error: 'Protokolant już przyjął zaproszenie' }, { status: 409 })
+    const token = crypto.randomBytes(24).toString('base64url')
+    const { error } = await supabase.from('protocol_writers').update({ token }).eq('id', id)
+    if (error) return dbError(error.message)
+    return NextResponse.json({ invite_url: `${appBaseUrl(request.nextUrl.origin)}/protokolant/zaproszenie/${token}` })
+  }
+  const patch: Record<string, unknown> = {}
+  if ('defaults' in body) patch.defaults = cleanWriterDefaults(body.defaults)
+  if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim().slice(0, 200)
+  if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+  const { error } = await supabase.from('protocol_writers').update(patch).eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
+}
+
+/** DELETE — odebranie dostępu (protokoły zostają w firmie, protokolant przestaje je widzieć). */
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const w = await load(id)
+  if (!w) return NextResponse.json({ error: 'Nie znaleziono protokolanta' }, { status: 404 })
+  const g = await guardCompany(w.company_id, 'invoices')
+  if (g.error) return g.error
+  const { error } = await createServiceRoleClient().from('protocol_writers').update({ status: 'revoked', token: null }).eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
+}

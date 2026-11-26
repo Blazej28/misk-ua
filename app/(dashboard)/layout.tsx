@@ -57,9 +57,11 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Konto demo bez firmy (firma demo skasowana po 14 dniach): wybór demo zamiast dołączania do firmy
     if (needsJoin && currentUser?.is_demo) router.replace('/demo')
+    // Protokolant bez własnej firmy: jego panel protokołów zamiast dołączania do firmy
+    else if (needsJoin && currentUser?.protocol_writer) router.replace('/protokolant')
     else if (needsJoin) router.replace('/join')
     else if (needsPersonal) router.replace('/prywatne')
-  }, [needsJoin, needsPersonal, router, currentUser?.is_demo])
+  }, [needsJoin, needsPersonal, router, currentUser?.is_demo, currentUser?.protocol_writer])
   
   if (isLoading) {
     return (

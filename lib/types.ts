@@ -54,6 +54,8 @@ export interface User {
   company_accountant?: boolean
   /** Ma konto prywatne do rozliczania własnych podatków (bez firmy). */
   has_personal?: boolean
+  /** Protokolant: sporządza protokoły odbioru robót dla innej firmy (panel /protokolant) */
+  protocol_writer?: boolean
   /** Konto demo („Wypróbuj demo”): nic nie wychodzi na zewnątrz */
   is_demo?: boolean
   created_at: string

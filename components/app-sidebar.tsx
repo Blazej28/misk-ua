@@ -63,6 +63,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import { useAuth } from '@/lib/auth'
 import { useApp } from '@/lib/context'
 import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
 import { ModeSwitcher } from '@/components/mode-switcher'
@@ -81,6 +82,7 @@ import { Badge } from '@/components/ui/badge'
 export function AppSidebar() {
   const pathname = usePathname()
   const { currentUser, viewMode, setViewMode, activeCompany, activeRole, userCompanies } = useApp()
+  const { currentUser: authUser } = useAuth()
   
   // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (wspólny licznik z nagłówkiem)
   const messageCounts = useUnreadMessages(activeCompany?.id)
@@ -209,6 +211,8 @@ export function AppSidebar() {
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // MiSKA: tylko Właściciel i Księgowa (serwer sprawdza to samo)
     { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
+    // Osoba, która jest też protokolantem innej firmy: wejście do jej panelu protokołów
+    ...(authUser?.protocol_writer ? [{ title: 'Moje protokoły (protokolant)', icon: ClipboardCheck, href: '/protokolant' }] : []),
   ]
 
   const allClientNavGroups: ClientNavGroup[] = [
@@ -225,6 +229,8 @@ export function AppSidebar() {
         ...(activeCompany?.demo_kind === 'auto'
           ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
           : []),
+        // Protokoły odbioru robót od protokolantów (zatwierdzanie i faktura z protokołu)
+        { title: 'Protokoły od protokolantów', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
         { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],

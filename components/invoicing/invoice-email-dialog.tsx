@@ -84,7 +84,7 @@ export function InvoiceEmailActions({
     try {
       const r = await api<{ url: string }>(`/api/invoicing/invoices/${invoiceId}/share`, { method: 'POST' })
       await navigator.clipboard.writeText(r.url).catch(() => undefined)
-      toast.success('Skopiowano link do faktury', { description: r.url })
+      toast.success('Skopiowano link: faktura z protokołem odbioru', { description: r.url })
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -95,8 +95,8 @@ export function InvoiceEmailActions({
       <Button variant="outline" onClick={() => openDialog('invoice')}>
         <Mail className="mr-2 h-4 w-4" /> E-mail
       </Button>
-      <Button variant="outline" onClick={copyLink} title="Publiczny link do podglądu faktury dla klienta">
-        <Link2 className="mr-2 h-4 w-4" /> Link
+      <Button variant="outline" onClick={copyLink} title="Jeden link dla odbiorcy: podgląd i pobranie tej faktury oraz dołączonego protokołu odbioru, bez dostępu do niczego innego">
+        <Link2 className="mr-2 h-4 w-4" /> Wygeneruj link
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">

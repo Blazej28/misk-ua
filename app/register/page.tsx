@@ -29,7 +29,8 @@ function RegisterForm() {
   const refCode = searchParams.get('ref')
   // Rejestracja z zaproszenia: po założeniu konta wracamy na stronę zaproszenia
   const nextParam = searchParams.get('next')
-  const joining = !!nextParam && nextParam.startsWith('/join')
+  // Dołączanie do firmy (zaproszenie) albo zaproszenie protokolanta: konto bez zakładania własnej firmy
+  const joining = !!nextParam && (nextParam.startsWith('/join') || nextParam.startsWith('/protokolant/zaproszenie/'))
   const inviteEmail = searchParams.get('email') ?? ''
   // Token zaproszenia: z parametru invite albo z adresu powrotu /join/<token>
   const inviteToken = searchParams.get('invite') ?? nextParam?.match(/^\/join\/([^/?#]+)/)?.[1] ?? null

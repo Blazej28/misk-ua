@@ -28,7 +28,9 @@ import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
-function getRedirectPath(user: { role?: string; has_companies?: boolean; is_demo?: boolean }): string {
+function getRedirectPath(user: { role?: string; has_companies?: boolean; is_demo?: boolean; protocol_writer?: boolean }): string {
+  // Protokolant bez własnej firmy: od razu jego panel protokołów
+  if (user.protocol_writer && user.has_companies === false && user.role !== 'super_admin') return '/protokolant'
   if (user.is_demo && user.has_companies === false) return '/demo'
   if (user.role !== 'super_admin' && user.has_companies === false) return '/join'
   switch (user.role) {

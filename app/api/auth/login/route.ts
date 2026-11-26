@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds } from '@/lib/auth/company-access'
+import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 import {
   SESSION_COOKIE,
   signSession,
@@ -128,6 +129,7 @@ export async function POST(request: NextRequest) {
     has_companies: hasCompanies,
     is_demo: isDemo,
     company_accountant: (await accountantCompanyIds(dbUser.id)).length > 0,
+    protocol_writer: await isProtocolWriter(dbUser.id).catch(() => false),
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
   res.cookies.set(SESSION_COOKIE, token, {
