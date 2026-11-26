@@ -110,3 +110,24 @@ describe('lista publicznych tras odpowiada istniejącym plikom', () => {
     }
   })
 })
+
+describe('proxy: strona główna', () => {
+  const rewrittenTo = (res: Response) => res.headers.get('x-middleware-rewrite')
+  it('gość bez sesji widzi publiczną stronę /welcome pod adresem głównym', () => {
+    expect(rewrittenTo(proxy(req('GET', '/')))).toBe('https://app.test/welcome')
+  })
+  it('gość z wygasłą sesją też widzi /welcome', () => {
+    const t = signSession({ uid: 'u1', role: 'client', exp: Date.now() - 1 })
+    expect(rewrittenTo(proxy(req('GET', '/', t)))).toBe('https://app.test/welcome')
+  })
+  it('zalogowany idzie do aplikacji', () => {
+    expect(rewrittenTo(proxy(req('GET', '/', validToken())))).toBeNull()
+  })
+  it('publiczne strony nie wymagają sesji', () => {
+    for (const u of ['/o-nas', '/welcome', '/polityka-prywatnosci', '/login', '/register']) {
+      const res = proxy(req('GET', u))
+      expect(res.status).toBe(200)
+      expect(rewrittenTo(res)).toBeNull()
+    }
+  })
+})

@@ -9,6 +9,15 @@ import { isPublicApi } from '@/lib/auth/api-access'
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // Strona główna: gość bez sesji widzi publiczną stronę (/welcome) pod adresem głównym,
+  // zamiast przekierowania na logowanie. Zalogowany idzie do aplikacji jak dotąd.
+  if (!pathname.startsWith('/api')) {
+    if (pathname === '/' && process.env.NEXT_PUBLIC_DEMO_MODE !== 'true') {
+      const session = verifySession(request.cookies.get(SESSION_COOKIE)?.value)
+      if (!session) return NextResponse.rewrite(new URL('/welcome', request.url))
+    }
+    return NextResponse.next()
+  }
   if (request.method === 'OPTIONS' || isPublicApi(request.method, pathname)) {
     return NextResponse.next()
   }
@@ -23,5 +32,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/api/:path*'],
+  matcher: ['/', '/api/:path*'],
 }

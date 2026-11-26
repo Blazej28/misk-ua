@@ -3,6 +3,14 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Bot, FileText, MessageSquare, Shield, Sparkles, Users } from 'lucide-react'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
+import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = {
+  title: 'MiSKA – Moja Interaktywna Super Księgowa AI | program księgowy online',
+  description:
+    'Program księgowy online z asystentem AI: faktury i KSeF, dokumenty, księgowość, kadry i płace, kontakt z księgową przez WhatsApp. Tworzy V TASK sp. z o.o.',
+}
 
 export default function Home() {
   return (
@@ -58,10 +66,13 @@ export default function Home() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Button size="lg" asChild>
-              <Link href="/login">
-                Zaloguj się
+              <Link href="/register">
+                Zarejestruj firmę
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Link>
+            </Button>
+            <Button size="lg" variant="outline" asChild>
+              <Link href="/login">Zaloguj się</Link>
             </Button>
           </div>
         </div>
@@ -113,6 +124,39 @@ export default function Home() {
             <span className="text-sm">Uprawnienia dla wielu użytkowników i firm</span>
           </div>
         </div>
+        {/* Co obejmuje program */}
+        <section className="mt-20 max-w-5xl mx-auto">
+          <h2 className="text-2xl md:text-3xl font-bold text-center mb-8">Co obejmuje program</h2>
+          <div className="grid gap-4 md:grid-cols-2 text-sm text-muted-foreground">
+            <div className="p-5 rounded-xl border bg-card"><p className="font-semibold text-foreground mb-1">Faktury i KSeF</p>Wystawianie faktur do KSeF, korekty, proformy, faktury cykliczne. Codzienne pobieranie faktur sprzedaży i zakupu z KSeF dla biura.</div>
+            <div className="p-5 rounded-xl border bg-card"><p className="font-semibold text-foreground mb-1">Dokumenty i bank</p>Zdjęcia paragonów, odczyt faktur i wyciągów przez AI, dopasowanie płatności do faktur, rejestry VAT i JPK_V7.</div>
+            <div className="p-5 rounded-xl border bg-card"><p className="font-semibold text-foreground mb-1">Księgowość</p>KPiR, ryczałt i pełna księgowość: zaliczki PIT, ZUS, środki trwałe, zeznania roczne, CIT i zamknięcie roku.</div>
+            <div className="p-5 rounded-xl border bg-card"><p className="font-semibold text-foreground mb-1">Kadry i płace</p>Pracownicy, umowy, listy płac ze składkami ZUS i zaliczkami PIT, PIT-11, dokumenty kadrowe.</div>
+          </div>
+        </section>
+
+        {/* Cennik */}
+        <section className="mt-20 max-w-5xl mx-auto" id="cennik">
+          <h2 className="text-2xl md:text-3xl font-bold text-center mb-2">Cennik</h2>
+          <p className="text-center text-muted-foreground mb-8 max-w-2xl mx-auto">
+            Firmy i biura rachunkowe: cena ustalana indywidualnie, zależnie od liczby faktur, wiadomości WhatsApp i użycia AI, rozliczana miesięcznie.
+            Zadzwoń: <a href="tel:+48731282923" className="text-primary hover:underline">731 282 923</a>. Konto prywatne (własny PIT), ceny brutto za rok:
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PERSONAL_PLANS.map(p => {
+              const info = PLAN_INFO[p]
+              return (
+                <div key={p} className="p-5 rounded-2xl border bg-card flex flex-col gap-2">
+                  <p className="font-semibold">{info.name}</p>
+                  <p className="text-2xl font-bold">{info.price === 0 ? 'Bezpłatnie' : `${info.price} zł`}</p>
+                  <ul className="text-sm text-muted-foreground list-disc pl-4 space-y-1">
+                    {info.features.map(f => <li key={f}>{f}</li>)}
+                  </ul>
+                </div>
+              )
+            })}
+          </div>
+        </section>
       </main>
 
       {/* Footer */}

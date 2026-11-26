@@ -29,7 +29,9 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`)
+      // Gość na stronie głównej: publiczna strona zamiast logowania.
+      if (window.location.pathname === '/') router.replace('/welcome')
+      else router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`)
     }
   }, [isAuthenticated, isLoading, router])
 
