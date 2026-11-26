@@ -295,6 +295,16 @@ export default function NimdaPage() {
     return accountants.filter(a => !existingAccountantIds.includes(a.id))
   }, [accountants, selectedCompany])
   
+  // Kafelki liczników: przejście do właściwej zakładki/filtra i przewinięcie do niej
+  const goToSection = (tab: string, filter?: typeof filterStatus) => {
+    setActiveTab(tab)
+    if (filter) {
+      setFilterStatus(filter)
+      setSearchQuery('')
+    }
+    requestAnimationFrame(() => document.getElementById('nimda-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
   // ==================== ACTIONS ====================
   
   const handleAssignAccountant = async () => {
@@ -1124,7 +1134,13 @@ export default function NimdaPage() {
       
       {/* Quick Stats */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <Card className="bg-zinc-900 border-zinc-800">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => goToSection('users')}
+          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('users'))}
+          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
+        >
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-blue-500/20">
@@ -1138,7 +1154,13 @@ export default function NimdaPage() {
           </CardContent>
         </Card>
         
-        <Card className="bg-zinc-900 border-zinc-800">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => goToSection('companies', 'all')}
+          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'all'))}
+          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
+        >
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-emerald-500/20">
@@ -1152,7 +1174,13 @@ export default function NimdaPage() {
           </CardContent>
         </Card>
         
-        <Card className="bg-zinc-900 border-zinc-800">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => goToSection('accountants')}
+          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('accountants'))}
+          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
+        >
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-purple-500/20">
@@ -1166,7 +1194,13 @@ export default function NimdaPage() {
           </CardContent>
         </Card>
         
-        <Card className="bg-zinc-900 border-zinc-800">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => goToSection('companies', 'no-accountant')}
+          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'no-accountant'))}
+          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
+        >
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-amber-500/20">
@@ -1278,7 +1312,7 @@ export default function NimdaPage() {
       </div>
       
       {/* Main Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+      <Tabs id="nimda-tabs" value={activeTab} onValueChange={setActiveTab} className="space-y-4 scroll-mt-4">
         <TabsList className="bg-zinc-900 border border-zinc-800">
           <TabsTrigger value="companies" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Building2 className="h-4 w-4 mr-2" />
