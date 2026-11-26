@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -42,17 +42,30 @@ export function HeaderBackButton() {
 // Strony bez menu panelu, na których w aplikacji nie było jak wrócić.
 const PUBLIC_PREFIXES = ['/login', '/register', '/welcome', '/o-nas', '/polityka-prywatnosci', '/join', '/f/', '/ksef-auth']
 
+const isPublic = (path: string) => PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
+
 /**
  * Pływający przycisk „Wstecz” na stronach publicznych (logowanie, rejestracja, O nas…),
  * widoczny tylko w zainstalowanej aplikacji. Lewy dolny róg, bo prawy zajmuje czat.
+ * Cofa na poprzednią stronę publiczną (np. z logowania na „O nas”). Gdy jej nie było
+ * (wejście z linku, po wylogowaniu z panelu), prowadzi na stronę główną /welcome,
+ * żeby nie wracać do panelu, który i tak odeśle do logowania.
  */
 export function PublicBackButton() {
   const standalone = useStandalone()
-  const { hasHistory, goBack, pathname } = useBackTarget('/welcome')
-  if (!standalone || !pathname) return null
-  if (!PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return null
-  // Strona startowa bez historii: nie ma dokąd wracać.
-  if (pathname === '/welcome' && !hasHistory) return null
+  const router = useRouter()
+  const pathname = usePathname()
+  const [prev, setPrev] = useState<string | null>(null)
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    if (last.current && last.current !== pathname) setPrev(last.current)
+    last.current = pathname
+  }, [pathname])
+  if (!standalone || !pathname || !isPublic(pathname)) return null
+  const prevPublic = !!prev && isPublic(prev)
+  // Strona startowa: wracamy tylko na inną stronę publiczną, inaczej nie ma dokąd.
+  if (pathname === '/welcome' && !prevPublic) return null
+  const goBack = () => (prevPublic && canGoBack() ? router.back() : router.push('/welcome'))
   return (
     <button
       type="button"
