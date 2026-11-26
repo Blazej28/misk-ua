@@ -1,162 +1,286 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, Building2, ExternalLink, Phone } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
-import { COMPANY, companyRegistryLines } from '@/lib/company/info'
+import { COMPANY } from '@/lib/company/info'
+import s from './o-nas.module.css'
+
+const bricolage = Bricolage_Grotesque({ subsets: ['latin', 'latin-ext'], weight: ['500', '700', '800'], variable: '--font-bricolage', display: 'swap' })
+const plex = IBM_Plex_Sans({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600'], variable: '--font-plex', display: 'swap' })
+const plexMono = IBM_Plex_Mono({ subsets: ['latin', 'latin-ext'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' })
 
 export const metadata: Metadata = {
   title: 'O nas – V TASK sp. z o.o. | Moja Super Księgowa',
   description:
-    'MiSKA tworzy V TASK sp. z o.o., polski software house: aplikacje webowe i mobilne, eCommerce, systemy CRM i rozwiązania AI. Kontakt w sprawie pytań i wdrożeń: 731 282 923.',
+    'MiSKA tworzy V TASK sp. z o.o. z Katowic, software house: aplikacje webowe i mobilne, eCommerce, systemy CRM i rozwiązania AI. Pytania i wdrożenia: 731 282 923.',
 }
 
 export const dynamic = 'force-static'
 
 const SERVICES = [
-  'aplikacje webowe: platformy, portale klienta, panele administracyjne i narzędzia wewnętrzne',
-  'aplikacje mobilne na iOS i Android',
-  'sklepy eCommerce z integracją płatności, magazynu i kurierów',
-  'strony internetowe',
-  'systemy CRM dopasowane do sprzedaży',
-  'rozwiązania AI: odczyt faktur i umów, chatboty na danych firmy, klasyfikacja zgłoszeń, automatyczne raporty',
-  'utrzymanie i modernizacja istniejących systemów',
+  { label: 'Web', title: 'Aplikacje webowe', text: 'Platformy, portale klienta, panele administracyjne i narzędzia wewnętrzne skrojone pod Twoje procesy.', stack: 'React · Next.js · Node.js · Java' },
+  { label: 'Mobile', title: 'Aplikacje mobilne', text: 'Aplikacje na iOS i Android z jednego kodu, zintegrowane z Twoim backendem i systemami.', stack: 'React Native · Flutter' },
+  { label: 'Sprzedaż', title: 'Sklepy eCommerce', text: 'Sklepy internetowe z integracją płatności, magazynu, kurierów i marketplace’ów.', stack: 'Shopify · WooCommerce · headless' },
+  { label: 'Wizerunek', title: 'Strony internetowe', text: 'Szybkie, czytelne strony firmowe z dobrym SEO i panelem do samodzielnej edycji treści.', stack: 'Astro · WordPress · CMS' },
+  { label: 'Procesy', title: 'Systemy CRM', text: 'CRM dopasowany do Twojej sprzedaży: lejki, oferty, automatyczne przypomnienia i raporty.', stack: 'custom · HubSpot · Pipedrive' },
+  { label: 'Rozwój', title: 'Utrzymanie i modernizacja', text: 'Przejmujemy istniejące systemy, robimy audyt kodu, aktualizujemy i rozwijamy je bez przestojów.', stack: 'audyt · migracje · chmura' },
+]
+
+const BOARD = [
+  {
+    name: 'Maritsa Mkrtchyan',
+    role: 'Prezes Zarządu',
+    photo: '/images/zespol/maritsa-mkrtchyan.jpeg',
+    position: '57% 20%',
+    bio: 'Wieloletnie doświadczenie w zarządzaniu operacyjnym i rozwoju biznesu w sektorze usług HR.',
+    quote: 'Odpowiada za rozwój firmy i długofalowe relacje z klientami: wskazuje, co usprawnić, i dobiera do tego technologię.',
+  },
+  {
+    name: 'Błażej Dąbrowski',
+    role: 'Członek Zarządu · Rozwój Biznesu i Partnerstw Strategicznych',
+    photo: '/images/zespol/blazej-dabrowski.jpeg',
+    position: '50% 30%',
+    bio: 'Przedsiębiorca z wieloletnim doświadczeniem w budowaniu biznesów w różnych sektorach.',
+    quote: 'Odpowiada za relacje z klientami i partnerami, nowe możliwości współpracy i inicjowanie projektów technologicznych.',
+  },
 ]
 
 export default function AboutPage() {
-  const registry = companyRegistryLines()
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5">
-      <header className="container mx-auto px-4 py-6">
-        <nav className="flex items-center justify-between gap-4">
-          <Link href="/welcome" className="flex items-center gap-3">
-            <div className="relative h-12 w-12 overflow-hidden rounded-lg">
-              <Image src="/images/logo.png" alt="MiSKA – Moja Interaktywna Super Księgowa AI" fill className="object-cover" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold leading-tight text-foreground">Moja Interaktywna</span>
-              <span className="text-lg font-bold leading-tight text-primary">Super Księgowa</span>
-            </div>
+    <div className={`${s.page} ${bricolage.variable} ${plex.variable} ${plexMono.variable}`}>
+      <header className={s.header}>
+        <div className={s.wrap}>
+          <Link href="/welcome" className={s.logo} aria-label="Strona główna MiSKA">
+            vtask<b>.</b>
           </Link>
-          <Button asChild>
-            <Link href="/login">
-              Zaloguj się
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Link>
-          </Button>
-        </nav>
+          <nav className={s.nav} aria-label="Nawigacja">
+            <a href="#uslugi" className={s.navHide}>Usługi</a>
+            <a href="#produkty" className={s.navHide}>Produkty</a>
+            <a href="#zespol" className={s.navHide}>Zespół</a>
+            <Link href="/welcome" className={s.navHide}>MiSKA</Link>
+            <a href="#kontakt" className={`${s.btn} ${s.btnSm}`}>Kontakt</a>
+          </nav>
+        </div>
       </header>
 
-      <main className="container mx-auto max-w-3xl space-y-10 px-4 py-10 md:py-16">
-        <section className="space-y-4">
-          <p className="text-sm font-medium uppercase tracking-wide text-primary">O nas</p>
-          <h1 className="text-3xl font-bold tracking-tight md:text-5xl">{COMPANY.name}</h1>
-          <p className="text-lg leading-relaxed text-muted-foreground">
-            Program MiSKA (Moja Interaktywna Super Księgowa AI) tworzy i rozwija {COMPANY.name}, polski software house
-            realizujący projekty w całej Europie. Budujemy aplikacje webowe i mobilne, sklepy internetowe, systemy CRM
-            i rozwiązania oparte na sztucznej inteligencji.
-          </p>
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          <a
-            href={COMPANY.phoneHref}
-            className="flex items-start gap-4 rounded-2xl border bg-card p-5 transition hover:border-primary"
-          >
-            <div className="rounded-lg bg-primary/10 p-3">
-              <Phone className="h-5 w-5 text-primary" />
-            </div>
+      <main>
+        <section className={s.hero} aria-labelledby="hero-heading">
+          <div className={`${s.wrap} ${s.heroGrid}`}>
             <div>
-              <p className="text-sm text-muted-foreground">Pytania i wdrożenia</p>
-              <p className="text-xl font-semibold">{COMPANY.phone}</p>
+              <p className={s.label}>O nas · Software house · Katowice · projekty w całej Europie</p>
+              <h1 id="hero-heading">
+                Technologia, która <em>pracuje</em> na Twój biznes.
+              </h1>
+              <p className={s.lead}>
+                {COMPANY.name} tworzy aplikacje webowe i mobilne, sklepy internetowe, systemy CRM i rozwiązania oparte na AI.
+                Jesteśmy twórcami programu księgowego MiSKA i aplikacji vtask.
+              </p>
+              <div className={s.actions}>
+                <a href={COMPANY.phoneHref} className={s.btn}>Zadzwoń: 731 282 923 →</a>
+                <a href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnLine}`}>
+                  Zobacz vtask.app
+                </a>
+              </div>
             </div>
-          </a>
-          <a
-            href={COMPANY.appUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-start gap-4 rounded-2xl border bg-card p-5 transition hover:border-primary"
-          >
-            <div className="rounded-lg bg-primary/10 p-3">
-              <ExternalLink className="h-5 w-5 text-primary" />
+
+            <aside className={s.card} aria-label="Dane spółki">
+              <div className={s.cardHead}>
+                <span className={s.mono}><span className={s.dot} aria-hidden="true" />spółka aktywna</span>
+                <span className={`${s.mono} ${s.muted}`}>dane z KRS</span>
+              </div>
+              <ul className={s.facts}>
+                <li><span>Nazwa</span><span>{COMPANY.name}</span></li>
+                {COMPANY.address && <li><span>Siedziba</span><span>{COMPANY.address}</span></li>}
+                {COMPANY.nip && <li><span>NIP</span><span>{COMPANY.nip}</span></li>}
+                {COMPANY.regon && <li><span>REGON</span><span>{COMPANY.regon}</span></li>}
+                {COMPANY.krs && <li><span>KRS</span><span>{COMPANY.krs}</span></li>}
+                <li><span>Telefon</span><span><a href={COMPANY.phoneHref}>{COMPANY.phone}</a></span></li>
+              </ul>
+              <div className={`${s.cardFoot} ${s.mono}`}>pytania o program i wdrożenia: pon.–pt. 8:00–16:00</div>
+            </aside>
+          </div>
+        </section>
+
+        <section className={s.strip} aria-label="Najważniejsze informacje">
+          <div className={`${s.wrap} ${s.stripGrid}`}>
+            <div className={s.fact}><strong>Katowice</strong><span>siedziba spółki, projekty w całej Europie</span></div>
+            <div className={s.fact}><strong>2 produkty</strong><span>MiSKA (księgowość z AI) i vtask (praca tymczasowa)</span></div>
+            <div className={s.fact}><strong>PL · EN</strong><span>pracujemy po polsku i angielsku</span></div>
+            <div className={s.fact}><strong>731 282 923</strong><span>pytania i wdrożenia</span></div>
+          </div>
+        </section>
+
+        <section className={s.section} id="uslugi" aria-labelledby="services-heading">
+          <div className={s.wrap}>
+            <div className={s.head}>
+              <h2 id="services-heading">Czym się zajmujemy</h2>
+              <p>Od strony internetowej po system, na którym działa cała firma. Każdy projekt prowadzimy od pomysłu do wdrożenia i dalszego rozwoju.</p>
             </div>
+
+            <article className={s.pipeline} aria-labelledby="ai-heading">
+              <div>
+                <p className={s.label}>AI pipelines</p>
+                <h3 id="ai-heading">AI, które wykonuje pracę, a nie tylko odpowiada na pytania</h3>
+                <p>Dokumenty, maile i zgłoszenia trafiają do pipeline’u, który odczytuje dane i zapisuje wynik w Twoim systemie. Człowiek zatwierdza tylko wyjątki. Tak działa odczyt faktur w MiSKA.</p>
+                <ul className={s.uses} aria-label="Przykładowe zastosowania">
+                  <li>odczyt faktur i umów</li>
+                  <li>chatbot na danych firmy</li>
+                  <li>klasyfikacja zgłoszeń</li>
+                  <li>agenci AI</li>
+                  <li>raporty automatyczne</li>
+                </ul>
+              </div>
+              <ol className={s.flow} aria-label="Jak działa AI pipeline">
+                <li><div><strong>Dane wejściowe</strong><span>PDF, e-mail, formularz, skan</span></div><em>input</em></li>
+                <li><div><strong>Ekstrakcja i przygotowanie</strong><span>OCR, podział na fragmenty, czyszczenie</span></div><em>prep</em></li>
+                <li className={s.core}><div><strong>Model AI</strong><span>rozumie treść, wyciąga dane, klasyfikuje</span></div><em>LLM</em></li>
+                <li><div><strong>Walidacja</strong><span>reguły biznesowe i akceptacja człowieka</span></div><em>check</em></li>
+                <li><div><strong>Twój system</strong><span>CRM, ERP, księgowość</span></div><em>output</em></li>
+              </ol>
+            </article>
+
+            <div className={s.services}>
+              {SERVICES.map(v => (
+                <article key={v.title} className={s.svc}>
+                  <p className={s.label}>{v.label}</p>
+                  <h3>{v.title}</h3>
+                  <p>{v.text}</p>
+                  <p className={s.stack}>{v.stack}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className={`${s.section} ${s.band}`} id="produkty" aria-labelledby="product-heading">
+          <div className={s.wrap}>
+            <div className={s.head}>
+              <div>
+                <p className={s.label} style={{ marginBottom: 14 }}>Nasz własny produkt</p>
+                <h2 id="product-heading">vtask: praca tymczasowa na mapie, w kilka minut</h2>
+              </div>
+              <p>Marketplace, który łączy firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć: oferta na mapie, aplikowanie jednym kliknięciem, czat z firmą.</p>
+            </div>
+
+            <div className={s.productMain}>
+              <ul className={s.features}>
+                <li><strong>Oferty na mapie</strong><span>Wyszukiwanie po odległości i stawce.</span></li>
+                <li><strong>Logowanie kodem SMS</strong><span>Rejestracja w mniej niż minutę.</span></li>
+                <li><strong>Czat na żywo</strong><span>Rozmowa z firmą od razu po aplikowaniu.</span></li>
+                <li><strong>Płatności i KSeF</strong><span>Płatności online i automatyczne e-faktury.</span></li>
+              </ul>
+              <div className={s.phoneWrap} aria-hidden="true">
+                <div className={s.phone}>
+                  <div className={s.screen}>
+                    <div className={s.appBar}><i />Oferty w pobliżu<span>≤ 5 km</span></div>
+                    <span className={s.pin} style={{ left: '28%', top: '30%' }}>32 zł/h</span>
+                    <span className={`${s.pin} ${s.pinHot}`} style={{ left: '70%', top: '41%' }}>45 zł/h</span>
+                    <span className={s.pin} style={{ left: '38%', top: '62%' }}>30 zł/h</span>
+                    <span className={s.pin} style={{ left: '80%', top: '22%' }}>38 zł/h</span>
+                    <span className={s.me} />
+                    <div className={s.sheet}>
+                      <div className={s.sheetRow}><b>Kelner na wesele</b><span className={s.rate}>45 zł/h</span></div>
+                      <small>Sobota 14:00–23:00 · 1,2 km od Ciebie</small>
+                      <div className={s.apply}>Aplikuj</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <article className={s.miska} aria-labelledby="miska-heading">
+              <div>
+                <p className={s.label}>Program księgowy</p>
+                <h3 id="miska-heading">MiSKA: Moja Interaktywna Super Księgowa AI</h3>
+                <p>Program księgowy online z asystentką AI, który łączy firmę z jej księgową lub biurem rachunkowym: faktury i KSeF, dokumenty, księgowość, kadry i płace, kontakt przez WhatsApp.</p>
+              </div>
+              <div className={s.actions} style={{ marginTop: 0 }}>
+                <Link href="/welcome" className={s.btn}>Poznaj MiSKA →</Link>
+                <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>Cennik</Link>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section className={`${s.section} ${s.sectionAlt}`} id="zespol" aria-labelledby="team-heading">
+          <div className={s.wrap}>
+            <div className={s.head}>
+              <h2 id="team-heading">Ludzie V TASK</h2>
+              <p>Zarząd dba o relacje i cele biznesowe, zespół inżynierski o to, żeby technologia działała. Z jednymi i drugimi rozmawiasz bezpośrednio.</p>
+            </div>
+            <div className={s.board}>
+              {BOARD.map(m => (
+                <article key={m.name} className={s.leader}>
+                  <figure>
+                    <Image src={m.photo} alt={`${m.name}, ${m.role.split(' · ')[0]} ${COMPANY.name}`} fill sizes="(max-width: 720px) 100vw, 300px" style={{ objectPosition: m.position }} />
+                  </figure>
+                  <div className={s.leaderBody}>
+                    <p className={s.label}>Zarząd</p>
+                    <h3>{m.name}</h3>
+                    <p className={s.role}>{m.role}</p>
+                    <p>{m.bio}</p>
+                    <p className={s.quote}>{m.quote}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className={`${s.section} ${s.band} ${s.contact}`} id="kontakt" aria-labelledby="contact-heading">
+          <div className={`${s.wrap} ${s.contactGrid}`}>
             <div>
-              <p className="text-sm text-muted-foreground">Nasza aplikacja</p>
-              <p className="text-xl font-semibold">{COMPANY.appLabel}</p>
+              <h2 id="contact-heading">Opowiedz nam, co <em>budujesz</em>.</h2>
+              <p>Zadzwoń w sprawie MiSKA, wdrożenia albo własnego projektu. Możesz też zostawić kontakt w czacie MiSKA w prawym dolnym rogu.</p>
             </div>
-          </a>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">Czym się zajmujemy</h2>
-          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-            {SERVICES.map(s => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-          <p className="text-muted-foreground">
-            Naszym własnym produktem jest też{' '}
-            <a href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-              vtask
-            </a>
-            : marketplace pracy tymczasowej, który łączy firmy szukające ludzi do pracy na dziś z osobami gotowymi ją
-            podjąć (oferty na mapie, aplikowanie jednym kliknięciem, czat z firmą).
-          </p>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">Zarząd</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {COMPANY.board.map(m => (
-              <li key={m.name} className="rounded-xl border bg-card p-4">
-                <p className="font-semibold">{m.name}</p>
-                <p className="text-sm text-muted-foreground">{m.role}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-xl font-semibold">
-            <Building2 className="h-5 w-5 text-primary" />
-            Dane firmy
-          </h2>
-          <div className="rounded-xl border bg-card p-4 text-sm leading-relaxed">
-            <p className="font-semibold">{COMPANY.name}</p>
-            {registry.map(l => (
-              <p key={l} className="text-muted-foreground">{l}</p>
-            ))}
-            <p className="text-muted-foreground">
-              Telefon: <a href={COMPANY.phoneHref} className="text-primary hover:underline">{COMPANY.phone}</a>
-            </p>
-            <p className="text-muted-foreground">
-              Strona:{' '}
-              <a href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                {COMPANY.appLabel}
+            <div className={s.reach}>
+              <a className={s.reachRow} href={COMPANY.phoneHref}>
+                <span>{COMPANY.phone}</span>
+                <small>pytania i wdrożenia</small>
               </a>
-            </p>
+              <a className={s.reachRow} href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer">
+                <span>{COMPANY.appLabel}</span>
+                <small>nasza aplikacja</small>
+              </a>
+            </div>
           </div>
         </section>
       </main>
 
-      <SiteFooter />
+      <footer className={s.footer}>
+        <div className={s.wrap}>
+          <div className={s.cols}>
+            <div>
+              <Link href="/welcome" className={s.logo}>vtask<b>.</b></Link>
+              <p className={s.tagline}>Aplikacje, eCommerce, CRM i AI dla firm w Polsce i Europie. Twórcy programu MiSKA.</p>
+            </div>
+            <div>
+              <p className={s.label}>Spółka</p>
+              <p className={s.legal}>
+                {COMPANY.name}
+                {COMPANY.address && <><br />{COMPANY.address}</>}
+                {COMPANY.nip && <><br />NIP {COMPANY.nip}</>}
+                {(COMPANY.regon || COMPANY.krs) && <><br />{[COMPANY.regon && `REGON ${COMPANY.regon}`, COMPANY.krs && `KRS ${COMPANY.krs}`].filter(Boolean).join(' · ')}</>}
+              </p>
+            </div>
+            <div>
+              <p className={s.label}>Na skróty</p>
+              <ul>
+                <li><Link href="/welcome">MiSKA – strona główna</Link></li>
+                <li><Link href="/welcome#cennik">Cennik</Link></li>
+                <li><Link href="/login">Zaloguj się</Link></li>
+                <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>
+              </ul>
+            </div>
+          </div>
+          <div className={s.bottom}>
+            <span className={`${s.mono} ${s.muted}`}>© 2026 {COMPANY.name}</span>
+            <span className={`${s.mono} ${s.muted}`}>PL · EN</span>
+          </div>
+        </div>
+      </footer>
       <VisitorChatWidget />
     </div>
-  )
-}
-
-function SiteFooter() {
-  return (
-    <footer className="container mx-auto mt-10 border-t px-4 py-8">
-      <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
-        <p>MiSKA – Moja Interaktywna Super Księgowa AI · {COMPANY.name}</p>
-        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-          <Link href="/welcome" className="hover:underline">Strona główna</Link>
-          <Link href="/polityka-prywatnosci" className="hover:underline">Polityka prywatności</Link>
-          <Link href="/login" className="hover:underline">Zaloguj się</Link>
-        </p>
-      </div>
-    </footer>
   )
 }

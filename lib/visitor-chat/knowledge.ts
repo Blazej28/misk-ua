@@ -1,5 +1,6 @@
 import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
 import { COMPANY, companyRegistryLines } from '@/lib/company/info'
+import { businessPricingText } from '@/lib/pricing/business'
 
 /**
  * Wiedza czatu MiSKA dla odwiedzających (niezalogowanych gości na stronie).
@@ -126,9 +127,9 @@ Po zalogowaniu między kontem firmy a kontem prywatnym przełącza się przełą
   {
     id: 'cennik-firmy',
     title: 'Ceny dla firm i biur rachunkowych',
-    url: null,
-    text: `Dla firm i biur rachunkowych nie ma publicznego cennika. Cenę ustalamy indywidualnie: zależy od liczby faktur sprzedaży i kosztowych w miesiącu, wiadomości WhatsApp i użycia funkcji AI. Rozliczenie jest miesięczne, na fakturze.
-Aby poznać cenę dla swojej firmy, zostaw w czacie telefon lub e-mail, oddzwonimy z wyceną.`,
+    url: '/welcome#cennik',
+    text: `${businessPricingText()}
+Cennik jest na stronie głównej w sekcji „Cennik” (zakładki Dla firm, Dla biur rachunkowych, Prywatnie). Wycena indywidualna: telefon ${COMPANY.phone} albo zostaw kontakt w czacie.`,
   },
   {
     id: 'jak-zaczac',

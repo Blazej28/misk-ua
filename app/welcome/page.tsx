@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Bot, FileText, MessageSquare, Shield, Sparkles, Users } from 'lucide-react'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
-import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
+import { PricingTabs } from '@/components/pricing/pricing-tabs'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -136,26 +136,9 @@ export default function Home() {
         </section>
 
         {/* Cennik */}
-        <section className="mt-20 max-w-5xl mx-auto" id="cennik">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-2">Cennik</h2>
-          <p className="text-center text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Firmy i biura rachunkowe: cena ustalana indywidualnie, zależnie od liczby faktur, wiadomości WhatsApp i użycia AI, rozliczana miesięcznie.
-            Zadzwoń: <a href="tel:+48731282923" className="text-primary hover:underline">731 282 923</a>. Konto prywatne (własny PIT), ceny brutto za rok:
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {PERSONAL_PLANS.map(p => {
-              const info = PLAN_INFO[p]
-              return (
-                <div key={p} className="p-5 rounded-2xl border bg-card flex flex-col gap-2">
-                  <p className="font-semibold">{info.name}</p>
-                  <p className="text-2xl font-bold">{info.price === 0 ? 'Bezpłatnie' : `${info.price} zł`}</p>
-                  <ul className="text-sm text-muted-foreground list-disc pl-4 space-y-1">
-                    {info.features.map(f => <li key={f}>{f}</li>)}
-                  </ul>
-                </div>
-              )
-            })}
-          </div>
+        <section className="mt-20 max-w-5xl mx-auto scroll-mt-6" id="cennik">
+          <h2 className="text-2xl md:text-3xl font-bold text-center mb-6">Cennik</h2>
+          <PricingTabs />
         </section>
       </main>
 
