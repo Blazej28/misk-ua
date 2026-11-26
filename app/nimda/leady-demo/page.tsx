@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DEMO_INFO, isDemoKind } from '@/lib/demo/kinds'
+import { EXISTING_FEATURES, MISSING_FEATURES } from '@/lib/demo/personalize'
 
 interface Lead {
   id: string
@@ -18,12 +19,25 @@ interface Lead {
   demo_kind: string
   status: 'new' | 'contacted' | 'converted' | 'closed'
   note: string | null
+  personalization: Personalization[] | null
   visits: number
   last_seen_at: string
   created_at: string
   active_demos: string[]
   account_removed: boolean
 }
+
+interface Personalization {
+  at: string
+  needs: string
+  features: string[]
+  missing: string[]
+  color: string | null
+  color_words: string | null
+}
+
+const featLabel = (id: string) => EXISTING_FEATURES.find(f => f.id === id)?.label ?? id
+const missLabel = (id: string) => MISSING_FEATURES.find(f => f.id === id)?.label ?? id
 
 const STATUS: Record<Lead['status'], { label: string; cls: string }> = {
   new: { label: 'Nowy', cls: 'bg-rose-500/20 text-rose-300' },
@@ -137,6 +151,37 @@ export default function DemoLeadsPage() {
                         : 'Firmy demo już skasowane'}
                   </span>
                 </div>
+                {(l.personalization ?? []).length > 0 && (
+                  <div className="space-y-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-xs text-zinc-300">
+                    <p className="font-semibold text-violet-300">Prośby o personalizację ({l.personalization!.length})</p>
+                    {[...l.personalization!].reverse().map((p, i) => (
+                      <div key={i} className="space-y-1 border-t border-zinc-800 pt-2 first:border-0 first:pt-0">
+                        <p className="text-zinc-500">{dt(p.at)}</p>
+                        {p.needs && <p className="whitespace-pre-wrap text-zinc-200">„{p.needs}”</p>}
+                        {p.missing?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-amber-300">Do stworzenia: </span>
+                            {p.missing.map(missLabel).join(', ')}
+                          </p>
+                        )}
+                        {p.features?.length > 0 && (
+                          <p>
+                            <span className="text-zinc-500">Włączone w demo: </span>
+                            {p.features.map(featLabel).join(', ')}
+                          </p>
+                        )}
+                        {(p.color || p.color_words) && (
+                          <p className="flex items-center gap-2">
+                            <span className="text-zinc-500">Kolor:</span>
+                            {p.color && <span className="inline-block h-3 w-3 rounded-full border border-zinc-600" style={{ background: p.color }} />}
+                            <span className="font-mono">{p.color}</span>
+                            {p.color_words && <span>(„{p.color_words}”)</span>}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   {(Object.keys(STATUS) as Lead['status'][]).map(s => (
                     <Button

@@ -12,6 +12,7 @@ import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
+import { BrandColorApplier } from '@/components/brand/brand-color-applier'
 import { usePathname } from 'next/navigation'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
@@ -90,6 +91,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
             <AppHeader />
           </div>
           <main className="flex-1 overflow-auto p-4 lg:px-8 lg:py-6 dashboard-main">
+            <BrandColorApplier />
             <DemoBanner />
             <ModuleGate>{children}</ModuleGate>
           </main>

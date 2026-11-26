@@ -17,7 +17,7 @@ export async function GET() {
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from('demo_leads')
-    .select('id, user_id, name, email, phone, company_name, demo_kind, consent_contact, status, note, visits, last_seen_at, created_at')
+    .select('id, user_id, name, email, phone, company_name, demo_kind, consent_contact, status, note, personalization, visits, last_seen_at, created_at')
     .order('created_at', { ascending: false })
     .limit(1000)
   if (error) {

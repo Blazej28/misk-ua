@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { Loader2, RotateCcw, Sparkles, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
@@ -20,6 +20,7 @@ import {
 import { DEMO_DATA } from '@/lib/demo/data'
 import { DEMO_INFO, isDemoKind } from '@/lib/demo/kinds'
 import { writeActiveCompanyId } from '@/lib/active-company'
+import { PersonalizeDemoDialog } from '@/components/demo/personalize-dialog'
 
 const STORE_KEY = 'superksiegowa_data'
 const seededKey = (companyId: string) => `demo-warehouse-seeded:${companyId}`
@@ -103,6 +104,7 @@ export function DemoBanner() {
   const { activeCompany, currentUser } = useApp()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [personalize, setPersonalize] = useState(false)
   const isDemo = !!activeCompany?.is_demo
   useDemoWarehouseSeed(isDemo ? activeCompany!.id : null, activeCompany?.demo_kind)
   if (!isDemo || !activeCompany) return null
@@ -142,10 +144,15 @@ export function DemoBanner() {
         <Button size="sm" variant="outline" asChild>
           <Link href="/demo">Inne demo</Link>
         </Button>
+        <Button size="sm" variant="outline" onClick={() => setPersonalize(true)} disabled={busy}>
+          <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+          Spersonalizuj demo
+        </Button>
         <Button size="sm" asChild>
           <Link href="/register">Załóż prawdziwe konto</Link>
         </Button>
       </div>
+      <PersonalizeDemoDialog open={personalize} onOpenChange={setPersonalize} companyId={activeCompany.id} userId={currentUser?.id} />
       <AlertDialog open={confirm} onOpenChange={o => !busy && setConfirm(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>

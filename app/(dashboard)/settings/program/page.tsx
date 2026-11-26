@@ -9,6 +9,7 @@ import { isTeamAdminRole } from '@/lib/team'
 import { Card, CardContent } from '@/components/ui/card'
 import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
 import { ModulesSettings } from '@/components/modules/modules-settings'
+import { BrandColorSettings } from '@/components/brand/brand-color-settings'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
@@ -69,6 +70,13 @@ export default function ProgramSettingsPage() {
               </p>
             </div>
             <ModulesSettings companyId={activeCompany.id} access={access} />
+          </section>
+          <section id="kolorystyka" className="scroll-mt-20 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Kolorystyka</h2>
+              <p className="text-sm text-muted-foreground">Kolor przycisków i akcentów w programie tej firmy. Możesz w każdej chwili wrócić do standardowych kolorów.</p>
+            </div>
+            <BrandColorSettings companyId={activeCompany.id} />
           </section>
           <section id="kategorie" className="scroll-mt-20 space-y-3">
             <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
