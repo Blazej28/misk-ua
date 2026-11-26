@@ -21,8 +21,8 @@ import { useApp } from '@/lib/context'
 import { api } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
-import { ItemCostingFields, OfferCostingCard, useCostingSettings, type CostingTotals } from './costing-panel'
-import { calcCosting, round2 as round2c, type ItemCosting, type OfferCosting } from '@/lib/invoicing/costing'
+import { ItemCostingFields, OfferCostingCard, OfferCostingTable, useCostingSettings, type CostingTotals } from './costing-panel'
+import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (iso: string, n: number) => {
@@ -141,7 +141,9 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
             notes: s(o.notes),
           })
           setItems(o.items.length ? o.items.map(i => ({ ...i, description: i.description ?? '' })) : [])
-          setCosting(o.costing ?? null)
+          // Tryb „Dla Andrzeja” został usunięty: stare oferty w tym trybie liczymy z kosztów
+          setCosting(o.costing ? { ...o.costing, mode: 'cost' } : null)
+          if (o.costing?.mode === 'client') setItems(prev => prev.map(i => (i.costing ? { ...i, costing: { ...i.costing, client_labor: null } } : i)))
           setCostingTouched(true)
           setVehicle(
             o.vehicle
@@ -198,16 +200,43 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     })
     return t
   }, [priced, costing, calc])
-  const changeMode = (mode: OfferCosting['mode']) => {
-    if (!costing) return
-    const next = { ...costing, mode }
-    setItems(prev => prev.map(it => (it.costing ? { ...it, costing: mode === 'client' ? withClientLabor({ ...it.costing, client_labor: null }, next) : { ...it.costing, client_labor: null } } : it)))
-    setCosting(next)
-  }
+  // Historia cen pozycji z wcześniejszych ofert (ostatnio użyte, ostatnio zaakceptowane, średnia z 3)
+  const [history, setHistory] = useState<Record<string, ItemPriceHistory>>({})
+  const [showTable, setShowTable] = useState(false)
+  const costedIds = useMemo(() => products.filter(p => productCosting(p)).map(p => p.id).join(','), [products])
+  useEffect(() => {
+    if (!costing || !costedIds) return
+    let off = false
+    api<{ history: Record<string, ItemPriceHistory> }>(
+      `/api/invoicing/costing/history?company_id=${companyId}&product_ids=${costedIds}${offerId ? `&exclude=${offerId}` : ''}`,
+    )
+      .then(r => !off && setHistory(r.history))
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+    // costing jako flaga włączenia: nie pobieramy ponownie przy każdej zmianie procentów
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!costing, costedIds, companyId, offerId])
   const costingFor = (p: CatalogProduct) => {
     if (!costing) return null
     const c = productCosting(p)
-    return c ? withClientLabor(c, costing) : null
+    if (!c) return null
+    // Zaakceptowany wynik z ostatniej zaakceptowanej oferty wygrywa z cennikiem
+    const a = history[p.id]?.accepted
+    const s = (v: number | null) => (v === null ? null : String(v))
+    const fromAccepted: ItemCosting | null = a
+      ? {
+          base: String(a.base),
+          aux: String(a.aux),
+          labor: String(a.labor),
+          waste_pct: s(a.waste_pct),
+          profit_pct: s(a.profit_pct),
+          overhead_pct: s(a.overhead_pct),
+          client_labor: costing.mode === 'client' ? s(a.client_labor) : null,
+        }
+      : null
+    return withClientLabor(fromAccepted ?? c, costing)
   }
   const addProduct = (p: CatalogProduct) => {
     const c = costingFor(p)
@@ -481,14 +510,31 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           companyId={companyId}
           costing={costing}
           onChange={setCosting}
-          onModeChange={changeMode}
           onDisable={() => {
             if (!window.confirm('Wyłączyć kalkulację w tej ofercie? Ceny pozycji zostaną takie, jak są teraz.')) return
             setItems(priced.map(({ costing: _c, ...it }) => it))
             setCosting(null)
           }}
           totals={costingTotals}
-        />
+        >
+          {priced.some(it => it.costing) && (
+            <div className="space-y-2">
+              <Button size="sm" variant="outline" onClick={() => setShowTable(v => !v)}>
+                {showTable ? 'Ukryj tabelę kalkulacji' : 'Pokaż tabelę kalkulacji wszystkich pozycji'}
+              </Button>
+              {showTable && (
+                <OfferCostingTable
+                  offer={costing}
+                  rows={priced.flatMap((it, i) =>
+                    it.costing
+                      ? [{ name: it.name, unit: it.unit, quantity: Number(String(it.quantity).replace(',', '.')) || 0, costing: it.costing, lineNet: calc.items[i]?.net ?? 0 }]
+                      : [],
+                  )}
+                />
+              )}
+            </div>
+          )}
+        </OfferCostingCard>
       ) : (
         costingSettings.settings && (
           <div>
@@ -621,6 +667,13 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   quantity={Number(String(it.quantity).replace(',', '.')) || 0}
                   lineNet={calc.items[i]?.net ?? 0}
                   onChange={c => updateItem(i, { costing: c })}
+                  hints={(() => {
+                    const p = it.product_id ? products.find(x => x.id === it.product_id) : null
+                    return {
+                      catalog: p ? { base: p.cost_base_material ?? null, aux: p.cost_aux_material ?? null, labor: p.cost_labor ?? null } : null,
+                      history: it.product_id ? history[it.product_id] ?? null : null,
+                    }
+                  })()}
                 />
               )}
             </div>

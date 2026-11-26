@@ -40,6 +40,7 @@ export interface ItemCosting {
   /** Pusty = jak w całej ofercie */
   waste_pct?: string | null
   profit_pct?: string | null
+  overhead_pct?: string | null
   /** Tryb „Dla Andrzeja”: robocizna dla klienta (P) wpisana ręcznie */
   client_labor?: string | null
 }
@@ -88,7 +89,7 @@ export interface CostingResult {
 export function calcCosting(c: ItemCosting, offer: OfferCosting): CostingResult {
   const waste = hasValue(c.waste_pct) ? n(c.waste_pct) : offer.waste_pct
   const profitPct = hasValue(c.profit_pct) ? n(c.profit_pct) : offer.profit_pct
-  const overheadPct = offer.overhead_pct
+  const overheadPct = hasValue(c.overhead_pct) ? n(c.overhead_pct) : offer.overhead_pct
   const base = n(c.base)
   const aux = n(c.aux)
   const labor = n(c.labor)
@@ -167,6 +168,7 @@ export function cleanItemCosting(v: unknown): ItemCosting | null {
     labor: money(r.labor),
     waste_pct: optPct(r.waste_pct),
     profit_pct: optPct(r.profit_pct),
+    overhead_pct: optPct(r.overhead_pct),
     client_labor: hasValue(r.client_labor) ? money(r.client_labor) : null,
   }
 }
@@ -207,4 +209,77 @@ export function suggestOverhead(items: CostItem[], todayMonth: string, months = 
     direct: round2(direct),
     pct: direct > 0 ? Math.round((overhead / direct) * 1000) / 10 : null,
   }
+}
+
+/** Wartości pozycji z wcześniejszych ofert (podpowiedzi przy kalkulacji). */
+export interface ItemPriceHistory {
+  /** Ostatnio użyte (najnowsza oferta z tą pozycją) */
+  last: { offer_number: string; accepted: boolean; date: string; base: number; aux: number; labor: number; price: number } | null
+  /** Ostatnio zaakceptowane (domyślne przy dodaniu pozycji do nowej oferty) */
+  accepted: { offer_number: string; date: string; base: number; aux: number; labor: number; client_labor: number | null; waste_pct: number | null; profit_pct: number | null; overhead_pct: number | null } | null
+  /** Średnia z 3 ostatnich ofert (materiał pomocniczy i robocizna) */
+  avg3: { count: number; aux: number; labor: number } | null
+}
+
+interface HistoryOffer {
+  id: string
+  number: string
+  status: string
+  issue_date: string
+  items: { product_id?: string | null; unit_price?: string; costing?: Partial<ItemCosting> | null }[] | null
+}
+
+const optNum = (v: unknown) => (hasValue(v) ? n(v) : null)
+
+/**
+ * Historia cen pozycji cennika z ofert firmy. offers: od najnowszej. Pomija bieżącą ofertę (excludeId).
+ * Jedna oferta liczy się raz na pozycję (pierwsze wystąpienie pozycji w ofercie).
+ */
+export function itemPriceHistory(offers: HistoryOffer[], productIds: string[], excludeId?: string | null): Record<string, ItemPriceHistory> {
+  const out: Record<string, ItemPriceHistory> = {}
+  const seen: Record<string, { aux: number; labor: number }[]> = {}
+  for (const id of productIds) {
+    out[id] = { last: null, accepted: null, avg3: null }
+    seen[id] = []
+  }
+  for (const o of offers) {
+    if (excludeId && o.id === excludeId) continue
+    const done = new Set<string>()
+    for (const it of o.items ?? []) {
+      const pid = it.product_id
+      if (!pid || !(pid in out) || done.has(pid) || !it.costing) continue
+      done.add(pid)
+      const c = it.costing
+      const base = n(c.base)
+      const aux = n(c.aux)
+      const labor = n(c.labor)
+      const h = out[pid]
+      if (!h.last) h.last = { offer_number: o.number, accepted: o.status === 'accepted', date: o.issue_date, base, aux, labor, price: n(it.unit_price) }
+      if (!h.accepted && o.status === 'accepted') {
+        h.accepted = {
+          offer_number: o.number,
+          date: o.issue_date,
+          base,
+          aux,
+          labor,
+          client_labor: optNum(c.client_labor),
+          waste_pct: optNum(c.waste_pct),
+          profit_pct: optNum(c.profit_pct),
+          overhead_pct: optNum(c.overhead_pct),
+        }
+      }
+      if (seen[pid].length < 3) seen[pid].push({ aux, labor })
+    }
+  }
+  for (const id of productIds) {
+    const xs = seen[id]
+    if (xs.length) {
+      out[id].avg3 = {
+        count: xs.length,
+        aux: Math.round((xs.reduce((s, x) => s + x.aux, 0) / xs.length) * 100) / 100,
+        labor: Math.round((xs.reduce((s, x) => s + x.labor, 0) / xs.length) * 100) / 100,
+      }
+    }
+  }
+  return out
 }

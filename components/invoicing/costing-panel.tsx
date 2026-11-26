@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Calculator, Loader2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatMoney } from '@/lib/invoicing/calc'
-import { calcCosting, type CostingResult, type ItemCosting, type OfferCosting, type OverheadSuggestion } from '@/lib/invoicing/costing'
+import { calcCosting, type CostingResult, type ItemCosting, type ItemPriceHistory, type OfferCosting, type OverheadSuggestion } from '@/lib/invoicing/costing'
 import { cn } from '@/lib/utils'
 import { api } from './api'
 
@@ -180,13 +180,15 @@ export function OfferCostingCard({
   onModeChange,
   onDisable,
   totals,
+  children,
 }: {
   companyId: string
   costing: OfferCosting
   onChange: (c: OfferCosting) => void
-  onModeChange: (mode: OfferCosting['mode']) => void
+  onModeChange?: (mode: OfferCosting['mode']) => void
   onDisable: () => void
   totals: CostingTotals
+  children?: ReactNode
 }) {
   const margin = totals.net > 0 ? (totals.profit / totals.net) * 100 : 0
   return (
@@ -196,23 +198,6 @@ export function OfferCostingCard({
           <Calculator className="h-4 w-4" /> Kalkulacja ceny (cennik robocizny)
         </CardTitle>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border p-0.5 text-sm">
-            {(
-              [
-                ['cost', 'Kosztorys'],
-                ['client', 'Dla Andrzeja'],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                className={cn('rounded px-3 py-1', costing.mode === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
-                onClick={() => costing.mode !== m && onModeChange(m)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
           <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onDisable}>
             Bez kalkulacji
           </Button>
@@ -221,9 +206,7 @@ export function OfferCostingCard({
       <CardContent className="space-y-4">
         <CostingPercentFields companyId={companyId} value={costing} onChange={onChange} />
         <p className="text-xs text-muted-foreground">
-          {costing.mode === 'client'
-            ? 'Dla Andrzeja: w pozycji wpisujesz materiał podstawowy i ile chcesz wziąć od klienta za robociznę. Materiał pomocniczy i wypłata są z cennika, a cena, koszt i zysk liczą się same.'
-            : 'Kosztorys: cena pozycji = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe i zysk. Narzut i zysk zmienisz też w pojedynczej pozycji.'}
+          Cena pozycji = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe i zysk. Narzut, koszty stałe i zysk zmienisz też w pojedynczej pozycji. Nowa pozycja z cennika bierze wartości z ostatniej zaakceptowanej oferty, jeśli taka jest.
         </p>
         <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-5">
           <Stat label="Materiały z narzutem" value={formatMoney(totals.material)} />
@@ -232,6 +215,7 @@ export function OfferCostingCard({
           <Stat label="Oferta netto" value={formatMoney(totals.net)} />
           <Stat label={`Zysk (${pctLabel(Math.round(margin * 10) / 10)} ceny)`} value={formatMoney(totals.profit)} strong tone={totals.profit < 0 ? 'bad' : 'good'} />
         </div>
+        {children}
       </CardContent>
     </Card>
   )
@@ -262,72 +246,187 @@ function MoneyField({ label, value, onChange, hint, highlight }: { label: string
 
 const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Składniki ceny jednej pozycji oferty i wynik: cena, koszt, zysk na pozycji. */
+function PctOverride({ label, value, placeholder, onChange }: { label: string; value: string | null | undefined; placeholder: number; onChange: (v: string | null) => void }) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-[11px] text-muted-foreground">{label}</Label>
+      <Input
+        inputMode="decimal"
+        className={cn('h-8 text-sm', value ? 'border-amber-500' : '')}
+        value={value ?? ''}
+        placeholder={pctStr(placeholder)}
+        title={value ? 'Inna wartość niż w całej ofercie' : 'Jak w całej ofercie'}
+        onChange={e => onChange(e.target.value.trim() ? e.target.value : null)}
+      />
+    </div>
+  )
+}
+
+/** Podpowiedzi z cennika i z wcześniejszych ofert, z przyciskiem „użyj”. */
+export interface ItemCostingHints {
+  catalog?: { base: number | null; aux: number | null; labor: number | null } | null
+  history?: ItemPriceHistory | null
+}
+
+function HintChip({ label, aux, labor, onUse, title }: { label: string; aux: number; labor: number; onUse: () => void; title?: string }) {
+  return (
+    <button
+      type="button"
+      title={title ?? 'Wstaw te wartości do pozycji'}
+      onClick={onUse}
+      className="inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] hover:border-primary hover:text-primary"
+    >
+      <span className="text-muted-foreground">{label}:</span>
+      <span className="tabular-nums">
+        pom. {fmt(aux)} · rob. {fmt(labor)}
+      </span>
+    </button>
+  )
+}
+
+/** Składniki ceny jednej pozycji oferty: wszystkie parametry do zmiany i pełny wynik (jak kolumny arkusza). */
 export function ItemCostingFields({
   costing,
   offer,
   quantity,
   lineNet,
   onChange,
+  hints,
 }: {
   costing: ItemCosting
   offer: OfferCosting
   quantity: number
   lineNet: number
   onChange: (c: ItemCosting) => void
+  hints?: ItemCostingHints
 }) {
   const r: CostingResult = calcCosting(costing, offer)
   const set = (patch: Partial<ItemCosting>) => onChange({ ...costing, ...patch })
-  const client = offer.mode === 'client'
   const lineProfit = lineNet - r.cost * quantity
+  const h = hints?.history
+  const cat = hints?.catalog
+  const use = (aux: number, labor: number) => set({ aux: String(aux), labor: String(labor) })
   return (
     <div className="space-y-2 rounded-md bg-muted/30 p-2 md:col-span-12">
-      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
-        <MoneyField label="Mat. podstawowy / j.m." value={costing.base} onChange={v => set({ base: v })} hint="płytki, kasetony…" highlight={client} />
-        <MoneyField label="Mat. pomocniczy / j.m." value={costing.aux} onChange={v => set({ aux: v })} hint="z cennika" />
-        {client ? (
-          <>
-            <MoneyField label="Robocizna dla klienta / j.m." value={costing.client_labor ?? ''} onChange={v => set({ client_labor: v })} hint="ile chcesz wziąć" highlight />
-            <MoneyField label="Materiał dla klienta / j.m." value={fmt(r.client_material)} />
-            <MoneyField label="Wypłata / j.m." value={costing.labor} onChange={v => set({ labor: v })} hint="z cennika" />
-          </>
-        ) : (
-          <>
-            <MoneyField label="Robocizna (wypłata) / j.m." value={costing.labor} onChange={v => set({ labor: v })} />
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Narzut straty/transp. %</Label>
-              <Input
-                inputMode="decimal"
-                className="h-8 text-sm"
-                value={costing.waste_pct ?? ''}
-                placeholder={pctStr(offer.waste_pct)}
-                onChange={e => set({ waste_pct: e.target.value.trim() ? e.target.value : null })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Zysk %</Label>
-              <Input
-                inputMode="decimal"
-                className="h-8 text-sm"
-                value={costing.profit_pct ?? ''}
-                placeholder={pctStr(offer.profit_pct)}
-                onChange={e => set({ profit_pct: e.target.value.trim() ? e.target.value : null })}
-              />
-            </div>
-          </>
-        )}
-        <MoneyField label="Koszt całkowity / j.m." value={fmt(r.cost)} hint={`w tym koszty stałe ${fmt(r.overhead)}`} />
-        <MoneyField label="Cena / j.m." value={fmt(r.price)} />
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <MoneyField label="Mat. podstawowy / j.m." value={costing.base} onChange={v => set({ base: v })} hint="płytki, kasetony…" />
+        <MoneyField label="Mat. pomocniczy / j.m." value={costing.aux} onChange={v => set({ aux: v })} />
+        <MoneyField label="Robocizna (wypłata) / j.m." value={costing.labor} onChange={v => set({ labor: v })} />
+        <PctOverride label="Straty i transport %" value={costing.waste_pct} placeholder={offer.waste_pct} onChange={v => set({ waste_pct: v })} />
+        <PctOverride label="Koszty stałe %" value={costing.overhead_pct} placeholder={offer.overhead_pct} onChange={v => set({ overhead_pct: v })} />
+        <PctOverride label="Zysk %" value={costing.profit_pct} placeholder={offer.profit_pct} onChange={v => set({ profit_pct: v })} />
       </div>
-      <div className="flex flex-wrap justify-end gap-x-5 gap-y-1 text-xs">
-        <span className="text-muted-foreground">
-          Materiał z narzutem {fmt(r.material)} · koszty stałe {pctLabel(r.overhead_pct)} · zysk {pctLabel(Math.round(r.margin_pct * 10) / 10)} ceny
-        </span>
+      {(cat || h?.last || h?.avg3) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {cat && (cat.aux != null || cat.labor != null) && <HintChip label="Cennik" aux={Number(cat.aux ?? 0)} labor={Number(cat.labor ?? 0)} onUse={() => use(Number(cat.aux ?? 0), Number(cat.labor ?? 0))} />}
+          {h?.last && (
+            <HintChip
+              label={`Ostatnio ${h.last.offer_number}${h.last.accepted ? ' (zaakc.)' : ''}`}
+              aux={h.last.aux}
+              labor={h.last.labor}
+              title={`Oferta z ${h.last.date}, cena ${fmt(h.last.price)} / j.m., mat. podst. ${fmt(h.last.base)}`}
+              onUse={() => set({ aux: String(h.last!.aux), labor: String(h.last!.labor), base: String(h.last!.base) })}
+            />
+          )}
+          {h?.avg3 && <HintChip label={`Średnia z ${h.avg3.count} ost. ofert`} aux={h.avg3.aux} labor={h.avg3.labor} onUse={() => use(h.avg3!.aux, h.avg3!.labor)} />}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border bg-background px-3 py-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+        <Res label="Materiał z narzutem" v={r.material} />
+        <Res label="Mat. + robocizna" v={r.direct} />
+        <Res label={`Koszty stałe ${pctLabel(r.overhead_pct)}`} v={r.overhead} />
+        <Res label="Koszt całkowity" v={r.cost} />
+        <Res label="Cena / j.m." v={r.price} strong />
+        <Res label={`Zysk / j.m. (${pctLabel(Math.round(r.margin_pct * 10) / 10)})`} v={r.profit} tone={r.profit < 0 ? 'bad' : 'good'} />
+      </div>
+      <div className="flex justify-end text-xs">
         <span>
-          Zysk na pozycji:{' '}
+          Zysk na pozycji ({quantity.toLocaleString('pl-PL')} j.m.):{' '}
           <strong className={cn('tabular-nums', lineProfit < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>{formatMoney(lineProfit)}</strong>
         </span>
       </div>
+    </div>
+  )
+}
+
+function Res({ label, v, strong, tone }: { label: string; v: number; strong?: boolean; tone?: 'good' | 'bad' }) {
+  return (
+    <div>
+      <div className="text-[10px] text-muted-foreground">{label}</div>
+      <div className={cn('tabular-nums', strong && 'font-semibold', tone === 'good' && 'text-emerald-600 dark:text-emerald-400', tone === 'bad' && 'text-destructive')}>{fmt(v)}</div>
+    </div>
+  )
+}
+
+/** Pełna tabela kalkulacji oferty (jak arkusz): wszystkie parametry i wyniki każdej pozycji w jednym widoku. */
+export function OfferCostingTable({ rows, offer }: { rows: { name: string; quantity: number; unit: string; costing: ItemCosting; lineNet: number }[]; offer: OfferCosting }) {
+  const th = 'px-2 py-1.5 text-right font-medium whitespace-nowrap'
+  const td = 'px-2 py-1.5 text-right tabular-nums whitespace-nowrap'
+  let sumCost = 0
+  let sumNet = 0
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <table className="w-full text-xs">
+        <thead className="bg-muted/60 text-[11px] text-muted-foreground">
+          <tr>
+            <th className="px-2 py-1.5 text-left font-medium">Pozycja</th>
+            <th className={th}>Ilość</th>
+            <th className={th}>Mat. podst.</th>
+            <th className={th}>Mat. pom.</th>
+            <th className={th}>Straty %</th>
+            <th className={th}>Mat. z narz.</th>
+            <th className={th}>Robocizna</th>
+            <th className={th}>K. stałe %</th>
+            <th className={th}>Koszt całk.</th>
+            <th className={th}>Zysk %</th>
+            <th className={th}>Cena / j.m.</th>
+            <th className={th}>Wartość netto</th>
+            <th className={th}>Zysk poz.</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {rows.map((row, i) => {
+            const r = calcCosting(row.costing, offer)
+            const profit = row.lineNet - r.cost * row.quantity
+            sumCost += r.cost * row.quantity
+            sumNet += row.lineNet
+            return (
+              <tr key={i}>
+                <td className="min-w-[11rem] max-w-[18rem] px-2 py-1.5">
+                  <div className="line-clamp-2 leading-snug" title={row.name}>
+                    {i + 1}. {row.name}
+                  </div>
+                </td>
+                <td className={td}>
+                  {row.quantity.toLocaleString('pl-PL')} {row.unit}
+                </td>
+                <td className={td}>{fmt(r.base)}</td>
+                <td className={td}>{fmt(r.aux)}</td>
+                <td className={td}>{pctLabel(r.waste_pct)}</td>
+                <td className={td}>{fmt(r.material)}</td>
+                <td className={td}>{fmt(r.labor)}</td>
+                <td className={td}>{pctLabel(r.overhead_pct)}</td>
+                <td className={td}>{fmt(r.cost)}</td>
+                <td className={td}>{pctLabel(r.profit_pct)}</td>
+                <td className={cn(td, 'font-semibold')}>{fmt(r.price)}</td>
+                <td className={td}>{fmt(row.lineNet)}</td>
+                <td className={cn(td, profit < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>{fmt(profit)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+        <tfoot className="border-t bg-muted/40 font-medium">
+          <tr>
+            <td className="px-2 py-1.5" colSpan={8}>
+              Razem
+            </td>
+            <td className={td}>{fmt(sumCost)}</td>
+            <td colSpan={2} />
+            <td className={td}>{fmt(sumNet)}</td>
+            <td className={cn(td, sumNet - sumCost < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>{fmt(sumNet - sumCost)}</td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   )
 }

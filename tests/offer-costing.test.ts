@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_COSTING, calcCosting, catalogPrice, cleanItemCosting, cleanOfferCosting, round2, suggestOverhead } from '@/lib/invoicing/costing'
+import { DEFAULT_COSTING, calcCosting, catalogPrice, cleanItemCosting, cleanOfferCosting, itemPriceHistory, round2, suggestOverhead } from '@/lib/invoicing/costing'
 import { offerFieldsFromBody } from '@/lib/invoicing/offers'
 import type { CostItem } from '@/lib/reports/cost-spread'
 
@@ -44,7 +44,7 @@ describe('kalkulacja jak w arkuszu „Zestawienie cen robocizny”', () => {
   it('czyści dane z żądania', () => {
     expect(cleanOfferCosting(null)).toBeNull()
     expect(cleanOfferCosting({ waste_pct: '12,5', overhead_pct: -1, mode: 'x' })).toEqual({ waste_pct: 12.5, overhead_pct: 32, profit_pct: 15, mode: 'cost' })
-    expect(cleanItemCosting({ base: '1,5', aux: 'abc', labor: -5, profit_pct: '' })).toEqual({ base: '1.5', aux: '0', labor: '0', waste_pct: null, profit_pct: null, client_labor: null })
+    expect(cleanItemCosting({ base: '1,5', aux: 'abc', labor: -5, profit_pct: '' })).toEqual({ base: '1.5', aux: '0', labor: '0', waste_pct: null, profit_pct: null, overhead_pct: null, client_labor: null })
   })
 
   it('serwer liczy cenę pozycji z kalkulacji, a bez kalkulacji usuwa składniki', () => {
@@ -84,5 +84,32 @@ describe('koszty stałe z modułu kosztów', () => {
   })
   it('bez kosztów projektów brak propozycji', () => {
     expect(suggestOverhead([item(100, '2026-10-01', null)], '2026-11').pct).toBeNull()
+  })
+})
+
+describe('historia cen pozycji w ofertach', () => {
+  const P = 'p1'
+  const offer = (id: string, number: string, status: string, aux: number, labor: number, extra = {}) => ({
+    id,
+    number,
+    status,
+    issue_date: '2026-11-0' + id,
+    items: [{ product_id: P, unit_price: '100', costing: { base: '5', aux: String(aux), labor: String(labor), ...extra } }],
+  })
+  it('ostatnio użyte, ostatnio zaakceptowane i średnia z 3 ostatnich ofert', () => {
+    const offers = [offer('5', 'OF/5', 'draft', 30, 100), offer('4', 'OF/4', 'accepted', 24, 90, { profit_pct: '20' }), offer('3', 'OF/3', 'sent', 21, 80), offer('2', 'OF/2', 'accepted', 10, 10)]
+    const h = itemPriceHistory(offers, [P, 'brak'])[P]
+    expect(h.last?.offer_number).toBe('OF/5')
+    expect(h.accepted).toMatchObject({ offer_number: 'OF/4', aux: 24, labor: 90, profit_pct: 20, waste_pct: null })
+    expect(h.avg3).toEqual({ count: 3, aux: 25, labor: 90 })
+    expect(itemPriceHistory(offers, ['brak']).brak).toEqual({ last: null, accepted: null, avg3: null })
+  })
+  it('pomija bieżącą ofertę', () => {
+    const h = itemPriceHistory([offer('5', 'OF/5', 'accepted', 30, 100), offer('4', 'OF/4', 'accepted', 24, 90)], [P], '5')[P]
+    expect(h.last?.offer_number).toBe('OF/4')
+    expect(h.avg3?.count).toBe(1)
+  })
+  it('koszty stałe w pozycji wygrywają z ofertą', () => {
+    expect(round2(calcCosting({ base: '0', aux: '0', labor: '100', overhead_pct: '0', profit_pct: '0' }, S).price)).toBe(100)
   })
 })
