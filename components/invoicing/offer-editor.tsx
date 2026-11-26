@@ -516,30 +516,13 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
           <CardTitle className="text-base">Pozycje</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            {products.length > 0 ? (
-              <div className="w-72 max-w-full">
-                <CatalogPicker
-                  products={products}
-                  placeholder="+ Dodaj z cennika…"
-                  className="h-9 text-sm text-primary"
-                  onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), addProduct(p as CatalogProduct)])}
-                />
-              </div>
-            ) : (
-              <Link href="/invoices/price-list" className="text-sm text-primary hover:underline">
-                Uzupełnij cennik usług
-              </Link>
-            )}
-            <Button size="sm" variant="outline" onClick={() => setItems(prev => [...prev, costing ? { ...emptyItem(), costing: withClientLabor(emptyCosting(), costing) } : emptyItem()])}>
-              <Plus className="mr-1 h-4 w-4" /> Pusta pozycja
-            </Button>
-          </div>
+          {products.length === 0 && (
+            <Link href="/invoices/price-list" className="text-sm text-primary hover:underline">
+              Uzupełnij cennik usług
+            </Link>
+          )}
         </CardHeader>
         <CardContent className="space-y-2">
-          {items.length === 0 && (
-            <p className="py-6 text-center text-sm text-muted-foreground">Wybierz usługi z cennika (szukaj po fragmencie nazwy) albo dodaj pustą pozycję.</p>
-          )}
           <datalist id="offer-units">
             {PRICE_UNITS.map(u => (
               <option key={u} value={u} />
@@ -642,6 +625,31 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               )}
             </div>
           ))}
+          {/* Kolejny wiersz: wybór pozycji z cennika wstawia ją tutaj, a pod nią pojawia się następny wolny wiersz */}
+          <div className="grid gap-2 rounded-lg border border-dashed p-3 md:grid-cols-12">
+            <div className="space-y-1 md:col-span-9">
+              <Label className="text-xs text-muted-foreground">{items.length + 1}. Nowa pozycja</Label>
+              {products.length > 0 ? (
+                <CatalogPicker
+                  products={products}
+                  placeholder="Wybierz pozycję z cennika (wpisz fragment nazwy)…"
+                  className="h-10 w-full justify-between text-sm"
+                  onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), addProduct(p as CatalogProduct)])}
+                />
+              ) : (
+                <p className="flex h-10 items-center text-sm text-muted-foreground">Cennik jest pusty, dodaj pozycję ręcznie.</p>
+              )}
+            </div>
+            <div className="flex items-end md:col-span-3">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => setItems(prev => [...prev, costing ? { ...emptyItem(), costing: withClientLabor(emptyCosting(), costing) } : emptyItem()])}
+              >
+                <Plus className="mr-1 h-4 w-4" /> Wpisz ręcznie
+              </Button>
+            </div>
+          </div>
           {items.length > 0 && (
             <div className="flex flex-wrap justify-end gap-6 border-t pt-3 text-sm">
               {calc.breakdown.length > 1 &&
