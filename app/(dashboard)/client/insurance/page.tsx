@@ -235,6 +235,7 @@ export default function ClientInsurancePage() {
                       <PolicyVehicleField
                         companyId={activeCompany.id}
                         policyId={policy.id}
+                        policyType={policy.policy_type}
                         vehicleId={policy.vehicle_id ?? null}
                         link={(policy as InsurancePolicy & { vehicle_link?: PolicyVehicleLink }).vehicle_link}
                         vehicles={vehicles}

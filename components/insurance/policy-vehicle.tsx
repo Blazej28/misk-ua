@@ -23,6 +23,14 @@ export interface PolicyVehicleLink {
   parsed: ParsedPolicyVehicle | null
 }
 
+/** Polisa bez auta: zamiast „Nie dotyczy pojazdu” sam rodzaj polisy, np. „POLISA OC”. */
+const POLICY_KIND: Record<string, string> = {
+  oc_firm: 'POLISA OC',
+  life: 'POLISA NA ŻYCIE',
+  property: 'POLISA MAJĄTKOWA',
+  health: 'POLISA ZDROWOTNA',
+}
+
 const name = (v: { make?: string | null; model?: string | null }) => [v.make, v.model].filter(Boolean).join(' ')
 const label = (v: VehicleBrief) => `${v.registration}${name(v) ? ` · ${name(v)}` : ''}`
 
@@ -44,6 +52,7 @@ function VehicleLinkText({ vehicle }: { vehicle: VehicleBrief }) {
 export function PolicyVehicleField(props: {
   companyId: string
   policyId: string
+  policyType?: string
   vehicleId: string | null
   link: PolicyVehicleLink | undefined
   vehicles: VehicleBrief[]
@@ -176,6 +185,6 @@ export function PolicyVehicleField(props: {
       )
 
     case 'not_applicable':
-      return row(<span className="text-muted-foreground">Nie dotyczy pojazdu</span>)
+      return <p className="font-semibold tracking-wide">{POLICY_KIND[props.policyType ?? ''] ?? 'POLISA'}</p>
   }
 }
