@@ -29,14 +29,23 @@ async function call(payload: Record<string, unknown>) {
 
 export function useAccountantData() {
   const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const load = useCallback(async () => {
-    const res = await fetch('/api/konto-prywatne/ksiegowe', { cache: 'no-store' })
-    if (res.ok) setData(await res.json())
+    try {
+      const res = await fetch('/api/konto-prywatne/ksiegowe', { cache: 'no-store' })
+      const body = await res.json().catch(() => null)
+      if (res.ok && body) {
+        setData(body)
+        setError(null)
+      } else setError(body?.error || 'Nie udało się wczytać listy księgowych.')
+    } catch {
+      setError('Nie udało się wczytać listy księgowych.')
+    }
   }, [])
   useEffect(() => {
     load()
   }, [load])
-  return { data, load }
+  return { data, load, error }
 }
 
 /** Klienci, którzy dali mi (księgowej) dostęp do swojego konta prywatnego. */

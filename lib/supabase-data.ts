@@ -604,8 +604,12 @@ export async function getSystemStats(): Promise<{
     ).map(cu => cu.company_id) || []
   )
   
-  const companiesWithoutAccountant = totalCompanies - companiesWithAccountant.size
-  const companiesWithoutOwner = totalCompanies - companiesWithOwner.size
+  // Liczymy tylko aktywne (nieusunięte) firmy. company_users zawiera też
+  // przypisania do usuniętych firm, więc samo odejmowanie rozmiarów zbiorów
+  // dawało wynik ujemny (np. -2 przy usuniętych firmach z księgową).
+  const activeCompanyIds = (companies || []).map(c => c.id)
+  const companiesWithoutAccountant = activeCompanyIds.filter(id => !companiesWithAccountant.has(id)).length
+  const companiesWithoutOwner = activeCompanyIds.filter(id => !companiesWithOwner.has(id)).length
   
   return {
     success: true,

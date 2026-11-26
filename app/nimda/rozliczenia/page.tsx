@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, FilePlus2, Loader2, Receipt, RefreshCw, Repeat } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, FilePlus2, Loader2, Receipt, RefreshCw, Repeat } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { PricingForm } from '@/components/billing/pricing-form'
 
 interface Usage {
@@ -34,6 +33,15 @@ const prevMonth = () => {
   d.setUTCDate(1)
   d.setUTCMonth(d.getUTCMonth() - 1)
   return d.toISOString().slice(0, 7)
+}
+const shiftMonth = (m: string, delta: number) => {
+  const [y, mo] = m.split('-').map(Number)
+  const d = new Date(Date.UTC(y, mo - 1 + delta, 1))
+  return d.toISOString().slice(0, 7)
+}
+const monthLabel = (m: string) => {
+  const [y, mo] = m.split('-').map(Number)
+  return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 const pl = (n: number) => n.toLocaleString('pl-PL')
 
@@ -93,14 +101,15 @@ export default function BillingOverviewPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input
-            type="month"
-            value={month}
-            max={thisMonth()}
-            onChange={e => e.target.value && setMonth(e.target.value)}
-            className="h-9 w-40 border-zinc-700 bg-zinc-900"
-            aria-label="Miesiąc"
-          />
+          <div className="flex h-9 items-center rounded-md border border-zinc-700 bg-zinc-900" role="group" aria-label="Miesiąc">
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-300 hover:text-white" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Poprzedni miesiąc">
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="min-w-[9.5rem] px-1 text-center text-sm font-medium capitalize text-white tabular-nums">{monthLabel(month)}</span>
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-300 hover:text-white disabled:opacity-30" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= thisMonth()} aria-label="Następny miesiąc">
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
           <Button
             variant="outline"
             size="sm"

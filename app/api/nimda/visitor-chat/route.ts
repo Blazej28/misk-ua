@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   ])
   if (msgs.error || leads.error) {
     const code = msgs.error?.code ?? leads.error?.code
-    if (code === 'PGRST205' || code === '42P01') return jsonError(503, 'Brak tabel czatu dla gości (migracja 065)')
+    if (code === 'PGRST205' || code === '42P01') return jsonError(503, 'Czat na stronie nie jest jeszcze włączony: w bazie brakuje tabel czatu dla gości. Wklej w Supabase SQL z pliku 065-czat-odwiedzajacych.sql.')
     return jsonError(500, 'Błąd bazy')
   }
   const rows = msgs.data ?? []

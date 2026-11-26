@@ -64,6 +64,11 @@ export function PricingForm({ companyId, onSaved }: { companyId: string; onSaved
   }
   return (
     <div className="space-y-3">
+      {FIELDS.every(f => !Number(String(values[f.key]).replace(',', '.'))) && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+          Cennik nie jest jeszcze ustawiony (same zera), więc zużycie nie trafi na faktury. Wpisz ceny netto i kliknij „Zapisz cennik”.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {FIELDS.map(f => (
           <div key={f.key} className="space-y-1.5">

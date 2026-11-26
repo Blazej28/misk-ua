@@ -627,6 +627,7 @@ export async function POST(request: NextRequest) {
         const { data: allCompanies } = await supabase
           .from('companies')
           .select('id')
+          .is('deleted_at', null)
           .not('status', 'eq', 'suspended')
         
         // Filter to get companies without accountant
