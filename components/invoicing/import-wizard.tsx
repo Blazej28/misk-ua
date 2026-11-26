@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, CheckCircle2, CloudDownload, FileUp, Loader2, Undo2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from './api'
 import { readImportFile, type ReadResult } from '@/lib/import/read-file'
 import { isDocumentFile } from '@/lib/import/read-documents'
+import { takePendingImport } from '@/lib/import/pending-files'
 import { looksLikeRetention } from '@/lib/import/invoice-pdf'
 import { OnlyAppSetting } from './only-app-setting'
 import { RetentionPicker, invoiceKeyOf } from './import-retention'
@@ -239,6 +240,13 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
       toast.error(e instanceof Error ? e.message : 'Nie udało się cofnąć importu')
     }
   }
+
+  // Pliki przekazane z okienka „Dodaj dokument” (ZIP z fakturami): czytamy od razu
+  useEffect(() => {
+    const files = takePendingImport()
+    if (files.length) onFiles(files)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const toAdd = check ? Object.values(check).reduce((s, r) => s + (r?.added ?? 0) + (r?.updated ?? 0), 0) : 0
 

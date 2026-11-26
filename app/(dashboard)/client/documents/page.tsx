@@ -64,6 +64,7 @@ import { DocumentLinksDialog, money, type DocRecord, type PaymentInfo } from '@/
 import { useRouter } from 'next/navigation'
 import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, type PdfPreview } from '@/components/bank/statement-import'
 import { formatDate } from '@/lib/utils'
+import { handOverToImport, IMPORT_PATH, isZipFile } from '@/lib/import/pending-files'
 import { toast } from 'sonner'
 
 interface Document {
@@ -579,6 +580,13 @@ export default function ClientDocumentsPage() {
   const handleFileSelect = (files: FileList | null) => {
     if (!files) return
     const list = Array.from(files)
+    // ZIP z fakturami (np. „Pobierz ZIP” z fakturowo.pl) to historia faktur: otwieramy import z innego programu
+    if (list.some(isZipFile)) {
+      handOverToImport(list.filter(f => isZipFile(f) || /\.pdf$/i.test(f.name)))
+      toast.info('ZIP z fakturami otwieram w imporcie historii faktur')
+      router.push(IMPORT_PATH)
+      return
+    }
     setUploadedFiles(list)
     // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”, „Zestawienie operacji…”) od razu ustawiają rodzaj
     // „Wyciąg bankowy”. Rodzaju wybranego przez użytkownika nigdy nie zmieniamy z powrotem.
@@ -1381,7 +1389,7 @@ export default function ClientDocumentsPage() {
               <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
               <p className="font-medium">{isNote ? 'Załącz plik (opcjonalnie)' : 'Kliknij aby wybrać pliki'}</p>
               <p className="text-sm text-muted-foreground">
-                {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 15 MB)'}
+                {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 15 MB). ZIP z fakturami z innego programu otworzymy w imporcie historii.'}
               </p>
               <input
                 id="fileInput"
@@ -1389,7 +1397,7 @@ export default function ClientDocumentsPage() {
                 multiple={!isNote}
                 hidden
                 onChange={(e) => handleFileSelect(e.target.files)}
-                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.sta,.mt940,.940,.xml,.exp"
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.sta,.mt940,.940,.xml,.exp,.zip"
               />
             </div>
 

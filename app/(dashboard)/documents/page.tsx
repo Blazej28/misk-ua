@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { handOverToImport, IMPORT_PATH, isZipFile } from '@/lib/import/pending-files'
 import {
   FolderOpen,
   Plus,
@@ -96,7 +97,7 @@ const statusColors: Record<DocumentStatus, string> = {
 const MAX_FILE_SIZE = 15 * 1024 * 1024
 
 // Allowed file extensions and MIME types
-const ALLOWED_EXTENSIONS = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv'
+const ALLOWED_EXTENSIONS = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv,.zip'
 const ALLOWED_MIME_TYPES = [
   'application/pdf',
   'image/jpeg',
@@ -196,6 +197,12 @@ export default function DocumentsPage() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     setFileError(null)
+    // ZIP z fakturami (np. „Pobierz ZIP” z fakturowo.pl) to historia faktur: otwieramy import z innego programu
+    if (file && isZipFile(file)) {
+      handOverToImport([file])
+      router.push(IMPORT_PATH)
+      return
+    }
     
     if (!file) {
       setSelectedFile(null)
