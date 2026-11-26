@@ -3,7 +3,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { decodeStatement, parseStatement } from '@/lib/bank/parse'
 import { sanitizeTx, PDF_MAX_TX } from '@/lib/bank/pdf'
 import { saveStatement } from '@/lib/bank/save'
-import { accountKey, assignKeys, existingKeys, fileHash, nearDuplicates, previousUpload } from '@/lib/bank/dedupe'
+import { accountKey, fileHash, findExisting, groupKey, previousUpload } from '@/lib/bank/dedupe'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +15,7 @@ export const maxDuration = 60
  *  - JSON: { company_id, bank_account_id?, file_name, file_hash?, account?, transactions[], exclude?: number[], auto? }
  *    — zatwierdzenie podglądu wyciągu PDF. transactions to cała lista z podglądu (także odznaczone wiersze),
  *    a exclude to indeksy odznaczonych — dzięki temu klucze duplikatów są takie same jak w podglądzie.
- * Duplikaty (ten sam rachunek, data, kwota, waluta) są pomijane przez bazę — patrz lib/bank/dedupe.ts.
+ * Operacje, które już są w bazie, są pomijane — patrz lib/bank/dedupe.ts (findExisting).
  */
 export async function POST(request: NextRequest) {
   if ((request.headers.get('content-type') ?? '').includes('application/json')) return importConfirmedPdf(request)
@@ -45,12 +45,11 @@ export async function POST(request: NextRequest) {
   const bankAccountId = String(form.get('bank_account_id') ?? '') || null
   const { data: accounts } = await supabase.from('company_bank_accounts').select('id, account_number').eq('company_id', companyId)
   const acc = accountKey(parsed.account, (accounts ?? []).find(a => a.id === bankAccountId)?.account_number)
-  const keys = assignKeys(acc, parsed.transactions)
-  const have = await existingKeys(supabase, companyId, keys).catch(() => new Set<string>())
-  const fromHistory = await nearDuplicates(supabase, companyId, acc, parsed.transactions, keys, have, { onlyHistory: true }).catch(() => new Set<number>())
-  if (fromHistory.size === parsed.transactions.length) {
-    return NextResponse.json({ error: 'Wszystkie operacje z tego wyciągu są już zapisane (z historii rachunku).' }, { status: 400 })
+  const found = await findExisting(supabase, companyId, acc, parsed.transactions, { near: 'history' })
+  if (found.dup.size === parsed.transactions.length) {
+    return NextResponse.json({ error: 'Wszystkie operacje z tego wyciągu są już zapisane.' }, { status: 400 })
   }
+  const fromHistory = found.otherDate
   const r = await saveStatement({
     companyId,
     userId: g.user.id,
@@ -59,14 +58,15 @@ export async function POST(request: NextRequest) {
     account: parsed.account,
     bankAccountId,
     transactions: parsed.transactions,
-    exclude: fromHistory,
+    exclude: found.dup,
+    keys: found.keys,
     auto: form.get('auto') !== '0',
     fileHash: hash,
   })
   if (r.error !== undefined) return dbError(r.error)
   const again = [
     ...(before ? [`Ten sam plik był już wgrany ${before}. Operacje, które już były, pominięto.`] : []),
-    ...(fromHistory.size ? [`${fromHistory.size} operacji było już zapisanych z historii rachunku (z datą różniącą się o kilka dni) — pominięto je.`] : []),
+    ...(found.dup.size ? [`${found.dup.size} operacji już było w systemie — pominięto je${fromHistory.size ? ` (${fromHistory.size} z nich z inną datą, np. z historii rachunku)` : ''}.`] : []),
   ]
   const warnings = [...again, ...parsed.warnings, ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
   return NextResponse.json({ ...r.result, warnings })
@@ -99,6 +99,14 @@ async function importConfirmedPdf(request: NextRequest) {
   })
   if (transactions.length === exclude.size) return NextResponse.json({ error: 'Żadna zaznaczona operacja nie ma poprawnej daty i kwoty' }, { status: 400 })
   const hash = typeof body.file_hash === 'string' && /^[0-9a-f]{64}$/.test(body.file_hash) ? body.file_hash : null
+  // Klucze jak w podglądzie: zaznaczone operacje bez pary dostają wolny numer w grupie. Zaznaczona ręcznie operacja,
+  // którą podgląd uznał za zapisaną, też dostaje nowy klucz — użytkownik zdecydował, że to osobna operacja.
+  const supabase = createServiceRoleClient()
+  const { data: accounts } = await supabase.from('company_bank_accounts').select('id, account_number').eq('company_id', companyId)
+  const selected = typeof body.bank_account_id === 'string' ? body.bank_account_id : ''
+  const acc = accountKey(typeof body.account === 'string' ? body.account : null, (accounts ?? []).find(a => a.id === selected)?.account_number)
+  const found = await findExisting(supabase, companyId, acc, transactions, { near: body.source === 'history' ? 'all' : 'history' }).catch(() => null)
+  const keys = found ? freshKeysForForced(acc, transactions, found, exclude) : undefined
   const r = await saveStatement({
     companyId,
     userId: g.user.id,
@@ -108,10 +116,26 @@ async function importConfirmedPdf(request: NextRequest) {
     bankAccountId: typeof body.bank_account_id === 'string' && body.bank_account_id ? body.bank_account_id : null,
     transactions,
     exclude,
+    keys,
     auto: body.auto !== false,
     fileHash: hash,
   })
   if (r.error !== undefined) return dbError(r.error)
   const warnings = [...(skipped ? [`Pominięto ${skipped} niepoprawnych wierszy`] : []), ...((r.result.warnings as string[]) ?? [])].slice(0, 10)
   return NextResponse.json({ ...r.result, warnings })
+}
+
+/** Zaznaczone operacje, które mają parę w bazie, dostają kolejny wolny numer w grupie zamiast klucza zapisanej operacji. */
+function freshKeysForForced(acc: string, txs: { booking_date: string; amount: number; currency: string }[], found: { dup: Set<number>; keys: string[] }, exclude: Set<number>) {
+  const keys = [...found.keys]
+  const taken = new Set(keys)
+  txs.forEach((t, i) => {
+    if (exclude.has(i) || !found.dup.has(i)) return
+    const g = groupKey(acc, t)
+    let n = 1
+    while (taken.has(`${g}#${n}`)) n++
+    keys[i] = `${g}#${n}`
+    taken.add(keys[i])
+  })
+  return keys
 }

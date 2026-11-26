@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { checkPdf, parsePdfStatement, PdfUserError, PDF_MAX_BYTES } from '@/lib/bank/pdf'
-import { accountKey, assignKeys, existingKeys, fileHash, nearDuplicates, previousUpload, similarExisting } from '@/lib/bank/dedupe'
+import { accountKey, fileHash, findExisting, previousUpload } from '@/lib/bank/dedupe'
 import { checkDates, dateWarnings, periodFromFileName } from '@/lib/bank/dates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -12,7 +12,7 @@ export const maxDuration = 300
  * POST /api/invoicing/bank/pdf-preview (multipart: file, company_id, bank_account_id?)
  * Odczytuje operacje z wyciągu PDF i zwraca je do podglądu. Niczego nie zapisuje w bazie;
  * zapis następuje dopiero po zatwierdzeniu w /api/invoicing/bank/import (JSON).
- * Operacje, które już są w bazie (ten sam rachunek, data, kwota, waluta), mają duplicate=true.
+ * Operacje, które już są w bazie (ten sam rachunek, data, kwota, waluta i zgodny opis — lib/bank/dedupe.ts), mają duplicate=true.
  */
 export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null)
@@ -42,19 +42,16 @@ export async function POST(request: NextRequest) {
     const selected = String(form.get('bank_account_id') ?? '')
     const { data: accounts } = await supabase.from('company_bank_accounts').select('id, account_number').eq('company_id', companyId)
     const acc = accountKey(preview.account, (accounts ?? []).find(a => a.id === selected)?.account_number)
-    const keys = assignKeys(acc, preview.transactions)
-    const have = await existingKeys(supabase, companyId, keys).catch(() => new Set<string>())
     const hash = fileHash(buf)
     const before = await previousUpload(supabase, companyId, hash)
-    // Ta sama operacja zapisana wcześniej z inną datą (pomyłka odczytu roku albo dnia/miesiąca)
-    const similar = await similarExisting(supabase, companyId, acc, preview.transactions, have, keys).catch(() => new Set<number>())
-    // Ta sama operacja z historii rachunku i z wyciągu z datą przesuniętą o kilka dni (data operacji / waluty)
-    const near = await nearDuplicates(supabase, companyId, acc, preview.transactions, keys, have, { onlyHistory: preview.source !== 'history' }).catch(
-      () => new Set<number>(),
+    // Parowanie z zapisanymi operacjami: ta sama grupa (z rozróżnieniem po opisie i numerze referencyjnym), pomyłki odczytu daty
+    // i daty przesunięte o kilka dni między historią rachunku a wyciągiem (lib/bank/dedupe.ts)
+    const found = await findExisting(supabase, companyId, acc, preview.transactions, { near: preview.source === 'history' ? 'all' : 'history' }).catch(
+      () => ({ dup: new Set<number>(), otherDate: new Set<number>() }),
     )
-    for (const i of near) similar.add(i)
+    const similar = found.otherDate
     // Identyczny plik był już wgrany: wszystko z niego jest w systemie (różnice to tylko pomyłki ponownego odczytu)
-    const transactions = preview.transactions.map((t, i) => ({ ...t, duplicate: !!before || have.has(keys[i]) || similar.has(i) }))
+    const transactions = preview.transactions.map((t, i) => ({ ...t, duplicate: !!before || found.dup.has(i) }))
     const dup = transactions.filter(t => t.duplicate).length
     const warnings = [
       ...(before ? [`Ten plik był już wgrany ${before} — wszystkie operacje są odznaczone, żeby nie zapisać ich drugi raz.`] : []),

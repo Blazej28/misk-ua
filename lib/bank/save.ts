@@ -25,6 +25,8 @@ export async function saveStatement(opts: {
   fileHash?: string | null
   /** Indeksy operacji, których użytkownik nie chce zapisać (odznaczone w podglądzie). Klucze liczone są z całej listy. */
   exclude?: Set<number>
+  /** Klucze duplikatów z findExisting (lib/bank/dedupe.ts); bez nich — numer kolejny w pliku (assignKeys). */
+  keys?: string[]
 }): Promise<{ error: string } | { error?: undefined; result: Record<string, unknown> }> {
   const { companyId, transactions } = opts
   const supabase = createServiceRoleClient()
@@ -64,9 +66,9 @@ export async function saveStatement(opts: {
     .single()
   if (impErr) return { error: impErr.message }
 
-  // Klucz: rachunek + data + kwota + waluta + numer kolejny (lib/bank/dedupe.ts) — ponowne wgranie
-  // tego samego okresu w dowolnym formacie nie dubluje operacji, bo baza odrzuca istniejące klucze.
-  const keys = assignKeys(acc, transactions)
+  // Klucz: rachunek + data + kwota + waluta + numer kolejny (lib/bank/dedupe.ts). Nowe operacje mają wolny numer
+  // w grupie (findExisting), a baza i tak odrzuca istniejące klucze — ponowne wgranie nie dubluje operacji.
+  const keys = opts.keys?.length === transactions.length ? opts.keys : assignKeys(acc, transactions)
   const chosen = transactions.map((t, i) => ({ t, i })).filter(x => !opts.exclude?.has(x.i))
   if (!chosen.length) return { error: 'Brak operacji do zapisania' }
   const rows = chosen.map(({ t, i }) => {
