@@ -8,6 +8,9 @@ import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
+import { readCashReport, type CashReportReading } from '@/lib/cash-register/analyze'
+import { saveCashReports } from '@/lib/cash-register/server'
+import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 120
@@ -186,7 +189,34 @@ export async function POST(request: NextRequest) {
 
     // Czy dokument dotyczy tej firmy i czy to ZUS / urząd (plik czyta AI; notatka tylko po tekście)
     let analysis: DocumentAnalysis | null = null
-    if (file) {
+    // Raport z kasy fiskalnej: AI czyta okres, paragony i kwoty wg stawek (zamiast ogólnego odczytu dokumentu)
+    const isCash = documentType === 'cash_report'
+    let cashReading: CashReportReading | null = null
+    if (file && isCash) {
+      const { data: company } = await supabase.from('companies').select('nip').eq('id', companyId).maybeSingle()
+      cashReading = await readCashReport({
+        file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name },
+        companyNip: company?.nip ?? null,
+        companyId,
+      })
+      const t = totalsOf(mergeBreakdown(cashReading.reports.flatMap(r => r.vat_breakdown)))
+      const last = cashReading.reports.map(r => r.date_to).sort().pop() ?? null
+      analysis = {
+        verification: cashReading.ok && !cashReading.verifyNote ? 'ok' : 'to_verify',
+        note: cashReading.ok ? cashReading.verifyNote ?? 'Raport z kasy odczytany' : cashReading.error ?? 'Nie odczytano raportu',
+        kind: 'other',
+        companyRole: 'seller',
+        authority: null,
+        amount: t.gross || null,
+        currency: t.gross ? 'PLN' : null,
+        date: last,
+        counterparty: null,
+        counterpartyNip: null,
+        number: cashReading.reports[0]?.report_number ?? null,
+        confidence: null,
+        policy: null,
+      }
+    } else if (file) {
       const { data: company } = await supabase.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
       analysis = await analyzeDocument({
         file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type, name: file.name },
@@ -222,7 +252,7 @@ export async function POST(request: NextRequest) {
         file_size: file?.size ?? null,
         status: 'received',
         uploaded_by: __g.access.user.id,
-        month: month || (docDate ? docDate.slice(0, 7) : `${year}-${monthNum}`),
+        month: month || (docDate ? docDate.slice(0, 7) : analysis?.date && isCash ? analysis.date.slice(0, 7) : `${year}-${monthNum}`),
         project_id: projectId,
         // Puste pola uzupełnia odczyt AI (pomaga w podpowiedziach płatności)
         amount: finalAmount,
@@ -300,10 +330,35 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Sprzedaż z kasy: zapis raportów odczytanych ze skanu
+      let cashResult: { saved: number; duplicates: number; gross: number; months: string[]; error: string | null } | null = null
+      if (isCash && insertedDocument) {
+        if (cashReading?.ok) {
+          const r = await saveCashReports({
+            companyId: companyId!,
+            inputs: cashReading.reports,
+            documentId: insertedDocument.id,
+            source: 'ai',
+            userId: __g.access.user.id,
+            verifyNote: cashReading.verifyNote,
+          }).catch(e => ({ saved: [], duplicates: 0, errors: [(e as Error).message], ready: true }))
+          cashResult = {
+            saved: r.saved.length,
+            duplicates: r.duplicates,
+            gross: Math.round(r.saved.reduce((s, x) => s + x.gross_total, 0) * 100) / 100,
+            months: [...new Set(r.saved.map(x => x.period_month))].sort(),
+            error: r.errors[0] ?? null,
+          }
+        } else {
+          cashResult = { saved: 0, duplicates: 0, gross: 0, months: [], error: cashReading?.error ?? 'Nie odczytano raportu' }
+        }
+      }
+
       // Informacja podatkowa od księgowej (PDF, dowolny wybrany typ): zobowiązania, „Do zapłaty”, dopasowanie przelewów
       let taxInfo: { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null = null
       if (
         file &&
+        !isCash &&
         insertedDocument &&
         __g.access.permissions.includes('finance') &&
         looksLikeTaxInfo({ mime: file.type, kind: analysis?.kind, authority: taxAuthority, texts: [file.name, documentName, description] })
@@ -328,6 +383,7 @@ export async function POST(request: NextRequest) {
         taxInfo,
         warning: policyWarning,
         policyMessage,
+        cash: cashResult,
         message: 'Dokument został dodany.'
       })
       

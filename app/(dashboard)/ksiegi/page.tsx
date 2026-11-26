@@ -40,6 +40,7 @@ const num = (s: string) => {
 }
 const KPIR_SOURCE_LABELS: Record<KpirSource, string> = {
   sprzedaz: 'Faktura sprzedaży',
+  kasa: 'Sprzedaż z kasy',
   ksef_sprzedaz: 'Sprzedaż z KSeF',
   ksef_zakup: 'Zakup z KSeF',
   dokument: 'Dokument',

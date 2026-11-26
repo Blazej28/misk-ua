@@ -2,10 +2,13 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { cleanNip } from '@/lib/invoicing/validators'
 import { faSummary, round2 } from './fa-summary'
+import { loadCashReports } from '@/lib/cash-register/server'
+import { CASH_REPORT_TYPE_LABEL, type CashRate } from '@/lib/cash-register/core'
 
 /**
  * Rejestry (ewidencje) VAT sprzedaży i zakupów za miesiąc — źródło dla JPK_V7M/K.
- * Sprzedaż: faktury wystawione w aplikacji + faktury sprzedaży pobrane z KSeF (wystawione poza aplikacją).
+ * Sprzedaż: faktury wystawione w aplikacji + faktury sprzedaży pobrane z KSeF (wystawione poza aplikacją)
+ * + sprzedaż z kasy fiskalnej (raporty miesięczne / dobowe, dokument RO).
  * Zakupy: faktury z KSeF zaksięgowane jako koszt (z odliczeniem VAT wg kategorii KPiR).
  */
 
@@ -13,7 +16,7 @@ export type TaxDateBasis = 'sale' | 'issue'
 
 export interface VatRow {
   lp: number
-  source: 'app' | 'ksef'
+  source: 'app' | 'ksef' | 'kasa'
   id: string
   doc_number: string
   issue_date: string
@@ -221,6 +224,43 @@ export async function buildVatRegister(
       if ((r.currency ?? 'PLN') !== 'PLN') row.warnings.push('Faktura walutowa bez XML — kwoty mogą nie być w PLN')
     }
     sales.push(row)
+  }
+
+  // ---------- Sprzedaż z kasy fiskalnej (raporty, dokument RO) ----------
+  // Raport należy do miesiąca, w którym jest dzień sprzedaży (data końca raportu)
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`
+  const { reports: cash } = await loadCashReports(companyId, { fromMonth: monthKey, toMonth: monthKey }).catch(() => ({ reports: [] }))
+  for (const c of [...cash].sort((a, b) => a.date_from.localeCompare(b.date_from))) {
+    const row: VatRow = {
+      lp: 0,
+      source: 'kasa',
+      id: c.id,
+      doc_number: [c.report_number || `Raport ${c.date_from === c.date_to ? c.date_to : `${c.date_from} – ${c.date_to}`}`, c.register_number ? `kasa ${c.register_number}` : null]
+        .filter(Boolean)
+        .join(', '),
+      issue_date: c.date_to,
+      other_date: null,
+      ksef_number: null,
+      mark: 'DI',
+      country: null,
+      counterparty_id: 'BRAK',
+      counterparty_name: `Sprzedaż z kasy rejestrującej (${CASH_REPORT_TYPE_LABEL[c.report_type]})`,
+      doc_type: 'RO',
+      gtu: [],
+      k: {},
+      warnings: [],
+    }
+    const K: Record<CashRate, { net: string; vat?: string }> = { '23': { net: 'K_19', vat: 'K_20' }, '8': { net: 'K_17', vat: 'K_18' }, '5': { net: 'K_15', vat: 'K_16' }, '0': { net: 'K_13' }, zw: { net: 'K_10' } }
+    for (const l of c.vat_breakdown) {
+      const map = K[l.rate]
+      add(row.k, map.net, l.net)
+      if (map.vat) add(row.k, map.vat, l.vat)
+    }
+    if (c.status === 'to_verify') row.warnings.push(`Sprzedaż z kasy do sprawdzenia${c.verification_note ? `: ${c.verification_note}` : ''}`)
+    sales.push(row)
+  }
+  if (cash.length && sales.some(r => r.source !== 'kasa' && r.counterparty_id === 'BRAK')) {
+    warnings.push('Jest sprzedaż z kasy i faktury dla osób bez NIP. Faktury wystawione do paragonów są już w raporcie z kasy: księgowa powinna je wykazać jako FP albo odjąć, żeby nie liczyć sprzedaży dwa razy.')
   }
 
   // ---------- Zakupy: faktury z KSeF zaksięgowane jako koszt ----------

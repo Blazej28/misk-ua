@@ -74,6 +74,8 @@ type MonthSummary = {
     vat: number
     gross: number
     recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
+    /** Sprzedaż z kasy fiskalnej w tym miesiącu (wliczona w net / vat / gross) */
+    cash?: { reports: number; receipts: number; net: number; vat: number; gross: number; toVerify: number }
   }
   purchases: {
     count: number
@@ -370,7 +372,9 @@ export default function ClientDashboard() {
               <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
-                <p className="text-xs text-white/55">{data?.sales.count ?? 0} faktur (aplikacja i KSeF)</p>
+                <p className="text-xs text-white/55">
+                  {data?.sales.count ?? 0} faktur{data?.sales.cash?.reports ? ` + kasa ${pln(data.sales.cash.gross)} brutto` : ' (aplikacja i KSeF)'}
+                </p>
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.sales.gross ?? 0)}</p>
               </div>
               )}

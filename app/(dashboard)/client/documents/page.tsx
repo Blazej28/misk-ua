@@ -123,7 +123,8 @@ interface DocumentRow {
 /** Rodzaje dokumentów do wyboru przy dodawaniu. */
 const DOC_KINDS: { value: string; label: string }[] = [
   { value: 'invoice', label: 'Faktura (spoza KSeF)' },
-  { value: 'receipt', label: 'Paragon' },
+  { value: 'receipt', label: 'Paragon (zakup)' },
+  { value: 'cash_report', label: 'Sprzedaż z kasy fiskalnej (raport miesięczny lub dobowe)' },
   { value: 'policy', label: 'Polisa ubezpieczeniowa' },
   { value: 'note', label: 'Notatka' },
   { value: 'contract', label: 'Umowa' },
@@ -671,6 +672,14 @@ export default function ClientDocumentsPage() {
       toast.info(data.message, { duration: 12000 })
       return
     }
+    const cash = data.cash as { saved: number; duplicates: number; gross: number; months: string[]; error: string | null } | null | undefined
+    if (cash) {
+      const where = cash.months.map(m => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')
+      if (cash.saved) toast.success(`${d?.file_name ?? 'Raport'}: sprzedaż z kasy ${money(cash.gross, 'PLN')} za ${where}. Sprawdź kwoty w Faktury → Sprzedaż.`, { duration: 10000 })
+      if (cash.duplicates) toast.info(`${d?.file_name ?? 'Raport'}: ${cash.duplicates === 1 ? 'ten raport już był zapisany' : `${cash.duplicates} raporty już były zapisane`}, nie dodano drugi raz.`)
+      if (cash.error) toast.warning(`${d?.file_name ?? 'Raport'}: ${cash.error} Skan jest w dokumentach, kwoty dodasz w Faktury → Sprzedaż → Sprzedaż z kasy.`, { duration: 12000 })
+      return
+    }
     if (ti?.items?.length) {
       toast.success(
         `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej, jest w „Moje dokumenty” i w „Podatki i ZUS”. Do zapłaty: ${ti.items
@@ -685,6 +694,7 @@ export default function ClientDocumentsPage() {
   const isNote = docKind === 'note'
   const multiFile = uploadedFiles.length > 1
   const isStatement = docKind === 'bank_statement'
+  const isCash = docKind === 'cash_report'
   const canSubmit = uploadedFiles.length > 0 || (isNote && (meta.name.trim() || meta.description.trim()))
 
   const handleUpload = async () => {
@@ -1431,7 +1441,13 @@ export default function ClientDocumentsPage() {
                     <Input value={meta.name} maxLength={200} onChange={e => setMetaField('name', e.target.value)} />
                   </div>
                   )}
-                  {!isNote && !multiFile && (
+                  {isCash && (
+                    <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground sm:col-span-2">
+                      Zdjęcie albo PDF raportu miesięcznego z kasy, raportów dobowych (może być kilka na jednym zdjęciu albo kilka plików) lub zestawienia paragonów z programu kasowego.
+                      Odczytamy okres, liczbę paragonów i sprzedaż netto, VAT i brutto w każdej stawce. Wynik trafi do sprzedaży za ten miesiąc i zobaczy go księgowa.
+                    </p>
+                  )}
+                  {!isNote && !isCash && !multiFile && (
                     <>
                       <div className="space-y-1">
                         <label className="text-xs text-muted-foreground">Kwota brutto</label>

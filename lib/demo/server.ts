@@ -4,6 +4,7 @@ import { calcInvoice } from '@/lib/invoicing/calc'
 import { DEMO_DATA, type DemoDataset, type DemoLine } from './data'
 import { DEMO_INFO, DEMO_TTL_DAYS, type DemoKind } from './kinds'
 import { DEMO_LOGOS } from './logos'
+import { prepareCashReport, type CashRate } from '@/lib/cash-register/core'
 
 /**
  * Tworzenie, reset i usuwanie firm demo. Każda osoba dostaje własną kopię firmy demo,
@@ -774,6 +775,35 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     }),
   )
 
+  // Sprzedaż z kasy fiskalnej: raporty miesięczne za poprzednie miesiące i dobowe z bieżącego
+  const cashRows: Record<string, unknown>[] = []
+  const thisMonth = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`
+  for (const c of ds.cashReports ?? []) {
+    let from: string
+    let to: string
+    if (c.monthsAgo) {
+      const d = new Date(base.getFullYear(), base.getMonth() - c.monthsAgo, 1)
+      const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      from = `${m}-01`
+      to = `${m}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')}`
+    } else {
+      from = to = day(c.daysAgo ?? 1, base)
+      if (!from.startsWith(thisMonth)) continue
+    }
+    const p = prepareCashReport({
+      report_type: c.monthsAgo ? 'monthly' : 'daily',
+      date_from: from,
+      date_to: to,
+      register_number: c.register ?? null,
+      report_number: c.monthsAgo ? `Raport miesięczny ${from.slice(5, 7)}/${from.slice(0, 4)}` : `Raport dobowy ${to}`,
+      receipts_count: c.receipts,
+      vat_breakdown: (Object.entries(c.gross) as [CashRate, number][]).map(([rate, gross]) => ({ rate, gross })),
+    })
+    if ('error' in p) continue
+    cashRows.push({ id: uuid(), company_id: companyId, ...p.report, source: 'demo', created_by: userId })
+  }
+  await insert(supabase, 'cash_register_reports', cashRows).catch(e => console.error((e as Error).message))
+
   // Zobowiązania podatkowe: VAT i ZUS za dwa poprzednie miesiące
   const obligations: Record<string, unknown>[] = []
   for (let k = 2; k >= 1; k--) {
@@ -781,7 +811,9 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1)
     const nm = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`
-    const salesVat = invoiceRows.filter(r => String(r.issue_date).startsWith(month) && r.status === 'issued').reduce((s, r) => s + Number(r.vat_total), 0)
+    const salesVat =
+      invoiceRows.filter(r => String(r.issue_date).startsWith(month) && r.status === 'issued').reduce((s, r) => s + Number(r.vat_total), 0) +
+      cashRows.filter(r => r.period_month === month).reduce((s, r) => s + Number(r.vat_total), 0)
     const costVat = purchaseRows.filter(r => String(r.issue_date).startsWith(month)).reduce((s, r) => s + Number(r.vat_amount), 0)
     const vatDue = Math.max(0, Math.round(salesVat - costVat))
     const paid = k === 2

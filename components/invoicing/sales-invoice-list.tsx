@@ -18,6 +18,7 @@ import { ListHeader, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -36,6 +37,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [ksef, setKsef] = useState('all')
   const [month, setMonth] = useState(currentMonth())
   const [unpaid, setUnpaid] = useState(false)
+  // Sprzedaż z kasy fiskalnej w wybranym miesiącu (wliczana do sprzedaży netto i VAT)
+  const [cash, setCash] = useState<CashTotals>({ count: 0, receipts: 0, net: 0, vat: 0, gross: 0 })
   // „Bez projektu” — faktury do ręcznego przypisania (link z powiadomienia: ?bez_projektu=1)
   const [noProject, setNoProject] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -276,12 +279,20 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
       <CollapsibleStats
         storageKey="sales"
-        summary={`${stats.count} faktur · ${money(stats.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
+        summary={`${stats.count} faktur${cash.count ? ' + kasa' : ''} · ${money(stats.net + cash.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
       >
         <StatGrid>
-          <StatCard label="Faktury" value={String(stats.count)} hint={stats.drafts ? `+ ${stats.drafts} szkic(e)` : undefined} />
-          <StatCard label="Sprzedaż netto" value={money(stats.net, 'PLN')} hint={`brutto ${money(stats.gross, 'PLN')}`} />
-          <StatCard label="VAT należny" value={money(stats.vat, 'PLN')} />
+          <StatCard
+            label="Faktury"
+            value={String(stats.count)}
+            hint={[stats.drafts ? `+ ${stats.drafts} szkic(e)` : null, cash.count ? `kasa: ${cash.receipts ? `${cash.receipts} paragonów` : `${cash.count} raport(y)`}` : null].filter(Boolean).join(' · ') || undefined}
+          />
+          <StatCard
+            label="Sprzedaż netto"
+            value={money(Math.round((stats.net + cash.net) * 100) / 100, 'PLN')}
+            hint={cash.count ? `w tym z kasy ${money(cash.net, 'PLN')}` : `brutto ${money(stats.gross, 'PLN')}`}
+          />
+          <StatCard label="VAT należny" value={money(Math.round((stats.vat + cash.vat) * 100) / 100, 'PLN')} hint={cash.count ? `w tym z kasy ${money(cash.vat, 'PLN')}` : undefined} />
           <StatCard
             label="Do zapłaty"
             value={money(stats.due, 'PLN')}
@@ -293,6 +304,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
         )}
       </CollapsibleStats>
+
+      <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />

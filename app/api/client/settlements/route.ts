@@ -1,3 +1,4 @@
+import { loadCashReports } from '@/lib/cash-register/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
     supabase.from('ksef_imported_invoices').select('issue_date, ksef_number').eq('company_id', companyId!).eq('subject_type', 'Subject1').neq('review_status', 'hidden').gte('issue_date', from).lte('issue_date', to),
   ])
 
+  const { reports: cash } = await loadCashReports(companyId!, { fromMonth: oldest, toMonth: now }).catch(() => ({ reports: [] }))
   const ownKsef = new Set((salesOwn.data ?? []).map(r => r.ksef_number).filter(Boolean))
   const sales = {
     data: [
@@ -56,6 +58,8 @@ export async function GET(request: NextRequest) {
       taxes_paid: tx.length > 0 && tx.every(t => t.status === 'paid'),
       taxes_overdue: tx.some(t => t.status === 'overdue'),
       sales_count: s.length,
+      cash_reports_count: cash.filter(c => c.period_month === month).length,
+      cash_gross: Math.round(cash.filter(c => c.period_month === month).reduce((t, c) => t + c.gross_total, 0) * 100) / 100,
       purchases_count: p.length,
     }
   })

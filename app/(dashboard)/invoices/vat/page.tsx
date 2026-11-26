@@ -478,10 +478,11 @@ function RegisterTable({
               <TableCell>{r.lp}</TableCell>
               <TableCell>
                 <div className="font-medium">
-                  {r.source === 'app' ? <Link href={`/invoices/sales/${r.id}`} className="hover:underline">{r.doc_number}</Link> : r.doc_number}
+                  {r.source === 'app' ? <Link href={`/invoices/sales/${r.id}`} className="hover:underline">{r.doc_number}</Link> : r.source === 'kasa' ? <Link href="/invoices?tab=sales#sprzedaz-z-kasy" className="hover:underline">{r.doc_number}</Link> : r.doc_number}
                 </div>
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
                   {r.mark === 'KSEF' ? 'KSeF' : r.mark}
+                  {r.doc_type && <span>· {r.doc_type}</span>}
                   {r.gtu.map(g => (
                     <Badge key={g} variant="outline" className="px-1 py-0 text-[10px]">
                       {g}

@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 // Rodzaje z „Moje dokumenty” oraz te, których używa strona Dokumenty (biuro)
 export const DOCUMENT_TYPES = [
   'invoice', 'receipt', 'policy', 'note', 'contract', 'other',
-  'sales_invoice', 'cost_invoice', 'zus_transfer', 'tax_transfer', 'bank_statement', 'unreadable', 'non_accounting',
+  'sales_invoice', 'cost_invoice', 'cash_report', 'zus_transfer', 'tax_transfer', 'bank_statement', 'unreadable', 'non_accounting',
 ] as const
 export type DocumentType = (typeof DOCUMENT_TYPES)[number]
 

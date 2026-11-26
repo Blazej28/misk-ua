@@ -579,6 +579,7 @@ export type DocumentType =
   | 'sales_invoice'         // faktura sprzedaży
   | 'cost_invoice'          // faktura kosztowa
   | 'receipt'               // paragon
+  | 'cash_report'           // raport z kasy fiskalnej (sprzedaż z kasy)
   | 'zus_transfer'          // potwierdzenie przelewu ZUS
   | 'tax_transfer'          // potwierdzenie przelewu podatku
   | 'bank_statement'        // wyciąg bankowy
@@ -604,6 +605,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   sales_invoice: 'Faktura sprzedaży',
   cost_invoice: 'Faktura kosztowa',
   receipt: 'Paragon',
+  cash_report: 'Raport z kasy fiskalnej',
   zus_transfer: 'Przelew ZUS',
   tax_transfer: 'Przelew podatku',
   bank_statement: 'Wyciąg bankowy',

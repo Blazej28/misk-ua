@@ -950,6 +950,7 @@ export const documentTypeLabels: Record<string, string> = {
   sales_invoice: 'Faktura sprzedaży',
   cost_invoice: 'Faktura kosztowa',
   receipt: 'Paragon',
+  cash_report: 'Raport z kasy fiskalnej',
   zus_transfer: 'Przelew ZUS',
   tax_transfer: 'Przelew podatku',
   bank_statement: 'Wyciąg bankowy',

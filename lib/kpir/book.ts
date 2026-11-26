@@ -1,3 +1,4 @@
+import { loadCashReports } from '@/lib/cash-register/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { cleanNip } from '@/lib/invoicing/validators'
 import { isMissingTable } from '@/lib/db-missing'
@@ -16,10 +17,11 @@ import { loadAssets, monthlyDepreciation } from '@/lib/assets/server'
  * Numer Lp nadajemy po dacie zdarzenia, w kolejności dokumentów.
  */
 
-export type KpirSource = 'sprzedaz' | 'ksef_sprzedaz' | 'ksef_zakup' | 'dokument' | 'place' | 'amortyzacja' | 'reczny'
+export type KpirSource = 'sprzedaz' | 'kasa' | 'ksef_sprzedaz' | 'ksef_zakup' | 'dokument' | 'place' | 'amortyzacja' | 'reczny'
 
 export const KPIR_SOURCE_LABELS: Record<KpirSource, string> = {
   sprzedaz: 'Faktura sprzedaży',
+  kasa: 'Sprzedaż z kasy',
   ksef_sprzedaz: 'Sprzedaż z KSeF',
   ksef_zakup: 'Zakup z KSeF',
   dokument: 'Dokument',
@@ -280,6 +282,24 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
     })
     if (s.currency && s.currency !== 'PLN' && !rate) row.warnings.push('Brak kursu waluty')
     if (s.kind === 'ROZ') row.warnings.push('Faktura rozliczająca zaliczki: sprawdź, czy przychód obejmuje całą wartość sprzedaży')
+    rows.push(row)
+  }
+
+  // ---------- Sprzedaż z kasy fiskalnej (raporty miesięczne / dobowe) ----------
+  const { reports: cash } = await loadCashReports(companyId, { fromMonth: `${year}-01`, toMonth: `${year}-12` }).catch(() => ({ reports: [] }))
+  for (const c of cash) {
+    if (!inYear(c.date_to)) continue
+    const row = emptyRow({
+      key: `kasa:${c.id}`,
+      date: c.date_to,
+      doc: c.report_number || (c.date_from === c.date_to ? `RD ${c.date_to}` : `RM ${c.period_month}`),
+      name: 'Sprzedaż z kasy rejestrującej',
+      address: company.address,
+      description: `Sprzedaż z kasy fiskalnej${c.receipts_count ? ` (${c.receipts_count} parag.)` : ''}`,
+      k7: r2(vatPayer ? c.net_total : c.gross_total),
+      source: 'kasa',
+    })
+    if (c.status === 'to_verify') row.warnings.push('Raport z kasy do sprawdzenia: porównaj kwoty z wydrukiem')
     rows.push(row)
   }
 

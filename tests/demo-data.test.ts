@@ -31,6 +31,9 @@ test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, p
     }
     const vehicleIds = new Set(rows('vehicles').map(v => v.id))
     if (!vehicleIds.size) problems.push(`${k}: brak aut firmowych`)
+    const cash = rows('cash_register_reports')
+    if (k !== 'budowlana' && !cash.some(c => c.report_type === 'monthly')) problems.push(`${k}: brak sprzedaży z kasy`)
+    for (const c of cash) if (c.status !== 'ok' || c.gross_total <= 0) problems.push(`${k} kasa ${c.date_from}: ${c.verification_note ?? 'zła kwota'}`)
     const policies = rows('insurance_policies')
     if (!policies.some(p => p.policy_type === 'oc_firm')) problems.push(`${k}: brak polisy OC firmy`)
     if (!policies.some(p => p.vehicle_id && vehicleIds.has(p.vehicle_id))) problems.push(`${k}: brak polisy auta`)

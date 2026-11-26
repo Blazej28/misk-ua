@@ -1,3 +1,5 @@
+import { loadCashReports } from '@/lib/cash-register/server'
+import { sumCashReports } from '@/lib/cash-register/core'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
@@ -113,6 +115,9 @@ export async function GET(request: NextRequest) {
       .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, currency: r.currency || 'PLN', source: 'ksef' as const })),
   ].sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
+  // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
+  const cashReports = access.invoices ? (await loadCashReports(companyId!, { fromMonth: month, toMonth: month }).catch(() => ({ reports: [] }))).reports : []
+  const cash = sumCashReports(cashReports)
   const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
 
   const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [] }
@@ -127,10 +132,11 @@ export async function GET(request: NextRequest) {
     sales: access.invoices
       ? {
           count: sales.length,
-          net: sum(issuedSales.map(s => s.net_total)),
-          vat: sum(issuedSales.map(s => s.vat_total)),
-          gross: sum(issuedSales.map(s => s.gross_total)),
+          net: sum([...issuedSales.map(s => s.net_total), cash.net]),
+          vat: sum([...issuedSales.map(s => s.vat_total), cash.vat]),
+          gross: sum([...issuedSales.map(s => s.gross_total), cash.gross]),
           recent: sales.slice(0, 3),
+          cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,
     purchases: access.documents

@@ -175,6 +175,21 @@ export interface DemoDataset {
   policies: DemoPolicy[]
   /** Wydatki bez faktur na wyciągu (ZUS, podatki, opłaty) */
   bankExtras: { daysAgo: number; amount: number; name: string; title: string }[]
+  /** Sprzedaż z kasy fiskalnej: raporty miesięczne (za poprzednie miesiące) i dobowe (bieżący miesiąc) */
+  cashReports?: DemoCashReport[]
+}
+
+/**
+ * Raport z kasy fiskalnej w demo. monthsAgo = raport miesięczny za cały miesiąc (1 = poprzedni),
+ * daysAgo = raport dobowy (tylko dni bieżącego miesiąca, żeby nie dublować raportu miesięcznego).
+ */
+export interface DemoCashReport {
+  monthsAgo?: number
+  daysAgo?: number
+  receipts: number
+  /** Sprzedaż brutto wg stawek */
+  gross: Partial<Record<'23' | '8' | '5' | '0' | 'zw', number>>
+  register?: string
 }
 
 /** NIP z prefiksem 000 i poprawną sumą kontrolną (fikcyjny, nie należy do żadnej firmy). */
@@ -496,6 +511,15 @@ const auto: DemoDataset = {
     { daysAgo: 20, amount: 6021.5, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
     { daysAgo: 30, amount: -39, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
   ],
+  // Mycie i drobny detailing klientów prywatnych: paragony z kasy
+  cashReports: [
+    { monthsAgo: 3, receipts: 684, gross: { '23': 28740.0 }, register: 'BEB 21004417' },
+    { monthsAgo: 2, receipts: 731, gross: { '23': 31215.5 }, register: 'BEB 21004417' },
+    { monthsAgo: 1, receipts: 802, gross: { '23': 34480.0 }, register: 'BEB 21004417' },
+    { daysAgo: 3, receipts: 27, gross: { '23': 1185.0 }, register: 'BEB 21004417' },
+    { daysAgo: 2, receipts: 31, gross: { '23': 1342.0 }, register: 'BEB 21004417' },
+    { daysAgo: 1, receipts: 24, gross: { '23': 1020.0 }, register: 'BEB 21004417' },
+  ],
 }
 
 // ============================================================================
@@ -616,6 +640,15 @@ const kwiaciarnia: DemoDataset = {
     { daysAgo: 15, amount: 9135.2, name: 'Terminal płatniczy Demo', title: 'Rozliczenie płatności kartą' },
     { daysAgo: 40, amount: 5600, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
     { daysAgo: 10, amount: 6100, name: 'Wpłata gotówki', title: 'Wpłata utargu z kasy' },
+  ],
+  // Bukiety i kwiaty dla klientów w sklepie (8%), osłonki i papier (23%)
+  cashReports: [
+    { monthsAgo: 3, receipts: 596, gross: { '8': 33860.4, '23': 3120.0 }, register: 'CAO 19882301' },
+    { monthsAgo: 2, receipts: 642, gross: { '8': 36215.8, '23': 3384.5 }, register: 'CAO 19882301' },
+    { monthsAgo: 1, receipts: 711, gross: { '8': 41930.2, '23': 3962.0 }, register: 'CAO 19882301' },
+    { daysAgo: 3, receipts: 22, gross: { '8': 1384.0, '23': 105.0 }, register: 'CAO 19882301' },
+    { daysAgo: 2, receipts: 19, gross: { '8': 1176.5, '23': 70.0 }, register: 'CAO 19882301' },
+    { daysAgo: 1, receipts: 26, gross: { '8': 1652.0, '23': 140.0 }, register: 'CAO 19882301' },
   ],
 }
 

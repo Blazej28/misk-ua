@@ -44,6 +44,7 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
       'Oferta z numerem rejestracyjnym i VIN auta',
       'Protokół odbioru auta ze zdjęciami przed i po',
       'Cennik usług: mycie, detailing, oklejanie',
+      'Sprzedaż z kasy fiskalnej za mycie (raporty miesięczne i dobowe)',
       'Magazyn folii i chemii',
       'Faktury, wyciąg bankowy, podatki',
       'Polisa OC firmy i auto firmowe z polisą',
@@ -56,7 +57,7 @@ export const DEMO_INFO: Record<DemoKind, DemoKindInfo> = {
     companyName: 'Kwiaciarnia Demo Anna Zielińska',
     short: 'Bukiety, dekoracje ślubne i firmowe, abonamenty na kwiaty do biur, dostawy.',
     shows: [
-      'Sprzedaż z kasy i faktury dla firm',
+      'Sprzedaż z kasy fiskalnej (raporty miesięczne i dobowe) i faktury dla firm',
       'Oferta na dekorację ślubu lub eventu',
       'Faktury cykliczne za abonament kwiatowy dla biur',
       'Magazyn kwiatów ciętych, doniczek i akcesoriów',
