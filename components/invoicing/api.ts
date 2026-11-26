@@ -50,7 +50,7 @@ export interface SalesInvoiceListRow {
   converted_invoice_id?: string | null
   proforma_id?: string | null
   /** app: wystawiona w aplikacji; ksef: faktura sprzedaży pobrana z KSeF */
-  source?: 'app' | 'ksef'
+  source?: 'app' | 'ksef' | 'archive'
   /** Faktura z KSeF wystawiona poza MiSKA po włączeniu „Fakturuję tylko w MiSKA” */
   outside_app?: boolean
   project_id?: string | null
@@ -75,6 +75,7 @@ export const CREATED_VIA_LABEL: Record<string, string> = {
 /** Krótki opis „kto wystawił” do listy faktur, np. „Anna Nowak · z protokołu (MiSKA)”. */
 export function authorshipShort(r: SalesInvoiceListRow): string | null {
   if (r.source === 'ksef') return 'spoza aplikacji (pobrana z KSeF)'
+  if (r.source === 'archive') return 'z poprzedniego programu (import)'
   // Zawsze autor (kto utworzył); wystawiający tylko, gdy to ktoś inny
   const issuer = r.status !== 'draft' && r.issued_by_name && r.issued_by_name !== r.created_by_name ? `wystawił(a): ${r.issued_by_name}` : null
   const via = r.created_via && r.created_via !== 'app' ? CREATED_VIA_LABEL[r.created_via] ?? null : null

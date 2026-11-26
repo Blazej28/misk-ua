@@ -82,11 +82,28 @@ export async function GET(request: NextRequest) {
     const safe = text.replace(/[%,()]/g, ' ')
     kq = kq.or(`invoice_number.ilike.%${safe}%,buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
   }
-  const [{ data: kData, error: kErr }, { data: onlyApp }] = await Promise.all([
+  // Faktury przeniesione z poprzedniego programu (Archiwum): też na liście, z oznaczeniem „import”
+  let aq = supabase
+    .from('archived_invoices')
+    .select('id, invoice_type, number, issue_date, sale_date, due_date, counterparty_name, counterparty_nip, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, ksef_number, created_at')
+    .eq('company_id', companyId!)
+    .eq('kind', 'sale')
+    .order('issue_date', { ascending: false })
+    .limit(1000)
+  if (unpaid) aq = aq.in('payment_status', ['unpaid', 'partial'])
+  if (from) aq = aq.gte('issue_date', from)
+  if (to) aq = aq.lte('issue_date', to)
+  if (text) {
+    const safe = text.replace(/[%,()]/g, ' ')
+    aq = aq.or(`number.ilike.%${safe}%,counterparty_name.ilike.%${safe}%,counterparty_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
+  }
+  const [{ data: kData, error: kErr }, { data: aData, error: aErr }, { data: onlyApp }] = await Promise.all([
     kq,
+    aq,
     supabase.from('invoice_settings').select('only_this_app, only_this_app_since').eq('company_id', companyId!).maybeSingle(),
   ])
   if (kErr) return dbError(kErr.message)
+  if (aErr) return dbError(aErr.message)
   const onlySince = onlyApp?.only_this_app ? ((onlyApp.only_this_app_since as string | null) ?? null) : null
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const fromKsef = (kData ?? [])
@@ -117,7 +134,36 @@ export async function GET(request: NextRequest) {
       source: 'ksef' as const,
       outside_app: !!onlySince && String(r.issue_date ?? '') >= onlySince,
     }))
-  const all = [...own, ...fromKsef].sort((a, b) => {
+  // Archiwum bez duplikatów: pomijamy faktury, które już są na liście (ten sam numer KSeF albo numer faktury)
+  const listed = new Set([...own, ...fromKsef].flatMap(r => [r.ksef_number, r.number?.replace(/\s+/g, '').toUpperCase()]).filter(Boolean))
+  const fromArchive = (aData ?? [])
+    .filter(r => !(r.ksef_number && listed.has(r.ksef_number)) && !listed.has(String(r.number ?? '').replace(/\s+/g, '').toUpperCase()))
+    .map(r => ({
+      id: r.id,
+      kind: r.invoice_type || 'VAT',
+      status: 'issued',
+      number: r.number,
+      issue_date: r.issue_date,
+      sale_date: r.sale_date ?? null,
+      due_date: r.due_date ?? null,
+      buyer_name: r.counterparty_name,
+      buyer_nip: r.counterparty_nip,
+      buyer_tax_id: null,
+      currency: r.currency || 'PLN',
+      net_total: Number(r.net_amount ?? 0),
+      vat_total: Number(r.vat_amount ?? 0),
+      gross_total: Number(r.gross_amount ?? 0),
+      payment_status: (r.payment_status as string | null) ?? null,
+      paid_amount: Number(r.paid_amount ?? 0),
+      ksef_status: r.ksef_number ? 'accepted' : 'none',
+      ksef_number: r.ksef_number ?? null,
+      ksef_error: null,
+      corrected_invoice_id: null,
+      project_id: null,
+      created_at: r.created_at,
+      source: 'archive' as const,
+    }))
+  const all = [...own, ...fromKsef, ...fromArchive].sort((a, b) => {
     if (!a.number !== !b.number) return a.number ? 1 : -1 // szkice na górze
     const d = String(b.issue_date ?? '').localeCompare(String(a.issue_date ?? ''))
     if (d) return d

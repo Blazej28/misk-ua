@@ -94,7 +94,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     const real = rows.filter(r => r.status === 'issued' && r.kind !== 'PRO')
     const pln = real.filter(r => (r.currency || 'PLN') === 'PLN')
     const r2 = (n: number) => Math.round(n * 100) / 100
-    const left = (r: SalesInvoiceListRow) => (r.payment_status === 'paid' ? 0 : Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0)))
+    const left = (r: SalesInvoiceListRow) => (r.payment_status === 'paid' || !r.payment_status ? 0 : Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0)))
     const overdue = pln.filter(r => left(r) > 0 && r.due_date && r.due_date < today)
     return {
       count: real.length,
@@ -143,7 +143,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     return () => clearTimeout(t)
   }, [load])
 
-  const sendable = (r: SalesInvoiceListRow) => r.source !== 'ksef' && r.status === 'issued' && r.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
     setSelected(prev => {
       const n = new Set(prev)
@@ -153,7 +153,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     })
 
   const deletable = (r: SalesInvoiceListRow) =>
-    r.source !== 'ksef' && !['queued', 'sending', 'processing', 'accepted'].includes(r.ksef_status)
+    (r.source ?? 'app') === 'app' && !['queued', 'sending', 'processing', 'accepted'].includes(r.ksef_status)
   const remove = async (r: SalesInvoiceListRow) => {
     const msg =
       r.status === 'draft'
@@ -180,7 +180,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       if (!paid && r.payment_status === 'partial' && !window.confirm('Faktura ma wpłaty częściowe. Usunąć wszystkie ręcznie dodane wpłaty?')) return
       const res = await api<{ invoice: { payment_status: string; paid_amount: number } | null }>('/api/invoicing/payments/mark', {
         method: 'POST',
-        body: JSON.stringify({ source: r.source === 'ksef' ? 'ksef' : 'app', id: r.id, paid }),
+        body: JSON.stringify({ source: r.source ?? 'app', id: r.id, paid }),
       })
       const ps = res.invoice?.payment_status ?? (paid ? 'paid' : 'unpaid')
       setRows(prev =>
@@ -363,7 +363,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             <TableBody>
               {rows.map(r => {
                 const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
-                const href = r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`
+                const href =
+                  r.source === 'ksef'
+                    ? `/ksef/${r.id}`
+                    : r.source === 'archive'
+                      ? `/invoices?tab=archive&q=${encodeURIComponent(r.number ?? '')}`
+                      : `/invoices/sales/${r.id}`
                 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
                 const author = authorshipShort(r)
                 return (
@@ -388,6 +393,15 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                               z KSeF
                             </Badge>
                           )}
+                          {r.source === 'archive' && (
+                            <Badge
+                              variant="outline"
+                              className="border-violet-500/50 px-1.5 py-0 text-[10px] text-violet-700 dark:text-violet-400"
+                              title="Przeniesiona z poprzedniego programu (Archiwum)"
+                            >
+                              import
+                            </Badge>
+                          )}
                           {r.outside_app && (
                             <Badge
                               variant="outline"
@@ -403,7 +417,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                             </Badge>
                           )}
                       </div>
-                      {author && r.source !== 'ksef' && (
+                      {author && (r.source ?? 'app') === 'app' && (
                         <div
                           className="mt-0.5 truncate text-[11px] font-normal text-muted-foreground"
                           title={`Utworzył(a): ${author}`}
@@ -422,7 +436,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap text-right font-bold">{money(r.gross_total, r.currency)}</TableCell>
                     {projectsOn && (
                     <TableCell onClick={stop} className="w-[9rem] @min-[76rem]:w-[10.5rem]">
-                      {r.status === 'issued' && r.kind !== 'PRO' ? (
+                      {r.status === 'issued' && r.kind !== 'PRO' && r.source !== 'archive' ? (
                         <div className="w-[8.5rem] @min-[76rem]:w-[10rem]">
                           <ProjectSelect
                             compact
@@ -438,7 +452,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     </TableCell>
                     )}
                     <TableCell onClick={stop}>
-                      {r.status === 'issued' && (
+                      {r.status === 'issued' && (r.source !== 'archive' || r.payment_status) && (
                         <button
                           type="button"
                           onClick={() => togglePaid(r)}
@@ -454,10 +468,14 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           {r.payment_status === 'paid' ? 'zapłacona' : r.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
                         </button>
                       )}
-                      {r.status === 'issued' && r.payment_status !== 'paid' && <DueInfo row={r} />}
+                      {r.status === 'issued' && r.payment_status && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>
                     <TableCell>
-                      {r.status === 'issued' && r.kind !== 'PRO' ? (
+                      {r.source === 'archive' && !r.ksef_number ? (
+                        <Badge variant="outline" title="Faktura sprzed KSeF, przeniesiona z poprzedniego programu">
+                          sprzed KSeF
+                        </Badge>
+                      ) : r.status === 'issued' && r.kind !== 'PRO' ? (
                         <Badge
                           variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}
                           title={r.ksef_error ?? undefined}
@@ -469,7 +487,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       )}
                     </TableCell>
                     <TableCell onClick={stop} className="whitespace-nowrap">
-                      {r.status === 'issued' && (r.kind === 'VAT' || r.kind === 'UPR' || (r.kind === 'KOR' && r.corrected_invoice_id)) && (
+                      {r.status === 'issued' && r.source !== 'archive' && (r.kind === 'VAT' || r.kind === 'UPR' || (r.kind === 'KOR' && r.corrected_invoice_id)) && (
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" asChild>
                           <Link
                             href={`/invoices/new?korekta=${r.kind === 'KOR' ? r.corrected_invoice_id : r.id}`}

@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -67,7 +68,12 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<ArchivedInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [q, setQ] = useState('')
+  // Z listy sprzedaży: /invoices?tab=archive&q=<numer> otwiera tę fakturę
+  const urlQ = useSearchParams().get('q') ?? ''
+  const [q, setQ] = useState(urlQ)
+  useEffect(() => {
+    if (urlQ) setQ(urlQ)
+  }, [urlQ])
   const [year, setYear] = useState('all')
   const [open, setOpen] = useState<string | null>(null)
   const [pay, setPay] = useState('all')
@@ -85,6 +91,10 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
         const r = await api<{ invoices: ArchivedInvoice[] }>(`/api/invoicing/archive?${p}`)
         if (!cancelled) {
           setRows(r.invoices)
+          if (urlQ && q === urlQ) {
+            const hit = r.invoices.find(x => x.number === urlQ)
+            if (hit) setOpen(hit.id)
+          }
           setError(null)
         }
       } catch (e) {
@@ -97,7 +107,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
       cancelled = true
       clearTimeout(t)
     }
-  }, [companyId, q, year, pay, reload])
+  }, [companyId, q, year, pay, reload, urlQ])
 
   const years = useMemo(() => {
     const now = new Date().getFullYear()
