@@ -6,6 +6,7 @@ import { COMPANY } from '@/lib/company/info'
 import s from '@/components/public-site/site.module.css'
 import { PhoneActions } from '@/components/public-site/phone-actions'
 import { siteFonts } from '@/components/public-site/fonts'
+import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
 
 export const metadata: Metadata = {
   title: 'O nas – V TASK sp. z o.o. | Moja Super Księgowa',
@@ -195,7 +196,7 @@ export default function AboutPage() {
               </div>
               <div className={s.actions} style={{ marginTop: 0 }}>
                 <Link href="/welcome" className={s.btn}>Poznaj MiSKA →</Link>
-                <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>Cennik</Link>
+                <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link>
               </div>
             </article>
           </div>
@@ -267,7 +268,7 @@ export default function AboutPage() {
               <p className={s.label}>Na skróty</p>
               <ul>
                 <li><Link href="/welcome">MiSKA – strona główna</Link></li>
-                <li><Link href="/welcome#cennik">Cennik</Link></li>
+                <li><Link href="/welcome#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
                 <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>
               </ul>

@@ -14,6 +14,7 @@ import {
 } from '@/lib/visitor-chat/core'
 import { VISITOR_KNOWLEDGE } from '@/lib/visitor-chat/knowledge'
 import { PLAN_INFO } from '@/lib/personal/plans'
+import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 
 describe('czat dla gości: wiedza i prompt', () => {
   it('identyfikatory źródeł są unikalne i proste', () => {
@@ -22,12 +23,16 @@ describe('czat dla gości: wiedza i prompt', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/)
   })
 
-  it('cennik pakietów pochodzi z lib/personal/plans', () => {
-    const cennik = VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-prywatne')!.text
-    for (const p of Object.values(PLAN_INFO)) {
-      expect(cennik).toContain(p.name)
-      if (p.price) expect(cennik).toContain(`${p.price} zł`)
-    }
+  it('ceny ukryte: wiedza mówi o wycenie indywidualnej i nie zawiera kwot pakietów', () => {
+    expect(PRICES_VISIBLE).toBe(false)
+    expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-prywatne')).toBeUndefined()
+    expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-firmy')).toBeUndefined()
+    const ceny = VISITOR_KNOWLEDGE.find(s => s.id === 'ceny')!.text
+    expect(ceny).toContain('indywidualnie')
+    const all = VISITOR_KNOWLEDGE.map(s => s.text).join('\n')
+    for (const p of Object.values(PLAN_INFO)) if (p.price) expect(all).not.toContain(`${p.price} zł`)
+    const prompt = buildVisitorPrompt('26 listopada 2026', false)
+    expect(prompt).toContain(INDIVIDUAL_PRICING_RULE)
   })
 
   it('prompt zawiera całą wiedzę i zasady, bez danych klientów', () => {
@@ -41,10 +46,10 @@ describe('czat dla gości: wiedza i prompt', () => {
 
 describe('czat dla gości: odpowiedź modelu', () => {
   it('wydziela źródła i odrzuca nieznane identyfikatory', () => {
-    const r = parseVisitorAnswer('Pakiet PIT kosztuje 29 zł.\nŹRÓDŁA: cennik-prywatne, wymyslone, konto-prywatne')
+    const r = parseVisitorAnswer('Cenę ustalamy indywidualnie.\nŹRÓDŁA: ceny, wymyslone, konto-prywatne')
     expect(r.answered).toBe(true)
-    expect(r.text).toBe('Pakiet PIT kosztuje 29 zł.')
-    expect(r.sources.map(s => s.id)).toEqual(['cennik-prywatne', 'konto-prywatne'])
+    expect(r.text).toBe('Cenę ustalamy indywidualnie.')
+    expect(r.sources.map(s => s.id)).toEqual(['ceny', 'konto-prywatne'])
   })
 
   it('znacznik „nie wiem” oznacza pytanie bez odpowiedzi i usuwa źródła', () => {

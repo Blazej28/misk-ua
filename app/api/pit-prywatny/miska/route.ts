@@ -7,6 +7,7 @@ import { isMissingTable } from '@/lib/db-missing'
 import { sanitizeHistory, SI_MODEL } from '@/lib/si-msk/scope'
 import { buildPersonalBlock, collectSources, OFFICIAL_TAX_DOMAINS, personalSystemPrompt } from '@/lib/personal/advisor'
 import { effectivePlan, isPlan, normalizeQuestion, PERSONAL_DAILY_LIMIT, PERSONAL_MAX_QUESTION, periodStart, PLAN_INFO, questionLimit } from '@/lib/personal/plans'
+import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -58,7 +59,7 @@ export async function GET() {
     .order('created_at', { ascending: false })
     .limit(10)
   return NextResponse.json(
-    { ready: true, ...s, remaining: Math.max(0, s.limit - s.used), dailyLimit: PERSONAL_DAILY_LIMIT, plans: PLAN_INFO, recent: (recent ?? []).reverse() },
+    { ready: true, ...s, remaining: Math.max(0, s.limit - s.used), dailyLimit: PERSONAL_DAILY_LIMIT, plans: PRICES_VISIBLE ? PLAN_INFO : Object.fromEntries(Object.entries(PLAN_INFO).map(([k, v]) => [k, { ...v, price: 0 }])), recent: (recent ?? []).reverse() },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

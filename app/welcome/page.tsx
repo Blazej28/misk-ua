@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { PricingTabs } from '@/components/pricing/pricing-tabs'
+import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
 import { PhoneActions } from '@/components/public-site/phone-actions'
 import { COMPANY } from '@/lib/company/info'
 import s from '@/components/public-site/site.module.css'
@@ -39,7 +40,7 @@ export default function Home() {
           </Link>
           <nav className={s.nav} aria-label="Nawigacja">
             <a href="#funkcje" className={s.navHide}>Funkcje</a>
-            <a href="#cennik" className={s.navHide}>Cennik</a>
+            <a href="#cennik" className={s.navHide}>{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</a>
             <Link href="/o-nas" className={s.navHide}>O nas</Link>
             <Link href="/demo" className={s.navHide}>Demo</Link>
             <Link href="/login" className={s.navHide}>Zaloguj się</Link>
@@ -172,7 +173,7 @@ export default function Home() {
                   <li>odczyt PIT-11 przez AI</li>
                   <li>ulgi i rozliczenie z małżonkiem</li>
                 </ul>
-                <a href="#cennik-prywatnie" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>Pakiety od 0 zł</a>
+                <a href="#cennik-prywatnie" className={`${s.btn} ${s.btnLine} ${s.btnSm}`}>{PRICES_VISIBLE ? 'Pakiety od 0 zł' : 'Zapytaj o cenę'}</a>
               </article>
             </div>
           </div>
@@ -181,8 +182,8 @@ export default function Home() {
         <section className={`${s.section} ${s.pricing}`} id="cennik" aria-labelledby="pricing-heading">
           <div className={s.wrap}>
             <div className={s.head}>
-              <h2 id="pricing-heading">Cennik</h2>
-              <p>Ceny netto dla firm i biur, brutto dla osób prywatnych.</p>
+              <h2 id="pricing-heading">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</h2>
+              <p>{PRICES_VISIBLE ? 'Ceny netto dla firm i biur, brutto dla osób prywatnych.' : 'Cenę ustalamy indywidualnie dla każdej firmy, biura i osoby prywatnej.'}</p>
             </div>
             <PricingTabs />
           </div>
@@ -231,7 +232,7 @@ export default function Home() {
               <p className={s.label}>Na skróty</p>
               <ul>
                 <li><Link href="/o-nas">O nas</Link></li>
-                <li><a href="#cennik">Cennik</a></li>
+                <li><a href="#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</a></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
                 <li><Link href="/register">Zarejestruj firmę</Link></li>
                 <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>

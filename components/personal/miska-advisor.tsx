@@ -11,6 +11,7 @@ import { isSendEnter } from '@/lib/send-on-enter'
 import { useQueuedSend } from '@/lib/use-queued-send'
 import type { PersonalPlan, PlanInfo } from '@/lib/personal/plans'
 import { InfoTip } from '@/components/personal/info-tip'
+import { PRICES_VISIBLE, PRICING_PHONE, PRICING_PHONE_HREF } from '@/lib/pricing/visibility'
 
 interface State {
   ready: boolean
@@ -141,7 +142,7 @@ export function MiskaAdvisor() {
                 <div key={p} title={pl.features.join(' · ')} className={`flex flex-col gap-1 rounded-lg border p-2.5 text-xs ${current ? 'border-primary bg-primary/5' : 'bg-card'}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold">{pl.name}</span>
-                    <span className="font-semibold">{pl.price ? `${pl.price} zł/rok` : '0 zł'}</span>
+                    <span className="font-semibold">{PRICES_VISIBLE ? (pl.price ? `${pl.price} zł/rok` : '0 zł') : p === 'free' ? 'Bezpłatnie' : 'Cena indywidualna'}</span>
                   </div>
                   <p className="line-clamp-2 text-muted-foreground">{pl.features.slice(1).join(' · ')}</p>
                   <div className="mt-auto pt-1">
@@ -156,7 +157,7 @@ export function MiskaAdvisor() {
                 </div>
               )
             })}
-            <p className="text-[11px] text-muted-foreground sm:col-span-2 xl:col-span-4">Płatność online pojawi się wkrótce. Po wybraniu pakietu odezwiemy się z danymi do wpłaty.</p>
+            <p className="text-[11px] text-muted-foreground sm:col-span-2 xl:col-span-4">{PRICES_VISIBLE ? 'Płatność online pojawi się wkrótce. Po wybraniu pakietu odezwiemy się z danymi do wpłaty.' : <>Cenę pakietu ustalamy indywidualnie. Wybierz pakiet, a odezwiemy się z propozycją, albo zadzwoń lub napisz na WhatsApp: <a href={PRICING_PHONE_HREF} className="font-medium text-primary hover:underline">{PRICING_PHONE}</a>.</>}</p>
           </div>
         )}
       </CardHeader>

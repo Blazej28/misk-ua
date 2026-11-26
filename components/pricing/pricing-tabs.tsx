@@ -5,6 +5,8 @@ import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BUSINESS_EXTRAS, BUSINESS_PLANS, OFFICE_PRICING } from '@/lib/pricing/business'
 import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
+import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
+import { IndividualPricing } from '@/components/pricing/individual-pricing'
 
 type Tab = 'firmy' | 'biura' | 'prywatnie'
 const TABS: { id: Tab; label: string }[] = [
@@ -65,6 +67,11 @@ function Card({ name, price, unit, sub, items, highlight, picked, onPick }: { na
 const HASH_TAB: Record<string, Tab> = { '#cennik-firmy': 'firmy', '#cennik-biura': 'biura', '#cennik-prywatnie': 'prywatnie' }
 
 export function PricingTabs() {
+  if (!PRICES_VISIBLE) return <IndividualPricing />
+  return <PricingTabsVisible />
+}
+
+function PricingTabsVisible() {
   const [tab, setTab] = useState<Tab>('firmy')
   const [pickedBusiness, setPickedBusiness] = useState(() => BUSINESS_PLANS.find(p => p.highlight)?.name ?? BUSINESS_PLANS[0].name)
   const [pickedPersonal, setPickedPersonal] = useState<string>(PERSONAL_PLANS[1] ?? PERSONAL_PLANS[0])

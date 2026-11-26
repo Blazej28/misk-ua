@@ -1,3 +1,4 @@
+import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 import { computeAnnual, type AnnualInput } from '@/lib/pit/annual'
 
 /**
@@ -92,7 +93,7 @@ Zasady:
 - Nie masz dostępu do danych żadnej firmy ani pracodawcy. Jeśli ktoś o nie pyta, powiedz, że w koncie prywatnym widzisz tylko jego prywatne rozliczenia, a dane firmy są w koncie firmowym.
 - Gdy czegoś brakuje w danych, powiedz czego i jak to uzupełnić (np. wgrać PIT-11 w zakładce „Dokumenty i UPO”).
 - Przy sprawach złożonych lub ryzykownych (zagranica, spadki, korekty, kontrola z urzędu) zaproponuj pisemną odpowiedź księgowej.
-- Nie wymyślaj przepisów ani kwot. Jeśli nie masz pewności, powiedz to.${canSearch ? `
+- Nie wymyślaj przepisów ani kwot. Jeśli nie masz pewności, powiedz to.${PRICES_VISIBLE ? '' : `\n- ${INDIVIDUAL_PRICING_RULE}`}${canSearch ? `
 - Masz narzędzie szukaj_w_przepisach, które przeszukuje tylko oficjalne źródła (podatki.gov.pl, interpretacje KIS w eureka.mf.gov.pl, ustawy w ISAP, gov.pl, ZUS). Używaj go przy pytaniach o przepisy, limity ulg, terminy i interpretacje, zwłaszcza gdy mogły się zmienić. Nie szukaj, gdy wystarczą dane podatnika. Opieraj się na znalezionych stronach.` : ''}
 - Na końcu dłuższej porady dodaj jedno zdanie: „To porada informacyjna, ostateczną decyzję podejmujesz Ty.”
 

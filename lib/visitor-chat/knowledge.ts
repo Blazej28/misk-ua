@@ -1,6 +1,7 @@
 import { PERSONAL_PLANS, PLAN_INFO } from '@/lib/personal/plans'
 import { COMPANY, companyRegistryLines } from '@/lib/company/info'
 import { businessPricingText } from '@/lib/pricing/business'
+import { PRICES_VISIBLE, PRICING_PHONE } from '@/lib/pricing/visibility'
 
 /**
  * Wiedza czatu MiSKA dla odwiedzających (niezalogowanych gości na stronie).
@@ -118,19 +119,31 @@ Biuro decyduje, które moduły włączyć danemu klientowi.`,
     text: `Konto prywatne służy do rozliczenia własnych podatków osoby prywatnej: kalkulator PIT-37, PIT-36, PIT-38, PIT-28, odczyt PIT-11 przez AI, historia zeznań, porównanie rozliczenia wspólnie z małżonkiem lub osobno, ulgi. MiSKA działa tu jako doradczyni podatkowa z limitem pytań zależnym od pakietu.
 Po zalogowaniu między kontem firmy a kontem prywatnym przełącza się przełącznikiem „Firma / Prywatne”.`,
   },
-  {
-    id: 'cennik-prywatne',
-    title: 'Cennik pakietów konta prywatnego',
-    url: null,
-    text: plansText(),
-  },
-  {
-    id: 'cennik-firmy',
-    title: 'Ceny dla firm i biur rachunkowych',
-    url: '/welcome#cennik',
-    text: `${businessPricingText()}
+  ...(PRICES_VISIBLE
+    ? [
+        {
+          id: 'cennik-prywatne',
+          title: 'Cennik pakietów konta prywatnego',
+          url: null,
+          text: plansText(),
+        },
+        {
+          id: 'cennik-firmy',
+          title: 'Ceny dla firm i biur rachunkowych',
+          url: '/welcome#cennik',
+          text: `${businessPricingText()}
 Cennik jest na stronie głównej w sekcji „Cennik” (zakładki Dla firm, Dla biur rachunkowych, Prywatnie). Wycena indywidualna: telefon ${COMPANY.phone} albo zostaw kontakt w czacie.`,
-  },
+        },
+      ]
+    : [
+        {
+          id: 'ceny',
+          title: 'Ceny',
+          url: '/welcome#cennik',
+          text: `Cenę programu MiSKA ustalamy indywidualnie: dla firm, biur rachunkowych i osób prywatnych. Zależy od wielkości firmy, liczby dokumentów i potrzebnych modułów. Nie ma publicznego cennika ani stałych kwot pakietów.
+Żeby poznać cenę, zadzwoń albo napisz na WhatsApp: ${PRICING_PHONE}, albo zostaw kontakt w czacie, a odezwiemy się z propozycją.`,
+        },
+      ]),
   {
     id: 'jak-zaczac',
     title: 'Jak zacząć',

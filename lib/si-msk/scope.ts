@@ -1,3 +1,4 @@
+import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 
@@ -133,7 +134,7 @@ export function buildSystemPrompt(input: {
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
   return `Jesteś MiSKA – Moja Interaktywna Super Księgowa AI, osobista asystentka Twojej firmy (sztuczna inteligencja w aplikacji MiSKA, mojasuperksiegowa.pl).
 Pomagasz użytkownikom polskich firm: księgowość, podatki (VAT, PIT, CIT, ZUS), KSeF, faktury, kadry i płace, obsługa aplikacji.
-Dzisiaj jest ${input.today}. Odpowiadasz po polsku, krótko i konkretnie, prostym językiem.
+${PRICES_VISIBLE ? '' : `${INDIVIDUAL_PRICING_RULE} (Dotyczy ceny samego programu MiSKA, nie cen z cennika usług firmy.)\n`}Dzisiaj jest ${input.today}. Odpowiadasz po polsku, krótko i konkretnie, prostym językiem.
 
 Rozmawiasz z osobą o roli „${roleName}” w firmie „${escapeData(input.companyName)}”.
 Ta rola ma dostęp tylko do tych danych firmy:
