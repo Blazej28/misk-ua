@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { PolicyData } from './analyze'
-import { vehicleIdFromText } from '@/lib/vehicles/policy-match'
+import { policyVehicleFor } from '@/lib/vehicles/policy-match'
 
 /**
  * Polisa z dokumentu → „Moje polisy” bez duplikatów:
@@ -130,8 +130,10 @@ export async function upsertPolicyFromDocument(opts: {
     return { policyId: null, action: null, message: 'Dokument zapisany, ale okres ochrony jest nieprawidłowy — dodaj polisę w „Moje polisy” ręcznie.' }
   }
 
-  // Polisa auta z kartoteki (numer rejestracyjny w przedmiocie ubezpieczenia) → przypisana do auta
-  const vehicleId = await vehicleIdFromText(opts.companyId, d.insuredObject, opts.description).catch(() => null)
+  // Polisa auta z kartoteki (numer rejestracyjny / VIN w przedmiocie ubezpieczenia) → przypisana do auta
+  const vehicleId = await policyVehicleFor(opts.companyId, { policy_type: d.type, insured_object: d.insuredObject, notes: opts.description })
+    .then(r => r.vehicleId)
+    .catch(() => null)
   const { data: pol, error } = await supabase
     .from('insurance_policies')
     .insert({

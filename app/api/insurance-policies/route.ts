@@ -2,7 +2,22 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanPolicyInput } from '@/lib/insurance/policy-input'
-import { vehicleIdFromText, vehicleInCompany } from '@/lib/vehicles/policy-match'
+import { companyVehiclesForMatch, policyVehicleFor } from '@/lib/vehicles/policy-match'
+import { matchPolicyVehicle, resolvePolicyVehicleId, type MatchVehicle, type PolicyVehicleMatch } from '@/lib/vehicles/policy-vehicle'
+
+const vehicleBrief = (v: MatchVehicle) => ({ id: v.id, registration: v.registration, make: v.make ?? null, model: v.model ?? null, archived: Boolean(v.archived_at) })
+
+/** Co pokazać przy polisie w polu „Auto” (auto wynika z polisy, wybór tylko bez danych auta albo przy kilku pasujących). */
+function vehicleLink(match: PolicyVehicleMatch, vehicleId: string | null, vehicles: MatchVehicle[]) {
+  const byId = (id: string | null) => (id ? vehicles.find(v => v.id === id) : undefined)
+  const linked = byId(vehicleId)
+  return {
+    kind: match.kind,
+    vehicle: linked ? vehicleBrief(linked) : null,
+    candidates: match.kind === 'ambiguous' ? match.candidateIds.map(id => byId(id)).filter((v): v is MatchVehicle => Boolean(v)).map(vehicleBrief) : [],
+    parsed: match.kind === 'matched' || match.kind === 'ambiguous' || match.kind === 'missing' ? match.parsed : null,
+  }
+}
 
 // GET — lista polis dla firmy
 export async function GET(request: NextRequest) {
@@ -46,6 +61,9 @@ export async function GET(request: NextRequest) {
     const now = new Date()
     const in30days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
 
+    // Auto wynika z polisy (nr rej. / VIN): przypisanie poprawiamy od razu, jeśli w bazie jest inne
+    const vehicles = await companyVehiclesForMatch(companyId)
+    const fixes: { id: string; vehicle_id: string | null }[] = []
     const policies = (data || []).map(p => {
       const endDate = new Date(p.end_date)
       let status = p.status
@@ -54,8 +72,16 @@ export async function GET(request: NextRequest) {
         else if (endDate <= in30days) status = 'expiring_soon'
         else status = 'active'
       }
-      return { ...p, status }
+      const match = matchPolicyVehicle(p, vehicles)
+      const vehicleId = resolvePolicyVehicleId(match, p.vehicle_id).vehicleId
+      if (vehicleId !== (p.vehicle_id ?? null)) fixes.push({ id: p.id, vehicle_id: vehicleId })
+      return { ...p, status, vehicle_id: vehicleId, vehicle_link: vehicleLink(match, vehicleId, vehicles) }
     })
+    if (fixes.length) {
+      await Promise.all(
+        fixes.map(f => supabase.from('insurance_policies').update({ vehicle_id: f.vehicle_id }).eq('id', f.id).eq('company_id', companyId)),
+      ).catch(e => console.error('[insurance-policies GET] vehicle fix', e))
+    }
 
     return NextResponse.json({ policies })
   } catch (error) {
@@ -75,13 +101,16 @@ export async function POST(request: NextRequest) {
     const { fields, error: invalid } = cleanPolicyInput(body, false, String(body.company_id ?? ''))
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
-    // Auto (moduł Pojazdy): wybrane w formularzu albo dopasowane po numerze rejestracyjnym w przedmiocie ubezpieczenia
+    // Auto (moduł Pojazdy) wynika z polisy: numer rejestracyjny / VIN w przedmiocie ubezpieczenia
     const companyId = String(body.company_id)
-    let vehicleId: string | null | undefined = null
-    if (body.vehicle_id !== undefined && body.vehicle_id !== null && body.vehicle_id !== '') {
-      vehicleId = await vehicleInCompany(companyId, body.vehicle_id)
-      if (vehicleId === undefined) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
-    } else vehicleId = await vehicleIdFromText(companyId, fields.insured_object as string | null, fields.notes as string | null)
+    const requested = body.vehicle_id === undefined || body.vehicle_id === '' ? undefined : body.vehicle_id
+    const pv = await policyVehicleFor(
+      companyId,
+      { policy_type: fields.policy_type as string, insured_object: fields.insured_object as string | null, notes: fields.notes as string | null },
+      requested,
+    )
+    if (pv.error && requested !== undefined) return NextResponse.json({ error: pv.error }, { status: 400 })
+    const vehicleId = pv.vehicleId
 
     const { data, error } = await supabase
       .from('insurance_policies')
@@ -118,10 +147,15 @@ export async function PATCH(request: NextRequest) {
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
 
     const updates: Record<string, unknown> = { ...fields, updated_at: new Date().toISOString() }
-    if (body.vehicle_id !== undefined) {
-      const v = await vehicleInCompany(String(__g.companyId), body.vehicle_id)
-      if (v === undefined) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 400 })
-      updates.vehicle_id = v
+    // Auto wynika z polisy; ręczny wybór tylko przy polisie bez danych auta albo spośród kilku pasujących aut
+    if (body.vehicle_id !== undefined || 'insured_object' in fields || 'notes' in fields || 'policy_type' in fields) {
+      const { data: cur } = await supabase.from('insurance_policies').select('policy_type, insured_object, notes, vehicle_id').eq('id', id).maybeSingle()
+      if (cur) {
+        const requested = body.vehicle_id === undefined ? undefined : body.vehicle_id
+        const pv = await policyVehicleFor(String(__g.companyId), { ...cur, ...fields } as never, requested)
+        if (pv.error && requested !== undefined) return NextResponse.json({ error: pv.error }, { status: 400 })
+        updates.vehicle_id = pv.vehicleId
+      }
     }
     // Nowa data końca (np. po odnowieniu): przypomnienia mają przyjść ponownie
     if (fields.end_date) {

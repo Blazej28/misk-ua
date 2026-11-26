@@ -1,17 +1,31 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { findRegistrationInText } from './core'
+import { matchPolicyVehicle, resolvePolicyVehicleId, type MatchVehicle, type PolicyForMatch, type PolicyVehicleMatch } from './policy-vehicle'
 
-/** Auto firmy, którego numer rejestracyjny jest w przedmiocie ubezpieczenia / notatkach polisy (null, gdy brak). */
-export async function vehicleIdFromText(companyId: string, ...texts: (string | null | undefined)[]): Promise<string | null> {
-  const text = texts.filter(Boolean).join(' ')
-  if (!text) return null
-  const { data } = await createServiceRoleClient().from('vehicles').select('id, registration').eq('company_id', companyId).is('archived_at', null)
-  return findRegistrationInText(text, (data ?? []) as { id: string; registration: string }[])?.id ?? null
+/** Auta firmy do dopasowania polis (z zarchiwizowanymi, żeby stare polisy sprzedanych aut nie traciły przypisania). */
+export async function companyVehiclesForMatch(companyId: string): Promise<MatchVehicle[]> {
+  const { data } = await createServiceRoleClient()
+    .from('vehicles')
+    .select('id, registration, vin, make, model, archived_at')
+    .eq('company_id', companyId)
+  return (data ?? []) as MatchVehicle[]
 }
 
-/** Sprawdza, czy auto należy do firmy. '' / null = bez auta; undefined = auto spoza firmy. */
-export async function vehicleInCompany(companyId: string, v: unknown): Promise<string | null | undefined> {
-  if (v === null || v === '' || v === 'none') return null
-  const { data } = await createServiceRoleClient().from('vehicles').select('company_id').eq('id', String(v)).maybeSingle()
-  return data && data.company_id === companyId ? String(v) : undefined
+/**
+ * Auto dla polisy: wynika z numeru rejestracyjnego / VIN w polisie.
+ * `requested` (wybór użytkownika) jest brany pod uwagę tylko, gdy polisa nie ma danych auta albo pasuje do kilku aut.
+ */
+export async function policyVehicleFor(
+  companyId: string,
+  policy: PolicyForMatch,
+  requested?: unknown,
+  vehicles?: MatchVehicle[],
+): Promise<{ vehicleId: string | null; match: PolicyVehicleMatch; error?: string }> {
+  const list = vehicles ?? (await companyVehiclesForMatch(companyId))
+  const match = matchPolicyVehicle(policy, list)
+  let req: string | null | undefined
+  if (requested !== undefined) {
+    req = requested === null || requested === '' || requested === 'none' ? null : String(requested)
+    if (req && !list.some(v => v.id === req)) return { vehicleId: policy.vehicle_id ?? null, match, error: 'Nie znaleziono auta' }
+  }
+  return { ...resolvePolicyVehicleId(match, policy.vehicle_id, req), match }
 }
