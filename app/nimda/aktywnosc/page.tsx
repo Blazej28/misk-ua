@@ -135,6 +135,41 @@ function PanelList({
   )
 }
 
+function UserDetails({
+  detail,
+  open,
+  toggle,
+  onFilter,
+  filtered,
+}: {
+  detail: { user_id: string; panels: PanelRow[]; actions: ActionItem[] } | undefined
+  open: Record<string, boolean>
+  toggle: (key: string) => void
+  onFilter: () => void
+  filtered: boolean
+}) {
+  if (!detail || (!detail.panels.length && !detail.actions.length)) {
+    return <p className="text-xs text-zinc-500">Brak szczegółów w tym okresie.</p>
+  }
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="min-w-0">
+        <div className="mb-1 text-xs font-semibold text-zinc-400">Gdzie spędza czas (panele i zakładki)</div>
+        <PanelList panels={detail.panels} open={open} toggle={toggle} keyPrefix={`d:${detail.user_id}:`} showUsers={false} />
+      </div>
+      <div className="min-w-0">
+        <div className="mb-2 text-xs font-semibold text-zinc-400">W co klika</div>
+        <ActionsList actions={detail.actions} showUsers={false} />
+        {!filtered && (
+          <button type="button" className="mt-3 text-xs text-cyan-300 hover:underline" onClick={onFilter}>
+            Pokaż w rankingach i liście „Co jest używane” tylko tę osobę
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–')
 
 export default function AktywnoscPage() {
@@ -183,7 +218,7 @@ export default function AktywnoscPage() {
           </Link>
           <h1 className="text-2xl font-bold">Aktywność użytkowników</h1>
           <p className="text-sm text-zinc-400">
-            Wejścia i łączny czas na panelach i zakładkach. Liczony jest tylko czas, gdy karta jest otwarta na wierzchu i ktoś z niej korzysta. Twoje wizyty superadmina są pomijane.
+            Wejścia i łączny czas na panelach i zakładkach. Liczy się tylko faktyczna praca: każde kliknięcie, pisanie lub przewinięcie daje najwyżej minutę, i tylko gdy okno programu jest na wierzchu. Strona otwarta w tle albo bez ruchu nie nabija czasu (od 26.11.2026; wcześniejsze dane liczone były luźniej). Twoje wizyty superadmina są pomijane.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -341,7 +376,7 @@ export default function AktywnoscPage() {
           <Card className="border-zinc-800 bg-zinc-900">
             <CardHeader className="pb-2">
               <CardTitle className="text-base text-zinc-100">Użytkownicy{companyLabel ? ` · ${companyLabel}` : ''}</CardTitle>
-              <p className="text-xs text-zinc-400">Kliknij osobę, żeby zobaczyć jej ranking paneli.</p>
+              <p className="text-xs text-zinc-400">Kliknij osobę, żeby rozwinąć pod nią, gdzie spędza czas (panele i zakładki) i w co klika.</p>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full min-w-[720px] text-sm">
@@ -359,11 +394,15 @@ export default function AktywnoscPage() {
                   {data.users.map(u => (
                     <Fragment key={u.id}>
                       <tr
-                        className={`cursor-pointer border-b border-zinc-800/60 hover:bg-zinc-800/40 ${user === u.id ? 'bg-cyan-500/10' : ''}`}
-                        onClick={() => setUser(user === u.id ? '' : u.id)}
+                        className={`cursor-pointer border-b border-zinc-800/60 hover:bg-zinc-800/40 ${open[`row:${u.id}`] ? 'bg-cyan-500/10' : ''}`}
+                        onClick={() => toggle(`row:${u.id}`)}
+                        aria-expanded={!!open[`row:${u.id}`]}
                       >
                         <td className="px-4 py-2">
-                          <div className="font-medium">{u.name}</div>
+                          <div className="flex items-center gap-1 font-medium">
+                            {open[`row:${u.id}`] ? <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" /> : <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />}
+                            {u.name}
+                          </div>
                           <div className="text-xs text-zinc-500">
                             {u.email}
                             {u.role && ROLE[u.role] ? ` · ${ROLE[u.role]}` : ''}
@@ -375,6 +414,19 @@ export default function AktywnoscPage() {
                         <td className="px-2 py-2 text-xs text-zinc-400">{u.top?.label ?? '–'}</td>
                         <td className="px-4 py-2 text-xs text-zinc-400">{when(u.last_at)}</td>
                       </tr>
+                      {open[`row:${u.id}`] && (
+                        <tr className="border-b border-zinc-800/60 bg-zinc-950/40">
+                          <td colSpan={6} className="px-3 py-3 sm:px-6">
+                            <UserDetails
+                              detail={data.perUser.find(p => p.user_id === u.id)}
+                              open={open}
+                              toggle={toggle}
+                              onFilter={() => setUser(u.id)}
+                              filtered={user === u.id}
+                            />
+                          </td>
+                        </tr>
+                      )}
                     </Fragment>
                   ))}
                   {data.users.length === 0 && (
