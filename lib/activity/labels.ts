@@ -106,7 +106,7 @@ export function activityPathLabel(path: string): string {
 
 /** Panele z menu klienta (firmy) i z menu księgowej – do listy „co jest używane, a co nie”. */
 const CLIENT_MENU = [
-  '/client', '/client/reports', '/client/notifications', '/messages', '/si-msk',
+  '/client', '/client/reports', '/messages', '/si-msk',
   '/invoices', '/invoices/recurring', '/invoices/projects', '/invoices/offers', '/invoices/price-list', '/invoices/warehouse',
   '/client/documents', '/invoices/bank', '/invoices/bank/accounts', '/client/taxes', '/invoices/vat',
   '/client/my-accountants', '/hr', '/hr/contracts', '/hr/documents', '/client/insurance', '/client/vehicles',
@@ -115,7 +115,7 @@ const ACCOUNTANT_MENU = [
   '/', '/companies', '/kalendarz', '/rozliczenie', '/ksef', '/messages', '/client/documents', '/all-documents',
   '/approvals', '/checklists', '/invoices', '/invoices/projects', '/invoices/bank', '/invoices/vat',
   '/invoices/vat/informacje', '/tax-obligations', '/ksiegi', '/ksiegi/srodki-trwale', '/pit-roczne', '/ksiegowosc',
-  '/ksiegowosc/rozrachunki', '/ksiegowosc/sprawozdania', '/client/notifications', '/whatsapp', '/ai-center',
+  '/ksiegowosc/rozrachunki', '/ksiegowosc/sprawozdania', '/whatsapp', '/ai-center',
   '/si-msk', '/hr', '/hr/employees', '/hr/contracts', '/hr/attendance', '/hr/absences', '/hr/payroll',
   '/hr/deklaracje', '/hr/documents',
 ]

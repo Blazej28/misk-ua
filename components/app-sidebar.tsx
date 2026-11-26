@@ -22,7 +22,6 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   HelpCircle,
   Building2,
   Link2,
-  Bell,
   Bot,
   Phone,
   Calculator,
@@ -159,7 +158,6 @@ export function AppSidebar() {
       title: 'Komunikacja',
       icon: MessageSquare,
       items: [
-        { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
         { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
         { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
         { title: 'MiSKA', icon: Sparkles, href: '/si-msk' },
@@ -205,7 +203,6 @@ export function AppSidebar() {
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
-    { title: 'Powiadomienia', icon: Bell, href: '/client/notifications' },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // MiSKA: tylko Właściciel i Księgowa (serwer sprawdza to samo)

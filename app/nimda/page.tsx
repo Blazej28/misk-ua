@@ -1947,17 +1947,6 @@ export default function NimdaPage() {
                     </CardContent>
                   </Card>
                 </div>
-                <div className="pt-4 border-t border-zinc-700">
-                  <p className="text-sm text-zinc-500 mb-3">Dokumentacja i logs:</p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
-                      <Link href="/client/notifications">
-                        <Bell className="h-4 w-4 mr-2" />
-                        Przeglądaj powiadomienia
-                      </Link>
-                    </Button>
-                  </div>
-                </div>
               </div>
             </CardContent>
           </Card>

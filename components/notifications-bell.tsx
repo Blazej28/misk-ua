@@ -33,6 +33,7 @@ export function NotificationsBell() {
   const router = useRouter()
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const cid = activeCompany?.id
 
   const load = useCallback(async () => {
@@ -43,7 +44,7 @@ export function NotificationsBell() {
       const r = await fetch(`/api/notifications?${qs}`)
       if (!r.ok) return
       const j = await r.json()
-      setItems((j.notifications ?? []).slice(0, 6))
+      setItems((j.notifications ?? []).slice(0, 30))
       setUnread(j.unread_count ?? 0)
     } catch {
       // brak sieci — zostaw poprzedni stan
@@ -63,17 +64,32 @@ export function NotificationsBell() {
     }
   }, [load])
 
-  const open = async (n: Notification) => {
-    if (n.status === 'unread') {
-      setItems(list => list.map(x => (x.id === n.id ? { ...x, status: 'read' } : x)))
-      setUnread(u => Math.max(0, u - 1))
-      fetch('/api/notifications', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notification_ids: [n.id], status: 'read' }),
-      }).catch(() => {})
+  const markRead = (ids: string[]) => {
+    if (!ids.length) return
+    setItems(list => list.map(x => (ids.includes(x.id) ? { ...x, status: 'read' } : x)))
+    setUnread(u => Math.max(0, u - ids.length))
+    fetch('/api/notifications', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notification_ids: ids, status: 'read' }),
+    }).catch(() => {})
+  }
+
+  // Powiadomienie z odnośnikiem przenosi na właściwą stronę; bez odnośnika rozwija pełną treść w dzwonku
+  const open = (e: Event, n: Notification) => {
+    if (n.status === 'unread') markRead([n.id])
+    const link = safeLink(n.metadata?.link)
+    if (link) {
+      router.push(link)
+      return
     }
-    router.push(safeLink(n.metadata?.link) ?? '/client/notifications')
+    e.preventDefault()
+    setExpanded(x => (x === n.id ? null : n.id))
+  }
+
+  const markAllRead = (e: Event) => {
+    e.preventDefault()
+    markRead(items.filter(n => n.status === 'unread').map(n => n.id))
   }
 
   return (
@@ -88,23 +104,30 @@ export function NotificationsBell() {
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-80 sm:w-96">
         <DropdownMenuLabel>Powiadomienia</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {items.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">Brak powiadomień.</div>}
-        {items.map(n => (
-          <DropdownMenuItem key={n.id} onClick={() => open(n)} className="flex cursor-pointer flex-col items-start gap-1">
-            <div className="flex w-full items-center gap-2">
-              <span className="text-sm font-medium">{n.title}</span>
-              {n.status === 'unread' && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />}
-            </div>
-            <span className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{n.body}</span>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push('/client/notifications')} className="cursor-pointer justify-center text-center text-primary">
-          Zobacz wszystkie
-        </DropdownMenuItem>
+        <div className="max-h-[60vh] overflow-y-auto">
+          {items.map(n => (
+            <DropdownMenuItem key={n.id} onSelect={e => open(e, n)} className="flex cursor-pointer flex-col items-start gap-1">
+              <div className="flex w-full items-center gap-2">
+                <span className="text-sm font-medium">{n.title}</span>
+                {n.status === 'unread' && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />}
+              </div>
+              <span className={`${expanded === n.id ? '' : 'line-clamp-3 '}whitespace-pre-line break-words text-xs text-muted-foreground`}>{n.body}</span>
+              <span className="text-[10px] text-muted-foreground/70">{new Date(n.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</span>
+            </DropdownMenuItem>
+          ))}
+        </div>
+        {items.some(n => n.status === 'unread') && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={markAllRead} className="cursor-pointer justify-center text-center text-primary">
+              Oznacz wszystkie jako przeczytane
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
