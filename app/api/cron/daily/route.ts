@@ -31,6 +31,8 @@ export async function GET(request: NextRequest) {
   const deadline = Date.now() + 50_000
   // Sprawdzenie PKD (AI, długie) działa w osobnym wywołaniu z dłuższym limitem; nie czekamy na wynik
   const pkd = startCronJob('/api/cron/pkd-check', secret)
+  // Zabezpieczenie: dobierz firmy, których poranne pobieranie z KSeF nie obsłużyło (gdy nie ma takich, nic nie robi)
+  const ksefCatchup = startCronJob('/api/cron/ksef-sync?catchup=1', secret)
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
@@ -45,5 +47,6 @@ export async function GET(request: NextRequest) {
   // Firmy demo nieużywane od 14 dni (konto i lead zostają)
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
-  return NextResponse.json({ ok: true, demo, pkdCheck, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, signatures, vehicles, closedMonths })
+  const ksefSyncCatchup = await ksefCatchup
+  return NextResponse.json({ ok: true, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, purchasesDue, contracts, medical, signatures, vehicles, closedMonths })
 }
