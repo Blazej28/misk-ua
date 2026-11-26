@@ -1,3 +1,4 @@
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'
@@ -7,12 +8,12 @@ import type { InvoicingMode } from '@/lib/ksef/inbox-types'
  * Używane przez cron (/api/cron/ksef-sync) i przycisk „Pobierz teraz”.
  *
  * Uwierzytelnianie bez zmian: certyfikat XAdES z env, kontekst = NIP firmy
- * (ksef-client.authenticateXades). Ścieżka B (biuro 7712928529) jeszcze nie.
+ * (ksef-client.authenticateXades). Certyfikat jest osobisty (PESEL), więc klient nadaje uprawnienia osobie — patrz lib/ksef/grant-target.ts.
  */
 
 export const KSEF_PERMISSIONS_URL = 'https://ap.ksef.mf.gov.pl/web/'
 export const NO_PERMISSION_MESSAGE =
-  `Brak uprawnień w KSeF dla tej firmy. Firma musi nadać biuru uprawnienie „Przeglądanie faktur” w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}). Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
+  `Brak uprawnień w KSeF dla tej firmy. Firma musi w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}) nadać uprawnienie „Przeglądanie faktur” osobie: ${KSEF_GRANT_TARGET.name}, PESEL ${KSEF_GRANT_TARGET.pesel}. Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = any

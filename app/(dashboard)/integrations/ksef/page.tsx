@@ -1,5 +1,6 @@
 'use client'
 
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -209,7 +210,7 @@ function KsefStatusCard({ companyId }: { companyId?: string }) {
 
             {isNoPermission && !error && (
               <div className="text-sm text-orange-700 bg-orange-50 rounded p-3 border border-orange-200">
-                Klient musi nadać uprawnienia biuru rachunkowemu (NIP: <strong>7712928529</strong>) w portalu{' '}
+                Klient musi nadać uprawnienia osobie: <strong>{KSEF_GRANT_TARGET.name}, PESEL {KSEF_GRANT_TARGET.pesel}</strong> w portalu{' '}
                 <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="underline font-semibold">
                   ap.ksef.mf.gov.pl/web
                 </a>. Szczegóły w instrukcji poniżej.
@@ -293,15 +294,15 @@ export default function KsefIntegrationPage() {
           <div className="grid gap-3">
             <div className="border-l-4 border-blue-500 bg-blue-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-blue-900">Pole 1: Rodzaj uprawnień</h5>
-              <p className="text-sm text-blue-800">Wybierz opcję: <strong>"Podmiotowi do wystawiania i przeglądania faktur"</strong></p>
+              <p className="text-sm text-blue-800">Nadaj uprawnienia <strong>osobie</strong> (nie podmiotowi) i jako identyfikator wybierz <strong>PESEL</strong></p>
             </div>
             <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-green-900">Pole 2: NIP podmiotu uprawnianego</h5>
-              <p className="text-sm text-green-800">Wpisz NIP (bez spacji i myślników): <strong>7712928529</strong></p>
+              <h5 className="font-semibold text-sm text-green-900">Pole 2: PESEL osoby uprawnianej</h5>
+              <p className="text-sm text-green-800">Wpisz PESEL: <strong>{KSEF_GRANT_TARGET.pesel}</strong></p>
             </div>
             <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-purple-900">Pole 3: Pełna nazwa podmiotu</h5>
-              <p className="text-sm text-purple-800">Wpisz pełną nazwę: <strong>Twoja Super Księgowa</strong></p>
+              <h5 className="font-semibold text-sm text-purple-900">Pole 3: Imię i nazwisko</h5>
+              <p className="text-sm text-purple-800">Wpisz: <strong>{KSEF_GRANT_TARGET.name}</strong> ({KSEF_GRANT_TARGET.office})</p>
             </div>
             <div className="border-l-4 border-orange-500 bg-orange-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-orange-900">Pole 4: Zakres uprawnień</h5>
@@ -321,7 +322,7 @@ export default function KsefIntegrationPage() {
             <ul className="list-disc list-inside space-y-1 text-sm text-red-900">
               <li>Uprawnienie nadano w kontekście <strong>NIP firmy</strong>, a nie z prywatnego konta (PESEL) ani z innej działalności wspólnika. Po zalogowaniu wybierz kontekst z NIP-em firmy, którą obsługujemy.</li>
               <li>Spółki (jawne, z o.o. itd.) mogą wejść w kontekst firmy dopiero po złożeniu w urzędzie skarbowym formularza <strong>ZAW-FA</strong> albo przez osobę, której firma nadała uprawnienie do zarządzania uprawnieniami.</li>
-              <li>Wybrano „uprawnienia <strong>podmiotowi</strong>”, a nie „osobie”, i wpisano NIP <strong>7712928529</strong>.</li>
+              <li>Uprawnienie nadano <strong>osobie</strong> z identyfikatorem <strong>PESEL {KSEF_GRANT_TARGET.pesel}</strong>. Uprawnienie nadane na NIP biura nie zadziała.</li>
               <li>Zaznaczono <strong>przeglądanie faktur</strong> (bez niego nie pobierzemy faktur).</li>
               <li>Nadano w portalu produkcyjnym <strong>ap.ksef.mf.gov.pl</strong>, a nie w wersji testowej lub demo.</li>
             </ul>

@@ -1,3 +1,4 @@
+import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target'
 /**
  * KSeF Client - Real KSeF API 2.0 Implementation
  * 
@@ -208,7 +209,7 @@ export class KsefClient {
         // Certificate is VALID but no permissions for this context
         console.warn('[KSeF] Auth 415: Certificate valid but no permissions for this client')
         throw Object.assign(
-          new Error(`Brak uprawnień — firma musi nadać uprawnienia biuru w portalu KSeF (https://ap.ksef.mf.gov.pl/web/)`),
+          new Error(KSEF_NO_PERMISSION_SHORT),
           { noPermissions: true, certValid: true, hasPermissions: false, statusCode: 415 }
         )
       }

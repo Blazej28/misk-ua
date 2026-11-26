@@ -1,5 +1,6 @@
 'use client'
 
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,10 +30,7 @@ type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permi
 type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
 type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
 
-const ACCOUNTING_FIRM = {
-  name: 'Twoja Super Księgowa',
-  nip: '7712928529',
-}
+const ACCOUNTING_FIRM = KSEF_GRANT_TARGET
 
 const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
@@ -89,7 +87,7 @@ export default function KsefConfigWizardPage() {
   }
 
   const handleCopyFirmData = () => {
-    const text = `${ACCOUNTING_FIRM.name}\nNIP: ${ACCOUNTING_FIRM.nip}`
+    const text = `Uprawnienia osobie w KSeF\n${ACCOUNTING_FIRM.name}\nPESEL: ${ACCOUNTING_FIRM.pesel}`
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text)
         .then(() => toast.success('Dane biura skopiowane'))
@@ -267,7 +265,7 @@ export default function KsefConfigWizardPage() {
                 <p className="text-sm text-blue-900 mb-2">Przekaż poniższe dane do swojego klienta:</p>
                 <div className="space-y-2">
                   <p className="font-medium text-blue-950">{ACCOUNTING_FIRM.name}</p>
-                  <p className="font-mono text-blue-950">NIP: {ACCOUNTING_FIRM.nip}</p>
+                  <p className="font-mono text-blue-950">PESEL: {ACCOUNTING_FIRM.pesel}</p>
                 </div>
               </div>
               <Button onClick={handleCopyFirmData} variant="outline" className="w-full">
@@ -313,11 +311,11 @@ export default function KsefConfigWizardPage() {
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
                 <li>Zalogował się do Aplikacji Podatnika KSeF 2.0</li>
                 <li>Wybrał właściwą firmę/NIP</li>
-                <li>Przeszedł do uprawnień/dostępu dla biura</li>
+                <li>Przeszedł do nadawania uprawnień <strong>osobie</strong> (identyfikator: PESEL)</li>
                 <li>Nadał dostęp dla:
                   <div className="ml-4 mt-1 p-2 bg-white rounded border border-amber-200">
                     <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.name}</p>
-                    <p className="font-mono text-amber-950">NIP: {ACCOUNTING_FIRM.nip}</p>
+                    <p className="font-mono text-amber-950">PESEL: {ACCOUNTING_FIRM.pesel}</p>
                   </div>
                 </li>
                 <li>Wybrał zakres: pobieranie faktur (i opcjonalnie wysyłanie)</li>
