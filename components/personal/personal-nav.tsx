@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { FileSignature, FolderUp, History, Landmark } from 'lucide-react'
+import { FileSignature, FolderUp, History, Landmark, Sparkles } from 'lucide-react'
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 
 export const PERSONAL_TABS = [
   { id: 'zeznanie', title: 'Moje zeznanie', icon: FileSignature },
+  { id: 'miska', title: 'Zapytaj MiSKĘ', icon: Sparkles },
   { id: 'dokumenty', title: 'PIT-11 i dokumenty', icon: FolderUp },
   { id: 'historia', title: 'Historia zeznań', icon: History },
   { id: 'urzad', title: 'e-Urząd Skarbowy', icon: Landmark },

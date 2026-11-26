@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { usePersonal } from '@/lib/personal/use-personal'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
+import { MiskaAdvisor } from '@/components/personal/miska-advisor'
 import { PERSONAL_TABS, type PersonalTab } from '@/components/personal/personal-nav'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -527,6 +528,8 @@ function PersonalTaxes() {
           </div>
         </>
       )}
+
+      {tab === 'miska' && <MiskaAdvisor />}
 
       {tab === 'dokumenty' && (
         <div className="space-y-4">
