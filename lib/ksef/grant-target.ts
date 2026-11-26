@@ -8,6 +8,8 @@
  */
 export const KSEF_GRANT_TARGET = {
   name: 'Błażej Dąbrowski',
+  firstName: 'Błażej',
+  lastName: 'Dąbrowski',
   pesel: '84020315575',
   office: 'Twoja Super Księgowa',
 } as const
@@ -15,4 +17,4 @@ export const KSEF_GRANT_TARGET = {
 export const KSEF_PORTAL_URL = 'https://ap.ksef.mf.gov.pl/web/'
 
 export const KSEF_NO_PERMISSION_SHORT =
-  `Brak uprawnień — firma musi w portalu KSeF (${KSEF_PORTAL_URL}) nadać uprawnienia osobie: ${KSEF_GRANT_TARGET.name}, PESEL ${KSEF_GRANT_TARGET.pesel} (przeglądanie i wystawianie faktur)`
+  `Brak uprawnień — firma musi w portalu KSeF (${KSEF_PORTAL_URL}) w „Uprawnienia → Nadaj uprawnienie” wybrać „Osobie fizycznej do pracy w KSeF”, identyfikator PESEL ${KSEF_GRANT_TARGET.pesel} (${KSEF_GRANT_TARGET.name}), zakres: wystawiania i przeglądania faktur`

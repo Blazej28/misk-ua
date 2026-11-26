@@ -277,13 +277,13 @@ export default function KsefIntegrationPage() {
 
           {/* Guide Image */}
           <div>
-            <p className="text-sm font-medium text-gray-700 mb-3">Gdzie wpisać dane - Visual Guide:</p>
+            <p className="text-sm font-medium text-gray-700 mb-3">Tak ma wyglądać wypełniony formularz w KSeF:</p>
             <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
               <Image
-                src="/images/ksef-nadaj-uprawnienia-osobie.jpg"
-                alt="Przewodnik: uprawnienia osobie w KSeF, PESEL i imię i nazwisko"
-                width={1000}
-                height={700}
+                src="/images/ksef-uprawnienia-osoba-pesel.jpg"
+                alt="Formularz KSeF: Osobie fizycznej do pracy w KSeF, identyfikator PESEL, imię i nazwisko, zakres uprawnień"
+                width={1404}
+                height={1093}
                 className="w-full h-auto"
                 priority
               />
@@ -293,21 +293,21 @@ export default function KsefIntegrationPage() {
           {/* Field Instructions */}
           <div className="grid gap-3">
             <div className="border-l-4 border-blue-500 bg-blue-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-blue-900">Pole 1: Rodzaj uprawnień</h5>
-              <p className="text-sm text-blue-800">Nadaj uprawnienia <strong>osobie</strong> (nie podmiotowi) i jako identyfikator wybierz <strong>PESEL</strong></p>
+              <h5 className="font-semibold text-sm text-blue-900">Pole 1: Rodzaj uprawnienia</h5>
+              <p className="text-sm text-blue-800">Wybierz <strong>„Osobie fizycznej do pracy w KSeF”</strong>, a w polu „Rodzaj podmiotu uprawnianego” zaznacz <strong>„Osoba fizyczna posługująca się Profilem Zaufanym lub certyfikatem zawierającym identyfikator NIP lub PESEL”</strong></p>
             </div>
             <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-green-900">Pole 2: PESEL osoby uprawnianej</h5>
-              <p className="text-sm text-green-800">Wpisz PESEL: <strong>{KSEF_GRANT_TARGET.pesel}</strong></p>
+              <h5 className="font-semibold text-sm text-green-900">Pole 2: Identyfikator</h5>
+              <p className="text-sm text-green-800">Zaznacz <strong>PESEL</strong> i wpisz: <strong>{KSEF_GRANT_TARGET.pesel}</strong></p>
             </div>
             <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-purple-900">Pole 3: Imię i nazwisko</h5>
-              <p className="text-sm text-purple-800">Wpisz: <strong>{KSEF_GRANT_TARGET.name}</strong> ({KSEF_GRANT_TARGET.office})</p>
+              <h5 className="font-semibold text-sm text-purple-900">Pole 3: Imię i Nazwisko</h5>
+              <p className="text-sm text-purple-800">Imię: <strong>{KSEF_GRANT_TARGET.firstName}</strong>, Nazwisko: <strong>{KSEF_GRANT_TARGET.lastName}</strong></p>
             </div>
             <div className="border-l-4 border-orange-500 bg-orange-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-orange-900">Pole 4: Zakres uprawnień</h5>
               <div className="text-sm text-orange-800 mt-1">
-                <p>Zaznacz oba checkboxy:</p>
+                <p>W sekcji „Zakres uprawnień” zaznacz:</p>
                 <ul className="list-disc list-inside ml-2 mt-1">
                   <li>☑ <strong>wystawiania faktur</strong></li>
                   <li>☑ <strong>przeglądania faktur</strong></li>

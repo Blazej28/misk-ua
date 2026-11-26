@@ -311,14 +311,14 @@ export default function KsefConfigWizardPage() {
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
                 <li>Zalogował się do Aplikacji Podatnika KSeF 2.0</li>
                 <li>Wybrał właściwą firmę/NIP</li>
-                <li>Przeszedł do nadawania uprawnień <strong>osobie</strong> (identyfikator: PESEL)</li>
+                <li>Wszedł w „Uprawnienia → Nadaj uprawnienie” i wybrał <strong>„Osobie fizycznej do pracy w KSeF”</strong>, identyfikator: <strong>PESEL</strong></li>
                 <li>Nadał dostęp dla:
                   <div className="ml-4 mt-1 p-2 bg-white rounded border border-amber-200">
                     <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.name}</p>
                     <p className="font-mono text-amber-950">PESEL: {ACCOUNTING_FIRM.pesel}</p>
                   </div>
                 </li>
-                <li>Wybrał zakres: pobieranie faktur (i opcjonalnie wysyłanie)</li>
+                <li>W „Zakres uprawnień” zaznaczył: wystawiania faktur i przeglądania faktur</li>
               </ol>
             </div>
           </CardContent>

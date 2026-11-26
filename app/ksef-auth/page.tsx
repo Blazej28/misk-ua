@@ -193,7 +193,7 @@ export default function KsefAuthPage() {
                     <span className="flex-shrink-0 w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-bold">2</span>
                     <div className="text-sm">
                       <p className="font-medium text-gray-900">Przejdź do "Uprawnienia" → "Nadaj uprawnienie"</p>
-                      <p className="text-gray-600">Wybierz uprawnienie dla <strong>osoby</strong>, identyfikator PESEL: <strong>{KSEF_GRANT_TARGET.pesel}</strong>, imię i nazwisko: <strong>{KSEF_GRANT_TARGET.name}</strong></p>
+                      <p className="text-gray-600">Rodzaj uprawnienia: <strong>„Osobie fizycznej do pracy w KSeF”</strong>, identyfikator PESEL: <strong>{KSEF_GRANT_TARGET.pesel}</strong>, imię i nazwisko: <strong>{KSEF_GRANT_TARGET.name}</strong></p>
                     </div>
                   </li>
                   <li className="flex gap-3">
