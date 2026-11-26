@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runXmlBackfill } from '@/lib/ksef/xml-backfill'
+import { startCronJob } from '@/lib/cron/self-call'
 
 /**
  * GET /api/cron/ksef-xml?hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych, których jeszcze nie ma.
@@ -22,9 +23,7 @@ export async function GET(request: NextRequest) {
   let next = false
   if ('remaining' in result && result.remaining > 0 && result.downloaded > 0 && !result.limited && hop + 1 < MAX_HOPS) {
     next = true
-    const url = new URL('/api/cron/ksef-xml', request.nextUrl.origin)
-    url.searchParams.set('hop', String(hop + 1))
-    await fetch(url, { headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(3_000) }).catch(() => null)
+    await startCronJob(`/api/cron/ksef-xml?hop=${hop + 1}`, secret)
   }
   return NextResponse.json({ ok: true, hop, next, result })
 }

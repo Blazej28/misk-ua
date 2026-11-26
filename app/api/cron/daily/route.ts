@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { startCronJob } from '@/lib/cron/self-call'
 import { runPaymentReminders } from '@/lib/invoicing/reminders'
 import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
 import { runRecurringInvoices } from '@/lib/invoicing/recurring'
@@ -28,10 +29,7 @@ export async function GET(request: NextRequest) {
   }
   const deadline = Date.now() + 50_000
   // Sprawdzenie PKD (AI, długie) działa w osobnym wywołaniu z dłuższym limitem; nie czekamy na wynik
-  const pkd = fetch(new URL('/api/cron/pkd-check', request.nextUrl.origin), {
-    headers: { authorization: `Bearer ${secret}` },
-    signal: AbortSignal.timeout(3_000),
-  }).then(() => 'started').catch(() => 'started')
+  const pkd = startCronJob('/api/cron/pkd-check', secret)
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))

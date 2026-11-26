@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { syncCompanyInvoices, type SyncResult } from '@/lib/ksef/sync-company'
 import { runDueDateBackfill } from '@/lib/invoicing/purchase-due'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
+import { startCronJob } from '@/lib/cron/self-call'
 
 /**
  * GET /api/cron/ksef-sync — automatyczne pobieranie faktur z KSeF (etap 1).
@@ -58,12 +59,7 @@ export async function GET(request: NextRequest) {
 
   const dueDates = await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: (e as Error).message }))
   // Treść (pozycje) pozostałych faktur zakupowych pobiera osobne wywołanie z dłuższym limitem; nie czekamy na wynik
-  const xmlBackfill = await fetch(new URL('/api/cron/ksef-xml', request.nextUrl.origin), {
-    headers: { authorization: `Bearer ${secret}` },
-    signal: AbortSignal.timeout(3_000),
-  })
-    .then(() => 'started')
-    .catch(() => 'started')
+  const xmlBackfill = await startCronJob('/api/cron/ksef-xml', secret)
 
   return NextResponse.json({
     dueDates,

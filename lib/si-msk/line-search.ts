@@ -5,6 +5,7 @@ import { todayInPoland } from '@/lib/insurance/reminders'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { escapeData } from '@/lib/si-msk/scope'
 import { resolvePeriod, sellerMatches } from '@/lib/si-msk/purchases-core'
+import { startCronJob } from '@/lib/cron/self-call'
 import { describeLines, findLines, prefilterPattern, type LineInvoice } from '@/lib/si-msk/line-search-core'
 
 type Row = Record<string, unknown>
@@ -99,6 +100,18 @@ export async function lineSearch(supabase: SupabaseClient, companyId: string, q:
   if (projectIds.length) {
     const { data } = await supabase.from('projects').select('id, name').in('id', projectIds)
     for (const p of (data ?? []) as Row[]) projects.set(String(p.id), escapeData(String(p.name ?? '')))
+  }
+  // Brakuje treści części faktur: uruchom pobieranie z KSeF w tle (chyba że już trwa – ostatni zapis < 6 min temu)
+  if ((missing.count ?? 0) > 0 && process.env.CRON_SECRET) {
+    const { data: last } = await supabase
+      .from('ksef_imported_invoices')
+      .select('xml_downloaded_at')
+      .not('xml_downloaded_at', 'is', null)
+      .order('xml_downloaded_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const lastAt = last?.xml_downloaded_at ? Date.parse(String(last.xml_downloaded_at)) : 0
+    if (Date.now() - lastAt > 6 * 60_000) await startCronJob('/api/cron/ksef-xml', process.env.CRON_SECRET)
   }
   // Licznik faktur bez treści nie uwzględnia filtra dostawcy (byłby dokładny tylko po pobraniu wszystkich wierszy)
   return describeLines(

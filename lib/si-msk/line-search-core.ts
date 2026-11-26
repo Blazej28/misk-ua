@@ -132,7 +132,7 @@ export function describeLines(
     f.seller ? `Dostawca: pasujący do „${f.seller}”` : 'Dostawca: wszyscy',
     coverage.withoutContent
       ? `Uwaga: przeszukano treść ${coverage.invoices - coverage.withoutContent} z ${coverage.invoices} faktur w tym zakresie. ` +
-        `${coverage.withoutContent} faktur nie ma jeszcze pobranej treści (pozycji) z KSeF – aplikacja pobiera ją automatycznie co noc, ` +
+        `${coverage.withoutContent} faktur nie ma jeszcze pobranej treści (pozycji) z KSeF – aplikacja właśnie pobiera ją w tle (i co noc), ` +
         'więc wynik może być niepełny. Powiedz to użytkownikowi.'
       : `Przeszukano treść wszystkich ${coverage.invoices} faktur w tym zakresie.`,
   ]
