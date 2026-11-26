@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5f1ff"/><stop offset="1" stop-color="#c7defb"/></linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7bd5"/><stop offset="1" stop-color="#2d4180"/></linearGradient>
+    <linearGradient id="car2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7f9cf0"/><stop offset="1" stop-color="#3a58b5"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#1e3a8a" flood-opacity=".18"/></filter>
+  </defs>
+  <rect width="480" height="300" fill="url(#bg)"/>
+  <circle cx="60" cy="270" r="90" fill="#b6d3fb" opacity=".5"/>
+  <g filter="url(#sh)"><rect x="30" y="30" width="236" height="240" rx="14" fill="#fff"/></g>
+  <text x="50" y="58" font-size="10" fill="#6b7280" letter-spacing="1">OFERTA OF/1/2026</text>
+  <text x="50" y="78" font-size="14" fill="#122154" font-weight="700">Folia PPF – pełny przód</text>
+  <rect x="50" y="92" width="200" height="58" rx="10" fill="#f3f6fb"/>
+  <rect x="62" y="104" width="78" height="22" rx="4" fill="#fff" stroke="#122154" stroke-width="1.5"/>
+  <rect x="62" y="104" width="12" height="22" rx="3" fill="#2d63c8"/>
+  <text x="104" y="120" font-size="11" fill="#122154" font-weight="800" text-anchor="middle">PO 1DEMO</text>
+  <text x="152" y="113" font-size="10.5" fill="#1f2937" font-weight="600">Toyota RAV4 Hybrid</text>
+  <text x="152" y="128" font-size="9" fill="#6b7280">2024 · biały perłowy</text>
+  <text x="62" y="142" font-size="9" fill="#6b7280" font-family="Consolas, monospace">VIN JTMRDEM0000000001</text>
+  <g font-size="11" fill="#1f2937">
+    <text x="50" y="176">Folia PPF – pełny przód</text><text x="250" y="176" text-anchor="end" font-weight="700">4 200 zł</text>
+    <text x="50" y="198">Przyciemnianie szyb</text><text x="250" y="198" text-anchor="end" font-weight="700">690 zł</text>
+  </g>
+  <line x1="50" y1="212" x2="250" y2="212" stroke="#eef1f6"/>
+  <text x="50" y="234" font-size="11" fill="#6b7280">Razem brutto</text>
+  <text x="250" y="236" font-size="15" fill="#122154" font-weight="800" text-anchor="end">6 014,70 zł</text>
+  <rect x="50" y="246" width="78" height="14" rx="7" fill="#dcfce7"/><text x="89" y="256" font-size="8" fill="#15803d" text-anchor="middle" font-weight="700">ZAAKCEPTOWANA</text>
+  <g filter="url(#sh)"><rect x="282" y="96" width="178" height="174" rx="14" fill="#fff"/></g>
+  <text x="292" y="120" font-size="10" fill="#6b7280" letter-spacing="1">PROTOKÓŁ ODBIORU</text>
+  <rect x="292" y="130" width="70" height="56" rx="8" fill="#e5e7eb"/>
+  <path d="M300 172 q6 -16 22 -18 l14 -8 q10 -4 18 2 l4 10 q4 2 2 14 z" fill="#9ca3af"/>
+  <circle cx="312" cy="176" r="6" fill="#4b5563"/><circle cx="346" cy="176" r="6" fill="#4b5563"/>
+  <text x="327" y="198" font-size="8.5" fill="#6b7280" text-anchor="middle">przed</text>
+  <rect x="370" y="130" width="70" height="56" rx="8" fill="#e0ecff"/>
+  <path d="M378 172 q6 -16 22 -18 l14 -8 q10 -4 18 2 l4 10 q4 2 2 14 z" fill="url(#car2)"/>
+  <path d="M402 150 l6 -6 M412 150 l6 -6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+  <circle cx="390" cy="176" r="6" fill="#1f2937"/><circle cx="424" cy="176" r="6" fill="#1f2937"/>
+  <text x="405" y="198" font-size="8.5" fill="#2d63c8" text-anchor="middle" font-weight="700">po</text>
+  <g font-size="10" fill="#1f2937">
+    <circle cx="298" cy="219" r="6" fill="#16a394"/><path d="M295 219 l2 2 l4 -4" stroke="#fff" stroke-width="1.6" fill="none"/>
+    <text x="310" y="223">Folia PPF – wykonano</text>
+    <circle cx="298" cy="239" r="6" fill="#16a394"/><path d="M295 239 l2 2 l4 -4" stroke="#fff" stroke-width="1.6" fill="none"/>
+    <text x="310" y="243">Szyby 20% – wykonano</text>
+  </g>
+  <text x="292" y="262" font-size="9" fill="#6b7280">Odebrała: Anna Testowa</text>
+</svg>
