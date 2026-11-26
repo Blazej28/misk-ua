@@ -1,6 +1,7 @@
 import { calcInvoice, num, round2 } from './calc'
 import { isVatRateCode } from './vat'
 import { calcCosting, cleanItemCosting, cleanOfferCosting, type ItemCosting, type OfferCosting } from './costing'
+import { cleanMatch, type OfferItemMatch } from './offer-match'
 
 /** Pozycja oferty (zapisana w sales_offers.items). Cena zawsze netto. */
 export interface OfferItem {
@@ -14,6 +15,8 @@ export interface OfferItem {
   vat_rate: string
   /** Kalkulacja z kosztów (tylko firmy z włączoną kalkulacją); cena netto liczona z tych składników */
   costing?: ItemCosting | null
+  /** Oferta z zapytania: dopasowanie punktu zapytania do pozycji cennika (trafność, alternatywy, akceptacja) */
+  match?: OfferItemMatch | null
 }
 
 export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'rejected'
@@ -156,6 +159,7 @@ export function cleanOfferItems(v: unknown): OfferItem[] | { error: string } {
       discount_pct: String(disc),
       vat_rate: rate,
       ...(r.costing ? { costing: cleanItemCosting(r.costing) } : {}),
+      ...(r.match ? { match: cleanMatch(r.match) } : {}),
     })
   }
   return out

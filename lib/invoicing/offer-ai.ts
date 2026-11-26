@@ -5,6 +5,8 @@ import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { decodeText } from '@/lib/import/text'
 import { cleanNip } from './validators'
+import { calcCosting, round2, type ItemCosting, type OfferCosting } from './costing'
+import { cleanMatch, normalizePhrase, synonymIndex, synonymsByProduct } from './offer-match'
 import { offerFieldsFromBody, type CatalogProduct, type InquiryDraft, type OfferItem } from './offers'
 
 export { inquiryDraftSummary, looksLikeOfferRequest, type InquiryDraft } from './offers'
@@ -139,6 +141,12 @@ const Ai = z.object({
     .array(
       z.object({
         catalog: z.string().nullish().catch(null),
+        source_text: z.string().nullish().catch(null),
+        match_pct: num.nullish().catch(null),
+        alternatives: z
+          .array(z.object({ catalog: z.string().nullish().catch(null), match_pct: num.nullish().catch(null) }))
+          .nullish()
+          .catch(null),
         name: z.string().catch(''),
         unit: z.string().nullish().catch(null),
         quantity: num.nullish().catch(null),
@@ -162,28 +170,52 @@ export interface InquiryReading {
   notes: string | null
   missing: string | null
   confidence: number
+  /** Procenty kalkulacji firmy (gdy ma kalkulację cen z kosztów) */
+  costing?: OfferCosting | null
+}
+
+/** Składniki kalkulacji z pozycji cennika (gdy ma rozpisane koszty). */
+function productItemCosting(p: CatalogProduct): ItemCosting | null {
+  if (p.cost_labor == null && p.cost_aux_material == null && p.cost_base_material == null) return null
+  const v = (x: number | null | undefined) => String(Number(x ?? 0))
+  return { base: v(p.cost_base_material), aux: v(p.cost_aux_material), labor: v(p.cost_labor), kit_id: p.kit_id ?? null }
 }
 
 /** Krótki identyfikator pozycji cennika w treści dla modelu (P1, P2…), żeby nie zgadywał długich UUID. */
 const catalogKey = (i: number) => `P${i + 1}`
 
-export function catalogForPrompt(catalog: CatalogProduct[]): string {
+export function catalogForPrompt(catalog: CatalogProduct[], synonyms?: Map<string, string[]>): string {
   return catalog
     .slice(0, MAX_CATALOG)
-    .map((p, i) =>
-      [catalogKey(i), p.name, p.unit, `${Number(p.net_price).toFixed(2)} zł netto`, p.category ?? '', p.description ?? ''].filter(Boolean).join(' | '),
-    )
+    .map((p, i) => {
+      const known = synonyms?.get(p.id)
+      return [
+        catalogKey(i),
+        p.name,
+        p.unit,
+        `${Number(p.net_price).toFixed(2)} zł netto`,
+        p.category ?? '',
+        p.description ?? '',
+        known?.length ? `znane sformułowania klientów: ${known.map(k => `„${k.slice(0, 160)}”`).join('; ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ')
+    })
     .join('\n')
 }
 
-export const inquiryPrompt = (company: { name: string; nip: string | null }, catalog: CatalogProduct[]) => `Jesteś asystentem firmy wykonawczej (budowlano-wykończeniowej) "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}.
+export const inquiryPrompt = (company: { name: string; nip: string | null }, catalog: CatalogProduct[], synonyms?: Map<string, string[]>) => `Jesteś asystentem firmy wykonawczej (budowlano-wykończeniowej) "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}.
 Klient przysłał zapytanie ofertowe (e-mail i/lub załącznik: opis prac, przedmiar, kosztorys, rzut, zdjęcie notatki). Przygotuj z niego pozycje oferty.
 
 CENNIK NASZEJ FIRMY (kod | nazwa | jednostka | cena | kategoria | opis):
-${catalog.length ? catalogForPrompt(catalog) : '(cennik jest pusty)'}
+${catalog.length ? catalogForPrompt(catalog, synonyms) : '(cennik jest pusty)'}
 
 Zasady:
 - Każdą pracę / materiał z zapytania dopasuj do pozycji cennika o tym samym zakresie (wpisz jej kod w "catalog"). Gdy w cenniku nie ma odpowiednika, "catalog": null i krótka nazwa pracy po polsku.
+- "source_text": treść punktu z zapytania dosłownie, tak jak napisał klient (bez skracania i poprawiania), bez numeru porządkowego.
+- "match_pct": trafność dopasowania 0–100 (100 = ten sam zakres prac; 70 = podobna praca, inny wariant, np. inna wysokość cokołu albo format płytki; poniżej 50 = tylko pokrewna). Uwzględnij „znane sformułowania klientów”.
+- "alternatives": do 2 innych pozycji cennika, które też mogą pasować, z trafnością (od najlepszej), albo [] gdy brak.
+- Gdy zapytanie ma ponumerowane punkty (przedmiar, kosztorys), każdy punkt to osobna pozycja w tej samej kolejności.
 - Ilość podaj w jednostce pozycji cennika (np. m², mb, szt., godz.). Jeśli zapytanie podaje wymiary, policz ilość (np. ściany 2,5 m × 12 mb = 30 m²). Gdy ilości nie da się ustalić, quantity: 1 i napisz to w "note".
 - Klient to nadawca zapytania (osoba albo firma), NIE nasza firma. Jeśli w e-mailu jest stopka z danymi, użyj jej.
 - Nie wymyślaj prac, których klient nie chce. Nie podawaj cen — ceny weźmiemy z cennika.
@@ -193,7 +225,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "is_inquiry": czy to zapytanie o wykonanie prac / wycenę (true/false),
  "title": krótki tytuł oferty, np. "Remont łazienki, ul. Lipowa 5, Gdańsk",
  "buyer": { "name", "nip" (tylko jeśli podany), "address" (ulica i numer), "postal_code", "city", "email", "phone" } — brak danych to null,
- "items": [{ "catalog": kod z cennika albo null, "name": nazwa pracy, "unit": jednostka, "quantity": liczba, "note": krótka uwaga (np. sposób wyliczenia ilości) albo null }],
+ "items": [{ "catalog": kod z cennika albo null, "source_text": treść punktu z zapytania, "match_pct": 0–100, "alternatives": [{ "catalog": kod, "match_pct": 0–100 }], "name": nazwa pracy, "unit": jednostka, "quantity": liczba, "note": krótka uwaga (np. sposób wyliczenia ilości) albo null }],
  "notes": uwagi klienta ważne dla oferty (termin, materiały po czyjej stronie, dostęp) w 1–3 zdaniach albo null,
  "missing": czego brakuje do pełnej wyceny (np. "brak wymiarów kuchni") albo null,
  "confidence": pewność od 0 do 1
@@ -212,30 +244,62 @@ export function defaultVat(catalog: CatalogProduct[]): string {
 }
 
 /** Odpowiedź modelu → pozycje oferty z cenami z cennika. */
-export function toInquiryReading(ai: InquiryAiRaw, catalog: CatalogProduct[], ourNip?: string | null): InquiryReading {
+export function toInquiryReading(
+  ai: InquiryAiRaw,
+  catalog: CatalogProduct[],
+  ourNip?: string | null,
+  opts?: { synonyms?: Map<string, string>; costing?: OfferCosting | null },
+): InquiryReading {
   const byKey = new Map(catalog.slice(0, MAX_CATALOG).map((p, i) => [catalogKey(i), p]))
+  const byId = new Map(catalog.map(p => [p.id, p]))
+  const keyOf = (k: string | null | undefined) => (k ? byKey.get(k.trim().toUpperCase()) : undefined)
   const vat = defaultVat(catalog)
   const items: OfferItem[] = []
   let matched = 0
   let toPrice = 0
   for (const it of ai.items.slice(0, 200)) {
-    const p = it.catalog ? byKey.get(it.catalog.trim().toUpperCase()) : undefined
+    const source = str(it.source_text, 1000)
+    // Zapamiętane sformułowanie (zaakceptowane wcześniej) wygrywa z wyborem modelu
+    const rememberedId = source ? opts?.synonyms?.get(normalizePhrase(source)) : undefined
+    const remembered = rememberedId ? byId.get(rememberedId) : undefined
+    const p = remembered ?? keyOf(it.catalog)
     const qty = typeof it.quantity === 'number' && it.quantity > 0 && it.quantity < 1e7 ? Math.round(it.quantity * 1000) / 1000 : 1
     const note = str(it.note, 300)
+    const alternatives = (it.alternatives ?? [])
+      .map(a => ({ p: keyOf(a.catalog), pct: a.match_pct }))
+      .filter((a): a is { p: CatalogProduct; pct: number | null | undefined } => !!a.p && a.p.id !== p?.id)
+      .filter((a, i, arr) => arr.findIndex(b => b.p.id === a.p.id) === i)
+      .slice(0, 2)
+      .map(a => ({ product_id: a.p.id, name: a.p.name, pct: a.pct ?? 0 }))
+    const match = source
+      ? cleanMatch({
+          source_text: source,
+          product_id: p?.id ?? null,
+          product_name: p?.name ?? null,
+          pct: remembered ? 100 : p ? (it.match_pct ?? 50) : 0,
+          alternatives,
+          accepted: !!remembered,
+          remembered: !!remembered,
+        })
+      : null
     if (p) {
       matched++
+      const costing = opts?.costing ? productItemCosting(p) : null
       items.push({
         product_id: p.id,
-        name: p.name,
-        description: [p.description, note].filter(Boolean).join(' · ') || null,
+        // Treść punktu z zapytania zostaje (gdy jest), parametry z pozycji cennika
+        name: source ?? p.name,
+        description: [source && source !== p.name ? null : p.description, note].filter(Boolean).join(' · ') || null,
         unit: p.unit,
         quantity: String(qty),
-        unit_price: String(Number(p.net_price)),
+        unit_price: String(costing && opts?.costing ? round2(calcCosting(costing, opts.costing).price) : Number(p.net_price)),
         discount_pct: '0',
         vat_rate: p.vat_rate,
+        ...(costing ? { costing } : {}),
+        ...(match ? { match } : {}),
       })
     } else {
-      const name = str(it.name, 500)
+      const name = source ?? str(it.name, 500)
       if (!name) continue
       toPrice++
       items.push({
@@ -247,6 +311,7 @@ export function toInquiryReading(ai: InquiryAiRaw, catalog: CatalogProduct[], ou
         unit_price: '0',
         discount_pct: '0',
         vat_rate: vat,
+        ...(match ? { match } : {}),
       })
     }
   }
@@ -270,6 +335,7 @@ export function toInquiryReading(ai: InquiryAiRaw, catalog: CatalogProduct[], ou
     notes: str(ai.notes, 1000),
     missing: str(ai.missing, 300),
     confidence: ai.confidence,
+    costing: opts?.costing ?? null,
   }
 }
 
@@ -307,6 +373,9 @@ export async function readInquiry(opts: {
   company: { name: string; nip: string | null }
   companyId: string
   catalog: CatalogProduct[]
+  /** Zapamiętane sformułowania (zaakceptowane dopasowania) i kalkulacja firmy */
+  synonyms?: { product_id: string; phrase: string }[]
+  costing?: OfferCosting | null
 }): Promise<InquiryReading | { error: string }> {
   const text = (opts.text ?? '').trim().slice(0, 20_000)
   let filePart: { type: 'file'; data: Uint8Array; mediaType: string } | { type: 'image'; image: Uint8Array; mediaType: string } | null = null
@@ -326,7 +395,7 @@ export async function readInquiry(opts: {
   if (!text && !filePart && !fileText?.trim()) return { error: 'Wklej treść zapytania albo dodaj załącznik' }
 
   const parts = [
-    inquiryPrompt(opts.company, opts.catalog),
+    inquiryPrompt(opts.company, opts.catalog, synonymsByProduct(opts.synonyms ?? [])),
     text ? `\n\nTREŚĆ ZAPYTANIA (e-mail):\n${text}` : '',
     fileText ? `\n\nZAŁĄCZNIK${opts.file?.name ? ` „${opts.file.name}”` : ''}:\n${fileText}` : '',
   ].join('')
@@ -341,7 +410,7 @@ export async function readInquiry(opts: {
       })
       await recordAiTokens({ companyId: opts.companyId, source: 'offers', model: String(model), usage })
       const ai = parse(out)
-      if (ai) return toInquiryReading(ai, opts.catalog, opts.company.nip)
+      if (ai) return toInquiryReading(ai, opts.catalog, opts.company.nip, { synonyms: synonymIndex(opts.synonyms ?? []), costing: opts.costing })
     } catch (e) {
       console.error('[offer-ai]', model, e instanceof Error ? e.message : e)
     }
@@ -375,6 +444,7 @@ export async function createOfferFromInquiry(opts: { companyId: string; userId: 
     buyer_phone: r.buyer.phone,
     notes,
     items: r.items,
+    ...(r.costing ? { costing: r.costing } : {}),
   })
   if ('error' in fields) return { error: fields.error as string }
   const saved = await insertOffer(opts.companyId, opts.userId, fields)

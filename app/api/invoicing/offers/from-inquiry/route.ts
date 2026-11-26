@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { createOfferFromInquiry, inquiryMime, loadCatalog, readInquiry } from '@/lib/invoicing/offer-ai'
+import { loadSynonyms } from '@/lib/invoicing/offer-synonyms'
+import { loadCostingSettings } from '@/lib/invoicing/costing-store'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -55,11 +57,21 @@ export async function POST(request: NextRequest) {
     }
     if (!text.trim() && !file) return NextResponse.json({ error: 'Wklej treść zapytania albo dodaj załącznik' }, { status: 400 })
 
-    const [{ data: company }, catalog] = await Promise.all([
+    const [{ data: company }, catalog, synonyms, costing] = await Promise.all([
       supabase.from('companies').select('name, nip').eq('id', companyId!).maybeSingle(),
       loadCatalog(companyId!),
+      loadSynonyms(companyId!),
+      loadCostingSettings(companyId!),
     ])
-    const reading = await readInquiry({ text, file, company: { name: company?.name ?? '', nip: company?.nip ?? null }, companyId: companyId!, catalog })
+    const reading = await readInquiry({
+      text,
+      file,
+      company: { name: company?.name ?? '', nip: company?.nip ?? null },
+      companyId: companyId!,
+      catalog,
+      synonyms,
+      costing,
+    })
     if ('error' in reading) return NextResponse.json({ error: reading.error }, { status: 422 })
     if (!reading.items.length) {
       return NextResponse.json({ error: 'Nie znalazłem w zapytaniu prac do wyceny. Sprawdź treść albo załącznik.' }, { status: 422 })

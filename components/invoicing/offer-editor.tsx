@@ -23,6 +23,7 @@ import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
 import { ItemCostingFields, OfferCostingCard, OfferCostingTable, kitOptionsFrom, useCostingSettings, type CostingTotals, type KitOption } from './costing-panel'
 import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
+import { OfferMatchPanel } from './offer-match-panel'
 import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -258,6 +259,45 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     return { ...fromProduct(p), ...(c ? { costing: c } : {}) }
   }
   const updateItem = (i: number, patch: Partial<OfferItem>) => setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+
+  // Oferta z zapytania: akceptacja dopasowania zapamiętuje sformułowanie klienta przy pozycji cennika
+  const rememberPhrase = (productId: string, phrase: string) => {
+    api('/api/invoicing/offers/synonyms', { method: 'POST', body: JSON.stringify({ company_id: companyId, product_id: productId, phrase }) }).catch(() => {})
+  }
+  const acceptMatch = (i: number) => {
+    const it = items[i]
+    if (!it.match) return
+    if (it.match.product_id) rememberPhrase(it.match.product_id, it.match.source_text)
+    updateItem(i, { match: { ...it.match, accepted: true } })
+  }
+  /** Parametry z innej pozycji cennika; treść punktu z zapytania zostaje. accept = wybór ręczny (od razu zapamiętany). */
+  const switchMatch = (i: number, productId: string, pct: number, accept: boolean) => {
+    const it = items[i]
+    const p = products.find(x => x.id === productId)
+    if (!p || !it.match) return
+    const next = addProduct(p)
+    const m = it.match
+    const prevAlt = m.product_id && m.product_name ? [{ product_id: m.product_id, name: m.product_name, pct: m.pct }] : []
+    const alternatives = [...prevAlt, ...m.alternatives.filter(a => a.product_id !== productId)].slice(0, 3)
+    const base = it.costing?.base
+    if (accept) rememberPhrase(productId, m.source_text)
+    updateItem(i, {
+      ...next,
+      costing: next.costing ? (base ? { ...next.costing, base } : next.costing) : null,
+      name: m.source_text,
+      description: it.description,
+      quantity: it.quantity,
+      match: { ...m, product_id: p.id, product_name: p.name, pct, alternatives, accepted: accept, remembered: false },
+    })
+  }
+  const toReview = items.filter(it => it.match && !it.match.accepted).length
+  const highMatches = items.filter(it => it.match && !it.match.accepted && it.match.product_id && it.match.pct >= 90).length
+  const acceptHigh = () => {
+    items.forEach(it => {
+      if (it.match && !it.match.accepted && it.match.product_id && it.match.pct >= 90) rememberPhrase(it.match.product_id, it.match.source_text)
+    })
+    setItems(prev => prev.map(it => (it.match && !it.match.accepted && it.match.product_id && it.match.pct >= 90 ? { ...it, match: { ...it.match, accepted: true } } : it)))
+  }
 
   const pickBuyer = (b: BuyerSuggestion) =>
     setH(p => ({
@@ -589,8 +629,22 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               <option key={u} value={u} />
             ))}
           </datalist>
+          {toReview > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              <span>
+                Do przejrzenia: <strong>{toReview}</strong> {toReview === 1 ? 'pozycja dopasowana' : 'pozycji dopasowanych'} przez AI z zapytania. Treść punktów jest z zapytania, parametry z
+                cennika. Akceptacja zapamiętuje sformułowanie na przyszłość.
+              </span>
+              {highMatches > 0 && (
+                <Button size="sm" variant="outline" className="ml-auto" onClick={acceptHigh}>
+                  Akceptuj wszystkie od 90% ({highMatches})
+                </Button>
+              )}
+            </div>
+          )}
           {items.map((it, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border p-3 md:grid-cols-12">
+            <div key={i} className={`grid gap-2 rounded-lg border p-3 md:grid-cols-12 ${it.match && !it.match.accepted ? 'border-primary/40' : ''}`}>
+              {it.match && <OfferMatchPanel match={it.match} onAccept={() => acceptMatch(i)} onSwitch={(pid, pct) => switchMatch(i, pid, pct, false)} />}
               <div className="space-y-1 md:col-span-4">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">
@@ -600,6 +654,8 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                     <CatalogPicker
                       products={products}
                       onPick={p => {
+                        // Punkt z zapytania: ręczny wybór pozycji = parametry z niej, treść zostaje, sformułowanie zapamiętane
+                        if (it.match) return switchMatch(i, p.id, 100, true)
                         const next = addProduct(p as CatalogProduct)
                         // Materiał podstawowy wpisany ręcznie zostaje przy zmianie pozycji z cennika
                         const base = it.costing?.base
