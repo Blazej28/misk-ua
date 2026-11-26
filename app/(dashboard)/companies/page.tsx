@@ -83,6 +83,7 @@ import { PkdPanel } from '@/components/company/pkd-panel'
 import {
   companyFormSummary,
   guessLegalForm,
+  normalizePkd,
   isAccountingRecords,
   isLegalForm,
   normalizeTaxForm,
@@ -371,7 +372,7 @@ export default function CompaniesPage() {
     setNipSuccess(null)
 
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${newCompany.nip}&pkd=1`)
       const data = await response.json()
 
       if (response.ok && data.name) {
@@ -386,6 +387,8 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
+          // Główne PKD z KRS / CEIDG (zostawiamy wpisane ręcznie, gdy rejestr go nie podał)
+          pkd_main: normalizePkd(data.pkd ?? '') ?? prev.pkd_main,
           ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
         }))
         
@@ -660,7 +663,7 @@ export default function CompaniesPage() {
     setSaveError(null)
 
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${selectedCompany.nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${selectedCompany.nip}&pkd=1`)
       const data = await response.json()
 
       if (response.ok && data.name) {
@@ -675,9 +678,19 @@ export default function CompaniesPage() {
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
           vat_payer: data.isVatPayer ?? false,
+          // Główne PKD z KRS / CEIDG (zostawiamy wpisane ręcznie, gdy rejestr go nie podał)
+          pkd_main: normalizePkd(data.pkd ?? '') ?? prev.pkd_main,
           ...withLegalForm(prev, guessLegalForm(data.name) ?? (data.source === 'CEIDG' ? 'jdg' : null)),
         }))
         toast.success('Dane zostały pobrane z rejestru')
+        // Pełna lista PKD do panelu „Kody PKD” (zapis w tle)
+        if (Array.isArray(data.pkdCodes) && data.pkdCodes.length) {
+          fetch(`/api/company/${selectedCompany.id}/pkd`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'refresh' }),
+          }).catch(() => {})
+        }
       } else {
         setSaveError('Nie udało się pobrać danych dla tego NIP')
       }

@@ -220,7 +220,7 @@ function RegisterForm() {
     setGusSource(null)
     
     try {
-      const response = await fetch(`/api/company-by-nip?nip=${nip}`)
+      const response = await fetch(`/api/company-by-nip?nip=${nip}&pkd=1`)
       const data = await response.json()
       
       if (response.ok && data.name) {

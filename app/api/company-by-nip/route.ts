@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchCompanyPkd, type PkdCode } from '@/lib/registry/pkd'
+import { guessLegalForm, normalizePkd } from '@/lib/tax-forms'
 
 /**
  * API Route: /api/company-by-nip
@@ -29,7 +31,9 @@ interface CompanyData {
   isVatPayer?: boolean  // Czy jest czynnym płatnikiem VAT (z Białej Listy)
   vatStatus?: string    // Szczegółowy status VAT
   legalForm?: string    // Opis formy prawnej (np. „osoba fizyczna” dla JDG)
-  pkd?: string          // Główny kod PKD (z CEIDG)
+  pkd?: string          // Główny kod PKD (z CEIDG / KRS)
+  pkdCodes?: PkdCode[]  // Wszystkie kody PKD (przy ?pkd=1)
+  pkdSource?: 'CEIDG' | 'KRS' | null
 }
 
 interface ErrorResponse {
@@ -673,6 +677,7 @@ async function checkVatStatus(nip: string): Promise<{ isVatPayer: boolean; vatSt
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
   const nipParam = searchParams.get('nip')
+  const wantPkd = searchParams.get('pkd') === '1'
 
   // Validate input
   if (!nipParam) {
@@ -711,11 +716,11 @@ export async function GET(request: NextRequest) {
   if (ceidgResult.data) {
     // Sprawdź status VAT z Białej Listy
     const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json({
+    return NextResponse.json(await withPkd({
       ...ceidgResult.data,
       isVatPayer: vatInfo.isVatPayer,
       vatStatus: vatInfo.vatStatus,
-    })
+    }, wantPkd))
   }
   if (ceidgResult.error) {
     errors.push(`CEIDG: ${ceidgResult.error}`)
@@ -726,11 +731,11 @@ export async function GET(request: NextRequest) {
   if (gusResult.data) {
     // Sprawdź status VAT z Białej Listy
     const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json({
+    return NextResponse.json(await withPkd({
       ...gusResult.data,
       isVatPayer: vatInfo.isVatPayer,
       vatStatus: vatInfo.vatStatus,
-    })
+    }, wantPkd))
   }
   if (gusResult.error) {
     errors.push(`GUS: ${gusResult.error}`)
@@ -741,11 +746,11 @@ export async function GET(request: NextRequest) {
   if (vatResult.data) {
     // Dane z Białej Listy - firma jest na liście więc sprawdź status
     const vatInfo = await checkVatStatus(nip)
-    return NextResponse.json({
+    return NextResponse.json(await withPkd({
       ...vatResult.data,
       isVatPayer: vatInfo.isVatPayer,
       vatStatus: vatInfo.vatStatus,
-    })
+    }, wantPkd))
   }
   if (vatResult.error) {
     errors.push(`VAT: ${vatResult.error}`)
@@ -800,4 +805,22 @@ function ceidgMainPkd(firma: Record<string, unknown>): string | undefined {
     if (first && typeof first === 'object' && typeof (first as { kod?: unknown }).kod === 'string') return (first as { kod: string }).kod
   }
   return undefined
+}
+
+/**
+ * Wszystkie kody PKD i główne PKD (formularze zakładania i edycji firmy, ?pkd=1): spółki z KRS
+ * (numer z odpowiedzi albo z Białej listy), JDG ze szczegółów CEIDG. Błąd rejestru PKD nie psuje danych firmy.
+ */
+async function withPkd(data: CompanyData, wantPkd: boolean): Promise<CompanyData> {
+  if (!wantPkd) return data
+  try {
+    const legal = data.legalForm === 'osoba fizyczna' ? 'jdg' : guessLegalForm(data.name)
+    const r = await fetchCompanyPkd({ nip: data.nip, krs: data.krs || null, legal_form: legal })
+    if (!r.codes.length) return { ...data, pkd: normalizePkd(data.pkd ?? '') ?? data.pkd, pkdCodes: [], pkdSource: null }
+    const main = r.codes.find(c => c.main)?.code ?? normalizePkd(data.pkd ?? '') ?? r.codes[0].code
+    return { ...data, krs: data.krs || r.krs || undefined, pkd: main, pkdCodes: r.codes, pkdSource: r.source }
+  } catch (e) {
+    console.error('[company-by-nip] PKD error', e instanceof Error ? e.message : e)
+    return data
+  }
 }
