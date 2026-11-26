@@ -1,0 +1,92 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { del } from '@vercel/blob'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireUser } from '@/lib/auth/company-access'
+import { putPrivateFile } from '@/lib/storage/private-blob'
+import { readPersonalDoc } from '@/lib/personal/ai'
+import { DOC_KINDS, kindFromFileName, type DocKind } from '@/lib/personal/docs'
+
+export const maxDuration = 120
+export const dynamic = 'force-dynamic'
+
+const MAX_BYTES = 10 * 1024 * 1024
+const ALLOWED = /^(application\/pdf|application\/xml|text\/xml|image\/(png|jpeg|webp))$/
+
+/**
+ * POST multipart: file, kind? (podpowiedź), year? (podpowiedź)
+ * Zapisuje PIT-11 / PIT-8C / UPO / poprzednie zeznanie w prywatnym schowku (tylko właściciel ma dostęp)
+ * i odczytuje kwoty przez AI. Plik pobierasz sam z e-Urzędu Skarbowego (Twój e-PIT → Dokumenty).
+ */
+export async function POST(request: NextRequest) {
+  const u = await requireUser()
+  if (u.error) return u.error
+  const supabase = createServiceRoleClient()
+  const { data: account } = await supabase.from('personal_accounts').select('user_id').eq('user_id', u.user.id).maybeSingle()
+  if (!account) return NextResponse.json({ error: 'Najpierw załóż konto prywatne' }, { status: 404 })
+
+  const form = await request.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!(file instanceof File)) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
+  if (file.size > MAX_BYTES) return NextResponse.json({ error: 'Plik jest za duży (max 10 MB)' }, { status: 400 })
+  const lower = file.name.toLowerCase()
+  const mime = file.type || (lower.endsWith('.xml') ? 'application/xml' : lower.endsWith('.pdf') ? 'application/pdf' : '')
+  if (!ALLOWED.test(mime)) return NextResponse.json({ error: 'Obsługujemy PDF, XML i zdjęcia (JPG, PNG)' }, { status: 400 })
+
+  const hintKind = String(form?.get('kind') ?? '')
+  const hint: DocKind | undefined = (DOC_KINDS as readonly string[]).includes(hintKind) ? (hintKind as DocKind) : kindFromFileName(file.name)
+  const hintYear = Number(form?.get('year'))
+  const buf = new Uint8Array(await file.arrayBuffer())
+
+  const ext = mime === 'application/pdf' ? 'pdf' : /xml/.test(mime) ? 'xml' : mime.split('/')[1].replace('jpeg', 'jpg')
+  const safeUser = u.user.id.replace(/[^A-Za-z0-9_-]/g, '')
+  const path = `personal/${safeUser}/${crypto.randomUUID()}.${ext}`
+  let stored: { url: string } | null = null
+  try {
+    stored = await putPrivateFile(path, Buffer.from(buf), mime)
+  } catch (e) {
+    console.error('[pit-prywatny] blob error:', (e as Error).message)
+  }
+
+  let extracted
+  try {
+    extracted = await readPersonalDoc(buf, mime, hint)
+  } catch (e) {
+    console.error('[pit-prywatny] ai error:', (e as Error).message)
+    extracted = null
+  }
+  const year = extracted?.year ?? (Number.isInteger(hintYear) && hintYear >= 2000 && hintYear <= 2100 ? hintYear : null)
+  const { data, error } = await supabase
+    .from('personal_tax_documents')
+    .insert({
+      user_id: u.user.id,
+      year,
+      kind: extracted?.kind ?? hint ?? 'INNE',
+      payer_name: extracted?.payer_name ?? null,
+      file_name: file.name.slice(0, 200),
+      file_path: stored ? path : null,
+      mime,
+      extracted: extracted ?? {},
+    })
+    .select('*')
+    .single()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({
+    ok: true,
+    document: data,
+    warning: extracted ? null : 'Plik zapisany, ale nie udało się odczytać kwot. Wpisz je ręcznie w zeznaniu.',
+  })
+}
+
+/** DELETE ?id – usuwa wgrany dokument (także plik). */
+export async function DELETE(request: NextRequest) {
+  const u = await requireUser()
+  if (u.error) return u.error
+  const id = request.nextUrl.searchParams.get('id') ?? ''
+  const supabase = createServiceRoleClient()
+  const { data: doc } = await supabase.from('personal_tax_documents').select('id, file_path').eq('id', id).eq('user_id', u.user.id).maybeSingle()
+  if (!doc) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  if (doc.file_path) await del(doc.file_path).catch(() => undefined)
+  const { error } = await supabase.from('personal_tax_documents').delete().eq('id', id).eq('user_id', u.user.id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true })
+}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
-import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo } from '@/lib/storage/private-blob'
+import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { requireThreadMember } from '@/lib/messages/access'
 
 export const dynamic = 'force-dynamic'
@@ -22,6 +22,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const u = await requireUser()
   if (u.error) return u.error
+
+  // Dokumenty konta prywatnego (PIT-11, UPO): tylko właściciel, także superadmin ich nie widzi
+  const personalOwner = personalOwnerFromPath(pathname)
+  if (personalOwner) {
+    if (personalOwner !== u.user.id) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    return streamFile(pathname)
+  }
 
   const msgPath = messagePathInfo(pathname)
   if (msgPath) {

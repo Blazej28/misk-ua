@@ -25,6 +25,16 @@ export function PrivacyConsentGate() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Inne okienka po zalogowaniu (np. „Rozlicz własne podatki”) czekają, aż ta zgoda zostanie przyjęta
+  useEffect(() => {
+    try {
+      ;(window as unknown as { __skPrivacyOpen?: boolean }).__skPrivacyOpen = open
+      window.dispatchEvent(new CustomEvent('sk:privacy', { detail: open }))
+    } catch {
+      /* brak window */
+    }
+  }, [open])
+
   useEffect(() => {
     let alive = true
     fetch('/api/privacy-consent', { cache: 'no-store' })

@@ -19,8 +19,10 @@ export async function GET() {
     .limit(1)
   // Księgowa przypisana do firmy (rola w company_users), choć jej konto ma rolę „client”: też ma tryb księgowej
   const accountantIn = await accountantCompanyIds(user.id)
+  // Konto prywatne (rozliczanie własnych podatków): osoba bez firmy, ale z kontem prywatnym, nie musi dołączać do firmy
+  const { data: personal } = await createServiceRoleClient().from('personal_accounts').select('user_id').eq('user_id', user.id).maybeSingle()
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0 },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal },
     expiresAt: session.exp,
   })
 }

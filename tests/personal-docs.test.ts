@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { capitalForReturn, incomesForReturn, kindFromFileName, parsePersonalDoc } from '@/lib/personal/docs'
+import { isSafeBlobPath, personalOwnerFromPath } from '@/lib/storage/private-blob'
+import { computeAnnual } from '@/lib/pit/annual'
+
+describe('parsePersonalDoc', () => {
+  it('czyta PIT-11 z odpowiedzi modelu z tekstem wokół JSON', () => {
+    const d = parsePersonalDoc(`Oto dane:\n{"kind":"pit-11","year":2025,"payer_name":"ACME Sp. z o.o.","payer_nip":"123-456-32-18",
+      "incomes":[{"label":"Umowa o pracę","revenue":"85 000,50","costs":3000,"social":11653,"advance":5200},{"label":"x","revenue":0,"costs":0,"social":0,"advance":0}],
+      "health":6600,"capital":null,"summary":"PIT-11 od ACME"}`)
+    expect(d.kind).toBe('PIT-11')
+    expect(d.year).toBe(2025)
+    expect(d.payer_nip).toBe('1234563218')
+    expect(d.incomes).toHaveLength(1)
+    expect(d.incomes[0].revenue).toBe(85000.5)
+    expect(d.capital).toBeNull()
+  })
+
+  it('zły JSON → domyślne wartości i podpowiedź rodzaju', () => {
+    const d = parsePersonalDoc('nie wiem', 'UPO')
+    expect(d.kind).toBe('UPO')
+    expect(d.year).toBeNull()
+    expect(d.incomes).toEqual([])
+  })
+
+  it('rozpoznaje rodzaj po nazwie pliku', () => {
+    expect(kindFromFileName('PIT-11_2025_firma.pdf')).toBe('PIT-11')
+    expect(kindFromFileName('pit11a zus.pdf')).toBe('PIT-11A')
+    expect(kindFromFileName('UPO_PIT37.xml')).toBe('UPO')
+    expect(kindFromFileName('PIT-37 2024.pdf')).toBe('ZEZNANIE')
+    expect(kindFromFileName('skan.pdf')).toBeUndefined()
+  })
+})
+
+describe('podstawianie do zeznania', () => {
+  const docs = [
+    { kind: 'PIT-11', year: 2025, payer_name: 'ACME', extracted: { incomes: [{ label: 'Umowa o pracę', revenue: 60000, costs: 3000, social: 8226, advance: 3000 }] } },
+    { kind: 'PIT-11', year: 2024, payer_name: 'Stara', extracted: { incomes: [{ label: 'Umowa o pracę', revenue: 1, costs: 0, social: 0, advance: 0 }] } },
+    { kind: 'PIT-8C', year: 2025, payer_name: 'Dom maklerski', extracted: { capital: { revenue: 10000, costs: 7000 } } },
+  ]
+  it('bierze PIT-11 tylko z danego roku', () => {
+    const inc = incomesForReturn(docs, 2025)
+    expect(inc).toHaveLength(1)
+    expect(inc[0].payer).toBe('ACME · Umowa o pracę')
+    const r = computeAnnual({ form: 'PIT-37', year: 2025, employment: inc })
+    expect(r.taxDue).toBeGreaterThan(0)
+  })
+  it('sumuje PIT-8C', () => {
+    expect(capitalForReturn(docs, 2025)).toEqual({ revenue: 10000, costs: 7000 })
+  })
+})
+
+describe('pliki konta prywatnego', () => {
+  it('ścieżka personal/<user>/<plik> jest dozwolona i wskazuje właściciela', () => {
+    expect(isSafeBlobPath('personal/user-1/abc.pdf')).toBe(true)
+    expect(personalOwnerFromPath('personal/user-1/abc.pdf')).toBe('user-1')
+    expect(isSafeBlobPath('personal/../x/abc.pdf')).toBe(false)
+    expect(personalOwnerFromPath('documents/c1/abc.pdf')).toBeNull()
+  })
+})

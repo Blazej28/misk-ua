@@ -13,9 +13,10 @@ export const FILES_ROUTE_PREFIX = '/api/files/'
  * - documents/<companyId>/...
  * - whatsapp/<plik>
  * - messages/<companyId>/<threadId>/<plik> – załączniki wiadomości, widoczne tylko dla uczestników rozmowy
+ * - personal/<userId>/<plik> – dokumenty konta prywatnego (PIT-11, UPO), widoczne tylko dla właściciela
  */
 const SAFE_PATH =
-  /^(documents\/[A-Za-z0-9_-]+\/[A-Za-z0-9._\/-]+|whatsapp\/[A-Za-z0-9._-]+|messages\/[A-Za-z0-9_-]+\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+)$/
+  /^(documents\/[A-Za-z0-9_-]+\/[A-Za-z0-9._\/-]+|whatsapp\/[A-Za-z0-9._-]+|messages\/[A-Za-z0-9_-]+\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+|personal\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+)$/
 
 export function isSafeBlobPath(pathname: string): boolean {
   return SAFE_PATH.test(pathname) && !pathname.split('/').some(seg => seg === '..' || seg === '.' || seg === '')
@@ -28,6 +29,12 @@ export function fileRouteUrl(pathname: string): string {
 /** Firma z ścieżki dokumentu (documents/<companyId>/...), w pozostałych przypadkach null. */
 export function companyIdFromDocumentPath(pathname: string): string | null {
   const m = /^documents\/([A-Za-z0-9_-]+)\//.exec(pathname)
+  return m ? m[1] : null
+}
+
+/** Właściciel pliku konta prywatnego (personal/<userId>/...), w pozostałych przypadkach null. */
+export function personalOwnerFromPath(pathname: string): string | null {
+  const m = /^personal\/([A-Za-z0-9_-]+)\/[A-Za-z0-9._-]+$/.exec(pathname)
   return m ? m[1] : null
 }
 

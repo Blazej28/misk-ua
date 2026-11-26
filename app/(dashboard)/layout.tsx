@@ -11,6 +11,9 @@ import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
+import { usePathname } from 'next/navigation'
+
+const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
 
 // Lazy load heavy components
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
@@ -30,11 +33,17 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, isLoading, router])
 
-  // Konto bez żadnej firmy: najpierw dołączenie do firmy (zaproszenie albo prośba)
-  const needsJoin = !!currentUser && currentUser.role !== 'super_admin' && currentUser.has_companies === false
+  const pathname = usePathname()
+  const onPersonal = !!pathname && (pathname === '/prywatne' || pathname.startsWith('/prywatne/'))
+  // Konto bez żadnej firmy: najpierw dołączenie do firmy (zaproszenie albo prośba).
+  // Wyjątek: osoba z kontem prywatnym (własne podatki) trafia do swojego panelu prywatnego.
+  const noCompanies = !!currentUser && currentUser.role !== 'super_admin' && currentUser.has_companies === false
+  const needsJoin = noCompanies && !currentUser?.has_personal
+  const needsPersonal = noCompanies && !!currentUser?.has_personal && !onPersonal
   useEffect(() => {
     if (needsJoin) router.replace('/join')
-  }, [needsJoin, router])
+    else if (needsPersonal) router.replace('/prywatne')
+  }, [needsJoin, needsPersonal, router])
   
   if (isLoading) {
     return (
@@ -47,7 +56,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     )
   }
   
-  if (!isAuthenticated || needsJoin) {
+  if (!isAuthenticated || needsJoin || needsPersonal) {
     return null
   }
   
@@ -56,6 +65,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       <KsefDailySync />
       <ActivityTracker />
       <PrivacyConsentGate />
+      <PersonalIntroDialog />
       <SidebarProvider>
         <div className="contents print:hidden">
           <AppSidebar />

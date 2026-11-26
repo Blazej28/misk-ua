@@ -1,0 +1,648 @@
+'use client'
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import {
+  Building2, Download, ExternalLink, FileSignature, FileUp, History, Info, Landmark, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserRound,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { useApp } from '@/lib/context'
+import { usePersonal } from '@/lib/personal/use-personal'
+import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
+import { PERSONAL_TABS, type PersonalTab } from '@/components/personal/personal-nav'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { computeAnnual, type AnnualForm, type AnnualInput, type AnnualResult, type EmploymentSource } from '@/lib/pit/annual'
+import { capitalForReturn, DOC_KIND_LABELS, incomesForReturn, type DocExtract, type DocKind } from '@/lib/personal/docs'
+
+type PersonalForm = 'PIT-37' | 'PIT-36' | 'PIT-38' | 'PIT-28'
+const FORM_LABELS: Record<PersonalForm, string> = {
+  'PIT-37': 'PIT-37: etat, emerytura, umowy zlecenia i o dzieło',
+  'PIT-36': 'PIT-36: jak PIT-37 plus inne dochody (np. najem na skali, zagranica)',
+  'PIT-38': 'PIT-38: giełda, fundusze, kryptowaluty',
+  'PIT-28': 'PIT-28: najem prywatny (ryczałt 8,5% / 12,5%)',
+}
+
+interface SavedReturn {
+  id: string
+  year: number
+  form: AnnualForm
+  taxpayer_name: string | null
+  input: AnnualInput & { rent?: { revenue: number; advances: number } }
+  result: AnnualResult
+  status: string
+  upo_number: string | null
+  sent_at: string | null
+  updated_at: string
+}
+interface PersonalDoc {
+  id: string
+  year: number | null
+  kind: DocKind
+  payer_name: string | null
+  file_name: string | null
+  file_path: string | null
+  extracted: Partial<DocExtract>
+  created_at: string
+}
+interface Data {
+  account: { first_name: string | null; last_name: string | null }
+  returns: SavedReturn[]
+  history: SavedReturn[]
+  documents: PersonalDoc[]
+}
+
+const STATUS: Record<string, string> = { draft: 'Szkic', ready: 'Gotowe do wysyłki', sent: 'Wysłane', accepted: 'Przyjęte (UPO)' }
+const pln = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const n = (s: string | number | undefined) => {
+  const x = Number(String(s ?? '').replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(x) ? x : 0
+}
+const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
+type Str<T> = { [K in keyof T]: string }
+const EMPTY_EMP: Str<EmploymentSource> = { payer: '', revenue: '', costs: '', social: '', advance: '' }
+const defaultYear = () => new Date().getFullYear() - 1
+
+export default function PersonalTaxesPage() {
+  return (
+    <Suspense fallback={<div className="flex h-[40vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+      <PersonalTaxes />
+    </Suspense>
+  )
+}
+
+function PersonalTaxes() {
+  const router = useRouter()
+  const tab = (useSearchParams()?.get('tab') ?? 'zeznanie') as PersonalTab
+  const setTab = (t: PersonalTab) => router.replace(`/prywatne?tab=${t}`)
+  const { currentUser } = useApp()
+  const personal = usePersonal()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [year, setYear] = useState(defaultYear)
+  const [data, setData] = useState<Data | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  // Formularz zeznania
+  const [editId, setEditId] = useState<string | null>(null)
+  const [form, setForm] = useState<PersonalForm>('PIT-37')
+  const [name, setName] = useState('')
+  const [emp, setEmp] = useState<Str<EmploymentSource>[]>([])
+  const [ded, setDed] = useState({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '' })
+  const [children, setChildren] = useState<string[]>([])
+  const [joint, setJoint] = useState(false)
+  const [spouse, setSpouse] = useState({ income: '', social: '', advances: '' })
+  const [capital, setCapital] = useState({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
+  const [rent, setRent] = useState({ revenue: '', advances: '' })
+  const [opp, setOpp] = useState('')
+
+  const hasAccount = !!personal.account
+
+  const load = useCallback(async () => {
+    if (!hasAccount) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/pit-prywatny?year=${year}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Nie udało się wczytać danych')
+      setData(json)
+      setName(prev => prev || [json.account.first_name, json.account.last_name].filter(Boolean).join(' '))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [hasAccount, year])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const resetForm = () => {
+    setEditId(null)
+    setEmp([])
+    setDed({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '' })
+    setChildren([])
+    setJoint(false)
+    setSpouse({ income: '', social: '', advances: '' })
+    setCapital({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
+    setRent({ revenue: '', advances: '' })
+    setOpp('')
+  }
+
+  const input: AnnualInput & { rent?: { revenue: number; advances: number } } = useMemo(() => {
+    const rentRev = n(rent.revenue)
+    return {
+      form,
+      year,
+      business: form === 'PIT-28'
+        ? {
+            revenue: rentRev,
+            costs: 0,
+            revenueByRate: { '8.5': Math.min(rentRev, 100_000), ...(rentRev > 100_000 ? { '12.5': rentRev - 100_000 } : {}) },
+            social: 0,
+            health: 0,
+            advancesPaid: n(rent.advances),
+          }
+        : undefined,
+      rent: form === 'PIT-28' ? { revenue: rentRev, advances: n(rent.advances) } : undefined,
+      employment: form === 'PIT-36' || form === 'PIT-37' ? emp.map(e => ({ payer: e.payer, revenue: n(e.revenue), costs: n(e.costs), social: n(e.social), advance: n(e.advance) })) : [],
+      capital: form === 'PIT-38' ? (Object.fromEntries(Object.entries(capital).map(([k, v]) => [k, n(v)])) as AnnualInput['capital']) : undefined,
+      deductions: Object.fromEntries(Object.entries(ded).map(([k, v]) => [k, form === 'PIT-37' && k === 'otherIncome' ? 0 : n(v)])),
+      children: form === 'PIT-36' || form === 'PIT-37' ? children.map(m => ({ months: n(m) || 12 })) : [],
+      spouse: joint && (form === 'PIT-36' || form === 'PIT-37') ? { income: n(spouse.income), social: n(spouse.social), advances: n(spouse.advances) } : null,
+      oppKrs: opp.trim() || null,
+    }
+  }, [form, year, emp, capital, ded, children, joint, spouse, rent, opp])
+
+  const result = useMemo(() => {
+    try {
+      return { ok: computeAnnual(input) }
+    } catch (e) {
+      return { err: (e as Error).message }
+    }
+  }, [input])
+
+  const post = async (payload: Record<string, unknown>, ok: string) => {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/pit-prywatny', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Nie udało się')
+      toast.success(ok)
+      await load()
+      return json
+    } catch (e) {
+      toast.error((e as Error).message)
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openSaved = (r: SavedReturn) => {
+    setTab('zeznanie')
+    if (r.year !== year) setYear(r.year)
+    setEditId(r.id)
+    setForm((['PIT-37', 'PIT-36', 'PIT-38', 'PIT-28'].includes(r.form) ? r.form : 'PIT-37') as PersonalForm)
+    setName(r.taxpayer_name ?? '')
+    const i = r.input
+    setEmp((i.employment ?? []).map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
+    setDed({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '', ...Object.fromEntries(Object.entries(i.deductions ?? {}).map(([k, v]) => [k, v ? String(v) : ''])) })
+    setChildren((i.children ?? []).map(c => String(c.months)))
+    setJoint(!!i.spouse)
+    if (i.spouse) setSpouse({ income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances) })
+    if (i.capital) setCapital(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, String(v)])) as typeof capital)
+    setRent(i.rent ? { revenue: String(i.rent.revenue), advances: String(i.rent.advances) } : { revenue: '', advances: '' })
+    setOpp(i.oppKrs ?? '')
+  }
+
+  const docsForYear = (data?.documents ?? []).filter(d => d.year === year)
+  const pit11 = incomesForReturn(data?.documents ?? [], year)
+  const pit8c = capitalForReturn(data?.documents ?? [], year)
+  const fillFromPit11 = () => {
+    if (!pit11.length) {
+      toast.info(`Brak wgranych PIT-11 za ${year}. Wgraj je w zakładce „PIT-11 i dokumenty”.`)
+      return
+    }
+    setEmp(pit11.map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
+    toast.success(`Podstawiono ${pit11.length} ${pit11.length === 1 ? 'źródło' : 'źródła'} z PIT-11`)
+  }
+  const fillFromPit8c = () => {
+    if (!pit8c.revenue && !pit8c.costs) {
+      toast.info(`Brak wgranych PIT-8C za ${year}.`)
+      return
+    }
+    setCapital(c => ({ ...c, revenue: String(Math.round(pit8c.revenue * 100) / 100), costs: String(Math.round(pit8c.costs * 100) / 100) }))
+    toast.success('Podstawiono kwoty z PIT-8C')
+  }
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return
+    setUploading(true)
+    try {
+      for (const file of Array.from(files)) {
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('year', String(year))
+        const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'POST', body: fd })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(json.error || `Nie udało się wgrać ${file.name}`)
+        if (json.warning) toast.warning(json.warning)
+        else {
+          const d = json.document as PersonalDoc
+          toast.success(`${file.name}: ${d.kind}${d.year ? ` za ${d.year}` : ''}${d.payer_name ? `, ${d.payer_name}` : ''}`)
+        }
+      }
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+  const removeDoc = async (id: string) => {
+    if (!confirm('Usunąć dokument?')) return
+    const res = await fetch(`/api/pit-prywatny/dokumenty?id=${id}`, { method: 'DELETE' })
+    if (res.ok) {
+      toast.success('Usunięto')
+      load()
+    } else toast.error('Nie udało się usunąć')
+  }
+
+  // Bez konta prywatnego: zaproszenie do założenia
+  if (personal.loaded && !hasAccount) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-primary/10 p-2.5"><UserRound className="h-6 w-6 text-primary" /></div>
+              <div>
+                <p className="text-lg font-semibold">Rozlicz własne podatki</p>
+                <p className="text-sm text-muted-foreground">Konto prywatne, niezwiązane z żadną firmą.</p>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              PIT-37, PIT-36, PIT-38 i PIT-28 z policzonym zwrotem albo dopłatą, odczyt PIT-11 przez MiSKĘ i historia Twoich zeznań.
+              {!personal.ready && ' Funkcja włączy się za chwilę (trwa aktualizacja bazy).'}
+            </p>
+            <Button onClick={() => setCreateOpen(true)} disabled={!personal.ready}><Plus className="mr-2 h-4 w-4" /> Załóż konto prywatne</Button>
+          </CardContent>
+        </Card>
+        <CreatePersonalDialog open={createOpen} onOpenChange={setCreateOpen} defaultName={currentUser?.name} onCreated={() => window.location.reload()} />
+      </div>
+    )
+  }
+
+  const field = (label: string, value: string, onChange: (v: string) => void, hint?: string) => (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <Input inputMode="decimal" value={value} onChange={e => onChange(e.target.value)} placeholder="0,00" />
+      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
+    </div>
+  )
+  const historyYears = Array.from(new Set([...(data?.history ?? []).map(r => r.year), ...(data?.documents ?? []).filter(d => d.kind === 'ZEZNANIE' || d.kind === 'UPO').map(d => d.year ?? 0)])).filter(Boolean).sort((a, b) => b - a)
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><UserRound className="h-6 w-6 text-primary" /> Moje podatki</h1>
+          <p className="text-muted-foreground">
+            {[data?.account.first_name, data?.account.last_name].filter(Boolean).join(' ') || currentUser?.name}: konto prywatne. Te dane widzisz tylko Ty.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1"><Label className="text-xs">Rok podatkowy</Label><Input type="number" className="w-24" value={year} onChange={e => { resetForm(); setYear(Number(e.target.value) || year) }} /></div>
+          <Button variant="outline" size="icon" onClick={load} disabled={loading} title="Odśwież"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button>
+        </div>
+      </div>
+
+      {/* Zakładki (na telefonie menu boczne jest schowane) */}
+      <div className="flex gap-1 overflow-x-auto rounded-xl border bg-muted/40 p-1 print:hidden">
+        {PERSONAL_TABS.map(t => (
+          <button key={t.id} type="button" onClick={() => setTab(t.id)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === t.id ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+            <t.icon className="h-4 w-4" /> {t.title}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'zeznanie' && (
+        <>
+          {data && data.returns.length > 0 && (
+            <Card className="print:hidden">
+              <CardHeader className="pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                {data.returns.map(r => (
+                  <div key={r.id} className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm ${editId === r.id ? 'border-primary' : ''}`}>
+                    <button type="button" className="rounded text-left hover:text-primary hover:underline" onClick={() => openSaved(r)}>
+                      <strong>{r.form}</strong> · {r.result.toPay ? `do zapłaty ${pln(r.result.toPay)}` : `zwrot ${pln(r.result.refund)}`}
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <select className="h-8 rounded border bg-transparent px-2 text-xs" value={r.status}
+                        onChange={e => {
+                          const status = e.target.value
+                          const upo = status === 'accepted' ? prompt('Numer UPO (opcjonalnie)', r.upo_number ?? '') ?? r.upo_number : r.upo_number
+                          post({ action: 'status', id: r.id, status, upo_number: upo }, 'Status zmieniony')
+                        }}>
+                        {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => confirm('Usunąć zapisane zeznanie?') && post({ action: 'delete', id: r.id }, 'Usunięto')}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    </div>
+                  </div>
+                ))}
+                {editId && <Button size="sm" variant="outline" onClick={resetForm}><Plus className="mr-2 h-4 w-4" /> Nowe zeznanie</Button>}
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+            <div className="space-y-4">
+              <Card>
+                <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Formularz</Label>
+                    <select className={selectCls} value={form} onChange={e => setForm(e.target.value as PersonalForm)}>
+                      {(Object.keys(FORM_LABELS) as PersonalForm[]).map(f => <option key={f} value={f}>{FORM_LABELS[f]}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1"><Label className="text-xs">Podatnik</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
+                  <p className="text-xs text-muted-foreground sm:col-span-2">
+                    Prowadzisz firmę? PIT-36L, PIT-28 z działalności i CIT-8 rozliczasz w koncie firmowym (przełącznik „Firma” u góry).
+                  </p>
+                </CardContent>
+              </Card>
+
+              {(form === 'PIT-36' || form === 'PIT-37') && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                      Etat, emerytura, zlecenia, dzieło (PIT-11)
+                      <Button size="sm" variant="outline" onClick={fillFromPit11}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-11 ({pit11.length})</Button>
+                    </CardTitle>
+                    <CardDescription>Kwoty przepisz z PIT-11 albo wgraj PIT-11 w zakładce „PIT-11 i dokumenty”, a MiSKA je odczyta.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {emp.map((e, i) => (
+                      <div key={i} className="grid gap-2 rounded border p-2 sm:grid-cols-6">
+                        <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Płatnik</Label><Input value={e.payer} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, payer: ev.target.value } : x)))} /></div>
+                        {(['revenue', 'costs', 'social', 'advance'] as const).map(k => (
+                          <div key={k} className="space-y-1">
+                            <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', advance: 'Zaliczka' }[k]}</Label>
+                            <Input inputMode="decimal" value={e[k]} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: ev.target.value } : x)))} />
+                          </div>
+                        ))}
+                        <Button size="sm" variant="ghost" className="sm:col-span-6 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
+                      </div>
+                    ))}
+                    <Button size="sm" variant="outline" onClick={() => setEmp(a => [...a, { ...EMPTY_EMP }])}><Plus className="mr-2 h-4 w-4" /> Dodaj ręcznie</Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {form === 'PIT-38' && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                      Giełda, fundusze (PIT-8C) i kryptowaluty
+                      <Button size="sm" variant="outline" onClick={fillFromPit8c}><Download className="mr-1.5 h-3.5 w-3.5" /> Podstaw z PIT-8C</Button>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-3">
+                    {field('Przychód z papierów', capital.revenue, v => setCapital(s => ({ ...s, revenue: v })))}
+                    {field('Koszty', capital.costs, v => setCapital(s => ({ ...s, costs: v })))}
+                    {field('Podatek zapłacony za granicą', capital.foreignTaxPaid, v => setCapital(s => ({ ...s, foreignTaxPaid: v })))}
+                    {field('Przychód z kryptowalut', capital.cryptoRevenue, v => setCapital(s => ({ ...s, cryptoRevenue: v })))}
+                    {field('Koszty kryptowalut', capital.cryptoCosts, v => setCapital(s => ({ ...s, cryptoCosts: v })))}
+                    {field('Nadwyżka kosztów krypto z lat ubiegłych', capital.cryptoLossFromPrevYears, v => setCapital(s => ({ ...s, cryptoLossFromPrevYears: v })))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {form === 'PIT-28' && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">Najem prywatny</CardTitle>
+                    <CardDescription>Ryczałt 8,5% do 100 000 zł przychodu, 12,5% od nadwyżki. Przy wspólności majątkowej każdy z małżonków rozlicza swoją część.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2">
+                    {field('Przychód z najmu za rok', rent.revenue, v => setRent(s => ({ ...s, revenue: v })))}
+                    {field('Ryczałt wpłacony w ciągu roku', rent.advances, v => setRent(s => ({ ...s, advances: v })))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {form !== 'PIT-38' && (
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Odliczenia i ulgi</CardTitle></CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-3">
+                    {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })))}
+                    {(form === 'PIT-36' || form === 'PIT-37') && (
+                      <>
+                        {field('Darowizny', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'do 6% dochodu')}
+                        {field('Internet', ded.internet, v => setDed(s => ({ ...s, internet: v })), 'do 760 zł')}
+                        {field('Ulga rehabilitacyjna', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })))}
+                        {field('Termomodernizacja', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'do 53 000 zł')}
+                        {form === 'PIT-36' && field('Inne dochody (np. najem na skali, zagranica)', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })))}
+                      </>
+                    )}
+                    {(form === 'PIT-36' || form === 'PIT-37') && (
+                      <div className="space-y-2 sm:col-span-3">
+                        <Label className="text-xs">Ulga na dzieci (miesiące w roku dla każdego dziecka)</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {children.map((m, i) => (
+                            <div key={i} className="flex items-center gap-1">
+                              <Input className="w-16" value={m} onChange={e => setChildren(a => a.map((x, j) => (j === i ? e.target.value : x)))} />
+                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
+                            </div>
+                          ))}
+                          <Button size="sm" variant="outline" onClick={() => setChildren(a => [...a, '12'])}><Plus className="mr-1 h-3.5 w-3.5" /> Dziecko</Button>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              {(form === 'PIT-36' || form === 'PIT-37') && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center justify-between text-base">
+                      Wspólne rozliczenie z małżonkiem
+                      <Switch checked={joint} onCheckedChange={setJoint} />
+                    </CardTitle>
+                  </CardHeader>
+                  {joint && (
+                    <CardContent className="grid gap-3 sm:grid-cols-3">
+                      {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
+                      {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
+                      {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
+                    </CardContent>
+                  )}
+                </Card>
+              )}
+
+              <Card>
+                <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+                  <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} onChange={e => setOpp(e.target.value)} placeholder="0000000000" /></div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{form} za {year}</CardTitle>
+                  <CardDescription>{name}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-1 text-sm">
+                  {'err' in result && <p className="text-destructive">{result.err}</p>}
+                  {'ok' in result && result.ok && (
+                    <>
+                      {result.ok.lines.map(l => (
+                        <div key={l.label} className={`flex justify-between gap-3 py-0.5 ${l.strong ? 'font-semibold' : ''}`}>
+                          <span className="text-muted-foreground">{l.label}</span>
+                          <span className="tabular-nums">{pln(l.value)}</span>
+                        </div>
+                      ))}
+                      {result.ok.notes.map(x => <p key={x} className="pt-1 text-xs text-muted-foreground">{x}</p>)}
+                    </>
+                  )}
+                  <div className="flex gap-2 pt-3 print:hidden">
+                    <Button className="flex-1" disabled={busy || 'err' in result} onClick={async () => {
+                      const r = await post({ action: 'save', id: editId, year, form, taxpayer_name: name, input }, 'Zeznanie zapisane')
+                      if (r?.id) setEditId(r.id)
+                    }}>
+                      {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Zapisz
+                    </Button>
+                    <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
+                  </div>
+                  <p className="pt-2 text-[10px] text-muted-foreground">
+                    Termin: 30 kwietnia {year + 1}. Wysyłka prosto do urzędu pojawi się wkrótce. Do tego czasu przepisz kwoty w Twoim e-PIT (e-Urząd Skarbowy) i zapisz tu numer UPO.
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="flex gap-3 p-4 text-sm">
+                  <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <p className="text-muted-foreground">
+                    <strong className="text-foreground">CIT</strong> płacą spółki i firmy, nie osoby prywatne. Zeznanie CIT-8 jest w koncie firmowym:{' '}
+                    <Link href="/ksiegowosc/sprawozdania" className="text-primary hover:underline">Sprawozdania, CIT, zamknięcie roku</Link>.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </>
+      )}
+
+      {tab === 'dokumenty' && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base"><FileUp className="h-4 w-4" /> Wgraj PIT-11, PIT-8C, UPO albo poprzednie zeznanie</CardTitle>
+              <CardDescription>PDF, XML albo zdjęcie. MiSKA rozpozna dokument i odczyta kwoty, a Ty podstawisz je do zeznania jednym kliknięciem.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <input ref={fileRef} type="file" multiple accept=".pdf,.xml,application/pdf,application/xml,text/xml,image/png,image/jpeg,image/webp" className="hidden" onChange={e => upload(e.target.files)} />
+              <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
+                {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} {uploading ? 'Odczytuję…' : 'Wybierz pliki'}
+              </Button>
+              <Button variant="link" className="px-0" onClick={() => setTab('urzad')}>Skąd wziąć PIT-11 z urzędu skarbowego?</Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-base">Moje dokumenty</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {!data?.documents.length && <p className="text-sm text-muted-foreground">Nie masz jeszcze wgranych dokumentów.</p>}
+              {data?.documents.map(d => {
+                const x = d.extracted ?? {}
+                const inc = (x.incomes ?? []).reduce((s, i) => ({ revenue: s.revenue + i.revenue, advance: s.advance + i.advance }), { revenue: 0, advance: 0 })
+                return (
+                  <div key={d.id} className="flex flex-wrap items-start justify-between gap-2 rounded border p-3 text-sm">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">{d.kind}</Badge>
+                        {d.year && <span className="font-medium">{d.year}</span>}
+                        {d.payer_name && <span className="truncate">{d.payer_name}</span>}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {x.summary ?? DOC_KIND_LABELS[d.kind]}
+                        {inc.revenue ? ` · przychód ${pln(inc.revenue)}, zaliczki ${pln(inc.advance)}` : ''}
+                        {x.capital ? ` · przychód ${pln(x.capital.revenue)}, koszty ${pln(x.capital.costs)}` : ''}
+                        {x.upo_number ? ` · UPO ${x.upo_number}` : ''}
+                        {x.refund ? ` · zwrot ${pln(x.refund)}` : x.to_pay ? ` · do zapłaty ${pln(x.to_pay)}` : ''}
+                      </p>
+                      {d.file_name && <p className="truncate text-[11px] text-muted-foreground">{d.file_name}</p>}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {d.file_path && (
+                        <Button asChild size="icon" variant="ghost" className="h-8 w-8" title="Otwórz plik">
+                          <a href={`/api/files/${d.file_path}`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a>
+                        </Button>
+                      )}
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Usuń" onClick={() => removeDoc(d.id)}><Trash2 className="h-4 w-4" /></Button>
+                    </div>
+                  </div>
+                )
+              })}
+              {docsForYear.length > 0 && (
+                <Button size="sm" variant="outline" onClick={() => { setTab('zeznanie'); setTimeout(() => (form === 'PIT-38' ? fillFromPit8c() : fillFromPit11()), 0) }}>
+                  Przejdź do zeznania za {year} i podstaw kwoty
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'historia' && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4" /> Historia zeznań</CardTitle>
+            <CardDescription>Zeznania zapisane tutaj oraz wgrane zeznania i UPO z poprzednich lat (np. pobrane z e-Urzędu Skarbowego).</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {historyYears.length === 0 && <p className="text-sm text-muted-foreground">Brak zeznań. Zacznij od zakładki „Moje zeznanie” albo wgraj poprzednie zeznania w „PIT-11 i dokumenty”.</p>}
+            {historyYears.map(y => (
+              <div key={y} className="space-y-2">
+                <p className="text-sm font-semibold">{y}</p>
+                {(data?.history ?? []).filter(r => r.year === y).map(r => (
+                  <button key={r.id} type="button" onClick={() => openSaved(r)} className="flex w-full flex-wrap items-center justify-between gap-2 rounded border p-2 text-left text-sm hover:border-primary">
+                    <span><FileSignature className="mr-1.5 inline h-4 w-4 text-primary" /><strong>{r.form}</strong> · {r.result.toPay ? `do zapłaty ${pln(r.result.toPay)}` : `zwrot ${pln(r.result.refund)}`}</span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">{r.upo_number && `UPO ${r.upo_number}`}<Badge variant="outline">{STATUS[r.status]}</Badge></span>
+                  </button>
+                ))}
+                {(data?.documents ?? []).filter(d => d.year === y && (d.kind === 'ZEZNANIE' || d.kind === 'UPO')).map(d => (
+                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-dashed p-2 text-sm">
+                    <span><Badge variant="secondary" className="mr-1.5">{d.kind === 'UPO' ? 'UPO' : d.extracted?.form ?? 'Zeznanie'}</Badge>
+                      wgrane{d.extracted?.refund ? ` · zwrot ${pln(d.extracted.refund)}` : d.extracted?.to_pay ? ` · do zapłaty ${pln(d.extracted.to_pay)}` : ''}
+                      {d.extracted?.upo_number ? ` · UPO ${d.extracted.upo_number}` : ''}</span>
+                    {d.file_path && <a className="text-xs text-primary hover:underline" href={`/api/files/${d.file_path}`} target="_blank" rel="noreferrer">Otwórz</a>}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === 'urzad' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base"><Landmark className="h-4 w-4" /> Jak pobrać PIT-11 i poprzednie zeznania z e-Urzędu Skarbowego</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <ol className="list-decimal space-y-1.5 pl-5">
+                <li>Wejdź na <a className="text-primary hover:underline" href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer">e-Urząd Skarbowy</a> i zaloguj się profilem zaufanym, e-dowodem albo bankowością.</li>
+                <li>W „Twój e-PIT” albo w zakładce dokumentów pobierz PIT-11, PIT-8C, poprzednie zeznania i UPO (PDF albo XML).</li>
+                <li>Wgraj pliki tutaj w zakładce <button type="button" className="text-primary hover:underline" onClick={() => setTab('dokumenty')}>PIT-11 i dokumenty</button>. MiSKA odczyta kwoty.</li>
+                <li>W „Moje zeznanie” kliknij „Podstaw z PIT-11”, sprawdź wynik i zapisz.</li>
+              </ol>
+              <Button asChild variant="outline" size="sm">
+                <a href="https://www.podatki.gov.pl/e-urzad-skarbowy/" target="_blank" rel="noreferrer"><ExternalLink className="mr-2 h-4 w-4" /> Otwórz e-Urząd Skarbowy</a>
+              </Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Info className="h-4 w-4" /> Dlaczego nie pobieramy tego automatycznie?</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm text-muted-foreground">
+              <p>Ministerstwo Finansów nie udostępnia programom takim jak nasz dostępu do Twojego konta w e-Urzędzie Skarbowym. PIT-11 i poprzednie zeznania może pobrać tylko osoba zalogowana swoim profilem zaufanym, dlatego robisz to sam, a my odczytujemy pliki.</p>
+              <p>Wysyłanie gotowych zeznań przez programy jest możliwe (bramka e-Deklaracje). Taką wysyłkę z UPO przygotowujemy. Do jej podpisania potrzebna będzie kwota przychodu z Twojego zeznania za poprzedni rok, więc warto wgrać poprzednie zeznanie już teraz.</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  )
+}

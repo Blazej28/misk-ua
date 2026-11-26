@@ -14,6 +14,8 @@ import {
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Separator } from '@/components/ui/separator'
 import { CompanySwitcher } from '@/components/company-switcher'
+import { AccountTypeSwitcher, isPersonalPath } from '@/components/personal/account-type-switcher'
+import { usePathname } from 'next/navigation'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useApp } from '@/lib/context'
@@ -29,6 +31,7 @@ export function AppHeader() {
   const access = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
   const canInvoiceSettings = viewMode === 'client' && !!access?.view.invoices
   const { logout } = useAuth()
+  const personal = isPersonalPath(usePathname())
   const initials = (currentUser?.name ?? '')
     .split(' ')
     .filter(Boolean)
@@ -43,7 +46,14 @@ export function AppHeader() {
       
       <Separator orientation="vertical" className="mx-1 h-6 bg-border/80" />
       
-      <CompanySwitcher />
+      {/* Konto firmowe / prywatne (rozliczanie własnych podatków) */}
+      <AccountTypeSwitcher />
+
+      {personal ? (
+        <span className="hidden truncate px-1 text-sm font-medium text-muted-foreground sm:inline">Moje podatki</span>
+      ) : (
+        <CompanySwitcher />
+      )}
       
       <div className="flex-1" />
       

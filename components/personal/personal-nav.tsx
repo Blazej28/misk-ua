@@ -1,0 +1,40 @@
+'use client'
+
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { FileSignature, FolderUp, History, Landmark } from 'lucide-react'
+import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
+
+export const PERSONAL_TABS = [
+  { id: 'zeznanie', title: 'Moje zeznanie', icon: FileSignature },
+  { id: 'dokumenty', title: 'PIT-11 i dokumenty', icon: FolderUp },
+  { id: 'historia', title: 'Historia zeznań', icon: History },
+  { id: 'urzad', title: 'e-Urząd Skarbowy', icon: Landmark },
+] as const
+export type PersonalTab = (typeof PERSONAL_TABS)[number]['id']
+
+/** Menu boczne konta prywatnego. */
+export function PersonalNav() {
+  const tab = useSearchParams()?.get('tab') ?? 'zeznanie'
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
+        Konto prywatne
+      </SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu className="gap-1">
+          {PERSONAL_TABS.map(t => (
+            <SidebarMenuItem key={t.id}>
+              <SidebarMenuButton asChild isActive={tab === t.id} className="nav-item">
+                <Link href={`/prywatne?tab=${t.id}`}>
+                  <t.icon className="h-4 w-4" />
+                  <span className="flex-1 truncate">{t.title}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}

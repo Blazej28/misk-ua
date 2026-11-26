@@ -4,7 +4,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
   BarChart3,
   LayoutDashboard,
@@ -66,6 +66,8 @@ import {
 import { useApp } from '@/lib/context'
 import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
 import { ModeSwitcher } from '@/components/mode-switcher'
+import { isPersonalPath } from '@/components/personal/account-type-switcher'
+import { PersonalNav } from '@/components/personal/personal-nav'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
@@ -397,7 +399,9 @@ export function AppSidebar() {
         <SidebarGroup className="pb-0">
           <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>
-        {viewMode === 'accountant' && (
+        {isPersonalPath(pathname) && <Suspense fallback={null}><PersonalNav /></Suspense>}
+
+        {viewMode === 'accountant' && !isPersonalPath(pathname) && (
           <SidebarGroup>
             <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
               Biuro rachunkowe
@@ -465,7 +469,7 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
 
-        {viewMode === 'client' && (
+        {viewMode === 'client' && !isPersonalPath(pathname) && (
           <SidebarGroup>
             <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
               Panel klienta
