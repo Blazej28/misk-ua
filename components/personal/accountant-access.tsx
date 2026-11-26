@@ -59,7 +59,7 @@ export function AdvisorClients({ clients }: { clients: Client[] }) {
   )
 }
 
-export function AccountantAccess({ isSuperAdmin }: { isSuperAdmin?: boolean }) {
+export function AccountantAccess() {
   const { data, load } = useAccountantData()
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
@@ -161,13 +161,12 @@ export function AccountantAccess({ isSuperAdmin }: { isSuperAdmin?: boolean }) {
         </Card>
       </div>
 
-      {isSuperAdmin && <AdvisorsAdmin list={data.admin ?? []} onSaved={load} />}
     </div>
   )
 }
 
 /** Superadmin: dodawanie i edycja naszych księgowych na liście. */
-function AdvisorsAdmin({ list, onSaved }: { list: Advisor[]; onSaved: () => void }) {
+export function AdvisorsAdmin({ list, onSaved }: { list: Advisor[]; onSaved: () => void }) {
   const empty = { id: '', name: '', email: '', city: '', online: true, bio: '', active: true }
   const [f, setF] = useState(empty)
   const [busy, setBusy] = useState(false)
@@ -185,9 +184,9 @@ function AdvisorsAdmin({ list, onSaved }: { list: Advisor[]; onSaved: () => void
     }
   }
   return (
-    <Card className="border-dashed">
+    <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Lista naszych księgowych (widzi tylko superadmin)</CardTitle>
+        <CardTitle className="text-base">Nasze księgowe dla kont prywatnych</CardTitle>
         <CardDescription>Klienci widzą imię, miasto, opis i oznaczenie online. E-mail służy do nadania dostępu i nie jest pokazywany.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

@@ -322,6 +322,12 @@ function PersonalTaxes() {
     })()
   }, [data, klient, load])
   const newcomer = !!data && !data.documents.length && !data.history.length
+  /** Rok z już złożonym zeznaniem tego formularza: pokazujemy je tylko do odczytu, dopóki ktoś nie zacznie korekty. */
+  const [correcting, setCorrecting] = useState(false)
+  useEffect(() => setCorrecting(false), [year, form])
+  const filedDocForForm = filedReturn(data?.documents ?? [], year, form)
+  const filedUpo = (data?.documents ?? []).find(d => d.kind === 'UPO' && d.year === year && (!d.extracted?.form || d.extracted.form === form))
+  const ro = !!filedDocForForm && !correcting && !klient
   const patchDoc = async (id: string, patch: Record<string, unknown>) => {
     const res = await fetch('/api/pit-prywatny/dokumenty', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...patch, owner: klient ?? undefined }) })
     const json = await res.json().catch(() => ({}))
@@ -415,12 +421,12 @@ function PersonalTaxes() {
   const field = (label: string, value: string, onChange: (v: string) => void, hint?: string, locked?: boolean) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      <AmountInput value={value} onChange={onChange} locked={locked} />
+      <AmountInput value={value} onChange={onChange} locked={locked || ro} />
       {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
     </div>
   )
   /** Znaczek „Pobrane z …” z przyciskiem odblokowania. */
-  const sourceBadge = (key: 'rent' | 'capital' | 'emp' | 'ded') => src[key] && (
+  const sourceBadge = (key: 'rent' | 'capital' | 'emp' | 'ded') => src[key] && !ro && (
     <span className="flex items-center gap-2 text-xs font-normal">
       <Badge variant="secondary"><Lock className="mr-1 h-3 w-3" />Pobrane z {src[key]}</Badge>
       <button type="button" className="text-primary hover:underline" onClick={() => setSrc(x => ({ ...x, [key]: null }))}>Edytuj</button>
@@ -541,7 +547,7 @@ function PersonalTaxes() {
               </Card>
             )
           })()}
-          {data && data.returns.length > 0 && (
+          {data && data.returns.length > 0 && !ro && (
             <Card className="print:hidden">
               <CardHeader className="p-4 pb-2"><CardTitle className="text-base">Zapisane zeznania za {year}</CardTitle></CardHeader>
               <CardContent className="space-y-2 p-4 pt-0">
@@ -579,7 +585,7 @@ function PersonalTaxes() {
                     </select>
                   </div>
                   <div className="space-y-1"><Label className="text-xs">Podatnik</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
-                  {form === 'PIT-28' && ryczaltDoc ? (
+                  {form === 'PIT-28' && ryczaltDoc && !ro ? (
                     <Button size="sm" variant="outline" className="h-9" onClick={fillFromRyczalt}>Podstaw z PIT-28 za {year}</Button>
                   ) : <span />}
                 </CardContent>
@@ -601,7 +607,7 @@ function PersonalTaxes() {
                         {(['revenue', 'costs', 'social', 'advance'] as const).map(k => (
                           <div key={k} className="space-y-1">
                             <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', advance: 'Zaliczka' }[k]}</Label>
-                            <AmountInput value={e[k]} locked={!!src.emp} onChange={v => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)))} />
+                            <AmountInput value={e[k]} locked={!!src.emp || ro} onChange={v => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)))} />
                           </div>
                         ))}
                         <Button size="sm" variant="ghost" className="sm:col-span-6 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
@@ -726,7 +732,7 @@ function PersonalTaxes() {
 
               <Card>
                 <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
-                  <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} readOnly={!!src.ded && !!opp} onChange={e => setOpp(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="0000000000" className={src.ded && opp ? 'cursor-not-allowed bg-muted/60 font-medium tabular-nums' : 'tabular-nums'} /></div>
+                  <div className="space-y-1"><Label className="text-xs">KRS organizacji (1,5% podatku)</Label><Input value={opp} readOnly={ro || (!!src.ded && !!opp)} onChange={e => setOpp(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="0000000000" className={src.ded && opp ? 'cursor-not-allowed bg-muted/60 font-medium tabular-nums' : 'tabular-nums'} /></div>
                 </CardContent>
               </Card>
                 </div>
@@ -736,7 +742,7 @@ function PersonalTaxes() {
             <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
               <Card>
                 <CardHeader className="p-4 pb-2">
-                  <CardTitle className="text-base">{form} za {year}</CardTitle>
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-base">{form} za {year} {ro && <Badge variant="secondary">złożone</Badge>}{correcting && <Badge variant="outline">korekta</Badge>}</CardTitle>
                   <CardDescription>{name}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-1 text-sm p-4 pt-0">
@@ -752,18 +758,37 @@ function PersonalTaxes() {
                       {result.ok.notes.map(x => <p key={x} className="pt-1 text-xs text-muted-foreground">{x}</p>)}
                     </>
                   )}
-                  <div className="flex gap-2 pt-3 print:hidden">
-                    <Button className="flex-1" disabled={busy || 'err' in result} onClick={async () => {
-                      const r = await post({ action: 'save', id: editId, year, form, taxpayer_name: name, input }, 'Zeznanie zapisane')
-                      if (r?.id) setEditId(r.id)
-                    }}>
-                      {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} {editId ? 'Zapisz zmiany' : 'Zapisz wersję roboczą'}
-                    </Button>
-                    <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
-                  </div>
-                  <p className="pt-2 text-[11px] text-muted-foreground">
-                    <strong>Zapisz</strong> zachowuje to wyliczenie w „Historii zeznań”, żebyś mógł do niego wrócić. Nic nie wysyła do urzędu. Termin złożenia: 30 kwietnia {year + 1}. Do czasu wysyłki z aplikacji przepisz kwoty w Twoim e-PIT i zapisz tu numer UPO.
-                  </p>
+                  {ro ? (
+                    <div className="space-y-2 pt-3 print:hidden">
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>Złożone{filedDocForForm?.extracted.correction ? ' (korekta)' : ''}{filedDocForForm?.extracted.filed_at ? ` ${filedDocForForm.extracted.filed_at}` : ''}{filedUpo ? ' · UPO jest' : ' · brak UPO'}{filedUpo?.extracted.upo_number ? ` (${filedUpo.extracted.upo_number.slice(0, 12)}…)` : ''}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button variant="outline" className="flex-1" onClick={() => { setCorrecting(true); setEditId(null); setSrc({ rent: null, capital: null, emp: null, ded: null }) }}>
+                          <FileSignature className="mr-2 h-4 w-4" /> Przygotuj korektę
+                        </Button>
+                        <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">To zeznanie jest już w urzędzie, dlatego kwoty są tylko do odczytu. Korektę przygotujesz, gdy coś się zmieniło albo był błąd.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex gap-2 pt-3 print:hidden">
+                        <Button className="flex-1" disabled={busy || 'err' in result} onClick={async () => {
+                          const r = await post({ action: 'save', id: editId, year, form, taxpayer_name: name, input }, correcting ? 'Korekta zapisana' : 'Zeznanie zapisane')
+                          if (r?.id) setEditId(r.id)
+                        }}>
+                          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} {correcting ? 'Zapisz korektę (wersja robocza)' : editId ? 'Zapisz zmiany' : 'Zapisz wersję roboczą'}
+                        </Button>
+                        <Button variant="outline" onClick={() => window.print()} title="Drukuj"><Printer className="h-4 w-4" /></Button>
+                      </div>
+                      {correcting && <button type="button" className="text-xs text-primary hover:underline print:hidden" onClick={() => { setCorrecting(false); resetForm() }}>Anuluj korektę</button>}
+                      <p className="pt-2 text-[11px] text-muted-foreground print:hidden">
+                        <strong>Zapisz</strong> zachowuje to wyliczenie w „Historii zeznań”, żebyś mógł do niego wrócić. Nic nie wysyła do urzędu. Termin złożenia: 30 kwietnia {year + 1}. Do czasu wysyłki z aplikacji przepisz kwoty w Twoim e-PIT i zapisz tu numer UPO.
+                      </p>
+                    </>
+                  )}
                 </CardContent>
               </Card>
               <p className="flex gap-2 px-1 text-xs text-muted-foreground print:hidden">
@@ -777,7 +802,7 @@ function PersonalTaxes() {
 
       {tab === 'miska' && <MiskaAdvisor />}
 
-      {tab === 'ksiegowa' && <AccountantAccess isSuperAdmin={currentUser?.role === 'super_admin'} />}
+      {tab === 'ksiegowa' && <AccountantAccess />}
 
       {tab === 'dokumenty' && (
         <div className="space-y-4">
