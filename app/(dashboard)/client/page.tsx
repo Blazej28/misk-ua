@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   CreditCard,
   ArrowRight,
-  Bot,
   Calendar,
   Building2,
   BanknoteIcon,
@@ -449,10 +448,9 @@ export default function ClientDashboard() {
       </section>
 
       {/* Szybkie akcje */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {[
           { href: '/client/documents', icon: FolderOpen, title: 'Moje dokumenty', desc: 'Wszystkie przesłane pliki', tone: 'from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)]' },
-          { href: '/client/help', icon: Bot, title: 'Zapytaj AI', desc: 'Odpowiedzi na pytania o podatki', tone: 'from-[oklch(0.55_0.15_262)] to-[oklch(0.40_0.13_262)]' },
           { href: '/integrations', icon: MessageSquare, title: 'Integracje', desc: 'Połącz bank, KSeF i komunikatory', tone: 'from-[oklch(0.80_0.12_85)] to-[oklch(0.68_0.13_60)]' },
         ].map(({ href, icon: Icon, title, desc, tone }) => (
           <Link
