@@ -243,8 +243,11 @@ export default function CompaniesPage() {
 
   // Kliknięcie kafelka: ta firma staje się aktywna (jak wybór w nagłówku). Bierzemy obiekt z kontekstu,
   // żeby zachować jego pola (np. dostęp superadmina); gdy go tam jeszcze nie ma, wystarczy dane z karty.
-  const selectCompany = (company: CompanyWithRole) => {
+  // Firma spoza listy w nagłówku (np. właśnie dodana) byłaby od razu cofnięta przez kontekst,
+  // więc najpierw odświeżamy listę firm z bazy, a dopiero potem przełączamy.
+  const selectCompany = async (company: CompanyWithRole) => {
     if (activeCompany?.id === company.id) return
+    if (!contextCompanies.some(c => c.id === company.id)) await refreshCompanies()
     setActiveCompany(contextCompanies.find(c => c.id === company.id) ?? company)
     toast.success(`Pracujesz teraz na firmie ${company.name}`)
   }
@@ -526,6 +529,8 @@ export default function CompaniesPage() {
         })
         setIsAddDialogOpen(false)
         toast.success('Firma została dodana')
+        // Nowa firma od razu w rozwijanym menu firm w nagłówku
+        await refreshCompanies()
       } else {
         setSaveError(data.error || 'Błąd podczas dodawania firmy')
       }
