@@ -13,6 +13,7 @@ import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { usePathname } from 'next/navigation'
 
+const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
 
 // Lazy load heavy components
@@ -90,6 +91,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           </main>
         </SidebarInset>
       </SidebarProvider>
+      <MiskaFloatingChat />
     </AppProvider>
   )
 }

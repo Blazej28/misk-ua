@@ -23,6 +23,8 @@ const PUBLIC_BY_DESIGN = new Set([
   'i18n/dict', // same napisy programu (katalog), bez danych firm
   'i18n/translate', // tłumaczy tylko napisy z katalogu programu
   'i18n/prefill', // jednorazowy klucz (skrót w system_settings)
+  'visitor-chat', // czat dla gości: tylko wiedza o programie, bez danych firm, limit na IP
+  'visitor-chat/lead', // kontakt zostawiony przez gościa, limit na IP
 ])
 
 function routes(): string[] {

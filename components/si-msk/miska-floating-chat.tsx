@@ -1,0 +1,373 @@
+'use client'
+
+import { Fragment, useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { ArrowUp, FileSignature, Loader2, Maximize2, MessageCircle, Paperclip, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { useApp } from '@/lib/context'
+import { isSendEnter } from '@/lib/send-on-enter'
+import { normalizeSearchText } from '@/lib/search-text'
+import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
+import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
+import { useModuleEnabled } from '@/lib/use-company-access'
+import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
+import { cn } from '@/lib/utils'
+
+/**
+ * MiSKA jako pływające okienko w aplikacji (ikonka w prawym dolnym rogu, jak na stronie dla gości).
+ * Ten sam czat co strona /si-msk: dane firmy w zakresie roli, dzienny limit, oceny odpowiedzi
+ * i szkice ofert z zapytań. Nie pokazuje się, gdy rola nie ma dostępu do MiSKI albo moduł jest wyłączony.
+ */
+
+interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  answerId?: string | null
+  offerId?: string
+  error?: boolean
+}
+interface Status {
+  enabled: boolean
+  sections: string[]
+  remaining: number
+  limit: number
+  maxQuestionChars: number
+}
+
+const OFFER_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
+const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Jak wystawić fakturę korygującą w KSeF?', 'Przygotuj ofertę z zapytania klienta']
+/** Strony z własnym czatem MiSKI: tam ikonka byłaby zdublowana. */
+const HIDDEN_ON = ['/si-msk', '/prywatne']
+
+function RichText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split('\n').map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 && <br />}
+          {line.split(/(\*\*[^*]+\*\*)/g).map((part, j) =>
+            part.startsWith('**') && part.endsWith('**') ? <strong key={j}>{part.slice(2, -2)}</strong> : <Fragment key={j}>{part}</Fragment>,
+          )}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+export function MiskaFloatingChat() {
+  const pathname = usePathname() || ''
+  const { activeCompany } = useApp()
+  const companyId = activeCompany?.id
+  const moduleOn = useModuleEnabled(companyId, 'si_msk')
+  const offersOn = useModuleEnabled(companyId, 'offers')
+  const [open, setOpen] = useState(false)
+  const [status, setStatus] = useState<Status | null>(null)
+  const [allowed, setAllowed] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [input, setInput] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const storeKey = companyId ? `miska_float_${companyId}` : null
+
+  // dostęp i limit dla wybranej firmy (403 = rola bez MiSKI → bez ikonki)
+  useEffect(() => {
+    setAllowed(false)
+    setStatus(null)
+    if (!companyId || !moduleOn) return
+    let cancelled = false
+    fetch(`/api/si-msk/chat?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled || !d) return
+        setStatus(d)
+        setAllowed(true)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [companyId, moduleOn])
+
+  // rozmowa przetrwa przejście między ekranami (osobno dla każdej firmy)
+  useEffect(() => {
+    if (!storeKey) return setMessages([])
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(storeKey) || '[]')
+      setMessages(Array.isArray(saved) ? saved.slice(-30) : [])
+    } catch {
+      setMessages([])
+    }
+  }, [storeKey])
+
+  useEffect(() => {
+    if (!storeKey) return
+    try {
+      window.sessionStorage.setItem(storeKey, JSON.stringify(messages.slice(-30)))
+    } catch {
+      /* brak storage */
+    }
+  }, [storeKey, messages])
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+  }, [messages, busy, open])
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  if (!allowed || !companyId || HIDDEN_ON.some(p => pathname === p || pathname.startsWith(`${p}/`))) return null
+
+  const prepareOffer = async (q: string, f: File | null) => {
+    const label = f ? `📎 ${f.name}${q ? `\n${q}` : ''}` : q
+    const next: ChatMessage[] = [...messages, { role: 'user', content: label }]
+    setMessages(next)
+    setInput('')
+    setFile(null)
+    if (!f && q.length < 60) {
+      setMessages([
+        ...next,
+        {
+          role: 'assistant',
+          content: 'Chętnie przygotuję ofertę. Wklej treść zapytania od klienta (np. cały e-mail) albo dodaj załącznik spinaczem: PDF, zdjęcie, Word, Excel. Dobiorę pozycje z Twojego cennika i zapiszę szkic.',
+        },
+      ])
+      return
+    }
+    setBusy(true)
+    try {
+      const d = await draftOfferFromInquiry(companyId, q, f)
+      setMessages([...next, { role: 'assistant', content: inquiryDraftSummary(d).replace(/\nSprawdź i popraw.*$/, '\nSprawdź ilości i ceny przed wysłaniem klientowi.'), offerId: d.id }])
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: `Nie udało się przygotować oferty: ${(e as Error).message}`, error: true }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const ask = async (text: string) => {
+    const q = text.trim()
+    if (busy) return
+    if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
+    if (!q) return
+    const history = messages.filter(m => !m.error)
+    const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
+    setMessages(next)
+    setInput('')
+    setBusy(true)
+    try {
+      const r = await fetch('/api/si-msk/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, messages: [...history, { role: 'user', content: q }].slice(-12).map(m => ({ role: m.role, content: m.content })) }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
+      setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: (e as Error).message, error: true }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disabled = status?.enabled === false
+  const noQuestionsLeft = !file && status?.remaining === 0
+
+  return (
+    <div className="print:hidden">
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Otwórz czat z MiSKĄ"
+          title="Zapytaj MiSKĘ"
+          className="fixed bottom-4 right-4 z-40 h-16 w-16 rounded-full bg-gradient-to-br from-primary to-emerald-500 p-[3px] shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
+        >
+          <span className="relative block h-full w-full overflow-hidden rounded-full bg-white">
+            <Image src="/images/miska-avatar.png" alt="" fill sizes="64px" className="object-cover" />
+          </span>
+          <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
+            <MessageCircle className="h-3 w-3" />
+          </span>
+        </button>
+      )}
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Czat z MiSKĄ"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(640px,calc(100vh-3rem))] sm:w-[400px] sm:rounded-2xl sm:border"
+        >
+          <div className="flex items-center gap-3 bg-gradient-to-r from-primary to-emerald-600 px-4 py-3 text-primary-foreground">
+            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-white/60">
+              <Image src="/images/miska-avatar.png" alt="" fill sizes="40px" className="object-cover" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold leading-tight">MiSKA</p>
+              <p className="flex items-center gap-1.5 truncate text-xs text-white/85">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-lime-300" />
+                <span className="truncate">{activeCompany?.name ?? 'Twoja firma'}</span>
+              </p>
+            </div>
+            {messages.length > 0 && (
+              <button type="button" onClick={() => setMessages([])} aria-label="Nowa rozmowa" title="Nowa rozmowa" className="rounded-full p-1.5 hover:bg-white/15">
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+            <Link href="/si-msk" onClick={() => setOpen(false)} aria-label="Otwórz MiSKĘ na całym ekranie" title="Na całym ekranie" className="rounded-full p-1.5 hover:bg-white/15">
+              <Maximize2 className="h-4 w-4" />
+            </Link>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Zamknij czat" className="rounded-full p-1.5 hover:bg-white/15">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-muted/30 px-4 py-4">
+            <div className="max-w-[88%] rounded-2xl rounded-tl-sm border bg-card px-3 py-2 text-sm text-card-foreground">
+              Cześć! Jestem <strong>MiSKA</strong>. Zapytaj mnie o swoją firmę, faktury, podatki, terminy albo o to, jak coś zrobić w programie.
+            </div>
+            {status && (
+              <div className="flex items-start gap-2 rounded-xl border bg-card/60 px-3 py-2 text-[11px] text-muted-foreground">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>
+                  Widzę tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Pozostało dziś {status.remaining} z {status.limit} pytań.
+                </span>
+              </div>
+            )}
+            {messages.length === 0 && !disabled && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {SUGGESTIONS.filter(s => offersOn || !s.startsWith('Przygotuj ofertę')).map(s => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => ask(s)}
+                    disabled={busy || status?.remaining === 0}
+                    className="rounded-full border border-primary/30 bg-card px-3 py-1.5 text-left text-xs text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+            {messages.map((m, i) =>
+              m.role === 'user' ? (
+                <div key={i} className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-sm text-primary-foreground">{m.content}</div>
+                </div>
+              ) : (
+                <div key={i} className="max-w-[90%]">
+                  <div
+                    className={cn(
+                      'break-words rounded-2xl rounded-tl-sm border px-3 py-2 text-sm',
+                      m.error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'bg-card text-card-foreground',
+                    )}
+                  >
+                    <RichText text={m.content} />
+                    {m.offerId && (
+                      <Link
+                        href={`/invoices/offers/${m.offerId}`}
+                        onClick={() => setOpen(false)}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                      >
+                        <FileSignature className="h-3.5 w-3.5" /> Otwórz szkic oferty
+                      </Link>
+                    )}
+                    {m.answerId && <AnswerFeedback answerId={m.answerId} />}
+                  </div>
+                </div>
+              ),
+            )}
+            {busy && (
+              <div className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-sm border bg-card px-3 py-3">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
+              </div>
+            )}
+          </div>
+
+          <div className="border-t bg-background p-3">
+            {disabled ? (
+              <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">MiSKA nie jest jeszcze włączona dla tej instalacji.</p>
+            ) : (
+              <>
+                {file && (
+                  <div className="mb-2 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">
+                    <Paperclip className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                    <button type="button" aria-label="Usuń załącznik" onClick={() => setFile(null)} className="rounded p-0.5 hover:bg-muted">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+                <form
+                  onSubmit={e => {
+                    e.preventDefault()
+                    ask(input)
+                  }}
+                  className="flex items-end gap-2"
+                >
+                  {offersOn && (
+                    <>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept={OFFER_ACCEPT}
+                        className="hidden"
+                        onChange={e => {
+                          setFile(e.target.files?.[0] ?? null)
+                          e.target.value = ''
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => fileRef.current?.click()}
+                        aria-label="Dodaj zapytanie ofertowe (plik)"
+                        title="Dodaj zapytanie ofertowe: MiSKA przygotuje szkic oferty"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-muted-foreground hover:bg-muted"
+                      >
+                        <Paperclip className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+                  <textarea
+                    ref={inputRef}
+                    value={input}
+                    onChange={e => setInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (isSendEnter(e)) {
+                        e.preventDefault()
+                        ask(input)
+                      }
+                    }}
+                    rows={1}
+                    maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
+                    placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : 'Zapytaj MiSKĘ…'}
+                    aria-label="Pytanie do MiSKI"
+                    className="max-h-28 min-h-[40px] flex-1 resize-none rounded-xl border bg-muted/40 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || (!input.trim() && !file) || noQuestionsLeft}
+                    aria-label="Wyślij pytanie"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
+                  >
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+                  </button>
+                </form>
+                <p className="mt-2 text-[11px] text-muted-foreground">Ważne decyzje podatkowe potwierdź z księgową.</p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
