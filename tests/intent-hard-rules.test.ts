@@ -34,3 +34,18 @@ describe('pytania o przychody i koszty nie są pytaniem o podatki', () => {
     expect(applyHardRules(normalizeText('ile mam podatku dochodowego'))).not.toBeNull()
   })
 })
+
+describe('pytania o dane firmy i niewypełnione szablony', () => {
+  it('isBusinessDataQuestion', async () => {
+    const { isBusinessDataQuestion, normalizeText } = await import('@/lib/intent-matcher')
+    expect(isBusinessDataQuestion(normalizeText('Ile w tym roku było przychodu'))).toBe(true)
+    expect(isBusinessDataQuestion(normalizeText('Ile mam podatku od przychodu'))).toBe(false)
+    expect(isBusinessDataQuestion(normalizeText('Ile mam do zapłaty ZUS'))).toBe(false)
+  })
+  it('hasUnfilledPlaceholders', async () => {
+    const { hasUnfilledPlaceholders } = await import('@/lib/intent-matcher')
+    expect(hasUnfilledPlaceholders('Twoje zobowiązania:\n{tax_list}\nŁącznie: {total} zł')).toBe(true)
+    expect(hasUnfilledPlaceholders('Masz {{count}} faktur')).toBe(true)
+    expect(hasUnfilledPlaceholders('Nie masz zaległych podatków.')).toBe(false)
+  })
+})

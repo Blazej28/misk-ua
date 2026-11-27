@@ -26,6 +26,8 @@ import {
   applyHardRules, 
   getTaxTypeFromIntent,
   isTaxRelatedIntent,
+  isBusinessDataQuestion,
+  hasUnfilledPlaceholders,
   renderAnswerTemplate,
   getAIPatterns,
   type IntentMatchResult,
@@ -248,7 +250,10 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       !!intentResult &&
       (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey)) &&
       // odpowiedź „Nie mam pewnosci…” to brak odpowiedzi – wtedy pytanie przejmuje MiSKA
-      !responseMessage.startsWith('Nie mam pewnosci')
+      !responseMessage.startsWith('Nie mam pewnosci') &&
+      // pytania o przychody, koszty, faktury liczy MiSKA; szablon z pustymi polami („{tax_list}”) też oddajemy MiSKA
+      !isBusinessDataQuestion(normalizeText(body)) &&
+      !hasUnfilledPlaceholders(responseMessage)
     if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
       const q = body.trim()
       const m = membership

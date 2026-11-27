@@ -345,6 +345,16 @@ export function isTaxRelatedIntent(intentKey: string): boolean {
 /**
  * Renders an answer template with data placeholders
  */
+/** Pytanie o dane firmy (przychody, sprzedaż, koszty, faktury, zysk), na które odpowiada MiSKA, a nie wzorce podatkowe. */
+export function isBusinessDataQuestion(normalizedMessage: string): boolean {
+  return !normalizedMessage.includes('podat') && /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz/.test(normalizedMessage)
+}
+
+/** Szablon odpowiedzi z niewypełnionymi polami (np. „{tax_list}”) – takiej odpowiedzi nie wysyłamy. */
+export function hasUnfilledPlaceholders(text: string): boolean {
+  return /\{\{?[a-z_]+\}?\}/i.test(text)
+}
+
 export function renderAnswerTemplate(
   template: string,
   data: Record<string, string | number | null | undefined>
@@ -463,7 +473,7 @@ export function applyHardRules(normalizedMessage: string): string | null {
   
   // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury) liczy MiSKA na fakturach,
   // więc ogólne „ile mam / co mam” nie może ich zamieniać w pytanie o zaległe podatki.
-  if (!normalizedMessage.includes('podat') && /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz/.test(normalizedMessage)) {
+  if (isBusinessDataQuestion(normalizedMessage)) {
     return null
   }
 
