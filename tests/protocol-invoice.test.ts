@@ -16,9 +16,9 @@ import { normalizeText } from '@/lib/whatsapp/router'
 
 describe('faktura z protokołu – dopasowanie nabywcy i budowy', () => {
   it('rozpoznaje nabywcę z protokołu po nazwie z historii KSeF', () => {
-    expect(nameScore('Tector Tynki Maszynowe Mariusz Labun', '"Tector" Tynki Maszynowe Mariusz Labun')).toBe(1)
-    expect(nameScore('TECTOR', '"Tector" Tynki Maszynowe Mariusz Labun')).toBe(1)
-    expect(nameScore('Tector Tynki Maszynowe', 'Budimex SA')).toBe(0)
+    expect(nameScore('Przykład Usługi Budowlane Jan Kowalski', '"Przykład" Usługi Budowlane Jan Kowalski')).toBe(1)
+    expect(nameScore('PRZYKŁAD', '"Przykład" Usługi Budowlane Jan Kowalski')).toBe(1)
+    expect(nameScore('Przykład Usługi Budowlane', 'Budimex SA')).toBe(0)
   })
   it('dopasowuje budowę do projektu', () => {
     expect(nameScore('Budowa Central Park', 'Central Park')).toBe(1)
@@ -39,11 +39,11 @@ describe('stawka VAT z historii', () => {
 })
 
 describe('odczyt protokołu', () => {
-  it('porządkuje pozycje i sumę (protokół Tector)', () => {
+  it('porządkuje pozycje i sumę (protokół Przykład)', () => {
     const r = toProtocolReading(
       {
         is_protocol: true,
-        buyer_name: 'Tector Tynki Maszynowe Mariusz Labun',
+        buyer_name: 'Przykład Usługi Budowlane Jan Kowalski',
         buyer_nip: '7712600740', // nasz NIP – nie może zostać nabywcą
         buyer_address: null,
         contract_number: '07/12/2025',
@@ -112,7 +112,7 @@ describe('odpowiedzi na WhatsAppie', () => {
   it('dopisek przy pliku kieruje do faktury z protokołu', () => {
     // samo „faktura” zwykle oznacza fakturę kosztową – nie ruszamy
     expect(looksLikeProtocolHint(normalizeText('faktura'))).toBe(false)
-    expect(looksLikeProtocolHint(normalizeText('protokół Tector'))).toBe(true)
+    expect(looksLikeProtocolHint(normalizeText('protokół Przykład'))).toBe(true)
     expect(looksLikeProtocolHint(normalizeText('wystaw fakturę z tego'))).toBe(true)
     expect(looksLikeProtocolHint(normalizeText('faktura kosztowa za paliwo'))).toBe(false)
     expect(looksLikeProtocolHint(normalizeText(''))).toBe(false)
@@ -124,7 +124,7 @@ describe('podsumowanie szkicu', () => {
     const s: DraftSummary = {
       invoiceId: 'x',
       companyName: 'Dopieszczanie Wnętrz',
-      buyerName: '"Tector" Tynki Maszynowe Mariusz Labun',
+      buyerName: '"Przykład" Usługi Budowlane Jan Kowalski',
       buyerNip: '5881835539',
       items: [{ name: 'Prace wykończeniowe', unit: 'kpl', quantity: 1, unit_price: 42650, net: 42650, vat_rate: '8' }],
       net: 42650,

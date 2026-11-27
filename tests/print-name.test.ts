@@ -3,7 +3,7 @@ import { invoiceFileName, safeFilePart, shortPartyName } from '@/lib/invoicing/p
 
 describe('nazwa pliku PDF faktury', () => {
   it('numer z ukośnikami i nabywca', () => {
-    expect(invoiceFileName('FMPP/97/11/2026', 'Tector Tynki Maszynowe Mariusz Labun')).toBe('FMPP-97-11-2026_Tector Tynki Maszynowe')
+    expect(invoiceFileName('FV/1/11/2026', 'Przykład Usługi Budowlane Jan Kowalski')).toBe('FV-1-11-2026_Przykład Usługi Budowlane')
   })
   it('usuwa formę prawną i cudzysłowy', () => {
     expect(shortPartyName('„PICO BELLO” Sp. z o.o.')).toBe('PICO BELLO')

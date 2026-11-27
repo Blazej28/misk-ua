@@ -103,10 +103,10 @@ export function SiteProtocolForm({
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Budowa">
-            <Input value={v.site} onChange={e => set('site', e.target.value)} placeholder="np. BUDROS Chychły" />
+            <Input value={v.site} onChange={e => set('site', e.target.value)} placeholder="np. Osiedle Słoneczne" />
           </Field>
           <Field label="Umowa nr">
-            <Input value={v.contract_number} onChange={e => set('contract_number', e.target.value)} placeholder="np. 07/03/2026" />
+            <Input value={v.contract_number} onChange={e => set('contract_number', e.target.value)} placeholder="np. 12/2026" />
           </Field>
           <Field label="Data sporządzenia">
             <Input type="date" value={v.protocol_date} onChange={e => set('protocol_date', e.target.value)} />

@@ -37,7 +37,7 @@ describe('protokół odbioru robót od protokolanta', () => {
   })
 
   it('wysyłka wymaga zleceniodawcy i wartości prac', () => {
-    expect(missingForSubmit({ items: [], client_name: 'Tector', protocol_date: '2026-11-26' })).toMatch(/pracę/)
+    expect(missingForSubmit({ items: [], client_name: 'Przykład', protocol_date: '2026-11-26' })).toMatch(/pracę/)
     expect(missingForSubmit({ items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }], client_name: null, protocol_date: '2026-11-26' })).toMatch(/zleceniodawcę/)
     expect(missingForSubmit({ items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }], client_name: 'T', protocol_date: '2026-11-26' })).toBeNull()
   })
@@ -50,11 +50,11 @@ describe('protokół odbioru robót od protokolanta', () => {
 
   it('odczyt do szkicu faktury: nabywca to zleceniodawca', () => {
     const p = {
-      client_name: 'Tector Tynki Maszynowe Mariusz Labun',
+      client_name: 'Przykład Usługi Budowlane Jan Kowalski',
       client_nip: '771-260-07-40',
       client_address: null,
-      contract_number: '07/03/2026',
-      site: 'BUDROS CHYCHŁY',
+      contract_number: '12/2026',
+      site: 'OSIEDLE SŁONECZNE',
       protocol_date: '2026-11-26',
       period_from: '2026-11-03',
       period_to: '2026-11-26',
@@ -68,11 +68,11 @@ describe('protokół odbioru robót od protokolanta', () => {
     expect(r.buyer_nip).toBe('7712600740')
     expect(r.items).toHaveLength(1)
     expect(r.confidence).toBe(1)
-    expect(r.site).toBe('BUDROS CHYCHŁY')
+    expect(r.site).toBe('OSIEDLE SŁONECZNE')
   })
 
   it('podpowiedzi protokolanta: tylko znane pola', () => {
-    expect(cleanWriterDefaults({ client_name: ' Tector ', hack: 'x', site: '' })).toEqual({ client_name: 'Tector' })
+    expect(cleanWriterDefaults({ client_name: ' Przykład ', hack: 'x', site: '' })).toEqual({ client_name: 'Przykład' })
   })
 
   it('bez logowania: tylko załącznik do faktury z linku i podgląd zaproszenia', () => {

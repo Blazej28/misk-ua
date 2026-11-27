@@ -1,6 +1,6 @@
 /**
  * Nazwa pliku PDF faktury przy „Drukuj / zapisz PDF”: przeglądarka bierze ją z tytułu strony,
- * więc na czas drukowania ustawiamy tytuł „FMPP-97-11-2026_Tector Tynki Maszynowe”.
+ * więc na czas drukowania ustawiamy tytuł „FV-1-11-2026_Przykład Usługi Budowlane”.
  */
 
 const LEGAL_FORM =
@@ -23,7 +23,7 @@ export function shortPartyName(name: string | null | undefined): string {
   return words.length > 40 ? words.slice(0, 40).trim() : words
 }
 
-/** „FMPP/97/11/2026” + „Tector Tynki Maszynowe Mariusz Labun” → „FMPP-97-11-2026_Tector Tynki Maszynowe”. */
+/** „FV/1/11/2026” + „Przykład Usługi Budowlane Jan Kowalski” → „FV-1-11-2026_Przykład Usługi Budowlane”. */
 export function invoiceFileName(number: string | null | undefined, party: string | null | undefined): string {
   const nr = safeFilePart(number) || 'Faktura'
   const who = shortPartyName(party)

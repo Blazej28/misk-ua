@@ -145,12 +145,12 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
             <DialogDescription>Dostaniesz link do wysłania tej osobie (SMS, e-mail, WhatsApp). Dane zleceniodawcy i budowy podpowiemy w jej formularzu.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            {f('name', 'Imię i nazwisko', 'np. Mariusz Labun')}
+            {f('name', 'Imię i nazwisko', 'np. Jan Kowalski')}
             {f('email', 'E-mail (opcjonalnie)')}
-            {f('client_name', 'Firma zleceniodawcy', 'np. Tector Tynki Maszynowe')}
+            {f('client_name', 'Firma zleceniodawcy', 'np. Przykład Usługi Budowlane')}
             {f('client_nip', 'NIP zleceniodawcy')}
             {f('client_representative', 'Przedstawiciel zleceniodawcy')}
-            {f('site', 'Budowa', 'np. BUDROS Chychły')}
+            {f('site', 'Budowa', 'np. Osiedle Słoneczne')}
             {f('contract_number', 'Umowa nr')}
           </div>
           <DialogFooter>
