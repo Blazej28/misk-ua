@@ -18,6 +18,7 @@ import type { SiteProtocol } from '@/lib/invoicing/site-protocols'
 interface Data {
   protocol: SiteProtocol
   writer: { name: string; email: string | null } | null
+  project?: { id: string; name: string } | null
   invoice: { number: string | null; status: string } | null
 }
 
@@ -75,6 +76,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         <h1 className="text-xl font-semibold">Protokół {p.number}</h1>
         <SiteProtocolStatusBadge status={p.status} invoiced={data.invoice?.status === 'issued'} />
         {data.writer && <span className="text-sm text-muted-foreground">sporządził: {data.writer.name}</span>}
+        {data.project && <span className="text-sm text-muted-foreground">projekt: {data.project.name}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           {p.signed_file && (

@@ -29,6 +29,7 @@ export interface SiteProtocol {
   id: string
   company_id: string
   writer_id: string | null
+  project_id: string | null
   number: string
   status: SiteProtocolStatus
   protocol_date: string

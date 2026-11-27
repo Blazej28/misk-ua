@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Building2, LogOut, PlayCircle } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
+import { ownAppPath } from '@/lib/own-app-path'
 
 /**
  * Panel protokolanta: osobny od programu firmy. Widać tu tylko formularz protokołu, własne protokoły
@@ -30,7 +31,7 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
       </div>
     )
   }
-  const ownApp = currentUser?.has_companies ? '/client' : currentUser?.has_personal ? '/prywatne' : '/join'
+  const ownApp = ownAppPath(currentUser)
   return (
     <div className="min-h-screen bg-muted/30 print:bg-white">
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">

@@ -141,3 +141,135 @@ export async function signedFileUrl(file: { path: string; name: string }, downlo
 
 export const safeFileName = (name: string) =>
   name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-100) || 'protokol'
+
+/** Projekt widziany przez protokolanta: tylko to, czego potrzebuje do protokołu. */
+export interface WriterProject {
+  id: string
+  name: string
+  buyer_name: string | null
+  buyer_nip: string | null
+  contract_number: string | null
+  status: string
+  /** Umowy podpięte do projektu: protokolant je ogląda, ale nie zmienia. */
+  contracts: WriterContract[]
+}
+
+export interface WriterContract {
+  id: string
+  contract_number: string | null
+  contract_date: string | null
+  subject: string | null
+  counterparty_name: string | null
+  file_name: string | null
+  has_file: boolean
+  status: string
+}
+
+/** Projekty przypisane protokolantom (writer_id → projekty). */
+export async function writerProjects(writerIds: string[]): Promise<Map<string, WriterProject[]>> {
+  const map = new Map<string, WriterProject[]>()
+  if (!writerIds.length) return map
+  const { data } = await createServiceRoleClient()
+    .from('protocol_writer_projects')
+    .select('writer_id, company_id, projects!inner(id, company_id, name, buyer_name, buyer_nip, contract_number, status)')
+    .in('writer_id', writerIds)
+  for (const r of (data ?? []) as unknown as { writer_id: string; company_id: string; projects: WriterProject & { company_id: string } }[]) {
+    // Przypisanie tylko w obrębie tej samej firmy
+    if (!r.projects || r.projects.company_id !== r.company_id) continue
+    const { company_id: _c, ...p } = r.projects
+    map.set(r.writer_id, [...(map.get(r.writer_id) ?? []), { ...p, contracts: [] }])
+  }
+  const projectIds = [...new Set([...map.values()].flat().map(p => p.id))]
+  if (projectIds.length) {
+    const { data: cons } = await createServiceRoleClient()
+      .from('project_contracts')
+      .select('id, project_id, contract_number, contract_date, subject, counterparty_name, file_name, storage_path, status, created_at')
+      .in('project_id', projectIds)
+      .order('created_at', { ascending: true })
+    for (const list of map.values())
+      for (const p of list)
+        p.contracts = (cons ?? [])
+          .filter(c => c.project_id === p.id)
+          // Zatwierdzone umowy pierwsze: z nich podstawiamy numer do protokołu
+          .sort((a, b) => Number(a.status !== 'confirmed') - Number(b.status !== 'confirmed'))
+          .map(c => ({
+            id: c.id as string,
+            contract_number: c.contract_number as string | null,
+            contract_date: c.contract_date as string | null,
+            subject: c.subject as string | null,
+            counterparty_name: c.counterparty_name as string | null,
+            file_name: c.file_name as string | null,
+            has_file: !!c.storage_path,
+            status: c.status as string,
+          }))
+  }
+  for (const list of map.values()) list.sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || a.name.localeCompare(b.name, 'pl'))
+  return map
+}
+
+/**
+ * Projekt protokołu od protokolanta. Gdy firma przypisała mu projekty, protokół musi dotyczyć jednego z nich;
+ * bez przypisanych projektów protokolant wpisuje budowę ręcznie (project_id = null).
+ */
+export async function writerProjectFor(writerId: string, raw: unknown, required: boolean): Promise<{ project: WriterProject | null } | { error: string }> {
+  const list = (await writerProjects([writerId])).get(writerId) ?? []
+  const id = typeof raw === 'string' && raw ? raw : null
+  if (id) {
+    const p = list.find(x => x.id === id)
+    return p ? { project: p } : { error: 'Nie masz dostępu do tego projektu. Poproś firmę o dostęp.' }
+  }
+  if (required && list.length) return { error: 'Wybierz projekt, którego dotyczy protokół' }
+  return { project: null }
+}
+
+/** Projekty firmy do wyboru przy przypisywaniu protokolantom (bez rozliczonych). */
+export async function companyProjectList(companyId: string): Promise<{ id: string; name: string; buyer_name: string | null; status: string }[]> {
+  const { data } = await createServiceRoleClient().from('projects').select('id, name, buyer_name, status').eq('company_id', companyId)
+  return ((data ?? []) as { id: string; name: string; buyer_name: string | null; status: string }[]).sort(
+    (a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }),
+  )
+}
+
+/** Ustawia projekty protokolanta (tylko projekty tej firmy). */
+export async function setWriterProjects(writerId: string, companyId: string, rawIds: unknown, userId: string): Promise<{ ok: true } | { error: string }> {
+  if (!Array.isArray(rawIds)) return { error: 'Nieprawidłowa lista projektów' }
+  const wanted = [...new Set(rawIds.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))].slice(0, 500)
+  const supabase = createServiceRoleClient()
+  const { data: valid } = wanted.length ? await supabase.from('projects').select('id').eq('company_id', companyId).in('id', wanted) : { data: [] }
+  const ids = (valid ?? []).map(r => r.id as string)
+  if (ids.length !== wanted.length) return { error: 'Nie znaleziono części projektów' }
+  const del = supabase.from('protocol_writer_projects').delete().eq('writer_id', writerId)
+  const { error: e1 } = ids.length ? await del.not('project_id', 'in', `(${ids.join(',')})`) : await del
+  if (e1) return { error: e1.message }
+  if (ids.length) {
+    const { error: e2 } = await supabase
+      .from('protocol_writer_projects')
+      .upsert(ids.map(project_id => ({ writer_id: writerId, project_id, company_id: companyId, created_by: userId })), { onConflict: 'writer_id,project_id', ignoreDuplicates: true })
+    if (e2) return { error: e2.message }
+  }
+  return { ok: true }
+}
+
+/** Umowa projektu, do którego protokolant ma dostęp (tylko odczyt). 404 dla pozostałych. */
+export async function requireWriterContract(contractId: string): Promise<{ storage_path: string | null; file_name: string | null; mime_type: string | null } | Fail> {
+  const user = await getSessionUser()
+  if (!user) return fail(401, 'Zaloguj się ponownie')
+  if (!/^[0-9a-f-]{36}$/i.test(contractId)) return fail(404, 'Nie znaleziono umowy')
+  const supabase = createServiceRoleClient()
+  const { data: c } = await supabase.from('project_contracts').select('id, company_id, project_id, storage_path, file_name, mime_type').eq('id', contractId).maybeSingle()
+  if (!c) return fail(404, 'Nie znaleziono umowy')
+  const { data: w } = await supabase.from('protocol_writers').select('id').eq('company_id', c.company_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
+  if (!w) return fail(404, 'Nie znaleziono umowy')
+  const { data: link } = await supabase.from('protocol_writer_projects').select('project_id').eq('writer_id', w.id).eq('project_id', c.project_id).maybeSingle()
+  if (!link) return fail(404, 'Nie znaleziono umowy')
+  return { storage_path: c.storage_path as string | null, file_name: c.file_name as string | null, mime_type: c.mime_type as string | null }
+}
+
+/** Numer umowy w protokole do projektu: tylko spośród umów projektu (protokolant ich nie zmienia). */
+export function contractNumberFor(project: WriterProject | null, wanted: unknown): string | null | undefined {
+  if (!project) return undefined
+  const nums = project.contracts.map(c => c.contract_number).filter((n): n is string => !!n)
+  if (project.contract_number && !nums.includes(project.contract_number)) nums.push(project.contract_number)
+  if (!nums.length) return undefined
+  return typeof wanted === 'string' && nums.includes(wanted.trim()) ? wanted.trim() : nums[0]
+}

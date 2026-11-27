@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ClipboardList, FileText, Loader2, Plus, Search } from 'lucide-react'
+import { ClipboardList, FileText, FolderKanban, Loader2, Plus, Search, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,12 +11,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/components/invoicing/api'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
+import { ProjectRequestDialog } from '@/components/protocols/project-request-dialog'
+import { ProjectContracts, type ProtocolProject } from '@/components/protocols/site-protocol-form'
+import { Badge } from '@/components/ui/badge'
 import { matchesSearch } from '@/lib/search-text'
+import { ownAppPath } from '@/lib/own-app-path'
+import { useAuth } from '@/lib/auth'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
 
 interface Company {
   company_id: string
   company_name: string
+  projects: ProtocolProject[]
+  requests: { id: string; project_name: string; status: 'pending' | 'approved' | 'rejected'; created_at: string }[]
 }
 interface Row {
   id: string
@@ -35,10 +42,12 @@ interface Row {
 /** Panel protokolanta: lista własnych protokołów i faktur do nich. */
 export default function ProtocolistHome() {
   const router = useRouter()
+  const { currentUser } = useAuth()
   const [data, setData] = useState<{ companies: Company[]; protocols: Row[] } | null>(null)
   const [q, setQ] = useState('')
+  const [asking, setAsking] = useState<Company | null>(null)
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api<{ companies: Company[]; protocols: Row[] }>('/api/protokolant')
       .then(setData)
       .catch(e => {
@@ -46,6 +55,9 @@ export default function ProtocolistHome() {
         setData({ companies: [], protocols: [] })
       })
   }, [])
+  useEffect(load, [load])
+  const newProtocol = (c: Company, projectId?: string) =>
+    router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`)
 
   const shown = useMemo(() => (data?.protocols ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.company_name, r.invoice?.number], q)), [data, q])
 
@@ -58,6 +70,15 @@ export default function ProtocolistHome() {
           <CardTitle>Nie jesteś jeszcze protokolantem żadnej firmy</CardTitle>
           <CardDescription>Poproś firmę, dla której wykonujesz odbiory, o link z zaproszeniem i otwórz go po zalogowaniu.</CardDescription>
         </CardHeader>
+        {/* Konto z własnym programem (firma, biuro, superadmin) trafiło tu przypadkiem: prosty powrót */}
+        <CardContent className="flex flex-wrap gap-2">
+          <Button onClick={() => router.push(ownAppPath(currentUser))}>
+            {currentUser?.role === 'super_admin' ? 'Przejdź do panelu administratora' : currentUser?.has_companies ? 'Przejdź do panelu firmy' : 'Przejdź do swojego konta'}
+          </Button>
+          <Button variant="outline" onClick={() => (window.history.length > 1 ? router.back() : router.push(ownAppPath(currentUser)))}>
+            Wstecz
+          </Button>
+        </CardContent>
       </Card>
     )
   }
@@ -73,12 +94,77 @@ export default function ProtocolistHome() {
         </div>
         <div className="flex flex-wrap gap-2">
           {data.companies.map(c => (
-            <Button key={c.company_id} onClick={() => router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}`)}>
+            <Button key={c.company_id} onClick={() => newProtocol(c)}>
               <Plus className="mr-1.5 h-4 w-4" /> Nowy protokół{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
             </Button>
           ))}
         </div>
       </div>
+      {data.companies.map(c => {
+        const pending = (c.requests ?? []).filter(r => r.status === 'pending')
+        const rejected = (c.requests ?? []).filter(r => r.status === 'rejected').slice(0, 3)
+        return (
+          <Card key={c.company_id}>
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
+                </CardTitle>
+                <CardDescription>
+                  {c.projects.length
+                    ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
+                    : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
+                </CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setAsking(c)}>
+                <Send className="mr-1.5 h-4 w-4" /> Poproś o inny projekt
+              </Button>
+            </CardHeader>
+            {(c.projects.length > 0 || pending.length > 0 || rejected.length > 0) && (
+              <CardContent className="space-y-2">
+                {c.projects.length > 0 && (
+                  <ul className="divide-y rounded-md border">
+                    {c.projects.map(p => (
+                      <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{p.name}</div>
+                          <div className="truncate text-xs text-muted-foreground">{p.buyer_name}</div>
+                          <div className="mt-1">
+                            <ProjectContracts project={p} />
+                          </div>
+                        </div>
+                        {p.status !== 'active' && <Badge variant="secondary">Zakończony</Badge>}
+                        <Button size="sm" variant="ghost" onClick={() => newProtocol(c, p.id)}>
+                          <Plus className="mr-1 h-4 w-4" /> Protokół
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {pending.map(r => (
+                  <div key={r.id} className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Badge variant="outline">Czeka na firmę</Badge> {r.project_name}
+                  </div>
+                ))}
+                {rejected.map(r => (
+                  <div key={r.id} className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Badge variant="secondary">Odrzucona</Badge> {r.project_name}
+                  </div>
+                ))}
+              </CardContent>
+            )}
+          </Card>
+        )
+      })}
+      {asking && (
+        <ProjectRequestDialog
+          companyId={asking.company_id}
+          companyName={asking.company_name}
+          open={!!asking}
+          onOpenChange={v => !v && setAsking(null)}
+          onSent={load}
+        />
+      )}
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input className="pl-8" placeholder="Szukaj: numer, budowa, zleceniodawca, faktura" value={q} onChange={e => setQ(e.target.value)} />

@@ -86,8 +86,12 @@ function LoginInner() {
 
   useEffect(() => {
     if (isAuthenticated && currentUser) {
-      const next = params.get('next')
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : getRedirectPath(currentUser))
+      const raw = params.get('next')
+      let next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null
+      // Panel protokolanta tylko dla protokolantów: inne konto (np. po wylogowaniu protokolanta na tym samym urządzeniu)
+      // idzie do swojego programu, a nie na pustą stronę protokołów. Link z zaproszeniem działa zawsze.
+      if (next?.startsWith('/protokolant') && !next.startsWith('/protokolant/zaproszenie/') && !currentUser.protocol_writer) next = null
+      router.replace(next ?? getRedirectPath(currentUser))
     }
   }, [isAuthenticated, currentUser, router, params])
 

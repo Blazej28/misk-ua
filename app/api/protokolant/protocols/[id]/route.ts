@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { companyBasics, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
@@ -33,9 +33,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = siteProtocolFieldsFromBody(body)
   if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  const proj = await writerProjectFor(a.writer.id, 'project_id' in body ? body.project_id : p.project_id, true)
+  if ('error' in proj) return NextResponse.json({ error: proj.error }, { status: 400 })
+  const contract = contractNumberFor(proj.project, 'contract_number' in fields ? fields.contract_number : p.contract_number)
+  if (contract !== undefined) fields.contract_number = contract
   const merged = { ...p, ...fields } as SiteProtocol
   const now = new Date().toISOString()
-  const patch: Record<string, unknown> = { ...fields, updated_at: now }
+  const patch: Record<string, unknown> = { ...fields, project_id: proj.project?.id ?? null, updated_at: now }
   if (body.submit === true) {
     const missing = missingForSubmit(merged)
     if (missing) return NextResponse.json({ error: missing }, { status: 400 })

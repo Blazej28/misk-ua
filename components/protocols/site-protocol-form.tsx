@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Eye, Loader2, Plus, Save, Send, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Eye, FileText, Loader2, Plus, Save, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,7 +11,61 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cleanItem, fmtMoney, protocolNet, SITE_PROTOCOL_UNITS, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
 import { SiteProtocolDocument } from './site-protocol-document'
 
+/** Projekt przypisany protokolantowi (z jego panelu). */
+export interface ProtocolProject {
+  id: string
+  name: string
+  buyer_name: string | null
+  buyer_nip: string | null
+  contract_number: string | null
+  status: string
+  contracts?: ProtocolContract[]
+}
+
+/** Umowa podpięta do projektu: protokolant ją ogląda, ale nie zmienia. */
+export interface ProtocolContract {
+  id: string
+  contract_number: string | null
+  contract_date: string | null
+  subject: string | null
+  counterparty_name: string | null
+  file_name: string | null
+  has_file: boolean
+  status: string
+}
+
+/** Numery umów projektu (zatwierdzone pierwsze); na nich opiera się pole „Umowa nr”. */
+export const projectContractNumbers = (p: ProtocolProject | null | undefined) => {
+  const nums = (p?.contracts ?? []).map(c => c.contract_number).filter((n): n is string => !!n)
+  if (p?.contract_number && !nums.includes(p.contract_number)) nums.push(p.contract_number)
+  return [...new Set(nums)]
+}
+
+/** Lista umów projektu z podglądem pliku (bez edycji). */
+export function ProjectContracts({ project }: { project: ProtocolProject }) {
+  const list = project.contracts ?? []
+  if (!list.length) return null
+  return (
+    <ul className="space-y-1 text-sm">
+      {list.map(c => (
+        <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="font-medium">Umowa {c.contract_number ?? 'bez numeru'}</span>
+          {c.contract_date && <span className="text-muted-foreground">z {c.contract_date.split('-').reverse().join('.')}</span>}
+          {c.subject && <span className="min-w-0 truncate text-muted-foreground">· {c.subject}</span>}
+          {c.has_file && (
+            <a className="text-primary hover:underline" href={`/api/protokolant/contracts/${c.id}`} target="_blank" rel="noopener noreferrer">
+              Podgląd
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export interface SiteProtocolFormValues {
+  project_id: string
   protocol_date: string
   site: string
   contract_number: string
@@ -36,6 +90,7 @@ export function emptyProtocolForm(prefill: Partial<Record<keyof SiteProtocolForm
     ? (prefill.items as SiteProtocolItem[]).map(i => ({ name: i.name, unit: i.unit, quantity: String(i.quantity).replace('.', ','), unit_price: String(i.unit_price).replace('.', ',') }))
     : []
   return {
+    project_id: s('project_id'),
     protocol_date: s('protocol_date', today()),
     site: s('site'),
     contract_number: s('contract_number'),
@@ -58,6 +113,7 @@ export function protocolPayload(v: SiteProtocolFormValues) {
   const items = v.items.map(i => cleanItem({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price })).filter((i): i is SiteProtocolItem => !!i)
   return {
     ...v,
+    project_id: v.project_id || null,
     period_from: v.period_from || null,
     period_to: v.period_to || null,
     items,
@@ -80,12 +136,17 @@ export function SiteProtocolForm({
   busy,
   onSave,
   canSubmit = true,
+  projects = [],
+  onRequestProject,
 }: {
   initial: SiteProtocolFormValues
   number?: string
   busy: boolean
   onSave: (values: SiteProtocolFormValues, submit: boolean) => void
   canSubmit?: boolean
+  /** Projekty, do których protokolant może sporządzać protokoły; gdy są, wybór projektu jest wymagany. */
+  projects?: ProtocolProject[]
+  onRequestProject?: () => void
 }) {
   const [v, setV] = useState<SiteProtocolFormValues>(initial)
   const [preview, setPreview] = useState(false)
@@ -93,6 +154,34 @@ export function SiteProtocolForm({
   const setItem = (i: number, k: keyof SiteProtocolFormValues['items'][number], val: string) =>
     setV(prev => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, [k]: val } : it)) }))
   const payload = useMemo(() => protocolPayload(v), [v])
+  const project = projects.find(x => x.id === v.project_id) ?? null
+  const contractNumbers = projectContractNumbers(project)
+  const contractKey = contractNumbers.join('|')
+  useEffect(() => {
+    // Numer umowy zawsze z umów projektu (gdy projekt je ma)
+    const nums = contractKey ? contractKey.split('|') : []
+    if (nums.length && !nums.includes(v.contract_number)) setV(prev => ({ ...prev, contract_number: nums[0] }))
+  }, [contractKey, v.contract_number])
+  // Wybór projektu podpowiada budowę, umowę i zleceniodawcę z projektu (można je poprawić)
+  const pickProject = (id: string) => {
+    const p = projects.find(x => x.id === id)
+    setV(prev => {
+      // Protokolant może obsługiwać projekty różnych, niepowiązanych zleceniodawców: inny zleceniodawca w projekcie
+      // = czyścimy adres i przedstawiciela poprzedniego, żeby nie trafiły na cudzy protokół
+      const otherClient = !!p?.buyer_name && p.buyer_name !== prev.client_name
+      return {
+        ...prev,
+        project_id: id,
+        site: p?.name ?? prev.site,
+        // Umowa podpięta do projektu podstawia się sama
+        contract_number: p ? projectContractNumbers(p)[0] ?? (otherClient ? '' : prev.contract_number) : prev.contract_number,
+        client_name: p?.buyer_name || prev.client_name,
+        client_nip: otherClient ? p?.buyer_nip ?? '' : p?.buyer_nip || prev.client_nip,
+        client_address: otherClient ? '' : prev.client_address,
+        client_representative: otherClient ? '' : prev.client_representative,
+      }
+    })
+  }
   const total = protocolNet(payload.items)
 
   return (
@@ -102,11 +191,52 @@ export function SiteProtocolForm({
           <CardTitle className="text-base">Budowa i okres</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {projects.length > 0 && (
+            <Field label="Projekt" className="sm:col-span-2 lg:col-span-3">
+              <div className="flex flex-wrap gap-2">
+                <select
+                  className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm"
+                  value={v.project_id}
+                  onChange={e => pickProject(e.target.value)}
+                >
+                  <option value="">Wybierz projekt…</option>
+                  {projects.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.buyer_name ? ` · ${p.buyer_name}` : ''}
+                      {p.status !== 'active' ? ' (zakończony)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {onRequestProject && (
+                  <Button type="button" variant="outline" size="sm" className="h-9" onClick={onRequestProject}>
+                    Poproś o inny projekt
+                  </Button>
+                )}
+              </div>
+              {project && <ProjectContracts project={project} />}
+            </Field>
+          )}
           <Field label="Budowa">
             <Input value={v.site} onChange={e => set('site', e.target.value)} placeholder="np. Osiedle Słoneczne" />
           </Field>
           <Field label="Umowa nr">
-            <Input value={v.contract_number} onChange={e => set('contract_number', e.target.value)} placeholder="np. 12/2026" />
+            {contractNumbers.length ? (
+              // Umowy z projektu: tylko wybór, bez wpisywania (umowy zmienia firma)
+              <select
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={contractNumbers.includes(v.contract_number) ? v.contract_number : contractNumbers[0]}
+                onChange={e => set('contract_number', e.target.value)}
+              >
+                {contractNumbers.map(n => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Input value={v.contract_number} onChange={e => set('contract_number', e.target.value)} placeholder="np. 12/2026" />
+            )}
           </Field>
           <Field label="Data sporządzenia">
             <Input type="date" value={v.protocol_date} onChange={e => set('protocol_date', e.target.value)} />

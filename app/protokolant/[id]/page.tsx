@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/components/invoicing/api'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
-import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type ProtocolProject, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import { ProjectRequestDialog } from '@/components/protocols/project-request-dialog'
 import { SignedFileUpload } from '@/components/protocols/signed-file-upload'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
 import { fmtMoney, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
@@ -31,6 +32,8 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [projects, setProjects] = useState<ProtocolProject[]>([])
+  const [asking, setAsking] = useState(false)
 
   const load = useCallback(() => {
     api<Data>(`/api/protokolant/protocols/${id}`)
@@ -41,6 +44,14 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
       .catch(e => setError((e as Error).message))
   }, [id])
   useEffect(load, [load])
+  // Projekty przypisane protokolantowi w firmie tego protokołu (do wyboru przy poprawkach)
+  const companyId = data?.protocol.company_id
+  useEffect(() => {
+    if (!companyId) return
+    api<{ companies: { company_id: string; projects: ProtocolProject[] }[] }>('/api/protokolant')
+      .then(r => setProjects(r.companies.find(c => c.company_id === companyId)?.projects ?? []))
+      .catch(() => undefined)
+  }, [companyId])
 
   if (error) return <div className="py-10 text-center text-muted-foreground">{error}</div>
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -145,7 +156,18 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
       </div>
 
       {editing ? (
-        <SiteProtocolForm key={p.updated_at} number={p.number} busy={busy} onSave={save} initial={emptyProtocolForm(p as unknown as Record<string, unknown>)} />
+        <>
+        <SiteProtocolForm
+          key={p.updated_at}
+          number={p.number}
+          busy={busy}
+          onSave={save}
+          projects={projects}
+          onRequestProject={() => setAsking(true)}
+          initial={emptyProtocolForm(p as unknown as Record<string, unknown>)}
+        />
+        <ProjectRequestDialog companyId={p.company_id} companyName={data.company_name} open={asking} onOpenChange={setAsking} />
+        </>
       ) : (
         <div ref={docRef}>
           <SiteProtocolDocument p={p} />

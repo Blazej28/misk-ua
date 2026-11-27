@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { companyBasics, invoiceStatusFor, writerMemberships } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, invoiceStatusFor, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,12 +14,31 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
   const memberships = await writerMemberships(user.id)
   if (!memberships.length) return NextResponse.json({ companies: [], protocols: [] })
+  const writerIds = memberships.map(m => m.id)
+  const [projects, { data: requests }] = await Promise.all([
+    writerProjects(writerIds),
+    createServiceRoleClient()
+      .from('protocol_project_requests')
+      .select('id, writer_id, project_name, note, status, created_at, decided_at')
+      .in('writer_id', writerIds)
+      .order('created_at', { ascending: false })
+      .limit(50),
+  ])
+  // Protokolant widzi tylko projekty, które firma mu przypisała, i swoje prośby o dostęp
   const companies = await Promise.all(
-    memberships.map(async m => ({ company_id: m.company_id, company_name: m.company_name, writer_id: m.id, defaults: m.defaults, contractor: await companyBasics(m.company_id) })),
+    memberships.map(async m => ({
+      company_id: m.company_id,
+      company_name: m.company_name,
+      writer_id: m.id,
+      defaults: m.defaults,
+      contractor: await companyBasics(m.company_id),
+      projects: projects.get(m.id) ?? [],
+      requests: (requests ?? []).filter(r => r.writer_id === m.id).map(({ writer_id: _w, ...r }) => r),
+    })),
   )
   const { data, error } = await createServiceRoleClient()
     .from('site_protocols')
-    .select('id, company_id, number, status, protocol_date, site, client_name, net_total, invoice_id, reject_reason, updated_at')
+    .select('id, company_id, project_id, number, status, protocol_date, site, client_name, net_total, invoice_id, reject_reason, updated_at')
     .in('writer_id', memberships.map(m => m.id))
     .order('protocol_date', { ascending: false })
     .order('number_seq', { ascending: false })

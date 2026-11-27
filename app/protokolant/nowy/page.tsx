@@ -7,20 +7,25 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api } from '@/components/invoicing/api'
-import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import { emptyProtocolForm, projectContractNumbers, protocolPayload, SiteProtocolForm, type ProtocolProject, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import { ProjectRequestDialog } from '@/components/protocols/project-request-dialog'
 
 interface Company {
   company_id: string
   company_name: string
   defaults: Record<string, string>
   contractor: { name: string; nip: string | null }
+  projects: ProtocolProject[]
 }
 
 function NewProtocol() {
   const router = useRouter()
-  const firma = useSearchParams().get('firma')
+  const sp = useSearchParams()
+  const firma = sp.get('firma')
+  const projekt = sp.get('projekt')
   const [company, setCompany] = useState<Company | null>(null)
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
 
   useEffect(() => {
     api<{ companies: Company[] }>('/api/protokolant')
@@ -49,6 +54,19 @@ function NewProtocol() {
   }
 
   if (!company) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+  // Projekt z linku „Protokół” przy projekcie: od razu podpowiadamy budowę, umowę i zleceniodawcę
+  const chosen = company.projects.find(p => p.id === projekt) ?? (company.projects.length === 1 ? company.projects[0] : null)
+  // Zleceniodawca z projektu ma pierwszeństwo przed domyślnym (protokolant może obsługiwać kilku niepowiązanych zleceniodawców)
+  const otherClient = !!chosen?.buyer_name && chosen.buyer_name !== company.defaults.client_name
+  const fromProject = chosen
+    ? {
+        project_id: chosen.id,
+        site: chosen.name,
+        ...(otherClient ? { client_name: chosen.buyer_name, client_nip: chosen.buyer_nip ?? '', client_address: '', client_representative: '', contract_number: '' } : {}),
+        ...(chosen.buyer_nip ? { client_nip: chosen.buyer_nip } : {}),
+        ...(projectContractNumbers(chosen)[0] ? { contract_number: projectContractNumbers(chosen)[0] } : {}),
+      }
+    : {}
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -62,8 +80,11 @@ function NewProtocol() {
       <SiteProtocolForm
         busy={busy}
         onSave={save}
-        initial={emptyProtocolForm({ ...company.defaults, contractor_name: company.contractor.name, contractor_nip: company.contractor.nip ?? '' })}
+        projects={company.projects}
+        onRequestProject={() => setAsking(true)}
+        initial={emptyProtocolForm({ ...company.defaults, ...fromProject, contractor_name: company.contractor.name, contractor_nip: company.contractor.nip ?? '' })}
       />
+      <ProjectRequestDialog companyId={company.company_id} companyName={company.company_name} open={asking} onOpenChange={setAsking} />
     </div>
   )
 }

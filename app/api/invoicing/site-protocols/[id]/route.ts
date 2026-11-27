@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError } from '@/lib/invoicing/api-guard'
 import { invoiceStatusFor, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
 import { readingFromSiteProtocol, type SiteProtocol } from '@/lib/invoicing/site-protocols'
-import { createProtocolDraft } from '@/lib/invoicing/protocol-draft'
+import { createProtocolDraft, setDraftProject } from '@/lib/invoicing/protocol-draft'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -20,9 +20,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     p.writer_id ? supabase.from('protocol_writers').select('name, email').eq('id', p.writer_id).maybeSingle() : Promise.resolve({ data: null }),
     invoiceStatusFor(p.invoice_id ? [p.invoice_id] : []),
   ])
+  const { data: project } = p.project_id ? await supabase.from('projects').select('id, name').eq('id', p.project_id).maybeSingle() : { data: null }
   return NextResponse.json({
     protocol: p,
     writer: writer ?? null,
+    project: project ?? null,
     invoice: p.invoice_id ? (invoices.get(p.invoice_id) ?? null) : null,
   })
 }
@@ -36,6 +38,8 @@ async function makeInvoice(p: SiteProtocol, userId: string): Promise<{ invoiceId
   }
   const draft = await createProtocolDraft({ companyId: p.company_id, userId, via: 'protocol', reading: readingFromSiteProtocol(p), file })
   if ('error' in draft) return draft
+  // Protokół do konkretnego projektu: faktura trafia do tego projektu
+  if (p.project_id) await setDraftProject(draft.invoiceId, null, false, p.project_id).catch(() => undefined)
   return { invoiceId: draft.invoiceId }
 }
 

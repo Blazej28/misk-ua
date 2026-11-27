@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Building2, Check, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Building2, Check, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
@@ -30,7 +30,7 @@ const REQUEST_STATUS: Record<string, { label: string; className: string }> = {
 
 /** Dołącz do firmy: zaproszenia na mój adres i prośba o dostęp po NIP. */
 export default function JoinPage() {
-  const { isAuthenticated, isLoading, logout } = useAuth()
+  const { isAuthenticated, isLoading, logout, currentUser } = useAuth()
   const router = useRouter()
   const [data, setData] = useState<JoinData | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -119,6 +119,19 @@ export default function JoinPage() {
   return (
     <div className="min-h-screen bg-background px-4 py-10">
       <div className="mx-auto max-w-xl space-y-6">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2"
+          onClick={() => {
+            // Protokolant wraca do swoich protokołów, inni na poprzednią stronę
+            if (currentUser?.protocol_writer) router.push('/protokolant')
+            else if (window.history.length > 1) router.back()
+            else router.push(data.hasCompanies ? '/client' : '/')
+          }}
+        >
+          <ArrowLeft className="mr-1.5 h-4 w-4" /> {currentUser?.protocol_writer ? 'Wróć do protokołów' : 'Wstecz'}
+        </Button>
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Dołącz do firmy</h1>

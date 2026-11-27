@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { insertSiteProtocol, requireWriter } from '@/lib/invoicing/site-protocols-server'
+import { insertSiteProtocol, requireWriter, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
@@ -12,6 +12,10 @@ export async function POST(request: NextRequest) {
   if ('error' in w) return w.error
   const fields = siteProtocolFieldsFromBody(body)
   if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  const proj = await writerProjectFor(w.writer.id, body.project_id, true)
+  if ('error' in proj) return NextResponse.json({ error: proj.error }, { status: 400 })
+  const contract = contractNumberFor(proj.project, 'contract_number' in fields ? fields.contract_number : null)
+  if (contract !== undefined) fields.contract_number = contract
   const protocolDate = typeof fields.protocol_date === 'string' ? fields.protocol_date : new Date().toISOString().slice(0, 10)
   const submit = body.submit === true
   if (submit) {
@@ -21,6 +25,7 @@ export async function POST(request: NextRequest) {
   const now = new Date().toISOString()
   const r = await insertSiteProtocol({
     ...fields,
+    project_id: proj.project?.id ?? null,
     protocol_date: protocolDate,
     company_id: companyId!,
     writer_id: w.writer.id,

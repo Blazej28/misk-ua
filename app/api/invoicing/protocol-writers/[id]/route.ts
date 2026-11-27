@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
 import { appBaseUrl } from '@/lib/invoicing/invoice-email'
 import { cleanWriterDefaults } from '@/lib/invoicing/site-protocols'
+import { setWriterProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,7 @@ async function load(id: string) {
  * PATCH /api/invoicing/protocol-writers/[id]
  *  { action: 'new_link' } — nowy link zaproszenia (stary przestaje działać)
  *  { defaults, name } — zmiana podpowiedzi do formularza
+ *  { project_ids } — projekty, do których protokolant może sporządzać protokoły
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -32,6 +34,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { error } = await supabase.from('protocol_writers').update({ token }).eq('id', id)
     if (error) return dbError(error.message)
     return NextResponse.json({ invite_url: `${appBaseUrl(request.nextUrl.origin)}/protokolant/zaproszenie/${token}` })
+  }
+  if ('project_ids' in body) {
+    const r = await setWriterProjects(id, w.company_id, body.project_ids, g.user.id)
+    if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
+    if (!('defaults' in body) && !('name' in body)) return NextResponse.json({ ok: true })
   }
   const patch: Record<string, unknown> = {}
   if ('defaults' in body) patch.defaults = cleanWriterDefaults(body.defaults)
