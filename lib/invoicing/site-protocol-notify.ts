@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { sendPushToUser } from '@/lib/push/send'
+import { getCompanyModules } from '@/lib/modules/server'
 import { fmtMoney } from './site-protocols'
 import { getsProtocolNotice, SITE_PROTOCOL_NOTIFICATION } from './site-protocol-notify-core'
 
@@ -18,6 +19,8 @@ export async function notifyProtocolSubmitted(opts: {
   corrected: boolean
 }) {
   try {
+    // Moduł wyłączony w firmie: bez dzwonka i pusha
+    if (!(await getCompanyModules(opts.companyId)).site_protocols) return
     const supabase = createServiceRoleClient()
     const link = `/invoices/protokoly-robot/${opts.protocolId}`
     const title = `${opts.corrected ? 'Poprawiony protokół' : 'Nowy protokół'} ${opts.number} od ${opts.writerName}`

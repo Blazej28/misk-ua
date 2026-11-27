@@ -125,3 +125,15 @@ describe('moduł kaucji gwarancyjnych', () => {
     expect(projectPatchFromContract(terms, project, false)).toEqual({ contract_number: 'U/1' })
   })
 })
+
+describe('moduł protokołów od protokolantów', () => {
+  it('jest na liście, domyślnie włączony i blokuje swoją stronę', async () => {
+    const { moduleForPath } = await import('@/lib/modules')
+    expect(MODULE_KEYS).toContain('site_protocols')
+    expect(moduleFlags([]).site_protocols).toBe(true)
+    expect(moduleFlags(['site_protocols']).site_protocols).toBe(false)
+    expect(moduleForPath('/invoices/protokoly-robot')).toBe('site_protocols')
+    expect(moduleForPath('/invoices/protokoly-robot/abc')).toBe('site_protocols')
+    expect(moduleForPath('/invoices/offers/protokoly')).toBe('offers')
+  })
+})

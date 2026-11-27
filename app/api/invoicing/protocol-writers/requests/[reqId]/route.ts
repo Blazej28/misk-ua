@@ -17,7 +17,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const supabase = createServiceRoleClient()
   const { data: req } = await supabase.from('protocol_project_requests').select('id, company_id, writer_id, project_name, status').eq('id', reqId).maybeSingle()
   if (!req) return NextResponse.json({ error: 'Nie znaleziono prośby' }, { status: 404 })
-  const g = await guardCompany(req.company_id as string, 'invoices')
+  const g = await guardCompany(req.company_id as string, 'invoices', undefined, 'site_protocols')
   if (g.error) return g.error
   if (req.status !== 'pending') return NextResponse.json({ error: 'Ta prośba została już rozpatrzona' }, { status: 409 })
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>

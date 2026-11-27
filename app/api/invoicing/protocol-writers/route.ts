@@ -13,7 +13,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.
 /** GET /api/invoicing/protocol-writers?company_id=… — protokolanci firmy z przypisanymi projektami, projekty firmy i prośby o dostęp. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, 'site_protocols')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, 'site_protocols')
   if (g.error) return g.error
   const name = str(body.name, 200)
   if (!name) return NextResponse.json({ error: 'Podaj imię i nazwisko protokolanta' }, { status: 400 })

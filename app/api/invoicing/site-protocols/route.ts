@@ -14,7 +14,7 @@ const LIST =
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, undefined, 'site_protocols')
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('site_protocols')

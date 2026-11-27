@@ -24,6 +24,11 @@ export const MODULES = [
     hint: 'Kaucje zatrzymywane przez zamawiającego, ich zwroty i przypomnienia o terminach. Faktury z już zapisaną kaucją dalej ją pokazują.',
   },
   { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
+  {
+    key: 'site_protocols',
+    label: 'Protokoły od protokolantów',
+    hint: 'Protokoły odbioru robót sporządzane przez protokolantów, ich zatwierdzanie i faktura z protokołu. Wyłączenie chowa menu i powiadomienia, protokolanci nie wyślą nowych protokołów. Zapisane protokoły zostają.',
+  },
   { key: 'offers', label: 'Oferty', hint: 'Oferty dla klientów z pozycjami z cennika usług, wydruk i faktura z oferty.' },
   {
     key: 'hr',
@@ -73,6 +78,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/projects(\/|$)/, 'projects'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
+  [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
   [/^\/hr(\/|$)/, 'hr'],
   [/^\/client\/reports(\/|$)/, 'reports'],
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],
