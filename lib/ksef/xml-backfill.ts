@@ -37,6 +37,7 @@ export async function runXmlBackfill(deadline: number, batch = 100) {
     for (const inv of todo) {
       if (Date.now() > deadline) break
       const companyId = inv.company_id as string
+      if (deadCompanies.has(companyId)) continue
       if (!clients.has(companyId)) clients.set(companyId, await clientFor(companyId).catch(() => null))
       const c = clients.get(companyId)
       if (!c) {
@@ -61,8 +62,10 @@ export async function runXmlBackfill(deadline: number, batch = 100) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const status = (e as any)?.response?.status
         if (status === 429) {
-          out.limited = true
-          break
+          // Limit KSeF dla tej firmy (np. tuż po dużej synchronizacji): pomiń ją w tym przebiegu, pozostałe firmy idą dalej
+          deadCompanies.add(companyId)
+          if (deadCompanies.size >= companyIds.length) out.limited = true
+          continue
         }
         console.error('[xml-backfill] download failed:', (e as Error).message)
         failedIds.add(inv.id as string)
@@ -70,6 +73,7 @@ export async function runXmlBackfill(deadline: number, batch = 100) {
       }
     }
   }
+  console.log('[xml-backfill]', JSON.stringify({ ...out, skippedCompanies: [...deadCompanies] }))
   const { count } = await supabase
     .from('ksef_imported_invoices')
     .select('id', { count: 'exact', head: true })
