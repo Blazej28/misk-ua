@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
     has_companies: hasCompanies,
     is_demo: isDemo,
     company_accountant: (await accountantCompanyIds(dbUser.id)).length > 0,
-    protocol_writer: await isProtocolWriter(dbUser.id).catch(() => false),
+    protocol_writer: await isProtocolWriter(dbUser.id, dbUser.email).catch(() => false),
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
   res.cookies.set(SESSION_COOKIE, token, {

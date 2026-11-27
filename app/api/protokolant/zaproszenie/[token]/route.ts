@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
+import { acceptWriterInvite } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,26 +35,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (!user) return NextResponse.json({ error: 'Zaloguj się, żeby przyjąć zaproszenie' }, { status: 401 })
   const w = await load(token)
   if (!w || w.status !== 'invited') return NextResponse.json({ error: 'Zaproszenie wygasło albo zostało już użyte' }, { status: 404 })
-  const supabase = createServiceRoleClient()
-  // Ta sama osoba zaproszona drugi raz do tej samej firmy: zostaje jeden aktywny wpis
-  const { data: existing } = await supabase
-    .from('protocol_writers')
-    .select('id')
-    .eq('company_id', w.company_id)
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .maybeSingle()
-  if (existing) {
-    await supabase.from('protocol_writers').update({ status: 'revoked', token: null }).eq('id', w.id)
-    return NextResponse.json({ ok: true, company: w.companies.name })
-  }
-  const { data, error } = await supabase
-    .from('protocol_writers')
-    .update({ user_id: user.id, status: 'active', token: null, accepted_at: new Date().toISOString() })
-    .eq('id', w.id)
-    .eq('status', 'invited')
-    .select('id')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!data?.length) return NextResponse.json({ error: 'Zaproszenie zostało już użyte' }, { status: 409 })
+  const r = await acceptWriterInvite(w.id, w.company_id, user.id)
+  if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ ok: true, company: w.companies.name })
 }

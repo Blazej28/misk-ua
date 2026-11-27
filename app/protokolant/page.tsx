@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ClipboardList, FileText, FolderKanban, Loader2, Plus, Search, Send } from 'lucide-react'
+import { Check, ClipboardList, FileText, FolderKanban, Loader2, Mail, Plus, Search, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,6 +25,12 @@ interface Company {
   projects: ProtocolProject[]
   requests: { id: string; project_name: string; status: 'pending' | 'approved' | 'rejected'; created_at: string }[]
 }
+interface Invitation {
+  id: string
+  company_id: string
+  company_name: string
+  name: string
+}
 interface Row {
   id: string
   company_id: string
@@ -43,12 +49,12 @@ interface Row {
 export default function ProtocolistHome() {
   const router = useRouter()
   const { currentUser } = useAuth()
-  const [data, setData] = useState<{ companies: Company[]; protocols: Row[] } | null>(null)
+  const [data, setData] = useState<{ companies: Company[]; protocols: Row[]; invitations?: Invitation[] } | null>(null)
   const [q, setQ] = useState('')
   const [asking, setAsking] = useState<Company | null>(null)
 
   const load = useCallback(() => {
-    api<{ companies: Company[]; protocols: Row[] }>('/api/protokolant')
+    api<{ companies: Company[]; protocols: Row[]; invitations?: Invitation[] }>('/api/protokolant')
       .then(setData)
       .catch(e => {
         toast.error((e as Error).message)
@@ -56,6 +62,39 @@ export default function ProtocolistHome() {
       })
   }, [])
   useEffect(load, [load])
+  const answer = async (inv: Invitation, action: 'accept' | 'decline') => {
+    try {
+      await api(`/api/protokolant/invitations/${inv.id}`, { method: 'POST', body: JSON.stringify({ action }) })
+      toast.success(action === 'accept' ? `Jesteś protokolantem firmy ${inv.company_name}` : 'Zaproszenie odrzucone')
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  // Zaproszenia z innych firm na mój adres e-mail: przyjmuję je tutaj, bez szukania linku
+  const invitationsCard = (data?.invitations ?? []).length > 0 && (
+    <Card className="border-primary/40">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Mail className="h-4 w-4 text-primary" /> Zaproszenia do sporządzania protokołów
+        </CardTitle>
+        <CardDescription>Firmy zaprosiły Cię na Twój adres e-mail. Po przyjęciu zobaczysz projekty, które Ci przypiszą.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {(data?.invitations ?? []).map(inv => (
+          <div key={inv.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
+            <div className="min-w-0 flex-1 font-medium">{inv.company_name}</div>
+            <Button size="sm" onClick={() => answer(inv, 'accept')}>
+              <Check className="mr-1 h-4 w-4" /> Przyjmij
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => answer(inv, 'decline')} title="Odrzuć">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
   const newProtocol = (c: Company, projectId?: string) =>
     router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`)
 
@@ -63,6 +102,7 @@ export default function ProtocolistHome() {
 
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
 
+  if (!data.companies.length && invitationsCard) return <div className="mx-auto max-w-lg">{invitationsCard}</div>
   if (!data.companies.length) {
     return (
       <Card className="mx-auto max-w-lg">
@@ -100,6 +140,7 @@ export default function ProtocolistHome() {
           ))}
         </div>
       </div>
+      {invitationsCard}
       {data.companies.map(c => {
         const pending = (c.requests ?? []).filter(r => r.status === 'pending')
         const rejected = (c.requests ?? []).filter(r => r.status === 'rejected').slice(0, 3)

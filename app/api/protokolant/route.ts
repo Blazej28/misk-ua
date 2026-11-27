@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { companyBasics, invoiceStatusFor, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, invoiceStatusFor, pendingWriterInvites, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
-  const memberships = await writerMemberships(user.id)
-  if (!memberships.length) return NextResponse.json({ companies: [], protocols: [] })
+  const [memberships, invitations] = await Promise.all([writerMemberships(user.id), pendingWriterInvites(user.email)])
+  if (!memberships.length) return NextResponse.json({ companies: [], protocols: [], invitations }, { headers: { 'Cache-Control': 'no-store' } })
   const writerIds = memberships.map(m => m.id)
   const [projects, { data: requests }] = await Promise.all([
     writerProjects(writerIds),
@@ -49,6 +49,7 @@ export async function GET() {
   return NextResponse.json(
     {
       companies,
+      invitations,
       protocols: (data ?? []).map(({ invoice_id, ...r }) => {
         const inv = invoice_id ? invoices.get(invoice_id as string) : null
         // Protokolant widzi fakturę dopiero, gdy firma ją wystawi (szkic jest wewnętrzny)

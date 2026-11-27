@@ -273,7 +273,7 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
           <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
             <div className="grid gap-3 sm:grid-cols-2">
               {f('name', 'Imię i nazwisko', 'np. Jan Kowalski')}
-              {f('email', 'E-mail (opcjonalnie)')}
+              {f('email', 'E-mail (zobaczy zaproszenie po zalogowaniu)')}
             </div>
             <div className="space-y-1.5">
               <Label>Domyślny zleceniodawca z listy kontrahentów (opcjonalnie)</Label>

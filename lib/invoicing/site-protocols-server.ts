@@ -40,9 +40,52 @@ export async function writerMemberships(userId: string): Promise<(WriterRow & { 
   return ((data ?? []) as unknown as (WriterRow & { companies: { name: string } })[]).map(({ companies, ...w }) => ({ ...w, company_name: companies?.name ?? '' }))
 }
 
-export async function isProtocolWriter(userId: string): Promise<boolean> {
+/** Protokolant albo osoba z czekającym zaproszeniem na swój adres e-mail (zobaczy je w panelu protokołów). */
+export async function isProtocolWriter(userId: string, email?: string | null): Promise<boolean> {
   const { data } = await createServiceRoleClient().from('protocol_writers').select('id').eq('user_id', userId).eq('status', 'active').limit(1)
-  return !!data?.length
+  if (data?.length) return true
+  if (!email) return false
+  return (await pendingWriterInvites(email)).length > 0
+}
+
+/** Zaproszenia protokolanta wysłane na ten adres e-mail, jeszcze nieprzyjęte (np. z drugiej firmy). */
+export async function pendingWriterInvites(email: string): Promise<{ id: string; company_id: string; company_name: string; name: string }[]> {
+  const mail = email.trim().toLowerCase()
+  if (!mail) return []
+  const { data } = await createServiceRoleClient()
+    .from('protocol_writers')
+    .select('id, company_id, name, companies!inner(name, deleted_at)')
+    .eq('email', mail)
+    .eq('status', 'invited')
+    .is('user_id', null)
+    .is('companies.deleted_at', null)
+    .order('created_at', { ascending: false })
+  return ((data ?? []) as unknown as { id: string; company_id: string; name: string; companies: { name: string } }[]).map(r => ({
+    id: r.id,
+    company_id: r.company_id,
+    company_name: r.companies?.name ?? '',
+    name: r.name,
+  }))
+}
+
+/** Przyjęcie zaproszenia przez zalogowaną osobę (wspólne dla linku i dla zaproszenia na e-mail). */
+export async function acceptWriterInvite(inviteId: string, companyId: string, userId: string): Promise<{ ok: true } | { error: string; status: number }> {
+  const supabase = createServiceRoleClient()
+  // Ta sama osoba zaproszona drugi raz do tej samej firmy: zostaje jeden aktywny wpis
+  const { data: existing } = await supabase.from('protocol_writers').select('id').eq('company_id', companyId).eq('user_id', userId).eq('status', 'active').maybeSingle()
+  if (existing) {
+    await supabase.from('protocol_writers').update({ status: 'revoked', token: null }).eq('id', inviteId)
+    return { ok: true }
+  }
+  const { data, error } = await supabase
+    .from('protocol_writers')
+    .update({ user_id: userId, status: 'active', token: null, accepted_at: new Date().toISOString() })
+    .eq('id', inviteId)
+    .eq('status', 'invited')
+    .select('id')
+  if (error) return { error: error.message, status: 500 }
+  if (!data?.length) return { error: 'Zaproszenie zostało już użyte', status: 409 }
+  return { ok: true }
 }
 
 /** Zalogowany protokolant w danej firmie. */
