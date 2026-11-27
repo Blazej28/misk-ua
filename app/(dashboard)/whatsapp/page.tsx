@@ -598,6 +598,24 @@ export default function WhatsAppPage() {
     ? filteredConversations.find(c => c.phone === selectedConversation) || conversationsWithStatus.find(c => c.phone === selectedConversation)
     : null
   
+  // Jak w WhatsAppie: moje wiadomości po prawej na zielonym tle.
+  // Gdy oglądam własną rozmowę z MiSKA, moje są przychodzące; w cudzej rozmowie moje są wychodzące (odpowiedzi firmy).
+  const ownDigits = (user?.phone ?? '').replace(/\D/g, '').slice(-9)
+  const isMine = (msg: WhatsAppMessage, convPhone: string) => {
+    const own = !!ownDigits && convPhone.replace(/\D/g, '').slice(-9) === ownDigits
+    return own ? msg.direction === 'incoming' : msg.direction === 'outgoing'
+  }
+  const chronological = (list: WhatsAppMessage[]) =>
+    [...list].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+
+  // Po otwarciu rozmowy i po nowej wiadomości przewijamy na dół, do najnowszej
+  const messagesScrollRef = useRef<HTMLDivElement>(null)
+  const lastMessageId = selectedConv ? chronological(selectedConv.messages).at(-1)?.id : undefined
+  useEffect(() => {
+    const el = messagesScrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [selectedConversation, lastMessageId])
+
   const getInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
   }
@@ -955,64 +973,11 @@ export default function WhatsAppPage() {
                   </div>
                 </div>
                 
-                {/* Composer - always at top, visible */}
-                {viewMode === 'accountant' && (
-                  <div className="px-4 py-3 border-b bg-background flex-shrink-0">
-                    {/* Reply indicator */}
-                    {replyToMessage && (
-                      <div className="flex items-center gap-2 mb-2 p-2 bg-muted/50 rounded-lg border-l-2 border-emerald-500">
-                        <Reply className="h-4 w-4 text-emerald-600 flex-shrink-0" />
-                        <span className="text-xs text-muted-foreground flex-1 truncate">
-                          Odpowiadasz na: {getReplyPreview(replyToMessage)}
-                        </span>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className="h-6 w-6 p-0"
-                          onClick={handleCancelReply}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    )}
-                    
-                    <div className="flex gap-2">
-                      <Textarea
-                        ref={textareaRef}
-                        placeholder="Napisz odpowiedź..."
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault()
-                            handleSendReply()
-                          }
-                        }}
-                        className="flex-1 min-h-[50px] max-h-[100px] resize-none text-sm"
-                        disabled={sending}
-                      />
-                      <Button 
-                        onClick={handleSendReply} 
-                        disabled={!replyText.trim() || sending} 
-                        className="bg-emerald-600 hover:bg-emerald-700 self-end h-10"
-                      >
-                        {sending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Send className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </div>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      Enter = wyślij, Shift+Enter = nowa linia
-                    </p>
-                  </div>
-                )}
-                
-                {/* Messages - scrollable, newest first */}
-                <div className="flex-1 overflow-y-auto min-h-0 p-4">
+                {/* Wiadomości jak w WhatsAppie: najstarsze u góry, najnowsze na dole */}
+                <div ref={messagesScrollRef} className="flex-1 overflow-y-auto min-h-0 p-4">
                   <div className="space-y-2">
-                    {selectedConv.messages.map((msg) => {
+                    {chronological(selectedConv.messages).map((msg) => {
+                      const mine = isMine(msg, selectedConv.phone)
                       const reviewState = getMessageReviewState(msg)
                       const isIncoming = msg.direction === 'incoming'
                       const isAi = isAiMessage(msg)
@@ -1026,7 +991,7 @@ export default function WhatsAppPage() {
                       return (
                         <div
                           key={msg.id}
-                          className={`flex group ${msg.direction === 'outgoing' ? 'justify-end' : 'justify-start'}`}
+                          className={`flex group ${mine ? 'justify-end' : 'justify-start'}`}
                         >
                           <div className="relative max-w-[80%]">
                             {/* Message bubble */}
@@ -1036,8 +1001,8 @@ export default function WhatsAppPage() {
                                   ? 'ring-2 ring-emerald-400 ring-offset-1' 
                                   : ''
                               } ${
-                                msg.direction === 'outgoing'
-                                  ? 'bg-emerald-700 text-white rounded-xl rounded-br-sm'
+                                mine
+                                  ? 'bg-[#d9fdd3] text-foreground dark:bg-emerald-800 dark:text-white rounded-xl rounded-br-sm'
                                   : 'bg-muted/60 border text-foreground rounded-xl rounded-bl-sm'
                               } ${
                                 isIncoming && !reviewState.is_reviewed 
@@ -1048,7 +1013,7 @@ export default function WhatsAppPage() {
                               {/* Media indicator */}
                               {msg.num_media > 0 && (
                                 <div className={`flex items-center gap-2 mb-1.5 p-1.5 rounded text-xs ${
-                                  msg.direction === 'outgoing' ? 'bg-white/10' : 'bg-muted'
+                                  mine ? 'bg-black/5 dark:bg-white/10' : 'bg-muted'
                                 }`}>
                                   {getMessageTypeIcon(msg)}
                                   <span>{msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}</span>
@@ -1058,8 +1023,8 @@ export default function WhatsAppPage() {
                                       target="_blank" 
                                       rel="noopener noreferrer"
                                       className={`ml-auto px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                        msg.direction === 'outgoing' 
-                                          ? 'bg-white/20 hover:bg-white/30' 
+                                        mine
+                                          ? 'bg-black/10 hover:bg-black/20 dark:bg-white/20 dark:hover:bg-white/30' 
                                           : 'bg-primary/10 hover:bg-primary/20 text-primary'
                                       }`}
                                     >
@@ -1076,7 +1041,7 @@ export default function WhatsAppPage() {
                               
                               {/* Footer */}
                               <div className={`flex items-center gap-1.5 text-[10px] mt-1 ${
-                                msg.direction === 'outgoing' ? 'text-white/60' : 'text-muted-foreground'
+                                mine ? 'text-foreground/60 dark:text-white/60' : 'text-muted-foreground'
                               }`}>
                                 <span>{formatTime(msg.created_at)}</span>
                                 {msg.direction === 'outgoing' && (
@@ -1092,7 +1057,7 @@ export default function WhatsAppPage() {
                             
                             {/* Review checkboxes - visible on hover or if not reviewed */}
                             {viewMode === 'accountant' && (showMessageCheck || showAiCheck || showAttachmentCheck) && (
-                              <div className={`absolute -bottom-5 ${msg.direction === 'outgoing' ? 'right-0' : 'left-0'} flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 rounded px-2 py-0.5 shadow-sm border ${
+                              <div className={`absolute -bottom-5 ${mine ? 'right-0' : 'left-0'} flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 rounded px-2 py-0.5 shadow-sm border ${
                                 (!reviewState.is_reviewed && isIncoming) || 
                                 (!reviewState.ai_response_reviewed && isAi) || 
                                 (!reviewState.attachment_reviewed && hasAttach) 
@@ -1171,14 +1136,14 @@ export default function WhatsAppPage() {
                             
                             {/* Reply action - visible on hover */}
                             {viewMode === 'accountant' && isIncoming && (
-                              <div className={`absolute top-1 ${msg.direction === 'outgoing' ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}>
+                              <div className={`absolute top-1 ${mine ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
                                       <MoreHorizontal className="h-3 w-3" />
                                     </Button>
                                   </DropdownMenuTrigger>
-                                  <DropdownMenuContent align={msg.direction === 'outgoing' ? 'start' : 'end'}>
+                                  <DropdownMenuContent align={mine ? 'start' : 'end'}>
                                     <DropdownMenuItem onClick={() => handleReplyToMessage(msg)}>
                                       <Reply className="h-3 w-3 mr-2" />
                                       Odpowiedz
@@ -1193,6 +1158,59 @@ export default function WhatsAppPage() {
                     })}
                   </div>
                 </div>
+                {/* Composer na dole, jak w WhatsAppie */}
+                {viewMode === 'accountant' && (
+                  <div className="px-4 py-3 border-t bg-background flex-shrink-0">
+                    {/* Reply indicator */}
+                    {replyToMessage && (
+                      <div className="flex items-center gap-2 mb-2 p-2 bg-muted/50 rounded-lg border-l-2 border-emerald-500">
+                        <Reply className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+                        <span className="text-xs text-muted-foreground flex-1 truncate">
+                          Odpowiadasz na: {getReplyPreview(replyToMessage)}
+                        </span>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-6 w-6 p-0"
+                          onClick={handleCancelReply}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                    
+                    <div className="flex gap-2">
+                      <Textarea
+                        ref={textareaRef}
+                        placeholder="Napisz odpowiedź..."
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            handleSendReply()
+                          }
+                        }}
+                        className="flex-1 min-h-[50px] max-h-[100px] resize-none text-sm"
+                        disabled={sending}
+                      />
+                      <Button 
+                        onClick={handleSendReply} 
+                        disabled={!replyText.trim() || sending} 
+                        className="bg-emerald-600 hover:bg-emerald-700 self-end h-10"
+                      >
+                        {sending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Enter = wyślij, Shift+Enter = nowa linia
+                    </p>
+                  </div>
+                )}
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
