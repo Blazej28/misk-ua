@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Archive, ArchiveRestore, Check, Layers, Loader2, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Layers, Loader2, Pencil, Plus, Sparkles, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,11 +105,13 @@ export function CategoriesSettingsTab({
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<CategoryRow | null>(null)
   const [replaceWith, setReplaceWith] = useState('')
+  const [fit, setFit] = useState<{ industry: string | null; ai: boolean }>({ industry: null, ai: false })
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ categories: CategoryRow[] }>(`${T.base}?company_id=${companyId}`)
+      const r = await api<{ categories: CategoryRow[]; industry?: string | null; ai_categorize?: boolean }>(`${T.base}?company_id=${companyId}`)
       setRows(r.categories)
+      if (isCat) setFit({ industry: r.industry ?? null, ai: !!r.ai_categorize })
     } catch (e) {
       toast.error((e as Error).message)
       setRows([])
@@ -235,6 +237,15 @@ export function CategoriesSettingsTab({
           przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo archiwizujesz. Faktury nigdy nie są usuwane.
           Przy każdej kategorii ustawisz, jak liczyć koszt w zestawieniu kosztów ogólnych: jednorazowo, jako stały koszt miesięczny
           albo rozłożony na kilka miesięcy (np. polisa roczna na 12).
+          {fit.industry && (
+            <span className="mt-2 flex items-start gap-1.5 text-foreground">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" />
+              <span>
+                Lista dobrana do branży firmy: {fit.industry} (wg PKD).
+                {fit.ai && ' AI samo przypisuje kategorie nowym fakturom zakupowym z KSeF – takie faktury mają znaczek ✦. Gdy poprawisz kategorię, AI weźmie to pod uwagę przy kolejnych.'}
+              </span>
+            </span>
+          )}
         </CardDescription>
         ) : (
           <CardDescription>

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { categoriesForIndustry, industryForCompany } from '@/lib/invoicing/industry-categories'
 
 /** Kategorie faktur zakupowych i kosztowych. Każda firma ma własną listę. */
 export interface InvoiceCategory {
@@ -16,47 +17,6 @@ export interface InvoiceCategory {
 }
 
 export const CATEGORY_COLORS = ['slate', 'blue', 'green', 'amber', 'orange', 'red', 'violet', 'pink', 'teal', 'cyan'] as const
-
-export const DEFAULT_CATEGORIES: { name: string; color: (typeof CATEGORY_COLORS)[number] }[] = [
-  { name: 'Materiały i towary', color: 'blue' },
-  { name: 'Usługi podwykonawców', color: 'violet' },
-  { name: 'Paliwo i transport', color: 'orange' },
-  { name: 'Media i telekomunikacja', color: 'cyan' },
-  { name: 'Najem i leasing', color: 'teal' },
-  { name: 'Biuro i oprogramowanie', color: 'pink' },
-  { name: 'Księgowość i usługi prawne', color: 'green' },
-  { name: 'Użyczenia / pożyczki', color: 'amber' },
-  { name: 'Opłaty bankowe', color: 'cyan' },
-  { name: 'ZUS', color: 'red' },
-  { name: 'PIT-4', color: 'orange' },
-  { name: 'Wynagrodzenia', color: 'violet' },
-  { name: 'Inne koszty', color: 'slate' },
-  { name: 'Akumulatory', color: 'amber' },
-  { name: 'BHP', color: 'red' },
-  { name: 'Usługi prawne', color: 'green' },
-  { name: 'Auta', color: 'orange' },
-  { name: 'Części do Elektronarzędzi', color: 'blue' },
-  { name: 'Elektronarzędzia', color: 'blue' },
-  { name: 'Kadrowe', color: 'violet' },
-  { name: 'Kadrowe - Badania i bhp', color: 'violet' },
-  { name: 'Leasing', color: 'teal' },
-  { name: 'Materiał', color: 'blue' },
-  { name: 'Materiał poprawki', color: 'blue' },
-  { name: 'Materiał ZWROT', color: 'blue' },
-  { name: 'Paliwo', color: 'orange' },
-  { name: 'Podesty/drabiny', color: 'cyan' },
-  { name: 'Poprawki', color: 'pink' },
-  { name: 'Regały', color: 'cyan' },
-  { name: 'Reklama', color: 'pink' },
-  { name: 'Wynajem biura', color: 'teal' },
-  { name: 'Ręczne narzędzia', color: 'blue' },
-  { name: 'Rusztowania', color: 'cyan' },
-  { name: 'Usługa', color: 'violet' },
-  { name: 'Upominki', color: 'pink' },
-  { name: 'Wózki transportowe', color: 'cyan' },
-  { name: 'Wynajęcie narzędzia', color: 'teal' },
-  { name: 'Wywóz śmieci', color: 'slate' },
-]
 
 export const CATEGORY_COLUMNS = 'id, company_id, name, color, sort_order, archived_at, cost_spread, spread_months'
 
@@ -80,27 +40,73 @@ export function cleanCategory(body: Record<string, unknown>) {
   return { name, color, sort_order: Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.floor(n))) : undefined }
 }
 
-/** Lista kategorii firmy; przy pierwszym użyciu zakłada domyślne (DEFAULT_CATEGORIES). */
+/**
+ * Zakłada kategorie nowej firmy: zestaw dopasowany do branży (PKD), patrz industry-categories.ts.
+ * Od razu włącza przypisywanie kategorii przez AI do faktur zakupowych z KSeF (tylko firmy z takim zestawem).
+ * Nic nie robi, gdy firma już ma kategorie (flaga invoice_categories_seeded albo istniejące wiersze).
+ */
+export async function seedIndustryCategories(companyId: string): Promise<boolean> {
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase
+    .from('companies')
+    .select('invoice_categories_seeded, pkd_main, pkd_codes')
+    .eq('id', companyId)
+    .maybeSingle()
+  if (!company || company.invoice_categories_seeded) return false
+  const template = industryForCompany(company)
+  // Flaga najpierw (warunkowo), żeby dwa równoległe żądania nie założyły kategorii dwa razy
+  const { data: claimed } = await supabase
+    .from('companies')
+    .update({ invoice_categories_seeded: true })
+    .eq('id', companyId)
+    .eq('invoice_categories_seeded', false)
+    .select('id')
+  if (!claimed?.length) return false
+  const { count } = await supabase.from('invoice_categories').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
+  if (count) return false
+  await supabase
+    .from('invoice_categories')
+    .insert(categoriesForIndustry(template).map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
+  await supabase.from('companies').update({ category_template: template, ai_categorize: true }).eq('id', companyId)
+  return true
+}
+
+/**
+ * Po pobraniu PKD z rejestru (zaraz po założeniu firmy): zakłada kategorie branżowe, a gdy firma zdążyła
+ * dostać ogólny zestaw (PKD jeszcze nie było), wymienia go na branżowy – tylko jeśli żadna faktura
+ * ani pozycja nie ma jeszcze kategorii i nikt nie zmieniał listy.
+ */
+export async function ensureIndustryCategories(companyId: string): Promise<void> {
+  if (await seedIndustryCategories(companyId)) return
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase
+    .from('companies')
+    .select('category_template, pkd_main, pkd_codes')
+    .eq('id', companyId)
+    .maybeSingle()
+  if (!company || company.category_template !== 'ogolna') return
+  const template = industryForCompany(company)
+  if (template === 'ogolna') return
+  const [{ count: used }, { count: usedLines }, { data: cats }] = await Promise.all([
+    supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).not('category_id', 'is', null),
+    supabase.from('invoice_line_allocations').select('id', { count: 'exact', head: true }).eq('company_id', companyId).not('category_id', 'is', null),
+    supabase.from('invoice_categories').select('id, name').eq('company_id', companyId),
+  ])
+  if (used || usedLines) return
+  const generic = categoriesForIndustry('ogolna').map(c => c.name.toLowerCase()).sort().join('|')
+  const current = (cats ?? []).map(c => String(c.name).toLowerCase()).sort().join('|')
+  if (generic !== current) return
+  await supabase.from('invoice_categories').delete().eq('company_id', companyId)
+  await supabase
+    .from('invoice_categories')
+    .insert(categoriesForIndustry(template).map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
+  await supabase.from('companies').update({ category_template: template }).eq('id', companyId)
+}
+
+/** Lista kategorii firmy; przy pierwszym użyciu zakłada zestaw dopasowany do branży. */
 export async function listCategories(companyId: string): Promise<InvoiceCategory[]> {
   const supabase = createServiceRoleClient()
-  const { data: company } = await supabase.from('companies').select('invoice_categories_seeded').eq('id', companyId).maybeSingle()
-  if (company && !company.invoice_categories_seeded) {
-    // Flaga najpierw (warunkowo), żeby dwa równoległe żądania nie założyły kategorii dwa razy
-    const { data: claimed } = await supabase
-      .from('companies')
-      .update({ invoice_categories_seeded: true })
-      .eq('id', companyId)
-      .eq('invoice_categories_seeded', false)
-      .select('id')
-    if (claimed?.length) {
-      const { count } = await supabase.from('invoice_categories').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
-      if (!count) {
-        await supabase
-          .from('invoice_categories')
-          .insert(DEFAULT_CATEGORIES.map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
-      }
-    }
-  }
+  await seedIndustryCategories(companyId)
   const { data, error } = await supabase
     .from('invoice_categories')
     .select(CATEGORY_COLUMNS)

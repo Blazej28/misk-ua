@@ -1629,6 +1629,7 @@ export interface KsefImportedInvoice {
   due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
+  category_ai?: boolean // kategorię przypisało AI (znika po ręcznej zmianie)
   scope_id?: string | null // zakres prac (invoice_scopes)
   store_id?: string | null // sklep (invoice_stores)
   project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)

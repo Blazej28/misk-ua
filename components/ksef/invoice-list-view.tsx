@@ -261,7 +261,7 @@ export function InvoiceListView({
 
   const changeCategory = async (invoice: KsefImportedInvoice, categoryId: string | null) => {
     const prev = invoice.category_id ?? null
-    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: categoryId } : i)))
+    setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: categoryId, category_ai: false } : i)))
     try {
       const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
         method: 'PATCH',
@@ -272,7 +272,7 @@ export function InvoiceListView({
       // Przy filtrze po kategorii faktura może wypaść z listy
       if (category !== 'all') fetchInvoices(pagination.page)
     } catch (e) {
-      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: prev } : i)))
+      setInvoices(list => list.map(i => (i.id === invoice.id ? { ...i, category_id: prev, category_ai: invoice.category_ai } : i)))
       toast.error((e as Error).message)
     }
   }

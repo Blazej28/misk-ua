@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, guardCompanyAdmin, dbError } from '@/lib/invoicing/api-guard'
 import { CATEGORY_COLUMNS, cleanCategory, listCategories, toCategory } from '@/lib/invoicing/categories'
+import { getTemplate } from '@/lib/invoicing/industry-categories'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +42,13 @@ export async function GET(request: NextRequest) {
       sets.get(k)!.add(r.invoice_id as string)
     }
     const counts = new Map([...sets].map(([k, v]) => [k, v.size]))
-    return NextResponse.json({ categories: categories.map(c => ({ ...c, invoice_count: counts.get(c.id) ?? 0 })) })
+    const { data: company } = await supabase.from('companies').select('category_template, ai_categorize').eq('id', companyId!).maybeSingle()
+    return NextResponse.json({
+      categories: categories.map(c => ({ ...c, invoice_count: counts.get(c.id) ?? 0 })),
+      // Zestaw dopasowany do branży (nowe firmy) i przypisywanie kategorii przez AI
+      industry: company?.category_template ? getTemplate(company.category_template).label : null,
+      ai_categorize: !!company?.ai_categorize,
+    })
   } catch (e) {
     return dbError((e as Error).message)
   }

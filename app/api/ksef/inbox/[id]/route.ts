@@ -124,6 +124,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
   if (body.category_id !== undefined) {
+    // Ręczna zmiana: kategoria nie jest już „od AI”, a AI nie wraca do tej faktury
+    update.category_ai = false
+    update.category_ai_checked_at = new Date().toISOString()
     if (body.category_id === null || body.category_id === '') {
       update.category_id = null
     } else {

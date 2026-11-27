@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -278,13 +278,23 @@ export function InvoiceTable({
               Kategorie wg pozycji
             </button>
           ) : (
-          <DictSelect
-            items={categories!}
-            value={invoice.category_id}
-            noneLabel="Bez kategorii"
-            searchPlaceholder="Szukaj kategorii…"
-            onChange={v => onCategoryChange!(invoice, v)}
-          />
+          <div className="relative">
+            <DictSelect
+              items={categories!}
+              value={invoice.category_id}
+              noneLabel="Bez kategorii"
+              searchPlaceholder="Szukaj kategorii…"
+              onChange={v => onCategoryChange!(invoice, v)}
+            />
+            {invoice.category_ai && invoice.category_id && (
+              <span
+                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-violet-100 text-violet-600 ring-1 ring-background dark:bg-violet-950 dark:text-violet-300"
+                title="Kategorię przypisało AI. Zmień ją, jeśli się nie zgadzasz – AI weźmie to pod uwagę przy kolejnych fakturach."
+              >
+                <Sparkles className="h-2.5 w-2.5" />
+              </span>
+            )}
+          </div>
           )}
           {!split && !!scopes?.length && !!onScopeChange && (
             <DictSelect items={scopes} value={invoice.scope_id} noneLabel="Bez zakresu" onChange={v => onScopeChange(invoice, v)} />

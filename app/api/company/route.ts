@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
+import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
@@ -128,7 +129,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Wszystkie PKD z CEIDG / KRS (i główne PKD) – po wysłaniu odpowiedzi, żeby nie spowalniać zakładania firmy
-    after(() => refreshCompanyPkd(newCompany.id).then(() => undefined).catch(() => undefined))
+    // Potem kategorie kosztów dopasowane do branży (wg PKD)
+    after(() => refreshCompanyPkd(newCompany.id).catch(() => undefined).then(() => ensureIndustryCategories(newCompany.id)).catch(() => undefined))
 
     // Przypisz użytkownika do firmy jako właściciela (lub inną rolę)
     const companyUserId = `cu-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`

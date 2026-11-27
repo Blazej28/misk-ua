@@ -3,6 +3,7 @@ import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { syncCompanyInvoices } from '@/lib/ksef/sync-company'
+import { startCronJob } from '@/lib/cron/self-call'
 
 export const maxDuration = 60
 
@@ -55,7 +56,12 @@ export async function POST(request: NextRequest) {
     to: body.date_to,
     subjects: mode === 'days' ? 'auto' : 'both',
   })
-  if (result.created > 0) after(() => checkCompanyIfClosed(companyId))
+  if (result.created > 0) {
+    after(() => checkCompanyIfClosed(companyId))
+    // Nowe faktury zakupowe: AI przypisze kategorie (tylko firmy z kategoriami dopasowanymi do branży)
+    const secret = process.env.CRON_SECRET
+    if (secret) after(() => startCronJob(`/api/cron/invoice-categories?company_id=${encodeURIComponent(companyId)}`, secret).then(() => undefined))
+  }
   const httpStatus = result.rateLimited ? 429 : result.noPermission ? 403 : result.status === 'error' ? 502 : 200
   return NextResponse.json(result, { status: httpStatus })
 }

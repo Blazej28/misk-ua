@@ -24,6 +24,9 @@ export async function GET(request: NextRequest) {
   if ('remaining' in result && result.remaining > 0 && result.downloaded > 0 && !result.limited && hop + 1 < MAX_HOPS) {
     next = true
     await startCronJob(`/api/cron/ksef-xml?hop=${hop + 1}`, secret)
+  } else {
+    // XML pobrany: AI przypisuje kategorie nowym fakturom zakupowym (firmy z kategoriami branżowymi)
+    await startCronJob('/api/cron/invoice-categories', secret)
   }
   return NextResponse.json({ ok: true, hop, next, result })
 }

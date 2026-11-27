@@ -2,6 +2,7 @@ import { normalizePhone } from '@/lib/phone'
 import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
+import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import bcrypt from 'bcryptjs'
 import { parseTaxFields } from '@/lib/tax-forms'
@@ -230,7 +231,8 @@ export async function POST(request: NextRequest) {
       if (!companyError && newCompany) {
         companyId = newCompany.id
         const createdId = newCompany.id as string
-        after(() => refreshCompanyPkd(createdId).then(() => undefined).catch(() => undefined))
+        // PKD z rejestru, potem kategorie kosztów dopasowane do branży
+        after(() => refreshCompanyPkd(createdId).catch(() => undefined).then(() => ensureIndustryCategories(createdId)).catch(() => undefined))
 
         // Link user to company with selected role (owner/admin)
         const cuId = uniqueId('cu')
