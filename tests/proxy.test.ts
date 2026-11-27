@@ -72,7 +72,6 @@ describe('proxy: trasy publiczne', () => {
     ['GET', '/api/join/token123'],
     ['GET', '/api/public/invoices/tok'],
     ['GET', '/api/public/invoices/tok/xml'],
-    ['POST', '/api/whatsapp/webhook'],
     ['GET', '/api/whatsapp/meta-webhook'],
     ['POST', '/api/whatsapp/meta-webhook'],
     ['GET', '/api/cron/ksef-sync'],
@@ -89,7 +88,7 @@ describe('proxy: trasy publiczne', () => {
   it('nie da się obejść listy ścieżką z ../', () => {
     expect(isPublicApi('GET', new URL('https://x/api/cron/../nimda').pathname)).toBe(false)
     expect(isPublicApi('GET', '/api/public/invoices/a/b/c')).toBe(false)
-    expect(isPublicApi('POST', '/api/whatsapp/webhook/extra')).toBe(false)
+    expect(isPublicApi('POST', '/api/whatsapp/meta-webhook/extra')).toBe(false)
   })
 })
 
@@ -107,7 +106,7 @@ describe('lista publicznych tras odpowiada istniejącym plikom', () => {
     const routes = files.map(f =>
       '/api/' + path.relative(root, path.dirname(f)).split(path.sep).map(s => (s.startsWith('[') ? 'x' : s)).join('/'),
     )
-    for (const r of ['/api/auth/login', '/api/whatsapp/webhook', '/api/cron/daily', '/api/public/invoices/x']) {
+    for (const r of ['/api/auth/login', '/api/whatsapp/meta-webhook', '/api/cron/daily', '/api/public/invoices/x']) {
       expect(routes).toContain(r)
     }
   })

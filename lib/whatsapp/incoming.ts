@@ -1,6 +1,6 @@
 /**
  * Wspólna obsługa przychodzącej wiadomości WhatsApp (MiSKA, router akcji, zapis do bazy),
- * niezależna od dostawcy: Twilio (/api/whatsapp/webhook) albo Meta Cloud API (/api/whatsapp/meta-webhook).
+ * wywoływana z webhooka Meta Cloud API (/api/whatsapp/meta-webhook).
  */
 
 import { strongestMembership } from '@/lib/auth/company-access'
@@ -14,7 +14,7 @@ import { isLineQuestion } from '@/lib/si-msk/line-search-core'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
-import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/twilio-security'
+import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/meta'
 import { getUnpaidTaxObligations } from '@/lib/tax-obligations'
 import { TaxType } from '@/lib/types'
 import { 
@@ -67,7 +67,6 @@ export function getFileExtension(contentType: string | null): string {
   return mimeToExt[contentType || ''] || 'bin'
 }
 
-// Twilio webhook - receives incoming WhatsApp messages
 export interface IncomingMedia {
   originalUrl: string
   storedUrl: string
@@ -82,7 +81,7 @@ export interface IncomingWhatsApp {
   /** Nasz numer w formacie whatsapp:+… */
   to: string
   body: string
-  /** Identyfikator wiadomości u dostawcy (Twilio SID albo Meta wamid) */
+  /** Identyfikator wiadomości Meta (wamid) */
   messageSid: string
   accountSid: string | null
   mediaFiles: IncomingMedia[]

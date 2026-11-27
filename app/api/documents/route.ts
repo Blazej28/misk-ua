@@ -3,21 +3,6 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
 import { requireCompanyAccess, requireUser, companyIdsForUser, filterAccessibleCompanyIds } from '@/lib/auth/company-access'
 
-// Helper function to convert Twilio URL to proxy URL
-function convertTwilioUrlToProxy(url: string | null): string {
-  if (!url) return ''
-  
-  // Check if this is a Twilio URL
-  if (url.includes('api.twilio.com')) {
-    // Extract the path after api.twilio.com/
-    // Example: https://api.twilio.com/2010-04-01/Accounts/XXX/Messages/XXX/Media/XXX
-    const twilioPath = url.replace('https://api.twilio.com/', '')
-    return `/api/media/${twilioPath}`
-  }
-  
-  return url
-}
-
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
 // GET /api/documents?allCompanies=true - pobierz wszystkie dokumenty (dla księgowej)
@@ -78,13 +63,8 @@ export async function GET(request: NextRequest) {
 
     // Przekształć wiadomości WhatsApp na format dokumentów
     const documents = (whatsappDocs || []).map(msg => {
-      // Prefer stored_file_url (Vercel Blob), fall back to media_url, then try proxy
-      let fileUrl = msg.stored_file_url || msg.media_url || ''
-      
-      // If URL is still a Twilio URL (old records), convert to proxy
-      if (fileUrl.includes('api.twilio.com')) {
-        fileUrl = convertTwilioUrlToProxy(fileUrl)
-      }
+      // Plik z prywatnego magazynu (stored_file_url), a gdy go brak – media_url
+      const fileUrl = msg.stored_file_url || msg.media_url || ''
       
       // Determine file type from content type
       const isImage = msg.media_content_type?.startsWith('image/')

@@ -2,8 +2,8 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
-import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/twilio-security'
 import {
+  MAX_MEDIA_BYTES,
   fromMetaWaId,
   isValidMetaSignature,
   metaDownloadMedia,

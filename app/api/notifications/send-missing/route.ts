@@ -1,19 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import twilio from 'twilio'
+import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 import { requireCompanyAccess, requireStaff } from '@/lib/auth/company-access'
 
-// Initialize Twilio client
-const getTwilioClient = () => {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID
-  const authToken = process.env.TWILIO_AUTH_TOKEN
-  
-  if (!accountSid || !authToken) {
-    throw new Error('Twilio credentials not configured')
-  }
-  
-  return twilio(accountSid, authToken)
-}
 
 interface MissingDocument {
   id: string
@@ -181,36 +170,14 @@ export async function POST(request: NextRequest) {
         if (!phoneNumber) continue
 
         try {
-          const client = getTwilioClient()
-          const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER
-
-          if (!fromNumber) {
+          if (!whatsappConfigured()) {
             results.whatsapp.failed++
-            results.whatsapp.messages.push(`Brak skonfigurowanego numeru WhatsApp`)
+            results.whatsapp.messages.push(`Brak skonfigurowanego WhatsApp`)
             continue
           }
-
-          const toWhatsApp = phoneNumber.startsWith('whatsapp:') ? phoneNumber : `whatsapp:${phoneNumber}`
-          const fromWhatsApp = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`
-
-          const message = await client.messages.create({
-            from: fromWhatsApp,
-            to: toWhatsApp,
-            body: messageBody,
-          })
-
-          // Zapisz wiadomość w bazie
-          await supabase.from('whatsapp_messages').insert({
-            message_sid: message.sid,
-            from_number: fromWhatsApp,
-            to_number: toWhatsApp,
-            body: messageBody,
-            direction: 'outgoing',
-            status: message.status,
-            company_id,
-            user_phone: phoneNumber,
-            user_name: recipient.user_name,
-          })
+          // Poza oknem 24 h Meta przyjmuje tylko zatwierdzone szablony – wtedy wysyłka się nie uda
+          const message = await sendWhatsAppText({ to: phoneNumber, body: messageBody, companyId: company_id, userName: recipient.user_name })
+          if (!message.ok) throw new Error(message.error)
 
           results.whatsapp.sent++
           console.log(`[v0] WhatsApp sent to ${recipient.user_name}: ${message.sid}`)

@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/auth/company-access'
 import { isMissingTable } from '@/lib/db-missing'
 import { isEmail } from '@/lib/personal/access'
 import { emailConfigured, sendEmail } from '@/lib/email/send'
-import { normalizePhone, sendSms, smsConfigured } from '@/lib/sms/send'
+import { normalizePhone } from '@/lib/sms/phone'
 
 export const dynamic = 'force-dynamic'
 
@@ -114,9 +114,8 @@ export async function POST(request: NextRequest) {
     const link = `${request.nextUrl.origin}/prywatne?tab=ksiegowa`
     const text = `${who} daje Ci dostęp do swojego rozliczenia PIT w SuperKsięgowej. Zaloguj się adresem ${g.advisor_email}: ${link}`
     const phone = normalizePhone(body.phone)
-    if (!phone || !smsConfigured()) return NextResponse.json({ ok: true, sent: false, text, phone })
-    const r = await sendSms(phone, text)
-    return NextResponse.json({ ok: true, sent: r.ok, error: r.ok ? null : r.error, text, phone })
+    // SMS wysyła telefon użytkownika (link sms: z gotową treścią)
+    return NextResponse.json({ ok: true, sent: false, text, phone })
   }
 
   if (body.action === 'revoke') {

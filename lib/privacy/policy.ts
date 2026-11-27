@@ -19,7 +19,7 @@ export const PRIVACY_PROCESSORS: { name: string; purpose: string }[] = [
   { name: 'Vercel', purpose: 'serwery aplikacji, przechowywanie plików (prywatny magazyn) i bramka AI Gateway' },
   { name: 'Anthropic (modele Claude)', purpose: 'odczyt dokumentów i asystent MiSKA, przez bramkę Vercel AI Gateway' },
   { name: 'OpenAI', purpose: 'zapasowy odczyt dokumentów w Centrum AI, przez bramkę Vercel AI Gateway' },
-  { name: 'Twilio / WhatsApp', purpose: 'wiadomości WhatsApp, gdy firma włączy tę funkcję' },
+  { name: 'Meta / WhatsApp', purpose: 'wiadomości WhatsApp, gdy firma włączy tę funkcję' },
   { name: 'Resend', purpose: 'wysyłka e-maili z aplikacji (np. faktur do kontrahentów)' },
   { name: 'Ministerstwo Finansów (KSeF), GUS, CEIDG', purpose: 'wysyłka faktur do KSeF i sprawdzanie danych firm po NIP' },
 ]

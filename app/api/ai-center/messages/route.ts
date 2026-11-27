@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { metaFromNumber, metaSendText, useMetaProvider } from '@/lib/whatsapp/meta'
+import { metaFromNumber, metaSendText } from '@/lib/whatsapp/meta'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import twilio from 'twilio'
 import { requireStaff, requireUser } from '@/lib/auth/company-access'
 
-// Twilio client (lazy init)
-function getTwilioClient() {
-  return twilio(
-    process.env.TWILIO_ACCOUNT_SID,
-    process.env.TWILIO_AUTH_TOKEN
-  )
-}
 
 // Helper: Check if user can access conversation's company
 async function canUserAccessConversation(
@@ -102,42 +94,27 @@ export async function POST(request: NextRequest) {
       ? to_number 
       : `whatsapp:${to_number}`
 
-    const fromNumber = useMetaProvider() ? metaFromNumber() : process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886'
+    const fromNumber = metaFromNumber()
 
-    // Wyślij przez Meta Cloud API albo Twilio
-    let twilioMessage: { sid: string; accountSid: string | null; status: string | null }
-    try {
-      twilioMessage = useMetaProvider()
-        ? await metaSendText(formattedNumber, finalBody).then(r => {
-            if (!r.ok) throw new Error(r.error)
-            return { sid: r.id, accountSid: process.env.META_WA_PHONE_NUMBER_ID ?? null, status: 'sent' }
-          })
-        : await getTwilioClient().messages.create({
-        body: finalBody,
-        from: fromNumber,
-        to: formattedNumber
-      })
-      
-      console.log('[v0] WhatsApp message sent:', twilioMessage.sid)
-    } catch (twilioError: any) {
-      console.error('[v0] Twilio error:', twilioError)
-      return NextResponse.json({ 
-        success: false, 
-        error: `Twilio error: ${twilioError.message}` 
-      }, { status: 500 })
+    // Wyślij przez Meta Cloud API
+    const sent = await metaSendText(formattedNumber, finalBody)
+    if (!sent.ok) {
+      console.error('[ai-center/messages] błąd Meta:', sent.error)
+      return NextResponse.json({ success: false, error: `WhatsApp: ${sent.error}` }, { status: 500 })
     }
+    const waMessage = { sid: sent.id, accountSid: process.env.META_WA_PHONE_NUMBER_ID ?? null, status: 'sent' }
 
     // Zapisz wiadomość do bazy danych
     const { data: savedMessage, error: dbError } = await supabase
       .from('whatsapp_messages')
       .insert({
-        message_sid: twilioMessage.sid,
-        account_sid: twilioMessage.accountSid,
+        message_sid: waMessage.sid,
+        account_sid: waMessage.accountSid,
         from_number: fromNumber,
         to_number: formattedNumber,
         body: finalBody,
         direction: 'outgoing',
-        status: twilioMessage.status || 'sent',
+        status: waMessage.status || 'sent',
         conversation_id: conversation_id,
         num_media: 0,
       })
@@ -164,17 +141,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: savedMessage || {
-        id: twilioMessage.sid,
-        message_sid: twilioMessage.sid,
+        id: waMessage.sid,
+        message_sid: waMessage.sid,
         from_number: fromNumber,
         to_number: formattedNumber,
         body: finalBody,
         direction: 'outgoing',
-        status: twilioMessage.status,
+        status: waMessage.status,
         created_at: new Date().toISOString(),
         num_media: 0
       },
-      twilio_sid: twilioMessage.sid
+      message_sid: waMessage.sid
     })
   } catch (error) {
     console.error('[v0] Error sending message:', error)

@@ -37,7 +37,7 @@ export interface WaResult {
   /** Odpowiedź od razu (w odpowiedzi na webhook) */
   reply: string
   /**
-   * Dłuższa praca po odpowiedzi (np. odczyt dokumentu przez AI, który trwa dłużej niż limit Twilio 15 s).
+   * Dłuższa praca po odpowiedzi (np. odczyt dokumentu przez AI, który trwa dłużej niż czas na odpowiedź webhooka).
    * Zwrócony tekst wysyłamy osobną wiadomością.
    */
   background?: () => Promise<string | null>

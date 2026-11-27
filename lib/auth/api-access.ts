@@ -3,7 +3,7 @@
  *
  * Wszystko spoza tej listy wymaga ważnego ciasteczka sesji (sprawdza proxy.ts).
  * Trasy z listy mają własne zabezpieczenie: sekret (cron, set-password),
- * podpis Twilio (webhook), losowy token w adresie (faktura publiczna, zaproszenie,
+ * podpis Meta (webhook WhatsApp), losowy token w adresie (faktura publiczna, zaproszenie,
  * link KSeF) albo służą do logowania i rejestracji.
  */
 
@@ -21,7 +21,6 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+(\/xml)?$/, why: 'faktura udostępniona linkiem' },
   { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+\/attachments\/[^/]+$/, why: 'protokół dołączony do faktury udostępnionej linkiem' },
   { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie\/[^/]+$/, why: 'podgląd zaproszenia protokolanta po tokenie' },
-  { methods: ['POST'], pattern: /^\/api\/whatsapp\/webhook$/, why: 'Twilio (podpis X-Twilio-Signature)' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/whatsapp\/meta-webhook$/, why: 'Meta WhatsApp (hub.verify_token przy GET, podpis X-Hub-Signature-256 przy POST)' },
   { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/ksef\/auth\/session\/[^/]+$/, why: 'link KSeF dla klienta (token sesji)' },

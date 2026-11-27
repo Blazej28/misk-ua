@@ -6,7 +6,6 @@ import {
   Send, 
   Settings, 
   CheckCircle2, 
-  XCircle,
   Copy,
   ExternalLink,
   Smartphone
@@ -15,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -26,24 +24,6 @@ export default function WhatsAppSettingsPage() {
   const [testPhone, setTestPhone] = useState('')
   const [testMessage, setTestMessage] = useState('Testowa wiadomość z MiSKA')
   const [isSending, setIsSending] = useState(false)
-  const [connectionStatus, setConnectionStatus] = useState<'unknown' | 'connected' | 'error'>('unknown')
-  
-  // Check if environment variables are set
-  const checkConnection = async () => {
-    try {
-      const response = await fetch('/api/whatsapp/webhook')
-      if (response.ok) {
-        setConnectionStatus('connected')
-        toast.success('Połączenie z Twilio działa!')
-      } else {
-        setConnectionStatus('error')
-        toast.error('Problem z połączeniem')
-      }
-    } catch {
-      setConnectionStatus('error')
-      toast.error('Nie można połączyć z API')
-    }
-  }
   
   // Send test message
   const handleSendTest = async () => {
@@ -75,8 +55,8 @@ export default function WhatsAppSettingsPage() {
   }
   
   const webhookUrl = typeof window !== 'undefined' 
-    ? `${window.location.origin}/api/whatsapp/webhook`
-    : '/api/whatsapp/webhook'
+    ? `${window.location.origin}/api/whatsapp/meta-webhook`
+    : '/api/whatsapp/meta-webhook'
 
   return (
     <div className="space-y-6">
@@ -87,7 +67,7 @@ export default function WhatsAppSettingsPage() {
           Integracja WhatsApp
         </h1>
         <p className="text-muted-foreground">
-          Konfiguracja i testowanie integracji z WhatsApp Business API (Twilio)
+          Konfiguracja i testowanie integracji z WhatsApp Business Platform (Meta Cloud API)
         </p>
       </div>
       
@@ -95,7 +75,7 @@ export default function WhatsAppSettingsPage() {
         <TabsList>
           <TabsTrigger value="setup">Konfiguracja</TabsTrigger>
           <TabsTrigger value="test">Testowanie</TabsTrigger>
-          <TabsTrigger value="sandbox">Sandbox</TabsTrigger>
+          <TabsTrigger value="sandbox">Meta – instrukcja</TabsTrigger>
         </TabsList>
         
         {/* Setup Tab */}
@@ -107,46 +87,22 @@ export default function WhatsAppSettingsPage() {
                 Status połączenia
               </CardTitle>
               <CardDescription>
-                Sprawdź, czy zmienne środowiskowe WhatsApp (Meta Cloud API albo Twilio) są skonfigurowane
+                Zmienne środowiskowe WhatsApp (Meta Cloud API)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center gap-4">
-                <Button onClick={checkConnection}>
-                  Sprawdź połączenie
-                </Button>
-                {connectionStatus === 'connected' && (
-                  <Badge className="bg-green-500">
-                    <CheckCircle2 className="h-3 w-3 mr-1" />
-                    Połączono
-                  </Badge>
-                )}
-                {connectionStatus === 'error' && (
-                  <Badge variant="destructive">
-                    <XCircle className="h-3 w-3 mr-1" />
-                    Błąd
-                  </Badge>
-                )}
-              </div>
-              
               <Alert>
                 <Settings className="h-4 w-4" />
                 <AlertTitle>Wymagane zmienne środowiskowe</AlertTitle>
                 <AlertDescription className="mt-2 space-y-2">
-                  <p>Meta Cloud API (zalecane) – zmienne w Vercel:</p>
+                  <p>Ustaw te zmienne w Vercel (Settings &gt; Environment Variables):</p>
                   <ul className="list-disc list-inside text-sm space-y-1">
-                    <li><code className="bg-muted px-1 rounded">WHATSAPP_PROVIDER</code> - meta</li>
                     <li><code className="bg-muted px-1 rounded">META_WA_PHONE_NUMBER_ID</code> - Phone Number ID z WhatsApp Manager</li>
                     <li><code className="bg-muted px-1 rounded">META_WA_ACCESS_TOKEN</code> - stały token użytkownika systemu</li>
                     <li><code className="bg-muted px-1 rounded">META_WA_APP_SECRET</code> - tajny klucz aplikacji (podpis webhooka)</li>
                     <li><code className="bg-muted px-1 rounded">META_WA_VERIFY_TOKEN</code> - tekst weryfikacji adresu webhooka</li>
                   </ul>
-                  <p>Twilio (zapas, gdy WHATSAPP_PROVIDER nie jest ustawione):</p>
-                  <ul className="list-disc list-inside text-sm space-y-1">
-                    <li><code className="bg-muted px-1 rounded">TWILIO_ACCOUNT_SID</code> - Account SID z Twilio Console</li>
-                    <li><code className="bg-muted px-1 rounded">TWILIO_AUTH_TOKEN</code> - Auth Token z Twilio Console</li>
-                    <li><code className="bg-muted px-1 rounded">TWILIO_WHATSAPP_NUMBER</code> - np. whatsapp:+14155238886</li>
-                  </ul>
+                  <p>Opcjonalnie: <code className="bg-muted px-1 rounded">META_WA_DISPLAY_NUMBER</code> (nasz numer do historii) i <code className="bg-muted px-1 rounded">META_WA_BUSINESS_ACCOUNT_ID</code>.</p>
                 </AlertDescription>
               </Alert>
             </CardContent>
@@ -156,7 +112,7 @@ export default function WhatsAppSettingsPage() {
             <CardHeader>
               <CardTitle>Webhook URL</CardTitle>
               <CardDescription>
-                Skopiuj ten URL i wklej w konfiguracji Twilio Sandbox
+                Skopiuj ten URL i wklej w Meta: WhatsApp → Konfiguracja → Webhook
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -175,10 +131,7 @@ export default function WhatsAppSettingsPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground mt-2">
-                Ustaw jako &quot;WHEN A MESSAGE COMES IN&quot; w Twilio Sandbox Settings
-              </p>
-              <p className="text-xs text-muted-foreground mt-2">
-                Meta Cloud API: adres <code className="bg-muted px-1 rounded">/api/whatsapp/meta-webhook</code> (WhatsApp → Konfiguracja → Webhook, pole „messages”)
+                Token weryfikacyjny = META_WA_VERIFY_TOKEN, subskrybuj pole „messages”.
               </p>
             </CardContent>
           </Card>
@@ -239,59 +192,52 @@ export default function WhatsAppSettingsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5" />
-                Twilio Sandbox - Instrukcja
+                Meta WhatsApp – instrukcja
               </CardTitle>
               <CardDescription>
-                Jak połączyć się z WhatsApp Sandbox do testów
+                Jak podłączyć numer WhatsApp w Meta for Developers
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Alert>
                 <MessageSquare className="h-4 w-4" />
-                <AlertTitle>Krok 1: Znajdź kod Sandbox</AlertTitle>
+                <AlertTitle>Krok 1: Aplikacja i numer</AlertTitle>
                 <AlertDescription>
                   <ol className="list-decimal list-inside mt-2 space-y-1">
-                    <li>Zaloguj się do <a href="https://console.twilio.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">Twilio Console</a></li>
-                    <li>Przejdź do: Messaging &gt; Try it out &gt; Send a WhatsApp message</li>
-                    <li>Skopiuj kod połączenia (np. &quot;join example-word&quot;)</li>
+                    <li>developers.facebook.com → aplikacja MiSKA → Connect on WhatsApp</li>
+                    <li>Step 1: numer testowy i odbiorcy testowi (do 5 numerów)</li>
+                    <li>Step 2: własny numer firmy i metoda płatności</li>
                   </ol>
                 </AlertDescription>
               </Alert>
-              
+
               <Alert>
                 <Smartphone className="h-4 w-4" />
-                <AlertTitle>Krok 2: Połącz swój telefon</AlertTitle>
+                <AlertTitle>Krok 2: Token i klucz</AlertTitle>
                 <AlertDescription>
                   <ol className="list-decimal list-inside mt-2 space-y-1">
-                    <li>Zapisz numer Twilio Sandbox w kontaktach (np. +1 415 523 8886)</li>
-                    <li>Otwórz WhatsApp i wyślij wiadomość: <code className="bg-muted px-1 rounded">join [twój-kod]</code></li>
-                    <li>Poczekaj na potwierdzenie połączenia</li>
-                    <li>Teraz możesz wysyłać/odbierać wiadomości testowe!</li>
+                    <li>Meta Business → Użytkownicy systemu → stały token (whatsapp_business_messaging, whatsapp_business_management)</li>
+                    <li>Ustawienia aplikacji → Podstawowe → Tajny klucz aplikacji</li>
+                    <li>Oba wklej w Vercel jako Sensitive</li>
                   </ol>
                 </AlertDescription>
               </Alert>
-              
+
               <Alert>
                 <CheckCircle2 className="h-4 w-4" />
-                <AlertTitle>Krok 3: Ustaw Webhook</AlertTitle>
+                <AlertTitle>Krok 3: Webhook i publikacja</AlertTitle>
                 <AlertDescription>
                   <ol className="list-decimal list-inside mt-2 space-y-1">
-                    <li>W Twilio Console, w sekcji Sandbox Settings</li>
-                    <li>W polu &quot;WHEN A MESSAGE COMES IN&quot; wklej:</li>
-                    <li><code className="bg-muted px-1 rounded text-xs break-all">{webhookUrl}</code></li>
-                    <li>Metoda: HTTP POST</li>
-                    <li>Zapisz ustawienia</li>
+                    <li>Adres: <code className="bg-muted px-1 rounded text-xs break-all">{webhookUrl}</code></li>
+                    <li>Subskrypcja pola „messages”</li>
+                    <li>Aplikacja w trybie Live – inaczej Meta nie przekazuje prawdziwych wiadomości</li>
                   </ol>
                 </AlertDescription>
               </Alert>
-              
+
               <Button asChild className="w-full">
-                <a 
-                  href="https://console.twilio.com/us1/develop/sms/try-it-out/whatsapp-learn" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                >
-                  Otwórz Twilio Sandbox
+                <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">
+                  Otwórz Meta for Developers
                   <ExternalLink className="h-4 w-4 ml-2" />
                 </a>
               </Button>

@@ -1,20 +1,8 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { metaFromNumber, metaSendMedia, metaSendText, useMetaProvider } from '@/lib/whatsapp/meta'
+import { metaConfigured, metaFromNumber, metaSendMedia, metaSendText } from '@/lib/whatsapp/meta'
 import { NextRequest, NextResponse } from 'next/server'
-import twilio from 'twilio'
 import { requireUser, companyIdsForUser } from '@/lib/auth/company-access'
 
-// Initialize Twilio client
-const getTwilioClient = () => {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID
-  const authToken = process.env.TWILIO_AUTH_TOKEN
-  
-  if (!accountSid || !authToken) {
-    throw new Error('Twilio credentials not configured')
-  }
-  
-  return twilio(accountSid, authToken)
-}
 
 // Send WhatsApp message
 export async function POST(request: NextRequest) {
@@ -54,57 +42,16 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    if (useMetaProvider()) {
-      const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
-      const r = mediaUrl
-        ? await metaSendMedia(toWa, mediaUrl, { caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) })
-        : await metaSendText(toWa, message)
-      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 })
-      await saveOutgoing({ to: toWa, from: metaFromNumber(), body: message, sid: r.id, status: 'sent', mediaUrl, userId: __userId, allowed: __allowed })
-      return NextResponse.json({ success: true, messageSid: r.id, status: 'sent' })
+    if (!metaConfigured()) {
+      return NextResponse.json({ error: 'WhatsApp (Meta) nie jest skonfigurowany' }, { status: 500 })
     }
-
-    const client = getTwilioClient()
-    const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER
-    
-    if (!fromNumber) {
-      return NextResponse.json(
-        { error: 'TWILIO_WHATSAPP_NUMBER not configured' },
-        { status: 500 }
-      )
-    }
-    
-    // Format phone number for WhatsApp
-    const toWhatsApp = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
-    const fromWhatsApp = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`
-    
-    // Build message options
-    const messageOptions: {
-      from: string
-      to: string
-      body: string
-      mediaUrl?: string[]
-    } = {
-      from: fromWhatsApp,
-      to: toWhatsApp,
-      body: message,
-    }
-    
-    // Add media if provided (e.g., sending a document back)
-    if (mediaUrl) {
-      messageOptions.mediaUrl = [mediaUrl]
-    }
-    
-    const result = await client.messages.create(messageOptions)
-    
-    // Zapis wysłanej wiadomości (historia rozmowy i licznik zużycia firmy)
-    await saveOutgoing({ to: toWhatsApp, from: fromWhatsApp, body: message, sid: result.sid, status: result.status, mediaUrl, userId: __userId, allowed: __allowed })
-    
-    return NextResponse.json({
-      success: true,
-      messageSid: result.sid,
-      status: result.status
-    })
+    const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
+    const r = mediaUrl
+      ? await metaSendMedia(toWa, mediaUrl, { caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) })
+      : await metaSendText(toWa, message)
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 })
+    await saveOutgoing({ to: toWa, from: metaFromNumber(), body: message, sid: r.id, status: 'sent', mediaUrl, userId: __userId, allowed: __allowed })
+    return NextResponse.json({ success: true, messageSid: r.id, status: 'sent' })
     
   } catch (error) {
     console.error('[v0] WhatsApp send error:', error)
@@ -157,33 +104,17 @@ async function saveOutgoing(m: {
   }
 }
 
-// Get message status
+// Status wiadomości (aktualizowany przez webhook Meta)
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const messageSid = searchParams.get('messageSid')
-  
-  if (!messageSid) {
-    return NextResponse.json(
-      { error: 'Missing messageSid parameter' },
-      { status: 400 }
-    )
-  }
-  
-  try {
-    const client = getTwilioClient()
-    const message = await client.messages(messageSid).fetch()
-    
-    return NextResponse.json({
-      sid: message.sid,
-      status: message.status,
-      errorCode: message.errorCode,
-      errorMessage: message.errorMessage
-    })
-  } catch (error) {
-    console.error('[v0] WhatsApp status error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get message status' },
-      { status: 500 }
-    )
-  }
+  const u = await requireUser()
+  if (u.error) return u.error
+  const messageSid = new URL(request.url).searchParams.get('messageSid')
+  if (!messageSid) return NextResponse.json({ error: 'Missing messageSid parameter' }, { status: 400 })
+  const ids = await companyIdsForUser(u.user)
+  let q = createServiceRoleClient().from('whatsapp_messages').select('message_sid, status').eq('message_sid', messageSid).limit(1)
+  if (ids !== null) q = q.in('company_id', ids)
+  const { data } = await q
+  const m = data?.[0]
+  if (!m) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  return NextResponse.json({ sid: m.message_sid, status: m.status, errorCode: null, errorMessage: null })
 }

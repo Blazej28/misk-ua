@@ -1,23 +1,15 @@
-import twilio from 'twilio'
 import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { metaConfigured, metaFromNumber, metaSendText, useMetaProvider } from './meta'
+import { metaConfigured, metaFromNumber, metaSendText } from './meta'
 
-/** Numer nadawcy z konfiguracji (whatsapp:+…). */
+/** Numer nadawcy (whatsapp:+…). */
 export function whatsappFrom(): string | null {
-  if (useMetaProvider()) return metaFromNumber()
-  const n = process.env.TWILIO_WHATSAPP_NUMBER
-  if (!n) return null
-  return n.startsWith('whatsapp:') ? n : `whatsapp:${n}`
+  return metaConfigured() ? metaFromNumber() : null
 }
 
-export function twilioConfigured(): boolean {
-  return !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER)
-}
-
-/** Czy da się wysłać WhatsApp (Meta albo Twilio). */
+/** Czy da się wysłać WhatsApp (Meta Cloud API skonfigurowane). */
 export function whatsappConfigured(): boolean {
-  return useMetaProvider() ? metaConfigured() : twilioConfigured()
+  return metaConfigured()
 }
 
 /** Zapis wiadomości wychodzącej w historii i liczniku zużycia firmy. */
@@ -52,7 +44,7 @@ export async function saveOutgoingWhatsApp(m: {
 }
 
 /**
- * Wysyła wiadomość WhatsApp przez Meta Cloud API (WHATSAPP_PROVIDER=meta) albo Twilio (poza odpowiedzią na webhook, np. wynik odczytu dokumentu)
+ * Wysyła wiadomość WhatsApp przez Meta Cloud API (poza odpowiedzią na webhook, np. wynik odczytu dokumentu)
  * i zapisuje ją jako wychodzącą, żeby była w historii i w liczniku zużycia firmy.
  * Swobodny tekst działa tylko w 24 h od ostatniej wiadomości klienta (zasada Meta).
  */
@@ -66,46 +58,15 @@ export async function sendWhatsAppText(opts: {
   if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
     return { ok: false, error: DEMO_BLOCKED_MESSAGE }
   }
-  if (useMetaProvider()) {
-    const to = opts.to.startsWith('whatsapp:') ? opts.to : `whatsapp:${opts.to}`
-    const body = opts.body.slice(0, 4096)
-    const r = await metaSendText(to, body)
-    if (!r.ok) {
-      console.error('[whatsapp/send] błąd Meta:', r.error)
-      return r
-    }
-    await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName })
-    return { ok: true, sid: r.id }
-  }
-  const from = whatsappFrom()
-  const sid = process.env.TWILIO_ACCOUNT_SID
-  const token = process.env.TWILIO_AUTH_TOKEN
-  if (!from || !sid || !token) return { ok: false, error: 'Twilio nie jest skonfigurowane' }
   const to = opts.to.startsWith('whatsapp:') ? opts.to : `whatsapp:${opts.to}`
-  const body = opts.body.slice(0, 1500)
-  try {
-    const msg = await twilio(sid, token).messages.create({ from, to, body })
-    await createServiceRoleClient()
-      .from('whatsapp_messages')
-      .insert({
-        message_sid: msg.sid,
-        from_number: from,
-        to_number: to,
-        body,
-        direction: 'outgoing',
-        status: msg.status || 'sent',
-        user_phone: to.replace('whatsapp:', ''),
-        user_name: opts.userName ?? null,
-        company_id: opts.companyId ?? null,
-        company_name: opts.companyName ?? null,
-        processed: true,
-      })
-      .then(({ error }) => error && console.error('[whatsapp/send] zapis wiadomości:', error.message))
-    return { ok: true, sid: msg.sid }
-  } catch (e) {
-    console.error('[whatsapp/send] błąd Twilio:', (e as Error).message)
-    return { ok: false, error: (e as Error).message }
+  const body = opts.body.slice(0, 4096)
+  const r = await metaSendText(to, body)
+  if (!r.ok) {
+    console.error('[whatsapp/send] błąd Meta:', r.error)
+    return r
   }
+  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName })
+  return { ok: true, sid: r.id }
 }
 
 /** Czy klient pisał w ciągu ostatnich 24 h (wtedy wolno wysłać mu zwykły tekst). */

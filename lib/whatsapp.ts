@@ -49,15 +49,3 @@ export function formatPhoneNumber(phone: string): string {
   
   return `+${cleaned}`
 }
-
-// Get WhatsApp Sandbox join instructions
-export function getSandboxInstructions(sandboxCode: string): string {
-  return `Aby połączyć się z WhatsApp Sandbox:
-
-1. Zapisz numer Twilio Sandbox w kontaktach
-2. Wyślij wiadomość: "join ${sandboxCode}"
-3. Po potwierdzeniu możesz normalnie pisać
-
-Numer Sandbox znajdziesz w panelu Twilio:
-https://console.twilio.com/us1/develop/sms/try-it-out/whatsapp-learn`
-}

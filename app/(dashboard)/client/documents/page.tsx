@@ -251,7 +251,6 @@ export default function ClientDocumentsPage() {
   const [imageZoom, setImageZoom] = useState(100)
   const [imageRotation, setImageRotation] = useState(0)
   const [imageError, setImageError] = useState(false)
-  const [migrating, setMigrating] = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterCategory, setFilterCategory] = useState<string>('')
   const [filterSource, setFilterSource] = useState<string>('')
@@ -435,40 +434,6 @@ export default function ClientDocumentsPage() {
     if (doc.bank) router.push(`/invoices/bank?import=${doc.bank.importId}&filter=all`)
   }
 
-  // Funkcja do migracji mediów z Twilio do Vercel Blob
-  const migrateMedia = async () => {
-    setMigrating(true)
-    try {
-      const response = await fetch('/api/migrate-media', { method: 'POST' })
-      const data = await response.json()
-      
-      if (data.migrated > 0) {
-        // Odśwież dokumenty po migracji
-        const params = new URLSearchParams()
-        if (activeCompany?.id) params.set('companyId', activeCompany.id)
-        if (activeCompany?.name) params.set('companyName', activeCompany.name)
-        
-        const refreshResponse = await fetch(`/api/documents?${params.toString()}`)
-        const refreshData = await refreshResponse.json()
-        
-        if (refreshData.success) {
-          setDocuments(refreshData.documents)
-          // Zamknij i otwórz ponownie podgląd jeśli był otwarty
-          if (previewDoc) {
-            const updatedDoc = refreshData.documents.find((d: Document) => d.id === previewDoc.id)
-            if (updatedDoc) {
-              setPreviewDoc(updatedDoc)
-              setImageError(false)
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error('[v0] Migration error:', error)
-    } finally {
-      setMigrating(false)
-    }
-  }
 
   if (!activeCompany) {
     return (
@@ -1343,25 +1308,11 @@ export default function ClientDocumentsPage() {
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground mb-2">Nie można załadować podglądu</p>
                       <p className="text-sm text-muted-foreground mb-4 max-w-md">
-                        Obraz jest przechowywany w Twilio i wymaga autoryzacji.
-                        Sprawdź czy TWILIO_AUTH_TOKEN jest aktualny w ustawieniach projektu (Settings &gt; Vars).
+                        Plik może być niedostępny albo uszkodzony. Spróbuj pobrać go ponownie.
                       </p>
-                      <Button
-                        variant="default"
-                        onClick={migrateMedia}
-                        disabled={migrating}
-                      >
-                        {migrating ? (
-                          <>
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            Migrowanie...
-                          </>
-                        ) : (
-                          <>
-                            <Download className="h-4 w-4 mr-2" />
-                            Spróbuj ponownie
-                          </>
-                        )}
+                      <Button variant="default" onClick={() => setImageError(false)}>
+                        <Download className="h-4 w-4 mr-2" />
+                        Spróbuj ponownie
                       </Button>
                     </div>
                   )}

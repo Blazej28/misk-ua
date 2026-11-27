@@ -228,7 +228,7 @@ export function AdvisorsAdmin({ list, onSaved }: { list: Advisor[]; onSaved: () 
   )
 }
 
-/** Zaproszenie SMS-em: przez Twilio, gdy jest skonfigurowane, a w przeciwnym razie otwiera SMS w telefonie z gotową treścią. */
+/** Zaproszenie SMS-em: otwiera SMS w telefonie z gotową treścią. */
 function SmsInvite({ grantId }: { grantId: string }) {
   const [open, setOpen] = useState(false)
   const [phone, setPhone] = useState('')

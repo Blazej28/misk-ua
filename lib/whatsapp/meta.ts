@@ -1,10 +1,9 @@
 import crypto from 'node:crypto'
 
 /**
- * WhatsApp Business Platform – Meta Cloud API (bez pośrednika Twilio).
+ * WhatsApp Business Platform – Meta Cloud API.
  *
  * Zmienne środowiskowe:
- * - WHATSAPP_PROVIDER=meta        – przełącza wysyłkę z Twilio na Meta (bez niej działa Twilio)
  * - META_WA_PHONE_NUMBER_ID       – Phone Number ID numeru nadawcy
  * - META_WA_ACCESS_TOKEN          – stały token użytkownika systemu (tylko w Vercel)
  * - META_WA_APP_SECRET            – App Secret aplikacji, do sprawdzania podpisu webhooka
@@ -20,10 +19,8 @@ export function metaConfigured(): boolean {
   return !!(process.env.META_WA_PHONE_NUMBER_ID && process.env.META_WA_ACCESS_TOKEN)
 }
 
-/** Czy wiadomości wychodzące idą przez Meta (a nie Twilio). */
-export function useMetaProvider(): boolean {
-  return process.env.WHATSAPP_PROVIDER === 'meta' && metaConfigured()
-}
+/** Maks. rozmiar pojedynczego załącznika (WhatsApp i tak ogranicza do 16 MB). */
+export const MAX_MEDIA_BYTES = 16 * 1024 * 1024
 
 /** Nasz numer w formacie zapisu w bazie (whatsapp:+…). */
 export function metaFromNumber(display?: string | null): string {

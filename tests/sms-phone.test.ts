@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizePhone } from '@/lib/sms/send'
+import { normalizePhone } from '@/lib/sms/phone'
 
 describe('normalizePhone', () => {
   it('dodaje +48 i czyści spacje', () => {

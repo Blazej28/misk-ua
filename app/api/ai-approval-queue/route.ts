@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { useMetaProvider } from '@/lib/whatsapp/meta'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { updateInteractionFeedback, learnFromAccountantFeedback } from '@/lib/ai-helper'
@@ -327,7 +326,7 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * Send WhatsApp response using Twilio
+ * Wysyła zatwierdzoną odpowiedź na WhatsApp (Meta Cloud API)
  * This is a simplified version - in production you'd want more error handling
  */
 async function sendWhatsAppResponse(
@@ -356,76 +355,8 @@ async function sendWhatsAppResponse(
       return
     }
     
-    // Meta Cloud API: wysyłka i zapis w historii przez wspólną funkcję (polskie znaki zostają)
-    if (useMetaProvider()) {
-      const r = await sendWhatsAppText({ to: user.phone.startsWith('+') ? user.phone : `+${user.phone}`, body: interaction.ai_draft_answer || '', companyId: interaction.company_id ?? null })
-      if (!r.ok) console.error('[ai-approval-queue] Meta error:', r.error)
-      return
-    }
-
-    // Check if Twilio is configured
-    const accountSid = process.env.TWILIO_ACCOUNT_SID
-    const authToken = process.env.TWILIO_AUTH_TOKEN
-    const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER
-    
-    if (!accountSid || !authToken || !fromNumber) {
-      console.log('[ai-approval-queue] Twilio not configured')
-      return
-    }
-    
-    // Format phone number
-    const toNumber = user.phone.startsWith('+') ? user.phone : `+${user.phone}`
-    const toWhatsApp = `whatsapp:${toNumber}`
-    const fromWhatsApp = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`
-    
-    // Sanitize message (remove Polish diacritics for Twilio)
-    const message = (interaction.ai_draft_answer || '')
-      .replace(/ą/g, 'a').replace(/Ą/g, 'A')
-      .replace(/ć/g, 'c').replace(/Ć/g, 'C')
-      .replace(/ę/g, 'e').replace(/Ę/g, 'E')
-      .replace(/ł/g, 'l').replace(/Ł/g, 'L')
-      .replace(/ń/g, 'n').replace(/Ń/g, 'N')
-      .replace(/ó/g, 'o').replace(/Ó/g, 'O')
-      .replace(/ś/g, 's').replace(/Ś/g, 'S')
-      .replace(/ź/g, 'z').replace(/Ź/g, 'Z')
-      .replace(/ż/g, 'z').replace(/Ż/g, 'Z')
-    
-    // Send via Twilio API
-    const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`
-    const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64')
-    
-    const formData = new URLSearchParams()
-    formData.append('From', fromWhatsApp)
-    formData.append('To', toWhatsApp)
-    formData.append('Body', message)
-    
-    const response = await fetch(twilioUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: formData.toString(),
-    })
-    
-    if (response.ok) {
-      console.log('[ai-approval-queue] WhatsApp message sent successfully')
-      
-      // Log outgoing message to database
-      await supabase.from('whatsapp_messages').insert({
-        from_number: fromWhatsApp,
-        to_number: toWhatsApp,
-        body: message,
-        direction: 'outgoing',
-        status: 'sent',
-        user_phone: toNumber,
-        company_id: interaction.company_id,
-      })
-    } else {
-      const errorText = await response.text()
-      console.error('[ai-approval-queue] Twilio error:', errorText)
-    }
-    
+    const r = await sendWhatsAppText({ to: user.phone.startsWith('+') ? user.phone : `+${user.phone}`, body: interaction.ai_draft_answer || '', companyId: interaction.company_id ?? null })
+    if (!r.ok) console.error('[ai-approval-queue] WhatsApp error:', r.error)
   } catch (error) {
     console.error('[ai-approval-queue] Error sending WhatsApp:', error)
   }
