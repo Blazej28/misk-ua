@@ -1,326 +1,472 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, EyeOff, Eye, History, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import { useDataStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { AlertCircle, Plus, Package, TrendingDown, History } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api } from '@/components/invoicing/api'
+import { ListHeader } from '@/components/invoicing/list-layout'
+import { LegacyWarehouse } from '@/components/warehouse/legacy-warehouse'
+import { matchesSearch } from '@/lib/search-text'
+import type { WarehouseCoverage, WarehouseItem, WarehouseMove } from '@/lib/warehouse/store'
+import { cn } from '@/lib/utils'
+
+const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
+const red = 'text-red-600 dark:text-red-400'
+const today = () => new Date().toISOString().slice(0, 10)
+
+interface Data {
+  enabled: boolean
+  setup?: string
+  items: WarehouseItem[]
+  coverage?: WarehouseCoverage
+  costing?: boolean
+}
 
 export default function WarehousePage() {
-  const { activeCompany, currentUser } = useApp()
-  const { 
-    getCompanyProducts, 
-    getDefaultWarehouse, 
-    ensureDefaultWarehouse,
-    getWarehouseProductStock,
-    addStockMovement,
-    getCompanyStockMovements,
-  } = useDataStore()
-  
-  
-  const [isAddMovementOpen, setIsAddMovementOpen] = useState(false)
-  const [selectedProduct, setSelectedProduct] = useState<string>('')
-  const [movementType, setMovementType] = useState<'in' | 'out' | 'correction'>('in')
-  const [quantity, setQuantity] = useState('')
-  const [note, setNote] = useState('')
+  const { activeCompany } = useApp()
+  const companyId = activeCompany?.id
+  const [data, setData] = useState<Data | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('all')
+  const [onlyStock, setOnlyStock] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const [autoScanned, setAutoScanned] = useState<string | null>(null)
+  const [issue, setIssue] = useState<WarehouseItem | null>(null)
+  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '' })
+  const [count, setCount] = useState<WarehouseItem | null>(null)
+  const [counted, setCounted] = useState('')
+  const [history, setHistory] = useState<WarehouseItem | null>(null)
+  const [moves, setMoves] = useState<WarehouseMove[] | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  if (!activeCompany) {
-    return <div>Wybierz firmę</div>
-  }
+  const load = useCallback(async () => {
+    if (!companyId) return
+    try {
+      setData(await api<Data>(`/api/invoicing/warehouse?company_id=${companyId}`))
+      setFailed(false)
+    } catch (e) {
+      // firma bez bazy (np. demo) albo moduł wyłączony: dotychczasowy magazyn
+      setFailed(true)
+      if (!/Moduł/.test((e as Error).message)) console.warn((e as Error).message)
+    }
+  }, [companyId])
+  useEffect(() => {
+    setData(null)
+    load()
+  }, [load])
 
-  // Ensure warehouse exists
-  const warehouse = ensureDefaultWarehouse(activeCompany.id)
-  const products = getCompanyProducts(activeCompany.id).filter(p => p.is_stock_tracked)
-  const stockMovements = getCompanyStockMovements(activeCompany.id)
+  const post = useCallback(
+    <T,>(body: Record<string, unknown>) => api<T>('/api/invoicing/warehouse', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) }),
+    [companyId],
+  )
 
-  // Calculate stock for each product
-  const productStocks = useMemo(() => {
-    return products.map(product => {
-      const currentStock = getWarehouseProductStock(warehouse.id, product.id)
-      const isLow = currentStock < product.min_stock_quantity
-      const movements = stockMovements.filter(m => m.product_id === product.id).slice(-3)
-      
-      return {
-        product,
-        currentStock,
-        isLow,
-        movements,
+  const scan = useCallback(
+    async (silent = false) => {
+      setScanning(true)
+      let lines = 0
+      try {
+        for (let i = 0; i < 40; i++) {
+          const r = await post<{ lines: number; remaining: number }>({ action: 'scan' })
+          lines += r.lines
+          if (r.remaining <= 0) break
+        }
+        if (lines) toast.success(`Przyjęto z faktur ${lines} pozycji`)
+        else if (!silent) toast.success('Brak nowych faktur zakupu')
+        await load()
+      } catch (e) {
+        if (!silent) toast.error((e as Error).message)
+      } finally {
+        setScanning(false)
       }
-    })
-  }, [products, warehouse.id, getWarehouseProductStock, stockMovements])
-
-  const handleAddMovement = () => {
-    if (!selectedProduct || !quantity) {
-      toast.error('Wypełnij wymagane pola')
-      return
+    },
+    [post, load],
+  )
+  useEffect(() => {
+    const c = data?.coverage
+    if (!companyId || !c || scanning || autoScanned === companyId) return
+    if (c.withXml > c.scanned) {
+      setAutoScanned(companyId)
+      scan(true)
     }
+  }, [companyId, data, scanning, autoScanned, scan])
 
-    const qty = parseFloat(quantity)
-    if (qty <= 0) {
-      toast.error('Ilość musi być większa od 0')
-      return
+  const items = data?.items ?? []
+  const categories = useMemo(() => [...new Set(items.map(i => i.category ?? 'Inne'))].sort((a, b) => a.localeCompare(b, 'pl')), [items])
+  const shown = items.filter(
+    i =>
+      (showHidden || !i.hidden) &&
+      (!onlyStock || i.stock > 0) &&
+      (cat === 'all' || (i.category ?? 'Inne') === cat) &&
+      matchesSearch([i.name, i.category, i.material?.name], q),
+  )
+  const grouped = useMemo(() => {
+    const m = new Map<string, WarehouseItem[]>()
+    for (const i of shown) m.set(i.category ?? 'Inne', [...(m.get(i.category ?? 'Inne') ?? []), i])
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pl'))
+  }, [shown])
+  const visible = items.filter(i => !i.hidden)
+  const totalValue = visible.reduce((s, i) => s + Math.max(0, i.stock) * (i.last_price ?? 0), 0)
+  const belowMin = visible.filter(i => i.min_qty != null && i.stock < i.min_qty).length
+
+  const openHistory = async (it: WarehouseItem) => {
+    setHistory(it)
+    setMoves(null)
+    try {
+      setMoves((await api<{ moves: WarehouseMove[] }>(`/api/invoicing/warehouse/${it.id}?company_id=${companyId}`)).moves)
+    } catch (e) {
+      toast.error((e as Error).message)
+      setMoves([])
     }
-
-    const product = products.find(p => p.id === selectedProduct)
-    if (!product) return
-
-    const currentStock = getWarehouseProductStock(warehouse.id, selectedProduct)
-    const quantityChange = movementType === 'out' ? -qty : qty
-    const newStock = currentStock + quantityChange
-
-    if (newStock < 0) {
-      toast.error(`Niedozwolone: stok musi być >= 0. Current: ${currentStock}`)
-      return
-    }
-
-    addStockMovement({
-      company_id: activeCompany.id,
-      warehouse_id: warehouse.id,
-      product_id: selectedProduct,
-      source_document_type: 'manual',
-      movement_type: movementType,
-      quantity_change: quantityChange,
-      quantity_before: currentStock,
-      quantity_after: newStock,
-      note: note || undefined,
-      created_by: currentUser.id,
-    })
-
-    toast.success(`Dodano ruch magazynowy: ${product.name}`)
-    setQuantity('')
-    setNote('')
-    setSelectedProduct('')
-    setMovementType('in')
-    setIsAddMovementOpen(false)
   }
+  const run = async (body: Record<string, unknown>, ok: string, after?: () => void) => {
+    setSaving(true)
+    try {
+      await post(body)
+      toast.success(ok)
+      after?.()
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (failed) return <LegacyWarehouse />
+  if (data && !data.enabled)
+    return (
+      <div className="space-y-4">
+        {data.setup && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            Magazyn z faktur zakupu: {data.setup}
+          </div>
+        )}
+        <LegacyWarehouse />
+      </div>
+    )
+  if (!activeCompany) return <div>Wybierz firmę</div>
 
   return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Package className="h-8 w-8 text-blue-600" />
-            Magazyn
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Zarządzaj stanem magazynu dla: <span className="font-semibold">{warehouse.name}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-        <Button size="lg" variant="outline" asChild>
-          <Link href="/invoices/warehouse/products">Towary magazynowe</Link>
-        </Button>
-        <Dialog open={isAddMovementOpen} onOpenChange={setIsAddMovementOpen}>
-          <DialogTrigger asChild>
-            <Button size="lg">
-              <Plus className="h-4 w-4 mr-2" />
-              Dodaj ruch
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Dodaj ruch magazynowy</DialogTitle>
-              <DialogDescription>
-                Ręczne przyjęcie, wydanie lub korektę stanu
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div>
-                <Label>Produkt *</Label>
-                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wybierz produkt" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {products.map(p => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name} (Aktualnie: {getWarehouseProductStock(warehouse.id, p.id)} {p.unit})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Typ ruchu *</Label>
-                <Select value={movementType} onValueChange={(v) => setMovementType(v as any)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="in">Przyjęcie (IN)</SelectItem>
-                    <SelectItem value="out">Wydanie (OUT)</SelectItem>
-                    <SelectItem value="correction">Korekta</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Ilość *</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Notatka</Label>
-                <Textarea
-                  placeholder="Powód ruchu..."
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  rows={3}
-                />
-              </div>
-              <Button onClick={handleAddMovement} className="w-full">Zatwierdź</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <ListHeader
+        title="Magazyn"
+        subtitle="Stany i ceny z faktur zakupu (KSeF). Przyjęcia wchodzą same, wydania na budowę wpisujesz ręcznie."
+        actions={
+          <Button variant="outline" disabled={scanning || !data?.enabled} onClick={() => scan(false)}>
+            {scanning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
+            {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
+          </Button>
+        }
+      />
 
-      {/* Products with low stock warning */}
-      {productStocks.some(ps => ps.isLow) && (
-        <Alert className="border-amber-500 bg-amber-50">
-          <AlertCircle className="h-4 w-4 text-amber-600" />
-          <AlertDescription className="text-amber-800">
-            {productStocks.filter(ps => ps.isLow).length} produktów ma stan poniżej minimum
-          </AlertDescription>
-        </Alert>
-      )}
+      {data?.enabled && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs text-muted-foreground">Pozycji na stanie</div>
+                <div className="text-2xl font-semibold tabular-nums">{visible.filter(i => i.stock > 0).length}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs text-muted-foreground">Wartość magazynu (netto, ostatnie ceny)</div>
+                <div className="text-2xl font-semibold tabular-nums">{money(totalValue)} zł</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs text-muted-foreground">Poniżej stanu minimalnego</div>
+                <div className={cn('text-2xl font-semibold tabular-nums', belowMin > 0 && red)}>{belowMin}</div>
+              </CardContent>
+            </Card>
+          </div>
 
-      {/* Stock Summary Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {productStocks.map(ps => (
-          <Card key={ps.product.id} className={ps.isLow ? 'border-amber-500 bg-amber-50/50' : ''}>
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <div>
-                  <CardTitle className="text-base">{ps.product.name}</CardTitle>
-                  <CardDescription>{ps.product.sku}</CardDescription>
-                </div>
-                {ps.isLow && (
-                  <Badge variant="destructive" className="ml-2">
-                    <TrendingDown className="h-3 w-3 mr-1" />
-                    Niski stan
-                  </Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {/* Current stock */}
-                <div className="flex justify-between items-center p-2 bg-blue-50 rounded">
-                  <span className="text-sm font-medium">Aktualny stan:</span>
-                  <span className="text-lg font-bold text-blue-700">
-                    {ps.currentStock} {ps.product.unit}
-                  </span>
-                </div>
-                
-                {/* Minimum stock */}
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Minimum:</span>
-                  <span className="font-medium">{ps.product.min_stock_quantity} {ps.product.unit}</span>
-                </div>
-
-                {/* Net price */}
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Cena netto:</span>
-                  <span className="font-medium">{ps.product.net_price} PLN</span>
-                </div>
-
-                {/* Stock value */}
-                <div className="flex justify-between items-center p-2 bg-gray-100 rounded">
-                  <span className="text-sm font-medium">Wartość stoku:</span>
-                  <span className="font-bold">
-                    {(ps.currentStock * ps.product.net_price).toFixed(2)} PLN
-                  </span>
-                </div>
-
-                {/* Recent movements */}
-                {ps.movements.length > 0 && (
-                  <div className="mt-4 pt-4 border-t">
-                    <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center">
-                      <History className="h-3 w-3 mr-1" />
-                      Ostatnie ruchy
-                    </p>
-                    <div className="space-y-1">
-                      {ps.movements.map(m => (
-                        <div key={m.id} className="text-xs text-muted-foreground flex justify-between">
-                          <span>
-                            {m.movement_type === 'in' ? '📥' : m.movement_type === 'out' ? '📤' : '⚙️'} 
-                            {' '}{m.movement_type}: {Math.abs(m.quantity_change)} {ps.product.unit}
-                          </span>
-                          <span className="font-mono">{m.quantity_after} {ps.product.unit}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* History */}
-      {stockMovements.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Historia ruchów magazynowych</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {stockMovements.slice().reverse().map(movement => {
-                const product = products.find(p => p.id === movement.product_id)
-                return (
-                  <div key={movement.id} className="flex items-center justify-between p-3 bg-muted/50 rounded">
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">{product?.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {movement.movement_type === 'in' ? 'Przyjęcie' : movement.movement_type === 'out' ? 'Wydanie' : 'Korekta'}
-                        {movement.note && ` - ${movement.note}`}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className={`font-bold text-sm ${movement.quantity_change > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {movement.quantity_change > 0 ? '+' : ''}{movement.quantity_change} {product?.unit}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Stan: {movement.quantity_after} {product?.unit}
-                      </p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {products.length === 0 && (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-            <p className="text-muted-foreground">
-              Brak produktów ze śledzeniem magazynu.<br />
-              Dodaj je w „Towary magazynowe” (przycisk u góry), zaznaczając śledzenie magazynu.
+          {data.coverage && (
+            <p className="text-sm text-muted-foreground">
+              Przejrzano {data.coverage.scanned} z {data.coverage.withXml} faktur zakupu z pobraną treścią (wszystkich faktur zakupu w KSeF: {data.coverage.invoices}).
+              {data.coverage.withXml < data.coverage.invoices && ' Kolejne dojdą same, gdy KSeF pobierze ich treść.'} Stany liczone są od pierwszej faktury, więc na start
+              ustaw rzeczywiste ilości przyciskiem „Inwentaryzacja”.
             </p>
-          </CardContent>
-        </Card>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[14rem] flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="pl-9" placeholder="Szukaj, np. „GKBI”, „klej”, „ostrza”…" value={q} onChange={e => setQ(e.target.value)} />
+            </div>
+            <Select value={cat} onValueChange={setCat}>
+              <SelectTrigger className="w-[13rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Wszystkie kategorie</SelectItem>
+                {categories.map(c => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox checked={onlyStock} onCheckedChange={v => setOnlyStock(!!v)} /> Tylko na stanie
+            </label>
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox checked={showHidden} onCheckedChange={v => setShowHidden(!!v)} /> Pokaż ukryte
+            </label>
+          </div>
+
+          {grouped.length === 0 && <p className="text-sm text-muted-foreground">{scanning ? 'Przyjmuję pozycje z faktur…' : 'Brak pozycji.'}</p>}
+          {grouped.map(([c, list]) => (
+            <Card key={c}>
+              <CardContent className="p-0">
+                <div className="flex items-center justify-between border-b px-4 py-2">
+                  <h3 className="font-semibold">{c}</h3>
+                  <span className="text-xs text-muted-foreground">{list.length} poz.</span>
+                </div>
+                <div className="hidden grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem] gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
+                  <span>Pozycja</span>
+                  <span className="text-right">Stan</span>
+                  <span className="text-right">Ostatnia cena</span>
+                  <span className="text-right">Średnia cena</span>
+                  <span className="text-right">Wartość</span>
+                  <span />
+                </div>
+                <div className="divide-y">
+                  {list.map(i => {
+                    const low = i.stock < 0 || (i.min_qty != null && i.stock < i.min_qty)
+                    return (
+                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]', i.hidden && 'opacity-60')}>
+                        <div className="min-w-0">
+                          <div className="break-words font-medium leading-snug">{i.name}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span>
+                              przyjęto {qty(i.received)} {i.unit}
+                              {i.issued > 0 && `, wydano ${qty(i.issued)}`}
+                              {i.last_purchase_at && ` · ostatni zakup ${i.last_purchase_at}`}
+                            </span>
+                            {i.material ? (
+                              <Link href="/invoices/price-list/materialy" className="underline underline-offset-2 hover:text-foreground">
+                                · w ofertach: {i.material.name}
+                              </Link>
+                            ) : (
+                              data.costing && (
+                                <button
+                                  type="button"
+                                  className="underline underline-offset-2 hover:text-foreground"
+                                  onClick={() => run({ action: 'to_costing', item_id: i.id }, 'Dodane do materiałów kalkulacji ofert (na czerwono do sprawdzenia)')}
+                                >
+                                  · dodaj do materiałów ofert
+                                </button>
+                              )
+                            )}
+                          </div>
+                          <div className="mt-1 text-xs tabular-nums text-muted-foreground lg:hidden">
+                            <span className={cn('font-medium text-foreground', low && red)}>
+                              stan {qty(i.stock)} {i.unit}
+                            </span>
+                            {i.last_price != null && ` · ${money(i.last_price)} zł/${i.unit}`}
+                          </div>
+                        </div>
+                        <span className={cn('hidden text-right font-medium tabular-nums lg:block', low && red)}>
+                          {qty(i.stock)} {i.unit}
+                        </span>
+                        <span className="hidden text-right tabular-nums lg:block">{i.last_price != null ? `${money(i.last_price)} zł` : '—'}</span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{i.avg_price != null ? `${money(i.avg_price)} zł` : '—'}</span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{money(Math.max(0, i.stock) * (i.last_price ?? 0))} zł</span>
+                        <div className="flex justify-end">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Wydanie na budowę / zlecenie"
+                            onClick={() => {
+                              setIssue(i)
+                              setIssueForm({ qty: '', target: '', date: today(), note: '' })
+                            }}
+                          >
+                            <ArrowUpFromLine className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Inwentaryzacja: ustaw policzony stan"
+                            onClick={() => {
+                              setCount(i)
+                              setCounted(String(Math.max(0, i.stock)).replace('.', ','))
+                            }}
+                          >
+                            <ClipboardCheck className="h-4 w-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" title="Historia ruchów" onClick={() => openHistory(i)}>
+                            <History className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title={i.hidden ? 'Pokaż na liście' : 'Ukryj (nie śledzimy tej pozycji)'}
+                            onClick={() => run({ action: 'update', item_id: i.id, hidden: !i.hidden }, i.hidden ? 'Pozycja znów na liście' : 'Pozycja ukryta')}
+                          >
+                            {i.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </>
       )}
+
+      {!data && (
+        <div className="flex justify-center p-10">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      )}
+
+      <Dialog open={!!issue} onOpenChange={o => !o && setIssue(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Wydanie z magazynu</DialogTitle>
+            <DialogDescription>
+              {issue?.name}. Na stanie: {qty(issue?.stock ?? 0)} {issue?.unit}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Ilość ({issue?.unit})</Label>
+                <Input inputMode="decimal" autoFocus value={issueForm.qty} onChange={e => setIssueForm({ ...issueForm, qty: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Data</Label>
+                <Input type="date" value={issueForm.date} onChange={e => setIssueForm({ ...issueForm, date: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Budowa / zlecenie</Label>
+              <Input placeholder="np. SOR Gdynia, WITA 77" value={issueForm.target} onChange={e => setIssueForm({ ...issueForm, target: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Uwagi</Label>
+              <Input value={issueForm.note} onChange={e => setIssueForm({ ...issueForm, note: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIssue(null)}>
+              Anuluj
+            </Button>
+            <Button
+              disabled={saving || !issueForm.qty}
+              onClick={() => issue && run({ action: 'issue', item_id: issue.id, ...issueForm }, 'Wydanie zapisane', () => setIssue(null))}
+            >
+              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Wydaj
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!count} onOpenChange={o => !o && setCount(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Inwentaryzacja</DialogTitle>
+            <DialogDescription>
+              {count?.name}. Stan w systemie: {qty(count?.stock ?? 0)} {count?.unit}. Wpisz, ile jest faktycznie, a system zapisze korektę o różnicę.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>Policzona ilość ({count?.unit})</Label>
+            <Input inputMode="decimal" autoFocus value={counted} onChange={e => setCounted(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCount(null)}>
+              Anuluj
+            </Button>
+            <Button disabled={saving || counted === ''} onClick={() => count && run({ action: 'count', item_id: count.id, counted }, 'Stan ustawiony', () => setCount(null))}>
+              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz stan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!history} onOpenChange={o => !o && setHistory(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Historia ruchów</DialogTitle>
+            <DialogDescription>
+              {history?.name}. Stan: {qty(history?.stock ?? 0)} {history?.unit}.
+            </DialogDescription>
+          </DialogHeader>
+          {moves === null ? (
+            <div className="flex justify-center p-6">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : moves.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Brak ruchów.</p>
+          ) : (
+            <div className="divide-y text-sm">
+              {moves.map(m => (
+                <div key={m.id} className="flex items-start gap-3 py-2">
+                  {m.kind === 'in' ? (
+                    <ArrowDownToLine className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : m.kind === 'out' ? (
+                    <ArrowUpFromLine className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  ) : (
+                    <PackagePlus className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium tabular-nums">
+                      {m.kind === 'in' ? '+' : m.kind === 'out' ? '−' : m.qty >= 0 ? '+' : '−'}
+                      {qty(Math.abs(m.qty))} {history?.unit}
+                      <span className="ml-2 font-normal text-muted-foreground">
+                        {m.kind === 'in' ? 'przyjęcie z faktury' : m.kind === 'out' ? 'wydanie' : 'inwentaryzacja'} · {m.move_date}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {m.kind === 'in' && m.ksef_invoice_id ? (
+                        <Link href={`/ksef/${m.ksef_invoice_id}`} className="underline underline-offset-2">
+                          faktura {m.invoice_number ?? ''}
+                        </Link>
+                      ) : null}
+                      {m.seller_name ? ` · ${m.seller_name}` : ''}
+                      {m.unit_price != null ? ` · ${money(m.unit_price)} zł/${history?.unit}` : ''}
+                      {m.target ? ` · ${m.target}` : ''}
+                      {m.note ? ` · ${m.note}` : ''}
+                    </div>
+                  </div>
+                  {m.kind !== 'in' && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title="Cofnij ten ruch"
+                      onClick={() =>
+                        run({ action: 'undo', move_id: m.id }, 'Ruch cofnięty', () => {
+                          if (history) openHistory(history)
+                        })
+                      }
+                    >
+                      <Undo2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
