@@ -10,7 +10,7 @@
  * „user” (wpisane ręcznie). proposal = true: wartość do sprawdzenia, pokazywana na czerwono.
  */
 
-export type MaterialSource = 'kalkulator' | 'producent' | 'ai' | 'user'
+export type MaterialSource = 'kalkulator' | 'producent' | 'ai' | 'user' | 'faktura'
 export type KitItemRole = 'aux' | 'base'
 
 export interface CostingMaterial {
@@ -25,6 +25,8 @@ export interface CostingMaterial {
   proposal: boolean
   note: string | null
   sort: number
+  /** Produkt z faktury zakupu, z którego materiał bierze cenę (079) */
+  purchase_key?: string | null
 }
 
 export interface CostingKitItem {
@@ -55,6 +57,7 @@ export const SOURCE_LABEL: Record<MaterialSource, string> = {
   producent: 'Wg producenta',
   ai: 'Propozycja AI',
   user: 'Wpisane ręcznie',
+  faktura: 'Z faktury zakupu',
 }
 
 const r4 = (x: number) => Math.round(x * 10000) / 10000
@@ -105,7 +108,7 @@ const n = (v: unknown): number => {
   return Number(v.replace(/\s/g, '').replace(',', '.'))
 }
 const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
-const src = (v: unknown): MaterialSource => (v === 'kalkulator' || v === 'producent' || v === 'ai' ? v : 'user')
+const src = (v: unknown): MaterialSource => (v === 'kalkulator' || v === 'producent' || v === 'ai' || v === 'faktura' ? v : 'user')
 
 /** Walidacja materiału z żądania. */
 export function cleanMaterial(body: Record<string, unknown>): { row: Record<string, unknown> } | { error: string } {

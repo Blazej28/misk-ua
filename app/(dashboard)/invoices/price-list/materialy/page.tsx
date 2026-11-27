@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -30,12 +30,13 @@ import {
   type CostingMaterial,
   type MaterialSource,
 } from '@/lib/invoicing/materials'
+import type { PurchaseCoverage, PurchaseSummary } from '@/lib/invoicing/purchase-prices-store'
 import { cn } from '@/lib/utils'
 
 const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 4 })
 const red = 'text-red-600 dark:text-red-400'
-const proposalLabel = (s: MaterialSource) => (s === 'producent' ? 'wg producenta, do weryfikacji' : 'propozycja AI, sprawdź')
+const proposalLabel = (s: MaterialSource) => (s === 'producent' ? 'wg producenta, do weryfikacji' : s === 'faktura' ? 'cena z faktury, sprawdź' : 'propozycja AI, sprawdź')
 
 const EMPTY_MATERIAL = { name: '', brand: '', package_qty: '25', unit: 'kg', price_net: '', category: '', note: '', proposal: false, source: 'user' as MaterialSource }
 type MaterialForm = typeof EMPTY_MATERIAL
@@ -68,6 +69,11 @@ export default function MaterialsPage() {
   const [kitId, setKitId] = useState<string | null>(null)
   const [kitForm, setKitForm] = useState<KitForm>(EMPTY_KIT)
   const [saving, setSaving] = useState(false)
+  const [coverage, setCoverage] = useState<PurchaseCoverage | null>(null)
+  const [purchases, setPurchases] = useState<Record<string, PurchaseSummary>>({})
+  const [purchaseSetup, setPurchaseSetup] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [autoScanned, setAutoScanned] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -80,6 +86,12 @@ export default function MaterialsPage() {
       setKits(r.kits)
       setSetup(r.setup ?? null)
       setProducts(p.products)
+      const f = await api<{ coverage?: PurchaseCoverage; purchases?: Record<string, PurchaseSummary>; setup?: string }>(
+        `/api/invoicing/costing/materials/from-invoices?company_id=${companyId}`,
+      ).catch(() => ({}) as { coverage?: PurchaseCoverage; purchases?: Record<string, PurchaseSummary>; setup?: string })
+      setCoverage(f.coverage ?? null)
+      setPurchases(f.purchases ?? {})
+      setPurchaseSetup(f.setup ?? null)
     } catch (e) {
       toast.error((e as Error).message)
       setMaterials([])
@@ -89,6 +101,43 @@ export default function MaterialsPage() {
     setMaterials(null)
     load()
   }, [load])
+
+  /** Przegląda nowe faktury zakupowe (po partii, aż do końca) i wczytuje materiały od nowa. */
+  const scanInvoices = useCallback(
+    async (silent = false) => {
+      if (!companyId) return
+      setScanning(true)
+      let created = 0
+      let updated = 0
+      try {
+        for (let i = 0; i < 40; i++) {
+          const r = await api<{ created: number; updated: number; remaining: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
+            method: 'POST',
+            body: JSON.stringify({ company_id: companyId }),
+          })
+          created += r.created
+          updated += r.updated
+          setCoverage(r.coverage)
+          if (r.remaining <= 0) break
+        }
+        if (created || updated) toast.success(`Ceny z faktur: ${created} nowych materiałów, ${updated} zmienionych cen (na czerwono do sprawdzenia)`)
+        else if (!silent) toast.success('Brak nowych cen na fakturach zakupowych')
+        await load()
+      } catch (e) {
+        if (!silent) toast.error((e as Error).message)
+      } finally {
+        setScanning(false)
+      }
+    },
+    [companyId, load],
+  )
+  useEffect(() => {
+    if (!companyId || !coverage || scanning || autoScanned === companyId) return
+    if (coverage.withXml > coverage.scanned) {
+      setAutoScanned(companyId)
+      scanInvoices(true)
+    }
+  }, [companyId, coverage, scanning, autoScanned, scanInvoices])
 
   const matMap = useMemo(() => new Map((materials ?? []).map(m => [m.id, m])), [materials])
   const usedBy = useMemo(() => {
@@ -248,12 +297,33 @@ export default function MaterialsPage() {
 
       {setup && <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{setup}</div>}
 
+      {purchaseSetup && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          Ceny z faktur zakupu: {purchaseSetup}
+        </div>
+      )}
+
+      {coverage && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3 text-sm">
+          <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 text-muted-foreground">
+            <span className="font-medium text-foreground">Ceny z faktur zakupu:</span> przejrzano {coverage.scanned} z {coverage.withXml} faktur z pobraną treścią
+            (faktur zakupowych w KSeF: {coverage.invoices}). Znaleziono {coverage.lines} pozycji z materiałami, {coverage.materials} materiałów ma cenę z faktury.
+            {coverage.withXml < coverage.invoices && ' Kolejne faktury dojdą same, gdy KSeF pobierze ich treść.'}
+          </span>
+          <Button size="sm" variant="outline" disabled={scanning} onClick={() => scanInvoices(false)}>
+            {scanning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
+            {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
+          </Button>
+        </div>
+      )}
+
       {proposalsCount > 0 && (
         <div className="rounded-md border border-red-200 bg-red-50/60 p-3 text-sm dark:border-red-900 dark:bg-red-950/20">
           <span className={cn('font-medium', red)}>Do sprawdzenia: {proposalsCount}</span>
           <span className="text-muted-foreground">
             {' '}
-            — na czerwono są ceny i zużycia zaproponowane przez AI oraz normy z kart producenta (Rigips). Popraw je albo kliknij „Zatwierdź”. Wartości z Kalkulatora Agnieszki są
+            — na czerwono są ceny i zużycia zaproponowane przez AI, ceny z faktur zakupu oraz normy z kart producenta (Rigips). Popraw je albo kliknij „Zatwierdź”. Wartości z Kalkulatora Agnieszki są
             oznaczone jako „Kalkulator”.
           </span>
         </div>
@@ -387,8 +457,12 @@ export default function MaterialsPage() {
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             {m.brand && m.brand !== '—' && <span>{m.brand}</span>}
                             <span>· {SOURCE_LABEL[m.source]}</span>
-                            {m.note && <span>· {m.note}</span>}
-                            {m.proposal && <ProposalBadge />}
+                            {m.purchase_key && purchases[m.purchase_key] ? (
+                              <PurchaseLink p={purchases[m.purchase_key]} />
+                            ) : (
+                              m.note && <span>· {m.note}</span>
+                            )}
+                            {m.proposal && <ProposalBadge label={proposalLabel(m.source)} />}
                           </div>
                           <div className="mt-1 text-xs tabular-nums text-muted-foreground md:hidden">
                             {qty(m.package_qty)} {m.unit} · <span className={cn(m.proposal && red)}>{money(m.price_net)} zł</span> · {money(materialUnitPrice(m))} zł/{m.unit}
@@ -612,3 +686,18 @@ export default function MaterialsPage() {
   )
 }
 
+
+/** Odnośnik do faktury zakupu, z której pochodzi cena materiału. */
+function PurchaseLink({ p }: { p: PurchaseSummary }) {
+  return (
+    <span>
+      ·{' '}
+      <Link href={`/ksef/${p.invoice_id}`} className="underline underline-offset-2 hover:text-foreground" title={p.line_name}>
+        faktura {p.invoice_number ?? ''}
+      </Link>
+      {p.seller_name ? `, ${p.seller_name}` : ''}
+      {p.issue_date ? `, ${p.issue_date}` : ''}
+      {p.count > 1 ? ` · zakupów: ${p.count}, ${money(p.min)}–${money(p.max)} zł` : ''}
+    </span>
+  )
+}
