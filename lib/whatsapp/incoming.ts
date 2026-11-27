@@ -79,6 +79,8 @@ export interface IncomingMedia {
   contentType: string
   fileName: string
   bytes: Uint8Array | null
+  /** Nazwa pliku nadana przez wysyłającego (np. „RCA 10.2026 Andrii Demchuk.pdf”) */
+  originalName?: string | null
 }
 
 export interface IncomingWhatsApp {
@@ -189,7 +191,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     const routed = await routeWhatsApp({
       text: body.trim(),
       normalized: normalizeForRouter(body),
-      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl })),
+      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
       phone: phoneNumber,
       messageId: savedMessage?.id ?? null,
       user: { id: user.id, name: user.name, email: user.email },

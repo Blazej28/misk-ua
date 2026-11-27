@@ -13,6 +13,8 @@ export interface WaMedia {
   contentType: string
   fileName: string
   storedUrl: string
+  /** Nazwa pliku nadana przez wysyłającego */
+  originalName?: string | null
 }
 
 export interface WaContext {

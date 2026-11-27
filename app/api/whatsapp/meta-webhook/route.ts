@@ -89,7 +89,7 @@ async function processMessage(m: MetaIncomingMessage) {
       const file = await metaDownloadMedia(md.id, MAX_MEDIA_BYTES)
       if (file) {
         const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i })
-        Object.assign(item, stored, { contentType: file.contentType })
+        Object.assign(item, stored, { contentType: file.contentType, originalName: md.fileName || null })
       }
     } catch (e) {
       console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd pobierania`, (e as Error).message)
