@@ -5,6 +5,8 @@ import { loadCostingSettings } from '@/lib/invoicing/costing-store'
 import { materialCategory, parsePackage } from '@/lib/invoicing/purchase-materials'
 import {
   WAREHOUSE_SQL_HINT,
+  WAREHOUSE_083_HINT,
+  hasWarehouse083,
   deleteManualMove,
   issueItem,
   loadWarehouse,
@@ -14,6 +16,7 @@ import {
   warehouseCoverage,
   warehouseMissing,
 } from '@/lib/warehouse/store'
+import { syncProjectIssues } from '@/lib/warehouse/project-issues'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -24,8 +27,13 @@ export async function GET(request: NextRequest) {
   const g = await guardCompany(companyId, undefined, 'invoices', 'warehouse')
   if (g.error) return g.error
   try {
-    const [items, coverage, costing] = await Promise.all([loadWarehouse(companyId!), warehouseCoverage(companyId!), loadCostingSettings(companyId!).catch(() => null)])
-    return NextResponse.json({ enabled: true, items, coverage, costing: !!costing })
+    const [items, coverage, costing, v083] = await Promise.all([
+      loadWarehouse(companyId!),
+      warehouseCoverage(companyId!),
+      loadCostingSettings(companyId!).catch(() => null),
+      hasWarehouse083(),
+    ])
+    return NextResponse.json({ enabled: true, items, coverage, costing: !!costing, projects: v083, setup083: v083 ? null : WAREHOUSE_083_HINT })
   } catch (e) {
     const m = (e as Error).message
     return warehouseMissing(m) ? NextResponse.json({ enabled: false, setup: WAREHOUSE_SQL_HINT, items: [] }) : dbError(m)
@@ -48,7 +56,7 @@ export async function POST(request: NextRequest) {
   try {
     switch (body.action) {
       case 'issue':
-        await issueItem(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', qty: n(body.qty), date: str(body.date), target: str(body.target), note: str(body.note) })
+        await issueItem(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', qty: n(body.qty), date: str(body.date), target: str(body.target), note: str(body.note), project_id: str(body.project_id) || null })
         return NextResponse.json({ ok: true })
       case 'count':
         return NextResponse.json({ delta: await setCountedStock(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', counted: n(body.counted), note: str(body.note) }) })
@@ -91,7 +99,9 @@ export async function POST(request: NextRequest) {
       }
       default: {
         const result = await scanWarehouseInvoices(companyId!)
-        return NextResponse.json({ ...result, coverage: await warehouseCoverage(companyId!) })
+        // wydania na budowy z przypisań faktur (cała faktura albo pozycje faktury rozbitej)
+        const issues = await syncProjectIssues(companyId!)
+        return NextResponse.json({ ...result, issues, coverage: await warehouseCoverage(companyId!) })
       }
     }
   } catch (e) {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, EyeOff, Eye, History, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, History, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,9 @@ interface Data {
   items: WarehouseItem[]
   coverage?: WarehouseCoverage
   costing?: boolean
+  /** Baza ma wydania z przypisań do budów i remanent (083) */
+  projects?: boolean
+  setup083?: string | null
 }
 
 export default function WarehousePage() {
@@ -44,7 +47,8 @@ export default function WarehousePage() {
   const [scanning, setScanning] = useState(false)
   const [autoScanned, setAutoScanned] = useState<string | null>(null)
   const [issue, setIssue] = useState<WarehouseItem | null>(null)
-  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '' })
+  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '', project_id: '' })
+  const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [count, setCount] = useState<WarehouseItem | null>(null)
   const [counted, setCounted] = useState('')
   const [history, setHistory] = useState<WarehouseItem | null>(null)
@@ -66,6 +70,12 @@ export default function WarehousePage() {
     setData(null)
     load()
   }, [load])
+  useEffect(() => {
+    if (!companyId) return
+    api<{ projects: { id: string; name: string; status?: string }[] }>(`/api/projects?company_id=${companyId}`)
+      .then(r => setProjects(r.projects ?? []))
+      .catch(() => setProjects([]))
+  }, [companyId])
 
   const post = useCallback(
     <T,>(body: Record<string, unknown>) => api<T>('/api/invoicing/warehouse', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) }),
@@ -96,10 +106,9 @@ export default function WarehousePage() {
   useEffect(() => {
     const c = data?.coverage
     if (!companyId || !c || scanning || autoScanned === companyId) return
-    if (c.withXml > c.scanned) {
-      setAutoScanned(companyId)
-      scan(true)
-    }
+    // przy każdym otwarciu: nowe faktury + wydania z przypisań faktur do budów
+    setAutoScanned(companyId)
+    scan(true)
   }, [companyId, data, scanning, autoScanned, scan])
 
   const items = data?.items ?? []
@@ -162,15 +171,27 @@ export default function WarehousePage() {
     <div className="space-y-5">
       <ListHeader
         title="Magazyn"
-        subtitle="Stany i ceny z faktur zakupu (KSeF). Przyjęcia wchodzą same, wydania na budowę wpisujesz ręcznie."
+        subtitle="Stany i ceny z faktur zakupu (KSeF). Przyjęcia wchodzą z faktur. Faktura (albo pozycja) przypisana do budowy schodzi na nią sama, a z kategorią „Na magazyn” zostaje na stanie, dopóki nie wydasz jej tu na budowę."
         actions={
+          <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/invoices/warehouse/remanent">
+              <ClipboardList className="mr-1.5 h-4 w-4" /> Remanent
+            </Link>
+          </Button>
           <Button variant="outline" disabled={scanning || !data?.enabled} onClick={() => scan(false)}>
             {scanning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
             {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
           </Button>
+          </div>
         }
       />
 
+      {data?.enabled && data.setup083 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          Wydania z przypisania faktur do budów i remanent: {data.setup083}
+        </div>
+      )}
       {data?.enabled && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -293,7 +314,7 @@ export default function WarehousePage() {
                             title="Wydanie na budowę / zlecenie"
                             onClick={() => {
                               setIssue(i)
-                              setIssueForm({ qty: '', target: '', date: today(), note: '' })
+                              setIssueForm({ qty: '', target: '', date: today(), note: '', project_id: '' })
                             }}
                           >
                             <ArrowUpFromLine className="h-4 w-4" />
@@ -356,8 +377,28 @@ export default function WarehousePage() {
                 <Input type="date" value={issueForm.date} onChange={e => setIssueForm({ ...issueForm, date: e.target.value })} />
               </div>
             </div>
+            {data?.projects && projects.length > 0 && (
+              <div className="space-y-1.5">
+                <Label>Budowa (projekt)</Label>
+                <Select value={issueForm.project_id || 'none'} onValueChange={v => setIssueForm({ ...issueForm, project_id: v === 'none' ? '' : v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Bez projektu (wpiszę niżej)</SelectItem>
+                    {projects
+                      .filter(p => !p.status || !/closed|archiv|zako/i.test(p.status))
+                      .map(p => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label>Budowa / zlecenie</Label>
+              <Label>{issueForm.project_id ? 'Opis (opcjonalnie)' : 'Budowa / zlecenie'}</Label>
               <Input placeholder="np. SOR Gdynia, WITA 77" value={issueForm.target} onChange={e => setIssueForm({ ...issueForm, target: e.target.value })} />
             </div>
             <div className="space-y-1.5">
@@ -432,11 +473,20 @@ export default function WarehousePage() {
                       {m.kind === 'in' ? '+' : m.kind === 'out' ? '−' : m.qty >= 0 ? '+' : '−'}
                       {qty(Math.abs(m.qty))} {history?.unit}
                       <span className="ml-2 font-normal text-muted-foreground">
-                        {m.kind === 'in' ? 'przyjęcie z faktury' : m.kind === 'out' ? 'wydanie' : 'inwentaryzacja'} · {m.move_date}
+                        {m.kind === 'in'
+                          ? 'przyjęcie z faktury'
+                          : m.kind === 'out'
+                            ? m.auto
+                              ? 'wydanie na budowę (przypisanie faktury)'
+                              : 'wydanie ręczne'
+                            : m.stocktake_id
+                              ? 'remanent'
+                              : 'inwentaryzacja'}{' '}
+                        · {m.move_date}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {m.kind === 'in' && m.ksef_invoice_id ? (
+                      {(m.kind === 'in' || m.auto) && m.ksef_invoice_id ? (
                         <Link href={`/ksef/${m.ksef_invoice_id}`} className="underline underline-offset-2">
                           faktura {m.invoice_number ?? ''}
                         </Link>
@@ -447,7 +497,7 @@ export default function WarehousePage() {
                       {m.note ? ` · ${m.note}` : ''}
                     </div>
                   </div>
-                  {m.kind !== 'in' && (
+                  {m.kind !== 'in' && !m.auto && !m.stocktake_id && (
                     <Button
                       size="sm"
                       variant="ghost"
