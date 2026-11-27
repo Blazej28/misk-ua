@@ -42,5 +42,18 @@ describe('pozycje faktur zakupowych → materiały', () => {
     expect(materialCategory('GKBI Płyta wodoodporna 12.5 120 x 200')).toBe('Ściany g-k')
     expect(materialCategory('Fuga Ultracolor Plus 2 kg')).toBe('Fugi')
     expect(materialCategory('Klej do płytek ZP 412 25 kg')).toBe('Kleje')
+    expect(linkRuleFor('ULTRACOLOR PLUS-fuga 170 2kg krokus')?.material).toBe('Fuga cementowa CG2WA')
+    expect(linkRuleFor('Knauf Betonkontakt 5kg')?.material).toBe('Grunt kontaktowy (podłoża gładkie, stare płytki)')
+    expect(parsePackage('Mapesil ac zero 113 szary', 'szt')).toEqual({ qty: 0.31, unit: 'l' })
+  })
+})
+
+describe('cena materiału z faktury', () => {
+  it('przelicza cenę na opakowanie materiału', async () => {
+    const { priceForMaterial } = await import('@/lib/invoicing/purchase-prices-store')
+    // fuga 2 kg za 20,56 zł → materiał 5 kg: 51,40 zł
+    expect(priceForMaterial({ unit_net: 20.56, package_qty: 2, package_unit: 'kg' }, { unit: 'kg', package_qty: 5 })).toBe(51.4)
+    expect(priceForMaterial({ unit_net: 21.6, package_qty: 4, package_unit: 'mb' }, { unit: 'mb', package_qty: 3 })).toBe(16.2)
+    expect(priceForMaterial({ unit_net: 10, package_qty: 1, package_unit: 'szt.' }, { unit: 'kg', package_qty: 5 })).toBeNull()
   })
 })

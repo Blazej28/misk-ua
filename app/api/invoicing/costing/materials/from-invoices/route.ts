@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadCostingSettings } from '@/lib/invoicing/costing-store'
-import { PURCHASES_SQL_HINT, purchaseCoverage, purchaseSummaries, purchasesMissing, scanPurchaseInvoices } from '@/lib/invoicing/purchase-prices-store'
+import { PURCHASES_SQL_HINT, mergeMaterial, purchaseCoverage, purchaseSummaries, purchasesMissing, resolvePendingPrice, scanPurchaseInvoices } from '@/lib/invoicing/purchase-prices-store'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -21,7 +21,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** POST /api/invoicing/costing/materials/from-invoices — przegląda nowe faktury zakupowe i aktualizuje ceny materiałów. */
+/**
+ * POST /api/invoicing/costing/materials/from-invoices
+ * - bez action: przegląda nowe faktury zakupowe; nowe ceny czekają na decyzję,
+ * - action=accept|skip (+ material_ids albo all=true): „Aktualizuj” / „Pomiń” nową cenę z faktury,
+ * - action=merge (+ from, to): łączy materiał z innym (produkty z faktur i składniki zestawów przechodzą na „to”).
+ */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
@@ -29,6 +34,22 @@ export async function POST(request: NextRequest) {
   if (g.error) return g.error
   if (!(await loadCostingSettings(companyId!))) return NextResponse.json({ error: 'Kalkulacja cen nie jest włączona w tej firmie' }, { status: 403 })
   try {
+    if (body.action === 'accept' || body.action === 'skip') {
+      const ids = body.all === true ? 'all' : Array.isArray(body.material_ids) ? body.material_ids.filter((x): x is string => typeof x === 'string') : []
+      const count = await resolvePendingPrice(companyId!, ids, body.action)
+      return NextResponse.json({ count, coverage: await purchaseCoverage(companyId!) })
+    }
+    if (body.action === 'merge') {
+      if (typeof body.from !== 'string' || typeof body.to !== 'string') return NextResponse.json({ error: 'Wybierz materiał docelowy' }, { status: 400 })
+      try {
+        await mergeMaterial(companyId!, body.from, body.to)
+      } catch (e) {
+        const m = (e as Error).message
+        if (/różne jednostki|Wybierz inny|Nie znaleziono/.test(m)) return NextResponse.json({ error: m }, { status: 400 })
+        throw e
+      }
+      return NextResponse.json({ ok: true, coverage: await purchaseCoverage(companyId!) })
+    }
     const result = await scanPurchaseInvoices(companyId!)
     return NextResponse.json({ ...result, coverage: await purchaseCoverage(companyId!) })
   } catch (e) {

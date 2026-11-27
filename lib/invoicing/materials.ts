@@ -27,6 +27,10 @@ export interface CostingMaterial {
   sort: number
   /** Produkt z faktury zakupu, z którego materiał bierze cenę (079) */
   purchase_key?: string | null
+  /** Nowa cena z faktury czekająca na „Aktualizuj” / „Pomiń” (081) */
+  pending_price?: number | null
+  pending_note?: string | null
+  pending_invoice_id?: string | null
 }
 
 export interface CostingKitItem {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, FileText, Link2, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -74,6 +74,8 @@ export default function MaterialsPage() {
   const [purchaseSetup, setPurchaseSetup] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [autoScanned, setAutoScanned] = useState<string | null>(null)
+  const [mergeFrom, setMergeFrom] = useState<CostingMaterial | null>(null)
+  const [mergeTo, setMergeTo] = useState('')
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -108,19 +110,19 @@ export default function MaterialsPage() {
       if (!companyId) return
       setScanning(true)
       let created = 0
-      let updated = 0
+      let pending = 0
       try {
         for (let i = 0; i < 40; i++) {
-          const r = await api<{ created: number; updated: number; remaining: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
+          const r = await api<{ created: number; pending: number; remaining: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
             method: 'POST',
             body: JSON.stringify({ company_id: companyId }),
           })
           created += r.created
-          updated += r.updated
+          pending += r.pending
           setCoverage(r.coverage)
           if (r.remaining <= 0) break
         }
-        if (created || updated) toast.success(`Ceny z faktur: ${created} nowych materiałów, ${updated} zmienionych cen (na czerwono do sprawdzenia)`)
+        if (created || pending) toast.success(`Ceny z faktur: ${created} nowych materiałów, ${pending} nowych cen do decyzji`)
         else if (!silent) toast.success('Brak nowych cen na fakturach zakupowych')
         await load()
       } catch (e) {
@@ -152,7 +154,7 @@ export default function MaterialsPage() {
       (!onlyProposals || kitProposals(k) > 0) &&
       matchesSearch([k.name, k.category, k.note, ...k.items.map(i => matMap.get(i.material_id)?.name ?? '')], q),
   )
-  const shownMaterials = (materials ?? []).filter(m => (!onlyProposals || m.proposal) && matchesSearch([m.name, m.brand, m.category, m.note], q))
+  const shownMaterials = (materials ?? []).filter(m => (!onlyProposals || m.proposal || m.pending_price != null) && matchesSearch([m.name, m.brand, m.category, m.note], q))
   const proposalsCount = (materials ?? []).filter(m => m.proposal).length + kits.reduce((s, k) => s + k.items.filter(i => i.proposal).length, 0)
 
   const group = <T extends { category: string | null }>(xs: T[]) => {
@@ -240,6 +242,39 @@ export default function MaterialsPage() {
       setSaving(false)
     }
   }
+  /** „Aktualizuj” / „Pomiń” nową cenę z faktury (jednego materiału albo wszystkich). */
+  const resolvePending = async (action: 'accept' | 'skip', ids: string[] | 'all') => {
+    try {
+      const r = await api<{ count: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, action, ...(ids === 'all' ? { all: true } : { material_ids: ids }) }),
+      })
+      setCoverage(r.coverage)
+      toast.success(action === 'accept' ? `Zaktualizowano ceny: ${r.count}. Zestawy i cennik przeliczone dla nowych ofert.` : 'Pominięto nową cenę')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const doMerge = async () => {
+    if (!mergeFrom || !mergeTo) return
+    setSaving(true)
+    try {
+      await api('/api/invoicing/costing/materials/from-invoices', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, action: 'merge', from: mergeFrom.id, to: mergeTo }),
+      })
+      toast.success('Połączone. Ceny z faktur trafiają teraz do wybranego materiału.')
+      setMergeFrom(null)
+      setMergeTo('')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const approve = async (id: string, type: 'material' | 'kit') => {
     try {
       const r = await api<{ repriced?: number }>(`/api/invoicing/costing/materials/${id}`, { method: 'PATCH', body: JSON.stringify({ type, approve: true }) })
@@ -314,6 +349,21 @@ export default function MaterialsPage() {
           <Button size="sm" variant="outline" disabled={scanning} onClick={() => scanInvoices(false)}>
             {scanning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
             {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
+          </Button>
+        </div>
+      )}
+
+      {coverage && coverage.pending > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-red-200 bg-red-50/60 p-3 text-sm dark:border-red-900 dark:bg-red-950/20">
+          <span className="min-w-0 flex-1">
+            <span className={cn('font-medium', red)}>Nowe ceny z faktur: {coverage.pending}</span>
+            <span className="text-muted-foreground">
+              {' '}
+              — przy materiałach poniżej. „Aktualizuj” zmienia cenę w materiałach, zestawach i cenniku dla nowych ofert. Wysłane oferty i faktury zostają bez zmian.
+            </span>
+          </span>
+          <Button size="sm" variant="outline" onClick={() => resolvePending('accept', 'all')}>
+            <Check className="mr-1.5 h-4 w-4" /> Aktualizuj wszystkie
           </Button>
         </div>
       )}
@@ -443,7 +493,7 @@ export default function MaterialsPage() {
                     <span className="text-xs text-muted-foreground">{list.length} poz.</span>
                   </div>
                   <div className="divide-y">
-                    <div className="hidden grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_5.5rem] gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+                    <div className="hidden grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7.5rem] gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:grid">
                       <span>Materiał</span>
                       <span className="text-right">Opakowanie</span>
                       <span className="text-right">Cena netto</span>
@@ -451,19 +501,37 @@ export default function MaterialsPage() {
                       <span />
                     </div>
                     {list.map(m => (
-                      <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_5.5rem]">
+                      <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7.5rem]">
                         <div className="min-w-0">
                           <div className="break-words font-medium leading-snug">{m.name}</div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             {m.brand && m.brand !== '—' && <span>{m.brand}</span>}
                             <span>· {SOURCE_LABEL[m.source]}</span>
-                            {m.purchase_key && purchases[m.purchase_key] ? (
-                              <PurchaseLink p={purchases[m.purchase_key]} />
+                            {purchases[m.id] ? (
+                              <PurchaseLink p={purchases[m.id]} />
                             ) : (
                               m.note && <span>· {m.note}</span>
                             )}
                             {m.proposal && <ProposalBadge label={proposalLabel(m.source)} />}
                           </div>
+                          {m.pending_price != null && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-2 py-1 text-xs dark:border-red-900 dark:bg-red-950/20">
+                              <span className={cn('font-medium', red)}>
+                                Nowa cena z faktury: {money(Number(m.pending_price))} zł (było {money(m.price_net)} zł)
+                              </span>
+                              {m.pending_invoice_id ? (
+                                <Link href={`/ksef/${m.pending_invoice_id}`} className="text-muted-foreground underline underline-offset-2" title={m.pending_note ?? ''}>
+                                  faktura
+                                </Link>
+                              ) : null}
+                              <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => resolvePending('accept', [m.id])}>
+                                Aktualizuj
+                              </Button>
+                              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => resolvePending('skip', [m.id])}>
+                                Pomiń
+                              </Button>
+                            </div>
+                          )}
                           <div className="mt-1 text-xs tabular-nums text-muted-foreground md:hidden">
                             {qty(m.package_qty)} {m.unit} · <span className={cn(m.proposal && red)}>{money(m.price_net)} zł</span> · {money(materialUnitPrice(m))} zł/{m.unit}
                           </div>
@@ -479,6 +547,11 @@ export default function MaterialsPage() {
                           {m.proposal && (
                             <Button size="sm" variant="ghost" className={red} title="Zatwierdź cenę" onClick={() => approve(m.id, 'material')}>
                               <Check className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {m.source === 'faktura' && (
+                            <Button size="sm" variant="ghost" title="Połącz z innym materiałem (np. ogólnym „Grunt pod płytki”)" onClick={() => setMergeFrom(m)}>
+                              <Link2 className="h-4 w-4" />
                             </Button>
                           )}
                           <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => editMaterial(m)}>
@@ -518,6 +591,41 @@ export default function MaterialsPage() {
           <option key={c} value={c!} />
         ))}
       </datalist>
+
+      <Dialog open={!!mergeFrom} onOpenChange={o => !o && setMergeFrom(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Połącz z materiałem</DialogTitle>
+            <DialogDescription>
+              „{mergeFrom?.name}” zniknie z listy, a jego zakupy z faktur będą od teraz ustalać cenę wybranego materiału (przeliczoną na jego opakowanie). Można łączyć tylko
+              materiały w tej samej jednostce ({mergeFrom?.unit}).
+            </DialogDescription>
+          </DialogHeader>
+          <Select value={mergeTo} onValueChange={setMergeTo}>
+            <SelectTrigger>
+              <SelectValue placeholder="Wybierz materiał" />
+            </SelectTrigger>
+            <SelectContent>
+              {(materials ?? [])
+                .filter(x => mergeFrom && x.id !== mergeFrom.id && x.unit === mergeFrom.unit)
+                .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+                .map(x => (
+                  <SelectItem key={x.id} value={x.id}>
+                    {x.name} ({qty(x.package_qty)} {x.unit})
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMergeFrom(null)}>
+              Anuluj
+            </Button>
+            <Button onClick={doMerge} disabled={!mergeTo || saving}>
+              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Połącz
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={matOpen} onOpenChange={setMatOpen}>
         <DialogContent className="sm:max-w-lg">

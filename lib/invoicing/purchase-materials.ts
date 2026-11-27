@@ -139,6 +139,8 @@ export function parsePackage(name: string, invoiceUnit?: string | null): Package
   if ((m = s.match(/(\d+(?:\.\d+)?)\s?kg\b/))) return { qty: n(m[1]), unit: 'kg' }
   if ((m = s.match(/(\d+(?:\.\d+)?)\s?ml\b/))) return { qty: n(m[1]) / 1000, unit: 'l' }
   if ((m = s.match(/(\d+(?:\.\d+)?)\s?l\b/))) return { qty: n(m[1]), unit: 'l' }
+  // silikon / akryl w kartuszu bez pojemności w nazwie: standardowy kartusz 310 ml
+  if (/silikon|mapesil|akryl/.test(s) && !/\d\s?(szt|kg)/.test(s)) return { qty: 0.31, unit: 'l' }
   // „(100SZT/OPAK)” przy pozycji liczonej w sztukach to opis kartonu, nie opakowanie
   if ((m = s.match(/(\d+)\s?szt(?!\s?\/\s?opak)/))) return { qty: n(m[1]), unit: 'szt.' }
   if ((m = s.match(/(?:l-)?(\d+(?:\.\d+)?)\s?(?:mb|m)\b/))) return { qty: n(m[1]), unit: 'mb' }
@@ -169,9 +171,13 @@ export const LINK_RULES: LinkRule[] = [
   { test: /\bexpert 3\b/, material: 'Klej C2TE S1' },
   { test: /\bexpert 2\b/, material: 'Klej C2TE' },
   { test: /\b(zp|weber) 412\b/, material: 'Klej C1T (płytki do 30x30)' },
-  { test: /\bgrunt bat\b/, material: 'Grunt pod płytki' },
-  { test: /\bultracolor plus\b.*\b5 ?kg\b/, material: 'Fuga cementowa CG2WA' },
-  { test: /\bmapesil ac\b/, material: 'Silikon sanitarny (kartusz 310 ml)' },
+  { test: /\bgrunt bat\b|\bgrunt\b.*\bpod plytk/, material: 'Grunt pod płytki' },
+  { test: /\bbetonkontakt|\bgrunt\b.*\b(sczepn|szczepn|kontakt)/, material: 'Grunt kontaktowy (podłoża gładkie, stare płytki)' },
+  { test: /\bgrunt\b.*\bglebok/, material: 'Grunt głęboko penetrujący (10 l)' },
+  { test: /\bct ?16\b|\bgrunt\b.*\b(elewac|pod tynk|tynkow)/, material: 'Grunt do elewacji pod tynk cienkowarstwowy (10 l)' },
+  { test: /\bgrunt\b.*\bfarb|\bpodklad\b.*\bfarb/, material: 'Grunt pod farby (5 l)' },
+  { test: /\bultracolor plus\b|\bfuga\b.*\bcement/, material: 'Fuga cementowa CG2WA' },
+  { test: /\bmapesil\b|\bsilikon sanit/, material: 'Silikon sanitarny (kartusz 310 ml)' },
   { test: /\bgkb plyta zwykla 12 5\b/, material: 'Płyta g-k Rigips PRO 12,5 mm (1,2 × 2,6 m)', rename: 'Płyta g-k GKB 12,5 mm' },
   { test: /^cw 75\b/, material: 'Profil CW 75 (3 m)', rename: 'Profil CW 75' },
   { test: /^uw 75\b/, material: 'Profil UW 75 (3 m)', rename: 'Profil UW 75' },
