@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
   })
   const today = new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' })
 
-  const base = { model: SI_MODEL, system: personalSystemPrompt(block, today, true), messages: hist.messages, maxOutputTokens: 1200 }
+  const base = { model: SI_MODEL, system: personalSystemPrompt(block, today, true), messages: hist.messages, maxOutputTokens: 4000 }
   try {
     // Wyszukiwanie tylko w oficjalnych źródłach (podatki.gov.pl, interpretacje KIS, ustawy w ISAP)
     let result

@@ -48,10 +48,12 @@ export const SI_LIMITS = {
   maxQuestionChars: 2000,
   maxHistoryMessages: 12,
   maxHistoryChars: 12000,
-  maxOutputTokens: 1500,
+  // z zapasem na myślenie modelu (liczy się do limitu); płacimy tylko za faktycznie użyte tokeny
+  maxOutputTokens: 4000,
 }
 
-export const SI_MODEL = process.env.SI_MSK_MODEL || 'anthropic/claude-haiku-5.5'
+/** Model MiSKI (Vercel AI Gateway). Sonnet 5.5: lepiej korzysta z narzędzi niż Haiku; SI_MSK_MODEL nadpisuje. */
+export const SI_MODEL = process.env.SI_MSK_MODEL || 'anthropic/claude-sonnet-5.5'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'

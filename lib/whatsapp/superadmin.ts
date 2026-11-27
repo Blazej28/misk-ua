@@ -514,7 +514,7 @@ export async function handleSuperAdminWhatsApp(input: {
           messages: conversationMessages(history, question),
           tools: superAdminTools(sb, used),
           stopWhen: stepCountIs(5),
-          maxOutputTokens: 1500,
+          maxOutputTokens: 4000,
           abortSignal: AbortSignal.timeout(60_000),
         })
         const text = (result.text || 'Nie udało się przygotować odpowiedzi.').slice(0, 3900)
