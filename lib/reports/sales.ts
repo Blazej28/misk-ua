@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml, type FaInvoice } from '@/lib/ksef/fa-xml'
-import { clientFor } from '@/lib/invoicing/purchase-due'
+import { activeRun } from '@/lib/ksef/xml-runs'
+import { startCronJob } from '@/lib/cron/self-call'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-food'
 
@@ -8,6 +9,8 @@ import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-
  * Zestawienie sprzedaży (faktury sprzedażowe z KSeF): według kontrahentów, rodzaju sprzedaży i stawek VAT.
  * Rodzaj sprzedaży liczony z pozycji faktur (XML), kwoty pozycji dopasowane do sum z nagłówka faktury.
  */
+
+const KSEF_RE = new RegExp(KSEF_NUMBER_PATTERN)
 
 export const NO_DETAILS = 'Bez szczegółów (treść faktury nie jest jeszcze pobrana)'
 
@@ -46,7 +49,7 @@ export interface SalesReport {
   kinds: SalesKindRow[]
   rates: SalesRateRow[]
   products: SalesProductRow[]
-  details: { withXml: number; missing: number; downloaded: number; limited: boolean }
+  details: { withXml: number; missing: number; running: boolean }
   food: boolean
 }
 
@@ -95,41 +98,17 @@ interface InvRow {
   xml_attempts: number | null
 }
 
-/** Dociąga z KSeF brakującą treść faktur sprzedaży tej firmy (w limicie czasu). */
-async function fillMissingXml(companyId: string, rows: InvRow[], deadline: number) {
-  const re = new RegExp(KSEF_NUMBER_PATTERN)
-  const todo = rows.filter(r => !r.xml_content && r.ksef_number && re.test(r.ksef_number) && Number(r.xml_attempts ?? 0) < XML_MAX_ATTEMPTS)
-  let downloaded = 0
-  let limited = false
-  if (!todo.length) return { downloaded, limited }
-  const c = await clientFor(companyId).catch(() => null)
-  if (!c) return { downloaded, limited }
-  const supabase = createServiceRoleClient()
-  for (const r of todo) {
-    if (Date.now() > deadline) break
-    try {
-      const xml = await c.client.downloadInvoiceXml(c.nip, r.ksef_number!)
-      const now = new Date().toISOString()
-      await supabase.from('ksef_imported_invoices').update({ xml_content: xml, xml_downloaded_at: now, xml_error: null, xml_error_at: null }).eq('id', r.id).is('xml_content', null)
-      r.xml_content = xml
-      downloaded++
-    } catch (e) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const status = (e as any)?.response?.status
-      if (status === 429) {
-        limited = true
-        break
-      }
-      await supabase
-        .from('ksef_imported_invoices')
-        .update({ xml_error: String((e as Error).message ?? 'Błąd').slice(0, 500), xml_error_at: new Date().toISOString(), xml_attempts: Number(r.xml_attempts ?? 0) + 1 })
-        .eq('id', r.id)
-    }
-  }
-  return { downloaded, limited }
+/** Brakuje treści faktur: uruchom w tle pobieranie paczkowe z KSeF (cron sam pomija, gdy przebieg już trwa). */
+async function startBackgroundFetch(): Promise<boolean> {
+  const active = await activeRun().catch(() => null)
+  if (active) return true
+  const secret = process.env.CRON_SECRET
+  if (!secret) return false
+  const r = await startCronJob('/api/cron/ksef-xml?trigger=sprzedaz', secret).catch(() => 'failed')
+  return r !== 'failed'
 }
 
-export async function salesReport(companyId: string, from: string, to: string, fetchBudgetMs = 0): Promise<SalesReport> {
+export async function salesReport(companyId: string, from: string, to: string, startFetch = false): Promise<SalesReport> {
   const supabase = createServiceRoleClient()
   const { data: comp } = await supabase.from('companies').select('pkd_main').eq('id', companyId).maybeSingle()
   const food = isFoodBusiness((comp?.pkd_main as string | null) ?? null)
@@ -151,7 +130,6 @@ export async function salesReport(companyId: string, from: string, to: string, f
     if ((data ?? []).length < 1000) break
   }
 
-  const fill = fetchBudgetMs > 0 ? await fillMissingXml(companyId, rows, Date.now() + fetchBudgetMs) : { downloaded: 0, limited: false }
 
   const totals = { net: 0, vat: 0, gross: 0, count: rows.length, buyers: 0, corrections: 0 }
   const buyers = new Map<string, SalesBuyerRow>()
@@ -251,7 +229,16 @@ export async function salesReport(companyId: string, from: string, to: string, f
       .map(p => ({ ...p, qty: Math.round(p.qty * 1000) / 1000, net: r2(p.net) }))
       .sort((a, b) => b.net - a.net)
       .slice(0, 200),
-    details: { withXml, missing: rows.length - withXml, downloaded: fill.downloaded, limited: fill.limited },
+    details: {
+      withXml,
+      missing: rows.length - withXml,
+      // pobieranie trwa (albo właśnie je uruchomiliśmy), gdy brakuje treści faktur z prawdziwym numerem KSeF
+      running: rows.some(r => !r.xml_content && r.ksef_number && KSEF_RE.test(r.ksef_number) && Number(r.xml_attempts ?? 0) < XML_MAX_ATTEMPTS)
+        ? startFetch
+          ? await startBackgroundFetch()
+          : !!(await activeRun().catch(() => null))
+        : false,
+    },
     food,
   }
 }

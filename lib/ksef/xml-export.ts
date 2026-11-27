@@ -5,12 +5,12 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getToken } from '@/lib/ksef/sync-company'
 import { encryptionData, getMfKey } from '@/lib/ksef/send-invoices'
 import { KSEF_START_DATE } from '@/lib/ksef/metadata'
-import { KSEF_NUMBER_PATTERN } from '@/lib/ksef/xml-backfill'
+import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
 
 /**
- * Hurtowe pobieranie treści (XML) faktur zakupowych przez eksport KSeF (POST /invoices/exports).
+ * Hurtowe pobieranie treści (XML) faktur zakupowych, a potem sprzedażowych, przez eksport KSeF (POST /invoices/exports).
  * Pojedyncze GET /invoices/ksef/{nr} ma limit 16/min i 64/h na firmę, więc 4 tys. faktur schodziłyby dziesiątki godzin.
  * Eksport zwraca zaszyfrowaną paczkę ZIP z XML do 10 tys. faktur z okresu do 100 dni (limit 20 eksportów/h).
  * Stan (okno dat, numer eksportu, klucz AES) trzyma przebieg w ksef_xml_runs.companies[firma].export,
@@ -32,6 +32,8 @@ export interface ExportState {
   error?: string | null
   /** Ile faktur było w paczkach (łącznie z już pobranymi wcześniej) */
   packaged?: number
+  /** Które faktury: Subject2 = zakupowe (najpierw), Subject1 = sprzedażowe */
+  subject?: 'Subject1' | 'Subject2'
 }
 
 export interface ExportCallbacks {
@@ -90,7 +92,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 }
 
 /** Faktury firmy bez treści: numer KSeF → wiersz. */
-async function missingRows(companyId: string) {
+async function missingRows(companyId: string, subject: string) {
   const supabase = createServiceRoleClient()
   const map = new Map<string, { id: string; due_date: string | null }>()
   for (let from = 0; ; from += 1000) {
@@ -98,7 +100,7 @@ async function missingRows(companyId: string) {
       .from('ksef_imported_invoices')
       .select('id, ksef_number, due_date')
       .eq('company_id', companyId)
-      .eq('subject_type', 'Subject2')
+      .eq('subject_type', subject)
       .is('xml_content', null)
       .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .order('id')
@@ -108,6 +110,29 @@ async function missingRows(companyId: string) {
     if (!data || data.length < 1000) break
   }
   return map
+}
+
+/**
+ * Po fakturach zakupowych: stan eksportu faktur sprzedażowych od najstarszej brakującej (data zapisu w KSeF),
+ * albo null, gdy firmie nie brakuje treści żadnej faktury sprzedażowej.
+ */
+async function salesStart(companyId: string, packaged: number): Promise<ExportState | null> {
+  const { data } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('permanent_storage_date, issue_date')
+    .eq('company_id', companyId)
+    .eq('subject_type', 'Subject1')
+    .is('xml_content', null)
+    .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
+    .lt('xml_attempts', XML_MAX_ATTEMPTS)
+    .order('permanent_storage_date', { ascending: true, nullsFirst: true })
+    .limit(1)
+  const row = data?.[0]
+  if (!row) return null
+  const since = row.permanent_storage_date ?? row.issue_date
+  const start = since ? new Date(Date.parse(String(since)) - 86_400_000) : new Date(`${KSEF_START_DATE}T00:00:00Z`)
+  const min = new Date(`${KSEF_START_DATE}T00:00:00Z`)
+  return { cursor: (start < min ? min : start).toISOString(), packaged, subject: 'Subject1' }
 }
 
 /**
@@ -129,8 +154,33 @@ export async function runCompanyExport(
     const now = new Date()
     // Do teraźniejszości zostało mniej niż 15 min: nie zlecaj kolejnego eksportu (limit 20/h)
     if (now.getTime() - new Date(state.cursor).getTime() < 15 * 60_000) {
+      const sales = (state.subject ?? 'Subject2') === 'Subject2' ? await salesStart(companyId, state.packaged ?? 0) : null
+      if (sales && now.getTime() - new Date(sales.cursor).getTime() >= 15 * 60_000) {
+        state = sales
+        continue
+      }
       state.done = true
       break
+    }
+
+    // Zakupowe już wszystkie z treścią: od razu sprzedażowe (bez przechodzenia całej historii zakupów)
+    if (!state.ref && (state.subject ?? 'Subject2') === 'Subject2') {
+      const { count } = await supabase
+        .from('ksef_imported_invoices')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject2')
+        .is('xml_content', null)
+        .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
+      if (!count) {
+        const sales = await salesStart(companyId, state.packaged ?? 0)
+        if (!sales) {
+          state.done = true
+          break
+        }
+        state = sales
+        continue
+      }
     }
 
     // 1. Zleć eksport okna (jeśli nie ma już zleconego)
@@ -144,7 +194,7 @@ export async function runCompanyExport(
           `${KSEF_BASE}/invoices/exports`,
           {
             encryption: { encryptedSymmetricKey: enc.encryptedKey, initializationVector: enc.ivB64 },
-            filters: { subjectType: 'Subject2', dateRange: { dateType: 'PermanentStorage', from: from.toISOString(), to: to.toISOString() } },
+            filters: { subjectType: state.subject ?? 'Subject2', dateRange: { dateType: 'PermanentStorage', from: from.toISOString(), to: to.toISOString() } },
           },
           { headers: await h(), timeout: 25_000 },
         )
@@ -210,7 +260,7 @@ export async function runCompanyExport(
     }
 
     // 4. Zapisz XML faktur, których jeszcze nie mamy
-    const missing = await missingRows(companyId)
+    const missing = await missingRows(companyId, state.subject ?? 'Subject2')
     const todo: Array<{ id: string; due_date: string | null; xml: string }> = []
     for (const [name, bytes] of Object.entries(files)) {
       if (!name.toLowerCase().endsWith('.xml')) continue
@@ -246,7 +296,15 @@ export async function runCompanyExport(
 
     // 5. Następne okno (paczka ucięta: od ostatniej daty w paczce)
     const next = pkg.isTruncated && pkg.lastPermanentStorageDate ? pkg.lastPermanentStorageDate : state.to
-    state = { cursor: next, packaged: (state.packaged ?? 0) + Number(pkg.invoiceCount ?? 0), done: Date.now() - new Date(next).getTime() < 15 * 60_000 }
+    const packaged = (state.packaged ?? 0) + Number(pkg.invoiceCount ?? 0)
+    const subject = state.subject ?? 'Subject2'
+    state = { cursor: next, packaged, subject, done: false }
+    if (Date.now() - new Date(next).getTime() < 15 * 60_000) {
+      // Zakupowe pobrane: przejdź do sprzedażowych (o ile jakichś brakuje)
+      const sales = subject === 'Subject2' ? await salesStart(companyId, packaged) : null
+      if (sales) state = sales
+      else state.done = true
+    }
     if (!(await cb.save(state, { downloaded, note: state.done ? 'Paczki pobrane' : 'Zlecam kolejną paczkę…' }))) return { state, downloaded, stopped: true }
   }
   return { state, downloaded, stopped: false }

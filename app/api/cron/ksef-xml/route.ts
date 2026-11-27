@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { activeRun, createRun, runHop } from '@/lib/ksef/xml-runs'
 
 /**
- * GET /api/cron/ksef-xml?run=ID&hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych, których jeszcze nie ma.
+ * GET /api/cron/ksef-xml?run=ID&hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych i sprzedażowych, których jeszcze nie ma.
  * Bez `run`: zaczyna nowy przebieg (z /api/cron/ksef-sync w nocy albo z MiSKI), chyba że jakiś już trwa.
  * Jedna partia trwa ~4,5 min (limit funkcji Vercela 300 s); gdy zostają faktury, partia sama wywołuje
  * następną (najwyżej MAX_HOPS), a postęp zapisuje w ksef_xml_runs (panel /nimda pokazuje go na żywo).

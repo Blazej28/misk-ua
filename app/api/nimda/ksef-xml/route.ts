@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
-import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
+import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS, XML_SUBJECTS } from '@/lib/ksef/xml-backfill'
 import { activeRun, closeStaleRuns, createRun, requestStop, runHop } from '@/lib/ksef/xml-runs'
 
 /**
@@ -29,7 +29,7 @@ async function status() {
   const rows = await Promise.all(
     ids.map(async id => {
       const base = () =>
-        supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', id).eq('subject_type', 'Subject2')
+        supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', id).in('subject_type', XML_SUBJECTS)
           .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       const [all, withXml, errors, gaveUp] = await Promise.all([
         base(),
@@ -55,7 +55,7 @@ async function status() {
           .from('ksef_imported_invoices')
           .select('company_id, ksef_number, xml_error, xml_error_at, xml_attempts')
           .in('company_id', ids)
-          .eq('subject_type', 'Subject2')
+          .in('subject_type', XML_SUBJECTS)
           .is('xml_content', null)
           .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
           .not('xml_error', 'is', null)
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
     let q = supabase
       .from('ksef_imported_invoices')
       .update({ xml_attempts: 0, xml_error: null, xml_error_at: null })
-      .eq('subject_type', 'Subject2')
+      .in('subject_type', XML_SUBJECTS)
       .is('xml_content', null)
       .not('xml_error', 'is', null)
     if (body?.company_id) q = q.eq('company_id', String(body.company_id))

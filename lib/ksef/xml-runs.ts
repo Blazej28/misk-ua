@@ -1,11 +1,11 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { KSEF_NUMBER_PATTERN, runXmlBackfill, XML_MAX_ATTEMPTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
+import { KSEF_NUMBER_PATTERN, runXmlBackfill, XML_MAX_ATTEMPTS, XML_SUBJECTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
 import { ExportRateLimit, newExportState, runCompanyExport } from '@/lib/ksef/xml-export'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 
 /**
- * Przebiegi pobierania treści (XML) faktur zakupowych z KSeF (tabela ksef_xml_runs, migracja 090).
+ * Przebiegi pobierania treści (XML) faktur zakupowych i sprzedażowych z KSeF (tabela ksef_xml_runs, migracja 090).
  * Jeden przebieg = kilka partii po ~4,5 min (limit funkcji Vercela to 300 s); każda partia zapisuje
  * postęp co ~3 s, a na końcu sama uruchamia następną przez /api/cron/ksef-xml?run=…&hop=….
  */
@@ -69,7 +69,7 @@ export async function remainingCount(): Promise<number> {
     .from('ksef_imported_invoices')
     .select('id', { count: 'exact', head: true })
     .in('company_id', ids)
-    .eq('subject_type', 'Subject2')
+    .in('subject_type', XML_SUBJECTS)
     .is('xml_content', null)
     .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
     .lt('xml_attempts', XML_MAX_ATTEMPTS)
@@ -136,7 +136,7 @@ async function companiesMissing(): Promise<Map<string, number>> {
       .from('ksef_imported_invoices')
       .select('id', { count: 'exact', head: true })
       .eq('company_id', id)
-      .eq('subject_type', 'Subject2')
+      .in('subject_type', XML_SUBJECTS)
       .is('xml_content', null)
       .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .lt('xml_attempts', XML_MAX_ATTEMPTS)

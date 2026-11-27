@@ -11,6 +11,9 @@ export const KSEF_NUMBER_PATTERN = '^[0-9]{10}-[0-9]{8}-'
 /** Po tylu nieudanych próbach faktura czeka na „Ponów błędy” w /nimda. */
 export const XML_MAX_ATTEMPTS = 3
 
+/** Treść pobieramy dla faktur zakupowych (Subject2) i sprzedażowych (Subject1, zestawienie sprzedaży). */
+export const XML_SUBJECTS = ['Subject2', 'Subject1']
+
 export interface CompanyProgress {
   downloaded: number
   failed: number
@@ -90,7 +93,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
       .from('ksef_imported_invoices')
       .select('id, company_id, ksef_number, due_date, xml_attempts')
       .in('company_id', companyIds.filter(id => !deadCompanies.has(id)))
-      .eq('subject_type', 'Subject2')
+      .in('subject_type', XML_SUBJECTS)
       .is('xml_content', null)
       .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .lt('xml_attempts', XML_MAX_ATTEMPTS)
@@ -168,7 +171,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
     .from('ksef_imported_invoices')
     .select('id', { count: 'exact', head: true })
     .in('company_id', allIds)
-    .eq('subject_type', 'Subject2')
+    .in('subject_type', XML_SUBJECTS)
     .is('xml_content', null)
     .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
     .lt('xml_attempts', XML_MAX_ATTEMPTS)

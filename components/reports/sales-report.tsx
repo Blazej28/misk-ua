@@ -60,24 +60,28 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
     let off = false
     setLoading(true)
     setError(null)
+    let timer: ReturnType<typeof setTimeout> | null = null
     const load = async (round: number): Promise<void> => {
-      const qs = new URLSearchParams({ company_id: companyId, from, to, fetch: '1' })
+      // Pierwsze wczytanie uruchamia w tle pobieranie paczkowe brakującej treści faktur; potem tylko odświeżamy
+      const qs = new URLSearchParams({ company_id: companyId, from, to, ...(round === 0 ? { fetch: '1' } : {}) })
       const r = await fetch(`/api/client/reports/sales?${qs}`, { cache: 'no-store' })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'Nie udało się wczytać zestawienia sprzedaży')
       if (off) return
       setData(d)
       setLoading(false)
-      // Treść części faktur dopiero pobieramy z KSeF: kolejne rundy, dopóki coś przybywa
-      const more = d.details?.missing > 0 && d.details?.downloaded > 0 && !d.details?.limited && round < 30
+      // Dopóki pobieranie trwa: odświeżaj co 15 s (najwyżej ~30 min)
+      const more = d.details?.missing > 0 && d.details?.running && round < 120
       setFetching(more)
-      if (more) return load(round + 1)
+      if (more) await new Promise<void>(res => (timer = setTimeout(res, 15_000)))
+      if (more && !off) return load(round + 1)
     }
     load(0)
       .catch(e => !off && setError((e as Error).message))
       .finally(() => !off && (setLoading(false), setFetching(false)))
     return () => {
       off = true
+      if (timer) clearTimeout(timer)
     }
   }, [companyId, from, to])
 
@@ -107,10 +111,8 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
           {data.details.missing > 0 && (
             <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
               {fetching
-                ? `Pobieram z KSeF treść faktur, żeby rozbić sprzedaż na rodzaje: zostało ${data.details.missing}.`
-                : data.details.limited
-                  ? `KSeF chwilowo ogranicza pobieranie. ${data.details.missing} faktur liczymy jako „bez szczegółów”; odśwież stronę za kilka minut.`
-                  : `${data.details.missing} faktur nie ma jeszcze pobranej treści z KSeF, więc są w pozycji „bez szczegółów”.`}
+                ? `Pobieram z KSeF paczką treść faktur, żeby rozbić sprzedaż na rodzaje: zostało ${data.details.missing}. Zestawienie odświeża się samo.`
+                : `${data.details.missing} faktur nie ma jeszcze pobranej treści z KSeF, więc są w pozycji „bez szczegółów”. Dociągnie je nocne pobieranie.`}
             </p>
           )}
 
