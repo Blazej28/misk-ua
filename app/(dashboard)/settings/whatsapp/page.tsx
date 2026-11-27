@@ -107,7 +107,7 @@ export default function WhatsAppSettingsPage() {
                 Status połączenia
               </CardTitle>
               <CardDescription>
-                Sprawdź czy zmienne środowiskowe Twilio są skonfigurowane
+                Sprawdź, czy zmienne środowiskowe WhatsApp (Meta Cloud API albo Twilio) są skonfigurowane
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -133,7 +133,15 @@ export default function WhatsAppSettingsPage() {
                 <Settings className="h-4 w-4" />
                 <AlertTitle>Wymagane zmienne środowiskowe</AlertTitle>
                 <AlertDescription className="mt-2 space-y-2">
-                  <p>Ustaw te zmienne w ustawieniach projektu (Settings &gt; Vars):</p>
+                  <p>Meta Cloud API (zalecane) – zmienne w Vercel:</p>
+                  <ul className="list-disc list-inside text-sm space-y-1">
+                    <li><code className="bg-muted px-1 rounded">WHATSAPP_PROVIDER</code> - meta</li>
+                    <li><code className="bg-muted px-1 rounded">META_WA_PHONE_NUMBER_ID</code> - Phone Number ID z WhatsApp Manager</li>
+                    <li><code className="bg-muted px-1 rounded">META_WA_ACCESS_TOKEN</code> - stały token użytkownika systemu</li>
+                    <li><code className="bg-muted px-1 rounded">META_WA_APP_SECRET</code> - tajny klucz aplikacji (podpis webhooka)</li>
+                    <li><code className="bg-muted px-1 rounded">META_WA_VERIFY_TOKEN</code> - tekst weryfikacji adresu webhooka</li>
+                  </ul>
+                  <p>Twilio (zapas, gdy WHATSAPP_PROVIDER nie jest ustawione):</p>
                   <ul className="list-disc list-inside text-sm space-y-1">
                     <li><code className="bg-muted px-1 rounded">TWILIO_ACCOUNT_SID</code> - Account SID z Twilio Console</li>
                     <li><code className="bg-muted px-1 rounded">TWILIO_AUTH_TOKEN</code> - Auth Token z Twilio Console</li>
@@ -168,6 +176,9 @@ export default function WhatsAppSettingsPage() {
               </div>
               <p className="text-xs text-muted-foreground mt-2">
                 Ustaw jako &quot;WHEN A MESSAGE COMES IN&quot; w Twilio Sandbox Settings
+              </p>
+              <p className="text-xs text-muted-foreground mt-2">
+                Meta Cloud API: adres <code className="bg-muted px-1 rounded">/api/whatsapp/meta-webhook</code> (WhatsApp → Konfiguracja → Webhook, pole „messages”)
               </p>
             </CardContent>
           </Card>
