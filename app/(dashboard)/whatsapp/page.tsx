@@ -195,10 +195,11 @@ export default function WhatsAppPage() {
   
   // Pobierz użytkowników firm (przez API; przeglądarka nie czyta tabel bezpośrednio)
   const fetchUsers = useCallback(async () => {
+    const seq = ++usersRequest.current
     try {
       const qs = activeCompany ? `?companyId=${encodeURIComponent(activeCompany.id)}` : ''
       const res = await fetch(`/api/whatsapp/messages${qs}`, { cache: 'no-store' })
-      if (!res.ok) return
+      if (seq !== usersRequest.current || !res.ok) return
       const { users, companyUsers } = (await res.json()) as { users: DbUser[]; companyUsers: DbCompanyUser[] }
       const cache: Record<string, DbUser> = {}
       ;(users ?? []).forEach(u => {
@@ -211,8 +212,14 @@ export default function WhatsAppPage() {
     }
   }, [activeCompany?.id])
 
+  // Numer ostatniego zapytania: starsza, wolniejsza odpowiedź (np. wszystkie firmy przed wyborem firmy)
+  // nie może nadpisać wyniku dla aktualnie wybranej firmy
+  const messagesRequest = useRef(0)
+  const usersRequest = useRef(0)
+
   // Pobierz wiadomości z bazy
   const fetchMessages = useCallback(async () => {
+    const seq = ++messagesRequest.current
     if (!user) {
       setLoading(false)
       return
@@ -242,10 +249,13 @@ export default function WhatsAppPage() {
       const qs = activeCompany ? `?companyId=${encodeURIComponent(activeCompany.id)}` : ''
       const res = await fetch(`/api/whatsapp/messages${qs}`, { cache: 'no-store' })
       clearTimeout(timeoutId)
+      if (seq !== messagesRequest.current) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const { messages: data } = await res.json()
-      
-      setMessages(data || [])
+      const { messages: data } = (await res.json()) as { messages: WhatsAppMessage[] }
+      if (seq !== messagesRequest.current) return
+      // W wybranej firmie tylko jej rozmowy
+      const companyId = activeCompany?.id
+      setMessages((data || []).filter(m => !companyId || m.company_id === companyId))
       setError(null)
     } catch (err) {
       clearTimeout(timeoutId)
