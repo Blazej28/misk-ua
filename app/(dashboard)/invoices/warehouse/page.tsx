@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, History, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -296,7 +296,14 @@ export default function WarehousePage() {
                       <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]', i.hidden && 'opacity-60')}>
                         <div className="min-w-0">
                           <div className="break-words font-medium leading-snug">
-                            {i.name}
+                            <button
+                              type="button"
+                              className="text-left text-primary hover:underline underline-offset-2"
+                              title="Karta produktu: ceny, dostawcy, zużycie, historia"
+                              onClick={() => openHistory(i)}
+                            >
+                              {i.name}
+                            </button>
                             {isNew(i) && (
                               <button
                                 type="button"
@@ -374,9 +381,6 @@ export default function WarehousePage() {
                           </Button>
                           <Button size="sm" variant="ghost" title="Ten sam produkt inaczej opisany: dołącz do innej pozycji" onClick={() => openMerge(i)}>
                             <Link2 className="h-4 w-4" />
-                          </Button>
-                          <Button size="sm" variant="ghost" title="Karta produktu: ceny, dostawcy, zużycie, historia" onClick={() => openHistory(i)}>
-                            <History className="h-4 w-4" />
                           </Button>
                           <Button
                             size="sm"
