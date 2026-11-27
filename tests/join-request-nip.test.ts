@@ -10,7 +10,7 @@ const memberships = [{ id: 'cu-1', user_id: 'own', company_id: 'B', role: 'compa
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => me }))
 vi.mock('@/lib/email/send', () => ({ emailConfigured: () => false, sendEmail: async () => ({}), textToHtml: () => '' }))
 vi.mock('@/lib/push/send', () => ({ sendPushToUser: async () => 0 }))
-vi.mock('@/lib/whatsapp/send', () => ({ twilioConfigured: () => false, sessionOpen: async () => false, sendWhatsAppText: async () => ({ ok: false }) }))
+vi.mock('@/lib/whatsapp/send', () => ({ whatsappConfigured: () => false, sessionOpen: async () => false, sendWhatsAppText: async () => ({ ok: false }) }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({
     from: (table: string) => {

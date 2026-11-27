@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { useMetaProvider } from '@/lib/whatsapp/meta'
+import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { updateInteractionFeedback, learnFromAccountantFeedback } from '@/lib/ai-helper'
 import { requireRowCompanyAccess, requireStaff } from '@/lib/auth/company-access'
@@ -354,6 +356,13 @@ async function sendWhatsAppResponse(
       return
     }
     
+    // Meta Cloud API: wysyłka i zapis w historii przez wspólną funkcję (polskie znaki zostają)
+    if (useMetaProvider()) {
+      const r = await sendWhatsAppText({ to: user.phone.startsWith('+') ? user.phone : `+${user.phone}`, body: interaction.ai_draft_answer || '', companyId: interaction.company_id ?? null })
+      if (!r.ok) console.error('[ai-approval-queue] Meta error:', r.error)
+      return
+    }
+
     // Check if Twilio is configured
     const accountSid = process.env.TWILIO_ACCOUNT_SID
     const authToken = process.env.TWILIO_AUTH_TOKEN

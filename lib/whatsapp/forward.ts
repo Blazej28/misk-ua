@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { sendWhatsAppText, sessionOpen, twilioConfigured } from './send'
+import { sendWhatsAppText, sessionOpen, whatsappConfigured } from './send'
 
 /**
  * Odpowiedź w rozmowie „WhatsApp: …” (Wiadomości w aplikacji) wysyłamy też na WhatsApp
@@ -12,7 +12,7 @@ export async function forwardThreadMessageToWhatsApp(input: {
   body: string
   attachments: number
 }) {
-  if (!twilioConfigured()) return
+  if (!whatsappConfigured()) return
   const supabase = createServiceRoleClient()
   const { data: thread } = await supabase.from('message_threads').select('subject').eq('id', input.threadId).maybeSingle()
   if (!thread || !String(thread.subject ?? '').startsWith('WhatsApp:')) return

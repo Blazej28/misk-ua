@@ -1,0 +1,142 @@
+import { NextRequest, NextResponse, after } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
+import { sendWhatsAppText } from '@/lib/whatsapp/send'
+import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/twilio-security'
+import {
+  fromMetaWaId,
+  isValidMetaSignature,
+  metaDownloadMedia,
+  metaFromNumber,
+  metaMarkRead,
+  metaSendText,
+  parseMetaWebhook,
+  verifyMetaChallenge,
+  type MetaIncomingMessage,
+} from '@/lib/whatsapp/meta'
+
+// Odczyt dokumentu przez AI i MiSKA działają po odpowiedzi (after) – potrzebują więcej czasu
+export const maxDuration = 120
+
+/** Weryfikacja adresu webhooka w panelu Meta (hub.challenge). */
+export async function GET(request: NextRequest) {
+  const challenge = verifyMetaChallenge(new URL(request.url).searchParams)
+  if (challenge === null) return new NextResponse('Forbidden', { status: 403 })
+  return new NextResponse(challenge, { headers: { 'Content-Type': 'text/plain' } })
+}
+
+/**
+ * Webhook Meta Cloud API: wiadomości od użytkowników i statusy wysłanych.
+ * Meta oczekuje szybkiego 200 – całą pracę robimy po odpowiedzi (after).
+ */
+export async function POST(request: NextRequest) {
+  const raw = await request.text()
+  if (!isValidMetaSignature(raw, request.headers.get('x-hub-signature-256'))) {
+    console.warn('[whatsapp/meta-webhook] odrzucono żądanie bez ważnego podpisu Meta')
+    return new NextResponse('Forbidden', { status: 403 })
+  }
+  let payload: unknown
+  try {
+    payload = JSON.parse(raw)
+  } catch {
+    return new NextResponse('Bad Request', { status: 400 })
+  }
+  const { messages, statuses } = parseMetaWebhook(payload)
+
+  after(async () => {
+    for (const m of messages) {
+      try {
+        await processMessage(m)
+      } catch (e) {
+        console.error('[whatsapp/meta-webhook] wiadomość:', (e as Error).message)
+      }
+    }
+    if (statuses.length) await saveStatuses(statuses)
+  })
+
+  return NextResponse.json({ ok: true })
+}
+
+async function processMessage(m: MetaIncomingMessage) {
+  const startTime = Date.now()
+  const supabase = createServiceRoleClient()
+  if (!m.id || !m.from) return
+
+  // Idempotencja: Meta ponawia webhook, gdy nie dostanie 200 – tej samej wiadomości nie przetwarzamy drugi raz
+  const { data: dup } = await supabase
+    .from('whatsapp_messages')
+    .select('id')
+    .eq('message_sid', m.id)
+    .eq('direction', 'incoming')
+    .limit(1)
+  if (dup && dup.length > 0) return
+
+  const from = fromMetaWaId(m.from)
+  const to = metaFromNumber(m.displayNumber)
+
+  await metaMarkRead(m.id).catch(() => false)
+
+  const mediaFiles: IncomingMedia[] = []
+  for (const [i, md] of m.media.slice(0, 10).entries()) {
+    const item: IncomingMedia = {
+      originalUrl: `meta-media:${md.id}`,
+      storedUrl: `meta-media:${md.id}`,
+      contentType: md.mimeType,
+      fileName: md.fileName || `document-${i}`,
+      bytes: null,
+    }
+    try {
+      const file = await metaDownloadMedia(md.id, MAX_MEDIA_BYTES)
+      if (file) {
+        const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i })
+        Object.assign(item, stored, { contentType: file.contentType })
+      }
+    } catch (e) {
+      console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd pobierania`, (e as Error).message)
+    }
+    mediaFiles.push(item)
+  }
+
+  const result = await handleIncomingWhatsApp({
+    from,
+    to,
+    body: m.text,
+    messageSid: m.id,
+    accountSid: m.phoneNumberId,
+    mediaFiles,
+    numMedia: m.media.length,
+    rawPayload: { provider: 'meta', ...m },
+    startTime,
+  })
+
+  const comp = result.company
+  // Odpowiedź jest już zapisana w historii przez handleIncomingWhatsApp – tu tylko wysyłka
+  if (result.reply) {
+    const r = await metaSendText(from, result.reply)
+    if (!r.ok) console.error('[whatsapp/meta-webhook] wysyłka odpowiedzi:', r.error)
+  }
+  if (result.background) {
+    try {
+      const text = await result.background()
+      if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName })
+    } catch (e) {
+      console.error('[whatsapp/meta-webhook] praca w tle:', (e as Error).message)
+      await sendWhatsAppText({ to: from, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
+    }
+  }
+}
+
+/** Statusy wysłanych wiadomości (sent / delivered / read / failed) do historii. */
+async function saveStatuses(statuses: { id: string; status: string; errors: string | null }[]) {
+  const supabase = createServiceRoleClient()
+  for (const s of statuses) {
+    if (!s.id || !s.status) continue
+    await supabase
+      .from('whatsapp_messages')
+      .update({ status: s.status })
+      .eq('message_sid', s.id)
+      .eq('direction', 'outgoing')
+      .then(({ error }) => error && console.error('[whatsapp/meta-webhook] status:', error.message))
+    if (s.errors) console.warn('[whatsapp/meta-webhook] błąd dostarczenia', s.id, s.errors)
+  }
+}

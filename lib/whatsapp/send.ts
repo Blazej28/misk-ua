@@ -1,20 +1,58 @@
 import twilio from 'twilio'
 import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { metaConfigured, metaFromNumber, metaSendText, useMetaProvider } from './meta'
 
 /** Numer nadawcy z konfiguracji (whatsapp:+…). */
 export function whatsappFrom(): string | null {
+  if (useMetaProvider()) return metaFromNumber()
   const n = process.env.TWILIO_WHATSAPP_NUMBER
   if (!n) return null
   return n.startsWith('whatsapp:') ? n : `whatsapp:${n}`
 }
 
 export function twilioConfigured(): boolean {
-  return !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && whatsappFrom())
+  return !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER)
+}
+
+/** Czy da się wysłać WhatsApp (Meta albo Twilio). */
+export function whatsappConfigured(): boolean {
+  return useMetaProvider() ? metaConfigured() : twilioConfigured()
+}
+
+/** Zapis wiadomości wychodzącej w historii i liczniku zużycia firmy. */
+export async function saveOutgoingWhatsApp(m: {
+  sid: string
+  from: string
+  to: string
+  body: string
+  status?: string | null
+  mediaUrl?: string | null
+  companyId?: string | null
+  companyName?: string | null
+  userName?: string | null
+}) {
+  await createServiceRoleClient()
+    .from('whatsapp_messages')
+    .insert({
+      message_sid: m.sid,
+      from_number: m.from,
+      to_number: m.to,
+      body: m.body,
+      media_url: m.mediaUrl ?? null,
+      direction: 'outgoing',
+      status: m.status || 'sent',
+      user_phone: m.to.replace('whatsapp:', ''),
+      user_name: m.userName ?? null,
+      company_id: m.companyId ?? null,
+      company_name: m.companyName ?? null,
+      processed: true,
+    })
+    .then(({ error }) => error && console.error('[whatsapp/send] zapis wiadomości:', error.message))
 }
 
 /**
- * Wysyła wiadomość WhatsApp przez Twilio (poza odpowiedzią na webhook, np. wynik odczytu dokumentu)
+ * Wysyła wiadomość WhatsApp przez Meta Cloud API (WHATSAPP_PROVIDER=meta) albo Twilio (poza odpowiedzią na webhook, np. wynik odczytu dokumentu)
  * i zapisuje ją jako wychodzącą, żeby była w historii i w liczniku zużycia firmy.
  * Swobodny tekst działa tylko w 24 h od ostatniej wiadomości klienta (zasada Meta).
  */
@@ -27,6 +65,17 @@ export async function sendWhatsAppText(opts: {
 }): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
     return { ok: false, error: DEMO_BLOCKED_MESSAGE }
+  }
+  if (useMetaProvider()) {
+    const to = opts.to.startsWith('whatsapp:') ? opts.to : `whatsapp:${opts.to}`
+    const body = opts.body.slice(0, 4096)
+    const r = await metaSendText(to, body)
+    if (!r.ok) {
+      console.error('[whatsapp/send] błąd Meta:', r.error)
+      return r
+    }
+    await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName })
+    return { ok: true, sid: r.id }
   }
   const from = whatsappFrom()
   const sid = process.env.TWILIO_ACCOUNT_SID

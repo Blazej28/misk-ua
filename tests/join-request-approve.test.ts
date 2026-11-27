@@ -32,7 +32,7 @@ vi.mock('@/lib/team-server', async orig => {
 })
 vi.mock('@/lib/push/send', () => ({ sendPushToUser: async () => 0 }))
 vi.mock('@/lib/whatsapp/send', () => ({
-  twilioConfigured: () => true,
+  whatsappConfigured: () => true,
   sessionOpen: async () => false,
   sendWhatsAppText: async (o: { to: string; body: string }) => {
     whatsapp.push(o)

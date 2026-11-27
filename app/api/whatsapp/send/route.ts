@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { metaFromNumber, metaSendMedia, metaSendText, useMetaProvider } from '@/lib/whatsapp/meta'
 import { NextRequest, NextResponse } from 'next/server'
 import twilio from 'twilio'
 import { requireUser, companyIdsForUser } from '@/lib/auth/company-access'
@@ -53,6 +54,16 @@ export async function POST(request: NextRequest) {
       )
     }
     
+    if (useMetaProvider()) {
+      const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
+      const r = mediaUrl
+        ? await metaSendMedia(toWa, mediaUrl, { caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) })
+        : await metaSendText(toWa, message)
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 })
+      await saveOutgoing({ to: toWa, from: metaFromNumber(), body: message, sid: r.id, status: 'sent', mediaUrl, userId: __userId, allowed: __allowed })
+      return NextResponse.json({ success: true, messageSid: r.id, status: 'sent' })
+    }
+
     const client = getTwilioClient()
     const fromNumber = process.env.TWILIO_WHATSAPP_NUMBER
     

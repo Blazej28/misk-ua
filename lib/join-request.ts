@@ -2,7 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, exactILike, teamManagerEmails, trySendEmail } from '@/lib/team-server'
 import { normalizePhone } from '@/lib/phone'
 import { sendPushToUser } from '@/lib/push/send'
-import { sendWhatsAppText, sessionOpen, twilioConfigured } from '@/lib/whatsapp/send'
+import { sendWhatsAppText, sessionOpen, whatsappConfigured } from '@/lib/whatsapp/send'
 
 /**
  * Prośba o dołączenie do istniejącej firmy (ten sam NIP).
@@ -134,7 +134,7 @@ export async function notifyOwnersAboutJoinRequest(
   )
 
   // 4) WhatsApp, jeśli właściciel ma numer (Meta pozwala na zwykły tekst tylko w 24 h od jego ostatniej wiadomości)
-  if (twilioConfigured()) {
+  if (whatsappConfigured()) {
     for (const o of owners) {
       if (!o.phone) continue
       if (!(await sessionOpen(o.phone))) continue
@@ -303,7 +303,7 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
       sendPushToUser(o.id, { title, body: `${name} (${email}) podał(a) NIP ${company.name}`, url: link, tag: 'signup-attempt' }).catch(() => 0),
     ),
   )
-  if (twilioConfigured()) {
+  if (whatsappConfigured()) {
     for (const o of owners) {
       if (!o.phone || !(await sessionOpen(o.phone))) continue
       await sendWhatsAppText({

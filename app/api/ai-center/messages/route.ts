@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { metaFromNumber, metaSendText, useMetaProvider } from '@/lib/whatsapp/meta'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import twilio from 'twilio'
 import { requireStaff, requireUser } from '@/lib/auth/company-access'
@@ -51,7 +52,6 @@ export async function POST(request: NextRequest) {
   if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
-    const twilioClient = getTwilioClient()
     
     const body = await request.json()
     const { conversation_id, to_number, body: messageBody, template_id } = body
@@ -102,12 +102,17 @@ export async function POST(request: NextRequest) {
       ? to_number 
       : `whatsapp:${to_number}`
 
-    const fromNumber = process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886'
+    const fromNumber = useMetaProvider() ? metaFromNumber() : process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886'
 
-    // Wyślij przez Twilio
-    let twilioMessage
+    // Wyślij przez Meta Cloud API albo Twilio
+    let twilioMessage: { sid: string; accountSid: string | null; status: string | null }
     try {
-      twilioMessage = await twilioClient.messages.create({
+      twilioMessage = useMetaProvider()
+        ? await metaSendText(formattedNumber, finalBody).then(r => {
+            if (!r.ok) throw new Error(r.error)
+            return { sid: r.id, accountSid: process.env.META_WA_PHONE_NUMBER_ID ?? null, status: 'sent' }
+          })
+        : await getTwilioClient().messages.create({
         body: finalBody,
         from: fromNumber,
         to: formattedNumber

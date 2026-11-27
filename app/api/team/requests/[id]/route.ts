@@ -13,7 +13,7 @@ import {
 import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
 import { sendPushToUser } from '@/lib/push/send'
-import { sendWhatsAppText, twilioConfigured } from '@/lib/whatsapp/send'
+import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 
 /**
  * POST /api/team/requests/[id]
@@ -169,7 +169,7 @@ async function notifyAccepted(
     : false
 
   let whatsappSent = false
-  if (person.phone && twilioConfigured()) {
+  if (person.phone && whatsappConfigured()) {
     const r = await sendWhatsAppText({
       to: person.phone,
       body: `${head} Firma: ${company.name} (${roleLabel(role)}). ${firstLogin ? 'Ustaw hasło: ' : 'Logowanie: '}${url}`,

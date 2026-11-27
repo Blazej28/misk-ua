@@ -1,30 +1,7 @@
-
 import { NextRequest, NextResponse, after } from 'next/server'
-import { strongestMembership } from '@/lib/auth/company-access'
-import { effectivePermissions, type Permission } from '@/lib/team'
-import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from '@/lib/whatsapp/router'
-import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
-import { askSiMsk } from '@/lib/si-msk/ask'
-import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
-import { isLineQuestion } from '@/lib/si-msk/line-search-core'
-import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { putPrivateFile } from '@/lib/storage/private-blob'
-import { getUnpaidTaxObligations } from '@/lib/tax-obligations'
-import { TaxType } from '@/lib/types'
-import { 
-  matchIntentFromPatterns, 
-  normalizeText, 
-  applyHardRules, 
-  getTaxTypeFromIntent,
-  isTaxRelatedIntent,
-  renderAnswerTemplate,
-  getAIPatterns,
-  type IntentMatchResult,
-  type AIIntentPattern
-} from '@/lib/intent-matcher'
-import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
+import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
 import {
   MAX_MEDIA_BYTES,
   isAllowedTwilioMediaUrl,
@@ -35,47 +12,13 @@ import {
 // Odczyt dokumentu przez AI i MiSKA działają po odpowiedzi (after) – potrzebują więcej czasu
 export const maxDuration = 120
 
-/** Poniżej tej pewności wzorca pytanie trafia do MiSKI */
-const SI_FALLBACK_CONFIDENCE = 70
-
-// Types
-interface UserWithCompanies {
-  id: string
-  name: string
-  email: string
-  phone: string
-  companies: {
-    id: string
-    name: string
-    nip: string | null
-    role: string
-    permissions: Permission[]
-  }[]
-}
-
-// Helper to get file extension from content type
-function getFileExtension(contentType: string | null): string {
-  const mimeToExt: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/gif': 'gif',
-    'image/webp': 'webp',
-    'image/heic': 'heic',
-    'application/pdf': 'pdf',
-    'application/msword': 'doc',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-    'application/vnd.ms-excel': 'xls',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  }
-  return mimeToExt[contentType || ''] || 'bin'
-}
+const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 
 // Twilio webhook - receives incoming WhatsApp messages
 export async function POST(request: NextRequest) {
   const startTime = Date.now()
   const supabase = createServiceRoleClient()
-  
+
   try {
     const formData = await request.formData()
 
@@ -107,875 +50,110 @@ export async function POST(request: NextRequest) {
         .eq('direction', 'incoming')
         .limit(1)
       if (dup && dup.length > 0) {
-        return new NextResponse('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
-          headers: { 'Content-Type': 'text/xml; charset=utf-8' },
-        })
+        return new NextResponse(EMPTY_TWIML, { headers: { 'Content-Type': 'text/xml; charset=utf-8' } })
       }
     }
-    
-    // Extract message data from Twilio webhook
-    const from = formData.get('From') as string // e.g., "whatsapp:+48731282923"
-    const to = formData.get('To') as string || process.env.TWILIO_WHATSAPP_NUMBER || 'whatsapp:+14155238886'
-    const body = formData.get('Body') as string || ''
-    const messageSid = formData.get('MessageSid') as string
-    const accountSid = formData.get('AccountSid') as string
-    const numMedia = parseInt(formData.get('NumMedia') as string || '0')
-    
-    // Debug: Log all incoming parameters
-    console.log('[v0] ========== WHATSAPP WEBHOOK ==========')
-    console.log('[v0] MessageSid:', messageSid)
-    console.log('[v0] From:', from)
-    console.log('[v0] To:', to)
-    console.log('[v0] Body:', body?.substring(0, 100))
-    console.log('[v0] NumMedia:', numMedia)
-    
-    // Process all media files (photos, PDFs, etc.)
-    const mediaFiles: Array<{
-      originalUrl: string
-      storedUrl: string
-      contentType: string
-      fileName: string
-      bytes: Uint8Array | null
-    }> = []
-    
-    if (numMedia > 0) {
-      console.log('[v0] Processing', numMedia, 'media files...')
-      
-      const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
-      const authToken = process.env.TWILIO_AUTH_TOKEN
-      
-      for (let i = 0; i < Math.min(numMedia, 10); i++) {
-        const twilioMediaUrl = formData.get(`MediaUrl${i}`) as string
-        const mediaContentType = formData.get(`MediaContentType${i}`) as string
-        
-        if (!twilioMediaUrl) continue
-        // Klucz Twilio wysyłamy wyłącznie do api.twilio.com naszego konta
-        if (!isAllowedTwilioMediaUrl(twilioMediaUrl)) {
-          console.warn('[whatsapp/webhook] pominięto załącznik spoza Twilio')
-          continue
-        }
-        
-        let storedUrl = twilioMediaUrl
-        let fileName = `document-${i}`
-        let bytes: Uint8Array | null = null
-        
-        if (accountSidEnv && authToken) {
-          try {
-            const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
-            const mediaResponse = await fetch(twilioMediaUrl, {
-              headers: { 'Authorization': `Basic ${auth}` },
-              signal: AbortSignal.timeout(15000),
+
+    const from = params.From || '' // np. "whatsapp:+48731282923"
+    const to = params.To || process.env.TWILIO_WHATSAPP_NUMBER || 'whatsapp:+14155238886'
+    const body = params.Body || ''
+    const messageSid = params.MessageSid || ''
+    const accountSid = params.AccountSid || null
+    const numMedia = parseInt(params.NumMedia || '0')
+
+    // Załączniki (zdjęcia, PDF) – pobieramy z Twilio do prywatnego magazynu
+    const mediaFiles: IncomingMedia[] = []
+    const accountSidEnv = process.env.TWILIO_ACCOUNT_SID
+    const authToken = process.env.TWILIO_AUTH_TOKEN
+    for (let i = 0; i < Math.min(numMedia, 10); i++) {
+      const twilioMediaUrl = params[`MediaUrl${i}`]
+      const mediaContentType = params[`MediaContentType${i}`]
+      if (!twilioMediaUrl) continue
+      // Klucz Twilio wysyłamy wyłącznie do api.twilio.com naszego konta
+      if (!isAllowedTwilioMediaUrl(twilioMediaUrl)) {
+        console.warn('[whatsapp/webhook] pominięto załącznik spoza Twilio')
+        continue
+      }
+      const item: IncomingMedia = {
+        originalUrl: twilioMediaUrl,
+        storedUrl: twilioMediaUrl,
+        contentType: mediaContentType || 'application/octet-stream',
+        fileName: `document-${i}`,
+        bytes: null,
+      }
+      if (accountSidEnv && authToken) {
+        try {
+          const auth = Buffer.from(`${accountSidEnv}:${authToken}`).toString('base64')
+          const res = await fetch(twilioMediaUrl, {
+            headers: { Authorization: `Basic ${auth}` },
+            signal: AbortSignal.timeout(15000),
+          })
+          const declaredSize = Number(res.headers.get('content-length') || 0)
+          if (res.ok && declaredSize <= MAX_MEDIA_BYTES) {
+            const stored = await storeIncomingMedia({
+              buffer: await res.arrayBuffer(),
+              contentType: mediaContentType,
+              messageSid,
+              index: i,
             })
-            
-            const declaredSize = Number(mediaResponse.headers.get('content-length') || 0)
-            if (mediaResponse.ok && declaredSize <= MAX_MEDIA_BYTES) {
-              const mediaBuffer = await mediaResponse.arrayBuffer()
-              if (mediaBuffer.byteLength > MAX_MEDIA_BYTES) throw new Error('Załącznik za duży')
-              const extension = getFileExtension(mediaContentType)
-              fileName = `whatsapp-${messageSid}-${i}-${Date.now()}.${extension}`
-              
-              const blob = await putPrivateFile(`whatsapp/${fileName}`, mediaBuffer, mediaContentType || 'application/octet-stream')
-              storedUrl = blob.url
-              bytes = new Uint8Array(mediaBuffer)
-            }
-          } catch (downloadError) {
-            console.error(`[v0] Media ${i}: Download error:`, downloadError)
+            Object.assign(item, stored)
           }
+        } catch (downloadError) {
+          console.error(`[whatsapp/webhook] załącznik ${i}: błąd pobierania`, downloadError)
         }
-        
-        mediaFiles.push({
-          originalUrl: twilioMediaUrl,
-          storedUrl,
-          contentType: mediaContentType || 'application/octet-stream',
-          fileName,
-          bytes,
-        })
       }
+      mediaFiles.push(item)
     }
-    
-    const primaryMedia = mediaFiles[0] || null
-    const phoneNumber = from.replace('whatsapp:', '')
-    
-    // Find user by phone number
-    const user = await findUserByPhone(phoneNumber)
-    
-    // Try to match company from message
-    let matchedCompany: { id: string; name: string } | null = null
-    if (user && user.companies.length > 0) {
-      matchedCompany = matchCompanyFromMessage(body, user.companies)
-    }
-    // Licznik zużycia: wiadomość zawsze przypisujemy do firmy (nawet gdy AI dopiero dopytuje o firmę).
-    // Jedna firma = ta firma, kilka = ostatnio używana z tego numeru, bez historii = pierwsza z listy.
-    const billingCompany =
-      matchedCompany ?? (user && user.companies.length > 0 ? await defaultCompanyForPhone(supabase, phoneNumber, user.companies) : null)
-    
-    // Prepare raw payload for storage
-    const rawPayload: Record<string, string> = {}
-    formData.forEach((value, key) => {
-      rawPayload[key] = value as string
+
+    const result = await handleIncomingWhatsApp({
+      from,
+      to,
+      body,
+      messageSid,
+      accountSid,
+      mediaFiles,
+      numMedia,
+      rawPayload: params,
+      startTime,
     })
-    
-    // Store incoming message in database
-    const { data: savedMessage, error: dbError } = await supabase
-      .from('whatsapp_messages')
-      .insert({
-        message_sid: messageSid,
-        account_sid: accountSid,
-        from_number: from,
-        to_number: to,
-        body: body,
-        media_url: primaryMedia?.storedUrl || null,
-        media_content_type: primaryMedia?.contentType || null,
-        original_twilio_media_url: primaryMedia?.originalUrl || null,
-        stored_file_url: primaryMedia?.storedUrl || null,
-        file_name: primaryMedia?.fileName || null,
-        num_media: numMedia,
-        direction: 'incoming',
-        status: 'received',
-        user_phone: phoneNumber,
-        user_name: user?.name || null,
-        company_id: billingCompany?.id || null,
-        company_name: billingCompany?.name || null,
-        raw_payload: rawPayload,
-        processed: false
-      })
-      .select()
-      .single()
-    
-    if (dbError) {
-      console.error('[v0] Error saving message:', dbError)
-    }
-    
-    // ==================== AI PATTERN PIPELINE ====================
-    
-    // Create response using AI pattern matching
-    let responseMessage: string = ''
-    let intentResult: IntentMatchResult | null = null
-    let background: (() => Promise<string | null>) | null = null
 
-    // 1. Router akcji: dokumenty, polisy, wiadomości do księgowej, moduły (np. Pojazdy – tankowanie)
-    const membership = billingCompany && user ? user.companies.find(c => c.id === billingCompany.id) ?? null : null
-    let routedIntent: string | null = null
-    if (user) {
-      ensureWhatsAppActions()
-      const routed = await routeWhatsApp({
-        text: body.trim(),
-        normalized: normalizeForRouter(body),
-        media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl })),
-        phone: phoneNumber,
-        messageId: savedMessage?.id ?? null,
-        user: { id: user.id, name: user.name, email: user.email },
-        company: membership ? { id: membership.id, name: membership.name, nip: membership.nip } : null,
-        role: membership?.role ?? null,
-        permissions: membership?.permissions ?? [],
-        companies: user.companies.map(c => ({ id: c.id, name: c.name, permissions: c.permissions })),
-      })
-      if (routed) {
-        responseMessage = routed.reply
-        routedIntent = routed.intent
-        background = routed.background ?? null
-        intentResult = { intentKey: `wa_${routed.intent}`, confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
-      }
-    } else if (numMedia > 0 || body.trim()) {
-      responseMessage =
-        'Nie znam tego numeru. Dopisz go do swojego konta w aplikacji MiSKA: zakladka WhatsApp, przycisk „Moj numer” (albo popros wlasciciela firmy o wpisanie go w Dostepach firmy).'
-      routedIntent = 'unknown_number'
-    }
-
-    // 2. Dotychczasowe odpowiedzi z wzorców (podatki, terminy, polisy…)
-    if (!routedIntent) {
-      try {
-        const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
-        responseMessage = result.response
-        intentResult = result.intentResult
-      } catch (responseError) {
-        console.error('[v0] Error generating response:', responseError)
-        responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
-      }
-
-      // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
-      // pytania o wydatki („ile wydaliśmy na toitoi w 2026”) zawsze liczy MiSKA na fakturach zakupowych
-      const confident =
-        !isSpendingQuestion(body) &&
-        !isLineQuestion(body) &&
-        !!intentResult &&
-        (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
-      if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
-        const q = body.trim()
-        const m = membership
-        const u = user
-        responseMessage = `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
-        intentResult = { intentKey: 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
-        background = async () => {
-          const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp' })
-          if (r.ok) return r.text
-          if (r.error === 'forbidden') {
-            return 'Pytania o dane firmy przez MiSKE sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
-          }
-          return r.error
-        }
-      }
-    }
-
-    // Record AI interaction for statistics
-    const responseTimeMs = Date.now() - startTime
-    await recordAIInteraction(supabase, {
-      companyId: matchedCompany?.id,
-      customerUserId: user?.id,
-      messageId: savedMessage?.id,
-      customerMessage: body,
-      detectedIntent: intentResult?.intentKey,
-      confidence: intentResult?.confidence || 0,
-      aiDraftAnswer: responseMessage,
-      finalAnswerSent: responseMessage,
-      answerSource: intentResult?.confidence && intentResult.confidence >= 70 ? 'ai_auto' : 'ai_auto',
-      status: intentResult?.requiresAccountantApproval ? 'pending_accountant_approval' : 'auto_sent',
-      responseTimeMs,
-    }).catch(err => console.error('[v0] Failed to record AI interaction:', err))
-    
-    // Save outgoing response
-    await supabase
-      .from('whatsapp_messages')
-      .insert({
-        from_number: to,
-        to_number: from,
-        body: responseMessage,
-        direction: 'outgoing',
-        status: 'sent',
-        user_phone: phoneNumber,
-        user_name: user?.name || null,
-        company_id: billingCompany?.id || null,
-        company_name: billingCompany?.name || null
-      })
-      .then(({ error }) => {
-        if (error) console.error('[v0] Error saving outgoing message:', error)
-      })
-    
-    // Sanitize response for Twilio
-    const sanitizedResponse = sanitizeForTwilio(responseMessage)
-    
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Message>${sanitizedResponse}</Message>
+  <Message>${sanitizeForTwilio(result.reply)}</Message>
 </Response>`
-    
-    console.log('[v0] ========== END WEBHOOK ==========')
 
     // Dłuższa praca (odczyt dokumentu, MiSKA) po odpowiedzi – wynik idzie osobną wiadomością
-    if (background) {
-      const job = background
-      const target = from
-      const comp = billingCompany
-      const userName = user?.name ?? null
+    if (result.background) {
+      const job = result.background
+      const comp = result.company
       after(async () => {
         try {
           const text = await job()
-          if (text) await sendWhatsAppText({ to: target, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName })
+          if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName })
         } catch (e) {
           console.error('[whatsapp/webhook] praca w tle:', (e as Error).message)
-          await sendWhatsAppText({ to: target, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
+          await sendWhatsAppText({ to: from, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
         }
       })
     }
-    
+
     return new NextResponse(twiml, {
-      headers: { 
-        'Content-Type': 'text/xml; charset=utf-8',
-        'Cache-Control': 'no-cache'
-      }
+      headers: { 'Content-Type': 'text/xml; charset=utf-8', 'Cache-Control': 'no-cache' },
     })
-    
   } catch (error) {
-    console.error('[v0] WhatsApp webhook error:', error)
+    console.error('[whatsapp/webhook] błąd:', error)
     const errorTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Message>Przepraszam, wystapil blad. Sprobuj ponownie za chwile.</Message>
 </Response>`
     return new NextResponse(errorTwiml, {
-      headers: { 
-        'Content-Type': 'text/xml; charset=utf-8',
-        'Cache-Control': 'no-cache'
-      }
+      headers: { 'Content-Type': 'text/xml; charset=utf-8', 'Cache-Control': 'no-cache' },
     })
   }
 }
 
-// Verify Twilio webhook signature
 export async function GET() {
   return NextResponse.json({ status: 'WhatsApp webhook active' })
-}
-
-// ==================== AI RESPONSE PIPELINE ====================
-
-interface AIResponseResult {
-  response: string
-  intentResult: IntentMatchResult | null
-}
-
-/**
- * Main AI response function using pattern matching from database
- */
-async function createAIResponse(
-  body: string,
-  hasMedia: boolean,
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  supabase: ReturnType<typeof createServiceRoleClient>
-): Promise<AIResponseResult> {
-  const normalizedMessage = normalizeText(body)
-  const userName = user?.name?.split(' ')[0] || ''
-  const greeting = userName ? `${userName}, ` : ''
-  
-  console.log('[v0] === AI RESPONSE PIPELINE ===')
-  console.log('[v0] Normalized message:', normalizedMessage.substring(0, 80))
-  
-  // Get AI settings (confidence threshold)
-  const aiSettings = await getAISettings(supabase)
-  console.log('[v0] AI settings:', aiSettings)
-  
-  // 1. HARD RULES FIRST - Tax keywords always take precedence
-  const hardRuleIntent = applyHardRules(normalizedMessage)
-  if (hardRuleIntent) {
-    console.log('[v0] Hard rule matched:', hardRuleIntent)
-    const patterns = await getAIPatterns()
-    const pattern = patterns.find(p => p.intent_key === hardRuleIntent)
-    
-    return {
-      response: await handleTaxIntent(hardRuleIntent, user, matchedCompany, userName, pattern),
-      intentResult: {
-        intentKey: hardRuleIntent,
-        confidence: 95,
-        matchedKeywords: [],
-        matchedPhrases: [],
-        pattern: pattern || null,
-        requiresAccountantApproval: false,
-      }
-    }
-  }
-  
-  // 2. Check for document upload
-  if (hasMedia) {
-    return handleDocumentUpload(user, matchedCompany, greeting)
-  }
-  
-  // 3. Check for company selection response
-  const companySelectionResult = await handleCompanySelection(body, user)
-  if (companySelectionResult) {
-    return {
-      response: companySelectionResult,
-      intentResult: { intentKey: 'company_selection', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false },
-    }
-  }
-  
-  // 4. Match intent using AI patterns from database
-  const intentResult = await matchIntentFromPatterns(body)
-  console.log('[v0] Pattern match result:', intentResult.intentKey, 'confidence:', intentResult.confidence)
-  
-  // 5. Handle based on intent and confidence
-  const response = await handleIntent(
-    intentResult,
-    user,
-    matchedCompany,
-    userName,
-    aiSettings.confidenceThreshold,
-    body
-  )
-  
-  return { response, intentResult }
-}
-
-/**
- * Handle intent based on action_key and confidence
- */
-async function handleIntent(
-  intentResult: IntentMatchResult,
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  confidenceThreshold: number,
-  originalMessage: string
-): Promise<string> {
-  const { intentKey, confidence, pattern, requiresAccountantApproval } = intentResult
-  
-  console.log('[v0] Handling intent:', intentKey, 'confidence:', confidence, 'threshold:', confidenceThreshold)
-  
-  // Check if confidence is below threshold or requires accountant approval
-  if (requiresAccountantApproval || confidence < confidenceThreshold) {
-    console.log('[v0] Routing to accountant (low confidence or requires approval)')
-    
-    // For tax-related intents, still try to provide data but mark for review
-    if (isTaxRelatedIntent(intentKey)) {
-      return await handleTaxIntent(intentKey, user, matchedCompany, userName, pattern)
-    }
-    
-    // For other low-confidence intents, ask for clarification
-    return 'Nie mam pewnosci, o co pytasz. Czy chodzi Ci o ZUS, VAT, PIT, CIT, PPE czy wszystkie podatki? Mozesz tez wyslac zdjecie dokumentu.'
-  }
-  
-  // Handle based on action_key
-  const actionKey = pattern?.action_key || ''
-  
-  switch (actionKey) {
-    case 'get_unpaid_tax_obligations':
-      return await handleTaxIntent(intentKey, user, matchedCompany, userName, pattern)
-    
-    case 'get_missing_documents':
-      return handleMissingDocuments(user, matchedCompany, userName, pattern)
-    
-    case 'mark_month_ready_for_accounting':
-      return await handleMonthReady(user, matchedCompany, userName, pattern)
-    
-    case 'send_greeting':
-      return handleGreeting(userName, pattern)
-    
-    case 'send_help':
-      return handleHelp(user, pattern)
-    
-    case 'escalate_to_accountant':
-      return handleEscalation(userName, pattern)
-    
-    case 'faq_answer_requires_context':
-    case 'faq_answer_requires_accountant_approval':
-      return handleFAQWithContext(pattern, userName)
-    
-    case 'detect_foreign_subscription_document':
-      return handleForeignSubscription(pattern)
-    
-    case 'get_payment_deadlines':
-      return await handlePaymentDeadlines(user, matchedCompany, userName, pattern)
-    
-    case 'insurance_query':
-      return await handleInsuranceQuery(user, matchedCompany, userName, pattern)
-    
-    case 'monthly_payments_query':
-      return await handleMonthlyPaymentsQuery(user, matchedCompany, userName, pattern)
-    
-    default:
-      // Unknown action - use template if available
-      if (pattern?.answer_template) {
-        return renderAnswerTemplate(pattern.answer_template, {
-          company_name: matchedCompany?.name || 'Twoja firma',
-          user_name: userName,
-        })
-      }
-      return 'Jak moge Ci pomoc? Zapytaj o ZUS, VAT, PIT lub wyslij zdjecie dokumentu.'
-  }
-}
-
-/**
- * Handle tax-related intents
- */
-async function handleTaxIntent(
-  intentKey: string,
-  user: UserWithCompanies | null,
-  targetCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): Promise<string> {
-  console.log('[v0] Processing tax intent:', intentKey)
-  
-  if (!user || user.companies.length === 0) {
-    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
-  }
-  
-  // If user has multiple companies and none matched, ask which one
-  if (!targetCompany && user.companies.length > 1) {
-    const companyList = user.companies.map((c, i) => `${i + 1}. ${c.name}`).join('\n')
-    return `${userName ? userName + ', ' : ''}ktorej firmy dotyczy pytanie?\n\n${companyList}\n\nOdpowiedz numerem lub nazwa firmy.`
-  }
-  
-  // Use the single company if only one
-  if (!targetCompany && user.companies.length === 1) {
-    targetCompany = { id: user.companies[0].id, name: user.companies[0].name }
-  }
-  
-  // Get tax type from intent
-  const taxType = getTaxTypeFromIntent(intentKey) as TaxType | null
-  
-  console.log('[v0] Tax type:', taxType, 'Company:', targetCompany?.name)
-  
-  // Get unpaid tax obligations
-  const result = await getUnpaidTaxObligations(
-    user.id,
-    taxType,
-    targetCompany?.id || null,
-    null
-  )
-  
-  if (!result.success) {
-    console.error('[v0] Tax query failed:', result.error)
-    return userName 
-      ? `${userName}, przepraszam - wystapil blad podczas sprawdzania zobowiazan. Sprobuj ponownie za chwile.`
-      : 'Przepraszam, wystapil blad podczas sprawdzania zobowiazan. Sprobuj ponownie za chwile.'
-  }
-  
-  // Format response
-  let response = result.formatted_response
-  
-  // Add personalized greeting for positive results
-  if (userName && result.total_pending > 0) {
-    const taxLabel = taxType || 'podatki'
-    response = `${userName}, ${taxLabel} do zaplaty:\n\n${response}`
-  } else if (userName && result.total_pending === 0) {
-    response = `${userName}, ${response}`
-  }
-  
-  return response.trim()
-}
-
-/**
- * Handle document upload
- */
-function handleDocumentUpload(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  greeting: string
-): AIResponseResult {
-  let response: string
-  
-  if (matchedCompany) {
-    response = `${greeting}dziekuje za dokument! Przypisalem go do firmy ${matchedCompany.name}. Ksiegowa sprawdzi go wkrotce.`
-  } else if (user && user.companies.length > 1) {
-    const companyList = user.companies.map((c, i) => `${i + 1}. ${c.name}`).join('\n')
-    response = `${greeting}dziekuje za dokument! Do ktorej firmy go przypisac?\n\n${companyList}\n\nOdpowiedz numerem lub nazwa firmy.`
-  } else if (user && user.companies.length === 1) {
-    response = `${greeting}dziekuje za dokument! Przypisalem go do firmy ${user.companies[0].name}. Ksiegowa sprawdzi go wkrotce.`
-  } else {
-    response = 'Dziekuje za dokument! Nasz system AI analizuje go teraz. Ksiegowa sprawdzi dokument i skontaktuje sie z Toba wkrotce.'
-  }
-  
-  return {
-    response,
-    intentResult: {
-      intentKey: 'document_upload',
-      confidence: 100,
-      matchedKeywords: [],
-      matchedPhrases: [],
-      pattern: null,
-      requiresAccountantApproval: false,
-    }
-  }
-}
-
-/**
- * Handle company selection response
- */
-async function handleCompanySelection(
-  body: string,
-  user: UserWithCompanies | null
-): Promise<string | null> {
-  if (!user || user.companies.length <= 1) return null
-  
-  const companyNumber = parseInt(body?.trim())
-  if (companyNumber >= 1 && companyNumber <= user.companies.length) {
-    const selectedCompany = user.companies[companyNumber - 1]
-    await updatePreviousDocumentWithCompany(user.id, user.phone, selectedCompany)
-    return `${user.name?.split(' ')[0] || ''}, zapisalem! Dokument zostal przypisany do firmy ${selectedCompany.name}.`.trim()
-  }
-  
-  // Check if user typed company name directly
-  const typedCompany = matchCompanyFromMessage(body, user.companies)
-  if (typedCompany) {
-    await updatePreviousDocumentWithCompany(user.id, user.phone, typedCompany)
-    return `${user.name?.split(' ')[0] || ''}, zapisalem! Dokument zostal przypisany do firmy ${typedCompany.name}.`.trim()
-  }
-  
-  return null
-}
-
-/**
- * Handle missing documents query
- */
-function handleMissingDocuments(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): string {
-  // TODO: Implement actual missing documents check from monthly checklist
-  const companyName = matchedCompany?.name || user?.companies[0]?.name || 'Twoja firma'
-  
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, {
-      company_name: companyName,
-      period: getCurrentMonth(),
-      missing_documents_list: 'Brak informacji o brakujacych dokumentach. Skontaktuj sie z ksiegowa.',
-    })
-  }
-  
-  return `${userName ? userName + ', ' : ''}sprawdzam dokumenty dla ${companyName}. Skontaktuj sie z ksiegowa, zeby potwierdzic kompletnosc.`
-}
-
-/**
- * Handle month ready confirmation
- */
-async function handleMonthReady(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): Promise<string> {
-  const companyName = matchedCompany?.name || user?.companies[0]?.name || 'Twoja firma'
-  const period = getCurrentMonth()
-  
-  // TODO: Actually mark the month as ready in the database
-  
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, {
-      company_name: companyName,
-      period,
-    })
-  }
-  
-  return `Dziekuje. Oznaczam miesiac ${period} jako gotowy do ksiegowania dla firmy ${companyName}.`
-}
-
-/**
- * Handle greeting
- */
-function handleGreeting(userName: string, pattern?: AIIntentPattern | null): string {
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, { user_name: userName })
-  }
-  
-  if (userName) {
-    return `Dzien dobry ${userName}! Jak moge Ci dzis pomoc? Mozesz zapytac o ZUS, VAT, PIT lub wyslac zdjecie dokumentu.`
-  }
-  return 'Dzien dobry! Jestem MiSKA – Moja Interaktywna Super Ksiegowa AI, osobista asystentka Twojej firmy. Jak moge Ci pomoc?'
-}
-
-/**
- * Handle help request
- */
-function handleHelp(user: UserWithCompanies | null, pattern?: AIIntentPattern | null): string {
-  const companies = user?.companies.map(c => c.name).join(', ') || ''
-  
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, { companies })
-  }
-  
-  return `MiSKA – Moja Interaktywna Super Ksiegowa AI - Pomoc
-
-Mozesz:
-- Zapytac "ile ZUS?" lub "ile VAT?"
-- Zapytac "ile mam do zaplaty?"
-- Wyslac zdjecie faktury lub paragonu
-- Zapytac o status rozliczenia
-
-${companies ? `Twoje firmy: ${companies}` : ''}
-
-Jak moge Ci pomoc?`
-}
-
-/**
- * Handle escalation to accountant
- */
-function handleEscalation(userName: string, pattern?: AIIntentPattern | null): string {
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, { user_name: userName })
-  }
-  
-  return 'Przekazuje sprawe do ksiegowej. Odpowie po sprawdzeniu danych.'
-}
-
-/**
- * Handle FAQ with context (requires accountant approval)
- */
-function handleFAQWithContext(pattern?: AIIntentPattern | null, userName?: string): string {
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, { user_name: userName || '' })
-  }
-  
-  return 'Przygotowuje odpowiedz dla ksiegowej do zatwierdzenia. Odpowiem wkrotce.'
-}
-
-/**
- * Handle foreign subscription detection
- */
-function handleForeignSubscription(pattern?: AIIntentPattern | null): string {
-  if (pattern?.answer_template) {
-    return pattern.answer_template
-  }
-  
-  return 'Widze, ze moze chodzic o subskrypcje zagraniczna. Dodaj fakture lub potwierdzenie z danej uslugi, jesli dotyczy tego miesiaca.'
-}
-
-/**
- * Handle payment deadlines query
- */
-async function handlePaymentDeadlines(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): Promise<string> {
-  // Use tax obligations to get deadlines
-  if (!user) {
-    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
-  }
-  
-  const result = await getUnpaidTaxObligations(
-    user.id,
-    null,
-    matchedCompany?.id || null,
-    null
-  )
-  
-  if (result.success && result.total_pending > 0) {
-    return `${userName ? userName + ', t' : 'T'}erminy platnosci: ${result.formatted_response}`
-  }
-  
-  return `${userName ? userName + ', n' : 'N'}ie masz zalegych platnosci!`
-}
-
-// ==================== HELPER FUNCTIONS ====================
-
-/**
- * Find user by phone number
- */
-async function findUserByPhone(phone: string): Promise<UserWithCompanies | null> {
-  const supabase = createServiceRoleClient()
-  const e164 = normalizePhone(phone)
-  if (!e164) return null
-
-  // Numer konta (users.phone) w kilku zapisach; przy duplikacie bierzemy ostatnio logowane konto
-  const { data: candidates } = await supabase
-    .from('users')
-    .select('id, name, email, phone, last_login_at')
-    .in('phone', phoneVariants(e164))
-    .order('last_login_at', { ascending: false, nullsFirst: false })
-    .limit(5)
-  if (candidates && candidates.length > 1) {
-    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano ostatnio logowane')
-  }
-  const found = candidates?.[0]
-  if (!found) {
-    console.log('[whatsapp/webhook] nie znaleziono konta dla numeru')
-    return null
-  }
-  const user = { id: found.id, name: found.name, email: found.email, phone: found.phone }
-
-  const { data: companyUsers } = await supabase
-    .from('company_users')
-    .select('company_id, role, permissions')
-    .eq('user_id', user.id)
-  
-  if (!companyUsers || companyUsers.length === 0) {
-    return { ...user, companies: [] }
-  }
-  
-  const companyIds = [...new Set(companyUsers.map(cu => cu.company_id))]
-  const { data: companies } = await supabase
-    .from('companies')
-    .select('id, name, nip')
-    .in('id', companyIds)
-    .is('deleted_at', null)
-  
-  if (!companies) {
-    return { ...user, companies: [] }
-  }
-  
-  // Ta sama osoba może mieć kilka wierszy w firmie – bierzemy najmocniejszą rolę
-  const companiesWithRoles = companies.map(c => {
-    const cu = strongestMembership(companyUsers.filter(x => x.company_id === c.id) as { role: string; permissions: string[] | null }[])
-    const role = cu?.role || 'viewer'
-    return { id: c.id, name: c.name, nip: (c.nip as string | null) ?? null, role, permissions: effectivePermissions(role, cu?.permissions) }
-  })
-  
-  return { ...user, companies: companiesWithRoles }
-}
-
-async function defaultCompanyForPhone(
-  supabase: ReturnType<typeof createServiceRoleClient>,
-  phone: string,
-  companies: { id: string; name: string }[],
-): Promise<{ id: string; name: string } | null> {
-  if (companies.length === 1) return { id: companies[0].id, name: companies[0].name }
-  const e164 = normalizePhone(phone)
-  if (e164) {
-    const { data } = await supabase
-      .from('whatsapp_messages')
-      .select('company_id')
-      .in('user_phone', phoneVariants(e164))
-      .not('company_id', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(1)
-    const last = data?.[0]?.company_id
-    const c = companies.find(x => x.id === last)
-    if (c) return { id: c.id, name: c.name }
-  }
-  return companies[0] ? { id: companies[0].id, name: companies[0].name } : null
-}
-
-/**
- * Match company from message content
- */
-function matchCompanyFromMessage(
-  message: string,
-  companies: { id: string; name: string; role: string }[]
-): { id: string; name: string } | null {
-  if (!message) return null
-  
-  const lowerMessage = message.toLowerCase()
-  
-  for (const company of companies) {
-    const companyNameLower = company.name.toLowerCase()
-    
-    if (lowerMessage.includes(companyNameLower)) {
-      return { id: company.id, name: company.name }
-    }
-    
-    const words = companyNameLower.split(/\s+/)
-    for (const word of words) {
-      if (word.length >= 4 && lowerMessage.includes(word)) {
-        return { id: company.id, name: company.name }
-      }
-    }
-  }
-  
-  return null
-}
-
-/**
- * Update previous document with company
- */
-async function updatePreviousDocumentWithCompany(
-  userId: string,
-  userPhone: string,
-  company: { id: string; name: string }
-): Promise<void> {
-  const supabase = createServiceRoleClient()
-  try {
-    const phoneVariants = [
-      userPhone,
-      userPhone.replace('+', ''),
-      `whatsapp:${userPhone}`,
-      `whatsapp:+${userPhone.replace('+', '')}`
-    ]
-    
-    const { data: messages } = await supabase
-      .from('whatsapp_messages')
-      .select('id')
-      .in('from_number', phoneVariants)
-      .eq('direction', 'incoming')
-      .is('company_id', null)
-      .not('media_url', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(5)
-    
-    if (messages && messages.length > 0) {
-      await supabase
-        .from('whatsapp_messages')
-        .update({
-          company_id: company.id,
-          company_name: company.name,
-          updated_at: new Date().toISOString()
-        })
-        .in('id', messages.map(m => m.id))
-    }
-  } catch (err) {
-    console.error('[v0] Error updating documents:', err)
-  }
 }
 
 /**
@@ -997,146 +175,4 @@ function sanitizeForTwilio(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
-}
-
-/**
- * Get current month in YYYY-MM format
- */
-function getCurrentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-/**
- * Handle insurance policy queries
- */
-async function handleInsuranceQuery(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): Promise<string> {
-  if (!user || user.companies.length === 0) {
-    return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
-  }
-
-  if (!matchedCompany && user.companies.length === 1) {
-    matchedCompany = { id: user.companies[0].id, name: user.companies[0].name }
-  }
-
-  if (!matchedCompany) {
-    return 'Nie moglem okreslic, ktorej firmy dotyczy pytanie o polise. Sprobuj podac nazwe firmy.'
-  }
-
-  try {
-    const supabase = createServiceRoleClient()
-    
-    // Extract policy number from message if present (handled by parent)
-    const policies = await supabase
-      .from('insurance_policies')
-      .select('*')
-      .eq('company_id', matchedCompany.id)
-      .neq('status', 'cancelled')
-      .order('end_date', { ascending: true })
-      .limit(5)
-
-    if (!policies.data || policies.data.length === 0) {
-      return 'Nie masz jeszcze zapisanych polis ubezpieczeniowych w systemie. Mozesz je dodac w panelu lub przeslac dokument polisy.'
-    }
-
-    const lines = policies.data.map((p: any) => {
-      const endDate = new Date(p.end_date).toLocaleDateString('pl-PL')
-      const daysLeft = Math.ceil((new Date(p.end_date).getTime() - Date.now()) / 86400000)
-      const status = daysLeft < 0 ? '🔴 WYGASŁA' : daysLeft <= 30 ? `🟡 wygasa za ${daysLeft} dni` : `🟢 aktywna`
-      const agent = p.agent_name ? `\nAgent: ${p.agent_name}${p.agent_phone ? ` (${p.agent_phone})` : ''}` : ''
-      return `📋 ${p.policy_number}\n   Typ: ${p.policy_type}\n   Ubezpieczyciel: ${p.insurer_name}\n   Wygasa: ${endDate} (${status})${p.insured_object ? `\n   Dotyczy: ${p.insured_object}` : ''}${agent}`
-    })
-
-    return `Twoje polisy ubezpieczeniowe:\n\n${lines.join('\n\n')}`
-  } catch (error) {
-    console.error('[v0] Insurance query error:', error)
-    return 'Przepraszam, nie moglem pobrać informacji o polisach. Sprobuj ponownie za chwile.'
-  }
-}
-
-/**
- * Handle monthly payments query (taxes + insurance)
- */
-async function handleMonthlyPaymentsQuery(
-  user: UserWithCompanies | null,
-  matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): Promise<string> {
-  if (!user || user.companies.length === 0) {
-    return 'Nie znalazlem Twoich firm w systemie.'
-  }
-
-  if (!matchedCompany && user.companies.length === 1) {
-    matchedCompany = { id: user.companies[0].id, name: user.companies[0].name }
-  }
-
-  if (!matchedCompany) {
-    return 'Nie moglem okreslic, ktorej firmy dotyczy pytanie. Sprobuj podac nazwe firmy.'
-  }
-
-  try {
-    const supabase = createServiceRoleClient()
-    const now = new Date()
-    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-    const monthStart = `${currentMonth}-01`
-    const monthEnd = `${currentMonth}-31`
-
-    // Get tax obligations
-    const taxObligations = await supabase
-      .from('tax_obligations')
-      .select('*')
-      .eq('company_id', matchedCompany.id)
-      .eq('month', currentMonth)
-      .not('sent_at', 'is', null)
-      .neq('status', 'paid')
-
-    // Get insurance policies with payments or expiring this month
-    const policies = await supabase
-      .from('insurance_policies')
-      .select('*')
-      .eq('company_id', matchedCompany.id)
-      .neq('status', 'cancelled')
-      .or(`end_date.gte.${monthStart},end_date.lte.${monthEnd},next_payment_date.gte.${monthStart},next_payment_date.lte.${monthEnd}`)
-
-    const parts: string[] = [`📅 Płatności na ${new Date(monthStart).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })}:\n`]
-
-    if (taxObligations.data && taxObligations.data.length > 0) {
-      parts.push('💰 PODATKI I ZUS:')
-      taxObligations.data.forEach((t: any) => {
-        const dueDate = new Date(t.due_date).toLocaleDateString('pl-PL')
-        const amount = t.amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
-        parts.push(`  • ${t.tax_type}: ${amount} (termin: ${dueDate})`)
-      })
-    }
-
-    if (policies.data && policies.data.length > 0) {
-      parts.push('\n🛡️ POLISY UBEZPIECZENIOWE:')
-      policies.data.forEach((p: any) => {
-        const endDate = new Date(p.end_date).toLocaleDateString('pl-PL')
-        const isEndingThisMonth = p.end_date >= monthStart && p.end_date <= monthEnd
-        if (p.next_payment_amount && p.next_payment_date) {
-          const amount = p.next_payment_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
-          const date = new Date(p.next_payment_date).toLocaleDateString('pl-PL')
-          parts.push(`  • ${p.policy_type} (${p.insurer_name}): ${amount} — płatność ${date}`)
-        } else if (isEndingThisMonth) {
-          parts.push(`  • ${p.policy_type} (${p.insurer_name}): wygasa ${endDate} — wymaga odnowienia`)
-        }
-      })
-    }
-
-    if (parts.length === 1) {
-      return 'Brak zaplanowanych płatności ani wygasających polis w bieżącym miesiącu. 👍'
-    }
-
-    return parts.join('\n')
-  } catch (error) {
-    console.error('[v0] Monthly payments query error:', error)
-    return 'Przepraszam, nie moglem pobrać informacji o płatnościach. Sprobuj ponownie za chwile.'
-  }
 }
