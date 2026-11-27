@@ -151,8 +151,8 @@ export function computePrices(m: CostModel, v: Volumes): CostResult {
 }
 
 /** Ceny z kalkulatora w formacie cennika zużycia. */
-export function toPricing(res: CostResult): UsagePricing {
-  const out = {} as UsagePricing
+export function toPricing(res: CostResult): Partial<UsagePricing> {
+  const out: Partial<UsagePricing> = {}
   for (const r of res.rows) out[PRICE_FIELD[r.item]] = r.price
   return out
 }

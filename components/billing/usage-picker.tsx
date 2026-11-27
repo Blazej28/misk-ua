@@ -4,14 +4,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useApp } from '@/lib/context'
+import { USAGE_ITEMS, USAGE_LABEL } from '@/lib/billing/pricing'
 
-export const USAGE_OPTIONS = [
-  { key: 'sales_invoices', label: 'Faktury sprzedaży' },
-  { key: 'cost_invoices', label: 'Faktury kosztowe' },
-  { key: 'whatsapp_in', label: 'Wiadomości WhatsApp odebrane' },
-  { key: 'whatsapp_out', label: 'Wiadomości WhatsApp wysłane' },
-  { key: 'ai_tokens', label: 'Tokeny AI' },
-] as const
+export const USAGE_OPTIONS = USAGE_ITEMS.map(key => ({ key, label: USAGE_LABEL[key] }))
 
 const NONE = '__none__'
 

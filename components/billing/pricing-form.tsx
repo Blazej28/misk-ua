@@ -7,17 +7,22 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/components/invoicing/api'
-import type { UsagePricing } from '@/lib/billing/usage'
+import { DEFAULT_PRICING, type UsagePricing } from '@/lib/billing/pricing'
 
-const FIELDS = [
-  { key: 'sales_invoice_price', label: 'Faktura sprzedaży', unit: 'zł / szt.' },
-  { key: 'cost_invoice_price', label: 'Faktura kosztowa', unit: 'zł / szt.' },
-  { key: 'whatsapp_in_price', label: 'Wiadomość WhatsApp odebrana', unit: 'zł / szt.' },
-  { key: 'whatsapp_out_price', label: 'Wiadomość WhatsApp wysłana', unit: 'zł / szt.' },
+const FIELDS: { key: keyof UsagePricing; label: string; unit: string; hint?: string }[] = [
+  { key: 'subscription_price', label: 'Abonament za firmę', unit: 'zł / miesiąc' },
+  { key: 'sales_invoice_price', label: 'Wystawienie faktury sprzedaży', unit: 'zł / szt.' },
+  { key: 'ksef_invoice_price', label: 'Pobranie faktury z KSeF', unit: 'zł / szt.' },
+  { key: 'cost_invoice_price', label: 'Faktura kosztowa z OCR', unit: 'zł / szt.', hint: 'zdjęcie lub PDF odczytany przez AI' },
+  { key: 'whatsapp_in_price', label: 'WhatsApp odebrany', unit: 'zł / szt.' },
+  { key: 'whatsapp_out_price', label: 'WhatsApp wysłany w rozmowie', unit: 'zł / szt.', hint: 'odpowiedź w oknie 24 h' },
+  { key: 'whatsapp_notification_price', label: 'WhatsApp powiadomienie', unit: 'zł / szt.', hint: 'szablon Meta „utility”' },
+  { key: 'whatsapp_marketing_price', label: 'WhatsApp marketing', unit: 'zł / szt.', hint: 'szablon Meta „marketing”' },
   { key: 'ai_1k_tokens_price', label: 'Tokeny AI', unit: 'zł / 1000 tokenów' },
-] as const
+  { key: 'storage_gb_price', label: 'Przechowywanie dokumentów', unit: 'zł / 1 GB / miesiąc' },
+]
 
-type Key = (typeof FIELDS)[number]['key']
+type Key = keyof UsagePricing
 
 /**
  * Cennik zużycia firmy wystawiającej faktury cykliczne (ceny netto).
@@ -31,7 +36,7 @@ export function PricingForm({
   companyId: string
   onSaved?: () => void
   /** Ceny z kalkulatora: wypełniają pola, zapis dalej wymaga „Zapisz cennik”. */
-  suggested?: UsagePricing | null
+  suggested?: Partial<UsagePricing> | null
 }) {
   const [values, setValues] = useState<Record<Key, string> | null>(null)
   const [saving, setSaving] = useState(false)
@@ -39,9 +44,16 @@ export function PricingForm({
 
   useEffect(() => {
     if (!suggested) return
-    const v = {} as Record<Key, string>
-    for (const f of FIELDS) v[f.key] = String(suggested[f.key] ?? 0)
-    setValues(v)
+    // kalkulator podpowiada tylko część pozycji – reszta zostaje bez zmian
+    setValues(prev => {
+      if (!prev) return prev
+      const v = { ...prev }
+      for (const f of FIELDS) {
+        const n = suggested[f.key]
+        if (typeof n === 'number') v[f.key] = String(n)
+      }
+      return v
+    })
     setDirty(true)
   }, [suggested])
 
@@ -91,7 +103,7 @@ export function PricingForm({
       )}
       {dirty && (
         <p className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
-          Wstawiono ceny z kalkulatora. Nie są jeszcze zapisane: sprawdź je i kliknij „Zapisz cennik”.
+          Ceny zmienione. Nie są jeszcze zapisane: sprawdź je i kliknij „Zapisz cennik”.
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -109,7 +121,9 @@ export function PricingForm({
                 setDirty(true)
               }}
             />
-            <p className="text-[11px] text-muted-foreground">{f.unit} netto</p>
+            <p className="text-[11px] text-muted-foreground">
+              {f.unit} netto{f.hint ? ` · ${f.hint}` : ''}
+            </p>
           </div>
         ))}
       </div>
@@ -118,8 +132,21 @@ export function PricingForm({
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Zapisz cennik
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const v = {} as Record<Key, string>
+            for (const f of FIELDS) v[f.key] = String(DEFAULT_PRICING[f.key])
+            setValues(v)
+            setDirty(true)
+          }}
+        >
+          Cennik domyślny
+        </Button>
         <p className="text-xs text-muted-foreground">
-          Stały abonament to pozycja na fakturze wzorcowej. Zużycie z poprzedniego miesiąca dochodzi jako osobne pozycje; cena 0 = pozycja pominięta.
+          Abonament i zużycie z poprzedniego miesiąca trafiają na fakturę cykliczną jako osobne pozycje; cena 0 = pozycja pominięta. Nowe ceny
+          obowiązują tylko na fakturach wystawionych po zapisie.
         </p>
       </div>
     </div>

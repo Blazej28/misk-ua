@@ -8,14 +8,19 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PricingForm } from '@/components/billing/pricing-form'
 import { CostCalculator } from '@/components/billing/cost-calculator'
-import type { UsagePricing } from '@/lib/billing/usage'
+import type { UsagePricing } from '@/lib/billing/pricing'
 
 interface Usage {
+  subscription: number
   sales_invoices: number
+  ksef_invoices: number
   cost_invoices: number
   whatsapp_in: number
   whatsapp_out: number
+  whatsapp_notification: number
+  whatsapp_marketing: number
   ai_tokens: number
+  storage_bytes: number
 }
 interface Row {
   company: { id: string; name: string; nip: string | null }
@@ -46,6 +51,7 @@ const monthLabel = (m: string) => {
   return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 const pl = (n: number) => n.toLocaleString('pl-PL')
+const mb = (b: number) => (b <= 0 ? '0' : b < 1024 * 1024 ? '<1 MB' : `${(b / 1024 / 1024).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} MB`)
 
 /**
  * Rozliczenia aplikacji (superadmin): firma VTask wystawia faktury wszystkim firmom w aplikacji.
@@ -55,8 +61,8 @@ export default function BillingOverviewPage() {
   const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(false)
-  const [suggested, setSuggested] = useState<UsagePricing | null>(null)
-  const [calcOpen, setCalcOpen] = useState(true)
+  const [suggested, setSuggested] = useState<Partial<UsagePricing> | null>(null)
+  const [calcOpen, setCalcOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -78,7 +84,7 @@ export default function BillingOverviewPage() {
   const seller = data?.seller ?? null
   const totals = (data?.rows ?? []).reduce(
     (a, r) => ({
-      wa: a.wa + r.usage.whatsapp_in + r.usage.whatsapp_out,
+      wa: a.wa + r.usage.whatsapp_in + r.usage.whatsapp_out + r.usage.whatsapp_notification + r.usage.whatsapp_marketing,
       tokens: a.tokens + r.usage.ai_tokens,
       amount: a.amount + (r.amount ?? 0),
     }),
@@ -137,7 +143,8 @@ export default function BillingOverviewPage() {
 
       {seller && (
         <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-          <p className="mb-3 text-sm font-medium">Cennik zużycia {seller.name}</p>
+          <p className="mb-1 text-sm font-medium">Cennik aplikacji {seller.name}</p>
+          <p className="mb-3 text-xs text-zinc-400">Jedno miejsce na wszystkie ceny netto. Zmiana działa od następnej wystawionej faktury; faktury za poprzednie okresy zostają bez zmian.</p>
           <PricingForm companyId={seller.id} onSaved={load} suggested={suggested} />
         </div>
       )}
@@ -182,15 +189,18 @@ export default function BillingOverviewPage() {
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-zinc-800">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[1100px] text-sm">
           <thead className="bg-zinc-900 text-left text-xs text-zinc-400">
             <tr>
               <th className="p-3">Firma</th>
+              <th className="p-3 text-right">Abonament</th>
               <th className="p-3 text-right">Faktury sprzedaży</th>
-              <th className="p-3 text-right">Faktury kosztowe</th>
+              <th className="p-3 text-right">Z KSeF</th>
+              <th className="p-3 text-right">Kosztowe OCR</th>
               <th className="p-3 text-right">WhatsApp odebrane</th>
-              <th className="p-3 text-right">WhatsApp wysłane</th>
+              <th className="p-3 text-right" title="w rozmowie / powiadomienia / marketing">WhatsApp wysłane</th>
               <th className="p-3 text-right">Tokeny AI</th>
+              <th className="p-3 text-right">Dokumenty</th>
               <th className="p-3 text-right">Zużycie netto</th>
               <th className="p-3">Faktura cykliczna</th>
             </tr>
@@ -198,7 +208,7 @@ export default function BillingOverviewPage() {
           <tbody>
             {loading && !data ? (
               <tr>
-                <td colSpan={8} className="p-6 text-center text-zinc-400">
+                <td colSpan={11} className="p-6 text-center text-zinc-400">
                   <Loader2 className="mr-2 inline h-4 w-4 animate-spin" /> Liczenie zużycia…
                 </td>
               </tr>
@@ -209,11 +219,18 @@ export default function BillingOverviewPage() {
                     <p className="font-medium">{r.company.name}</p>
                     {r.company.nip && <p className="text-xs text-zinc-500">NIP {r.company.nip}</p>}
                   </td>
+                  <td className="p-3 text-right">{r.usage.subscription ? 'tak' : '—'}</td>
                   <td className="p-3 text-right">{pl(r.usage.sales_invoices)}</td>
+                  <td className="p-3 text-right">{pl(r.usage.ksef_invoices)}</td>
                   <td className="p-3 text-right">{pl(r.usage.cost_invoices)}</td>
                   <td className="p-3 text-right">{pl(r.usage.whatsapp_in)}</td>
-                  <td className="p-3 text-right">{pl(r.usage.whatsapp_out)}</td>
+                  <td className="p-3 text-right" title="w rozmowie / powiadomienia / marketing">
+                    {pl(r.usage.whatsapp_out)}
+                    {r.usage.whatsapp_notification + r.usage.whatsapp_marketing > 0 &&
+                      ` / ${pl(r.usage.whatsapp_notification)} / ${pl(r.usage.whatsapp_marketing)}`}
+                  </td>
                   <td className="p-3 text-right">{pl(r.usage.ai_tokens)}</td>
+                  <td className="p-3 text-right">{mb(r.usage.storage_bytes)}</td>
                   <td className="p-3 text-right">{r.amount === null ? '—' : `${r.amount.toFixed(2)} zł`}</td>
                   <td className="p-3">
                     {r.company.id === seller?.id ? (
@@ -242,9 +259,10 @@ export default function BillingOverviewPage() {
       <div className="flex gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-300">
         <Receipt className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
         <p>
-          Jak to działa: wystaw firmie pierwszą fakturę z pozycją abonamentu („Wystaw abonament”), potem na tej fakturze kliknij
-          „Cyklicznie”. Firma-nabywca jest podpowiadana po NIP, a każda kolejna faktura dolicza zużycie z poprzedniego miesiąca według
-          cennika powyżej.
+          Jak to działa: wystaw firmie pierwszą fakturę („Wystaw abonament”), potem na tej fakturze kliknij „Cyklicznie”. Firma-nabywca
+          jest podpowiadana po NIP, a każda kolejna faktura dolicza abonament i zużycie z poprzedniego miesiąca według cennika powyżej, więc
+          abonamentu nie wpisuj już osobno na fakturze wzorcowej. Konta demo nie płacą abonamentu. Powiadomienia i marketing WhatsApp
+          liczą się tylko z wiadomości wysłanych jako płatny szablon Meta; dziś aplikacja wysyła wyłącznie odpowiedzi w rozmowie.
         </p>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import type { WhatsAppCategory } from '@/lib/billing/usage'
 import { metaConfigured, metaFromNumber, metaSendText } from './meta'
 
 /** Numer nadawcy (whatsapp:+…). */
@@ -25,7 +26,13 @@ export async function saveOutgoingWhatsApp(m: {
   userName?: string | null
   /** Klucz akcji systemu (przekazanie pliku, zapis dokumentu…), która wysłała tę wiadomość – MiSKA AI widzi ją w historii jako wykonaną */
   action?: string | null
+  /** Płatny szablon Meta (powiadomienie / marketing) – liczony w cenniku osobno od wiadomości w rozmowie */
+  category?: WhatsAppCategory | null
 }) {
+  const payload = {
+    ...(m.action ? { source: 'action', action: m.action } : {}),
+    ...(m.category ? { wa_category: m.category } : {}),
+  }
   await createServiceRoleClient()
     .from('whatsapp_messages')
     .insert({
@@ -40,7 +47,7 @@ export async function saveOutgoingWhatsApp(m: {
       user_name: m.userName ?? null,
       company_id: m.companyId ?? null,
       company_name: m.companyName ?? null,
-      ...(m.action ? { raw_payload: { source: 'action', action: m.action } } : {}),
+      ...(Object.keys(payload).length ? { raw_payload: payload } : {}),
       processed: true,
     })
     .then(({ error }) => error && console.error('[whatsapp/send] zapis wiadomości:', error.message))

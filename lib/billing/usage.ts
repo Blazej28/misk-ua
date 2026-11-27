@@ -1,62 +1,37 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
- * Licznik zużycia firmy w miesiącu: faktury sprzedaży i kosztowe, wiadomości WhatsApp
- * (odebrane i wysłane) oraz tokeny AI (MiSKA + pozostałe funkcje AI).
- * Służy do podglądu i do doliczania pozycji w fakturach cyklicznych.
+ * Licznik zużycia firmy w miesiącu i cennik aplikacji (ceny netto, edytowalne w /nimda/rozliczenia):
+ * faktury sprzedaży, faktury pobrane z KSeF, faktury kosztowe odczytane przez OCR, wiadomości WhatsApp
+ * (odebrane, wysłane w rozmowie, powiadomienia, marketing), tokeny AI, przechowywanie dokumentów
+ * i abonament za firmę. Służy do podglądu i do doliczania pozycji w fakturach cyklicznych.
  */
 
-export const USAGE_ITEMS = ['sales_invoices', 'cost_invoices', 'whatsapp_in', 'whatsapp_out', 'ai_tokens'] as const
-export type UsageItem = (typeof USAGE_ITEMS)[number]
+import {
+  EMPTY_PRICING,
+  PRICE_KEY,
+  USAGE_ITEMS,
+  USAGE_LABEL,
+  USAGE_UNIT,
+  type UsageItem,
+  type UsagePricing,
+} from './pricing'
 
-export const USAGE_LABEL: Record<UsageItem, string> = {
-  sales_invoices: 'Faktury sprzedaży',
-  cost_invoices: 'Faktury kosztowe',
-  whatsapp_in: 'Wiadomości WhatsApp odebrane',
-  whatsapp_out: 'Wiadomości WhatsApp wysłane',
-  ai_tokens: 'Tokeny AI',
-}
-
-export const USAGE_UNIT: Record<UsageItem, string> = {
-  sales_invoices: 'szt.',
-  cost_invoices: 'szt.',
-  whatsapp_in: 'szt.',
-  whatsapp_out: 'szt.',
-  ai_tokens: 'tys. tokenów',
-}
-
-export interface UsagePricing {
-  sales_invoice_price: number
-  cost_invoice_price: number
-  whatsapp_in_price: number
-  whatsapp_out_price: number
-  ai_1k_tokens_price: number
-}
-
-export const EMPTY_PRICING: UsagePricing = {
-  sales_invoice_price: 0,
-  cost_invoice_price: 0,
-  whatsapp_in_price: 0,
-  whatsapp_out_price: 0,
-  ai_1k_tokens_price: 0,
-}
-
-const PRICE_KEY: Record<UsageItem, keyof UsagePricing> = {
-  sales_invoices: 'sales_invoice_price',
-  cost_invoices: 'cost_invoice_price',
-  whatsapp_in: 'whatsapp_in_price',
-  whatsapp_out: 'whatsapp_out_price',
-  ai_tokens: 'ai_1k_tokens_price',
-}
+export * from './pricing'
 
 export interface UsageCounts {
+  subscription: number // 1 = firma aktywna w tym miesiącu (nie demo)
   sales_invoices: number
+  ksef_invoices: number
   cost_invoices: number
   whatsapp_in: number
   whatsapp_out: number
+  whatsapp_notification: number
+  whatsapp_marketing: number
   ai_input_tokens: number
   ai_output_tokens: number
   ai_tokens: number
+  storage_bytes: number
 }
 
 export interface Period {
@@ -135,10 +110,60 @@ async function sumTokens(table: 'ai_assistant_usage' | 'ai_token_usage', company
   return { input, output }
 }
 
+const missingTable = (m: string) => /does not exist|Could not find the (table|function)|schema cache/i.test(m)
+
+/** Wiadomości wychodzące: w rozmowie (darmowe u Meta w oknie 24 h) albo płatne szablony wg kategorii. */
+async function countOutgoing(companyId: string, p: Period) {
+  const supabase = createServiceRoleClient()
+  const base = () =>
+    supabase
+      .from('whatsapp_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .eq('direction', 'outgoing')
+      .gte('created_at', p.from)
+      .lt('created_at', p.to)
+  const [all, notification, marketing] = await Promise.all([
+    count(base()),
+    count(base().eq('raw_payload->>wa_category', 'utility')),
+    count(base().eq('raw_payload->>wa_category', 'marketing')),
+  ])
+  return { conversation: Math.max(0, all - notification - marketing), notification, marketing }
+}
+
+/** Bajty dokumentów firmy (XML z KSeF, „Moje dokumenty”, załączniki) dodanych przed końcem okresu. */
+async function storageBytes(companyId: string, p: Period): Promise<number> {
+  const { data, error } = await createServiceRoleClient().rpc('company_storage_bytes', {
+    p_company: companyId,
+    p_until: `${p.to}T00:00:00Z`,
+  })
+  if (error) {
+    if (missingTable(error.message)) return 0
+    throw new Error(error.message)
+  }
+  return Number(data ?? 0)
+}
+
+/** Abonament: firma istniejąca przed końcem okresu, nieusunięta przed jego początkiem, nie konto demo. */
+async function subscriptionQuantity(companyId: string, p: Period): Promise<number> {
+  const { data, error } = await createServiceRoleClient()
+    .from('companies')
+    .select('created_at, deleted_at, is_demo, status')
+    .eq('id', companyId)
+    .maybeSingle()
+  if (error || !data) return 0
+  if (data.is_demo) return 0
+  if (data.status && data.status !== 'active') return 0
+  if (data.created_at && String(data.created_at).slice(0, 10) >= p.to) return 0
+  if (data.deleted_at && String(data.deleted_at).slice(0, 10) < p.from) return 0
+  return 1
+}
+
 export async function getUsage(companyId: string, month: string): Promise<UsageCounts> {
   const supabase = createServiceRoleClient()
   const p = periodOf(month)
-  const [sales, cost, waIn, waOut, si, other] = await Promise.all([
+  const [subscription, sales, ksef, ocr, waIn, waOut, si, other, storage] = await Promise.all([
+    subscriptionQuantity(companyId, p),
     count(
       supabase
         .from('sales_invoices')
@@ -160,11 +185,12 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .lt('issue_date', p.to),
     ),
     count(
+      // faktury kosztowe i paragony spoza KSeF, odczytane przez AI (zdjęcie / PDF z WhatsApp lub „Moje dokumenty”)
       supabase
-        .from('whatsapp_messages')
+        .from('documents')
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
-        .eq('direction', 'incoming')
+        .in('document_type', ['invoice', 'cost_invoice', 'receipt'])
         .gte('created_at', p.from)
         .lt('created_at', p.to),
     ),
@@ -173,23 +199,30 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .from('whatsapp_messages')
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
-        .eq('direction', 'outgoing')
+        .eq('direction', 'incoming')
         .gte('created_at', p.from)
         .lt('created_at', p.to),
     ),
+    countOutgoing(companyId, p),
     sumTokens('ai_assistant_usage', companyId, p),
     sumTokens('ai_token_usage', companyId, p),
+    storageBytes(companyId, p),
   ])
   const ai_input_tokens = si.input + other.input
   const ai_output_tokens = si.output + other.output
   return {
+    subscription,
     sales_invoices: sales,
-    cost_invoices: cost,
+    ksef_invoices: ksef,
+    cost_invoices: ocr,
     whatsapp_in: waIn,
-    whatsapp_out: waOut,
+    whatsapp_out: waOut.conversation,
+    whatsapp_notification: waOut.notification,
+    whatsapp_marketing: waOut.marketing,
     ai_input_tokens,
     ai_output_tokens,
     ai_tokens: ai_input_tokens + ai_output_tokens,
+    storage_bytes: storage,
   }
 }
 
@@ -213,9 +246,15 @@ export interface UsageLine {
   unit_price: number
 }
 
-/** Ilość do faktury: tokeny w tysiącach (zaokrąglone w górę do pełnego tysiąca), reszta w sztukach. */
+const GB = 1024 ** 3
+
+/**
+ * Ilość do faktury: tokeny w tysiącach (w górę do pełnego tysiąca), przechowywanie w GB
+ * (w górę do 0,01 GB), abonament 0/1, reszta w sztukach.
+ */
 export function usageQuantity(item: UsageItem, u: UsageCounts): number {
   if (item === 'ai_tokens') return Math.ceil(u.ai_tokens / 1000)
+  if (item === 'storage_gb') return u.storage_bytes > 0 ? Math.ceil((u.storage_bytes / GB) * 100) / 100 : 0
   return u[item]
 }
 

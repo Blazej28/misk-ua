@@ -18,7 +18,7 @@ import {
   type CostModel,
   type Volumes,
 } from '@/lib/billing/cost-model'
-import type { UsagePricing } from '@/lib/billing/usage'
+import type { UsagePricing } from '@/lib/billing/pricing'
 
 type ScalarKey = Exclude<keyof CostModel, 'weights'>
 type Form = Record<ScalarKey, string> & { weights: Record<CostItem, string> }
@@ -77,7 +77,7 @@ const qty = (n: number) => n.toLocaleString('pl-PL')
  * Kalkulator cennika zużycia (superadmin): z kosztów aplikacji liczy podstawę i ceny pozycji.
  * Nie zmienia cennika sam — „Wstaw do cennika” tylko wypełnia formularz powyżej.
  */
-export function CostCalculator({ onApply }: { onApply: (p: UsagePricing) => void }) {
+export function CostCalculator({ onApply }: { onApply: (p: Partial<UsagePricing>) => void }) {
   const [form, setForm] = useState<Form | null>(null)
   const [volumes, setVolumes] = useState<Record<CostItem, string> | null>(null)
   const [days, setDays] = useState(90)
