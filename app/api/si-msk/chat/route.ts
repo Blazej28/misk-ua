@@ -7,6 +7,10 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
+import { moduleDataTool } from '@/lib/si-msk/modules'
+import { siModulesFor } from '@/lib/si-msk/modules-core'
+import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
+import { normalizeText } from '@/lib/intent-matcher'
 import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
@@ -85,10 +89,12 @@ export async function POST(request: NextRequest) {
   const sections = siSectionsFor(access.role, access.permissions, access.isSuperAdmin)
   const data = await buildCompanyData(supabase, companyId!, access.user.id, sections)
   const started = Date.now()
-  const invoiceTool = access.isSuperAdmin || access.permissions.includes('invoices')
+  const invoiceTool = (access.isSuperAdmin || access.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
+  const modules = siModulesFor(access.role, access.permissions, access.isSuperAdmin)
   const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
   const nip = invoiceTool ? ((await supabase.from('companies').select('nip').eq('id', companyId!).maybeSingle()).data?.nip as string | null | undefined) ?? null : null
   const tools = {
+    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing) } : {}),
     ...(sections.includes('costs')
       ? { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }
       : {}),
@@ -113,6 +119,7 @@ export async function POST(request: NextRequest) {
     dataBlock: data.block,
     purchaseTool: sections.includes('costs'),
     invoiceTool,
+    modules,
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
   })
 

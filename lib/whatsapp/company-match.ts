@@ -1,0 +1,41 @@
+/**
+ * Rozpoznanie firmy wymienionej w wiadomości („polisy w Fachowcach”, „kadry w Dopieszczaniu”).
+ * Porównujemy rdzenie słów (polska odmiana: fachowcy / fachowcach, dopieszczanie / dopieszczaniu)
+ * i pomijamy słowa formy prawnej („spółka”, „ograniczoną”…), które pasowałyby do każdej spółki.
+ */
+
+const STOP = new Set([
+  'spolka', 'spolki', 'spolce', 'ograniczona', 'ograniczonej', 'odpowiedzialnoscia', 'odpowiedzialnosci', 'jawna', 'komandytowa',
+  'akcyjna', 'cywilna', 'firma', 'firmy', 'firmie', 'zoo', 'sp', 'oo', 'z', 'i', 'w', 'na', 'dla', 'grupa', 'group', 'polska', 'poland',
+  'uslugi', 'handel', 'przedsiebiorstwo', 'zaklad',
+])
+
+export function plainWords(s: string): string[] {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ł/g, 'l')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+}
+
+/** Rdzeń słowa: bez ostatnich 2 liter (min. 5 znaków), żeby złapać odmianę. */
+const stem = (w: string) => (w.length >= 7 ? w.slice(0, w.length - 2) : w.length >= 5 ? w.slice(0, w.length - 1) : w)
+
+export function matchCompanyInText<T extends { id: string; name: string }>(message: string, companies: T[]): T | null {
+  if (!message || !companies.length) return null
+  const words = plainWords(message)
+  let best: { c: T; score: number } | null = null
+  for (const c of companies) {
+    const key = plainWords(c.name).filter(w => w.length >= 4 && !STOP.has(w))
+    let score = 0
+    for (const k of key) {
+      const st = stem(k)
+      if (words.some(w => w === k || (st.length >= 4 && w.startsWith(st) && w.length <= k.length + 3))) score++
+    }
+    if (score > 0 && (!best || score > best.score)) best = { c, score }
+    else if (score > 0 && best && score === best.score) best = { c: best.c, score: best.score + 0.001 } // remis: pierwsza z listy
+  }
+  return best?.c ?? null
+}

@@ -4,7 +4,7 @@
  */
 
 import { strongestMembership } from '@/lib/auth/company-access'
-import { effectivePermissions, type Permission } from '@/lib/team'
+import { effectivePermissions, roleLabel, type Permission } from '@/lib/team'
 import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from '@/lib/whatsapp/router'
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
@@ -12,6 +12,7 @@ import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
 import { isLineQuestion } from '@/lib/si-msk/line-search-core'
+import { matchCompanyInText } from '@/lib/whatsapp/company-match'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
@@ -267,7 +268,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
         ? `Przygotowuje szkic faktury w firmie ${m.name}, za chwile wysle podsumowanie do zatwierdzenia.`
         : `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
       background = async () => {
-        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber })
+        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber, companies: u.companies.map(c => ({ name: c.name, role: roleLabel(c.role) })) })
         if (!r.ok) siMeta.failed = r.error
         if (r.ok) {
           siMeta.tools = r.tools
@@ -922,26 +923,8 @@ function matchCompanyFromMessage(
   message: string,
   companies: { id: string; name: string; role: string }[]
 ): { id: string; name: string } | null {
-  if (!message) return null
-  
-  const lowerMessage = message.toLowerCase()
-  
-  for (const company of companies) {
-    const companyNameLower = company.name.toLowerCase()
-    
-    if (lowerMessage.includes(companyNameLower)) {
-      return { id: company.id, name: company.name }
-    }
-    
-    const words = companyNameLower.split(/\s+/)
-    for (const word of words) {
-      if (word.length >= 4 && lowerMessage.includes(word)) {
-        return { id: company.id, name: company.name }
-      }
-    }
-  }
-  
-  return null
+  const c = matchCompanyInText(message, companies)
+  return c ? { id: c.id, name: c.name } : null
 }
 
 /**

@@ -4,9 +4,13 @@ import { purchaseTool } from '@/lib/si-msk/purchases'
 import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
-import { ACCOUNTANT_HINT, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
+import { ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
 import { conversationMessages, type ChatTurn } from '@/lib/si-msk/conversation'
+import { moduleDataTool } from '@/lib/si-msk/modules'
+import { siModulesFor } from '@/lib/si-msk/modules-core'
+import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
+import { normalizeText } from '@/lib/intent-matcher'
 import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
 
 /**
@@ -26,6 +30,8 @@ export async function askSiMsk(opts: {
   history?: ChatTurn[]
   /** Numer WhatsApp – szkic faktury z prośby czeka wtedy na „TAK” w tej rozmowie */
   phone?: string | null
+  /** Wszystkie firmy tej osoby (z rolą) – żeby MiSKA umiała je wymienić i podpowiedzieć przełączenie */
+  companies?: { name: string; role: string }[]
 }): Promise<{ ok: true; text: string; tools: string[]; invoiceId: string | null } | { ok: false; error: string }> {
   if (process.env.SI_MSK_DISABLED === '1') return { ok: false, error: 'MiSKA jest wyłączona' }
   if (!canUseSiMsk(opts.role, opts.isSuperAdmin)) return { ok: false, error: 'forbidden' }
@@ -53,9 +59,12 @@ export async function askSiMsk(opts: {
 
   const sections = siSectionsFor(opts.role, opts.permissions, opts.isSuperAdmin)
   const data = await buildCompanyData(supabase, opts.companyId, opts.userId, sections)
-  const invoiceTool = !!opts.isSuperAdmin || opts.permissions.includes('invoices')
+  // Szkic faktury tylko, gdy TA wiadomość prosi o fakturę – inaczej „Halo” po wcześniejszej prośbie tworzyło drugi szkic z historii
+  const invoiceTool = (!!opts.isSuperAdmin || opts.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
+  const modules = siModulesFor(opts.role, opts.permissions, opts.isSuperAdmin)
   const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
   const tools = {
+    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, opts.companyId, modules, data.missing) } : {}),
     ...(sections.includes('costs')
       ? { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }
       : {}),
@@ -81,10 +90,14 @@ export async function askSiMsk(opts: {
       dataBlock: data.block,
       purchaseTool: sections.includes('costs'),
       invoiceTool,
+      modules,
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
     (opts.channel === 'whatsapp'
       ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*.'
+      : '') +
+    (opts.companies && opts.companies.length > 1
+      ? `\n\nTa osoba ma dostęp do ${opts.companies.length} firm: ${opts.companies.map(c => `${escapeData(c.name)} (${escapeData(c.role)})`).join('; ')}. Ta rozmowa i wszystkie dane powyżej dotyczą tylko firmy „${escapeData(data.companyName)}”. Gdy pyta o inną firmę albo o wszystkie naraz, wymień jej firmy i napisz, że wystarczy podać nazwę firmy w pytaniu (np. „polisy w ${escapeData(opts.companies.find(c => c.name !== data.companyName)?.name.split(' ')[0] ?? 'Firma')}”) – odpowiesz wtedy z danych tamtej firmy, w zakresie jej uprawnień w tamtej firmie.`
       : '') +
     (opts.history?.length
       ? '\n\nPrzed pytaniem masz ostatnie wiadomości tej rozmowy. Pytania nawiązujące („a za wrzesień?”, „czy ten protokół…”) odnoś do nich. Wiadomości w nawiasach kwadratowych opisują pliki wysłane przez użytkownika.'

@@ -1,0 +1,34 @@
+import { canView, type Permission } from '@/lib/team'
+
+/**
+ * Moduły aplikacji, które MiSKA może odczytać narzędziem dane_modulu (WhatsApp i czat w aplikacji).
+ * Każdy moduł jest dostępny tylko wtedy, gdy rola widzi go w aplikacji (te same zasady co menu i API).
+ */
+export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania'] as const
+export type SiModule = (typeof SI_MODULES)[number]
+
+export const SI_MODULE_LABELS: Record<SiModule, string> = {
+  polisy: 'Polisy ubezpieczeniowe (zakres, ubezpieczyciel, okres, składki, najbliższa płatność)',
+  pojazdy: 'Pojazdy firmowe (rejestracja, marka, kierowca, przegląd, wymiana oleju, polisy auta)',
+  projekty: 'Projekty / budowy (zleceniodawca, umowa, daty, sprzedaż i zakupy na projekt)',
+  naleznosci: 'Należności: niezapłacone faktury sprzedaży (kto zalega, ile, termin)',
+  zobowiazania: 'Zobowiązania: niezapłacone faktury zakupowe (komu, ile, termin)',
+}
+
+/** Moduły aplikacji (włączane w ustawieniach firmy), od których zależy dany moduł MiSKI. */
+export const SI_MODULE_APP_KEY: Partial<Record<SiModule, 'insurance' | 'vehicles' | 'projects'>> = {
+  polisy: 'insurance',
+  pojazdy: 'vehicles',
+  projekty: 'projects',
+}
+
+export function siModulesFor(role: string | null, permissions: readonly Permission[], isSuperAdmin = false): SiModule[] {
+  if (isSuperAdmin) return [...SI_MODULES]
+  const out: SiModule[] = []
+  if (canView(role, permissions, 'finance')) out.push('polisy')
+  if (canView(role, permissions, 'documents')) out.push('pojazdy')
+  if (canView(role, permissions, 'invoices') || canView(role, permissions, 'documents') || canView(role, permissions, 'reports')) out.push('projekty')
+  if (canView(role, permissions, 'invoices')) out.push('naleznosci')
+  if (canView(role, permissions, 'documents')) out.push('zobowiazania')
+  return out
+}
