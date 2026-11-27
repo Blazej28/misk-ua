@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
+import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companyBasics, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
@@ -55,6 +56,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select('id, status')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Protokół jest już zatwierdzony, nie można go zmienić' }, { status: 409 })
+  if (body.submit === true)
+    after(() =>
+      notifyProtocolSubmitted({
+        companyId: p.company_id,
+        protocolId: p.id,
+        number: p.number,
+        writerName: a.writer.name,
+        site: merged.site,
+        clientName: merged.client_name,
+        netTotal: Number(merged.net_total ?? 0),
+        // Ponowne wysłanie (po odesłaniu do poprawy albo z poprawkami) to „poprawiony protokół”
+        corrected: p.status !== 'draft',
+      }),
+    )
   return NextResponse.json({ ok: true, status: data[0].status })
 }
 

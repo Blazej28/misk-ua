@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
+import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
 import { insertSiteProtocol, requireWriter, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
@@ -34,5 +35,18 @@ export async function POST(request: NextRequest) {
     submitted_at: submit ? now : null,
   })
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
+  if (submit)
+    after(() =>
+      notifyProtocolSubmitted({
+        companyId: companyId!,
+        protocolId: r.id,
+        number: r.number,
+        writerName: w.writer.name,
+        site: (fields.site as string | null) ?? null,
+        clientName: (fields.client_name as string | null) ?? null,
+        netTotal: Number(fields.net_total ?? 0),
+        corrected: false,
+      }),
+    )
   return NextResponse.json(r)
 }

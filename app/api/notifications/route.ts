@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { canView, type ViewArea } from '@/lib/team'
+import { getsProtocolNotice, SITE_PROTOCOL_NOTIFICATION } from '@/lib/invoicing/site-protocol-notify-core'
 
 // Obszar, którego dotyczy powiadomienie danego typu; nieznane typy traktujemy jak księgowe
 const NOTIFICATION_AREA: Record<string, ViewArea> = {
@@ -16,6 +17,9 @@ const NOTIFICATION_AREA: Record<string, ViewArea> = {
   medical_reminder: 'hr',
 }
 const areaOf = (type: string | null | undefined): ViewArea => NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
+// Nowy protokół od protokolanta: wszyscy w firmie poza Kadrami i księgowymi
+const visibleFor = (role: string | null, permissions: Parameters<typeof canView>[1], type: string | null | undefined) =>
+  type === SITE_PROTOCOL_NOTIFICATION ? getsProtocolNotice(role) : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type))
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
 // Pobiera powiadomienia dla użytkownika/firmy (z filtrowaniem czy powiadomienie jest dla niego)
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
     // Tylko powiadomienia z obszarów, do których osoba ma dostęp (np. rola Kadry nie dostaje księgowych)
-    const visible = (rows ?? []).filter(n => canView(myRole, __g.access.permissions, areaOf(n.type)))
+    const visible = (rows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type))
     const notifications = visible.slice(0, 50)
 
     // Policz nieprzeczytane
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest) {
     }
 
     const { data: unreadRows } = await unreadQuery
-    const unreadCount = (unreadRows ?? []).filter(n => canView(myRole, __g.access.permissions, areaOf(n.type))).length
+    const unreadCount = (unreadRows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type)).length
 
     return NextResponse.json({
       notifications,
