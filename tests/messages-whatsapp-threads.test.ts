@@ -43,13 +43,14 @@ describe('groupWhatsAppThreads', () => {
     expect(t[0].last_message).toEqual({ body: 'Odpowiedź MiSKI', sender: 'MiSKA' })
   })
 
-  it('właściciel / księgowa widzi rozmowy wszystkich', () => {
+  it('superadmin widzi rozmowy wszystkich', () => {
     const t = groupWhatsAppThreads(rows, mine, true)
     expect(t.map(x => x.subject)).toEqual(['WhatsApp: moja rozmowa z MiSKA', 'WhatsApp: Maritsa z MiSKA'])
   })
 
   it('role', () => {
-    expect(canSeeAllWhatsApp('accountant', false)).toBe(true)
+    expect(canSeeAllWhatsApp('accountant', false)).toBe(false)
+    expect(canSeeAllWhatsApp('company_owner', false)).toBe(false)
     expect(canSeeAllWhatsApp('viewer', false)).toBe(false)
     expect(canSeeAllWhatsApp(null, true)).toBe(true)
   })

@@ -3,8 +3,8 @@ import { normalizePhone, phoneVariants } from "@/lib/phone";
 
 /**
  * Rozmowy WhatsApp z MiSKA pokazywane w zakładce Wiadomości (tylko do odczytu).
- * Jedna rozmowa = jeden numer telefonu w danej firmie. Każdy widzi swoją rozmowę;
- * właściciel, administrator, księgowa i superadmin widzą rozmowy wszystkich osób z firmy.
+ * Jedna rozmowa = jeden numer telefonu w danej firmie. Każdy widzi tylko swoją rozmowę;
+ * rozmowy wszystkich osób widzi wyłącznie superadmin.
  */
 
 export const WA_THREAD_PREFIX = "wa_";
@@ -21,13 +21,9 @@ export function phoneFromWaThreadId(id: string): string | null {
   return isWaThreadId(id) ? `+${id.slice(WA_THREAD_PREFIX.length)}` : null;
 }
 
-const SEE_ALL_ROLES = new Set(["company_owner", "company_admin", "accountant"]);
-
-export function canSeeAllWhatsApp(
-  role: string | null,
-  isSuperAdmin: boolean,
-): boolean {
-  return isSuperAdmin || (!!role && SEE_ALL_ROLES.has(role));
+/** Cudze rozmowy z MiSKA widzi tylko superadmin (każdy inny widzi tylko swoją). */
+export function canSeeAllWhatsApp(_role: string | null, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin
 }
 
 export interface WaRow {

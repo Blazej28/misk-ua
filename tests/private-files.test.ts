@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server'
 // Pliki klientów w prywatnym Blob: zapis access 'private', odczyt tylko przez /api/files z kontrolą dostępu
 const putCalls: { path: string; opts: Record<string, unknown> }[] = []
 let memberships: { user_id: string; company_id: string; role: string }[] = []
-let waRows: { company_id: string | null }[] = []
+let waRows: { company_id: string | null; user_phone?: string }[] = []
 let me: { id: string; role: string; email: string; name: string } | null = null
 
 vi.mock('@vercel/blob', () => ({
@@ -20,6 +20,7 @@ vi.mock('@vercel/blob', () => ({
   }),
 }))
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => me }))
+vi.mock('@/lib/whatsapp/visibility', () => ({ ownWhatsAppPhones: async () => ['+48111222333'] }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({
     from: (table: string) => {
@@ -89,15 +90,18 @@ describe('GET /api/files', () => {
   })
   it('plik WhatsApp: dostęp wg firmy wiadomości', async () => {
     me = { id: 'own', role: 'company_owner', email: 'o', name: 'o' }
-    waRows = [{ company_id: 'company-A' }]
+    waRows = [{ company_id: 'company-A', user_phone: '+48111222333' }]
     expect((await call('whatsapp/whatsapp-MM1-0-1.jpg')).status).toBe(200)
-    waRows = [{ company_id: 'company-B' }]
+    // cudza rozmowa w tej samej firmie: tylko superadmin
+    waRows = [{ company_id: 'company-A', user_phone: '+48999888777' }]
+    expect((await call('whatsapp/whatsapp-MM1-0-1.jpg')).status).toBe(403)
+    waRows = [{ company_id: 'company-B', user_phone: '+48111222333' }]
     expect((await call('whatsapp/whatsapp-MM1-0-1.jpg')).status).toBe(403)
     waRows = []
     expect((await call('whatsapp/whatsapp-MM1-0-1.jpg')).status).toBe(404)
   })
   it('plik WhatsApp bez przypisanej firmy: tylko superadministrator', async () => {
-    waRows = [{ company_id: null }]
+    waRows = [{ company_id: null, user_phone: '+48111222333' }]
     me = { id: 'own', role: 'company_owner', email: 'o', name: 'o' }
     expect((await call('whatsapp/x.jpg')).status).toBe(403)
     me = { id: 'sa', role: 'super_admin', email: 's', name: 's' }

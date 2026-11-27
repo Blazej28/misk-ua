@@ -5,6 +5,7 @@ import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { requireThreadMember } from '@/lib/messages/access'
 import { hasAdvisorAccess } from '@/lib/personal/access'
+import { ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,12 +53,16 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const url = fileRouteUrl(pathname)
     const { data: rows } = await supabase
       .from('whatsapp_messages')
-      .select('company_id')
+      .select('company_id, user_phone')
       .or(`stored_file_url.eq."${url}",media_url.eq."${url}"`)
       .limit(1)
     const msg = rows?.[0]
     if (!msg) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
     companyId = msg.company_id
+    // Plik z cudzej rozmowy WhatsApp widzi tylko superadmin
+    if (u.user.role !== 'super_admin' && !(await ownWhatsAppPhones(u.user.id)).includes(msg.user_phone ?? '')) {
+      return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
+    }
   }
 
   if (u.user.role !== 'super_admin') {
