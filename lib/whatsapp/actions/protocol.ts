@@ -91,7 +91,10 @@ export const protocolAction: WhatsAppAction = {
       reply: `📄 Mam protokół dla firmy ${ctx.company.name}. Odczytuję go i za chwilę wyślę szkic faktury do zatwierdzenia.`,
       background: async () => {
         try {
-          return await draftFromProtocolFile(ctx, file, { force: true })
+          const reply = await draftFromProtocolFile(ctx, file, { force: true })
+          if (reply && !/^[❓❌]/u.test(reply)) return reply
+          // Nie wyszła faktura: plik i tak trafia do Dokumentów, żeby nie został tylko w historii WhatsApp
+          return await keepAsDocument(ctx, file, reply)
         } catch (e) {
           console.error('[whatsapp/protocol]', (e as Error).message)
           return '❌ Nie udało się odczytać protokołu. Spróbuj ponownie albo dodaj fakturę w aplikacji.'
@@ -168,6 +171,18 @@ export const protocolReplyAction: WhatsAppAction = {
       },
     }
   },
+}
+
+async function keepAsDocument(ctx: WaContext, file: WaMedia, reply: string | null): Promise<string | null> {
+  if (!ctx.permissions.includes('documents')) return reply
+  try {
+    const { saveWhatsAppDocument } = await import('./document')
+    const saved = await saveWhatsAppDocument(ctx, file, 0, { skipProtocol: true })
+    return reply ? `${reply}\n\n${saved}` : saved
+  } catch (e) {
+    console.error('[whatsapp/protocol] zapis w dokumentach:', (e as Error).message)
+    return reply
+  }
 }
 
 /** Dla akcji dokumentów: PDF / zdjęcie bez dopisku, które AI rozpoznało jako protokół odbioru. */

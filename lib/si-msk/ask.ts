@@ -6,6 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
+import { conversationMessages, type ChatTurn } from '@/lib/si-msk/conversation'
 
 /**
  * Jedno pytanie do MiSKI poza czatem w aplikacji (np. z WhatsApp).
@@ -20,6 +21,8 @@ export async function askSiMsk(opts: {
   isSuperAdmin?: boolean
   question: string
   channel?: string
+  /** Ostatnie wiadomości tej rozmowy (np. z WhatsApp), od najstarszej – żeby MiSKA rozumiała pytania nawiązujące. */
+  history?: ChatTurn[]
 }): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   if (process.env.SI_MSK_DISABLED === '1') return { ok: false, error: 'MiSKA jest wyłączona' }
   if (!canUseSiMsk(opts.role, opts.isSuperAdmin)) return { ok: false, error: 'forbidden' }
@@ -59,13 +62,16 @@ export async function askSiMsk(opts: {
     }) +
     (opts.channel === 'whatsapp'
       ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*.'
+      : '') +
+    (opts.history?.length
+      ? '\n\nPrzed pytaniem masz ostatnie wiadomości tej rozmowy. Pytania nawiązujące („a za wrzesień?”, „czy ten protokół…”) odnoś do nich. Wiadomości w nawiasach kwadratowych opisują pliki wysłane przez użytkownika.'
       : '')
 
   try {
     const result = await generateText({
       model: SI_MODEL,
       system,
-      messages: [{ role: 'user', content: question }],
+      messages: conversationMessages(opts.history ?? [], question),
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
       ...(sections.includes('costs')
         ? { tools: { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }, stopWhen: stepCountIs(4) }

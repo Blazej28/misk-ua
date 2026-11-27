@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
 
-import { companyScope, wantsAllCompanies } from '@/lib/whatsapp/incoming'
+import { companyScope, isFollowUpQuestion, wantsAllCompanies } from '@/lib/whatsapp/incoming'
 
 const A = { id: 'a', name: 'Alfa' }
 const B = { id: 'b', name: 'Beta' }
@@ -45,5 +45,19 @@ describe('isShortCompanyAnswer', () => {
   it('pytanie z nazwą firmy nie jest wyborem firmy', () => {
     expect(isShortCompanyAnswer('Podaj ile fachowcy mają przychodu za październik')).toBe(false)
     expect(isShortCompanyAnswer('Fachowcy ZUS?')).toBe(false)
+  })
+})
+
+describe('isFollowUpQuestion', () => {
+  it('rozpoznaje pytania nawiązujące', () => {
+    expect(isFollowUpQuestion('Czy protokół został zapisany w historii')).toBe(true)
+    expect(isFollowUpQuestion('a za wrzesień?')).toBe(true)
+    expect(isFollowUpQuestion('I w Fachowcach?')).toBe(true)
+    expect(isFollowUpQuestion('gdzie trafił ten paragon')).toBe(true)
+  })
+  it('nie łapie zwykłych pytań', () => {
+    expect(isFollowUpQuestion('Ile mam do zapłaty VAT?')).toBe(false)
+    expect(isFollowUpQuestion('Czy został mi ZUS do zapłaty')).toBe(false)
+    expect(isFollowUpQuestion('Jakie mam przychody za październik')).toBe(false)
   })
 })

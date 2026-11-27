@@ -9,6 +9,7 @@ import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
+import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
 import { isLineQuestion } from '@/lib/si-msk/line-search-core'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
@@ -223,7 +224,12 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
 
     // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
     // pytania o wydatki („ile wydaliśmy na toitoi w 2026”) zawsze liczy MiSKA na fakturach zakupowych
+    // Ciągłość rozmowy: ostatnie wiadomości z tego numeru (2 godziny) idą do MiSKI jako historia,
+    // a pytanie nawiązujące („a za wrzesień?”, „czy ten protokół…”) zawsze przejmuje MiSKA.
+    const history = user && membership ? await recentConversation(supabase, phoneNumber, savedMessage?.created_at ?? null) : []
+    const followUp = history.length > 0 && isFollowUpQuestion(body)
     const confident =
+      !followUp &&
       !isSpendingQuestion(body) &&
       !isLineQuestion(body) &&
       !!intentResult &&
@@ -237,7 +243,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       responseMessage = `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
       intentResult = { intentKey: 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
       background = async () => {
-        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp' })
+        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history })
         if (r.ok) return r.text
         if (r.error === 'forbidden') {
           return 'Pytania o dane firmy przez MiSKE sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
@@ -867,6 +873,45 @@ function matchCompanyFromMessage(
  * Update previous document with company
  */
 /** Krótka odpowiedź z wyborem firmy: sam numer albo kilka słów bez pytania. */
+const HISTORY_WINDOW_MS = 2 * 60 * 60 * 1000
+
+/** Ostatnie wiadomości rozmowy z tego numeru sprzed bieżącej wiadomości, jako historia dla MiSKI. */
+async function recentConversation(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  phone: string,
+  beforeIso: string | null,
+): Promise<ChatTurn[]> {
+  const before = beforeIso ?? new Date().toISOString()
+  const since = new Date(new Date(before).getTime() - HISTORY_WINDOW_MS).toISOString()
+  const { data, error } = await supabase
+    .from('whatsapp_messages')
+    .select('direction, body, media_content_type, num_media, created_at')
+    .in('user_phone', phoneVariants(phone))
+    .gte('created_at', since)
+    .lt('created_at', before)
+    .order('created_at', { ascending: false })
+    .limit(10)
+  if (error) {
+    console.error('[whatsapp] historia rozmowy:', error.code)
+    return []
+  }
+  return whatsappHistory(data ?? [])
+}
+
+/**
+ * Pytanie, które nawiązuje do wcześniejszej rozmowy i bez niej nie ma sensu:
+ * „a za wrzesień?”, „i w Fachowcach?”, „czy ten protokół został zapisany?”, „a to?”.
+ */
+export function isFollowUpQuestion(body: string): boolean {
+  const n = normalizeForRouter(body)
+  if (!n) return false
+  if (/^(a|i|oraz|no i|a co|a jak|a ile|a czy|a gdzie|a kiedy)\b/.test(n)) return true
+  if (/\b(ten|ta|to|tego|tej|tym|te|tych|tamten|powyzsz\w*|wczesniejsz\w*|poprzedni\w*|ostatni\w*|wyslan\w*)\s+(protokol|plik|dokument|zdjeci|paragon|faktur|pytani|odpowiedz|wiadomosc)/.test(n)) return true
+  if (/^(czy|gdzie|kiedy)\b.*\b(zapisal|zapisan|dodal|dodan|przypisal|przypisan|trafil|zostal (zapisan|dodan|przypisan|wyslan|zaksiegowan))/.test(n)) return true
+  if (/\b(jw|to samo|tak samo|jeszcze raz|dlaczego|czemu)\b/.test(n) && n.split(' ').length <= 6) return true
+  return false
+}
+
 export function isShortCompanyAnswer(body: string): boolean {
   const t = (body || '').trim()
   if (!t || t.includes('?')) return false

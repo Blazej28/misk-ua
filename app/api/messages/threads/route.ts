@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
+import { listWhatsAppThreads } from '@/lib/messages/whatsapp-threads'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { checkFiles, cleanText, companyMemberIds } from '@/lib/messages/access'
@@ -6,7 +8,17 @@ import { addMessage, filesFromForm, userNames } from '@/lib/messages/service'
 
 export const dynamic = 'force-dynamic'
 
-/** GET /api/messages/threads?companyId= – moje rozmowy w firmie (tylko te, w których uczestniczę). */
+async function whatsAppThreadsFor(companyId: string, access: { user: { id: string }; role: string | null; isSuperAdmin: boolean }) {
+  try {
+    if ((await companiesWithModuleDisabled([companyId], 'whatsapp')).has(companyId)) return []
+    return await listWhatsAppThreads({ companyId, userId: access.user.id, role: access.role, isSuperAdmin: access.isSuperAdmin })
+  } catch (e) {
+    console.error('[messages/threads] WhatsApp:', (e as Error).message)
+    return []
+  }
+}
+
+/** GET /api/messages/threads?companyId= – moje rozmowy w firmie (tylko te, w których uczestniczę), plus moje rozmowy z MiSKA na WhatsApp. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const g = await requireCompanyAccess(companyId)
@@ -24,7 +36,9 @@ export async function GET(request: NextRequest) {
   type Row = { thread_id: string; last_read_at: string | null; message_threads: { id: string; subject: string; created_by: string | null; last_message_at: string } }
   const rows = (mine ?? []) as unknown as Row[]
   const ids = rows.map(r => r.thread_id)
-  if (!ids.length) return NextResponse.json({ success: true, threads: [] }, { headers: { 'Cache-Control': 'no-store' } })
+  // Rozmowy z MiSKA na WhatsApp (tylko do odczytu) – na tej samej liście co wiadomości w aplikacji
+  const waThreads = await whatsAppThreadsFor(companyId!, g.access)
+  if (!ids.length) return NextResponse.json({ success: true, threads: waThreads }, { headers: { 'Cache-Control': 'no-store' } })
 
   const [{ data: members }, { data: lastMsgs }, { data: pendingAtt }, { data: mySigs }] = await Promise.all([
     supabase.from('message_thread_members').select('thread_id, user_id').in('thread_id', ids),
@@ -52,8 +66,8 @@ export async function GET(request: NextRequest) {
         to_sign: toSign,
       }
     })
-    .sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))
-  return NextResponse.json({ success: true, threads }, { headers: { 'Cache-Control': 'no-store' } })
+  const all = [...threads, ...waThreads].sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))
+  return NextResponse.json({ success: true, threads: all }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 /**

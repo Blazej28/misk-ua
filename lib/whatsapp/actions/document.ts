@@ -43,7 +43,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   }
 }
 
-async function saveOne(ctx: WaContext, m: WaMedia, index: number): Promise<string> {
+/** Zapisuje plik z WhatsApp w Dokumentach firmy (z odczytem AI). Zwraca linijkę odpowiedzi. */
+export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: number, opts: { skipProtocol?: boolean } = {}): Promise<string> {
   const companyId = ctx.company!.id
   const supabase = createServiceRoleClient()
   const bytes = m.bytes!
@@ -144,7 +145,7 @@ async function saveOne(ctx: WaContext, m: WaMedia, index: number): Promise<strin
   }
   if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') line += `\n⚠️ ${analysis.note}`
   // Protokół odbioru robót: od razu szkic faktury sprzedaży do zatwierdzenia
-  if (analysis.kind === 'protocol') {
+  if (analysis.kind === 'protocol' && !opts.skipProtocol) {
     const draft = await protocolFromDocument(ctx, m).catch(e => {
       console.error('[whatsapp/document] protokół:', (e as Error).message)
       return null
@@ -174,7 +175,7 @@ export const documentAction: WhatsAppAction = {
         const lines: string[] = []
         for (let i = 0; i < files.length; i++) {
           try {
-            lines.push(await saveOne(ctx, files[i], i))
+            lines.push(await saveWhatsAppDocument(ctx, files[i], i))
           } catch (e) {
             console.error('[whatsapp/document]', (e as Error).message)
             lines.push('❌ Nie udało się odczytać jednego z plików. Dodaj go w aplikacji.')

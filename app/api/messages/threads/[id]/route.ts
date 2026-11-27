@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireThreadMember } from '@/lib/messages/access'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { isWaThreadId, whatsAppThreadDetail } from '@/lib/messages/whatsapp-threads'
 import { attachmentUrl, userNames } from '@/lib/messages/service'
 import { roleLabel } from '@/lib/team'
 
@@ -9,6 +11,20 @@ export const dynamic = 'force-dynamic'
 /** GET /api/messages/threads/{id} – rozmowa z wiadomościami, plikami i podpisami (tylko dla uczestników). */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  // Rozmowa z MiSKA na WhatsApp: firma z parametru, dostęp jak do listy rozmów
+  if (isWaThreadId(id)) {
+    const g = await requireCompanyAccess(_request.nextUrl.searchParams.get('companyId'), { module: 'whatsapp' })
+    if (g.error) return g.error
+    const detail = await whatsAppThreadDetail({
+      id,
+      companyId: _request.nextUrl.searchParams.get('companyId')!,
+      userId: g.access.user.id,
+      role: g.access.role,
+      isSuperAdmin: g.access.isSuperAdmin,
+    })
+    if (!detail) return NextResponse.json({ success: false, error: 'Nie znaleziono rozmowy' }, { status: 404 })
+    return NextResponse.json({ success: true, ...detail }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   const g = await requireThreadMember(id)
   if (g.error) return g.error
   const { thread, access } = g

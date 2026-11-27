@@ -77,7 +77,7 @@ interface Message {
   reply_to?: { id: string; sender: string; body: string; files: string[] } | null
 }
 interface ThreadDetail {
-  thread: { id: string; subject: string }
+  thread: { id: string; subject: string; whatsapp?: boolean }
   participants: { id: string; name: string; roles: string[]; me: boolean }[]
   messages: Message[]
 }
@@ -162,7 +162,8 @@ export default function MessagesPage() {
   const loadDetail = useCallback(async (id: string, silent = false) => {
     if (!silent) setDetailLoading(true)
     try {
-      const r = await fetch(`/api/messages/threads/${id}`, { cache: 'no-store' })
+      // rozmowy z MiSKA na WhatsApp potrzebują firmy w adresie
+      const r = await fetch(`/api/messages/threads/${id}?companyId=${encodeURIComponent(companyId ?? '')}`, { cache: 'no-store' })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'Błąd')
       setDetail(d)
@@ -176,7 +177,7 @@ export default function MessagesPage() {
     } finally {
       if (!silent) setDetailLoading(false)
     }
-  }, [])
+  }, [companyId])
 
   useEffect(() => {
     setSelected(null)
@@ -451,7 +452,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
               className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted'} ${
                 flash === m.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
               }`}
-              onDoubleClick={() => startReply(m)}
+              onDoubleClick={() => !detail.thread.whatsapp && startReply(m)}
             >
               <div className={`mb-0.5 text-xs ${m.mine ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
                 {m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
@@ -480,6 +481,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
                 </div>
               )}
             </div>
+            {!detail.thread.whatsapp && (
             <button
               type="button"
               onClick={() => startReply(m)}
@@ -489,11 +491,17 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
             >
               <CornerUpLeft className="h-4 w-4" />
             </button>
+            )}
           </div>
         ))}
         <div ref={endRef} />
       </div>
 
+      {detail.thread.whatsapp ? (
+        <div className="border-t px-4 py-3 text-sm text-muted-foreground">
+          To rozmowa z MiSKA na WhatsApp. Pisz do MiSKI w WhatsApp, a wiadomości i wysłane pliki pojawią się tutaj.
+        </div>
+      ) : (
       <div className="space-y-2 border-t px-4 py-3">
         {replyTo && (
           <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
@@ -559,6 +567,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
           </Button>
         </div>
       </div>
+      )}
 
       <SignDialog attachment={signing} onClose={() => setSigning(null)} onDone={props.onChanged} />
     </Card>
