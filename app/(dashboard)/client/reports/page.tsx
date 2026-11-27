@@ -3,7 +3,7 @@
 import { ModuleOnly } from '@/components/modules/module-only'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { BarChart3, Building, FolderKanban, Loader2, PieChart, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
+import { BarChart3, Building, FolderKanban, Loader2, PieChart, Receipt, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -20,6 +20,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { spreadText } from '@/components/invoicing/cost-spread-ui'
 import type { SpreadMode } from '@/lib/reports/cost-spread'
 import { GroupInvoicesDialog, type DrillPart, type DrillTarget } from '@/components/reports/group-invoices-dialog'
+import { SalesReportView } from '@/components/reports/sales-report'
 
 interface Expenses {
   total: number
@@ -168,7 +169,7 @@ export default function ClientReportsPage() {
     if (q.get('zakres')) setScope(q.get('zakres')!)
     if (q.get('wg') === 'scope') setGroupBy('scope')
     const tb = q.get('tab')
-    if (tb === 'projects' || tb === 'overhead') setTab(tb)
+    if (tb === 'projects' || tb === 'overhead' || tb === 'sales') setTab(tb)
     const k = q.get('lista')
     if (k) {
       const part = q.get('czesc')
@@ -268,6 +269,27 @@ export default function ClientReportsPage() {
     [data],
   )
 
+  const periodControls = (
+    <>
+      <Select value={preset} onValueChange={v => choosePreset(v as Preset)}>
+        <SelectTrigger className="h-9 w-[12rem]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="month">Ten miesiąc</SelectItem>
+          <SelectItem value="prev_month">Poprzedni miesiąc</SelectItem>
+          <SelectItem value="year">Ten rok</SelectItem>
+          <SelectItem value="prev_year">Poprzedni rok</SelectItem>
+          <SelectItem value="last12">Ostatnie 12 miesięcy</SelectItem>
+          <SelectItem value="custom">Własny okres</SelectItem>
+        </SelectContent>
+      </Select>
+      <Input type="date" className="h-9 w-[10rem]" value={from} onChange={e => (setPreset('custom'), setFrom(e.target.value))} aria-label="Od" />
+      <span className="text-muted-foreground">–</span>
+      <Input type="date" className="h-9 w-[10rem]" value={to} onChange={e => (setPreset('custom'), setTo(e.target.value))} aria-label="Do" />
+    </>
+  )
+
   if (!activeCompany) return <div className="p-6 text-muted-foreground">Wybierz firmę.</div>
 
   return (
@@ -277,7 +299,7 @@ export default function ClientReportsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
             <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
           </h1>
-          <p className="mt-1 text-muted-foreground">Na co firma wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
+          <p className="mt-1 text-muted-foreground">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
         </div>
         <Button variant="outline" size="sm" asChild>
           <Link href="/settings/program#kategorie">
@@ -293,6 +315,9 @@ export default function ClientReportsPage() {
           <TabsTrigger value="expenses" className="gap-1.5">
             <PieChart className="h-4 w-4" /> Wydatki
           </TabsTrigger>
+          <TabsTrigger value="sales" className="gap-1.5">
+            <Receipt className="h-4 w-4" /> Sprzedaż
+          </TabsTrigger>
           <ModuleOnly module="projects">
             <TabsTrigger value="projects" className="gap-1.5">
               <FolderKanban className="h-4 w-4" /> Opłacalność projektów
@@ -303,25 +328,15 @@ export default function ClientReportsPage() {
           </TabsTrigger>
         </TabsList>
 
+        {/* ---------------- Sprzedaż według kontrahentów i rodzaju ---------------- */}
+        <TabsContent value="sales" className="min-w-0">
+          {tab === 'sales' && <SalesReportView companyId={activeCompany.id} from={from} to={to} controls={periodControls} />}
+        </TabsContent>
+
         {/* ---------------- Wydatki według kategorii ---------------- */}
         <TabsContent value="expenses" className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={preset} onValueChange={v => choosePreset(v as Preset)}>
-              <SelectTrigger className="h-9 w-[12rem]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="month">Ten miesiąc</SelectItem>
-                <SelectItem value="prev_month">Poprzedni miesiąc</SelectItem>
-                <SelectItem value="year">Ten rok</SelectItem>
-                <SelectItem value="prev_year">Poprzedni rok</SelectItem>
-                <SelectItem value="last12">Ostatnie 12 miesięcy</SelectItem>
-                <SelectItem value="custom">Własny okres</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input type="date" className="h-9 w-[10rem]" value={from} onChange={e => (setPreset('custom'), setFrom(e.target.value))} aria-label="Od" />
-            <span className="text-muted-foreground">–</span>
-            <Input type="date" className="h-9 w-[10rem]" value={to} onChange={e => (setPreset('custom'), setTo(e.target.value))} aria-label="Do" />
+            {periodControls}
             {scopeFilter}
             {hasScopes && (
               <Select value={groupBy} onValueChange={v => setGroupBy(v as 'category' | 'scope')}>
