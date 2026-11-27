@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { lineUnitNet, materialName, purchaseKey } from '@/lib/invoicing/purchase-materials'
 import { isWarehouseLine, warehouseCategory, warehouseUnit } from './classify'
+import { foodWarehouseCategory, isFoodBusiness, isFoodNonStock } from './classify-food'
 
 export const warehouseMissing = (m: string) => /warehouse_items|warehouse_moves|warehouse_scans/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
 export const WAREHOUSE_SQL_HINT = 'Uruchom w Supabase skrypt scripts/082-magazyn-z-faktur.sql'
@@ -181,6 +182,14 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
   const batch = todo.slice(0, limit)
 
   const v083 = await hasWarehouse083()
+  // sklep spożywczy / cukiernia / gastronomia (PKD): kategorie spożywcze zamiast budowlanych
+  const { data: comp } = await supabase.from('companies').select('pkd_main').eq('id', companyId).maybeSingle()
+  const food = isFoodBusiness((comp?.pkd_main as string | null) ?? null)
+  const categoryFor = (name: string) => {
+    if (!food) return { category: warehouseCategory(name) }
+    const category = foodWarehouseCategory(name)
+    return isFoodNonStock(category) ? { category, hidden: true } : { category }
+  }
   const { data: existing, error: ee } = await supabase.from('warehouse_items').select('id, item_key, last_purchase_at').eq('company_id', companyId).limit(20000)
   if (ee) throw new Error(ee.message)
   const itemByKey = new Map((existing ?? []).map(i => [i.item_key as string, { id: i.id as string, last: (i.last_purchase_at as string | null) ?? '' }]))
@@ -223,7 +232,7 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
             const { data: ins, error: ce } = await supabase
               .from('warehouse_items')
               .upsert(
-                { company_id: companyId, item_key: key, name: materialName(l.name), unit: warehouseUnit(l.unit), category: warehouseCategory(l.name) },
+                { company_id: companyId, item_key: key, name: materialName(l.name), unit: warehouseUnit(l.unit), ...categoryFor(l.name) },
                 { onConflict: 'company_id,item_key' },
               )
               .select('id')
