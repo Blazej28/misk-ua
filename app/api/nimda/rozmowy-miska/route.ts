@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
   const status = sp.get('status')
   if (status && STATUSES.includes(status)) q = q.eq('status', status)
   const company = sp.get('company')
-  if (company && /^[0-9a-f-]{36}$/i.test(company)) q = q.eq('company_id', company)
+  if (company && /^[A-Za-z0-9_-]{1,80}$/.test(company)) q = q.eq('company_id', company)
   const text = sp.get('q')?.trim()
   if (text) {
     const safe = text.replace(/[%,()*]/g, ' ').slice(0, 100)
