@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -45,7 +45,6 @@ export default function WarehousePage() {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
   const [onlyStock, setOnlyStock] = useState(false)
-  const [showHidden, setShowHidden] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [autoScanned, setAutoScanned] = useState<string | null>(null)
   const [issue, setIssue] = useState<WarehouseItem | null>(null)
@@ -119,7 +118,6 @@ export default function WarehousePage() {
   const categories = useMemo(() => [...new Set(items.map(i => i.category ?? 'Inne'))].sort((a, b) => a.localeCompare(b, 'pl')), [items])
   const shown = items.filter(
     i =>
-      (showHidden || !i.hidden) &&
       (!onlyStock || i.stock > 0) &&
       (cat === 'all' || (i.category ?? 'Inne') === cat) &&
       matchesSearch([i.name, i.category, i.material?.name], q),
@@ -129,7 +127,7 @@ export default function WarehousePage() {
     for (const i of shown) m.set(i.category ?? 'Inne', [...(m.get(i.category ?? 'Inne') ?? []), i])
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pl'))
   }, [shown])
-  const visible = items.filter(i => !i.hidden)
+  const visible = items
   const totalValue = visible.reduce((s, i) => s + Math.max(0, i.stock) * (i.last_price ?? 0), 0)
   const belowMin = visible.filter(i => i.min_qty != null && i.stock < i.min_qty).length
 
@@ -147,7 +145,7 @@ export default function WarehousePage() {
   }
   const mergeCandidates = merge
     ? items
-        .filter(i => i.id !== merge.id && i.unit === merge.unit && !i.hidden && matchesSearch([i.name, i.category, ...(i.aliases ?? [])], mergeQ))
+        .filter(i => i.id !== merge.id && i.unit === merge.unit && matchesSearch([i.name, i.category, ...(i.aliases ?? [])], mergeQ))
         .map(i => ({ ...i, score: nameSimilarity(merge.name, i.name) }))
         .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pl'))
         .slice(0, 60)
@@ -268,9 +266,6 @@ export default function WarehousePage() {
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Checkbox checked={onlyStock} onCheckedChange={v => setOnlyStock(!!v)} /> Tylko na stanie
             </label>
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox checked={showHidden} onCheckedChange={v => setShowHidden(!!v)} /> Pokaż ukryte
-            </label>
           </div>
 
           {grouped.length === 0 && <p className="text-sm text-muted-foreground">{scanning ? 'Przyjmuję pozycje z faktur…' : 'Brak pozycji.'}</p>}
@@ -293,7 +288,7 @@ export default function WarehousePage() {
                   {list.map(i => {
                     const low = i.stock < 0 || (i.min_qty != null && i.stock < i.min_qty)
                     return (
-                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]', i.hidden && 'opacity-60')}>
+                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]')}>
                         <div className="min-w-0">
                           <div className="break-words font-medium leading-snug">
                             <button
@@ -381,14 +376,6 @@ export default function WarehousePage() {
                           </Button>
                           <Button size="sm" variant="ghost" title="Ten sam produkt inaczej opisany: dołącz do innej pozycji" onClick={() => openMerge(i)}>
                             <Link2 className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title={i.hidden ? 'Pokaż na liście' : 'Ukryj (nie śledzimy tej pozycji)'}
-                            onClick={() => run({ action: 'update', item_id: i.id, hidden: !i.hidden }, i.hidden ? 'Pozycja znów na liście' : 'Pozycja ukryta')}
-                          >
-                            {i.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                           </Button>
                         </div>
                       </div>

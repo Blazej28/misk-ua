@@ -37,7 +37,7 @@ export async function createStocktake(companyId: string, userId: string, input: 
   const { data: open } = await supabase.from('warehouse_stocktakes').select('id').eq('company_id', companyId).eq('status', 'open').limit(1)
   if (open?.length) throw new Error('Podaj wynik otwartego remanentu albo go usuń, zanim zaczniesz nowy')
   const date = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : new Date().toISOString().slice(0, 10)
-  const items = (await loadWarehouse(companyId, date)).filter(i => !i.hidden)
+  const items = await loadWarehouse(companyId, date)
   if (!items.length) throw new Error('Nie znaleziono pozycji magazynu do spisania')
   const { data: st, error } = await supabase
     .from('warehouse_stocktakes')
