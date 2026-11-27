@@ -224,3 +224,14 @@ export function isAllowedMetaMediaUrl(url: string): boolean {
     return false
   }
 }
+
+/**
+ * Subskrypcja aplikacji na konto WhatsApp Business (WABA). Bez niej Meta nie wysyła
+ * webhooków z wiadomościami przychodzącymi ani statusami doręczenia.
+ */
+export async function metaWabaSubscription(method: 'GET' | 'POST', wabaId = process.env.META_WA_BUSINESS_ACCOUNT_ID): Promise<{ ok: boolean; status: number; data: unknown }> {
+  if (!wabaId || !/^\d+$/.test(wabaId)) return { ok: false, status: 400, data: { error: 'Brak poprawnego META_WA_BUSINESS_ACCOUNT_ID' } }
+  const res = await graph(`${wabaId}/subscribed_apps`, { method })
+  const data = await res.json().catch(() => ({}))
+  return { ok: res.ok, status: res.status, data }
+}
