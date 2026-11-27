@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useApp } from '@/lib/context'
+import { useModuleEnabled } from '@/lib/use-company-access'
 
 export interface ProjectFormValues {
   name: string
@@ -71,12 +73,18 @@ export function ProjectForm({
   onSubmit,
   onCancel,
   submitLabel = 'Zapisz',
+  companyId,
 }: {
   initial: ProjectFormValues
   onSubmit: (v: ProjectFormValues) => Promise<void>
   onCancel?: () => void
   submitLabel?: string
+  /** Firma projektu (do sprawdzenia, czy moduł kaucji jest włączony); domyślnie wybrana firma. */
+  companyId?: string | null
 }) {
+  const { activeCompany } = useApp()
+  // Moduł kaucji wyłączony: pola kaucji znikają, ale ich wartości zostają w formularzu i zapisują się bez zmian.
+  const retentionOn = useModuleEnabled(companyId ?? activeCompany?.id, 'retention')
   const [v, setV] = useState(initial)
   const [busy, setBusy] = useState(false)
   const set = (k: keyof ProjectFormValues) => (e: { target: { value: string } }) => setV(prev => ({ ...prev, [k]: e.target.value }))
@@ -111,10 +119,12 @@ export function ProjectForm({
         <Label>Numer umowy</Label>
         <Input value={v.contract_number} onChange={set('contract_number')} />
       </div>
-      <div className="space-y-1">
-        <Label>Kaucja gwarancyjna (% brutto)</Label>
-        <Input inputMode="decimal" value={v.retention_percent} onChange={set('retention_percent')} placeholder="np. 5" />
-      </div>
+      {retentionOn && (
+        <div className="space-y-1">
+          <Label>Kaucja gwarancyjna (% brutto)</Label>
+          <Input inputMode="decimal" value={v.retention_percent} onChange={set('retention_percent')} placeholder="np. 5" />
+        </div>
+      )}
       <div className="space-y-1">
         <Label>Data rozpoczęcia</Label>
         <Input type="date" value={v.start_date} onChange={set('start_date')} />
@@ -123,7 +133,7 @@ export function ProjectForm({
         <Label>Data zakończenia (odbioru)</Label>
         <Input type="date" value={v.end_date} onChange={set('end_date')} />
       </div>
-      <div className="space-y-1 sm:col-span-2">
+      {retentionOn && <div className="space-y-1 sm:col-span-2">
         <Label>Przypomnij o zwrocie kaucji po</Label>
         <div className="flex items-center gap-2">
           <Input className="w-20" type="number" min={0} value={v.reminder_years} onChange={set('reminder_years')} />
@@ -136,12 +146,12 @@ export function ProjectForm({
             ? `Termin zwrotu kaucji: ${due}. Przypomnienie przyjdzie 30 dni wcześniej.`
             : 'Ustaw datę zakończenia i okres, a aplikacja wyliczy termin zwrotu kaucji.'}
         </p>
-      </div>
+      </div>}
       <div className="space-y-1">
         <Label>Status</Label>
         <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={v.status} onChange={set('status')}>
           <option value="active">w trakcie</option>
-          <option value="finished">zakończony, kaucja do odebrania</option>
+          <option value="finished">{retentionOn ? 'zakończony, kaucja do odebrania' : 'zakończony'}</option>
           <option value="settled">zakończony, rozliczony</option>
         </select>
       </div>

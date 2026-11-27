@@ -20,6 +20,12 @@ export async function getCompanyModules(companyId: string): Promise<ModuleFlags>
   }
 }
 
+/** Czy moduł kaucji gwarancyjnych jest włączony (przy błędzie: tak, jak wszystkie moduły). */
+export async function retentionEnabled(companyId: string | null | undefined): Promise<boolean> {
+  if (!companyId) return true
+  return (await getCompanyModules(companyId)).retention
+}
+
 /** Komunikat błędu, gdy moduł jest w firmie wyłączony; null = można działać. */
 export async function moduleDisabledMessage(companyId: string, module: ModuleKey): Promise<string | null> {
   const flags = await getCompanyModules(companyId)

@@ -96,3 +96,32 @@ describe('moduły firmy – blokada na serwerze', () => {
     expect((await requireCompanyAccess('B', { module: 'projects' })).error).toBeUndefined()
   })
 })
+
+describe('moduł kaucji gwarancyjnych', () => {
+  it('jest na liście modułów i domyślnie włączony', async () => {
+    expect(MODULE_KEYS).toContain('retention')
+    expect(moduleFlags([]).retention).toBe(true)
+    db.companies.push({ id: 'D', disabled_modules: ['retention'] })
+    const { retentionEnabled } = await import('@/lib/modules/server')
+    expect(await retentionEnabled('D')).toBe(false)
+    expect(await retentionEnabled('B')).toBe(true)
+    expect(await retentionEnabled(null)).toBe(true)
+    expect([...(await companiesWithModuleDisabled(['B', 'D'], 'retention'))]).toEqual(['D'])
+  })
+  it('zatwierdzenie umowy bez modułu kaucji nie przenosi kaucji do projektu', async () => {
+    const { projectPatchFromContract } = await import('@/lib/invoicing/contracts')
+    const terms = {
+      retention_base: 'gross' as const,
+      retention_short_percent: 5,
+      retention_short_days: 30,
+      retention_long_percent: 5,
+      retention_long_months: 60,
+      deductions: [],
+      contract_number: 'U/1',
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const project = { contract_number: null } as any
+    expect(projectPatchFromContract(terms, project)).toMatchObject({ retention_percent: 10, reminder_years: 5, contract_number: 'U/1' })
+    expect(projectPatchFromContract(terms, project, false)).toEqual({ contract_number: 'U/1' })
+  })
+})

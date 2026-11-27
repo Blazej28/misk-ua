@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
 import { InvoicePaymentsPanel, paymentBadge } from './invoice-payments-panel'
 
@@ -68,6 +69,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<ArchivedInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const retentionOn = useModuleEnabled(companyId, 'retention')
   // Z listy sprzedaży: /invoices?tab=archive&q=<numer> otwiera tę fakturę
   const urlQ = useSearchParams().get('q') ?? ''
   const [q, setQ] = useState(urlQ)
@@ -138,7 +140,9 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
         <div>
           <h2 className="text-2xl font-bold">Archiwum faktur</h2>
           <p className="text-muted-foreground">
-            Faktury przeniesione z poprzedniego programu, z wpłatami i kaucjami. Nie są wysyłane do KSeF.
+            {retentionOn
+              ? 'Faktury przeniesione z poprzedniego programu, z wpłatami i kaucjami. Nie są wysyłane do KSeF.'
+              : 'Faktury przeniesione z poprzedniego programu, z wpłatami. Nie są wysyłane do KSeF.'}
           </p>
         </div>
       </div>
@@ -165,7 +169,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
           <SelectContent>
             <SelectItem value="all">Wszystkie</SelectItem>
             <SelectItem value="unpaid">Do zapłaty</SelectItem>
-            <SelectItem value="retention">Kaucje do odzyskania</SelectItem>
+            {retentionOn && <SelectItem value="retention">Kaucje do odzyskania</SelectItem>}
           </SelectContent>
         </Select>
         {rows.length > 0 && (

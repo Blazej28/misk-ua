@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
 import { ProjectSelect } from './project-select'
 import { InvoiceDeductions } from './invoice-deductions'
@@ -90,6 +91,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const [retMode, setRetMode] = useState<'pct' | 'amount'>('pct')
   const [retValue, setRetValue] = useState('')
   const [retDue, setRetDue] = useState('')
+  const retentionOn = useModuleEnabled(data?.invoice.company_id, 'retention')
 
   const load = useCallback(async () => {
     try {
@@ -134,6 +136,9 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const cur = inv.currency
   const badge = paymentBadge(inv.payment_status, s)
   const canPay = inv.status === 'issued'
+  // Moduł kaucji wyłączony: chowamy ustawianie kaucji. Faktura, która już ma kaucję, dalej ją pokazuje,
+  // żeby dało się ją rozliczyć (inaczej zniknęłaby kwota, której kontrahent jeszcze nie zapłacił).
+  const retentionUi = retentionOn || s.retention > 0
 
   const openAdd = (k: 'payment' | 'retention_release') => {
     setKind(k)
@@ -213,7 +218,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
                 <Plus className="mr-1 h-4 w-4" /> Dodaj wpłatę
               </Button>
             )}
-            {s.remainingNow === 0 && s.retentionHeld > 0 && (
+            {retentionUi && s.remainingNow === 0 && s.retentionHeld > 0 && (
               <Button size="sm" onClick={() => openAdd('retention_release')} disabled={!!busy}>
                 <ShieldCheck className="mr-1 h-4 w-4" /> Zwrot kaucji
               </Button>
@@ -222,15 +227,15 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 text-sm ${retentionUi ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <Stat label="Brutto" value={money(s.gross, cur)} />
         <Stat label="Zapłacono" value={money(s.paid, cur)} />
         <Stat label={s.retention > 0 ? 'Do zapłaty teraz' : 'Pozostało'} value={money(s.retention > 0 ? s.remainingNow : s.remaining, cur)} strong={s.remainingNow > 0} />
-        <Stat
+        {retentionUi && <Stat
           label="Kaucja zatrzymana"
           value={s.retention > 0 ? money(s.retentionHeld, cur) : '—'}
           hint={s.retention > 0 ? `z ${money(s.retention, cur)}${inv.retention_due_date ? ` · zwrot ${inv.retention_due_date}` : ''}` : undefined}
-        />
+        />}
       </div>
 
       {inv.project_id && source !== 'archive' && (
@@ -314,8 +319,8 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         <p className="text-sm text-muted-foreground">Brak zarejestrowanych wpłat.</p>
       )}
 
-      <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-        <div className="space-y-2">
+      {(retentionOn || source !== 'archive') && <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+        {retentionOn && <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium">Kaucja gwarancyjna</p>
             {!retEdit && (
@@ -373,7 +378,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {source !== 'archive' && <ModuleOnly module="projects">
           <div className="space-y-2">
@@ -399,11 +404,13 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
             <p className="text-xs text-muted-foreground">
               {projects.length === 0
                   ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
-                  : 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'}
+                  : retentionOn
+                    ? 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'
+                    : 'Projekt łączy kilka faktur w jedną paczkę.'}
             </p>
           </div>
         </ModuleOnly>}
-      </div>
+      </div>}
     </div>
   )
 }

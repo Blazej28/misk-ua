@@ -18,6 +18,11 @@ export const MODULES = [
     label: 'Projekty i zakresy',
     hint: 'Projekty, umowy, budżety i zakresy prac. Znika też pole „Projekt” i podział pozycji przy fakturach.',
   },
+  {
+    key: 'retention',
+    label: 'Kaucje gwarancyjne',
+    hint: 'Kaucje zatrzymywane przez zamawiającego, ich zwroty i przypomnienia o terminach. Faktury z już zapisaną kaucją dalej ją pokazują.',
+  },
   { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
   { key: 'offers', label: 'Oferty', hint: 'Oferty dla klientów z pozycjami z cennika usług, wydruk i faktura z oferty.' },
   {

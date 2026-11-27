@@ -19,6 +19,7 @@ import { takePendingImport } from '@/lib/import/pending-files'
 import { looksLikeRetention } from '@/lib/import/invoice-pdf'
 import { OnlyAppSetting } from './only-app-setting'
 import { RetentionPicker, invoiceKeyOf } from './import-retention'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis } from '@/lib/import/tabular'
 import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
 
@@ -92,6 +93,8 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   /** Faktury częściowo zapłacone: czy pozostała kwota to kaucja (klucz: numer|data) */
   const [retention, setRetention] = useState<Record<string, boolean>>({})
+  // Moduł kaucji wyłączony: reszta po wpłacie to zwykła niedopłata, bez pytania o kaucje.
+  const retentionOn = useModuleEnabled(companyId, 'retention')
   const [fileName, setFileName] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
@@ -173,7 +176,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
     const out: Array<[ImportDataset, unknown[]]> = []
     const invoices: ImportInvoice[] = parsed.invoices.map(inv =>
       inv.payment
-        ? { ...inv, payment: { ...inv.payment, retention_amount: retention[invoiceKeyOf(inv)] ? inv.payment.remaining : 0 } }
+        ? { ...inv, payment: { ...inv.payment, retention_amount: retentionOn && retention[invoiceKeyOf(inv)] ? inv.payment.remaining : 0 } }
         : inv,
     )
     if (invoices.length) out.push(['invoices', invoices])
@@ -181,7 +184,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
     if (parsed.contractors.length && (!contractorsFromInvoices || withContractors)) out.push(['contractors', parsed.contractors])
     if (parsed.products.length) out.push(['products', parsed.products])
     return out
-  }, [parsed, withContractors, retention])
+  }, [parsed, withContractors, retention, retentionOn])
 
   const changeDataset = (ds: ImportDataset) => {
     if (read?.kind !== 'table') return
@@ -458,7 +461,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
               <>
                 <PreviewInvoices parsed={parsed} />
                 <PaymentsOverview invoices={parsed.invoices} />
-                {parsed.invoices.some(i => i.payment && i.payment.paid_amount > 0 && i.payment.remaining > 0.005) && (
+                {retentionOn && parsed.invoices.some(i => i.payment && i.payment.paid_amount > 0 && i.payment.remaining > 0.005) && (
                   <RetentionPicker
                     invoices={parsed.invoices}
                     value={retention}

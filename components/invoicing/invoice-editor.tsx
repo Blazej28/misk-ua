@@ -168,6 +168,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [projectId, setProjectId] = useState('')
   // Moduł „Projekty” wyłączony w firmie: pole znika (zapisany projekt faktury zostaje bez zmian)
   const projectsOn = useModuleEnabled(companyId, 'projects')
+  const retentionOn = useModuleEnabled(companyId, 'retention')
   const [existing, setExisting] = useState<SalesInvoice | null>(null)
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
@@ -1281,10 +1282,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                     <Link href="/invoices?tab=projects" className="text-primary hover:underline">
                       Utwórz projekt
                     </Link>
-                    , żeby śledzić kaucje i zaległe płatności.
+                    {retentionOn ? ', żeby śledzić kaucje i zaległe płatności.' : ', żeby śledzić zaległe płatności.'}
                   </>
                 ) : (
-                  'Faktura trafi do projektu, a nazwa projektu do uwag. Kaucja liczy się wg procentu z projektu.'
+                  `Faktura trafi do projektu, a nazwa projektu do uwag.${retentionOn ? ' Kaucja liczy się wg procentu z projektu.' : ''}`
                 )}
               </p>
             </div>

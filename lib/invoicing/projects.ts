@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { retentionEnabled } from '@/lib/modules/server'
 import { groupLinesByInvoiceProject } from './line-allocations-core'
 import { addYearsMonths, paymentSummary, recalcPayments, tableFor, toTarget, TARGET_COLUMNS, type InvoiceRef, type PaymentTarget } from './payments'
 
@@ -188,7 +189,8 @@ export async function assignInvoiceToProject(ref: InvoiceRef, project: Project |
   const t = toTarget(ref.source, data)
   const update: Record<string, unknown> = { project_id: project?.id ?? null }
   if (project) {
-    if (t.retention_amount <= 0 && project.retention_percent) {
+    // Kaucja z procentu projektu tylko przy włączonym module kaucji.
+    if (t.retention_amount <= 0 && project.retention_percent && (await retentionEnabled(project.company_id))) {
       update.retention_amount = round2((t.gross * Number(project.retention_percent)) / 100)
     }
     if (project.retention_due_date) update.retention_due_date = project.retention_due_date

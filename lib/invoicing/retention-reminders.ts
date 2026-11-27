@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { projectInvoices, projectTotals, type Project } from './projects'
+import { companiesWithModuleDisabled } from '@/lib/modules/server'
 
 /** Ile dni przed terminem zwrotu kaucji wysyłamy przypomnienie. */
 export const RETENTION_REMINDER_DAYS_BEFORE = 30
@@ -21,7 +22,10 @@ export async function runRetentionReminders(deadline?: number) {
     .lte('retention_due_date', limit)
     .limit(200)
   if (error) throw new Error(error.message)
-  const projects = (data ?? []) as Project[]
+  // Firmy z wyłączonym modułem kaucji pomijamy bez oznaczania „wysłano”, więc po włączeniu przypomnienie przyjdzie.
+  const all = (data ?? []) as Project[]
+  const off = await companiesWithModuleDisabled([...new Set(all.map(p => p.company_id))], 'retention')
+  const projects = all.filter(p => !off.has(p.company_id))
   const invoices = await projectInvoices(projects.map(p => p.id))
   let sent = 0
   for (const p of projects) {
@@ -65,7 +69,8 @@ async function runShortRetentionReminders(deadline?: number) {
   // Brak tabeli (migracja 027 nieuruchomiona) nie może zatrzymać pozostałych przypomnień
   if (error) return { checked: 0, sent: 0 }
   let sent = 0
-  for (const c of data ?? []) {
+  const off = await companiesWithModuleDisabled([...new Set((data ?? []).map(c => c.company_id as string))], 'retention')
+  for (const c of (data ?? []).filter(c => !off.has(c.company_id as string))) {
     if (deadline && Date.now() > deadline) break
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const p = (Array.isArray(c.projects) ? c.projects[0] : c.projects) as any

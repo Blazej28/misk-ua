@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadTarget, parseRef, recalcPayments, tableFor } from '@/lib/invoicing/payments'
 import { assignInvoiceToProject, type Project } from '@/lib/invoicing/projects'
+import { moduleDisabledMessage } from '@/lib/modules/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,11 @@ export async function POST(request: NextRequest) {
   const g = await guardCompany(t.company_id, 'invoices')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
+  const setsRetention = ['retention_percent', 'retention_amount', 'retention_due_date'].some(k => k in body)
+  if (setsRetention) {
+    const off = await moduleDisabledMessage(t.company_id, 'retention')
+    if (off) return NextResponse.json({ error: off }, { status: 403 })
+  }
 
   try {
     if ('project_id' in body && ref.source !== 'archive') {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { intOrNull, normalizeTerms, retentionDueDates } from '@/lib/invoicing/contract-terms'
+import { retentionEnabled } from '@/lib/modules/server'
 import { CONTRACTS_BUCKET, projectPatchFromContract, toContract } from '@/lib/invoicing/contracts'
 import { projectFields, syncProjectDueDate, type Project } from '@/lib/invoicing/projects'
 import { cleanNip } from '@/lib/invoicing/validators'
@@ -77,7 +78,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const contract = toContract(data)
 
   if (contract.status === 'confirmed') {
-    const patch = projectPatchFromContract(contract, x.project)
+    const patch = projectPatchFromContract(contract, x.project, await retentionEnabled(x.project.company_id))
     if (Object.keys(patch).length) {
       const fields = projectFields({ ...x.project, ...patch })
       const dueChanged = fields.retention_due_date !== x.project.retention_due_date

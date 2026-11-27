@@ -11,6 +11,7 @@ import {
   type DeductionLine,
 } from './contract-terms'
 import type { Project } from './projects'
+import { companiesWithModuleDisabled, retentionEnabled } from '@/lib/modules/server'
 
 export const CONTRACTS_BUCKET = 'invoice-attachments'
 
@@ -79,6 +80,14 @@ export async function contractsForProjects(projectIds: string[]): Promise<Map<st
     const c = toContract(r)
     const cur = out.get(c.project_id)
     if (!cur || (cur.status !== 'confirmed' && c.status === 'confirmed')) out.set(c.project_id, c)
+  }
+  // Firma z wyłączonym modułem kaucji: umowa liczy się bez kaucji (tylko w pamięci, zapis w bazie zostaje
+  // i wraca po ponownym włączeniu modułu).
+  const off = await companiesWithModuleDisabled([...new Set([...out.values()].map(c => c.company_id))], 'retention')
+  if (off.size) {
+    for (const [k, c] of out) {
+      if (off.has(c.company_id)) out.set(k, { ...c, retention_short_percent: null, retention_long_percent: null })
+    }
   }
   return out
 }
@@ -199,7 +208,7 @@ export async function undoDeductions(t: PaymentTarget) {
   if (paymentIds.length) await supabase.from('sales_invoice_payments').delete().in('id', paymentIds)
   await supabase.from('invoice_deductions').delete().eq(refColumn(t.source), t.id)
   let retention = 0
-  if (t.project_id) {
+  if (t.project_id && (await retentionEnabled(t.company_id))) {
     const { data: p } = await supabase.from('projects').select('retention_percent').eq('id', t.project_id).maybeSingle()
     if (p?.retention_percent) retention = round2((t.gross * Number(p.retention_percent)) / 100)
   }
@@ -230,11 +239,11 @@ export async function autoApplyAfterPayment(ref: InvoiceRef, userId: string | nu
  * Przy zatwierdzeniu umowy: procent kaucji projektu = krótka + długa, przypomnienie o kaucji długoterminowej
  * po N miesiącach od zakończenia, termin zwrotu kaucji krótkoterminowej w umowie.
  */
-export function projectPatchFromContract(c: ContractTerms & { contract_number: string | null }, p: Project) {
+export function projectPatchFromContract(c: ContractTerms & { contract_number: string | null }, p: Project, retentionOn = true) {
   const pct = round2((c.retention_short_percent ?? 0) + (c.retention_long_percent ?? 0))
   const patch: Record<string, unknown> = {}
-  if (pct > 0) patch.retention_percent = pct
-  if (c.retention_long_months !== null && c.retention_long_months > 0) {
+  if (retentionOn && pct > 0) patch.retention_percent = pct
+  if (retentionOn && c.retention_long_months !== null && c.retention_long_months > 0) {
     patch.reminder_years = Math.floor(c.retention_long_months / 12)
     patch.reminder_months = c.retention_long_months % 12
   }

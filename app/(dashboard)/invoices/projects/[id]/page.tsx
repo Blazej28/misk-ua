@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/components/invoicing/api'
 import { money, paymentBadge } from '@/components/invoicing/invoice-payments-panel'
 import { ProjectForm, projectToForm } from '@/components/invoicing/project-form'
-import { PROJECT_STATUS } from '@/components/invoicing/projects-list'
+import { projectStatusLabel } from '@/components/invoicing/projects-list'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { ProjectContracts } from '@/components/invoicing/project-contracts'
 
 interface Summary {
@@ -74,6 +75,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
+  const retentionOn = useModuleEnabled(data?.project?.company_id, 'retention')
 
   const load = useCallback(async () => {
     try {
@@ -134,10 +136,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 'Bez danych zamawiającego'}
             </p>
             <div className="mt-1 flex flex-wrap gap-2">
-              <Badge variant="outline">{PROJECT_STATUS[p.status]}</Badge>
+              <Badge variant="outline">{projectStatusLabel(p.status, retentionOn)}</Badge>
               {p.end_date && <Badge variant="secondary">zakończenie {p.end_date}</Badge>}
-              {p.retention_due_date && <Badge variant="secondary">zwrot kaucji {p.retention_due_date}</Badge>}
-              {p.retention_percent && <Badge variant="secondary">kaucja {p.retention_percent}%</Badge>}
+              {retentionOn && p.retention_due_date && <Badge variant="secondary">zwrot kaucji {p.retention_due_date}</Badge>}
+              {retentionOn && p.retention_percent && <Badge variant="secondary">kaucja {p.retention_percent}%</Badge>}
             </div>
           </div>
         </div>
@@ -166,6 +168,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         <div className="rounded-lg border p-4">
           <ProjectForm
             initial={projectToForm(p)}
+            companyId={p.company_id}
             onCancel={() => setEditing(false)}
             onSubmit={async v => {
               try {
@@ -181,13 +184,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Stat
+      <div className={`grid gap-3 ${retentionOn ? 'sm:grid-cols-2' : ''}`}>
+        {retentionOn && <Stat
           label="Kaucja do zwrotu"
           value={money(t.retentionHeld)}
           hint={t.retention > 0 ? `z ${money(t.retention)} zatrzymanej${p.retention_due_date ? `, termin zwrotu ${p.retention_due_date}` : ''}` : 'brak kaucji'}
           tone="primary"
-        />
+        />}
         <Stat
           label="Zaległe płatności"
           value={money(t.overdue)}
@@ -212,7 +215,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         />
       </div>
 
-      <ProjectContracts projectId={id} endDate={p.end_date ?? null} onChanged={load} />
+      <ProjectContracts projectId={id} companyId={p.company_id} endDate={p.end_date ?? null} onChanged={load} />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
@@ -242,7 +245,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                   <th className="px-3 py-2 font-medium">Termin</th>
                   <th className="px-3 py-2 text-right font-medium">Brutto</th>
                   <th className="px-3 py-2 text-right font-medium">Zapłacono</th>
-                  <th className="px-3 py-2 text-right font-medium">Kaucja</th>
+                  {retentionOn && <th className="px-3 py-2 text-right font-medium">Kaucja</th>}
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th />
                 </tr>
@@ -267,9 +270,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.gross, i.currency)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(i.summary.paid, i.currency)}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                      {retentionOn && <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                         {i.summary.retention > 0 ? money(i.summary.retentionHeld, i.currency) : '—'}
-                      </td>
+                      </td>}
                       <td className="px-3 py-2">
                         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${b.className}`}>{b.label}</span>
                       </td>
@@ -293,8 +296,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Wpłaty (także częściowe), kaucję i protokół przerobowy dodajesz w karcie każdej faktury. Faktura dołączona do projektu z
-          ustawionym procentem kaucji dostaje kaucję wyliczoną automatycznie.
+          {retentionOn
+            ? 'Wpłaty (także częściowe), kaucję i protokół przerobowy dodajesz w karcie każdej faktury. Faktura dołączona do projektu z ustawionym procentem kaucji dostaje kaucję wyliczoną automatycznie.'
+            : 'Wpłaty (także częściowe) i protokół przerobowy dodajesz w karcie każdej faktury.'}
         </p>
       </div>
 

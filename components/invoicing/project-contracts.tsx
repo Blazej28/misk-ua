@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { createClient } from '@/lib/supabase/client'
 import { expectedDeductions, normalizeTerms, retentionDueDates, sumLines } from '@/lib/invoicing/contract-terms'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
 import { money } from './invoice-payments-panel'
 
@@ -90,7 +91,18 @@ const AI_BADGE: Record<string, { label: string; className: string } | null> = {
 const monthsLabel = (m: number) => (m % 12 === 0 ? `${m / 12} ${m / 12 === 1 ? 'rok' : m / 12 < 5 ? 'lata' : 'lat'}` : `${m} mies.`)
 
 /** Umowa z kontrahentem w karcie projektu: PDF czytany przez AI, warunki kaucji i potrąceń do zatwierdzenia. */
-export function ProjectContracts({ projectId, endDate, onChanged }: { projectId: string; endDate: string | null; onChanged?: () => void }) {
+export function ProjectContracts({
+  projectId,
+  companyId,
+  endDate,
+  onChanged,
+}: {
+  projectId: string
+  companyId?: string | null
+  endDate: string | null
+  onChanged?: () => void
+}) {
+  const retentionOn = useModuleEnabled(companyId, 'retention')
   const [contracts, setContracts] = useState<Contract[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -185,7 +197,9 @@ export function ProjectContracts({ projectId, endDate, onChanged }: { projectId:
         </p>
       ) : contracts.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Wgraj umowę, a AI odczyta z niej kaucję krótkoterminową (należyte wykonanie), długoterminową (rękojmia) i potrącenia za koszty budowy.
+          {retentionOn
+            ? 'Wgraj umowę, a AI odczyta z niej kaucję krótkoterminową (należyte wykonanie), długoterminową (rękojmia) i potrącenia za koszty budowy.'
+            : 'Wgraj umowę, a AI odczyta z niej potrącenia za koszty budowy.'}
           Gdy płatność za fakturę przyjdzie niższa, program rozpisze różnicę według tych warunków.
         </p>
       ) : (
@@ -196,6 +210,7 @@ export function ProjectContracts({ projectId, endDate, onChanged }: { projectId:
               c={c}
               projectId={projectId}
               endDate={endDate}
+              retentionOn={retentionOn}
               current={c.id === current?.id}
               open={openId === c.id || (openId === null && c.id === current?.id && c.status !== 'confirmed')}
               onToggle={() => setOpenId(openId === c.id ? '' : c.id)}
@@ -215,6 +230,7 @@ function ContractCard({
   c,
   projectId,
   endDate,
+  retentionOn,
   current,
   open,
   onToggle,
@@ -223,6 +239,7 @@ function ContractCard({
   c: Contract
   projectId: string
   endDate: string | null
+  retentionOn: boolean
   current: boolean
   open: boolean
   onToggle: () => void
@@ -234,7 +251,16 @@ function ContractCard({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(prev => ({ ...prev, [k]: v }))
   const terms = useMemo(() => normalizeTerms(f as unknown as Record<string, unknown>), [f])
   const example = 100000
-  const lines = useMemo(() => expectedDeductions(terms, { gross: example, net: Math.round((example / 1.23) * 100) / 100 }, endDate), [terms, endDate])
+  // Bez modułu kaucji przykład i rozpisanie liczą tylko potrącenia za koszty budowy (wartości kaucji zostają w umowie).
+  const lines = useMemo(
+    () =>
+      expectedDeductions(
+        retentionOn ? terms : { ...terms, retention_short_percent: null, retention_long_percent: null },
+        { gross: example, net: Math.round((example / 1.23) * 100) / 100 },
+        endDate,
+      ),
+    [terms, endDate, retentionOn],
+  )
   const due = retentionDueDates(terms, endDate)
   const ai = AI_BADGE[c.ai_status]
 
@@ -273,8 +299,8 @@ function ContractCard({
   }
 
   const summary = [
-    c.retention_short_percent ? `kaucja krótka ${c.retention_short_percent}%` : null,
-    c.retention_long_percent ? `kaucja długa ${c.retention_long_percent}%` : null,
+    retentionOn && c.retention_short_percent ? `kaucja krótka ${c.retention_short_percent}%` : null,
+    retentionOn && c.retention_long_percent ? `kaucja długa ${c.retention_long_percent}%` : null,
     ...c.deductions.map(d => (d.mode === 'percent' ? `${d.label} ${d.value}%` : `${d.label} ${money(Number(d.value))}`)),
   ].filter(Boolean)
 
@@ -285,7 +311,7 @@ function ContractCard({
         {c.contract_date && <span className="text-xs text-muted-foreground">z {c.contract_date}</span>}
         <Badge variant={c.status === 'confirmed' ? 'default' : 'outline'}>{c.status === 'confirmed' ? 'zatwierdzona' : 'do zatwierdzenia'}</Badge>
         {ai && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ai.className}`}>{ai.label}</span>}
-        <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">{summary.length ? summary.join(' · ') : 'brak kaucji i potrąceń'}</span>
+        <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">{summary.length ? summary.join(' · ') : retentionOn ? 'brak kaucji i potrąceń' : 'brak potrąceń'}</span>
       </button>
 
       {open && (
@@ -317,7 +343,7 @@ function ContractCard({
             </Field>
           </div>
 
-          <div className="space-y-2">
+          {retentionOn && <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium">Kaucje gwarancyjne</p>
               <select
@@ -363,7 +389,7 @@ function ContractCard({
                 {c.retention_long_text && <p className="text-xs italic text-muted-foreground">„{c.retention_long_text}”</p>}
               </div>
             </div>
-          </div>
+          </div>}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -455,10 +481,10 @@ function ContractCard({
               <Trash2 className="mr-1 h-4 w-4" /> Usuń
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
+          {retentionOn && <p className="text-xs text-muted-foreground">
             Po zatwierdzeniu procent kaucji projektu = kaucja krótka + długa, a przypomnienie o zwrocie kaucji długoterminowej ustawia się na okres rękojmi.
             Przypomnienie o kaucji krótkoterminowej przyjdzie przed jej terminem zwrotu.
-          </p>
+          </p>}
         </div>
       )}
     </li>

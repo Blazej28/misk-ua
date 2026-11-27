@@ -7,6 +7,7 @@ import { BellRing, FolderKanban, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
 import { money } from './invoice-payments-panel'
 import { ProjectForm, emptyProject } from './project-form'
@@ -30,6 +31,13 @@ export const PROJECT_STATUS: Record<string, string> = {
   settled: 'zakończony',
 }
 
+/** Etykieta statusu projektu; bez modułu kaucji „kaucja do odebrania” to po prostu „zakończony”. */
+export function projectStatusLabel(status: string, retentionOn: boolean): string {
+  if (!retentionOn && status === 'finished') return 'zakończony'
+  if (!retentionOn && status === 'settled') return 'rozliczony'
+  return PROJECT_STATUS[status] ?? status
+}
+
 const daysTo = (d: string) => Math.ceil((new Date(d + 'T00:00:00').getTime() - Date.now()) / 86400000)
 
 /** Projekty firmy: paczki faktur z kaucją gwarancyjną i terminem jej zwrotu. */
@@ -37,6 +45,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
   const router = useRouter()
   const [rows, setRows] = useState<ProjectRow[] | null>(null)
   const [open, setOpen] = useState(false)
+  const retentionOn = useModuleEnabled(companyId, 'retention')
 
   const load = useCallback(async () => {
     try {
@@ -51,7 +60,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
     load()
   }, [load])
 
-  const upcoming = (rows ?? []).filter(
+  const upcoming = (retentionOn ? rows ?? [] : []).filter(
     p => p.status !== 'settled' && p.retention_due_date && daysTo(p.retention_due_date) <= 60 && p.totals.retentionHeld > 0,
   )
 
@@ -60,7 +69,11 @@ export function ProjectsList({ companyId }: { companyId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold">Projekty</h2>
-          <p className="text-sm text-muted-foreground">Faktury sprzedaży i koszty w jednej paczce, kaucja gwarancyjna i przypomnienie o jej zwrocie.</p>
+          <p className="text-sm text-muted-foreground">
+            {retentionOn
+              ? 'Faktury sprzedaży i koszty w jednej paczce, kaucja gwarancyjna i przypomnienie o jej zwrocie.'
+              : 'Faktury sprzedaży i koszty w jednej paczce.'}
+          </p>
         </div>
         <Button onClick={() => setOpen(true)}>
           <Plus className="mr-2 h-4 w-4" /> Nowy projekt
@@ -110,8 +123,8 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                 <th className="px-3 py-2 text-right font-medium">Koszty brutto</th>
                 <th className="px-3 py-2 text-right font-medium">Do zapłaty</th>
                 <th className="px-3 py-2 text-right font-medium">Zaległe płatności</th>
-                <th className="px-3 py-2 text-right font-medium">Kaucja do zwrotu</th>
-                <th className="px-3 py-2 font-medium">Zwrot kaucji</th>
+                {retentionOn && <th className="px-3 py-2 text-right font-medium">Kaucja do zwrotu</th>}
+                {retentionOn && <th className="px-3 py-2 font-medium">Zwrot kaucji</th>}
                 <th className="px-3 py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -139,9 +152,9 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                   >
                     {money(p.totals.overdue)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.retentionHeld)}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{p.retention_due_date ?? '—'}</td>
-                  <td className="px-3 py-2">{PROJECT_STATUS[p.status]}</td>
+                  {retentionOn && <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.retentionHeld)}</td>}
+                  {retentionOn && <td className="whitespace-nowrap px-3 py-2">{p.retention_due_date ?? '—'}</td>}
+                  <td className="px-3 py-2">{projectStatusLabel(p.status, retentionOn)}</td>
                 </tr>
               ))}
             </tbody>
@@ -158,6 +171,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
           <ProjectForm
             initial={emptyProject}
             submitLabel="Utwórz projekt"
+            companyId={companyId}
             onCancel={() => setOpen(false)}
             onSubmit={async v => {
               try {
