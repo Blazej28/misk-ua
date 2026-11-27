@@ -111,7 +111,7 @@ export async function lineSearch(supabase: SupabaseClient, companyId: string, q:
       .limit(1)
       .maybeSingle()
     const lastAt = last?.xml_downloaded_at ? Date.parse(String(last.xml_downloaded_at)) : 0
-    if (Date.now() - lastAt > 6 * 60_000) await startCronJob('/api/cron/ksef-xml', process.env.CRON_SECRET)
+    if (Date.now() - lastAt > 6 * 60_000) await startCronJob('/api/cron/ksef-xml?trigger=miska', process.env.CRON_SECRET)
   }
   // Licznik faktur bez treści nie uwzględnia filtra dostawcy (byłby dokładny tylko po pobraniu wszystkich wierszy)
   return describeLines(
