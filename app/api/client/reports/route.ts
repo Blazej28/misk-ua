@@ -59,7 +59,8 @@ export async function GET(request: NextRequest) {
       scopes: projectsOn ? scopes : [],
       expenses: expensesByCategory(scoped, cats, from, to),
       expensesByScope: projectsOn ? expensesByScope(scoped, scopes, from, to) : null,
-      projects: projectsOn ? projectProfitability(projects, revenues, items) : [],
+      // Bez modułu projektów: pusta opłacalność w tym samym kształcie (strona czyta projects.totals)
+      projects: projectsOn ? projectProfitability(projects, revenues, items) : projectProfitability([], [], []),
       overhead: overheadForYear(scoped, cats, year, today.slice(0, 7)),
     })
   } catch (e) {

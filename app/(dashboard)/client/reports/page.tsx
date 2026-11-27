@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { BarChart3, Building, FolderKanban, Loader2, PieChart, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '@/lib/context'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -234,6 +235,12 @@ export default function ClientReportsPage() {
       setTo(r.to)
     }
   }
+
+  // Firma bez modułu „Projekty i zakresy” (np. po przełączeniu firmy na zakładce projektów): wracamy do wydatków
+  const projectsOn = useModuleEnabled(activeCompany?.id, 'projects')
+  useEffect(() => {
+    if (!projectsOn && tab === 'projects') setTab('expenses')
+  }, [projectsOn, tab])
 
   const catSpread = useMemo(() => new Map((data?.categories ?? []).map(c => [c.id, c.spread])), [data])
   const hasScopes = !!data?.scopes?.length
@@ -464,7 +471,7 @@ export default function ClientReportsPage() {
 
         {/* ---------------- Opłacalność projektów ---------------- */}
         <TabsContent value="projects" className="min-w-0 space-y-4">
-          {data && (
+          {data?.projects?.totals && (
             <>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Stat label="Przychody projektów" value={money(data.projects.totals.revenue)} />
