@@ -227,7 +227,9 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       !isSpendingQuestion(body) &&
       !isLineQuestion(body) &&
       !!intentResult &&
-      (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey))
+      (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey)) &&
+      // odpowiedź „Nie mam pewnosci…” to brak odpowiedzi – wtedy pytanie przejmuje MiSKA
+      !responseMessage.startsWith('Nie mam pewnosci')
     if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
       const q = body.trim()
       const m = membership

@@ -457,6 +457,12 @@ export function applyHardRules(normalizedMessage: string): string | null {
     return 'pfron_query'
   }
   
+  // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury) liczy MiSKA na fakturach,
+  // więc ogólne „ile mam / co mam” nie może ich zamieniać w pytanie o zaległe podatki.
+  if (!normalizedMessage.includes('podat') && /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz/.test(normalizedMessage)) {
+    return null
+  }
+
   // General tax/payment questions
   const allTaxPatterns = [
     'podatek', 'podatkow', 'podatki',

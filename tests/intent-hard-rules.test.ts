@@ -19,3 +19,18 @@ describe('słowa kluczowe podatków w WhatsApp', () => {
     expect(applyHardRules(normalizeText('Dzień dobry'))).toBeNull()
   })
 })
+
+// Pytania o dane firmy idą do MiSKA (faktury), nie do zaległych podatków
+describe('pytania o przychody i koszty nie są pytaniem o podatki', () => {
+  it.each([
+    'ile mam przychody w Dopieszczanie Wnętrz',
+    'Jakie mam przychody za październik',
+    'ile mam kosztów w listopadzie',
+    'co mam z faktur sprzedażowych',
+  ])('%s → brak reguły', (msg) => {
+    expect(applyHardRules(normalizeText(msg))).toBeNull()
+  })
+  it('„ile mam podatku dochodowego” zostaje pytaniem o podatki', () => {
+    expect(applyHardRules(normalizeText('ile mam podatku dochodowego'))).not.toBeNull()
+  })
+})
