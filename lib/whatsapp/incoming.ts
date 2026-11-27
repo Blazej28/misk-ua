@@ -717,10 +717,18 @@ async function findUserByPhone(phone: string): Promise<UserWithCompanies | null>
     .in('phone', phoneVariants(e164))
     .order('last_login_at', { ascending: false, nullsFirst: false })
     .limit(5)
+  // Ten sam numer może mieć kilka kont (np. superadmin bez firm i konto klienta).
+  // Wybieramy ostatnio logowane konto, które należy do jakiejś firmy; dopiero bez takiego – ostatnio logowane.
+  let found = candidates?.[0]
   if (candidates && candidates.length > 1) {
-    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano ostatnio logowane')
+    const { data: members } = await supabase
+      .from('company_users')
+      .select('user_id')
+      .in('user_id', candidates.map(c => c.id))
+    const withCompany = new Set((members ?? []).map(m => m.user_id))
+    found = candidates.find(c => withCompany.has(c.id)) ?? candidates[0]
+    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano konto z firmą')
   }
-  const found = candidates?.[0]
   if (!found) {
     console.log('[whatsapp/webhook] nie znaleziono konta dla numeru')
     return null
