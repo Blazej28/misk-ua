@@ -209,6 +209,8 @@ export function AppSidebar() {
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Historia rozmów WhatsApp z MiSKA: każdy członek firmy widzi rozmowy swojej firmy (serwer sprawdza dostęp)
+    { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
     // MiSKA: tylko Właściciel i Księgowa (serwer sprawdza to samo)
     { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
     // Osoba, która jest też protokolantem innej firmy: wejście do jej panelu protokołów
