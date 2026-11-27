@@ -23,6 +23,8 @@ export async function saveOutgoingWhatsApp(m: {
   companyId?: string | null
   companyName?: string | null
   userName?: string | null
+  /** Klucz akcji systemu (przekazanie pliku, zapis dokumentu…), która wysłała tę wiadomość – MiSKA AI widzi ją w historii jako wykonaną */
+  action?: string | null
 }) {
   await createServiceRoleClient()
     .from('whatsapp_messages')
@@ -38,6 +40,7 @@ export async function saveOutgoingWhatsApp(m: {
       user_name: m.userName ?? null,
       company_id: m.companyId ?? null,
       company_name: m.companyName ?? null,
+      ...(m.action ? { raw_payload: { source: 'action', action: m.action } } : {}),
       processed: true,
     })
     .then(({ error }) => error && console.error('[whatsapp/send] zapis wiadomości:', error.message))
@@ -54,6 +57,7 @@ export async function sendWhatsAppText(opts: {
   companyId?: string | null
   companyName?: string | null
   userName?: string | null
+  action?: string | null
 }): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
     return { ok: false, error: DEMO_BLOCKED_MESSAGE }
@@ -65,7 +69,7 @@ export async function sendWhatsAppText(opts: {
     console.error('[whatsapp/send] błąd Meta:', r.error)
     return r
   }
-  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName })
+  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName, action: opts.action })
   return { ok: true, sid: r.id }
 }
 

@@ -99,6 +99,8 @@ export interface IncomingResult {
   background: (() => Promise<string | null>) | null
   company: { id: string; name: string } | null
   userName: string | null
+  /** Klucz akcji systemu, gdy odpowiedź jest wynikiem akcji (nie odpowiedzią MiSKI AI) */
+  action: string | null
 }
 
 /** Pobiera załącznik i zapisuje go w prywatnym magazynie. */
@@ -333,6 +335,8 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     responseTimeMs,
   }).catch(err => console.error('[v0] Failed to record AI interaction:', err))
   
+  // Wynik twardej akcji oznaczamy w historii, żeby MiSKA AI wiedziała, że to zrobił system (a nie odwoływała tego)
+  const systemAction = routedIntent && routedIntent !== 'unknown_number' ? routedIntent : null
   // Save outgoing response (wynik pracy w tle zapisuje się przy wysyłce)
   if (responseMessage) await supabase
     .from('whatsapp_messages')
@@ -345,14 +349,15 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       user_phone: phoneNumber,
       user_name: user?.name || null,
       company_id: billingCompany?.id || null,
-      company_name: billingCompany?.name || null
+      company_name: billingCompany?.name || null,
+      ...(systemAction ? { raw_payload: { source: 'action', action: systemAction } } : {}),
     })
     .then(({ error }) => {
       if (error) console.error('[v0] Error saving outgoing message:', error)
     })
   
 
-  return { reply: responseMessage, background, company: billingCompany, userName: user?.name ?? null }
+  return { reply: responseMessage, background, company: billingCompany, userName: user?.name ?? null, action: systemAction }
 }
 
 // ==================== AI RESPONSE PIPELINE ====================
@@ -932,7 +937,7 @@ async function recentConversation(
   const since = new Date(new Date(before).getTime() - HISTORY_WINDOW_MS).toISOString()
   const { data, error } = await supabase
     .from('whatsapp_messages')
-    .select('direction, body, media_content_type, num_media, created_at')
+    .select('direction, body, media_content_type, num_media, raw_payload, created_at')
     .in('user_phone', phoneVariants(phone))
     .gte('created_at', since)
     .lt('created_at', before)

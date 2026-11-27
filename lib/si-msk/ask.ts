@@ -6,7 +6,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
-import { conversationMessages, type ChatTurn } from '@/lib/si-msk/conversation'
+import { conversationMessages, SYSTEM_ACTIONS_NOTE, WHATSAPP_ACTIONS_NOTE, type ChatTurn } from '@/lib/si-msk/conversation'
 import { moduleDataTool } from '@/lib/si-msk/modules'
 import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
@@ -93,6 +93,7 @@ export async function askSiMsk(opts: {
       modules,
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
+    (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE : '') +
     (opts.channel === 'whatsapp'
       ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*.'
       : '') +
@@ -100,7 +101,7 @@ export async function askSiMsk(opts: {
       ? `\n\nTa osoba ma dostęp do ${opts.companies.length} firm: ${opts.companies.map(c => `${escapeData(c.name)} (${escapeData(c.role)})`).join('; ')}. Ta rozmowa i wszystkie dane powyżej dotyczą tylko firmy „${escapeData(data.companyName)}”. Gdy pyta o inną firmę albo o wszystkie naraz, wymień jej firmy i napisz, że wystarczy podać nazwę firmy w pytaniu (np. „polisy w ${escapeData(opts.companies.find(c => c.name !== data.companyName)?.name.split(' ')[0] ?? 'Firma')}”) – odpowiesz wtedy z danych tamtej firmy, w zakresie jej uprawnień w tamtej firmie.`
       : '') +
     (opts.history?.length
-      ? '\n\nPrzed pytaniem masz ostatnie wiadomości tej rozmowy. Pytania nawiązujące („a za wrzesień?”, „czy ten protokół…”) odnoś do nich. Wiadomości w nawiasach kwadratowych opisują pliki wysłane przez użytkownika.'
+      ? '\n\nPrzed pytaniem masz ostatnie wiadomości tej rozmowy. Pytania nawiązujące („a za wrzesień?”, „czy ten protokół…”) odnoś do nich. Wiadomości w nawiasach kwadratowych opisują pliki wysłane przez użytkownika albo akcje systemu.' + SYSTEM_ACTIONS_NOTE
       : '')
 
   try {

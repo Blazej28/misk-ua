@@ -127,7 +127,7 @@ async function processMessage(m: MetaIncomingMessage) {
     try {
       const text = await result.background()
       clearInterval(typing)
-      if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName })
+      if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName, action: result.action })
     } catch (e) {
       clearInterval(typing)
       console.error('[whatsapp/meta-webhook] praca w tle:', (e as Error).message)

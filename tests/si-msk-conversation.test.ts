@@ -42,3 +42,23 @@ describe('conversationMessages', () => {
     expect(conversationMessages([], 'Ile VAT?')).toEqual([{ role: 'user', content: 'Ile VAT?' }])
   })
 })
+
+describe('akcje systemu w historii', () => {
+  it('oznacza wynik akcji jako wykonany przez system', () => {
+    const h = whatsappHistory([
+      { direction: 'outgoing', body: '✅ Wysłałem plik do Andrii Demchuk.', raw_payload: { source: 'action', action: 'forward_file' } },
+      { direction: 'incoming', body: 'wyślij do Andrii', media_content_type: 'application/pdf', num_media: 1 },
+    ])
+    expect(h[1].content).toMatch(/^\[Akcja systemu MiSKA \(przekazanie pliku\) – to zostało naprawdę wykonane/)
+    expect(h[1].content).toContain('Wysłałem plik do Andrii')
+  })
+  it('starsze komunikaty akcji rozpoznaje po początku, zwykłe odpowiedzi zostawia', () => {
+    const h = whatsappHistory([
+      { direction: 'outgoing', body: 'Masz 3 firmy.' },
+      { direction: 'outgoing', body: '📁 Zapisałem plik w Kadrach.' },
+      { direction: 'incoming', body: 'pytanie' },
+    ])
+    expect(h[1].content).toMatch(/^\[Akcja systemu MiSKA \(akcja\)/)
+    expect(h[2].content).toBe('Masz 3 firmy.')
+  })
+})
