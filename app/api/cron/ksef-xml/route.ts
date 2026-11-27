@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runXmlBackfill } from '@/lib/ksef/xml-backfill'
 import { startCronJob } from '@/lib/cron/self-call'
+import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 
 /**
  * GET /api/cron/ksef-xml?hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych, których jeszcze nie ma.
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
     next = true
     await startCronJob(`/api/cron/ksef-xml?hop=${hop + 1}`, secret)
   } else {
+    // Faktury „zapłacono gotówką / kartą” z pobranego XML: oznacz jako zapłacone, karty sprawdź na wyciągu
+    await runPaidOnSpotBackfill(Date.now() + 20_000).catch(e => console.error('[ksef-xml] paid-on-spot:', (e as Error).message))
     // XML pobrany: AI przypisuje kategorie nowym fakturom zakupowym (firmy z kategoriami branżowymi)
     await startCronJob('/api/cron/invoice-categories', secret)
   }

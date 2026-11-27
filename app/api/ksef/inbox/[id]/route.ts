@@ -37,6 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  *   due_date (termin płatności YYYY-MM-DD, null = brak),
  *   cost_spread ('one_time'|'monthly'|'spread', null = jak w kategorii), spread_months, spread_start (YYYY-MM-DD, null = data faktury),
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
+ *   refund_status (karta bez pokrycia na wyciągu: 'to_refund' | 'refunded' | null)
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getRequestUser()
@@ -68,7 +69,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (body.payment_status === 'unpaid') {
       update.paid_amount = null
       update.paid_at = null
+      // Ręcznie „do zapłaty”: automat gotówka/karta już tej faktury nie oznaczy
+      update.payment_method = 'user'
+      update.refund_status = null
     }
+  }
+  // Karta bez pokrycia na wyciągu: 'refunded' = zwrócono płacącemu, 'to_refund' = cofnij, null = nie dotyczy
+  if (body.refund_status !== undefined) {
+    if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return NextResponse.json({ error: 'Zły status zwrotu' }, { status: 400 })
+    update.refund_status = body.refund_status
   }
   if (body.paid_amount !== undefined) {
     const n = Number(body.paid_amount)

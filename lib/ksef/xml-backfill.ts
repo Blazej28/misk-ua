@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { clientFor, extractDueDate } from '@/lib/invoicing/purchase-due'
+import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
 
 /**
  * Uzupełnia treść (XML) faktur zakupowych z KSeF, których jeszcze nie pobrano.
@@ -57,6 +58,8 @@ export async function runXmlBackfill(deadline: number, batch = 100) {
           })
           .eq('id', inv.id)
           .is('xml_content', null)
+        // Zapłacono gotówką / kartą (dane z faktury): od razu oznacz jako zapłaconą
+        await applyPaidOnSpotToInvoice(inv.id as string).catch(e => console.error('[xml-backfill] paid-on-spot:', (e as Error).message))
         out.downloaded++
       } catch (e) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

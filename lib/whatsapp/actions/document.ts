@@ -4,6 +4,7 @@ import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 import { protocolFromDocument } from './protocol'
+import { applyPaidOnSpotToDocument, SPOT_METHOD_LABEL } from '@/lib/invoicing/paid-on-spot'
 
 const SUPPORTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -110,6 +111,16 @@ async function saveOne(ctx: WaContext, m: WaMedia, index: number): Promise<strin
   const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'PLN'}` : ''
   const who = analysis.counterparty ? ` od ${analysis.counterparty}` : ''
   let line = `✅ Dodano: ${KIND_LABEL[type] ?? 'dokument'}${who}${analysis.number ? ` nr ${analysis.number}` : ''}${amount}.`
+
+  // Zapłacono gotówką / kartą: oznacz zapłatę; karta bez pokrycia na wyciągu → do zwrotu płacącemu
+  if (analysis.payment) {
+    const m = await applyPaidOnSpotToDocument(doc.id, analysis.payment).catch(() => null)
+    if (m) {
+      line += ` Zapłacono: ${SPOT_METHOD_LABEL[m]}.`
+      const { data: d } = await supabase.from('documents').select('refund_status').eq('id', doc.id).maybeSingle()
+      if (d?.refund_status === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – prawdopodobnie z prywatnych środków, do zwrotu płacącemu.'
+    }
+  }
 
   if (type === 'policy') {
     if (!ctx.permissions.includes('finance')) {

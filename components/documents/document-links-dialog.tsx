@@ -30,6 +30,10 @@ export interface DocRecord {
   taxAuthority?: 'zus' | 'us' | null
   /** Informacja podatkowa od księgowej odczytana do zobowiązań (np. „Do zapłaty: VAT 09/2026”) */
   taxInfo?: string | null
+  /** Zapłacono na miejscu wg dokumentu: cash | card | mobile */
+  paymentMethod?: string | null
+  /** Karta bez pokrycia na wyciągu: to_refund | no_statement | refunded */
+  refundStatus?: string | null
 }
 
 export interface PaymentInfo {

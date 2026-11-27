@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
+import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
@@ -375,6 +376,15 @@ export async function POST(request: NextRequest) {
           const { data: fresh } = await supabase.from('documents').select('*').eq('id', insertedDocument.id).maybeSingle()
           if (fresh) Object.assign(insertedDocument, fresh)
         } else if (r && r.mismatch) policyWarning = r.error
+      }
+
+      // Paragon / faktura „zapłacono gotówką / kartą”: oznacz zapłatę, kartę sprawdź na wyciągu (do zwrotu, gdy jej nie ma)
+      if (insertedDocument && !isCash && analysis?.payment) {
+        const m = await applyPaidOnSpotToDocument(insertedDocument.id, analysis.payment).catch(() => null)
+        if (m) {
+          const { data: fresh } = await supabase.from('documents').select('*').eq('id', insertedDocument.id).maybeSingle()
+          if (fresh) Object.assign(insertedDocument, fresh)
+        }
       }
 
       return NextResponse.json({

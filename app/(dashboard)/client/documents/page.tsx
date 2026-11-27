@@ -1,6 +1,7 @@
 'use client'
 
 import { ModuleOnly } from '@/components/modules/module-only'
+import { REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import { useState, useEffect } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -116,6 +117,8 @@ interface DocumentRow {
   verification_status?: 'ok' | 'to_verify' | null
   verification_note?: string | null
   tax_authority?: 'zus' | 'us' | null
+  payment_method?: string | null
+  refund_status?: string | null
   project?: { id: string; name: string } | null
   payment?: PaymentInfo | null
 }
@@ -164,6 +167,8 @@ function rowToDocument(r: DocumentRow): Document {
       verification: r.verification_status ?? null,
       verificationNote: r.verification_note ?? null,
       taxAuthority: r.tax_authority ?? null,
+      paymentMethod: r.payment_method ?? null,
+      refundStatus: r.refund_status ?? null,
       taxInfo: r.verification_note?.startsWith('Informacja podatkowa od księgowej')
         ? r.verification_note.replace('Informacja podatkowa od księgowej: ', 'Odczytano: ')
         : null,
@@ -1024,6 +1029,19 @@ export default function ClientDocumentsPage() {
                               <span className="text-muted-foreground">{money(doc.record.amount, doc.record.currency ?? 'PLN')}</span>
                             )}
                             {doc.record.counterparty && <span className="text-muted-foreground">· {doc.record.counterparty}</span>}
+                            {doc.record.paymentMethod && doc.record.paymentMethod in SPOT_METHOD_LABEL && (
+                              <Badge variant="outline" className="font-normal">
+                                zapłacono: {SPOT_METHOD_LABEL[doc.record.paymentMethod as SpotMethod]}
+                              </Badge>
+                            )}
+                            {doc.record.refundStatus === 'to_refund' && (
+                              <Badge className="bg-rose-100 font-normal text-rose-700 hover:bg-rose-100 dark:bg-rose-950 dark:text-rose-300" title={REFUND_NOTE}>
+                                Brak na wyciągu – do zwrotu płacącemu
+                              </Badge>
+                            )}
+                            {doc.record.refundStatus === 'refunded' && (
+                              <span className="text-muted-foreground">· zwrócono płacącemu</span>
+                            )}
                             {doc.record.projectId && (
                               <Badge variant="outline" className="gap-1 font-normal">
                                 <FolderKanban className="h-3 w-3" />
@@ -1078,6 +1096,12 @@ export default function ClientDocumentsPage() {
                             <DropdownMenuItem onClick={() => setLinksDoc(doc.record!)}>
                               <Link2 className="h-4 w-4 mr-2" />
                               Projekt i płatność
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record?.refundStatus === 'to_refund' && (
+                            <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { refund_status: 'refunded' }, 'Oznaczono: zwrócono płacącemu')}>
+                              <CheckCircle2 className="h-4 w-4 mr-2" />
+                              Zwrócono płacącemu
                             </DropdownMenuItem>
                           )}
                           {doc.record?.verification === 'to_verify' && (

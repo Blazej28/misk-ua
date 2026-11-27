@@ -150,6 +150,10 @@ export async function runDueDateBackfill(deadline: number, maxPerRun = 60) {
       })
       .eq('id', inv.id)
       .is('due_date', null)
+    if (!inv.xml_content) {
+      const { applyPaidOnSpotToInvoice } = await import('./paid-on-spot')
+      await applyPaidOnSpotToInvoice(inv.id).catch(e => console.error('[purchase-due] paid-on-spot:', (e as Error).message))
+    }
     out.checked++
     if (due) out.found++
   }

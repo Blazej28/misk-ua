@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
+import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
 
 export interface XmlInvoiceRef {
   id: string
@@ -56,6 +57,7 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
         ...(invoice.due_date ? {} : { due_date: extractDueDate(xml), due_date_checked_at: new Date().toISOString() }),
       })
       .eq('id', invoice.id)
+    await applyPaidOnSpotToInvoice(invoice.id).catch(e => console.error('[invoice-xml] paid-on-spot:', (e as Error).message))
     return xml
   } catch (e: unknown) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -53,6 +53,8 @@ export async function GET(request: NextRequest) {
     const status = sp.get('status')
     if (status && status !== 'all') q = q.eq('status', status)
     if (sp.get('payment') === 'unpaid') q = q.neq('payment_status', 'paid')
+    // Karta bez pokrycia na wyciągu: do zwrotu płacącemu
+    if (sp.get('refund') === '1') q = q.eq('refund_status', 'to_refund')
     const category = sp.get('category')
     if (category === 'none') q = q.is('category_id', null).eq('cost_split', false)
     else if (category && category !== 'all') {

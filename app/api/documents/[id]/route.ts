@@ -57,6 +57,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.tax_authority = t
   }
 
+  if ('refund_status' in body) {
+    if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return jsonError(400, 'Nieprawidłowy status zwrotu')
+    patch.refund_status = body.refund_status
+  }
   const prevTx = (doc.bank_transaction_id as string | null) ?? null
   let nextTx = prevTx
   if ('bank_transaction_id' in body) {

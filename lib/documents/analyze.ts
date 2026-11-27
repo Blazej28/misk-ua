@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { cleanNip, taxAuthorityFromText, type TaxAuthority } from '@/lib/taxes/classify'
 import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
 import { maskPesel } from '@/lib/security/pii'
+import type { SpotPayment } from '@/lib/invoicing/paid-on-spot-core'
 
 /**
  * Odczyt dokumentu przez AI (Vercel AI Gateway) przy dodawaniu w „Moje dokumenty”:
@@ -32,6 +33,9 @@ const Result = z.object({
   company_role: z.enum(['buyer', 'seller', 'policyholder', 'addressee', 'none', 'unclear']).catch('unclear'),
   confidence: z.number().min(0).max(1).catch(0),
   reason: z.string().nullish(),
+  paid: z.boolean().nullish().catch(null),
+  payment_method: z.enum(['cash', 'card', 'mobile', 'transfer', 'other']).nullish().catch(null),
+  paid_date: z.string().nullish(),
   policy: z
     .object({
       number: z.string().nullish(),
@@ -67,6 +71,8 @@ export interface DocumentAnalysis {
   number: string | null
   confidence: number | null
   policy: PolicyData | null
+  /** Zapłacono na miejscu (gotówka / karta / BLIK) wg dokumentu — tylko dokumenty kosztowe */
+  payment?: SpotPayment | null
 }
 
 /** Dane polisy odczytane z dokumentu (do „Moje polisy”). */
@@ -103,6 +109,9 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "company_role": rola firmy klienta w dokumencie: "buyer" | "seller" | "policyholder" | "addressee" | "none" (dokument dotyczy innego podmiotu) | "unclear" (nie da się stwierdzić),
  "confidence": pewność oceny company_role od 0 do 1,
  "reason": jedno krótkie zdanie po polsku, dlaczego tak oceniasz rolę firmy,
+ "paid": true gdy dokument mówi, że już zapłacono (np. „zapłacono”, „zapłacono gotówką/kartą”, paragon fiskalny), false gdy jest do zapłaty (termin płatności, przelew), null gdy nie wiadomo,
+ "payment_method": "cash" (gotówka) | "card" (karta płatnicza, terminal) | "mobile" (BLIK, płatność telefonem) | "transfer" (przelew) | "other" | null,
+ "paid_date": data zapłaty "YYYY-MM-DD" albo null,
  "policy": TYLKO dla polisy, aneksu lub certyfikatu ubezpieczenia (inaczej null): {
    "number": numer polisy,
    "insurer": nazwa ubezpieczyciela,
@@ -234,6 +243,14 @@ export async function analyzeDocument(opts: {
       counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
       number: str(ai.number, 100),
       confidence: ai.confidence,
+      payment:
+        (ai.kind === 'invoice' || ai.kind === 'receipt') &&
+        ai.company_role !== 'seller' &&
+        ai.paid !== false &&
+        (ai.paid === true || ai.kind === 'receipt') &&
+        (ai.payment_method === 'cash' || ai.payment_method === 'card' || ai.payment_method === 'mobile')
+          ? { method: ai.payment_method, date: isoDate(ai.paid_date) ?? isoDate(ai.date) }
+          : null,
       policy: ai.policy
         ? {
             number: str(ai.policy.number, 100),

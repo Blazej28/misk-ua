@@ -104,6 +104,8 @@ export function InvoiceListView({
   // Wybór miesiąca i „niezapłacone” — na listach o stałym typie (Zakupy)
   const [month, setMonth] = useState(initial.month ?? (fixedSubjectType ? currentMonth() : 'all'))
   const [unpaid, setUnpaid] = useState(initial.unpaid)
+  // „Do zwrotu”: zapłacone kartą, a na wyciągu firmy nie ma tej kwoty (wszystkie miesiące)
+  const [refundOnly, setRefundOnly] = useState(false)
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
@@ -130,8 +132,9 @@ export function InvoiceListView({
         ...(search && { search }),
         ...(subjectType && { subjectType }),
         ...(status && { status }),
-        ...(effFrom && { dateFrom: effFrom }),
-        ...(effTo && { dateTo: effTo }),
+        ...(effFrom && !refundOnly && { dateFrom: effFrom }),
+        ...(effTo && !refundOnly && { dateTo: effTo }),
+        ...(refundOnly && { refund: '1' }),
         ...(unpaid && { payment: 'unpaid' }),
         ...(withCategories && category !== 'all' && { category }),
         ...(groupBySeller && { group: 'seller' }),
@@ -171,7 +174,7 @@ export function InvoiceListView({
   useEffect(() => {
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, category, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, activeCompany?.id])
 
   useEffect(() => {
     if (!withCategories || !activeCompany?.id) return
@@ -360,9 +363,32 @@ export function InvoiceListView({
       setInvoices(prev =>
         unpaid && paid
           ? prev.filter(i => i.id !== invoice.id)
-          : prev.map(i => (i.id === invoice.id ? { ...i, payment_status: paid ? 'paid' : 'unpaid' } : i)),
+          : prev.map(i =>
+              i.id === invoice.id
+                ? { ...i, payment_status: paid ? 'paid' : 'unpaid', ...(paid ? {} : { payment_method: 'user', refund_status: null }) }
+                : i,
+            ),
       )
       toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const changeRefund = async (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded') => {
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refund_status: refund }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      setInvoices(prev =>
+        refundOnly && refund === 'refunded'
+          ? prev.filter(i => i.id !== invoice.id)
+          : prev.map(i => (i.id === invoice.id ? { ...i, refund_status: refund } : i)),
+      )
+      toast.success(refund === 'refunded' ? 'Oznaczono: zwrócono płacącemu' : 'Przywrócono: do zwrotu')
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -559,6 +585,18 @@ export function InvoiceListView({
           <MonthPicker value={month} onChange={setMonth} />
           <UnpaidToggle value={unpaid} onChange={setUnpaid} />
           {withCategories && (
+            <Button
+              type="button"
+              size="sm"
+              variant={refundOnly ? 'default' : 'outline'}
+              className={`h-9 ${refundOnly ? 'bg-rose-600 hover:bg-rose-700' : 'border-rose-300 text-rose-700 dark:text-rose-400'}`}
+              title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
+              onClick={() => setRefundOnly(v => !v)}
+            >
+              {refundOnly ? 'Pokazuję do zwrotu' : 'Do zwrotu (karta)'}
+            </Button>
+          )}
+          {withCategories && (
             <>
               <SearchableSelect
                 options={[
@@ -646,6 +684,7 @@ export function InvoiceListView({
       <InvoiceTable
         fixedSubjectType={fixedSubjectType}
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
+        onRefundChange={withCategories ? changeRefund : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
         scopes={withProjects ? scopes : undefined}

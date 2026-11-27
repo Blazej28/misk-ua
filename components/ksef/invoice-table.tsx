@@ -24,6 +24,7 @@ import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
+import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import { InvoiceLinesSplit } from './invoice-lines-split'
 
 /** Dzisiejsza data lokalnie (YYYY-MM-DD). */
@@ -59,6 +60,8 @@ interface InvoiceTableProps {
   fixedSubjectType?: 'Subject1' | 'Subject2'
   /** Gdy podane: kolumna Płatność (klik zmienia zapłacona / do zapłaty) zamiast Status */
   onTogglePaid?: (invoice: KsefImportedInvoice) => void
+  /** Karta bez pokrycia na wyciągu: „zwrócono” / „do zwrotu” */
+  onRefundChange?: (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded') => void
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
   categories?: CategoryRow[]
   onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
@@ -91,6 +94,7 @@ export function InvoiceTable({
   isLoading = false,
   fixedSubjectType,
   onTogglePaid,
+  onRefundChange,
   categories,
   onCategoryChange,
   scopes,
@@ -210,8 +214,11 @@ export function InvoiceTable({
     return (
     <Fragment key={invoice.id}>
     <TableRow
-      className="cursor-pointer hover:bg-muted/50 transition-colors"
+      className={`cursor-pointer transition-colors ${
+        invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : 'hover:bg-muted/50'
+      }`}
       onClick={() => onRowClick(invoice)}
+      title={invoice.refund_status === 'to_refund' ? REFUND_NOTE : undefined}
     >
       <TableCell onClick={(e) => e.stopPropagation()}>
         <Checkbox
@@ -335,6 +342,34 @@ export function InvoiceTable({
           >
             {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
           </button>
+          {invoice.payment_status === 'paid' && invoice.payment_method && invoice.payment_method in SPOT_METHOD_LABEL && (
+            <div className="mt-0.5 text-[11px] text-muted-foreground">{SPOT_METHOD_LABEL[invoice.payment_method as SpotMethod]}</div>
+          )}
+          {invoice.refund_status === 'to_refund' && (
+            <div className="mt-1 max-w-[11rem] whitespace-normal text-[11px] leading-tight text-rose-700 dark:text-rose-400" title={REFUND_NOTE}>
+              Brak na wyciągu – prawdopodobnie prywatne środki, do zwrotu płacącemu
+              {onRefundChange && (
+                <button type="button" className="ml-1 underline hover:no-underline" onClick={() => onRefundChange(invoice, 'refunded')}>
+                  Zwrócono
+                </button>
+              )}
+            </div>
+          )}
+          {invoice.refund_status === 'no_statement' && (
+            <div className="mt-0.5 max-w-[11rem] whitespace-normal text-[11px] leading-tight text-muted-foreground" title={NO_STATEMENT_NOTE}>
+              brak wyciągu za ten dzień
+            </div>
+          )}
+          {invoice.refund_status === 'refunded' && (
+            <div className="mt-0.5 text-[11px] text-muted-foreground">
+              zwrócono płacącemu
+              {onRefundChange && (
+                <button type="button" className="ml-1 underline hover:no-underline" onClick={() => onRefundChange(invoice, 'to_refund')}>
+                  cofnij
+                </button>
+              )}
+            </div>
+          )}
         </TableCell>
       ) : (
         <TableCell>{getStatusBadge(invoice.status)}</TableCell>
