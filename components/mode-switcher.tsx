@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Briefcase, Check, ChevronsUpDown, Shield, User } from 'lucide-react'
+import { Briefcase, Check, ChevronsUpDown, ClipboardCheck, Shield, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -13,16 +13,19 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { canUseAccountantMode, writeViewMode, type ViewMode } from '@/lib/view-mode'
 
-type Mode = ViewMode | 'superadmin'
+type Mode = ViewMode | 'superadmin' | 'protocol'
 
 const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = {
   superadmin: { label: 'Panel superadmina', hint: 'Zarządzanie platformą', icon: Shield },
   accountant: { label: 'Tryb księgowej', hint: 'Klienci, zatwierdzenia, podatki', icon: Briefcase },
   client: { label: 'Tryb użytkownika', hint: 'Panel klienta firmy', icon: User },
+  protocol: { label: 'Tryb protokolanta', hint: 'Tylko protokoły dla firm, które Cię zaprosiły', icon: ClipboardCheck },
 }
 
 /**
- * Przełącznik trybów bez wylogowania: Superadmin ↔ Księgowa ↔ Użytkownik.
+ * Przełącznik trybów bez wylogowania: Superadmin ↔ Księgowa ↔ Użytkownik ↔ Protokolant.
+ * Protokolant to osobny panel (/protokolant): ta sama osoba może być protokolantem w jednej firmie,
+ * fakturzystą w innej i księgową, i przełącza się tu między tymi rolami.
  * Jeden zwarty przycisk z listą rozwijaną, więc mieści się w menu bocznym i na telefonie.
  * Pokazuje tylko tryby, do których rola z bazy (z sesji serwera) daje prawo;
  * zwykły klient ma jeden tryb, więc nic się nie wyświetla.
@@ -30,6 +33,8 @@ const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = 
 export function ModeSwitcher({
   role,
   companyAccountant,
+  protocolWriter,
+  hasCompanies = true,
   current,
   onSelect,
   variant = 'sidebar',
@@ -37,6 +42,10 @@ export function ModeSwitcher({
   role: string | null | undefined
   /** Rola księgowej w którejś firmie, choć konto ma rolę „client”. */
   companyAccountant?: boolean
+  /** Protokolant w jakiejś firmie (albo z czekającym zaproszeniem). */
+  protocolWriter?: boolean
+  /** Czy konto ma tryb użytkownika (firmę albo uprawnienia superadmina/księgowej). */
+  hasCompanies?: boolean
   current: Mode
   /** W panelu (AppProvider) przekazujemy setViewMode; poza nim wystarczy zapis wyboru i przejście. */
   onSelect?: (mode: ViewMode) => void
@@ -45,18 +54,23 @@ export function ModeSwitcher({
   const router = useRouter()
   const isSuperAdmin = role === 'super_admin'
   const canAccountant = canUseAccountantMode(role, companyAccountant)
-  if (!isSuperAdmin && !canAccountant) return null
-
   const available: Mode[] = [
     ...(isSuperAdmin ? (['superadmin'] as Mode[]) : []),
     ...(canAccountant ? (['accountant'] as Mode[]) : []),
-    'client',
+    ...(hasCompanies || isSuperAdmin || canAccountant ? (['client'] as Mode[]) : []),
+    ...(protocolWriter ? (['protocol'] as Mode[]) : []),
   ]
+  // Jeden tryb: nie ma się między czym przełączać
+  if (available.length < 2) return null
 
   const choose = (mode: Mode) => {
     if (mode === current) return
     if (mode === 'superadmin') {
       router.push('/nimda')
+      return
+    }
+    if (mode === 'protocol') {
+      router.push('/protokolant')
       return
     }
     writeViewMode(mode)

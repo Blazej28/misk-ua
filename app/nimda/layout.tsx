@@ -89,7 +89,7 @@ export default function NimdaLayout({
               </span>
               <ThemeToggle />
               <div className="w-52 max-w-[48vw]">
-                <ModeSwitcher role={currentUser?.role} current="superadmin" variant="dark" />
+                <ModeSwitcher role={currentUser?.role} protocolWriter={currentUser?.protocol_writer} current="superadmin" variant="dark" />
               </div>
             </div>
           </div>

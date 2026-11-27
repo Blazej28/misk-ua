@@ -8,6 +8,7 @@ import { Building2, LogOut, PlayCircle } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { ownAppPath } from '@/lib/own-app-path'
+import { ModeSwitcher } from '@/components/mode-switcher'
 
 /**
  * Panel protokolanta: osobny od programu firmy. Widać tu tylko formularz protokołu, własne protokoły
@@ -32,6 +33,8 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
     )
   }
   const ownApp = ownAppPath(currentUser)
+  // Konto z firmą / księgowa / superadmin: przełącznik trybów zamiast samego linku „Moja księgowość”
+  const multiMode = !!(currentUser?.has_companies || currentUser?.role === 'super_admin' || currentUser?.company_accountant)
   return (
     <div className="min-h-screen bg-muted/30 print:bg-white">
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">
@@ -42,11 +45,25 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
           </Link>
           <span className="hidden text-sm text-muted-foreground sm:inline">· {currentUser?.name}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
-            <Button variant="ghost" size="sm" asChild title="Twoja własna firma, księgowość albo PIT – osobno od protokołów">
-              <Link href={ownApp}>
-                <Building2 className="mr-1.5 h-4 w-4" /> Moja księgowość
-              </Link>
-            </Button>
+            {/* Ta sama osoba może być protokolantem, fakturzystą w innej firmie i księgową: przełącza tryb tutaj */}
+            {multiMode && (
+              <div className="w-56">
+                <ModeSwitcher
+                  role={currentUser?.role}
+                  companyAccountant={currentUser?.company_accountant}
+                  protocolWriter
+                  hasCompanies={!!currentUser?.has_companies}
+                  current="protocol"
+                />
+              </div>
+            )}
+            {!multiMode && (
+              <Button variant="ghost" size="sm" asChild title="Twoja własna firma, księgowość albo PIT – osobno od protokołów">
+                <Link href={ownApp}>
+                  <Building2 className="mr-1.5 h-4 w-4" /> Moja księgowość
+                </Link>
+              </Button>
+            )}
             {!currentUser?.has_companies && (
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/demo">
