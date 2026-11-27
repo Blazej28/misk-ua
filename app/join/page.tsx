@@ -45,6 +45,11 @@ export default function JoinPage() {
       return
     }
     const json = await res.json()
+    // Superadmin widzi wszystkie firmy platformy bez wpisu w company_users: ta strona nie jest dla niego
+    if (json.success && json.user?.role === 'super_admin') {
+      router.replace('/client')
+      return
+    }
     if (json.success) setData(json)
   }, [router])
 

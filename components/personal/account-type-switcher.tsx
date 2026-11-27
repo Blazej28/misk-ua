@@ -25,7 +25,12 @@ export function AccountTypeSwitcher() {
 
   const goCompany = () => {
     if (!personal) return
-    router.push(userCompanies.length === 0 ? '/join' : viewMode === 'client' ? '/client' : '/')
+    // Superadmin nie ma własnych wpisów w firmach (widzi wszystkie), a lista firm może się jeszcze wczytywać:
+    // „Dołącz do firmy” tylko dla zwykłego konta bez firm
+    const noCompanies =
+      currentUser?.role !== 'super_admin' &&
+      (currentUser?.has_companies === false || (currentUser?.has_companies === undefined && userCompanies.length === 0))
+    router.push(noCompanies ? '/join' : viewMode === 'client' ? '/client' : '/')
   }
   const goPersonal = () => {
     if (personal) return
