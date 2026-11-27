@@ -32,7 +32,22 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   }
   const user = await getSessionUser()
   const expired = !!inv.expires_at && new Date(inv.expires_at) < new Date()
+  const open = !user && inv.status === 'pending' && !expired
+  // Czy na zaproszony adres jest już konto: strona pokazuje wtedy od razu pole hasła zamiast rejestracji.
+  // Tylko dla aktywnego zaproszenia (link trafia wyłącznie na ten adres).
+  let hasAccount = false
+  if (open && inv.email) {
+    const pattern = inv.email.trim().replace(/[\\%_]/g, (m: string) => '\\' + m)
+    const { data: rows } = await createServiceRoleClient()
+      .from('users')
+      .select('id, is_demo')
+      .ilike('email', pattern)
+      .limit(1)
+    const row = rows?.[0] as { is_demo?: boolean } | undefined
+    hasAccount = !!row && row.is_demo !== true
+  }
   return NextResponse.json({
+    hasAccount,
     success: true,
     company: inv.companies.name,
     role: roleLabel(inv.role),
@@ -58,5 +73,5 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ to
   if (!inv) return NextResponse.json({ success: false, error: 'Zaproszenie nie istnieje' }, { status: 404 })
   const res = await acceptInvitation(inv, user)
   if (!res.success) return NextResponse.json(res, { status: res.status })
-  return NextResponse.json(res)
+  return NextResponse.json({ ...res, userId: user.id })
 }

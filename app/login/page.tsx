@@ -72,6 +72,12 @@ function LoginInner() {
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const [error, setError] = useState('')
+  // Logowanie z linku zaproszenia: „Załóż konto” nie może zgubić zaproszenia (inaczej prowadzi do rejestracji firmy z NIP-em)
+  const nextRaw = params.get('next')
+  const registerHref =
+    nextRaw && (nextRaw.startsWith('/join/') || nextRaw.startsWith('/protokolant/zaproszenie/'))
+      ? nextRaw
+      : '/register'
   const [isLoading, setIsLoading] = useState(false)
   const [showTips, setShowTips] = useState(false)
 
@@ -236,7 +242,7 @@ function LoginInner() {
               Logowanie
             </button>
             <Link
-              href="/register"
+              href={registerHref}
               role="tab"
               aria-selected={false}
               className="rounded-md px-3 py-2 text-center font-medium text-muted-foreground transition hover:text-foreground"
@@ -375,7 +381,7 @@ function LoginInner() {
 
               <p className="text-center text-sm text-muted-foreground">
                 Nie masz konta?{' '}
-                <Link href="/register" className="font-medium text-primary hover:underline">
+                <Link href={registerHref} className="font-medium text-primary hover:underline">
                   Zarejestruj firmę
                 </Link>{' '}
                 albo poproś biuro o kod zaproszenia.
