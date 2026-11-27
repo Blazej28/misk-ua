@@ -15,10 +15,22 @@ export interface ForwardCommand {
   recipient: string
   /** Dopisek do przekazania, np. „Podpisany, tak jak chciałeś.” (null = bez dopisku) */
   note: string | null
+  /** Użytkownik prosi wprost o kopię w kartotece osoby w Kadrach („i dołącz kopię do jego kartoteki w kadrach”) */
+  hrCopy: boolean
 }
 
+// „… i dołącz / dodaj / zapisz kopię do jego kartoteki w kadrach” – polecenie dla MiSKI, nie część dopisku
+const HR_CLAUSE =
+  /\s*(?:[,.;]\s*)?(?:(?:i|oraz|a)\s+)?(?:do(?:łą|la)cz|dodaj|zapisz|wrzu[cć]|za(?:łą|la)cz|wstaw)\w*\s+(?:(?:te[zż]|tak[zż]e)\s+)?(?:(?:kopi[eęa]|go|j[aą]|plik|to|dokument)\s+)?(?:do|w)\s+[^"„“”]*?(?:kadr|kartotek|akt\w*\s+osobow|dokument\w*\s+(?:kadrow|pracownik))\w*[\s\S]*$/i
+
 export function parseForwardCommand(text: string): ForwardCommand | null {
-  const m = (text || '').trim().match(RE)
+  const full = (text || '').trim()
+  // Polecenie o Kadrach szukamy tylko poza cudzysłowem („kopia jest załączona do twojej kartoteki” w dopisku to treść dla osoby)
+  const lastQuote = Math.max(...['"', '”', '“'].map(q => full.lastIndexOf(q)))
+  const head = lastQuote > 0 ? full.slice(0, lastQuote + 1) : ''
+  const tail = lastQuote > 0 ? full.slice(lastQuote + 1) : full
+  const hrCopy = HR_CLAUSE.test(tail)
+  const m = (head + tail.replace(HR_CLAUSE, '')).trim().match(RE)
   if (!m) return null
   const recipient = m[1]
     .replace(/\s+(?:przez\s+whatsapp|na\s+whatsapp|na\s+whatsappa)$/i, '')
@@ -27,10 +39,13 @@ export function parseForwardCommand(text: string): ForwardCommand | null {
   if (recipient.length < 2 || recipient.split(/\s+/).length > 5) return null
   // „do księgowej” obsługuje osobna akcja wiadomości
   if (/^(ksi[eę]gow|biura)/i.test(recipient)) return null
-  let note = (m[2] ?? '').trim().replace(/^["„“']|["”“']$/g, '').trim()
+  let note = (m[2] ?? '').trim()
+  // Dopisek w cudzysłowie: bierzemy tylko to, co w cudzysłowie
+  const quoted = /^["„“']([^"”“]+)["”“']/.exec(note)
+  note = (quoted ? quoted[1] : note.replace(/^["„“']|["”“']$/g, '')).trim()
   if (note) note = note.charAt(0).toUpperCase() + note.slice(1)
   if (note && !/[.!?]$/.test(note)) note += '.'
-  return { recipient, note: note || null }
+  return { recipient, note: note || null, hrCopy }
 }
 
 const tokens = (s: string) =>
@@ -59,4 +74,37 @@ export function personMatches(query: string, fullName: string): boolean {
     return k >= 3 && a.slice(0, k) === b.slice(0, k)
   }
   return q.every(t => n.some(x => same(t, x)))
+}
+
+/**
+ * Oddziela nazwę firmy od osoby: „Andrii demchuk fachowcy”, „Andrii Demchuk w firmie Fachowcy”, „Andrii z Fachowców”.
+ * `isCompanyWord` mówi, czy słowo to nazwa jednej z firm użytkownika (sprawdza to akcja na jego firmach).
+ */
+export function splitRecipientCompany(recipient: string, isCompanyWord: (word: string) => boolean): { person: string; companyWords: string[] } {
+  const words = recipient.trim().split(/\s+/)
+  const companyWords: string[] = []
+  const person: string[] = []
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i].replace(/[.,;:!?()"„”]+/g, '')
+    if (!w) continue
+    if (/^(w|z|ze|od|do|dla)$/i.test(w) && i > 0) {
+      // „w firmie X” / „z firmy X” / „z X”: dalej jest już firma
+      const rest = words.slice(i + 1).map(x => x.replace(/[.,;:!?()"„”]+/g, '')).filter(x => x && !/^firm\w*$/i.test(x))
+      if (rest.length && rest.some(isCompanyWord)) {
+        companyWords.push(...rest)
+        break
+      }
+    }
+    if (/^firm\w*$/i.test(w)) continue
+    if (person.length >= 1 && isCompanyWord(w)) companyWords.push(w)
+    else person.push(w)
+  }
+  return { person: person.join(' '), companyWords }
+}
+
+/** Krótka odpowiedź z samą osobą po pytaniu „Nie znalazłem osoby…” („Andrii Demchuk w firmie Fachowcy”). */
+export function isPersonAnswer(text: string): boolean {
+  const t = (text || '').trim()
+  if (/^(halo|hej|cze[sś][cć]|dzie[nń] dobry|dzi[eę]ki|dzi[eę]kuj[eę]|ok|okej|tak|nie|pomoc|menu|anuluj|stop)\b/i.test(t)) return false
+  return t.length >= 3 && t.length <= 80 && t.split(/\s+/).length <= 7 && !/[?]/.test(t) && !parseForwardCommand(t)
 }

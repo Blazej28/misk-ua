@@ -347,7 +347,10 @@ export function isTaxRelatedIntent(intentKey: string): boolean {
  */
 /** Pytanie o dane firmy (przychody, sprzedaż, koszty, faktury, zysk), na które odpowiada MiSKA, a nie wzorce podatkowe. */
 export function isBusinessDataQuestion(normalizedMessage: string): boolean {
-  return !normalizedMessage.includes('podat') && /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz/.test(normalizedMessage)
+  return (
+    !normalizedMessage.includes('podat') &&
+    /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz|magazyn|towar|remanent|projekt|budow|polis|pojazd|samochod|auto\b|pracownik|zleceniobior|kontrahent|klient|dostawc|naleznosc|zalega|bank|konto|saldo/.test(normalizedMessage)
+  )
 }
 
 /** Szablon odpowiedzi z niewypełnionymi polami (np. „{tax_list}”) – takiej odpowiedzi nie wysyłamy. */
@@ -441,54 +444,29 @@ export function applyHardRules(normalizedMessage: string): string | null {
   // Prośba o wystawienie faktury („Stawka VAT 23%”) to nie pytanie o podatek – obsługuje ją MiSKA
   if (isInvoiceRequest(normalizedMessage)) return null
 
+  // Skróty podatków jako osobne słowa („kapitał” to nie PIT, „Citroen” to nie CIT)
+  const code = (c: string) => new RegExp(`(^|[^a-z])${c}([^a-z]|u|y|$)`).test(normalizedMessage)
+
   // ZUS - highest priority
-  if (normalizedMessage.includes('zus')) {
-    return 'zus_amount_query'
-  }
-  
-  // VAT
-  if (normalizedMessage.includes('vat')) {
-    return 'vat_amount_query'
-  }
-  
-  // PIT
-  if (normalizedMessage.includes('pit')) {
-    return 'pit_amount_query'
-  }
-  
-  // CIT
-  if (normalizedMessage.includes('cit')) {
-    return 'cit_amount_query'
-  }
-  
-  // PPE/PPK
-  if (normalizedMessage.includes('ppe') || normalizedMessage.includes('ppk')) {
-    return 'ppe_ppk_query'
-  }
-  
-  // PFRON
-  if (normalizedMessage.includes('pfron')) {
-    return 'pfron_query'
-  }
-  
-  // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury) liczy MiSKA na fakturach,
+  if (code('zus')) return 'zus_amount_query'
+  if (code('vat')) return 'vat_amount_query'
+  if (code('pit')) return 'pit_amount_query'
+  if (code('cit')) return 'cit_amount_query'
+  if (code('ppe') || code('ppk')) return 'ppe_ppk_query'
+  if (code('pfron')) return 'pfron_query'
+
+  // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury, magazyn, projekty…) liczy MiSKA,
   // więc ogólne „ile mam / co mam” nie może ich zamieniać w pytanie o zaległe podatki.
   if (isBusinessDataQuestion(normalizedMessage)) {
     return null
   }
 
-  // General tax/payment questions
-  const allTaxPatterns = [
-    'podatek', 'podatkow', 'podatki',
-    'do zaplaty', 'zaplacic', 'zaleglosci', 'zaleglosc',
-    'ile mam', 'co mam', 'ile do', 'co do',
-    'platnosci', 'naleznosci', 'skladki',
-    'ile razem', 'ile lacznie', 'suma'
-  ]
-  
-  if (allTaxPatterns.some(p => normalizedMessage.includes(p))) {
+  // Ogólne pytanie o podatki – tylko gdy w treści jest słowo o podatkach lub ich płaceniu.
+  // Samo „ile mam”, „suma” czy „co do” już nie wystarcza („Ile mam pozycji w magazynie”).
+  const taxWords = ['podat', 'do zaplaty', 'zaplacic', 'zaleglosci', 'zaleglosc', 'skladk', 'urzad skarb']
+  if (taxWords.some(p => normalizedMessage.includes(p))) {
     return 'tax_obligations_query'
   }
-  
+
   return null // No hard rule matched
 }

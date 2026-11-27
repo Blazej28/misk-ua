@@ -49,3 +49,29 @@ describe('pytania o dane firmy i niewypełnione szablony', () => {
     expect(hasUnfilledPlaceholders('Nie masz zaległych podatków.')).toBe(false)
   })
 })
+
+// „Ile mam pozycji w magazynie” dawało odpowiedź o zaległych podatkach (samo „ile mam” uruchamiało regułę)
+describe('pytania o inne moduły nie trafiają do reguły podatkowej', () => {
+  it.each([
+    'Ile mam pozycji w magazynie',
+    'Podaj ile pozycji liczy magazyn',
+    'ile mam aut',
+    'co mam w ofertach',
+    'kto mi zalega z płatnościami',
+    'jaki mam kapitał zakładowy',
+    'serwis Citroena',
+    'suma sprzedaży w 2025',
+  ])('%s → brak reguły', msg => {
+    expect(applyHardRules(normalizeText(msg))).toBeNull()
+  })
+  it.each([
+    ['Vat', 'vat_amount_query'],
+    ['ile do zapłaty VAT-u', 'vat_amount_query'],
+    ['PIT-4', 'pit_amount_query'],
+    ['ile mam do zapłaty', 'tax_obligations_query'],
+    ['czy mam zaległości', 'tax_obligations_query'],
+    ['jakie składki', 'tax_obligations_query'],
+  ])('%s → %s', (msg, intent) => {
+    expect(applyHardRules(normalizeText(msg))).toBe(intent)
+  })
+})

@@ -189,8 +189,15 @@ export function metaSendTemplate(to: string, name: string, language: string, bod
   return postMessage({ to: toMetaRecipient(to), type: 'template', template: { name, language: { code: language }, ...(components ? { components } : {}) } })
 }
 
-/** Oznacza wiadomość jako przeczytaną (niebieskie ptaszki). */
-export async function metaMarkRead(messageId: string): Promise<boolean> {
+/**
+ * Oznacza wiadomość jako przeczytaną (niebieskie ptaszki). Z `typing` pokazuje też „pisze…”
+ * (znika po wysłaniu odpowiedzi albo po ok. 25 s). Gdy Meta odrzuci wskaźnik, zostaje samo przeczytanie.
+ */
+export async function metaMarkRead(messageId: string, opts: { typing?: boolean } = {}): Promise<boolean> {
+  if (opts.typing) {
+    const t = await postMessage({ status: 'read', message_id: messageId, typing_indicator: { type: 'text' } })
+    if (t.ok) return true
+  }
   const r = await postMessage({ status: 'read', message_id: messageId })
   return r.ok
 }

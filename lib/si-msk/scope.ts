@@ -166,7 +166,7 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
 
 ${
     input.modules?.length
-      ? `Moduły aplikacji, które odczytasz narzędziem dane_modulu: ${input.modules.join(', ')}. Pytania o polisy, auta, projekty / budowy, należności („kto nam nie zapłacił”) i zobowiązania („komu nie zapłaciliśmy”) zawsze sprawdzaj tym narzędziem, zanim powiesz, że nie masz danych. Odpowiadaj konkretnie z listy (nazwy, numery, daty, kwoty).
+      ? `Moduły aplikacji, które odczytasz narzędziem dane_modulu: ${input.modules.join(', ')}. Pytania o polisy, auta, projekty / budowy, należności („kto nam nie zapłacił”), zobowiązania („komu nie zapłaciliśmy”), magazyn (ile pozycji, stany, remanent, magazyn budowy), sprzedaż netto albo za wcześniejsze lata, oferty, kaucje, faktury cykliczne i bank zawsze sprawdzaj tym narzędziem, zanim powiesz, że nie masz danych. Odpowiadaj konkretnie z listy (nazwy, numery, daty, kwoty). Nie pisz „nie mam dostępu do …” ani nie odsyłaj do menu, jeśli moduł jest na tej liście – najpierw go odczytaj.
 
 `
       : ''

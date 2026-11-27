@@ -3,7 +3,7 @@ import { parseForwardCommand } from '@/lib/whatsapp/forward-core'
 
 describe('polecenie przekazania pliku', () => {
   it('wiadomość z WhatsAppa (RCA dla Andrii)', () => {
-    expect(parseForwardCommand('wyślij do Andrii demchuk i napisz podpisany tak jak chciałeś')).toEqual({
+    expect(parseForwardCommand('wyślij do Andrii demchuk i napisz podpisany tak jak chciałeś')).toMatchObject({
       recipient: 'Andrii demchuk',
       note: 'Podpisany tak jak chciałeś.',
     })
@@ -13,7 +13,7 @@ describe('polecenie przekazania pliku', () => {
     ['przekaż dla Oleksii Demchuk z dopiskiem: proszę podpisać i odesłać', 'Oleksii Demchuk', 'Proszę podpisać i odesłać.'],
     ['wyslij plik do Anny, napisz że to umowa na grudzień', 'Anny', 'Że to umowa na grudzień.'],
   ])('%s', (msg, recipient, note) => {
-    expect(parseForwardCommand(msg)).toEqual({ recipient, note })
+    expect(parseForwardCommand(msg)).toMatchObject({ recipient, note })
   })
   it.each(['faktura za paliwo', 'wystaw fakturę dla KDM', 'do księgowej: proszę zaksięgować', 'wyślij do księgowej', 'protokół do faktury FV/1/2026'])(
     '%s → to nie przekazanie',

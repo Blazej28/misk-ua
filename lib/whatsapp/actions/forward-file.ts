@@ -1,10 +1,12 @@
 import crypto from 'crypto'
+import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { metaFromNumber, metaSendMedia } from '../meta'
 import { isDemoCompany } from '@/lib/demo/guard'
 import { saveOutgoingWhatsApp, sessionOpen, whatsappConfigured } from '../send'
-import { parseForwardCommand, personMatches } from '../forward-core'
+import { isPersonAnswer, parseForwardCommand, personMatches, splitRecipientCompany, type ForwardCommand } from '../forward-core'
+import { matchCompanyInText } from '../company-match'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 
 /**
@@ -122,77 +124,158 @@ async function saveFile(ctx: WaContext, m: WaMedia, person: Person, fileName: st
   return { where: 'w Dokumentach firmy (jako dokument „inne”, bez kwot)', storagePath }
 }
 
+const PENDING = 'forward_pending'
+const PENDING_MS = 30 * 60 * 1000
+
+/** Plik z wcześniejszej wiadomości, przy której MiSKA dopytała o osobę („Nie znalazłem osoby…”). */
+async function pendingForward(ctx: WaContext): Promise<{ messageId: string; text: string; media: WaMedia } | null> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('whatsapp_messages')
+    .select('id, body, stored_file_url, media_content_type, file_name, raw_payload, created_at')
+    .eq('user_phone', ctx.phone)
+    .eq('direction', 'incoming')
+    .eq('document_type', PENDING)
+    .gte('created_at', new Date(Date.now() - PENDING_MS).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const row = data?.[0]
+  if (!row?.stored_file_url) return null
+  const path = String(row.stored_file_url).replace(/^\/api\/files\//, '')
+  const file = await get(path, { access: 'private' }).catch(() => null)
+  if (!file || file.statusCode !== 200 || !file.stream) return null
+  const bytes = new Uint8Array(await new Response(file.stream).arrayBuffer())
+  const raw = (row.raw_payload ?? {}) as { media?: { fileName?: string | null }[] }
+  return {
+    messageId: row.id as string,
+    text: String(row.body ?? ''),
+    media: {
+      bytes,
+      contentType: (row.media_content_type as string) || file.blob.contentType || 'application/pdf',
+      fileName: (row.file_name as string) || 'dokument.pdf',
+      storedUrl: row.stored_file_url as string,
+      originalName: raw.media?.[0]?.fileName ?? null,
+    },
+  }
+}
+
+type Companies = WaContext['companies']
+
+/** Firma wymieniona przy osobie („Andrii demchuk fachowcy”) i sama osoba. */
+function recipientAndCompany(recipient: string, companies: Companies, senderName: string | null) {
+  const isCompanyWord = (w: string) => !!matchCompanyInText(w, companies, [senderName])
+  const { person, companyWords } = splitRecipientCompany(recipient, isCompanyWord)
+  const company = companyWords.length ? matchCompanyInText(companyWords.join(' '), companies) : null
+  return { person: person || recipient, company }
+}
+
+async function forward(ctx: WaContext, cmd: ForwardCommand, file: WaMedia, pendingId: string | null) {
+  const sender = ctx.user!
+  const named = recipientAndCompany(cmd.recipient, ctx.companies, sender.name)
+  const target = named.company ? { id: named.company.id, name: named.company.name } : ctx.company!
+  const perms = target.id === ctx.company?.id ? ctx.permissions : ctx.companies.find(c => c.id === target.id)?.permissions ?? []
+  if (!['documents', 'hr', 'invoices'].some(p => perms.includes(p as never))) {
+    return { intent: 'forward_file', reply: `Nie masz w firmie ${target.name} uprawnień do dokumentów, więc nie mogę zapisać ani przekazać pliku.` }
+  }
+  const supabase = createServiceRoleClient()
+  const markPending = async () => {
+    // zapamiętujemy plik: odpowiedź z samą osobą („Andrii Demchuk w Fachowcach”) dokończy przekazanie
+    const id = pendingId ?? ctx.messageId
+    if (id) await supabase.from('whatsapp_messages').update({ document_type: PENDING }).eq('id', id)
+  }
+
+  const companies = [target, ...ctx.companies.filter(c => c.id !== target.id)]
+  let people = await findPeople([target], named.person)
+  if (!people.length && !named.company) people = await findPeople(companies, named.person)
+  if (!people.length) {
+    await markPending()
+    return {
+      intent: 'forward_file',
+      reply: `❓ Nie znalazłem osoby „${named.person}” w firmie ${target.name}. Napisz samo imię i nazwisko tak, jak w Kadrach albo w Dostępach firmy (możesz dodać nazwę firmy) – plik pamiętam przez 30 minut.`,
+    }
+  }
+  const uniq = new Map(people.map(p => [`${p.companyId}:${p.userId ?? p.workerId}`, p]))
+  people = [...uniq.values()]
+  const inCompany = people.filter(p => p.companyId === target.id)
+  const pool = inCompany.length ? inCompany : people
+  // ta sama osoba z kartą w Kadrach ma pierwszeństwo, gdy prosi o kopię w kartotece
+  const person = [...pool].sort((a, b) => Number(!!b.phone) - Number(!!a.phone) || (cmd.hrCopy ? Number(!!b.workerId) - Number(!!a.workerId) : 0))[0]
+  if (pool.filter(p => p.phone && p.phone !== person.phone).length || pool.filter(p => !personMatches(p.name, person.name)).length) {
+    await markPending()
+    return { intent: 'forward_file', reply: `❓ Jest kilka osób „${named.person}” (${pool.map(p => `${p.name}, ${p.companyName}`).join('; ')}). Napisz pełne imię i nazwisko albo nazwę firmy.` }
+  }
+
+  const fileName = file.originalName?.trim() || `${person.name} – ${new Date().toISOString().slice(0, 10)}.${file.contentType === 'application/pdf' ? 'pdf' : 'jpg'}`
+  const saved = await saveFile({ ...ctx, company: { ...target, nip: null }, permissions: perms }, file, person, fileName, cmd.note)
+  if ('error' in saved) {
+    console.error('[whatsapp/forward] zapis:', saved.error)
+    return { intent: 'forward_file', reply: '❌ Nie udało się zapisać pliku. Spróbuj ponownie albo dodaj go w aplikacji.' }
+  }
+  const done = { processed: true, processed_at: new Date().toISOString(), document_type: 'forwarded' }
+  for (const id of [ctx.messageId, pendingId].filter(Boolean) as string[]) await supabase.from('whatsapp_messages').update(done).eq('id', id)
+  const hrMissing =
+    cmd.hrCopy && !saved.where.startsWith('w Kadrach')
+      ? person.workerId
+        ? ' Do kartoteki w Kadrach nie dodałem, bo nie masz uprawnień do Kadr w tej firmie.'
+        : ` ${person.name} nie ma kartoteki w Kadrach tej firmy, więc kopia jest w Dokumentach.`
+      : ''
+  const savedLine = `📁 Zapisałem plik ${saved.where} (nie księguję go jako koszt ani ZUS).${hrMissing}`
+
+  if (!person.phone) {
+    return { intent: 'forward_file', reply: `${savedLine}\n⚠️ ${person.name} nie ma numeru WhatsApp w aplikacji, więc nie wysłałem pliku. Dopisz numer w jego koncie albo zaproś go do aplikacji.` }
+  }
+  if (person.userId === sender.id) {
+    return { intent: 'forward_file', reply: `${savedLine}\nTo Twój numer, więc niczego nie wysyłałem.` }
+  }
+  if (!whatsappConfigured() || !SEND_TYPES.includes(file.contentType) || (await isDemoCompany(person.companyId))) {
+    return { intent: 'forward_file', reply: `${savedLine}\n⚠️ Tego rodzaju pliku nie mogę wysłać przez WhatsApp.` }
+  }
+  if (!(await sessionOpen(person.phone))) {
+    return {
+      intent: 'forward_file',
+      reply:
+        `${savedLine}\n⚠️ Nie wysłałem pliku do ${person.name}: nie pisał do MiSKI w ostatnich 24 godzinach, a WhatsApp pozwala firmom wysłać plik tylko w tym czasie. ` +
+        `Poproś go, żeby napisał cokolwiek do MiSKI na WhatsAppie, i wyślij plik jeszcze raz.`,
+    }
+  }
+
+  const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(saved.storagePath, 3600)
+  if (!signed?.signedUrl) return { intent: 'forward_file', reply: `${savedLine}\n❌ Nie udało się przygotować pliku do wysłania. Spróbuj ponownie.` }
+  const caption = `${cmd.note ? `${cmd.note}\n\n` : ''}— ${sender.name}, ${person.companyName || target.name} (przez MiSKA)`
+  const to = person.phone.startsWith('whatsapp:') ? person.phone : `whatsapp:${person.phone}`
+  const r = await metaSendMedia(to, signed.signedUrl, { caption, fileName, image: file.contentType.startsWith('image/') })
+  if (!r.ok) {
+    console.error('[whatsapp/forward] wysyłka:', r.error)
+    return { intent: 'forward_file', reply: `${savedLine}\n❌ WhatsApp odrzucił wysyłkę do ${person.name} (${String(r.error).slice(0, 120)}). Plik jest zapisany w aplikacji.` }
+  }
+  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body: `📎 ${fileName}\n${caption}`, companyId: person.companyId, companyName: person.companyName, userName: person.name })
+  return { intent: 'forward_file', reply: `✅ Wysłałem plik do ${person.name} (${person.companyName || target.name})${cmd.note ? ` z dopiskiem „${cmd.note}”` : ''}.\n${savedLine}` }
+}
+
 export const forwardFileAction: WhatsAppAction = {
   key: 'forward_file',
-  // Przed protokołem (40) i dokumentami (10): „wyślij do X” przy pliku to przekazanie, nie dokument do zaksięgowania
+  // Przed protokołem (40) i dokumentami (10): „wyślij do X” przy pliku to przekazanie, nie dokument do zaksięgowania.
+  // Bez pliku: krótka odpowiedź z osobą po pytaniu „Nie znalazłem osoby…” dokańcza przekazanie zapamiętanego pliku.
   priority: 55,
-  match: ctx => !!ctx.user && !!ctx.company && ctx.media.length > 0 && parseForwardCommand(ctx.text) !== null,
+  match: async ctx => {
+    if (!ctx.user || !ctx.company) return false
+    if (ctx.media.length > 0) return parseForwardCommand(ctx.text) !== null
+    return isPersonAnswer(ctx.text) && !!(await pendingForward(ctx).catch(() => null))
+  },
   handle: async ctx => {
-    const cmd = parseForwardCommand(ctx.text)
-    if (!cmd || !ctx.user || !ctx.company) return null
-    if (!['documents', 'hr', 'invoices'].some(p => ctx.permissions.includes(p as never))) {
-      return { intent: 'forward_file', reply: `Nie masz w firmie ${ctx.company.name} uprawnień do dokumentów, więc nie mogę zapisać ani przekazać pliku.` }
+    if (!ctx.user || !ctx.company) return null
+    if (ctx.media.length > 0) {
+      const cmd = parseForwardCommand(ctx.text)
+      if (!cmd) return null
+      const file = ctx.media.find(m => m.bytes)
+      if (!file) return { intent: 'forward_file', reply: '❌ Nie udało się pobrać pliku z WhatsApp. Wyślij go jeszcze raz.' }
+      return forward(ctx, cmd, file, null)
     }
-    const file = ctx.media.find(m => m.bytes)
-    if (!file) return { intent: 'forward_file', reply: '❌ Nie udało się pobrać pliku z WhatsApp. Wyślij go jeszcze raz.' }
-
-    const companies = [ctx.company, ...ctx.companies.filter(c => c.id !== ctx.company!.id)]
-    let people = await findPeople([ctx.company], cmd.recipient)
-    if (!people.length) people = await findPeople(companies, cmd.recipient)
-    if (!people.length) {
-      return {
-        intent: 'forward_file',
-        reply: `❓ Nie znalazłem osoby „${cmd.recipient}” w firmie ${ctx.company.name}. Napisz imię i nazwisko tak, jak w Kadrach albo w Dostępach firmy. Pliku nie zapisałem.`,
-      }
-    }
-    const uniq = new Map(people.map(p => [`${p.companyId}:${p.userId ?? p.workerId}`, p]))
-    people = [...uniq.values()]
-    const inCompany = people.filter(p => p.companyId === ctx.company!.id)
-    const person = (inCompany.length ? inCompany : people).sort((a, b) => Number(!!b.phone) - Number(!!a.phone))[0]
-    if ((inCompany.length ? inCompany : people).filter(p => p.phone && p.phone !== person.phone).length) {
-      return { intent: 'forward_file', reply: `❓ Jest kilka osób „${cmd.recipient}”. Napisz pełne imię i nazwisko.` }
-    }
-
-    const fileName = file.originalName?.trim() || `${person.name} – ${new Date().toISOString().slice(0, 10)}.${file.contentType === 'application/pdf' ? 'pdf' : 'jpg'}`
-    const saved = await saveFile(ctx, file, person, fileName, cmd.note)
-    if ('error' in saved) {
-      console.error('[whatsapp/forward] zapis:', saved.error)
-      return { intent: 'forward_file', reply: '❌ Nie udało się zapisać pliku. Spróbuj ponownie albo dodaj go w aplikacji.' }
-    }
-    const supabase = createServiceRoleClient()
-    if (ctx.messageId) {
-      await supabase.from('whatsapp_messages').update({ processed: true, processed_at: new Date().toISOString(), document_type: 'forwarded' }).eq('id', ctx.messageId)
-    }
-    const savedLine = `📁 Zapisałem plik ${saved.where} (nie księguję go jako koszt ani ZUS).`
-
-    if (!person.phone) {
-      return { intent: 'forward_file', reply: `${savedLine}\n⚠️ ${person.name} nie ma numeru WhatsApp w aplikacji, więc nie wysłałem pliku. Dopisz numer w jego koncie albo zaproś go do aplikacji.` }
-    }
-    if (person.userId === ctx.user.id) {
-      return { intent: 'forward_file', reply: `${savedLine}\nTo Twój numer, więc niczego nie wysyłałem.` }
-    }
-    if (!whatsappConfigured() || !SEND_TYPES.includes(file.contentType) || (await isDemoCompany(person.companyId))) {
-      return { intent: 'forward_file', reply: `${savedLine}\n⚠️ Tego rodzaju pliku nie mogę wysłać przez WhatsApp.` }
-    }
-    if (!(await sessionOpen(person.phone))) {
-      return {
-        intent: 'forward_file',
-        reply:
-          `${savedLine}\n⚠️ Nie wysłałem pliku do ${person.name}: nie pisał do MiSKI w ostatnich 24 godzinach, a WhatsApp pozwala firmom wysłać plik tylko w tym czasie. ` +
-          `Poproś go, żeby napisał cokolwiek do MiSKI na WhatsAppie, i wyślij plik jeszcze raz.`,
-      }
-    }
-
-    const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(saved.storagePath, 3600)
-    if (!signed?.signedUrl) return { intent: 'forward_file', reply: `${savedLine}\n❌ Nie udało się przygotować pliku do wysłania. Spróbuj ponownie.` }
-    const caption = `${cmd.note ? `${cmd.note}\n\n` : ''}— ${ctx.user.name}, ${person.companyName || ctx.company.name} (przez MiSKA)`
-    const to = person.phone.startsWith('whatsapp:') ? person.phone : `whatsapp:${person.phone}`
-    const r = await metaSendMedia(to, signed.signedUrl, { caption, fileName, image: file.contentType.startsWith('image/') })
-    if (!r.ok) {
-      console.error('[whatsapp/forward] wysyłka:', r.error)
-      return { intent: 'forward_file', reply: `${savedLine}\n❌ WhatsApp odrzucił wysyłkę do ${person.name} (${String(r.error).slice(0, 120)}). Plik jest zapisany w aplikacji.` }
-    }
-    await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body: `📎 ${fileName}\n${caption}`, companyId: person.companyId, companyName: person.companyName, userName: person.name })
-    return { intent: 'forward_file', reply: `✅ Wysłałem plik do ${person.name}${cmd.note ? ` z dopiskiem „${cmd.note}”` : ''}.\n${savedLine}` }
+    const pending = await pendingForward(ctx)
+    if (!pending) return null
+    const first = parseForwardCommand(pending.text)
+    // nowa odpowiedź podaje osobę (i ewentualnie firmę); dopisek i prośba o Kadry zostają z pierwszego polecenia
+    const cmd: ForwardCommand = { recipient: ctx.text.trim().replace(/^(do|dla)\s+/i, ''), note: first?.note ?? null, hrCopy: first?.hrCopy ?? false }
+    return forward(ctx, cmd, pending.media, pending.messageId)
   },
 }

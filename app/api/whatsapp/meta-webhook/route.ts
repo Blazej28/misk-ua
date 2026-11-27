@@ -76,7 +76,8 @@ async function processMessage(m: MetaIncomingMessage) {
   const from = fromMetaWaId(m.from)
   const to = metaFromNumber(m.displayNumber)
 
-  await metaMarkRead(m.id).catch(() => false)
+  // Przeczytane + „pisze…” od razu – zamiast osobnej wiadomości „sprawdzam, odpowiem za chwilę”
+  await metaMarkRead(m.id, { typing: true }).catch(() => false)
 
   // Tryb superadmina („SA …”): tylko z numeru konta super_admin; inaczej zwykła ścieżka
   if (isSuperAdminCommand(m.text) && (await processSuperAdmin(m, from, to, startTime))) return
@@ -121,10 +122,14 @@ async function processMessage(m: MetaIncomingMessage) {
     if (!r.ok) console.error('[whatsapp/meta-webhook] wysyłka odpowiedzi:', r.error)
   }
   if (result.background) {
+    // Wskaźnik pisania Meta gaśnie po ~25 s, a MiSKA potrafi liczyć dłużej – odnawiamy go do czasu odpowiedzi
+    const typing = setInterval(() => void metaMarkRead(m.id, { typing: true }).catch(() => false), 20_000)
     try {
       const text = await result.background()
+      clearInterval(typing)
       if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName })
     } catch (e) {
+      clearInterval(typing)
       console.error('[whatsapp/meta-webhook] praca w tle:', (e as Error).message)
       await sendWhatsAppText({ to: from, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
     }

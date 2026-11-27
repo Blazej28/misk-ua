@@ -23,9 +23,22 @@ export function plainWords(s: string): string[] {
 /** Rdzeń słowa: bez ostatnich 2 liter (min. 5 znaków), żeby złapać odmianę. */
 const stem = (w: string) => (w.length >= 7 ? w.slice(0, w.length - 2) : w.length >= 5 ? w.slice(0, w.length - 1) : w)
 
-export function matchCompanyInText<T extends { id: string; name: string }>(message: string, companies: T[]): T | null {
+/**
+ * `ignoreNames`: imię i nazwisko nadawcy – podpis „pozdrawiam Błażej” nie może wybierać jego jednoosobowej
+ * firmy „… BŁAŻEJ DĄBROWSKI”, gdy w tej samej wiadomości jest nazwa innej firmy.
+ */
+export function matchCompanyInText<T extends { id: string; name: string }>(message: string, companies: T[], ignoreNames: (string | null | undefined)[] = []): T | null {
   if (!message || !companies.length) return null
-  const words = plainWords(message)
+  const ignore = new Set(ignoreNames.flatMap(n => plainWords(n ?? '')).filter(w => w.length >= 3))
+  const all = plainWords(message)
+  if (ignore.size) {
+    // najpierw bez imienia i nazwiska nadawcy; gdy nic innego nie pasuje – z nimi („firma Błażej Dąbrowski”)
+    return matchWords(all.filter(w => !ignore.has(w)), companies) ?? matchWords(all, companies)
+  }
+  return matchWords(all, companies)
+}
+
+function matchWords<T extends { id: string; name: string }>(words: string[], companies: T[]): T | null {
   let best: { c: T; score: number } | null = null
   for (const c of companies) {
     const key = plainWords(c.name).filter(w => w.length >= 4 && !STOP.has(w))

@@ -4,7 +4,7 @@ import { canView, type Permission } from '@/lib/team'
  * Moduły aplikacji, które MiSKA może odczytać narzędziem dane_modulu (WhatsApp i czat w aplikacji).
  * Każdy moduł jest dostępny tylko wtedy, gdy rola widzi go w aplikacji (te same zasady co menu i API).
  */
-export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania'] as const
+export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'kaucje', 'cykliczne', 'bank'] as const
 export type SiModule = (typeof SI_MODULES)[number]
 
 export const SI_MODULE_LABELS: Record<SiModule, string> = {
@@ -13,13 +13,23 @@ export const SI_MODULE_LABELS: Record<SiModule, string> = {
   projekty: 'Projekty / budowy (zleceniodawca, umowa, daty, sprzedaż i zakupy na projekt)',
   naleznosci: 'Należności: niezapłacone faktury sprzedaży (kto zalega, ile, termin)',
   zobowiazania: 'Zobowiązania: niezapłacone faktury zakupowe (komu, ile, termin)',
+  magazyn: 'Magazyn z faktur i magazyn budowy: liczba pozycji, stany, wartość, poniżej minimum, wydania na budowy, remanenty',
+  sprzedaz: 'Sprzedaż netto i brutto wg miesięcy i lat (faktury z aplikacji + KSeF), od początku danych, także dla jednego nabywcy',
+  oferty: 'Oferty dla klientów (numer, klient, kwota, status, ważność)',
+  kaucje: 'Kaucje gwarancyjne zatrzymane przez zamawiających (kwota, termin zwrotu)',
+  cykliczne: 'Faktury cykliczne (harmonogramy, następne wystawienie)',
+  bank: 'Bank: rachunki firmy, wpływy i wydatki z wyciągów, nierozliczone operacje',
 }
 
 /** Moduły aplikacji (włączane w ustawieniach firmy), od których zależy dany moduł MiSKI. */
-export const SI_MODULE_APP_KEY: Partial<Record<SiModule, 'insurance' | 'vehicles' | 'projects'>> = {
+export const SI_MODULE_APP_KEY: Partial<Record<SiModule, 'insurance' | 'vehicles' | 'projects' | 'warehouse' | 'offers' | 'retention' | 'recurring'>> = {
   polisy: 'insurance',
   pojazdy: 'vehicles',
   projekty: 'projects',
+  magazyn: 'warehouse',
+  oferty: 'offers',
+  kaucje: 'retention',
+  cykliczne: 'recurring',
 }
 
 export function siModulesFor(role: string | null, permissions: readonly Permission[], isSuperAdmin = false): SiModule[] {
@@ -30,5 +40,8 @@ export function siModulesFor(role: string | null, permissions: readonly Permissi
   if (canView(role, permissions, 'invoices') || canView(role, permissions, 'documents') || canView(role, permissions, 'reports')) out.push('projekty')
   if (canView(role, permissions, 'invoices')) out.push('naleznosci')
   if (canView(role, permissions, 'documents')) out.push('zobowiazania')
+  // Te same obszary co w aplikacji: magazyn, oferty, kaucje i cykliczne są w menu Faktury i sprzedaż
+  if (canView(role, permissions, 'invoices')) out.push('magazyn', 'sprzedaz', 'oferty', 'kaucje', 'cykliczne')
+  if (canView(role, permissions, 'bank')) out.push('bank')
   return out
 }

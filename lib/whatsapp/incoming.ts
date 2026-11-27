@@ -135,7 +135,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   // Try to match company from message
   let matchedCompany: { id: string; name: string } | null = null
   if (user && user.companies.length > 0) {
-    matchedCompany = matchCompanyFromMessage(body, user.companies)
+    matchedCompany = matchCompanyFromMessage(body, user.companies, user.name)
   }
   // Licznik zużycia: wiadomość zawsze przypisujemy do firmy (nawet gdy AI dopiero dopytuje o firmę).
   // Jedna firma = ta firma, kilka = ostatnio używana z tego numeru, bez historii = pierwsza z listy.
@@ -290,6 +290,10 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     }
   }
 
+  // Bez wiadomości „na uspokojenie” („Sprawdzam dane…, odpowiem za chwilę”): przy dłuższej pracy w tle
+  // użytkownik widzi przeczytanie i „pisze…” (wskaźnik pisania Meta), a potem od razu wynik.
+  if (background) responseMessage = ''
+
   // Log rozmowy do testów MiSKI; odpowiedź wysyłana później (background) uzupełnia ten sam wpis
   if (body.trim() || numMedia > 0) {
     const logId = await logMiskaConversation({
@@ -315,7 +319,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
         try {
           const text = await work()
           await finishMiskaConversation(logId, {
-            answer: text === null ? responseMessage : `${responseMessage}\n\n${text}`,
+            answer: [responseMessage, text].filter(Boolean).join('\n\n') || null,
             status: siMeta.failed ? 'error' : 'ok',
             error: siMeta.failed,
             response_ms: Date.now() - startTime,
@@ -347,8 +351,8 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     responseTimeMs,
   }).catch(err => console.error('[v0] Failed to record AI interaction:', err))
   
-  // Save outgoing response
-  await supabase
+  // Save outgoing response (wynik pracy w tle zapisuje się przy wysyłce)
+  if (responseMessage) await supabase
     .from('whatsapp_messages')
     .insert({
       from_number: to,
@@ -923,9 +927,10 @@ async function defaultCompanyForPhone(
  */
 function matchCompanyFromMessage(
   message: string,
-  companies: { id: string; name: string; role: string }[]
+  companies: { id: string; name: string; role: string }[],
+  senderName?: string | null,
 ): { id: string; name: string } | null {
-  const c = matchCompanyInText(message, companies)
+  const c = matchCompanyInText(message, companies, [senderName])
   return c ? { id: c.id, name: c.name } : null
 }
 

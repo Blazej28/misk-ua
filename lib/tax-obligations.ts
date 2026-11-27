@@ -117,10 +117,12 @@ export async function getUnpaidTaxObligations(
       .from('tax_obligations')
       .select('*')
       .in('company_id', companyIds)
-      .eq('month', targetMonth)
       .not('sent_at', 'is', null)
       .in('status', ['pending', 'overdue', 'partially_paid'] as TaxObligationStatus[])
     
+    // Bez podanego miesiąca: wszystko nieopłacone do bieżącego miesiąca włącznie,
+    // bo zaległość z poprzedniego miesiąca (np. VAT za październik płatny 25.11) też jest do zapłaty.
+    query = month ? query.eq('month', targetMonth) : query.lte('month', targetMonth)
     if (taxTypes) {
       query = query.in('tax_type', taxTypes)
     }
@@ -173,7 +175,8 @@ export async function getUnpaidTaxObligations(
       companySummaries, 
       taxType, 
       totalPending,
-      targetMonth
+      targetMonth,
+      !month
     )
     
     return {
@@ -214,12 +217,15 @@ function formatTaxResponse(
   companies: CompanyTaxSummary[],
   taxType: TaxType | null | undefined,
   totalPending: number,
-  month: string
+  month: string,
+  allUpToMonth = false
 ): string {
   // Brak zobowiązań
   if (companies.length === 0 || companies.every(c => c.obligations.length === 0)) {
     const taxName = taxType ? TAX_TYPE_LABELS[taxType] : 'podatkow'
-    return `Nie masz zaległych ${taxName} do zapłaty za ${formatMonthName(month)}.`
+    return allUpToMonth
+      ? `Nie masz nieopłaconych ${taxName} (stan na ${new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw' })}, wg rozliczeń przekazanych przez księgową).`
+      : `Nie masz zaległych ${taxName} do zapłaty za ${formatMonthName(month)}.`
   }
   
   let response = ''
@@ -233,7 +239,7 @@ function formatTaxResponse(
       const dueDate = ob.due_date ? formatDate(ob.due_date) : '-'
       const pending = ob.amount - (ob.paid_amount || 0)
       const statusSuffix = ob.status === 'overdue' ? ' (PO TERMINIE!)' : ''
-      response += `- ${TAX_TYPE_LABELS[ob.tax_type]}: ${formatAmount(pending)} zl (termin: ${dueDate})${statusSuffix}\n`
+      response += `- ${TAX_TYPE_LABELS[ob.tax_type]}${periodLabel(ob.month)}: ${formatAmount(pending)} zl (termin: ${dueDate})${statusSuffix}\n`
     }
     
     if (company.obligations.length > 1) {
@@ -251,7 +257,7 @@ function formatTaxResponse(
         const dueDate = ob.due_date ? formatDate(ob.due_date) : '-'
         const pending = ob.amount - (ob.paid_amount || 0)
         const statusSuffix = ob.status === 'overdue' ? ' (!)' : ''
-        response += `- ${TAX_TYPE_LABELS[ob.tax_type]}: ${formatAmount(pending)} zl (${dueDate})${statusSuffix}\n`
+        response += `- ${TAX_TYPE_LABELS[ob.tax_type]}${periodLabel(ob.month)}: ${formatAmount(pending)} zl (${dueDate})${statusSuffix}\n`
       }
       
       response += '\n'
@@ -261,6 +267,12 @@ function formatTaxResponse(
   }
   
   return response.trim()
+}
+
+/** „ za 10.2026” przy pozycji (od kiedy lista obejmuje też wcześniejsze miesiące) */
+function periodLabel(month: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})/.exec(month ?? '')
+  return m ? ` za ${m[2]}.${m[1]}` : ''
 }
 
 /**
