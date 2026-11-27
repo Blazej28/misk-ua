@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companyIdsForUser, jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
-import { canSeeAllWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
+import { canSeeOthersWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic'
  * Wiadomości WhatsApp firmy + osoby z tej firmy (do podpisania nadawców).
  * Zastępuje bezpośrednie odczyty tabel z przeglądarki kluczem anon.
  * Bez companyId: superadmin dostaje wszystko, pozostali – swoje firmy.
- * Prywatność: poza superadminem każdy dostaje tylko swoją rozmowę (wiadomości z własnego numeru).
+ * Prywatność: każdy dostaje tylko swoją rozmowę (wiadomości z własnego numeru). Cudze widzi tylko superadmin
+ * w trybie superadmina (firma, której nie jest członkiem, albo widok wszystkich firm).
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   let q = supabase.from('whatsapp_messages').select('*').order('created_at', { ascending: true }).limit(2000)
   if (ids) q = q.in('company_id', ids)
-  if (!canSeeAllWhatsApp(viewer.isSuperAdmin)) {
+  if (!(await canSeeOthersWhatsApp(viewer.id, viewer.isSuperAdmin, companyId))) {
     const phones = await ownWhatsAppPhones(viewer.id)
     if (!phones.length) return NextResponse.json({ success: true, messages: [], users: [], companyUsers: [] })
     q = q.in('user_phone', phones)

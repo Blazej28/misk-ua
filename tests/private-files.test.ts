@@ -20,7 +20,10 @@ vi.mock('@vercel/blob', () => ({
   }),
 }))
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => me }))
-vi.mock('@/lib/whatsapp/visibility', () => ({ ownWhatsAppPhones: async () => ['+48111222333'] }))
+vi.mock('@/lib/whatsapp/visibility', () => ({
+  ownWhatsAppPhones: async () => ['+48111222333'],
+  canSeeOthersWhatsApp: async (_u: string, sa: boolean) => sa,
+}))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({
     from: (table: string) => {

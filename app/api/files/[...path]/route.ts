@@ -5,7 +5,7 @@ import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { requireThreadMember } from '@/lib/messages/access'
 import { hasAdvisorAccess } from '@/lib/personal/access'
-import { ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
+import { canSeeOthersWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,8 +59,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const msg = rows?.[0]
     if (!msg) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
     companyId = msg.company_id
-    // Plik z cudzej rozmowy WhatsApp widzi tylko superadmin
-    if (u.user.role !== 'super_admin' && !(await ownWhatsAppPhones(u.user.id)).includes(msg.user_phone ?? '')) {
+    // Plik z cudzej rozmowy WhatsApp widzi tylko superadmin w trybie superadmina (firma spoza jego członkostwa)
+    if (
+      !(await ownWhatsAppPhones(u.user.id)).includes(msg.user_phone ?? '') &&
+      !(await canSeeOthersWhatsApp(u.user.id, u.user.role === 'super_admin', msg.company_id))
+    ) {
       return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
     }
   }

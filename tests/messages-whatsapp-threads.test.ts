@@ -52,6 +52,8 @@ describe('groupWhatsAppThreads', () => {
     expect(canSeeAllWhatsApp('accountant', false)).toBe(false)
     expect(canSeeAllWhatsApp('company_owner', false)).toBe(false)
     expect(canSeeAllWhatsApp('viewer', false)).toBe(false)
+    // Superadmin we własnej firmie (członek) widzi tylko swoje rozmowy, jak każdy
+    expect(canSeeAllWhatsApp('company_owner', true, true)).toBe(false)
     expect(canSeeAllWhatsApp(null, true)).toBe(true)
   })
 })

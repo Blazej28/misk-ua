@@ -1,10 +1,11 @@
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { normalizePhone, phoneVariants } from "@/lib/phone";
+import { canSeeOthersWhatsApp } from "@/lib/whatsapp/visibility";
 
 /**
  * Rozmowy WhatsApp z MiSKA pokazywane w zakładce Wiadomości (tylko do odczytu).
  * Jedna rozmowa = jeden numer telefonu w danej firmie. Każdy widzi tylko swoją rozmowę;
- * rozmowy wszystkich osób widzi wyłącznie superadmin.
+ * rozmowy wszystkich osób widzi wyłącznie superadmin w trybie superadmina (firma spoza członkostwa).
  */
 
 export const WA_THREAD_PREFIX = "wa_";
@@ -21,9 +22,9 @@ export function phoneFromWaThreadId(id: string): string | null {
   return isWaThreadId(id) ? `+${id.slice(WA_THREAD_PREFIX.length)}` : null;
 }
 
-/** Cudze rozmowy z MiSKA widzi tylko superadmin (każdy inny widzi tylko swoją). */
-export function canSeeAllWhatsApp(_role: string | null, isSuperAdmin: boolean): boolean {
-  return isSuperAdmin
+/** Cudze rozmowy z MiSKA widzi tylko superadmin w trybie superadmina (każdy inny widzi tylko swoją). */
+export function canSeeAllWhatsApp(_role: string | null, isSuperAdmin: boolean, memberOfCompany = false): boolean {
+  return isSuperAdmin && !memberOfCompany
 }
 
 export interface WaRow {
@@ -133,7 +134,7 @@ export async function listWhatsAppThreads(opts: {
   return groupWhatsAppThreads(
     rows,
     mine,
-    canSeeAllWhatsApp(opts.role, opts.isSuperAdmin),
+    await canSeeOthersWhatsApp(opts.userId, opts.isSuperAdmin, opts.companyId),
   );
 }
 
@@ -195,7 +196,7 @@ export async function whatsAppThreadDetail(opts: {
   const supabase = createServiceRoleClient();
   const mine = await myPhones(supabase, opts.userId);
   const own = phoneVariants(phone).some((p) => mine.has(p));
-  if (!own && !canSeeAllWhatsApp(opts.role, opts.isSuperAdmin)) return null;
+  if (!own && !(await canSeeOthersWhatsApp(opts.userId, opts.isSuperAdmin, opts.companyId))) return null;
   const rows = await loadRows(supabase, opts.companyId, phone);
   if (!rows.length) return null;
   const person = rows.find((r) => r.user_name)?.user_name ?? phone;
