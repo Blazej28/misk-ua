@@ -10,8 +10,6 @@ import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
-import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
-import { isLineQuestion } from '@/lib/si-msk/line-search-core'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute } from '@/lib/si-msk/conversation-log'
@@ -27,8 +25,6 @@ import {
   applyHardRules, 
   getTaxTypeFromIntent,
   isTaxRelatedIntent,
-  isBusinessDataQuestion,
-  hasUnfilledPlaceholders,
   renderAnswerTemplate,
   getAIPatterns,
   type IntentMatchResult,
@@ -37,8 +33,6 @@ import {
 import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
 
 
-/** Poniżej tej pewności wzorca pytanie trafia do MiSKI */
-const SI_FALLBACK_CONFIDENCE = 70
 
 // Types
 interface UserWithCompanies {
@@ -219,9 +213,11 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   let logRoute: MiskaRoute | null = routedIntent === 'unknown_number' ? 'nieznany_numer' : routedIntent ? 'akcja' : null
   const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null } = { tools: [], invoiceId: null, failed: null }
 
-  // 2. Dotychczasowe odpowiedzi z wzorców (podatki, terminy, polisy…)
+  // 2. Stare reguły słów kluczowych i wzorce odpowiedzi tylko tam, gdzie MiSKA nie może odpowiedzieć
+  // (plik, którego nie obsłużyła żadna akcja, albo numer bez firmy). Każde pytanie tekstem idzie do MiSKI –
+  // reguły dawały odpowiedzi nie na temat („Ile mam pozycji w magazynie” → „nie masz zaległych podatków”).
   if (!routedIntent) {
-    if (!invoiceRequest) {
+    if (!invoiceRequest && (numMedia > 0 || !user || !membership)) {
      try {
       // Kilka firm: bez nazwy firmy w pytaniu odpowiadamy dla ostatnio używanej (z dopiskiem),
       // a „wszystkie firmy” daje odpowiedź dla wszystkich firm z tego numeru.
@@ -239,25 +235,11 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
      }
     }
 
-    // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
-    // pytania o wydatki („ile wydaliśmy na toitoi w 2026”) zawsze liczy MiSKA na fakturach zakupowych
+    // 3. Każde pytanie tekstem: odpowiada MiSKA (model z narzędziami) na danych firmy przypisanej do numeru.
     // Ciągłość rozmowy: ostatnie wiadomości z tego numeru (2 godziny) idą do MiSKI jako historia,
     // a pytanie nawiązujące („a za wrzesień?”, „czy ten protokół…”) zawsze przejmuje MiSKA.
     const history = user && membership ? await recentConversation(supabase, phoneNumber, savedMessage?.created_at ?? null) : []
-    const followUp = history.length > 0 && isFollowUpQuestion(body)
-    const confident =
-      !invoiceRequest &&
-      !followUp &&
-      !isSpendingQuestion(body) &&
-      !isLineQuestion(body) &&
-      !!intentResult &&
-      (intentResult.confidence >= SI_FALLBACK_CONFIDENCE || isTaxRelatedIntent(intentResult.intentKey)) &&
-      // odpowiedź „Nie mam pewnosci…” to brak odpowiedzi – wtedy pytanie przejmuje MiSKA
-      !responseMessage.startsWith('Nie mam pewnosci') &&
-      // pytania o przychody, koszty, faktury liczy MiSKA; szablon z pustymi polami („{tax_list}”) też oddajemy MiSKA
-      !isBusinessDataQuestion(normalizeText(body)) &&
-      !hasUnfilledPlaceholders(responseMessage)
-    if (!confident && user && membership && body.trim().length >= 3 && numMedia === 0) {
+    if (user && membership && body.trim().length >= 1 && numMedia === 0) {
       const q = body.trim()
       const m = membership
       const u = user
