@@ -207,8 +207,14 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   // 2. Dotychczasowe odpowiedzi z wzorców (podatki, terminy, polisy…)
   if (!routedIntent) {
     try {
-      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase)
+      // Kilka firm: bez nazwy firmy w pytaniu odpowiadamy dla ostatnio używanej (z dopiskiem),
+      // a „wszystkie firmy” daje odpowiedź dla wszystkich firm z tego numeru.
+      const scope = companyScope(body, user, matchedCompany, billingCompany)
+      const result = await createAIResponse(body, numMedia > 0, user, matchedCompany, supabase, scope)
       responseMessage = result.response
+      if (scope.defaulted && scope.company && result.intentResult && isTaxRelatedIntent(result.intentResult.intentKey) && responseMessage) {
+        responseMessage += `\n\n(Dotyczy firmy ${scope.company.name}. Napisz „wszystkie firmy” albo nazwe innej firmy, jesli chodzi o cos innego.)`
+      }
       intentResult = result.intentResult
     } catch (responseError) {
       console.error('[v0] Error generating response:', responseError)
@@ -279,6 +285,35 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
 
 // ==================== AI RESPONSE PIPELINE ====================
 
+export interface CompanyScope {
+  /** Firma, której dotyczy odpowiedź (null = wszystkie firmy lub brak firm) */
+  company: { id: string; name: string } | null
+  /** true, gdy firma została przyjęta domyślnie (ostatnio używana), a nie podana w wiadomości */
+  defaulted: boolean
+  /** true, gdy użytkownik prosi o wszystkie firmy */
+  all: boolean
+}
+
+/** Czy wiadomość prosi o odpowiedź dla wszystkich firm („wszystkie firmy”, „podaj wszystkie”), a nie o wszystkie podatki. */
+export function wantsAllCompanies(body: string): boolean {
+  const t = (body || '').toLowerCase()
+  if (/wszystk\w*\s+(moich\s+|moje\s+)?firm/.test(t)) return true
+  return /\bwszystk\w*/.test(t) && !/wszystk\w*\s+(podatk|oplat|opłat|zobowiaz|zobowiąz)/.test(t)
+}
+
+export function companyScope(
+  body: string,
+  user: { companies: { id: string; name: string }[] } | null,
+  matchedCompany: { id: string; name: string } | null,
+  lastCompany: { id: string; name: string } | null,
+): CompanyScope {
+  if (matchedCompany) return { company: matchedCompany, defaulted: false, all: false }
+  const count = user?.companies.length ?? 0
+  if (count > 1 && wantsAllCompanies(body)) return { company: null, defaulted: false, all: true }
+  if (count === 1) return { company: lastCompany, defaulted: false, all: false }
+  return { company: lastCompany, defaulted: count > 1 && !!lastCompany, all: false }
+}
+
 interface AIResponseResult {
   response: string
   intentResult: IntentMatchResult | null
@@ -292,7 +327,8 @@ async function createAIResponse(
   hasMedia: boolean,
   user: UserWithCompanies | null,
   matchedCompany: { id: string; name: string } | null,
-  supabase: ReturnType<typeof createServiceRoleClient>
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  scope: CompanyScope = { company: matchedCompany, defaulted: false, all: false },
 ): Promise<AIResponseResult> {
   const normalizedMessage = normalizeText(body)
   const userName = user?.name?.split(' ')[0] || ''
@@ -313,7 +349,7 @@ async function createAIResponse(
     const pattern = patterns.find(p => p.intent_key === hardRuleIntent)
     
     return {
-      response: await handleTaxIntent(hardRuleIntent, user, matchedCompany, userName, pattern),
+      response: await handleTaxIntent(hardRuleIntent, user, scope.company, userName, pattern, scope.all),
       intentResult: {
         intentKey: hardRuleIntent,
         confidence: 95,
@@ -350,7 +386,8 @@ async function createAIResponse(
     matchedCompany,
     userName,
     aiSettings.confidenceThreshold,
-    body
+    body,
+    scope,
   )
   
   return { response, intentResult }
@@ -365,7 +402,8 @@ async function handleIntent(
   matchedCompany: { id: string; name: string } | null,
   userName: string,
   confidenceThreshold: number,
-  originalMessage: string
+  originalMessage: string,
+  scope: CompanyScope = { company: matchedCompany, defaulted: false, all: false },
 ): Promise<string> {
   const { intentKey, confidence, pattern, requiresAccountantApproval } = intentResult
   
@@ -377,7 +415,7 @@ async function handleIntent(
     
     // For tax-related intents, still try to provide data but mark for review
     if (isTaxRelatedIntent(intentKey)) {
-      return await handleTaxIntent(intentKey, user, matchedCompany, userName, pattern)
+      return await handleTaxIntent(intentKey, user, scope.company, userName, pattern, scope.all)
     }
     
     // For other low-confidence intents, ask for clarification
@@ -389,10 +427,10 @@ async function handleIntent(
   
   switch (actionKey) {
     case 'get_unpaid_tax_obligations':
-      return await handleTaxIntent(intentKey, user, matchedCompany, userName, pattern)
+      return await handleTaxIntent(intentKey, user, scope.company, userName, pattern, scope.all)
     
     case 'get_missing_documents':
-      return handleMissingDocuments(user, matchedCompany, userName, pattern)
+      return handleMissingDocuments(user, scope.company, userName, pattern)
     
     case 'mark_month_ready_for_accounting':
       return await handleMonthReady(user, matchedCompany, userName, pattern)
@@ -442,7 +480,8 @@ async function handleTaxIntent(
   user: UserWithCompanies | null,
   targetCompany: { id: string; name: string } | null,
   userName: string,
-  pattern?: AIIntentPattern | null
+  pattern?: AIIntentPattern | null,
+  allCompanies = false,
 ): Promise<string> {
   console.log('[v0] Processing tax intent:', intentKey)
   
@@ -451,7 +490,7 @@ async function handleTaxIntent(
   }
   
   // If user has multiple companies and none matched, ask which one
-  if (!targetCompany && user.companies.length > 1) {
+  if (!targetCompany && user.companies.length > 1 && !allCompanies) {
     const companyList = user.companies.map((c, i) => `${i + 1}. ${c.name}`).join('\n')
     return `${userName ? userName + ', ' : ''}ktorej firmy dotyczy pytanie?\n\n${companyList}\n\nOdpowiedz numerem lub nazwa firmy.`
   }
@@ -537,6 +576,12 @@ async function handleCompanySelection(
   user: UserWithCompanies | null
 ): Promise<string | null> {
   if (!user || user.companies.length <= 1) return null
+  // Wybór firmy ma sens tylko jako odpowiedź na pytanie „do której firmy przypisać dokument”:
+  // krótka wiadomość (numer albo sama nazwa) i czekający dokument bez firmy.
+  // Pytanie z nazwą firmy („ile Fachowcy mają przychodu…”) idzie dalej do zwykłych odpowiedzi.
+  if (!isShortCompanyAnswer(body)) return null
+  const pending = await pendingDocumentIds(user.phone)
+  if (pending.length === 0) return null
   
   const companyNumber = parseInt(body?.trim())
   if (companyNumber >= 1 && companyNumber <= user.companies.length) {
@@ -819,6 +864,31 @@ function matchCompanyFromMessage(
 /**
  * Update previous document with company
  */
+/** Krótka odpowiedź z wyborem firmy: sam numer albo kilka słów bez pytania. */
+export function isShortCompanyAnswer(body: string): boolean {
+  const t = (body || '').trim()
+  if (!t || t.includes('?')) return false
+  if (/^\d{1,2}$/.test(t)) return true
+  return t.split(/\s+/).length <= 5 && !/\b(ile|podaj|jaki|jaka|jakie|kiedy|czy|pokaz|pokaż|sprawdz|sprawdź)\b/i.test(t)
+}
+
+/** Dokumenty (zdjęcia, pliki) z ostatnich 24 h z tego numeru, które czekają na przypisanie firmy. */
+async function pendingDocumentIds(userPhone: string): Promise<string[]> {
+  const supabase = createServiceRoleClient()
+  const phoneVariants = [userPhone, userPhone.replace('+', ''), `whatsapp:${userPhone}`, `whatsapp:+${userPhone.replace('+', '')}`]
+  const { data } = await supabase
+    .from('whatsapp_messages')
+    .select('id')
+    .in('from_number', phoneVariants)
+    .eq('direction', 'incoming')
+    .is('company_id', null)
+    .not('media_url', 'is', null)
+    .gte('created_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(5)
+  return (data ?? []).map(m => m.id as string)
+}
+
 async function updatePreviousDocumentWithCompany(
   userId: string,
   userPhone: string,
