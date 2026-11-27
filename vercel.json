@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/ksef-sync", "schedule": "0 5 * * *" },
-    { "path": "/api/cron/daily", "schedule": "0 7 * * *" }
+    { "path": "/api/cron/daily", "schedule": "0 7 * * *" },
+    { "path": "/api/cron/ksef-xml?trigger=hourly", "schedule": "20 * * * *" }
   ]
 }

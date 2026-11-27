@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
     // Nowe faktury zakupowe: AI przypisze kategorie (tylko firmy z kategoriami dopasowanymi do branży)
     const secret = process.env.CRON_SECRET
     if (secret) after(() => startCronJob(`/api/cron/invoice-categories?company_id=${encodeURIComponent(companyId)}`, secret).then(() => undefined))
+    // Treść (pozycje) nowych faktur: pobieranie paczkowe w tle (pomija się samo, gdy już trwa)
+    if (secret) after(() => startCronJob('/api/cron/ksef-xml?trigger=sync', secret).then(() => undefined))
   }
   const httpStatus = result.rateLimited ? 429 : result.noPermission ? 403 : result.status === 'error' ? 502 : 200
   return NextResponse.json(result, { status: httpStatus })

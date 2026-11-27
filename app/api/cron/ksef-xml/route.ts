@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { activeRun, createRun, runHop } from '@/lib/ksef/xml-runs'
+import { activeRun, createRun, remainingCount, runHop } from '@/lib/ksef/xml-runs'
 
 /**
  * GET /api/cron/ksef-xml?run=ID&hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych i sprzedażowych, których jeszcze nie ma.
- * Bez `run`: zaczyna nowy przebieg (z /api/cron/ksef-sync w nocy albo z MiSKI), chyba że jakiś już trwa.
+ * Bez `run`: zaczyna nowy przebieg (co godzinę z vercel.json, po synchronizacji KSeF, z MiSKI, z zestawienia sprzedaży),
+ * chyba że jakiś już trwa albo nic nie brakuje.
  * Jedna partia trwa ~4,5 min (limit funkcji Vercela 300 s); gdy zostają faktury, partia sama wywołuje
  * następną (najwyżej MAX_HOPS), a postęp zapisuje w ksef_xml_runs (panel /nimda pokazuje go na żywo).
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
   if (!runId) {
     const active = await activeRun()
     if (active) return NextResponse.json({ ok: true, skipped: 'Pobieranie już trwa', run: active.id })
+    // Wywołanie co godzinę (vercel.json): bez brakującej treści nie zakładamy przebiegu
+    if ((await remainingCount()) === 0) return NextResponse.json({ ok: true, skipped: 'Nic do pobrania' })
     runId = (await createRun(params.get('trigger') || 'cron')).id
   }
   const result = await runHop(runId, hop)
