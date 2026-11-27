@@ -167,9 +167,13 @@ async function processSuperAdmin(m: MetaIncomingMessage, from: string, to: strin
     if (!r.ok) return console.error('[whatsapp/meta-webhook] wysyłka SA:', r.error)
     await saveOutgoingWhatsApp({ sid: r.id, from: to, to: from, body: SA_REDACTED_OUT })
   }
-  await send(result.reply)
+  if (result.reply) await send(result.reply)
   if (result.background) {
+    // Zamiast komunikatu „sprawdzam…” – przeczytane + „pisze…”, odnawiane do czasu odpowiedzi
+    await metaMarkRead(m.id, { typing: true }).catch(() => false)
+    const typing = setInterval(() => void metaMarkRead(m.id, { typing: true }).catch(() => false), 20_000)
     const text = await result.background().catch(() => null)
+    clearInterval(typing)
     if (text) await send(text)
   }
   return true

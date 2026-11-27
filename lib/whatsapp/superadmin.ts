@@ -502,8 +502,9 @@ export async function handleSuperAdminWhatsApp(input: {
 
   const ack = 'Tryb SA: sprawdzam dane systemu, odpowiem za chwilę.'
   const logId = await log(ack, SA_ROUTE, 'pending')
+  // Bez osobnej wiadomości „sprawdzam…” – webhook pokazuje „pisze…” do czasu odpowiedzi
   return {
-    reply: ack,
+    reply: '',
     background: async () => {
       const used: string[] = []
       try {
