@@ -1,3 +1,4 @@
+import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 /**
  * AI Intent Matcher Module
  * 
@@ -427,6 +428,9 @@ export function containsTaxKeyword(normalizedMessage: string): boolean {
  * These rules ensure tax-related messages NEVER get greeting responses
  */
 export function applyHardRules(normalizedMessage: string): string | null {
+  // Prośba o wystawienie faktury („Stawka VAT 23%”) to nie pytanie o podatek – obsługuje ją MiSKA
+  if (isInvoiceRequest(normalizedMessage)) return null
+
   // ZUS - highest priority
   if (normalizedMessage.includes('zus')) {
     return 'zus_amount_query'

@@ -295,10 +295,13 @@ export async function createProtocolDraft(opts: {
   companyId: string
   userId: string
   /** Skąd przyszedł protokół: przycisk „Z protokołu” w aplikacji albo WhatsApp. */
-  via?: 'protocol' | 'whatsapp'
+  via?: 'protocol' | 'whatsapp' | 'app'
   reading: ProtocolReading
   file?: { bytes: Uint8Array; mime: string; name: string } | null
+  /** Dane podane wprost przez użytkownika (np. prośba o fakturę w wiadomości) – mają pierwszeństwo przed domysłami. */
+  overrides?: { issueDate?: string | null; saleDate?: string | null; dueDays?: number | null; notes?: string | null }
 }): Promise<ProtocolDraftResult | { error: string }> {
+  const ov = opts.overrides ?? {}
   const { companyId, reading } = opts
   if (!reading.items.length) return { error: 'Nie znalazłem w protokole kwot do zafakturowania' }
   const supabase = createServiceRoleClient()
@@ -331,9 +334,9 @@ export async function createProtocolDraft(opts: {
   }
   const vatCode = vat === 0 ? '0 KR' : String(vat)
 
-  const issueDate = todayPl()
-  const saleDate = reading.period_to ?? reading.protocol_date ?? issueDate
-  const dueDays = project?.paymentDays ?? buyer?.dueDays ?? DEFAULT_DUE_DAYS
+  const issueDate = ov.issueDate ?? todayPl()
+  const saleDate = ov.saleDate ?? reading.period_to ?? reading.protocol_date ?? issueDate
+  const dueDays = ov.dueDays ?? project?.paymentDays ?? buyer?.dueDays ?? DEFAULT_DUE_DAYS
   const [{ data: accounts }, { data: lastPlace }, { data: company }, { data: settings }] = await Promise.all([
     supabase.from('company_bank_accounts').select('id, kind, is_default').eq('company_id', companyId).order('is_default', { ascending: false }).order('created_at'),
     supabase
@@ -361,7 +364,7 @@ export async function createProtocolDraft(opts: {
       : reading.period_to
         ? `do ${plDate(reading.period_to)}`
         : null
-  const notes = [
+  const notes = ov.notes !== undefined ? (ov.notes ?? '') : [
     `Na podstawie protokołu odbioru robót${reading.protocol_date ? ` z dnia ${plDate(reading.protocol_date)}` : ''}`,
     reading.contract_number ? `umowa nr ${reading.contract_number}` : null,
     reading.site ? `budowa: ${reading.site}` : null,

@@ -12,6 +12,8 @@ import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { isSpendingQuestion } from '@/lib/si-msk/purchases-core'
 import { isLineQuestion } from '@/lib/si-msk/line-search-core'
+import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
+import { finishMiskaConversation, logMiskaConversation, type MiskaRoute } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -205,9 +207,17 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     routedIntent = 'unknown_number'
   }
 
+  // Prośba o wystawienie faktury tekstem: zawsze MiSKA z narzędziem szkicu faktury, nie reguły słów kluczowych
+  // (słowo „VAT” w „Stawka VAT 23%” dawało wcześniej odpowiedź o zaległym VAT)
+  const invoiceRequest = !routedIntent && numMedia === 0 && isInvoiceRequest(normalizeForRouter(body))
+  // Ścieżka do logu rozmów (superadmin → Rozmowy z MiSKA)
+  let logRoute: MiskaRoute | null = routedIntent === 'unknown_number' ? 'nieznany_numer' : routedIntent ? 'akcja' : null
+  const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null } = { tools: [], invoiceId: null, failed: null }
+
   // 2. Dotychczasowe odpowiedzi z wzorców (podatki, terminy, polisy…)
   if (!routedIntent) {
-    try {
+    if (!invoiceRequest) {
+     try {
       // Kilka firm: bez nazwy firmy w pytaniu odpowiadamy dla ostatnio używanej (z dopiskiem),
       // a „wszystkie firmy” daje odpowiedź dla wszystkich firm z tego numeru.
       const scope = companyScope(body, user, matchedCompany, billingCompany)
@@ -217,9 +227,11 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
         responseMessage += `\n\n(Dotyczy firmy ${scope.company.name}. Napisz „wszystkie firmy” albo nazwe innej firmy, jesli chodzi o cos innego.)`
       }
       intentResult = result.intentResult
+      logRoute = result.intentResult && result.intentResult.intentKey === applyHardRules(normalizeText(body)) ? 'regula' : 'wzorzec'
     } catch (responseError) {
       console.error('[v0] Error generating response:', responseError)
       responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
+     }
     }
 
     // 3. Pytanie bez pewnego wzorca: odpowiada MiSKA na danych firmy przypisanej do numeru
@@ -229,6 +241,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     const history = user && membership ? await recentConversation(supabase, phoneNumber, savedMessage?.created_at ?? null) : []
     const followUp = history.length > 0 && isFollowUpQuestion(body)
     const confident =
+      !invoiceRequest &&
       !followUp &&
       !isSpendingQuestion(body) &&
       !isLineQuestion(body) &&
@@ -240,15 +253,72 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       const q = body.trim()
       const m = membership
       const u = user
-      responseMessage = `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
-      intentResult = { intentKey: 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+      logRoute = 'miska'
+      intentResult = { intentKey: invoiceRequest ? 'wa_invoice_request' : 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+      if (invoiceRequest && !m.permissions.includes('invoices')) {
+        responseMessage = `Nie masz uprawnien do wystawiania faktur w firmie ${m.name}. Popros wlasciciela o dostep do faktur w „Dostepy firmy”.`
+      } else {
+      responseMessage = invoiceRequest
+        ? `Przygotowuje szkic faktury w firmie ${m.name}, za chwile wysle podsumowanie do zatwierdzenia.`
+        : `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
       background = async () => {
-        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history })
-        if (r.ok) return r.text
+        const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber })
+        if (!r.ok) siMeta.failed = r.error
+        if (r.ok) {
+          siMeta.tools = r.tools
+          siMeta.invoiceId = r.invoiceId
+          return r.text
+        }
         if (r.error === 'forbidden') {
           return 'Pytania o dane firmy przez MiSKE sa dostepne dla wlasciciela i ksiegowej. Mozesz napisac „do ksiegowej: …” – przekaze wiadomosc.'
         }
         return r.error
+      }
+      }
+    }
+    if (invoiceRequest && !responseMessage) {
+      responseMessage = 'Nie wiem, w ktorej firmie wystawic fakture. Dopisz nazwe firmy do wiadomosci albo sprawdz, czy Twoj numer jest przypisany do firmy w aplikacji.'
+      logRoute = 'miska'
+    }
+  }
+
+  // Log rozmowy do testów MiSKI; odpowiedź wysyłana później (background) uzupełnia ten sam wpis
+  if (body.trim() || numMedia > 0) {
+    const logId = await logMiskaConversation({
+      channel: 'whatsapp',
+      company_id: billingCompany?.id ?? null,
+      company_name: billingCompany?.name ?? null,
+      user_id: user?.id ?? null,
+      user_name: user?.name ?? null,
+      phone: phoneNumber,
+      question: body,
+      answer: responseMessage,
+      route: logRoute,
+      intent: intentResult?.intentKey ?? null,
+      confidence: intentResult?.confidence ?? null,
+      status: background ? 'pending' : 'ok',
+      response_ms: background ? null : Date.now() - startTime,
+      has_media: numMedia > 0,
+      whatsapp_message_id: savedMessage?.id ?? null,
+    })
+    if (background) {
+      const work = background
+      background = async () => {
+        try {
+          const text = await work()
+          await finishMiskaConversation(logId, {
+            answer: text === null ? responseMessage : `${responseMessage}\n\n${text}`,
+            status: siMeta.failed ? 'error' : 'ok',
+            error: siMeta.failed,
+            response_ms: Date.now() - startTime,
+            intent: siMeta.tools.length ? `${intentResult?.intentKey ?? ''} (${siMeta.tools.join(', ')})` : null,
+            invoice_id: siMeta.invoiceId,
+          })
+          return text
+        } catch (e) {
+          await finishMiskaConversation(logId, { status: 'error', error: (e as Error).message, response_ms: Date.now() - startTime })
+          throw e
+        }
       }
     }
   }

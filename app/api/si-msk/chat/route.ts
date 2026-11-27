@@ -6,6 +6,8 @@ import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
+import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
+import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
@@ -82,6 +84,27 @@ export async function POST(request: NextRequest) {
 
   const sections = siSectionsFor(access.role, access.permissions, access.isSuperAdmin)
   const data = await buildCompanyData(supabase, companyId!, access.user.id, sections)
+  const started = Date.now()
+  const invoiceTool = access.isSuperAdmin || access.permissions.includes('invoices')
+  const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
+  const nip = invoiceTool ? ((await supabase.from('companies').select('nip').eq('id', companyId!).maybeSingle()).data?.nip as string | null | undefined) ?? null : null
+  const tools = {
+    ...(sections.includes('costs')
+      ? { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }
+      : {}),
+    ...(invoiceTool
+      ? { utworz_szkic_faktury: invoiceDraftTool({ companyId: companyId!, companyName: data.companyName, companyNip: nip, userId: access.user.id, state: draftState }) }
+      : {}),
+  }
+  const logBase = {
+    channel: 'app' as const,
+    company_id: companyId!,
+    company_name: data.companyName,
+    user_id: access.user.id,
+    user_name: access.user.name || access.user.email,
+    question,
+    route: 'miska' as const,
+  }
   const system = buildSystemPrompt({
     companyName: data.companyName,
     role: access.role,
@@ -89,6 +112,7 @@ export async function POST(request: NextRequest) {
     sections,
     dataBlock: data.block,
     purchaseTool: sections.includes('costs'),
+    invoiceTool,
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
   })
 
@@ -98,16 +122,17 @@ export async function POST(request: NextRequest) {
       system,
       messages: hist.messages,
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
-      ...(sections.includes('costs')
-        ? { tools: { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }, stopWhen: stepCountIs(4) }
-        : {}),
+      ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(55_000),
     })
     await supabase
       .from('ai_assistant_usage')
       .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
       .eq('id', row.id)
-    const reviewed = reviewAnswer(result.text, data.missing)
+    const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
+    const reviewed = draftState.summary
+      ? { text: formatInvoiceDraft(draftState.summary, 'app'), flag: null, detail: null }
+      : reviewAnswer(result.text, data.missing)
     const answerId = await saveAnswer(supabase, {
       company_id: companyId!,
       user_id: access.user.id,
@@ -116,6 +141,13 @@ export async function POST(request: NextRequest) {
       answer: reviewed.text,
       flag_reason: reviewed.flag,
       flag_detail: reviewed.detail,
+    })
+    await logMiskaConversation({
+      ...logBase,
+      answer: reviewed.text,
+      intent: used.length ? used.join(', ') : 'odpowiedz',
+      response_ms: Date.now() - started,
+      invoice_id: draftState.invoiceId,
     })
     return NextResponse.json({ success: true, answer: reviewed.text, answerId }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
@@ -129,6 +161,13 @@ export async function POST(request: NextRequest) {
       answer: null,
       flag_reason: 'error',
       flag_detail: `${(e as Error).name}: ${(e as Error).message?.slice(0, 300) ?? ''}`,
+    })
+    await logMiskaConversation({
+      ...logBase,
+      route: 'blad',
+      status: 'error',
+      error: `${(e as Error).name}: ${(e as Error).message?.slice(0, 300) ?? ''}`,
+      response_ms: Date.now() - started,
     })
     return jsonError(502, `MiSKA nie odpowiedziała. Spróbuj ponownie za chwilę. ${ACCOUNTANT_HINT}`)
   }

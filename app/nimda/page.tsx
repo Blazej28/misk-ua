@@ -1231,6 +1231,22 @@ export default function NimdaPage() {
           </Card>
         </Link>
 
+        <Link href="/nimda/rozmowy-miska">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="p-3 rounded-full bg-violet-500/20">
+                  <Brain className="h-6 w-6 text-violet-400" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-white">Rozmowy z MiSKA</p>
+                  <p className="text-sm text-zinc-400">Wszystkie pytania i odpowiedzi do testów</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link href="/nimda/czat-na-stronie">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-rose-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="pt-6">

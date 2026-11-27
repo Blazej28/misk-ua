@@ -7,6 +7,7 @@ import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
 import { conversationMessages, type ChatTurn } from '@/lib/si-msk/conversation'
+import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
 
 /**
  * Jedno pytanie do MiSKI poza czatem w aplikacji (np. z WhatsApp).
@@ -23,7 +24,9 @@ export async function askSiMsk(opts: {
   channel?: string
   /** Ostatnie wiadomości tej rozmowy (np. z WhatsApp), od najstarszej – żeby MiSKA rozumiała pytania nawiązujące. */
   history?: ChatTurn[]
-}): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  /** Numer WhatsApp – szkic faktury z prośby czeka wtedy na „TAK” w tej rozmowie */
+  phone?: string | null
+}): Promise<{ ok: true; text: string; tools: string[]; invoiceId: string | null } | { ok: false; error: string }> {
   if (process.env.SI_MSK_DISABLED === '1') return { ok: false, error: 'MiSKA jest wyłączona' }
   if (!canUseSiMsk(opts.role, opts.isSuperAdmin)) return { ok: false, error: 'forbidden' }
   const question = opts.question.slice(0, SI_LIMITS.maxQuestionChars)
@@ -50,6 +53,25 @@ export async function askSiMsk(opts: {
 
   const sections = siSectionsFor(opts.role, opts.permissions, opts.isSuperAdmin)
   const data = await buildCompanyData(supabase, opts.companyId, opts.userId, sections)
+  const invoiceTool = !!opts.isSuperAdmin || opts.permissions.includes('invoices')
+  const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
+  const tools = {
+    ...(sections.includes('costs')
+      ? { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }
+      : {}),
+    ...(invoiceTool
+      ? {
+          utworz_szkic_faktury: invoiceDraftTool({
+            companyId: opts.companyId,
+            companyName: data.companyName,
+            companyNip: await companyNip(supabase, opts.companyId),
+            userId: opts.userId,
+            phone: opts.channel === 'whatsapp' ? opts.phone ?? null : null,
+            state: draftState,
+          }),
+        }
+      : {}),
+  }
   const system =
     buildSystemPrompt({
       companyName: data.companyName,
@@ -58,6 +80,7 @@ export async function askSiMsk(opts: {
       sections,
       dataBlock: data.block,
       purchaseTool: sections.includes('costs'),
+      invoiceTool,
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
     (opts.channel === 'whatsapp'
@@ -73,16 +96,18 @@ export async function askSiMsk(opts: {
       system,
       messages: conversationMessages(opts.history ?? [], question),
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
-      ...(sections.includes('costs')
-        ? { tools: { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }, stopWhen: stepCountIs(4) }
-        : {}),
+      ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(50_000),
     })
     await supabase
       .from('ai_assistant_usage')
       .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
       .eq('id', row.id)
-    const reviewed = reviewAnswer(result.text, data.missing)
+    const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
+    // Utworzony szkic faktury: podsumowanie zawsze w tej samej, sprawdzonej formie (na WhatsAppie z TAK / NIE)
+    const reviewed = draftState.summary
+      ? { text: formatInvoiceDraft(draftState.summary, opts.channel === 'whatsapp' ? 'whatsapp' : 'app'), flag: null, detail: null }
+      : reviewAnswer(result.text, data.missing)
     await supabase
       .from('ai_assistant_answers')
       .insert({
@@ -97,9 +122,14 @@ export async function askSiMsk(opts: {
         model: SI_MODEL,
       })
       .then(({ error }) => error && console.error('[si-msk/ask] zapis odpowiedzi:', error.code))
-    return { ok: true, text: reviewed.text }
+    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.invoiceId }
   } catch (e) {
     console.error('[si-msk/ask] model error:', (e as Error).name)
     return { ok: false, error: `MiSKA nie odpowiedziała. ${ACCOUNTANT_HINT}` }
   }
+}
+
+async function companyNip(supabase: ReturnType<typeof createServiceRoleClient>, companyId: string): Promise<string | null> {
+  const { data } = await supabase.from('companies').select('nip').eq('id', companyId).maybeSingle()
+  return (data?.nip as string | null | undefined) ?? null
 }
