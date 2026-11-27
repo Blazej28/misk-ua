@@ -67,7 +67,7 @@ const norm = (s: string) =>
 
 const SERVICE = /transport|dowoz|dostaw[ay]|uslug|wynaj|catering|obslug|montaz|naprawa|serwis|abonament|prowizj/
 const CONFECTIONERY =
-  /ciast|tort|pacz|drozdz|babk|babecz|serni|makowc|makowi|rogal|rogalik|ekler|kremow|ptys|muffin|rurk|bez[ay]\b|keks|piernik|szarlot|tartal|tarta|deser|strucl|faworki|chrust|pralin|napoleon|karpatk|wuzet|kolacz|kruch|francusk|croissant|donut|cukiernic|monte|kostka|ciastk|ciasteczk/
+  /ciast|tort|pacz|drozdz|babk|babecz|serni|makowc|makowi|rogal|rogalik|ekler|kremow|ptys|muffin|rurk|bez[ay]\b|keks|piernik|szarlot|tartal|tarta|deser|strucl|faworki|chrust|pralin|napoleon|karpatk|wuzet|kolacz|kruch|francusk|croissant|donut|cukiern|monte|kostka|ciastk|ciasteczk|torci|bankiet|bakiet|bajader|hosti|oplat|wachlarz|chmurk|mufin|mazur|bezik|bezy|w-?zet|pasztecik|szachownic|poncz|sernik/
 const BREAD = /chleb|bulk|bulecz|bagiet|chalk|pieczyw|kajzer|grahamk|bajgl|bajgiel|precel|razow/
 
 /** Rodzaj sprzedaży pozycji faktury. */
