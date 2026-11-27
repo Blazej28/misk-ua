@@ -27,6 +27,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (error) return error
 
   const isSelf = member.user_id === access.user.id
+  // Numer konta superadmina daje na WhatsAppie tryb „SA” – zmienić go może tylko superadmin
+  if (!isSelf && !access.isSuperAdmin) {
+    const { data: target } = await supabase.from('users').select('role').eq('id', member.user_id).maybeSingle()
+    if (target?.role === 'super_admin') return forbidden('Numer tego konta może zmienić tylko jego właściciel.')
+  }
   if (!isSelf && !access.isSuperAdmin) {
     if (!access.canManage) return forbidden()
     const [{ data: theirs }, { data: mine }] = await Promise.all([

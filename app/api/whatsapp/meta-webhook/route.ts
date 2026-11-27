@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
-import { sendWhatsAppText } from '@/lib/whatsapp/send'
+import { saveOutgoingWhatsApp, sendWhatsAppText } from '@/lib/whatsapp/send'
+import { handleSuperAdminWhatsApp } from '@/lib/whatsapp/superadmin'
+import { isSuperAdminCommand, SA_REDACTED_IN, SA_REDACTED_OUT } from '@/lib/whatsapp/superadmin-core'
 import {
   MAX_MEDIA_BYTES,
   fromMetaWaId,
@@ -76,6 +78,9 @@ async function processMessage(m: MetaIncomingMessage) {
 
   await metaMarkRead(m.id).catch(() => false)
 
+  // Tryb superadmina („SA …”): tylko z numeru konta super_admin; inaczej zwykła ścieżka
+  if (isSuperAdminCommand(m.text) && (await processSuperAdmin(m, from, to, startTime))) return
+
   const mediaFiles: IncomingMedia[] = []
   for (const [i, md] of m.media.slice(0, 10).entries()) {
     const item: IncomingMedia = {
@@ -124,6 +129,45 @@ async function processMessage(m: MetaIncomingMessage) {
       await sendWhatsAppText({ to: from, body: 'Przepraszam, nie udało się dokończyć. Spróbuj ponownie albo napisz „pomoc”.', companyId: comp?.id ?? null })
     }
   }
+}
+
+/**
+ * Wiadomość „SA …” od superadmina. Zwraca false, gdy numer nie należy do superadmina (wtedy zwykła ścieżka).
+ * W historii WhatsApp zapisujemy tylko znacznik [SA] (identyfikator wiadomości zostaje – idempotencja),
+ * pełne pytanie i odpowiedź są w logu rozmów MiSKA (panel superadmina).
+ */
+async function processSuperAdmin(m: MetaIncomingMessage, from: string, to: string, startTime: number): Promise<boolean> {
+  const phone = from.replace('whatsapp:', '')
+  const result = await handleSuperAdminWhatsApp({ phone, text: m.text, numMedia: m.media.length, startTime })
+  if (!result) return false
+  const supabase = createServiceRoleClient()
+  await supabase
+    .from('whatsapp_messages')
+    .insert({
+      message_sid: m.id,
+      account_sid: m.phoneNumberId,
+      from_number: from,
+      to_number: to,
+      body: SA_REDACTED_IN,
+      num_media: m.media.length,
+      direction: 'incoming',
+      status: 'received',
+      user_phone: phone,
+      processed: true,
+      processed_at: new Date().toISOString(),
+    })
+    .then(({ error }) => error && console.error('[whatsapp/meta-webhook] zapis SA:', error.code))
+  const send = async (text: string) => {
+    const r = await metaSendText(from, text.slice(0, 4096))
+    if (!r.ok) return console.error('[whatsapp/meta-webhook] wysyłka SA:', r.error)
+    await saveOutgoingWhatsApp({ sid: r.id, from: to, to: from, body: SA_REDACTED_OUT })
+  }
+  await send(result.reply)
+  if (result.background) {
+    const text = await result.background().catch(() => null)
+    if (text) await send(text)
+  }
+  return true
 }
 
 /** Statusy wysłanych wiadomości (sent / delivered / read / failed) do historii. */

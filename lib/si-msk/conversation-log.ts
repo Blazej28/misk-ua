@@ -15,6 +15,7 @@ export type MiskaRoute =
   | 'wzorzec' // wzorce odpowiedzi z bazy
   | 'miska' // model AI (z narzędziami)
   | 'nieznany_numer'
+  | 'superadmin' // tryb superadmina na WhatsAppie („SA …”), tylko odczyt
   | 'blad'
 
 export interface MiskaLogRow {

@@ -5,7 +5,7 @@ import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
 export const dynamic = 'force-dynamic'
 
 const CHANNELS = ['whatsapp', 'app']
-const ROUTES = ['akcja', 'regula', 'wzorzec', 'miska', 'nieznany_numer', 'blad']
+const ROUTES = ['akcja', 'regula', 'wzorzec', 'miska', 'nieznany_numer', 'superadmin', 'blad']
 const STATUSES = ['ok', 'pending', 'error']
 
 /**

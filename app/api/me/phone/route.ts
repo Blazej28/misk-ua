@@ -22,7 +22,8 @@ export async function PUT(request: NextRequest) {
   const phone = raw ? normalizePhone(raw) : null
   if (raw && !phone) return NextResponse.json({ error: 'Nieprawidłowy numer. Wpisz np. +48 600 123 456' }, { status: 400 })
   const supabase = createServiceRoleClient()
-  if (phone) {
+  // Superadmin może mieć ten sam numer co swoje konto klienta (tryb „SA …” na WhatsAppie działa tylko dla konta superadmina)
+  if (phone && u.user.role !== 'super_admin') {
     const { data: taken } = await supabase.from('users').select('id').in('phone', phoneVariants(phone)).neq('id', u.user.id).limit(1)
     if (taken && taken.length > 0) {
       return NextResponse.json({ error: 'Ten numer jest już przypisany do innego konta' }, { status: 409 })

@@ -39,6 +39,7 @@ const ROUTE: Record<string, { label: string; cls: string; hint: string }> = {
   wzorzec: { label: 'Wzorzec', cls: 'border-sky-500/50 text-sky-300', hint: 'Wzorzec odpowiedzi z bazy' },
   akcja: { label: 'Akcja', cls: 'border-emerald-500/50 text-emerald-300', hint: 'Akcja WhatsApp: dokument, protokół, wiadomość do księgowej, oferta…' },
   nieznany_numer: { label: 'Nieznany numer', cls: 'border-zinc-600 text-zinc-400', hint: 'Numer nie jest przypisany do konta' },
+  superadmin: { label: 'Tryb SA', cls: 'border-fuchsia-500/50 text-fuchsia-300', hint: 'Superadmin na WhatsAppie („SA …”), dane całego systemu, tylko odczyt' },
   blad: { label: 'Błąd', cls: 'border-red-500/50 text-red-300', hint: 'Błąd modelu' },
 }
 
