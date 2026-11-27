@@ -384,7 +384,23 @@
 
 /* Płynne przewijanie i zaznaczenie w kolorach marki */
 ::selection {
-  background: oklch(0.60 0.13 166 / 0.22);
+  background: oklch(0.60 0.13 166 / 0.28);
+  color: var(--foreground);
+}
+.dark ::selection {
+  background: oklch(0.60 0.13 166 / 0.45);
+  color: var(--foreground);
+}
+
+/* Autouzupełnianie przeglądarki: bez niebieskiego tła, czytelny tekst w obu motywach */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  transition: background-color 9999s ease-out 0s;
 }
 
 /* ───────────────── Klikalne elementy: spójne podświetlenie ───────────────── */
@@ -543,5 +559,9 @@ html[data-brand-color]:not(.dark) {
   --secondary-foreground: var(--brand-foreground);
 }
 html[data-brand-color] ::selection {
-  background: color-mix(in oklch, var(--brand) 22%, transparent);
+  background: color-mix(in oklch, var(--brand) 28%, transparent);
+  color: var(--foreground);
+}
+html[data-brand-color].dark ::selection {
+  background: color-mix(in oklch, var(--brand) 45%, transparent);
 }
