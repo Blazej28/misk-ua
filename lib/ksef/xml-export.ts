@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getToken } from '@/lib/ksef/sync-company'
 import { encryptionData, getMfKey } from '@/lib/ksef/send-invoices'
 import { KSEF_START_DATE } from '@/lib/ksef/metadata'
+import { KSEF_NUMBER_PATTERN } from '@/lib/ksef/xml-backfill'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
 
@@ -99,7 +100,7 @@ async function missingRows(companyId: string) {
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .is('xml_content', null)
-      .not('ksef_number', 'is', null)
+      .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .order('id')
       .range(from, from + 999)
     if (error) throw new Error(error.message)

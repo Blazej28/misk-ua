@@ -2,6 +2,12 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { clientFor, extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
 
+/**
+ * Prawdziwy numer KSeF (NIP-RRRRMMDD-…). Faktury zaimportowane z arkusza mają numery „ARKUSZ-…”
+ * i nie istnieją w KSeF, więc nie pobieramy dla nich treści ani nie liczymy ich w postępie.
+ */
+export const KSEF_NUMBER_PATTERN = '^[0-9]{10}-[0-9]{8}-'
+
 /** Po tylu nieudanych próbach faktura czeka na „Ponów błędy” w /nimda. */
 export const XML_MAX_ATTEMPTS = 3
 
@@ -86,7 +92,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
       .in('company_id', companyIds.filter(id => !deadCompanies.has(id)))
       .eq('subject_type', 'Subject2')
       .is('xml_content', null)
-      .not('ksef_number', 'is', null)
+      .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .lt('xml_attempts', XML_MAX_ATTEMPTS)
       .order('issue_date', { ascending: false })
       .order('id')
@@ -164,7 +170,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
     .in('company_id', allIds)
     .eq('subject_type', 'Subject2')
     .is('xml_content', null)
-    .not('ksef_number', 'is', null)
+    .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
     .lt('xml_attempts', XML_MAX_ATTEMPTS)
   out.remaining = count ?? 0
   return out

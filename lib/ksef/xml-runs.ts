@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { runXmlBackfill, XML_MAX_ATTEMPTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
+import { KSEF_NUMBER_PATTERN, runXmlBackfill, XML_MAX_ATTEMPTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
 import { ExportRateLimit, newExportState, runCompanyExport } from '@/lib/ksef/xml-export'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
@@ -71,7 +71,7 @@ export async function remainingCount(): Promise<number> {
     .in('company_id', ids)
     .eq('subject_type', 'Subject2')
     .is('xml_content', null)
-    .not('ksef_number', 'is', null)
+    .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
     .lt('xml_attempts', XML_MAX_ATTEMPTS)
   return count ?? 0
 }
@@ -112,11 +112,14 @@ function merge(base: Record<string, CompanyProgress>, hop: Record<string, Compan
   return out
 }
 
-/** Wszystko pobrane: oznacz faktury zapłacone gotówką/kartą i przypisz kategorie AI nowym fakturom. */
+/** Po przebiegu: faktury zapłacone gotówką/kartą, kategorie AI, magazyn i ceny materiałów z nowych faktur. */
 async function afterRun() {
   await runPaidOnSpotBackfill(Date.now() + 20_000).catch(e => console.error('[ksef-xml] paid-on-spot:', (e as Error).message))
   const secret = process.env.CRON_SECRET
-  if (secret) await startCronJob('/api/cron/invoice-categories', secret)
+  if (!secret) return
+  // Kategorie AI (firmy z kategoriami branżowymi) oraz magazyn i ceny materiałów (firmy, które ich używają)
+  await startCronJob('/api/cron/invoice-categories', secret)
+  await startCronJob('/api/cron/purchase-scans', secret)
 }
 
 /** Firmy z integracją KSeF, którym brakuje treści faktur (z liczbą brakujących). */
@@ -135,7 +138,7 @@ async function companiesMissing(): Promise<Map<string, number>> {
       .eq('company_id', id)
       .eq('subject_type', 'Subject2')
       .is('xml_content', null)
-      .not('ksef_number', 'is', null)
+      .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       .lt('xml_attempts', XML_MAX_ATTEMPTS)
     if ((count ?? 0) > 0) out.set(id, count ?? 0)
   }

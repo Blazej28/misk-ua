@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
-import { XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
+import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { activeRun, closeStaleRuns, createRun, requestStop, runHop } from '@/lib/ksef/xml-runs'
 
 /**
@@ -30,6 +30,7 @@ async function status() {
     ids.map(async id => {
       const base = () =>
         supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', id).eq('subject_type', 'Subject2')
+          .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       const [all, withXml, errors, gaveUp] = await Promise.all([
         base(),
         base().not('xml_content', 'is', null),
@@ -56,6 +57,7 @@ async function status() {
           .in('company_id', ids)
           .eq('subject_type', 'Subject2')
           .is('xml_content', null)
+          .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
           .not('xml_error', 'is', null)
           .order('xml_error_at', { ascending: false })
           .limit(1000)
