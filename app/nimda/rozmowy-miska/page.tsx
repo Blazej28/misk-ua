@@ -26,6 +26,9 @@ interface Item {
   response_ms: number | null
   has_media: boolean
   invoice_id: string | null
+  model: string | null
+  input_tokens: number | null
+  output_tokens: number | null
 }
 interface Data {
   stats: { total: number; channel: Record<string, number>; route: Record<string, number>; status: Record<string, number> }
@@ -46,7 +49,7 @@ const ROUTE: Record<string, { label: string; cls: string; hint: string }> = {
 const fmtMs = (ms: number | null) => (ms === null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`)
 
 function toCsv(items: Item[]): string {
-  const cols: (keyof Item)[] = ['created_at', 'channel', 'company_name', 'user_name', 'phone', 'route', 'intent', 'confidence', 'status', 'response_ms', 'question', 'answer', 'error']
+  const cols: (keyof Item)[] = ['created_at', 'channel', 'company_name', 'user_name', 'phone', 'route', 'intent', 'confidence', 'status', 'response_ms', 'model', 'input_tokens', 'output_tokens', 'question', 'answer', 'error']
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   return [cols.join(';'), ...items.map(it => cols.map(c => esc(it[c])).join(';'))].join('\n')
 }
@@ -113,6 +116,10 @@ export default function MiskaConversationsPage() {
             Każde pytanie użytkownika i odpowiedź (WhatsApp i czat w aplikacji) z wybraną ścieżką – do testów i poprawiania MiSKI.{' '}
             <Link href="/nimda/si-msk" className="underline hover:text-zinc-200">
               Oceny i zgłoszenia
+            </Link>
+            {' · '}
+            <Link href="/nimda/koszt-miski" className="underline hover:text-zinc-200">
+              Koszt na firmy
             </Link>
           </p>
         </div>
@@ -232,6 +239,11 @@ export default function MiskaConversationsPage() {
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3" />
                         {fmtMs(it.response_ms)}
+                      </span>
+                    )}
+                    {(it.input_tokens !== null || it.output_tokens !== null) && (
+                      <span title={it.model ?? undefined}>
+                        {(it.input_tokens ?? 0).toLocaleString('pl-PL')} / {(it.output_tokens ?? 0).toLocaleString('pl-PL')} tok.
                       </span>
                     )}
                     {it.status === 'error' && (

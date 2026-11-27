@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
   // rezerwujemy pytanie przed wywołaniem modelu (równoległe żądania nie ominą limitu)
   const { data: row, error: insErr } = await supabase
     .from('ai_assistant_usage')
-    .insert({ company_id: companyId, user_id: access.user.id, role: access.isSuperAdmin ? 'super_admin' : access.role, model: SI_MODEL })
+    .insert({ company_id: companyId, user_id: access.user.id, role: access.isSuperAdmin ? 'super_admin' : access.role, model: SI_MODEL, channel: 'app' })
     .select('id')
     .single()
   if (insErr || !row) return jsonError(503, 'MiSKA nie jest jeszcze włączona w bazie (migracja 021)')
@@ -132,10 +132,8 @@ export async function POST(request: NextRequest) {
       ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(55_000),
     })
-    await supabase
-      .from('ai_assistant_usage')
-      .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
-      .eq('id', row.id)
+    const tokens = { input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null }
+    await supabase.from('ai_assistant_usage').update(tokens).eq('id', row.id)
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
     const reviewed = draftState.summary
       ? { text: formatInvoiceDraft(draftState.summary, 'app'), flag: null, detail: null }
@@ -155,6 +153,8 @@ export async function POST(request: NextRequest) {
       intent: used.length ? used.join(', ') : 'odpowiedz',
       response_ms: Date.now() - started,
       invoice_id: draftState.invoiceId,
+      model: SI_MODEL,
+      ...tokens,
     })
     return NextResponse.json({ success: true, answer: reviewed.text, answerId }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {

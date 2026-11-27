@@ -1,0 +1,238 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, ArrowLeft, Download, Loader2, RefreshCw } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+
+interface ModelUsage {
+  model: string
+  label: string
+  questions: number
+  input_tokens: number
+  output_tokens: number
+  usd: number | null
+}
+interface CompanyCost {
+  company_id: string
+  company_name: string
+  questions: number
+  whatsapp: number
+  app: number
+  no_tokens: number
+  input_tokens: number
+  output_tokens: number
+  models: ModelUsage[]
+  usd: number
+  pln: number
+  unpriced: boolean
+}
+interface Report {
+  month: string
+  rate: { usd_pln: number; date: string | null; table: string | null; source: 'nbp' | 'fallback' }
+  companies: CompanyCost[]
+  platform: { questions: number; input_tokens: number; output_tokens: number; usd: number; pln: number }
+  totals: { questions: number; input_tokens: number; output_tokens: number; usd: number; pln: number }
+  prices: Record<string, { label: string; input: number; output: number }>
+}
+
+const int = (n: number) => n.toLocaleString('pl-PL')
+const usd = (n: number) => `$${n.toLocaleString('pl-PL', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`
+const pln = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+
+function lastMonths(n: number) {
+  const out: string[] = []
+  const d = new Date()
+  d.setUTCDate(1)
+  for (let i = 0; i < n; i++) {
+    out.push(d.toISOString().slice(0, 7))
+    d.setUTCMonth(d.getUTCMonth() - 1)
+  }
+  return out
+}
+
+const monthName = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })
+
+export default function MiskaCostPage() {
+  const months = lastMonths(12)
+  const [month, setMonth] = useState(months[0])
+  const [data, setData] = useState<Report | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const r = await fetch(`/api/nimda/koszt-miski?month=${month}`, { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'Błąd')
+      setData(d)
+      setError(null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [month])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const t = data?.totals
+  const select = 'h-9 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm'
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 p-4 text-zinc-100 md:p-8">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+            <ArrowLeft className="h-4 w-4" /> Panel
+          </Link>
+          <h1 className="text-2xl font-bold">Koszt MiSKI na firmy</h1>
+          <p className="text-sm text-zinc-400">
+            Pytania do MiSKI (WhatsApp i czat w aplikacji), zużyte tokeny i koszt modelu AI dla każdej firmy w miesiącu. Do doliczania klientom; sam raport
+            niczego nie fakturuje.{' '}
+            <Link href="/nimda/rozmowy-miska" className="underline hover:text-zinc-200">
+              Rozmowy
+            </Link>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select value={month} onChange={e => setMonth(e.target.value)} className={select} aria-label="Miesiąc">
+            {months.map(m => (
+              <option key={m} value={m}>
+                {monthName(m)}
+              </option>
+            ))}
+          </select>
+          <Button asChild variant="outline" size="sm" className="border-zinc-700 bg-zinc-900">
+            <a href={`/api/nimda/koszt-miski?month=${month}&format=csv`} download>
+              <Download className="mr-2 h-4 w-4" /> CSV
+            </a>
+          </Button>
+          <Button variant="outline" size="sm" onClick={load} className="border-zinc-700 bg-zinc-900" aria-label="Odśwież">
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
+        </div>
+      ) : error ? (
+        <p className="py-8 text-center text-sm text-zinc-400">{error}</p>
+      ) : data && t ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+            {[
+              ['Pytania', int(t.questions), ''],
+              ['Firmy', int(data.companies.length), ''],
+              ['Tokeny wejścia', int(t.input_tokens), 'text-sky-400'],
+              ['Tokeny wyjścia', int(t.output_tokens), 'text-sky-400'],
+              ['Koszt USD', usd(t.usd), 'text-violet-400'],
+              ['Koszt PLN', pln(t.pln), 'text-emerald-400'],
+            ].map(([label, value, cls]) => (
+              <Card key={label} className="border-zinc-800 bg-zinc-900">
+                <CardContent className="p-4">
+                  <div className={`text-xl font-bold ${cls}`}>{value}</div>
+                  <div className="text-xs text-zinc-400">{label}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <p className="text-xs text-zinc-400">
+            Kurs USD/PLN: {data.rate.usd_pln.toLocaleString('pl-PL', { minimumFractionDigits: 4 })}
+            {data.rate.source === 'nbp' ? ` (średni NBP, tabela ${data.rate.table} z ${data.rate.date})` : ' (kurs zastępczy – NBP nie odpowiedział)'}.
+          </p>
+
+          {!data.companies.length ? (
+            <p className="py-8 text-center text-sm text-zinc-400">W tym miesiącu nikt nie pytał MiSKI.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-zinc-800">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead className="bg-zinc-900 text-left text-xs text-zinc-400">
+                  <tr>
+                    <th className="p-3">Firma</th>
+                    <th className="p-3 text-right">Pytania</th>
+                    <th className="p-3 text-right">Tokeny wejścia</th>
+                    <th className="p-3 text-right">Tokeny wyjścia</th>
+                    <th className="p-3">Model</th>
+                    <th className="p-3 text-right">USD</th>
+                    <th className="p-3 text-right">PLN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.companies.map(c => (
+                    <tr key={c.company_id} className="border-t border-zinc-800 align-top">
+                      <td className="p-3">
+                        <div className="font-medium">{c.company_name}</div>
+                        {c.no_tokens > 0 && <div className="text-xs text-zinc-500">{c.no_tokens} bez odpowiedzi modelu (bez kosztu)</div>}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div>{int(c.questions)}</div>
+                        <div className="text-xs text-zinc-500">
+                          WA {c.whatsapp} · czat {c.app}
+                          {c.questions - c.whatsapp - c.app > 0 ? ` · ? ${c.questions - c.whatsapp - c.app}` : ''}
+                        </div>
+                      </td>
+                      <td className="p-3 text-right">{int(c.input_tokens)}</td>
+                      <td className="p-3 text-right">{int(c.output_tokens)}</td>
+                      <td className="p-3 text-xs">
+                        {c.models.map(m => (
+                          <div key={m.model} className={m.usd === null ? 'text-amber-300' : 'text-zinc-300'}>
+                            {m.label}
+                            {c.models.length > 1 ? ` (${m.questions})` : ''}
+                            {m.usd === null && (
+                              <span className="ml-1 inline-flex items-center gap-1">
+                                <AlertTriangle className="h-3 w-3" /> brak ceny
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="p-3 text-right">{usd(c.usd)}</td>
+                      <td className="p-3 text-right font-medium text-emerald-300">{pln(c.pln)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t border-zinc-700 bg-zinc-900 font-medium">
+                  <tr>
+                    <td className="p-3">Razem firmy</td>
+                    <td className="p-3 text-right">{int(t.questions)}</td>
+                    <td className="p-3 text-right">{int(t.input_tokens)}</td>
+                    <td className="p-3 text-right">{int(t.output_tokens)}</td>
+                    <td className="p-3" />
+                    <td className="p-3 text-right">{usd(t.usd)}</td>
+                    <td className="p-3 text-right text-emerald-300">{pln(t.pln)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+
+          {data.platform.questions > 0 && (
+            <p className="text-xs text-zinc-400">
+              Poza firmami: tryb superadmina na WhatsAppie („SA …”) – {int(data.platform.questions)} pytań, {int(data.platform.input_tokens)} /{' '}
+              {int(data.platform.output_tokens)} tokenów, {usd(data.platform.usd)} ({pln(data.platform.pln)}). To koszt platformy, nie klienta.
+            </p>
+          )}
+
+          <Card className="border-zinc-800 bg-zinc-900">
+            <CardContent className="space-y-1 p-4 text-xs text-zinc-400">
+              <div className="font-medium text-zinc-300">Cennik modeli (USD za 1 mln tokenów, plik lib/si-msk/pricing.ts)</div>
+              {Object.entries(data.prices).map(([k, p]) => (
+                <div key={k}>
+                  {p.label}: wejście ${p.input}, wyjście ${p.output}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
+    </div>
+  )
+}

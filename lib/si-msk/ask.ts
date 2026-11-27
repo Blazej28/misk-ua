@@ -1,4 +1,5 @@
 import { generateText } from '@/lib/ai/private'
+import type { MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { stepCountIs } from 'ai'
 import { purchaseTool } from '@/lib/si-msk/purchases'
 import { lineSearchTool } from '@/lib/si-msk/line-search'
@@ -32,7 +33,7 @@ export async function askSiMsk(opts: {
   phone?: string | null
   /** Wszystkie firmy tej osoby (z rolą) – żeby MiSKA umiała je wymienić i podpowiedzieć przełączenie */
   companies?: { name: string; role: string }[]
-}): Promise<{ ok: true; text: string; tools: string[]; invoiceId: string | null } | { ok: false; error: string }> {
+}): Promise<{ ok: true; text: string; tools: string[]; invoiceId: string | null; usage: MiskaUsage } | { ok: false; error: string }> {
   if (process.env.SI_MSK_DISABLED === '1') return { ok: false, error: 'MiSKA jest wyłączona' }
   if (!canUseSiMsk(opts.role, opts.isSuperAdmin)) return { ok: false, error: 'forbidden' }
   const question = opts.question.slice(0, SI_LIMITS.maxQuestionChars)
@@ -52,7 +53,7 @@ export async function askSiMsk(opts: {
   const role = opts.isSuperAdmin ? 'super_admin' : opts.role
   const { data: row } = await supabase
     .from('ai_assistant_usage')
-    .insert({ company_id: opts.companyId, user_id: opts.userId, role, model: SI_MODEL })
+    .insert({ company_id: opts.companyId, user_id: opts.userId, role, model: SI_MODEL, channel: opts.channel === 'whatsapp' ? 'whatsapp' : 'app' })
     .select('id')
     .single()
   if (!row) return { ok: false, error: 'MiSKA nie jest włączona w bazie' }
@@ -113,9 +114,14 @@ export async function askSiMsk(opts: {
       ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(50_000),
     })
+    const usage: MiskaUsage = {
+      model: SI_MODEL,
+      input_tokens: result.totalUsage?.inputTokens ?? null,
+      output_tokens: result.totalUsage?.outputTokens ?? null,
+    }
     await supabase
       .from('ai_assistant_usage')
-      .update({ input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null })
+      .update({ input_tokens: usage.input_tokens, output_tokens: usage.output_tokens })
       .eq('id', row.id)
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
     // Utworzony szkic faktury: podsumowanie zawsze w tej samej, sprawdzonej formie (na WhatsAppie z TAK / NIE)
@@ -136,7 +142,7 @@ export async function askSiMsk(opts: {
         model: SI_MODEL,
       })
       .then(({ error }) => error && console.error('[si-msk/ask] zapis odpowiedzi:', error.code))
-    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.invoiceId }
+    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.invoiceId, usage }
   } catch (e) {
     console.error('[si-msk/ask] model error:', (e as Error).name)
     return { ok: false, error: `MiSKA nie odpowiedziała. ${ACCOUNTANT_HINT}` }

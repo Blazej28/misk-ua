@@ -12,7 +12,7 @@ import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
-import { finishMiskaConversation, logMiskaConversation, type MiskaRoute } from '@/lib/si-msk/conversation-log'
+import { finishMiskaConversation, logMiskaConversation, type MiskaRoute, type MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -213,7 +213,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   const invoiceRequest = !routedIntent && numMedia === 0 && isInvoiceRequest(normalizeForRouter(body))
   // Ścieżka do logu rozmów (superadmin → Rozmowy z MiSKA)
   let logRoute: MiskaRoute | null = routedIntent === 'unknown_number' ? 'nieznany_numer' : routedIntent ? 'akcja' : null
-  const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null } = { tools: [], invoiceId: null, failed: null }
+  const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null; usage: MiskaUsage | null } = { tools: [], invoiceId: null, failed: null, usage: null }
 
   // 2. Stare reguły słów kluczowych i wzorce odpowiedzi tylko tam, gdzie MiSKA nie może odpowiedzieć
   // (plik, którego nie obsłużyła żadna akcja, albo numer bez firmy). Każde pytanie tekstem idzie do MiSKI –
@@ -259,6 +259,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
         if (r.ok) {
           siMeta.tools = r.tools
           siMeta.invoiceId = r.invoiceId
+          siMeta.usage = r.usage
           return r.text
         }
         if (r.error === 'forbidden') {
@@ -309,6 +310,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
             response_ms: Date.now() - startTime,
             intent: siMeta.tools.length ? `${intentResult?.intentKey ?? ''} (${siMeta.tools.join(', ')})` : null,
             invoice_id: siMeta.invoiceId,
+            usage: siMeta.usage,
           })
           return text
         } catch (e) {

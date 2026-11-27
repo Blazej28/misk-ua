@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
 
   let q = supabase
     .from('miska_conversations')
-    .select('id, created_at, channel, company_id, company_name, user_id, user_name, phone, question, answer, route, intent, confidence, status, error, response_ms, has_media, invoice_id')
+    .select('id, created_at, channel, company_id, company_name, user_id, user_name, phone, question, answer, route, intent, confidence, status, error, response_ms, has_media, invoice_id, model, input_tokens, output_tokens')
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(Math.min(1000, Math.max(20, Number(sp.get('limit')) || 300)))

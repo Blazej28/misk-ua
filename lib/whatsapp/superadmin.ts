@@ -523,6 +523,7 @@ export async function handleSuperAdminWhatsApp(input: {
           status: 'ok',
           response_ms: Date.now() - input.startTime,
           intent: used.length ? `wa_superadmin (${[...new Set(used)].join(', ')})` : 'wa_superadmin',
+          usage: { model: SI_MODEL, input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null },
         })
         return text
       } catch (e) {

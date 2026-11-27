@@ -36,6 +36,17 @@ export interface MiskaLogRow {
   has_media?: boolean
   whatsapp_message_id?: string | null
   invoice_id?: string | null
+  /** Model AI i zużyte tokeny (koszt liczy /nimda/koszt-miski wg lib/si-msk/pricing.ts) */
+  model?: string | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+}
+
+/** Zużycie jednego wywołania modelu, do zapisania w logu */
+export interface MiskaUsage {
+  model: string
+  input_tokens: number | null
+  output_tokens: number | null
 }
 
 const clip = (s: string | null | undefined, n: number) => (s == null ? null : s.slice(0, n))
@@ -70,7 +81,15 @@ export async function logMiskaConversation(row: MiskaLogRow): Promise<string | n
 /** Uzupełnia wpis, gdy odpowiedź przyszła później (np. MiSKA na WhatsAppie odpowiada osobną wiadomością). */
 export async function finishMiskaConversation(
   id: string | null,
-  patch: { answer?: string | null; status?: 'ok' | 'error'; error?: string | null; response_ms?: number | null; intent?: string | null; invoice_id?: string | null },
+  patch: {
+    answer?: string | null
+    status?: 'ok' | 'error'
+    error?: string | null
+    response_ms?: number | null
+    intent?: string | null
+    invoice_id?: string | null
+    usage?: MiskaUsage | null
+  },
 ): Promise<void> {
   if (!id) return
   try {
@@ -81,6 +100,7 @@ export async function finishMiskaConversation(
     if (patch.response_ms !== undefined) upd.response_ms = patch.response_ms
     if (patch.intent) upd.intent = clip(patch.intent, 200)
     if (patch.invoice_id) upd.invoice_id = patch.invoice_id
+    if (patch.usage) Object.assign(upd, patch.usage)
     const { error } = await supabase.from('miska_conversations').update(upd).eq('id', id)
     if (error) console.error('[miska-log] uzupełnienie:', error.code)
   } catch (e) {
