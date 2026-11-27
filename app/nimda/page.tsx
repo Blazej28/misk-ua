@@ -1120,11 +1120,11 @@ export default function NimdaPage() {
   }
   
   return (
-    <div className="space-y-6 bg-black min-h-screen p-6">
+    <div className="space-y-6 bg-black min-h-screen p-0 sm:p-6 min-w-0">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-white">Panel Super Admina</h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Panel Super Admina</h1>
           <p className="text-zinc-400">Zarządzanie całym systemem</p>
         </div>
         <Button variant="outline" onClick={fetchData} className="border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white">
@@ -1134,7 +1134,7 @@ export default function NimdaPage() {
       </div>
       
       {/* Quick Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
         <Card
           role="button"
           tabIndex={0}
@@ -1142,14 +1142,14 @@ export default function NimdaPage() {
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('users'))}
           className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
         >
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-blue-500/20">
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-blue-500/20">
                 <Users className="h-6 w-6 text-blue-400" />
               </div>
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="text-2xl font-bold text-white">{stats.totalUsers}</p>
-                <p className="text-sm text-zinc-400">Użytkowników</p>
+                <p className="text-xs sm:text-sm text-zinc-400">Użytkowników</p>
               </div>
             </div>
           </CardContent>
@@ -1162,14 +1162,14 @@ export default function NimdaPage() {
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'all'))}
           className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
         >
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-emerald-500/20">
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
                 <Building2 className="h-6 w-6 text-emerald-400" />
               </div>
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="text-2xl font-bold text-white">{stats.totalCompanies}</p>
-                <p className="text-sm text-zinc-400">Firm</p>
+                <p className="text-xs sm:text-sm text-zinc-400">Firm</p>
               </div>
             </div>
           </CardContent>
@@ -1182,14 +1182,14 @@ export default function NimdaPage() {
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('accountants'))}
           className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
         >
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-purple-500/20">
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-purple-500/20">
                 <Shield className="h-6 w-6 text-purple-400" />
               </div>
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="text-2xl font-bold text-white">{stats.totalAccountants}</p>
-                <p className="text-sm text-zinc-400">Księgowych</p>
+                <p className="text-xs sm:text-sm text-zinc-400">Księgowych</p>
               </div>
             </div>
           </CardContent>
@@ -1202,14 +1202,14 @@ export default function NimdaPage() {
           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'no-accountant'))}
           className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
         >
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-full bg-amber-500/20">
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
                 <AlertTriangle className="h-6 w-6 text-amber-400" />
               </div>
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="text-2xl font-bold text-white">{stats.companiesWithoutAccountant}</p>
-                <p className="text-sm text-zinc-400">Bez księgowej</p>
+                <p className="text-xs sm:text-sm text-zinc-400">Bez księgowej</p>
               </div>
             </div>
           </CardContent>
@@ -1217,14 +1217,14 @@ export default function NimdaPage() {
         
         <Link href="/nimda/si-msk">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-amber-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
                   <Brain className="h-6 w-6 text-amber-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">MiSKA</p>
-                  <p className="text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">MiSKA</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
                 </div>
               </div>
             </CardContent>
@@ -1233,14 +1233,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/rozmowy-miska">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-violet-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
                   <Brain className="h-6 w-6 text-violet-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Rozmowy z MiSKA</p>
-                  <p className="text-sm text-zinc-400">Wszystkie pytania i odpowiedzi do testów</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Rozmowy z MiSKA</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Wszystkie pytania i odpowiedzi do testów</p>
                 </div>
               </div>
             </CardContent>
@@ -1249,14 +1249,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/koszt-miski">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-violet-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
                   <Brain className="h-6 w-6 text-violet-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Koszt MiSKI</p>
-                  <p className="text-sm text-zinc-400">Pytania, tokeny i koszt AI na firmy w miesiącu</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Koszt MiSKI</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Pytania, tokeny i koszt AI na firmy w miesiącu</p>
                 </div>
               </div>
             </CardContent>
@@ -1265,14 +1265,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/czat-na-stronie">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-rose-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-rose-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-rose-500/20">
                   <MessagesSquare className="h-6 w-6 text-rose-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Czat na stronie</p>
-                  <p className="text-sm text-zinc-400">Kontakty gości i pytania bez odpowiedzi</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Czat na stronie</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Kontakty gości i pytania bez odpowiedzi</p>
                 </div>
               </div>
             </CardContent>
@@ -1281,14 +1281,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/leady-demo">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-sky-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-sky-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-sky-500/20">
                   <UserPlus className="h-6 w-6 text-sky-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Leady z demo</p>
-                  <p className="text-sm text-zinc-400">Osoby, które weszły w „Wypróbuj demo”</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Leady z demo</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Osoby, które weszły w „Wypróbuj demo”</p>
                 </div>
               </div>
             </CardContent>
@@ -1297,14 +1297,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/rozliczenia">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-emerald-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
                   <Receipt className="h-6 w-6 text-emerald-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Rozliczenia aplikacji</p>
-                  <p className="text-sm text-zinc-400">Zużycie firm, cennik, faktury VTask</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Rozliczenia aplikacji</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Zużycie firm, cennik, faktury VTask</p>
                 </div>
               </div>
             </CardContent>
@@ -1313,14 +1313,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/aktywnosc">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-violet-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
                   <MousePointerClick className="h-6 w-6 text-violet-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Aktywność użytkowników</p>
-                  <p className="text-sm text-zinc-400">Wejścia i czas na panelach per firma</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Aktywność użytkowników</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Wejścia i czas na panelach per firma</p>
                 </div>
               </div>
             </CardContent>
@@ -1329,14 +1329,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/ksiegowe-prywatne">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-amber-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
                   <UserCheck className="h-6 w-6 text-amber-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">Księgowe dla osób prywatnych</p>
-                  <p className="text-sm text-zinc-400">Lista do wyboru w koncie prywatnym</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Księgowe dla osób prywatnych</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Lista do wyboru w koncie prywatnym</p>
                 </div>
               </div>
             </CardContent>
@@ -1345,14 +1345,14 @@ export default function NimdaPage() {
 
         <Link href="/nimda/ai-analytics">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-cyan-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-cyan-500/20">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-cyan-500/20">
                   <Brain className="h-6 w-6 text-cyan-400" />
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-white">FAQ / AI</p>
-                  <p className="text-sm text-zinc-400">Statystyki i ustawienia</p>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">FAQ / AI</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Statystyki i ustawienia</p>
                 </div>
               </div>
             </CardContent>
@@ -1362,7 +1362,7 @@ export default function NimdaPage() {
       
       {/* Main Tabs */}
       <Tabs id="nimda-tabs" value={activeTab} onValueChange={setActiveTab} className="space-y-4 scroll-mt-4">
-        <TabsList className="bg-zinc-900 border border-zinc-800">
+        <TabsList className="bg-zinc-900 border border-zinc-800 w-full max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:flex-none">
           <TabsTrigger value="companies" className="data-[state=active]:bg-zinc-800 data-[state=active]:text-white text-zinc-400">
             <Building2 className="h-4 w-4 mr-2" />
             Wszystkie firmy
@@ -1500,7 +1500,7 @@ export default function NimdaPage() {
             </div>
             
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-              <SelectTrigger className="w-[200px] bg-zinc-900 border-zinc-700 text-white">
+              <SelectTrigger className="w-full sm:w-[200px] bg-zinc-900 border-zinc-700 text-white">
                 <ArrowUpDown className="h-4 w-4 mr-2" />
                 <SelectValue placeholder="Sortuj" />
               </SelectTrigger>
@@ -1519,8 +1519,8 @@ export default function NimdaPage() {
           </div>
           
           {/* Companies Table */}
-          <Card className="bg-zinc-900 border-zinc-800">
-            <Table>
+          <Card className="bg-zinc-900 border-zinc-800 overflow-hidden">
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow className="border-zinc-800 hover:bg-zinc-800/50">
                   <TableHead className="text-zinc-400">Firma</TableHead>
@@ -1683,8 +1683,8 @@ export default function NimdaPage() {
             </Button>
           </div>
           
-          <Card className="bg-zinc-900 border-zinc-800">
-            <Table>
+          <Card className="bg-zinc-900 border-zinc-800 overflow-hidden">
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow className="border-zinc-800 hover:bg-zinc-800/50">
                   <TableHead className="text-zinc-400">Nazwa</TableHead>

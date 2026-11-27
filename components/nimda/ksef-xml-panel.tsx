@@ -23,6 +23,8 @@ interface CompanyProgress {
   failed: number
   limited?: boolean
   error?: string | null
+  note?: string | null
+  retry_at?: string | null
 }
 
 type RunStatus = 'running' | 'stopping' | 'done' | 'stopped' | 'limited' | 'error'
@@ -114,6 +116,7 @@ export function KsefXmlPanel() {
       const json = await res.json()
       if (!res.ok || !json.success) throw new Error(json.error || 'Błąd')
       setState(json)
+      setNow(Date.now())
       return json as State
     } catch {
       return null
@@ -290,7 +293,12 @@ export function KsefXmlPanel() {
                       {left > 0 && <span>zostało {left}</span>}
                       {p && p.downloaded > 0 && <span>w tym przebiegu +{p.downloaded}</span>}
                       {running && compRate > 0 && left > 0 && <span>~{fmtDuration((left / compRate) * 60_000)}</span>}
-                      {p?.limited && <span className="text-amber-400">limit zapytań KSeF – dokończy później</span>}
+                      {p?.note && (running || !p.limited) && <span className={cn(active ? 'text-blue-300' : 'text-foreground/70')}>{p.note}</span>}
+                      {p?.limited && !running && (
+                        <span className="text-amber-400">
+                          limit zapytań KSeF{p.retry_at && Date.parse(p.retry_at) > now ? ` – można ponowić po ${fmtTime(p.retry_at)}` : ''}
+                        </span>
+                      )}
                       {p?.error && <span className="text-red-400">brak połączenia z KSeF: {p.error}</span>}
                       {r.errors > 0 && (
                         <span className="text-red-400">

@@ -12,6 +12,12 @@ export interface CompanyProgress {
   limited?: boolean
   /** Nie da się połączyć z KSeF dla tej firmy (np. brak NIP, wygasły certyfikat) */
   error?: string | null
+  /** Opis bieżącego kroku (np. „KSeF przygotowuje paczkę…”) */
+  note?: string | null
+  /** Do kiedy KSeF blokuje zapytania tej firmy (ISO) */
+  retry_at?: string | null
+  /** Stan eksportu paczkowego (lib/ksef/xml-export.ts) */
+  export?: import('@/lib/ksef/xml-export').ExportState
 }
 
 export interface BackfillProgress {
@@ -25,6 +31,8 @@ export interface BackfillOptions {
   batch?: number
   /** Wołane co kilka sekund z bieżącym postępem; zwrócenie `false` przerywa pobieranie (np. „Zatrzymaj”). */
   onProgress?: (p: BackfillProgress) => Promise<boolean | void>
+  /** Firmy pominięte w tym przebiegu (np. trwa eksport paczkowy albo KSeF je blokuje) */
+  skip?: string[]
 }
 
 function errorText(e: unknown): string {
@@ -51,7 +59,8 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
     .from('ksef_integrations')
     .select('company_id')
     .in('connection_status', ['connected', 'permissions_granted'])
-  const companyIds = (integrations ?? []).map(i => i.company_id as string)
+  const allIds = (integrations ?? []).map(i => i.company_id as string)
+  const companyIds = allIds.filter(id => !opts.skip?.includes(id))
   const out = { downloaded: 0, failed: 0, remaining: 0, limited: false, stopped: false }
   if (!companyIds.length) return out
 
@@ -126,6 +135,9 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
           // Limit KSeF dla tej firmy (np. tuż po dużej synchronizacji): pomiń ją w tym przebiegu, pozostałe firmy idą dalej
           deadCompanies.add(companyId)
           comp(companyId).limited = true
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const ra = Number((e as any)?.response?.headers?.['retry-after']) || 60
+          comp(companyId).retry_at = new Date(Date.now() + ra * 1000).toISOString()
           if (deadCompanies.size >= companyIds.length) out.limited = true
           await report(true)
           continue
@@ -149,7 +161,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
   const { count } = await supabase
     .from('ksef_imported_invoices')
     .select('id', { count: 'exact', head: true })
-    .in('company_id', companyIds)
+    .in('company_id', allIds)
     .eq('subject_type', 'Subject2')
     .is('xml_content', null)
     .not('ksef_number', 'is', null)

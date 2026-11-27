@@ -61,7 +61,7 @@ interface MfKey {
 
 let keyCache: { key: MfKey; at: number } | null = null
 
-async function getMfKey(): Promise<MfKey> {
+export async function getMfKey(): Promise<MfKey> {
   if (keyCache && Date.now() - keyCache.at < 6 * 3600 * 1000) return keyCache.key
   const { data } = await axios.get<MfKey[]>(`${KSEF_BASE}/security/public-key-certificates`)
   const now = Date.now()

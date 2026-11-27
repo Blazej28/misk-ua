@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { runXmlBackfill, XML_MAX_ATTEMPTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
+import { ExportRateLimit, newExportState, runCompanyExport } from '@/lib/ksef/xml-export'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 
@@ -118,71 +119,188 @@ async function afterRun() {
   if (secret) await startCronJob('/api/cron/invoice-categories', secret)
 }
 
-/** Jedna partia przebiegu `runId` (do ~4,5 min); potem uruchamia następną albo kończy przebieg. */
+/** Firmy z integracją KSeF, którym brakuje treści faktur (z liczbą brakujących). */
+async function companiesMissing(): Promise<Map<string, number>> {
+  const supabase = createServiceRoleClient()
+  const { data: integrations } = await supabase
+    .from('ksef_integrations')
+    .select('company_id')
+    .in('connection_status', ['connected', 'permissions_granted'])
+  const out = new Map<string, number>()
+  for (const i of integrations ?? []) {
+    const id = String(i.company_id)
+    const { count } = await supabase
+      .from('ksef_imported_invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', id)
+      .eq('subject_type', 'Subject2')
+      .is('xml_content', null)
+      .not('ksef_number', 'is', null)
+      .lt('xml_attempts', XML_MAX_ATTEMPTS)
+    if ((count ?? 0) > 0) out.set(id, count ?? 0)
+  }
+  return out
+}
+
+const fmtHour = (iso: string) =>
+  new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Warsaw' })
+
+/**
+ * Jedna partia przebiegu `runId` (do ~4,5 min); potem uruchamia następną albo kończy przebieg.
+ * 1) Eksport paczkowy KSeF dla każdej firmy (setki faktur naraz, limit 20 eksportów/h).
+ * 2) Pozostałe faktury (np. eksport się nie udał) pojedynczo – tu KSeF pozwala na 16/min i 64/h na firmę.
+ */
 export async function runHop(runId: string, hop: number): Promise<{ next: boolean; status: RunStatus }> {
   const supabase = createServiceRoleClient()
+  const deadline = Date.now() + HOP_MS
   const { data } = await supabase.from('ksef_xml_runs').select('*').eq('id', runId).maybeSingle()
   const run = data as XmlRun | null
   if (!run || (run.status !== 'running' && run.status !== 'stopping')) return { next: false, status: run?.status ?? 'error' }
 
-  const finish = async (status: RunStatus, message: string, extra: Record<string, unknown> = {}) => {
+  const snap = { downloaded: run.downloaded, failed: run.failed, companies: { ...(run.companies ?? {}) } as Record<string, CompanyProgress> }
+  const finish = async (status: RunStatus, message: string) => {
     await supabase
       .from('ksef_xml_runs')
-      .update({ status, message, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), current_company_id: null, ...extra })
+      .update({ ...snap, status, message, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), current_company_id: null })
       .eq('id', runId)
     return { next: false, status }
   }
+  /** Zapis postępu; false = ktoś kliknął „Zatrzymaj”. */
+  const save = async (current: string | null, message?: string) => {
+    const { data: upd } = await supabase
+      .from('ksef_xml_runs')
+      .update({ ...snap, current_company_id: current, updated_at: new Date().toISOString(), ...(message ? { message } : {}) })
+      .eq('id', runId)
+      .select('status')
+      .maybeSingle()
+    return upd?.status !== 'stopping'
+  }
   if (run.status === 'stopping') return finish('stopped', 'Zatrzymane ręcznie')
 
-  await supabase
-    .from('ksef_xml_runs')
-    .update({ hop, updated_at: new Date().toISOString(), message: `Partia ${hop + 1}` })
-    .eq('id', runId)
-
-  let snapshot = { downloaded: run.downloaded, failed: run.failed, companies: run.companies ?? {} }
   try {
-    const result = await runXmlBackfill(Date.now() + HOP_MS, {
-      onProgress: async p => {
-        snapshot = {
-          downloaded: run.downloaded + p.downloaded,
-          failed: run.failed + p.failed,
-          companies: merge(run.companies ?? {}, p.companies),
-        }
-        const { data: upd } = await supabase
-          .from('ksef_xml_runs')
-          .update({ ...snapshot, current_company_id: p.current_company_id, updated_at: new Date().toISOString() })
-          .eq('id', runId)
-          .select('status')
-          .maybeSingle()
-        return upd?.status !== 'stopping'
-      },
-    })
-
-    if (result.stopped) return finish('stopped', 'Zatrzymane ręcznie', snapshot)
-    if (result.remaining === 0) {
-      await finish('done', 'Wszystko pobrane', snapshot)
+    await supabase.from('ksef_xml_runs').update({ hop, updated_at: new Date().toISOString(), message: `Partia ${hop + 1}` }).eq('id', runId)
+    const missing = await companiesMissing()
+    if (!missing.size) {
+      await finish('done', 'Wszystko pobrane')
       await afterRun()
       return { next: false, status: 'done' }
     }
-    if (!result.limited && result.downloaded > 0 && hop + 1 < MAX_HOPS) {
+
+    // 1. Eksport paczkowy
+    let stopped = false
+    for (const companyId of missing.keys()) {
+      if (Date.now() > deadline - 25_000 || stopped) break
+      const cp = (snap.companies[companyId] ??= { downloaded: 0, failed: 0 })
+      if (cp.export?.done || cp.export?.error) continue
+      if (cp.retry_at && Date.parse(cp.retry_at) > Date.now()) continue
+      cp.limited = false
+      cp.retry_at = null
+      const base = cp.downloaded
+      const totalBase = snap.downloaded
+      try {
+        const r = await runCompanyExport(companyId, cp.export ?? newExportState(), deadline, {
+          save: async (state, info) => {
+            cp.export = state
+            cp.note = info.note
+            cp.downloaded = base + info.downloaded
+            snap.downloaded = totalBase + info.downloaded
+            return save(companyId, info.note)
+          },
+        })
+        cp.export = r.state
+        cp.downloaded = base + r.downloaded
+        snap.downloaded = totalBase + r.downloaded
+        if (r.state.done) cp.note = 'Paczki z KSeF pobrane'
+        stopped = r.stopped
+      } catch (e) {
+        if (e instanceof ExportRateLimit) {
+          cp.limited = true
+          cp.retry_at = new Date(Date.now() + e.retryAfter * 1000).toISOString()
+          cp.note = `Limit eksportu KSeF – wznowię o ${fmtHour(cp.retry_at)}`
+        } else {
+          const msg = (e as Error).message
+          console.error('[ksef-xml] export', companyId, msg)
+          cp.export = { ...(cp.export ?? newExportState()), error: msg }
+          cp.note = `Eksport paczkowy nie zadziałał (${msg}) – pobieram pojedynczo`
+        }
+      }
+      stopped = stopped || !(await save(null))
+    }
+    if (stopped) return finish('stopped', 'Zatrzymane ręcznie')
+
+    // Firmy, których eksport jeszcze trwa albo czeka na limit, pomijamy przy pobieraniu pojedynczym
+    const pending = [...missing.keys()].filter(id => {
+      const ex = snap.companies[id]?.export
+      return !ex || (!ex.done && !ex.error)
+    })
+
+    // 2. Pojedynczo: reszta (gdy został czas)
+    let fallbackDownloaded = 0
+    let fallbackLimited = false
+    if (Date.now() < deadline - 30_000 && pending.length < missing.size) {
+      const base = { downloaded: snap.downloaded, failed: snap.failed, companies: snap.companies }
+      const result = await runXmlBackfill(deadline, {
+        skip: pending,
+        onProgress: async p => {
+          snap.downloaded = base.downloaded + p.downloaded
+          snap.failed = base.failed + p.failed
+          snap.companies = mergeKeep(base.companies, p.companies)
+          return save(p.current_company_id)
+        },
+      })
+      fallbackDownloaded = result.downloaded
+      fallbackLimited = result.limited || Object.values(snap.companies).some(c => c.limited)
+      if (result.stopped) return finish('stopped', 'Zatrzymane ręcznie')
+    }
+
+    const remaining = await remainingCount()
+    if (remaining === 0) {
+      await finish('done', 'Wszystko pobrane')
+      await afterRun()
+      return { next: false, status: 'done' }
+    }
+
+    // Dalej: eksport jeszcze trwa (i nie czeka długo na limit) albo pojedyncze pobieranie idzie do przodu
+    const soon = Date.now() + 5 * 60_000
+    const exportActive = pending.some(id => {
+      const c = snap.companies[id]
+      return !c?.retry_at || Date.parse(c.retry_at) < soon
+    })
+    if ((exportActive || (fallbackDownloaded > 0 && !fallbackLimited)) && hop + 1 < MAX_HOPS) {
       const secret = process.env.CRON_SECRET
-      const started = secret ? await startCronJob(`/api/cron/ksef-xml?run=${runId}&hop=${hop + 1}`, secret) : 'failed'
-      if (started === 'failed') return finish('error', 'Nie udało się uruchomić kolejnej partii (brak CRON_SECRET albo blokada adresu)', snapshot)
+      if (!secret) return finish('error', 'Brak CRON_SECRET – nie mogę uruchomić kolejnej partii')
       await supabase
         .from('ksef_xml_runs')
-        .update({ ...snapshot, updated_at: new Date().toISOString(), message: `Partia ${hop + 2} startuje…` })
+        .update({ ...snap, updated_at: new Date().toISOString(), message: `Partia ${hop + 2} startuje…` })
         .eq('id', runId)
+      const started = await startCronJob(`/api/cron/ksef-xml?run=${runId}&hop=${hop + 1}`, secret)
+      if (started === 'failed') return finish('error', 'Nie udało się uruchomić kolejnej partii (blokada adresu)')
       return { next: true, status: 'running' }
     }
-    const msg = result.limited
-      ? `Limit zapytań KSeF – zostało ${result.remaining}, reszta pobierze się w kolejnym przebiegu (w nocy albo ponownie za kilka minut)`
+
+    const waits = Object.values(snap.companies)
+      .map(c => c.retry_at)
+      .filter((x): x is string => !!x && Date.parse(x) > Date.now())
+      .sort()
+    const limited = waits.length > 0 || fallbackLimited
+    const msg = limited
+      ? `Limit zapytań KSeF – zostało ${remaining}.${waits[0] ? ` Można ponowić po ${fmtHour(waits[waits.length - 1])}` : ''}, w nocy dokończy się samo`
       : hop + 1 >= MAX_HOPS
-        ? `Osiągnięto limit ${MAX_HOPS} partii – zostało ${result.remaining}, dokończy następny przebieg`
-        : `Zostało ${result.remaining} faktur, których nie udało się pobrać w tej partii – zobacz błędy`
-    await finish(result.limited ? 'limited' : 'done', msg, snapshot)
+        ? `Osiągnięto limit ${MAX_HOPS} partii – zostało ${remaining}, dokończy następny przebieg`
+        : `Zostało ${remaining} faktur, których KSeF nie oddał – zobacz błędy`
+    await finish(limited ? 'limited' : 'done', msg)
     await afterRun()
-    return { next: false, status: result.limited ? 'limited' : 'done' }
+    return { next: false, status: limited ? 'limited' : 'done' }
   } catch (e) {
-    return finish('error', `Błąd: ${(e as Error).message}`.slice(0, 500), snapshot)
+    return finish('error', `Błąd: ${(e as Error).message}`.slice(0, 500))
   }
+}
+
+/** Liczniki z pobierania pojedynczego dodane do stanu przebiegu, bez gubienia stanu eksportu i notatek. */
+function mergeKeep(base: Record<string, CompanyProgress>, hop: Record<string, CompanyProgress>) {
+  const merged = merge(base, hop)
+  for (const id of Object.keys(merged)) {
+    merged[id] = { ...base[id], ...merged[id], retry_at: hop[id]?.retry_at ?? base[id]?.retry_at ?? null }
+  }
+  return merged
 }
