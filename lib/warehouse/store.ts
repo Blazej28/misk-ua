@@ -29,6 +29,9 @@ export interface WarehouseItem {
   /** Średnia cena zakupu (ważona ilością) */
   avg_price: number | null
   purchases: number
+  /** Inne opisy z faktur dołączone do tej pozycji („ten sam, inaczej opisany”) */
+  aliases?: string[]
+  created_at?: string
   /** Materiał w kalkulacji ofert, do którego podpięty jest ten produkt z faktur */
   material?: { id: string; name: string; price_net: number; package_qty: number; unit: string } | null
 }
@@ -83,11 +86,19 @@ export async function loadWarehouse(companyId: string, asOf?: string | null): Pr
   const supabase = createServiceRoleClient()
   let mq = supabase.from('warehouse_moves').select('item_id, kind, qty, unit_price').eq('company_id', companyId)
   if (asOf) mq = mq.lte('move_date', asOf)
-  const [items, moves, links] = await Promise.all([
+  const [items, moves, links, aliases] = await Promise.all([
     supabase.from('warehouse_items').select('*').eq('company_id', companyId).order('category').order('name').limit(20000),
     mq.limit(100000),
     supabase.from('costing_purchase_links').select('purchase_key, costing_materials(id, name, price_net, package_qty, unit)').eq('company_id', companyId),
+    supabase.from('warehouse_item_aliases').select('item_id, item_key, name').eq('company_id', companyId).limit(20000),
   ])
+  // aliasy (085) mogą jeszcze nie istnieć
+  const aliasByItem = new Map<string, { key: string; name: string }[]>()
+  for (const a of (aliases.error ? [] : aliases.data) ?? []) {
+    const list = aliasByItem.get(a.item_id as string) ?? []
+    list.push({ key: a.item_key as string, name: ((a.name as string | null) ?? (a.item_key as string)) })
+    aliasByItem.set(a.item_id as string, list)
+  }
   if (items.error) throw new Error(items.error.message)
   if (moves.error) throw new Error(moves.error.message)
   // kalkulacja cen może nie być włączona (brak tabel): magazyn działa bez niej
@@ -127,7 +138,9 @@ export async function loadWarehouse(companyId: string, asOf?: string | null): Pr
       issued: r4(a.out),
       avg_price: a.pq > 0 ? Math.round((a.value / a.pq) * 100) / 100 : null,
       purchases: a.n,
-      material: matByKey.get(it.item_key as string) ?? null,
+      material: matByKey.get(it.item_key as string) ?? aliasByItem.get(it.id as string)?.map(a => matByKey.get(a.key)).find(Boolean) ?? null,
+      aliases: aliasByItem.get(it.id as string)?.map(a => a.name) ?? [],
+      created_at: (it.created_at as string | undefined) ?? undefined,
     }
   })
 }
@@ -171,6 +184,15 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
   const { data: existing, error: ee } = await supabase.from('warehouse_items').select('id, item_key, last_purchase_at').eq('company_id', companyId).limit(20000)
   if (ee) throw new Error(ee.message)
   const itemByKey = new Map((existing ?? []).map(i => [i.item_key as string, { id: i.id as string, last: (i.last_purchase_at as string | null) ?? '' }]))
+  // opisy dołączone do innej pozycji („ten sam, inaczej opisany”): nowe dostawy trafiają do niej
+  const { data: aliasRows, error: ae } = await supabase.from('warehouse_item_aliases').select('item_key, item_id').eq('company_id', companyId).limit(20000)
+  if (!ae) {
+    const byId = new Map([...itemByKey.values()].map(v => [v.id, v]))
+    for (const a of aliasRows ?? []) {
+      const target = byId.get(a.item_id as string)
+      if (target) itemByKey.set(a.item_key as string, target)
+    }
+  }
   let lines = 0
   let newItems = 0
 
@@ -224,6 +246,7 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
             line_no: Number.isFinite(lineNo) ? lineNo : count + 1,
             invoice_number: (inv.invoice_number as string | null) ?? fa.number ?? null,
             seller_name: (inv.seller_name as string | null) ?? fa.seller.name ?? null,
+            note: l.name.slice(0, 500),
           })
           if (price && price > 0 && date >= item.last && date >= (lastPrice.get(item.id)?.date ?? '')) lastPrice.set(item.id, { price: r4(price), date })
           count++
@@ -332,4 +355,54 @@ export async function updateItem(
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('warehouse_items').update(row).eq('id', itemId).eq('company_id', companyId)
   if (error) throw new Error(error.message)
+}
+
+/**
+ * Łączy pozycję „from” z „to” (ten sam produkt inaczej opisany na fakturach): ruchy, remanenty i opisy przechodzą do „to”,
+ * a opis „from” zostaje zapamiętany, więc kolejne dostawy z nim trafiają od razu do „to”. Jednostki muszą się zgadzać.
+ */
+export async function mergeItems(companyId: string, userId: string, fromId: string, toId: string): Promise<void> {
+  if (!fromId || !toId || fromId === toId) throw new Error('Podaj dwie różne pozycje')
+  const supabase = createServiceRoleClient()
+  const { data: rows, error } = await supabase.from('warehouse_items').select('*').eq('company_id', companyId).in('id', [fromId, toId])
+  if (error) throw new Error(error.message)
+  const from = rows?.find(r => r.id === fromId)
+  const to = rows?.find(r => r.id === toId)
+  if (!from || !to) throw new Error('Nie znaleziono pozycji magazynu')
+  if (from.unit !== to.unit) throw new Error(`Podaj pozycję w tej samej jednostce (${from.unit} ≠ ${to.unit}), inaczej stany by się nie zgadzały`)
+  const check = (r: { error: { message: string } | null }) => {
+    if (r.error) throw new Error(r.error.message)
+  }
+  // opis „from” i jego wcześniejsze opisy wskazują teraz na „to”
+  check(
+    await supabase
+      .from('warehouse_item_aliases')
+      .upsert({ company_id: companyId, item_key: from.item_key, item_id: toId, name: from.name, created_by: userId }, { onConflict: 'company_id,item_key' }),
+  )
+  check(await supabase.from('warehouse_item_aliases').update({ item_id: toId }).eq('item_id', fromId))
+  check(await supabase.from('warehouse_moves').update({ item_id: toId }).eq('item_id', fromId).eq('company_id', companyId))
+  // remanenty: wiersz „from” dopisujemy do wiersza „to” albo przepinamy
+  const { data: lines } = await supabase.from('warehouse_stocktake_lines').select('*').in('item_id', [fromId, toId])
+  for (const l of (lines ?? []).filter(x => x.item_id === fromId)) {
+    const twin = (lines ?? []).find(x => x.item_id === toId && x.stocktake_id === l.stocktake_id)
+    if (twin) {
+      const add = (a: unknown, b: unknown) => (a == null && b == null ? null : Number(a ?? 0) + Number(b ?? 0))
+      check(await supabase.from('warehouse_stocktake_lines').update({ expected: add(twin.expected, l.expected), counted: add(twin.counted, l.counted) }).eq('id', twin.id))
+      check(await supabase.from('warehouse_stocktake_lines').delete().eq('id', l.id))
+    } else check(await supabase.from('warehouse_stocktake_lines').update({ item_id: toId }).eq('id', l.id))
+  }
+  // materiał ofert podpięty do opisu „from” obsługuje też „to”, jeśli „to” nie ma własnego
+  const { data: links } = await supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId).in('purchase_key', [from.item_key, to.item_key])
+  const fromLink = links?.find(l => l.purchase_key === from.item_key)
+  if (fromLink && !links?.some(l => l.purchase_key === to.item_key)) {
+    await supabase.from('costing_purchase_links').upsert({ company_id: companyId, purchase_key: to.item_key, material_id: fromLink.material_id }, { onConflict: 'company_id,purchase_key' })
+  }
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  if ((from.last_purchase_at ?? '') > (to.last_purchase_at ?? '')) {
+    patch.last_price = from.last_price
+    patch.last_purchase_at = from.last_purchase_at
+  }
+  if (to.min_qty == null && from.min_qty != null) patch.min_qty = from.min_qty
+  check(await supabase.from('warehouse_items').update(patch).eq('id', toId))
+  check(await supabase.from('warehouse_items').delete().eq('id', fromId))
 }

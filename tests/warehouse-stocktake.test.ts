@@ -44,3 +44,44 @@ describe('remanent', () => {
     expect(t).toEqual({ lines: 3, counted: 2, differences: 1, expectedValue: 68, countedValue: 60, diffValue: -5 })
   })
 })
+
+import { nameSimilarity, productCard } from '@/lib/warehouse/product-card'
+import type { WarehouseMove } from '@/lib/warehouse/store'
+
+const m = (kind: WarehouseMove['kind'], date: string, qty: number, price: number | null, seller: string | null, target: string | null = null): WarehouseMove => ({
+  id: `${kind}${date}${qty}`,
+  item_id: 'i',
+  kind,
+  qty,
+  move_date: date,
+  unit_price: price,
+  ksef_invoice_id: null,
+  invoice_number: null,
+  seller_name: seller,
+  target,
+  note: kind === 'in' ? `opis ${seller}` : null,
+  created_at: date,
+})
+
+describe('karta produktu', () => {
+  it('ceny w czasie, dostawcy i zużycie', () => {
+    const c = productCard(
+      [m('in', '2026-01-10', 10, 20, 'Hurtownia A'), m('in', '2026-06-01', 10, 25, 'Hurtownia B'), m('out', '2026-06-05', 4, null, null, 'SOR Gdynia'), m('out', '2026-07-05', 2, null, null, 'WITA 77')],
+      '2026-11-27',
+    )
+    expect(c.minPrice).toBe(20)
+    expect(c.maxPrice).toBe(25)
+    expect(c.avgPrice).toBe(22.5)
+    expect(c.priceChangePct).toBe(25)
+    expect(c.suppliers.map(s => s.seller)).toEqual(['Hurtownia B', 'Hurtownia A'])
+    expect(c.issuedTotal).toBe(6)
+    expect(c.issued12m).toBe(6)
+    expect(c.monthlyAvg).toBe(1)
+    expect(c.byTarget[0]).toEqual({ target: 'SOR Gdynia', qty: 4 })
+    expect(c.descriptions).toEqual(['opis Hurtownia A', 'opis Hurtownia B'])
+  })
+  it('podobne nazwy', () => {
+    expect(nameSimilarity('Płyta GKBI 12,5 Rigips', 'GKBI płyta wodoodporna 12.5')).toBeGreaterThan(0.4)
+    expect(nameSimilarity('Klej do płytek', 'Profil CW 50')).toBe(0)
+  })
+})

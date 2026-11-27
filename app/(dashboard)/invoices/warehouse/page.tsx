@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, History, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, EyeOff, Eye, History, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { LegacyWarehouse } from '@/components/warehouse/legacy-warehouse'
+import { ProductCardView } from '@/components/warehouse/product-card-view'
+import { nameSimilarity } from '@/lib/warehouse/product-card'
 import { matchesSearch } from '@/lib/search-text'
 import type { WarehouseCoverage, WarehouseItem, WarehouseMove } from '@/lib/warehouse/store'
 import { cn } from '@/lib/utils'
@@ -52,6 +54,8 @@ export default function WarehousePage() {
   const [count, setCount] = useState<WarehouseItem | null>(null)
   const [counted, setCounted] = useState('')
   const [history, setHistory] = useState<WarehouseItem | null>(null)
+  const [merge, setMerge] = useState<WarehouseItem | null>(null)
+  const [mergeQ, setMergeQ] = useState('')
   const [moves, setMoves] = useState<WarehouseMove[] | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -128,6 +132,26 @@ export default function WarehousePage() {
   const visible = items.filter(i => !i.hidden)
   const totalValue = visible.reduce((s, i) => s + Math.max(0, i.stock) * (i.last_price ?? 0), 0)
   const belowMin = visible.filter(i => i.min_qty != null && i.stock < i.min_qty).length
+
+  // „nowa” = pojawiła się w dostawie po pierwszym wczytaniu magazynu (nie w pierwszym imporcie), w ostatnich 30 dniach
+  const firstImport = useMemo(() => items.reduce((m, i) => (i.created_at && (!m || i.created_at < m) ? i.created_at : m), ''), [items])
+  const isNew = (i: WarehouseItem) =>
+    !!i.created_at &&
+    !!firstImport &&
+    Date.parse(i.created_at) - Date.parse(firstImport) > 86400000 &&
+    Date.now() - Date.parse(i.created_at) < 30 * 86400000 &&
+    !i.aliases?.length
+  const openMerge = (it: WarehouseItem) => {
+    setMerge(it)
+    setMergeQ('')
+  }
+  const mergeCandidates = merge
+    ? items
+        .filter(i => i.id !== merge.id && i.unit === merge.unit && !i.hidden && matchesSearch([i.name, i.category, ...(i.aliases ?? [])], mergeQ))
+        .map(i => ({ ...i, score: nameSimilarity(merge.name, i.name) }))
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pl'))
+        .slice(0, 60)
+    : []
 
   const openHistory = async (it: WarehouseItem) => {
     setHistory(it)
@@ -271,7 +295,25 @@ export default function WarehousePage() {
                     return (
                       <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]', i.hidden && 'opacity-60')}>
                         <div className="min-w-0">
-                          <div className="break-words font-medium leading-snug">{i.name}</div>
+                          <div className="break-words font-medium leading-snug">
+                            {i.name}
+                            {isNew(i) && (
+                              <button
+                                type="button"
+                                className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[11px] font-medium text-sky-800 hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-200"
+                                title="Nowa pozycja z dostawy: jeśli to produkt, który już masz, tylko inaczej opisany, dołącz go"
+                                onClick={() => openMerge(i)}
+                              >
+                                nowa · to ten sam co…?
+                              </button>
+                            )}
+                          </div>
+                          {!!i.aliases?.length && (
+                            <div className="text-[11px] text-muted-foreground" title={i.aliases.join('\n')}>
+                              też jako: {i.aliases.slice(0, 2).join('; ')}
+                              {i.aliases.length > 2 && ` i ${i.aliases.length - 2} inne`}
+                            </div>
+                          )}
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <span>
                               przyjęto {qty(i.received)} {i.unit}
@@ -330,7 +372,10 @@ export default function WarehousePage() {
                           >
                             <ClipboardCheck className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" title="Historia ruchów" onClick={() => openHistory(i)}>
+                          <Button size="sm" variant="ghost" title="Ten sam produkt inaczej opisany: dołącz do innej pozycji" onClick={() => openMerge(i)}>
+                            <Link2 className="h-4 w-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" title="Karta produktu: ceny, dostawcy, zużycie, historia" onClick={() => openHistory(i)}>
                             <History className="h-4 w-4" />
                           </Button>
                           <Button
@@ -446,7 +491,7 @@ export default function WarehousePage() {
       <Dialog open={!!history} onOpenChange={o => !o && setHistory(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Historia ruchów</DialogTitle>
+            <DialogTitle>Karta produktu</DialogTitle>
             <DialogDescription>
               {history?.name}. Stan: {qty(history?.stock ?? 0)} {history?.unit}.
             </DialogDescription>
@@ -458,6 +503,9 @@ export default function WarehousePage() {
           ) : moves.length === 0 ? (
             <p className="text-sm text-muted-foreground">Brak ruchów.</p>
           ) : (
+            <>
+            <ProductCardView moves={moves} unit={history?.unit ?? ''} aliases={history?.aliases} />
+            <h4 className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Historia ruchów</h4>
             <div className="divide-y text-sm">
               {moves.map(m => (
                 <div key={m.id} className="flex items-start gap-3 py-2">
@@ -514,7 +562,47 @@ export default function WarehousePage() {
                 </div>
               ))}
             </div>
+            </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!merge} onOpenChange={o => !o && setMerge(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Ten sam produkt, inaczej opisany</DialogTitle>
+            <DialogDescription>
+              „{merge?.name}” ({merge?.unit}) dołączę do wybranej pozycji: przejdą do niej przyjęcia, wydania i ceny, a kolejne dostawy z tym opisem będą trafiać już
+              tam. Pokazuję pozycje w tej samej jednostce, najbardziej podobne na górze.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-9" autoFocus placeholder="Szukaj pozycji…" value={mergeQ} onChange={e => setMergeQ(e.target.value)} />
+          </div>
+          <div className="max-h-[50vh] divide-y overflow-y-auto rounded-md border text-sm">
+            {mergeCandidates.length === 0 && <p className="p-3 text-muted-foreground">Brak pozycji w tej samej jednostce.</p>}
+            {mergeCandidates.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                disabled={saving}
+                className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-muted/60"
+                onClick={() =>
+                  merge &&
+                  run({ action: 'merge', from_id: merge.id, to_id: c.id }, `Połączono z „${c.name}”. Nowe dostawy z tym opisem trafią tutaj.`, () => setMerge(null))
+                }
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{c.name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {c.category ?? 'Inne'} · stan {qty(c.stock)} {c.unit}
+                    {c.last_price != null && ` · ${money(c.last_price)} zł`}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

@@ -9,6 +9,7 @@ import {
   hasWarehouse083,
   deleteManualMove,
   issueItem,
+  mergeItems,
   loadWarehouse,
   scanWarehouseInvoices,
   setCountedStock,
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/invoicing/warehouse
- * action: scan (nowe faktury) | issue (wydanie) | count (inwentaryzacja) | undo (cofnięcie ręcznego ruchu)
+ * action: scan (nowe faktury) | issue (wydanie) | merge (from_id → to_id: ten sam produkt inaczej opisany) | count (inwentaryzacja) | undo (cofnięcie ręcznego ruchu)
  *         | update (nazwa, kategoria, stan min., ukrycie) | to_costing (pozycja jako materiał do ofert)
  */
 export async function POST(request: NextRequest) {
@@ -62,6 +63,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ delta: await setCountedStock(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', counted: n(body.counted), note: str(body.note) }) })
       case 'undo':
         await deleteManualMove(companyId!, str(body.move_id) ?? '')
+        return NextResponse.json({ ok: true })
+      case 'merge':
+        await mergeItems(companyId!, g.user.id, str(body.from_id) ?? '', str(body.to_id) ?? '')
         return NextResponse.json({ ok: true })
       case 'update':
         await updateItem(companyId!, str(body.item_id) ?? '', body)
@@ -107,6 +111,7 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     const m = (e as Error).message
     if (warehouseMissing(m)) return NextResponse.json({ error: WAREHOUSE_SQL_HINT }, { status: 500 })
+    if (/warehouse_item_aliases/.test(m)) return NextResponse.json({ error: 'Uruchom w Supabase skrypt scripts/085-magazyn-aliasy.sql' }, { status: 500 })
     if (/Podaj|Nie znaleziono/.test(m)) return bad(m)
     return dbError(m)
   }
