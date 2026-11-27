@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
 
-import { obligationStatus, paymentState, pickObligation, taxPeriod, taxTxKind, taxTypesFor } from '@/lib/tax/match'
+import { isFundingTransfer, obligationStatus, paymentState, pickObligation, taxPeriod, taxTxKind, taxTypesFor } from '@/lib/tax/match'
 
 const tx = (title: string, amount: number, booking_date = '2026-10-28', counterparty_name = 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE') => ({
   id: title,
@@ -49,6 +49,21 @@ describe('przelewy do US/ZUS', () => {
   it('nie dopasowuje szkiców ani innych okresów (brak informacji od księgowej)', () => {
     expect(pickObligation(tx('N 6040226558 26M09 PIT-5L', -500), obs)).toBeNull()
     expect(pickObligation(tx('N 6040226558 26M08 VAT-7', -64248), obs)).toBeNull()
+  })
+
+  it('przeniesienie z rachunku VAT na główny z tytułem podatku nie jest zapłatą (liczy się przelew z głównego)', () => {
+    const main = 'main'
+    const vat = 'vat'
+    const credits = [{ amount: 4204.46, booking_date: '2026-10-27', bank_account_id: main }]
+    // -4 204,46 na rachunku VAT + 4 204,46 na głównym = przeniesienie
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: vat }, credits)).toBe(true)
+    // przelew do US z rachunku głównego, na który wpłynęły te pieniądze, jest zapłatą
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: main }, credits)).toBe(false)
+    // inna kwota albo zbyt odległa data – zapłata
+    expect(isFundingTransfer({ amount: -64248, booking_date: '2026-10-27', bank_account_id: vat }, credits)).toBe(false)
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-11-05', bank_account_id: vat }, credits)).toBe(false)
+    // bez informacji o rachunku nie zgadujemy
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: null }, credits)).toBe(false)
   })
 
   it('stan zapłaty: pełna, częściowa, nadpłata', () => {

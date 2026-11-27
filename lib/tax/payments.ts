@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
 import { monthLabelLower } from '@/lib/months'
-import { MISSING_INFO_TEXT, obligationStatus, pickObligation, taxTxKind, type ObligationLike, type TaxTxLike } from './match'
+import { MISSING_INFO_TEXT, isFundingTransfer, obligationStatus, pickObligation, taxTxKind, type ObligationLike, type TaxTxLike } from './match'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pln = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -80,8 +80,9 @@ export async function matchTaxPayments(companyId: string, opts: { txIds?: string
   const supabase = createServiceRoleClient()
   if (opts.txIds && !opts.txIds.length) return { linked: [], missing: [] as TaxTxLike[] }
   // Strony po 1000 (limit odpowiedzi bazy); przelewy własne (np. z rachunku VAT) pomijamy
-  const txRows: (TaxTxLike & { transfer_kind?: string | null })[] = []
-  let cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status, transfer_kind'
+  type TxRow = TaxTxLike & { transfer_kind?: string | null; bank_account_id?: string | null }
+  const txRows: TxRow[] = []
+  let cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status, transfer_kind, bank_account_id'
   for (let from = 0; from < 50000; from += 1000) {
     let q = supabase
       .from('bank_transactions')
@@ -94,12 +95,12 @@ export async function matchTaxPayments(companyId: string, opts: { txIds?: string
     if (opts.txIds) q = q.in('id', opts.txIds.slice(0, 1000))
     const { data, error } = await q
     if (error && cols.includes('transfer_kind') && /transfer_kind/.test(error.message)) {
-      cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status' // baza bez migracji 025
+      cols = 'id, amount, matched_amount, booking_date, title, counterparty_name, status' // baza bez migracji 025 (bez kolumn rachunków)
       from -= 1000
       continue
     }
     if (error) throw new Error(error.message)
-    txRows.push(...((data ?? []) as unknown as (TaxTxLike & { transfer_kind?: string | null })[]))
+    txRows.push(...((data ?? []) as unknown as TxRow[]))
     if ((data ?? []).length < 1000 || opts.txIds) break
   }
   const txs = txRows
@@ -111,7 +112,25 @@ export async function matchTaxPayments(companyId: string, opts: { txIds?: string
   // Już przypisane (np. ręcznie) pomijamy
   const { data: existing } = await supabase.from('tax_obligation_payments').select('bank_transaction_id').in('bank_transaction_id', txs.map(t => t.id))
   const taken = new Set((existing ?? []).map(e => e.bank_transaction_id))
-  const todo = txs.filter(t => !taken.has(t.id)).sort((a, b) => a.booking_date.localeCompare(b.booking_date))
+  let todo = txs.filter(t => !taken.has(t.id)).sort((a, b) => a.booking_date.localeCompare(b.booking_date))
+
+  // Przeniesienie z rachunku VAT na rachunek główny z tytułem podatku (np. „N … 26M10 VAT-7”) to nie zapłata:
+  // do urzędu płaci rachunek główny i ten przelew liczymy. Szukamy lustrzanego wpływu na innym rachunku firmy.
+  if (todo.length) {
+    const days = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
+    const { data: credits, error: crErr } = await supabase
+      .from('bank_transactions')
+      .select('amount, booking_date, bank_account_id')
+      .eq('company_id', companyId)
+      .gt('amount', 0)
+      .in('amount', [...new Set(todo.map(t => round2(Math.abs(t.amount))))].slice(0, 300))
+      .gte('booking_date', days(todo[0].booking_date, -3))
+      .lte('booking_date', days(todo[todo.length - 1].booking_date, 3))
+    if (!crErr && credits?.length) {
+      const list = credits.map(c => ({ ...c, amount: Number(c.amount) }))
+      todo = todo.filter(t => !isFundingTransfer(t, list))
+    }
+  }
 
   const { data: obRows } = await supabase
     .from('tax_obligations')

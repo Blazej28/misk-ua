@@ -129,6 +129,29 @@ export function pickObligation(tx: TaxTxLike, obligations: ObligationLike[]): Ob
   )
 }
 
+/**
+ * Czy wydatek to tylko przeniesienie pieniędzy na inny rachunek firmy, a nie zapłata do urzędu.
+ * Przykład z PKO: podatek płacony z rachunku VAT widać jako „-X” na rachunku VAT (tytuł z mikrorachunkiem),
+ * „+X” na rachunku głównym i dopiero „-X” do urzędu z rachunku głównego. Liczymy tylko ostatni wiersz,
+ * więc wydatek z lustrzanym wpływem tej samej kwoty na innym rachunku firmy (do 3 dni) pomijamy.
+ */
+export function isFundingTransfer(
+  tx: { amount: number; booking_date: string; bank_account_id?: string | null },
+  credits: { amount: number; booking_date: string; bank_account_id?: string | null }[],
+): boolean {
+  if (!(tx.amount < 0)) return false
+  const amount = round2(Math.abs(tx.amount))
+  return credits.some(
+    c =>
+      c.amount > 0 &&
+      Math.abs(round2(c.amount) - amount) < 0.005 &&
+      !!tx.bank_account_id &&
+      !!c.bank_account_id &&
+      c.bank_account_id !== tx.bank_account_id &&
+      Math.abs(Date.parse(c.booking_date) - Date.parse(tx.booking_date)) <= 3 * 86400000,
+  )
+}
+
 /** Stan zapłaty zobowiązania. */
 export function paymentState(amount: number, paid: number): PaymentState {
   const a = round2(Number(amount) || 0)
