@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { catalogPrice, type OfferCosting } from './costing'
 import { kitCost, type CostingKit, type CostingKitItem, type CostingMaterial } from './materials'
+import { kitLaborProposal } from './kit-labor'
 
 export const materialsMissing = (m: string) => /costing_materials|costing_kits|costing_kit_items|kit_id|cost_labor_proposal/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
 export const MATERIALS_SQL_HINT = 'Uruchom w Supabase skrypt scripts/077-zuzycie-materialow-fachowcy.sql'
@@ -64,4 +65,48 @@ export async function recomputeKitProducts(companyId: string, settings: OfferCos
     changed++
   }
   return changed
+}
+
+/**
+ * Dodaje do cennika usług pozycje dla zestawów, które jeszcze nie mają pozycji (albo dla podanych zestawów).
+ * Nazwa, j.m. i kategoria z zestawu; materiały z zestawu; robocizna jako propozycja (Rigips: stawka typowa, inne: puste, do uzupełnienia).
+ */
+export async function createKitProducts(companyId: string, settings: OfferCosting, kitIds?: string[]): Promise<number> {
+  const supabase = createServiceRoleClient()
+  const { materials, kits } = await loadMaterialsData(companyId)
+  const { data: linked, error } = await supabase.from('invoice_products').select('kit_id').eq('company_id', companyId).not('kit_id', 'is', null)
+  if (error) throw new Error(error.message)
+  const has = new Set((linked ?? []).map(p => p.kit_id as string))
+  const want = kitIds?.length ? new Set(kitIds) : null
+  const now = new Date().toISOString()
+  const rows = kits
+    .filter(k => !has.has(k.id) && (!want || want.has(k.id)))
+    .map(k => {
+      const c = kitCost(k, materials)
+      const hasBase = k.items.some(i => i.role === 'base')
+      const lab = kitLaborProposal(k.name, k.category)
+      const costs = { cost_base_material: hasBase ? c.base : 0, cost_aux_material: c.aux, cost_labor: lab?.labor ?? null }
+      return {
+        company_id: companyId,
+        name: k.name.slice(0, 300),
+        kind: 'service',
+        unit: k.unit,
+        category: k.category,
+        currency: 'PLN',
+        vat_rate: '23',
+        active: true,
+        kit_id: k.id,
+        ...costs,
+        cost_labor_proposal: !!lab,
+        cost_labor_note: lab?.note ?? null,
+        net_price: catalogPrice(costs, settings),
+        created_at: now,
+        updated_at: now,
+      }
+    })
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error: ie } = await supabase.from('invoice_products').insert(rows.slice(i, i + 200))
+    if (ie) throw new Error(ie.message)
+  }
+  return rows.length
 }

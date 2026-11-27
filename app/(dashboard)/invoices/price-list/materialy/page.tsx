@@ -284,6 +284,15 @@ export default function MaterialsPage() {
       toast.error((e as Error).message)
     }
   }
+  const toPriceList = async (kitIds: string[]) => {
+    try {
+      const r = await api<{ created: number }>('/api/invoicing/costing/materials', { method: 'POST', body: JSON.stringify({ company_id: companyId, type: 'to_pricelist', kit_ids: kitIds }) })
+      toast.success(r.created ? `Dodane do cennika usług: ${r.created}. Robocizna na czerwono do sprawdzenia.` : 'Te zestawy są już w cenniku')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
   const remove = async (id: string, type: 'material' | 'kit', name: string) => {
     const msg = type === 'material' ? `Usunąć materiał „${name}”? Zniknie też ze wszystkich zestawów.` : `Usunąć zestaw „${name}”? Pozycje cennika z tym zestawem zachowają obecne koszty.`
     if (!window.confirm(msg)) return
@@ -400,7 +409,14 @@ export default function MaterialsPage() {
             {shownKits.length === 0 && <p className="text-sm text-muted-foreground">Brak zestawów.</p>}
             {group(shownKits).map(([cat, list]) => (
               <div key={cat} className="space-y-3">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{cat}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{cat}</h3>
+                  {list.some(k => !usedBy.get(k.id)?.length) && (
+                    <Button size="sm" variant="outline" onClick={() => toPriceList(list.filter(k => !usedBy.get(k.id)?.length).map(k => k.id))}>
+                      <Plus className="mr-1.5 h-4 w-4" /> Dodaj do cennika usług ({list.filter(k => !usedBy.get(k.id)?.length).length})
+                    </Button>
+                  )}
+                </div>
                 <div className="grid gap-3 lg:grid-cols-2">
                   {list.map(k => {
                     const c = kitCost(k, matMap)
@@ -471,7 +487,13 @@ export default function MaterialsPage() {
                               )}
                               {props > 0 && <ProposalBadge label={`${props} do sprawdzenia`} />}
                             </div>
-                            <span className="text-xs text-muted-foreground">{used.length ? `w cenniku: ${used.length} poz.` : 'nieprzypisany w cenniku'}</span>
+                            {used.length ? (
+                              <span className="text-xs text-muted-foreground">w cenniku: {used.length} poz.</span>
+                            ) : (
+                              <button type="button" className="text-xs text-primary hover:underline" onClick={() => toPriceList([k.id])}>
+                                + dodaj do cennika usług
+                              </button>
+                            )}
                           </div>
                         </CardContent>
                       </Card>

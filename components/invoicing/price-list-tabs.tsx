@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 
-/** Zakładki „Cennik” / „Zużycie materiałów” (tylko firmy z kalkulacją cen z kosztów). */
-export function PriceListTabs({ active }: { active: 'list' | 'materials' }) {
-  const tab = (key: 'list' | 'materials', href: string, label: string) => (
+/** Zakładki „Cennik” / „Zużycie materiałów” / „Kalkulator” (tylko firmy z kalkulacją cen z kosztów). */
+export function PriceListTabs({ active }: { active: 'list' | 'materials' | 'calc' }) {
+  const tab = (key: 'list' | 'materials' | 'calc', href: string, label: string) => (
     <Link
       href={href}
       className={cn(
@@ -20,6 +20,7 @@ export function PriceListTabs({ active }: { active: 'list' | 'materials' }) {
     <div className="inline-flex rounded-lg bg-muted p-1">
       {tab('list', '/invoices/price-list', 'Cennik usług')}
       {tab('materials', '/invoices/price-list/materialy', 'Zużycie materiałów')}
+      {tab('calc', '/invoices/price-list/kalkulator', 'Kalkulator')}
     </div>
   )
 }
