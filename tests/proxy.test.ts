@@ -73,6 +73,8 @@ describe('proxy: trasy publiczne', () => {
     ['GET', '/api/public/invoices/tok'],
     ['GET', '/api/public/invoices/tok/xml'],
     ['POST', '/api/whatsapp/webhook'],
+    ['GET', '/api/whatsapp/meta-webhook'],
+    ['POST', '/api/whatsapp/meta-webhook'],
     ['GET', '/api/cron/ksef-sync'],
     ['GET', '/api/ksef/auth/session/abc'],
     ['POST', '/api/ksef/auth/authenticate'],
