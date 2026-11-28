@@ -322,6 +322,53 @@ async function miskaConversations(sb: Sb, days: number, company: string | null, 
   return `Rozmowy z MiSKA (ostatnie ${days} dni${rows.length >= 500 ? ', pierwsze 500' : ''}): ${rows.length}, błędy: ${errors}; ścieżki: ${[...byRoute].map(([k, v]) => `${s(k)} ${v}`).join(', ')}\n${lines.join('\n')}`
 }
 
+/** Czy wskazane osoby korzystały z aplikacji: logowanie, aktywność w panelach (dziś i ostatnio), WhatsApp, MiSKA. */
+async function personUsage(sb: Sb, names: string[]): Promise<string> {
+  const todayPl = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+  const dayStart = new Date(`${todayPl}T00:00:00`)
+  const offsetMs = new Date(dayStart.toLocaleString('en-US', { timeZone: 'Europe/Warsaw' })).getTime() - dayStart.getTime()
+  const startIso = new Date(dayStart.getTime() - offsetMs).toISOString()
+  const out: string[] = []
+  for (const raw of names.slice(0, 5)) {
+    const term = likeTerm(raw)
+    if (term.length < 2) continue
+    const words = term.split(/\s+/).filter(w => w.length >= 2)
+    let q = sb.from('users').select('id, name, email, phone, role, last_login_at').limit(5)
+    for (const w of words) q = q.or(`name.ilike."%${w}%",email.ilike."%${w}%"`)
+    const { data: users, error } = await q
+    if (error) throw new Error(error.message)
+    if (!users?.length) {
+      out.push(`„${s(raw)}”: nie ma takiego użytkownika.`)
+      continue
+    }
+    for (const u of users as Row[]) {
+      const id = String(u.id)
+      const variants = phoneVariants(normalizePhone(String(u.phone ?? '')) ?? '')
+      const [act, today, wa, miska] = await Promise.all([
+        sb.from('user_activity_daily').select('last_at, path').eq('user_id', id).order('last_at', { ascending: false }).limit(1),
+        sb.from('user_activity_daily').select('visits, seconds, path').eq('user_id', id).eq('day', todayPl).limit(200),
+        u.phone
+          ? sb.from('whatsapp_messages').select('created_at').eq('direction', 'incoming').in('user_phone', variants).order('created_at', { ascending: false }).limit(1)
+          : Promise.resolve({ data: [] as Row[] }),
+        sb.from('miska_conversations').select('created_at').eq('user_id', id).order('created_at', { ascending: false }).limit(1),
+      ])
+      const t = (today.data ?? []) as Row[]
+      const visits = t.reduce((a, r) => a + n(r.visits), 0)
+      const minutes = Math.round(t.reduce((a, r) => a + n(r.seconds), 0) / 60)
+      const paths = [...new Set(t.map(r => s(r.path)))].slice(0, 5).join(', ')
+      const lastWa = String(((wa.data ?? []) as Row[])[0]?.created_at ?? '')
+      const usedToday = visits > 0 || String(u.last_login_at ?? '') >= startIso || lastWa >= startIso
+      out.push(
+        `${s(u.name) || s(u.email)} (${roleLabel(u.role)}): dziś ${usedToday ? 'TAK' : 'NIE'}` +
+          (visits ? ` – ${visits} wejść, ok. ${minutes} min (${paths})` : '') +
+          `; ostatnie logowanie ${dateTime(u.last_login_at)}; ostatnia aktywność w aplikacji ${dateTime(((act.data ?? []) as Row[])[0]?.last_at)}` +
+          `; ostatni WhatsApp do MiSKI ${dateTime(lastWa || null)}; ostatnia rozmowa z MiSKA ${dateTime(((miska.data ?? []) as Row[])[0]?.created_at)}`,
+      )
+    }
+  }
+  return out.length ? `Korzystanie z aplikacji (dziś = ${date(todayPl)}):\n${out.join('\n')}` : 'Podaj imię, nazwisko albo e-mail osoby.'
+}
+
 async function leadsAndVisitorChat(sb: Sb, days: number): Promise<string> {
   const since = sinceIso(days)
   const [leads, chat] = await Promise.all([
@@ -399,6 +446,11 @@ function superAdminTools(sb: Sb, used: string[]) {
       execute: async i =>
         safe('rozmowy_miska', () => miskaConversations(sb, clampDays(i.dni), i.firma ?? null, !!i.tylko_bledy, i.sciezka ?? null, i.ile ?? 15))(),
     }),
+    czy_korzystal: tool({
+      description: 'Czy konkretne osoby korzystały z aplikacji (dziś i kiedy ostatnio): logowanie, aktywność w panelach, WhatsApp do MiSKI, rozmowy z MiSKA. Użyj przy pytaniach „czy X korzystał dziś z aplikacji”, „kiedy Y ostatnio się logował”.',
+      inputSchema: z.object({ osoby: z.array(z.string().min(2).max(80)).min(1).max(5).describe('Imiona i nazwiska albo e-maile, każda osoba osobno.') }),
+      execute: async i => safe('czy_korzystal', () => personUsage(sb, i.osoby))(),
+    }),
     leady_i_czat_strony: tool({
       description: 'Leady z kont demo oraz pytania odwiedzających na czacie na stronie.',
       inputSchema: z.object({ dni: days.describe('Okres w dniach (domyślnie 7).') }),
@@ -421,6 +473,7 @@ const SA_HELP =
   '• SA statystyki z ostatnich 7 dni\n' +
   '• SA lista firm / SA firma Adbal\n' +
   '• SA kto logował się dziś\n' +
+  '• SA czy Piotr Balczukiewicz korzystał dziś z aplikacji\n' +
   '• SA aktywność w tym tygodniu\n' +
   '• SA błędy MiSKI z 3 dni\n' +
   '• SA leady demo z miesiąca'
