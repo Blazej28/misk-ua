@@ -114,7 +114,19 @@ export async function fetchKrsPkd(krs: string): Promise<{ codes: PkdCode[]; erro
     })
     if (res.status === 404) return { codes: [], error: 'Nie znaleziono firmy w KRS' }
     if (!res.ok) return { codes: [], error: `KRS odpowiedział błędem ${res.status}` }
-    return { codes: parseKrsPkd(await res.json()), error: null }
+    const text = await res.text()
+    let json: unknown
+    try {
+      json = JSON.parse(text)
+    } catch {
+      return { codes: [], error: `KRS zwrócił nieprawidłową odpowiedź: ${text.slice(0, 120)}` }
+    }
+    const codes = parseKrsPkd(json)
+    if (!codes.length) {
+      const keys = Object.keys(((json as { odpis?: { dane?: { dzial3?: object } } })?.odpis?.dane?.dzial3 ?? {}) as object)
+      return { codes, error: `Brak PKD w odpisie KRS (dział 3: ${keys.join(', ') || 'brak'})` }
+    }
+    return { codes, error: null }
   } catch (e) {
     return { codes: [], error: `KRS niedostępny (${e instanceof Error ? e.message : 'błąd'})` }
   }

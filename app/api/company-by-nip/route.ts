@@ -34,6 +34,7 @@ interface CompanyData {
   pkd?: string          // Główny kod PKD (z CEIDG / KRS)
   pkdCodes?: PkdCode[]  // Wszystkie kody PKD (przy ?pkd=1)
   pkdSource?: 'CEIDG' | 'KRS' | null
+  pkdError?: string | null // dlaczego nie ma PKD (np. KRS niedostępny)
   legalFormKey?: LegalForm | null  // forma prawna do formularza (jdg, spolka_zoo…)
 }
 
@@ -777,6 +778,13 @@ async function withPkd(
     if (data.source !== 'CEIDG') {
       const k = await krsPkdP.catch(() => null)
       if (k?.codes.length) return finish(k.codes, 'KRS', k.krs)
+      if (k?.error) {
+        console.warn('[company-by-nip] KRS PKD', k.krs, k.error)
+        // jedna ponowna próba (KRS bywa chwilowo niedostępny)
+        const again = await fetchKrsPkd(k.krs)
+        if (again.codes.length) return finish(again.codes, 'KRS', k.krs)
+        return { ...finish([], null), pkdError: again.error ?? k.error }
+      }
       // numer KRS z rejestru innego niż Biała lista
       if (!k && data.krs) {
         const r = await fetchKrsPkd(data.krs)

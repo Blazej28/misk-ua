@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
@@ -53,7 +54,7 @@ export async function PUT(
     // Sprawdź czy firma istnieje
     const { data: existingCompany, error: fetchError } = await supabase
       .from('companies')
-      .select('id, name, nip')
+      .select('id, name, nip, pkd_main')
       .eq('id', companyId)
       .single()
 
@@ -110,6 +111,10 @@ export async function PUT(
     }
 
     console.log(`[v0] Updated company: ${updatedCompany.name} (${updatedCompany.nip})`)
+    // Zmienione PKD: kategorie faktur kosztowych dopasowane do branży (tylko gdy firma ma jeszcze ogólny, nieużywany zestaw)
+    if ('pkd_main' in updateData && updateData.pkd_main !== existingCompany.pkd_main) {
+      after(() => ensureIndustryCategories(companyId).catch(() => undefined))
+    }
 
     return NextResponse.json({
       success: true,

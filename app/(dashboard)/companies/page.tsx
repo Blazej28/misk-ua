@@ -403,7 +403,14 @@ export default function CompaniesPage() {
           ? ' (czynny płatnik VAT)' 
           : ' (nie jest czynnym płatnikiem VAT)'
         
-        setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}`)
+        // Brak PKD z rejestru (np. przerwa techniczna KRS): firma dostanie je automatycznie w ciągu godziny po dodaniu
+        const pkdInfo =
+          !data.pkd && data.pkdError
+            ? /przerwa techniczna|niedostępny|nieprawidłową odpowiedź|błędem 5/i.test(data.pkdError)
+              ? '. PKD: rejestr KRS jest chwilowo niedostępny, uzupełnimy je automatycznie po dodaniu firmy'
+              : '. PKD: rejestr nie podał kodów, wpisz główne PKD ręcznie'
+            : ''
+        setNipSuccess(`Pobrano dane z ${sourceLabel}: ${data.name}${vatInfo}${pkdInfo}`)
         toast.success(`Dane pobrane z ${sourceLabel}`)
       } else {
         setNewCompany(prev => ({

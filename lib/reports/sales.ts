@@ -110,8 +110,8 @@ async function startBackgroundFetch(): Promise<boolean> {
 
 export async function salesReport(companyId: string, from: string, to: string, startFetch = false): Promise<SalesReport> {
   const supabase = createServiceRoleClient()
-  const { data: comp } = await supabase.from('companies').select('pkd_main').eq('id', companyId).maybeSingle()
-  const food = isFoodBusiness((comp?.pkd_main as string | null) ?? null)
+  const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
+  const food = isFoodBusiness(comp ?? null)
 
   const rows: InvRow[] = []
   for (let off = 0; ; off += 1000) {

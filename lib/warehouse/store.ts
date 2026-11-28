@@ -183,8 +183,8 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
 
   const v083 = await hasWarehouse083()
   // sklep spożywczy / cukiernia / gastronomia (PKD): kategorie spożywcze zamiast budowlanych
-  const { data: comp } = await supabase.from('companies').select('pkd_main').eq('id', companyId).maybeSingle()
-  const food = isFoodBusiness((comp?.pkd_main as string | null) ?? null)
+  const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
+  const food = isFoodBusiness(comp ?? null)
   const categoryFor = (name: string) => {
     if (!food) return { category: warehouseCategory(name) }
     const category = foodWarehouseCategory(name)

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { retryMissingPkd } from '@/lib/registry/pkd-retry'
 import { activeRun, createRun, remainingCount, runHop } from '@/lib/ksef/xml-runs'
 
 /**
@@ -21,6 +22,8 @@ export async function GET(request: NextRequest) {
   const hop = Math.max(0, Math.floor(Number(params.get('hop')) || 0))
   let runId = params.get('run')
   if (!runId) {
+    // Przy okazji (co godzinę): PKD firm, którym rejestr nie oddał go przy zakładaniu
+    if (params.get('trigger') === 'hourly') after(() => retryMissingPkd().then(r => r.checked && console.log('[pkd-retry]', JSON.stringify(r))).catch(() => undefined))
     const active = await activeRun()
     if (active) return NextResponse.json({ ok: true, skipped: 'Pobieranie już trwa', run: active.id })
     // Wywołanie co godzinę (vercel.json): bez brakującej treści nie zakładamy przebiegu

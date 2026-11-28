@@ -1,3 +1,4 @@
+import { industryForCompany } from '@/lib/invoicing/industry-categories'
 /**
  * Kategorie magazynu dla sklepu spożywczego i cukierni/piekarni (PKD 47.1x, 47.2x, 10.7x, 10.8x, 56.xx).
  * Kolejność reguł ma znaczenie: pierwsza pasująca wygrywa.
@@ -27,9 +28,15 @@ export const FOOD_WAREHOUSE_CATEGORIES = [
 
 export type FoodWarehouseCategory = (typeof FOOD_WAREHOUSE_CATEGORIES)[number]
 
-/** PKD sklepu spożywczego, piekarni, cukierni, gastronomii. */
-export function isFoodBusiness(pkdMain?: string | null): boolean {
-  return /^(47\.1|47\.2|10\.7|10\.8|56\.)/.test((pkdMain ?? '').trim())
+const FOOD_INDUSTRIES = new Set(['sklep_spozywczy', 'produkcja_spozywcza', 'gastronomia', 'hotelarstwo'])
+
+/**
+ * Firma spożywcza (sklep, piekarnia, cukiernia, gastronomia, hotel) wg PKD: główne, a gdy go brak – kody z rejestru.
+ * Przyjmuje sam kod głównego PKD albo wiersz firmy z pkd_main i pkd_codes.
+ */
+export function isFoodBusiness(c?: string | null | { pkd_main?: string | null; pkd_codes?: unknown }): boolean {
+  const company = c == null ? {} : typeof c === 'string' ? { pkd_main: c } : c
+  return FOOD_INDUSTRIES.has(industryForCompany(company))
 }
 
 function norm(s: string): string {

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isAccountantFor } from '@/lib/tax/access'
 import { refreshCompanyPkd, type PkdCode } from '@/lib/registry/pkd'
+import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { lastPkdCheck, runPkdCheck } from '@/lib/pkd-check'
 
 export const dynamic = 'force-dynamic'
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'Nie masz uprawnień do zmiany danych firmy' }, { status: 403 })
     }
     const r = await refreshCompanyPkd(id)
+    if (r.saved) await ensureIndustryCategories(id).catch(() => undefined)
     if (!r.saved) return NextResponse.json({ error: r.error ?? 'Nie udało się pobrać PKD' }, { status: 502 })
     return NextResponse.json({ success: true, codes: r.codes, source: r.source, pkdMain: r.codes.find(c => c.main)?.code ?? null })
   }
