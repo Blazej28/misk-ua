@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { KSEF_NUMBER_PATTERN, runXmlBackfill, XML_MAX_ATTEMPTS, XML_SUBJECTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
-import { ExportRateLimit, newExportState, runCompanyExport } from '@/lib/ksef/xml-export'
+import { ExportRateLimit, newExportState, restartExportState, runCompanyExport } from '@/lib/ksef/xml-export'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 
@@ -13,6 +13,9 @@ export const MAX_HOPS = 40
 /** Bez sygnału życia przez tyle czasu przebieg uznajemy za przerwany (np. funkcja została zabita). */
 export const STALE_MS = 120_000
 const HOP_MS = 270_000
+/** Od ilu brakujących faktur po skończonym eksporcie zlecamy kolejną paczkę (mniej: pojedynczo) */
+const RESTART_MIN = 10
+const MAX_EXPORT_ROUNDS = 3
 
 export type RunStatus = 'running' | 'stopping' | 'done' | 'stopped' | 'limited' | 'error'
 
@@ -123,6 +126,54 @@ async function afterRun() {
 }
 
 /** Firmy z integracją KSeF, którym brakuje treści faktur (z liczbą brakujących). */
+/**
+ * Uruchamia pobieranie treści faktur w tle (o ile już nie trwa). Zwraca true, gdy pobieranie trwa albo wystartowało.
+ * Gdy przebieg już trwa, nowe faktury i tak wejdą do jego następnej partii (companiesMissing liczy się co partię).
+ */
+export async function startXmlFetch(trigger: string): Promise<boolean> {
+  const active = await activeRun().catch(() => null)
+  if (active) return true
+  const secret = process.env.CRON_SECRET
+  if (!secret) return false
+  const r = await startCronJob(`/api/cron/ksef-xml?trigger=${encodeURIComponent(trigger)}`, secret).catch(() => 'failed' as const)
+  return r !== 'failed'
+}
+
+export interface CompanyXmlStatus {
+  /** Faktury z numerem KSeF (zakupowe i sprzedażowe) */
+  total: number
+  /** Z pełną treścią (XML z pozycjami) */
+  withXml: number
+  /** Jeszcze do pobrania */
+  missing: number
+  /** KSeF nie oddał treści mimo prób */
+  failed: number
+  running: boolean
+  note: string | null
+}
+
+/** Ile faktur firmy ma już pełną treść, a ile czeka (do paska postępu w oknie importu). */
+export async function companyXmlStatus(companyId: string): Promise<CompanyXmlStatus> {
+  const supabase = createServiceRoleClient()
+  const base = () =>
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .in('subject_type', XML_SUBJECTS)
+      .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
+  const [all, missing, failed, run] = await Promise.all([
+    base(),
+    base().is('xml_content', null).lt('xml_attempts', XML_MAX_ATTEMPTS),
+    base().is('xml_content', null).gte('xml_attempts', XML_MAX_ATTEMPTS),
+    activeRun().catch(() => null),
+  ])
+  const total = all.count ?? 0
+  const m = missing.count ?? 0
+  const f = failed.count ?? 0
+  return { total, withXml: total - m - f, missing: m, failed: f, running: !!run, note: run?.companies?.[companyId]?.note ?? null }
+}
+
 async function companiesMissing(): Promise<Map<string, number>> {
   const supabase = createServiceRoleClient()
   const { data: integrations } = await supabase
@@ -187,6 +238,17 @@ export async function runHop(runId: string, hop: number): Promise<{ next: boolea
       await finish('done', 'Wszystko pobrane')
       await afterRun()
       return { next: false, status: 'done' }
+    }
+
+    // Doszły nowe faktury (np. import w trakcie przebiegu), a eksport firmy już się skończył: paczką, nie pojedynczo
+    for (const [companyId, n] of missing) {
+      const cp = snap.companies[companyId]
+      if (!cp?.export?.done || n <= RESTART_MIN || (cp.export_rounds ?? 0) >= MAX_EXPORT_ROUNDS) continue
+      const st = await restartExportState(companyId, cp.export.packaged ?? 0)
+      if (!st) continue
+      cp.export = st
+      cp.export_rounds = (cp.export_rounds ?? 0) + 1
+      cp.note = `Nowe faktury (${n}) – zlecam kolejną paczkę`
     }
 
     // 1. Eksport paczkowy

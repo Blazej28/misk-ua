@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { syncCompanyInvoices } from '@/lib/ksef/sync-company'
 import { startCronJob } from '@/lib/cron/self-call'
+import { startXmlFetch } from '@/lib/ksef/xml-runs'
 
 export const maxDuration = 60
 
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     const secret = process.env.CRON_SECRET
     if (secret) after(() => startCronJob(`/api/cron/invoice-categories?company_id=${encodeURIComponent(companyId)}`, secret).then(() => undefined))
     // Treść (pozycje) nowych faktur: pobieranie paczkowe w tle (pomija się samo, gdy już trwa)
-    if (secret) after(() => startCronJob('/api/cron/ksef-xml?trigger=sync', secret).then(() => undefined))
+    after(() => startXmlFetch('sync').then(() => undefined))
   }
   const httpStatus = result.rateLimited ? 429 : result.noPermission ? 403 : result.status === 'error' ? 502 : 200
   return NextResponse.json(result, { status: httpStatus })

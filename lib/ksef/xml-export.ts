@@ -113,15 +113,15 @@ async function missingRows(companyId: string, subject: string) {
 }
 
 /**
- * Po fakturach zakupowych: stan eksportu faktur sprzedażowych od najstarszej brakującej (data zapisu w KSeF),
- * albo null, gdy firmie nie brakuje treści żadnej faktury sprzedażowej.
+ * Stan eksportu od najstarszej brakującej faktury danego rodzaju (data zapisu w KSeF, z dniem zapasu),
+ * albo null, gdy firmie nie brakuje treści żadnej takiej faktury.
  */
-async function salesStart(companyId: string, packaged: number): Promise<ExportState | null> {
+async function startFor(companyId: string, subject: 'Subject1' | 'Subject2', packaged: number): Promise<ExportState | null> {
   const { data } = await createServiceRoleClient()
     .from('ksef_imported_invoices')
     .select('permanent_storage_date, issue_date')
     .eq('company_id', companyId)
-    .eq('subject_type', 'Subject1')
+    .eq('subject_type', subject)
     .is('xml_content', null)
     .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
     .lt('xml_attempts', XML_MAX_ATTEMPTS)
@@ -132,7 +132,18 @@ async function salesStart(companyId: string, packaged: number): Promise<ExportSt
   const since = row.permanent_storage_date ?? row.issue_date
   const start = since ? new Date(Date.parse(String(since)) - 86_400_000) : new Date(`${KSEF_START_DATE}T00:00:00Z`)
   const min = new Date(`${KSEF_START_DATE}T00:00:00Z`)
-  return { cursor: (start < min ? min : start).toISOString(), packaged, subject: 'Subject1' }
+  return { cursor: (start < min ? min : start).toISOString(), packaged, subject }
+}
+
+/** Po fakturach zakupowych: eksport faktur sprzedażowych od najstarszej brakującej. */
+const salesStart = (companyId: string, packaged: number) => startFor(companyId, 'Subject1', packaged)
+
+/**
+ * Ponowny eksport paczkowy dla firmy, której eksport w tym przebiegu już się skończył, a doszły nowe faktury
+ * (np. import z okna „Pobierz z KSeF” w trakcie przebiegu): od najstarszej brakującej, najpierw zakupowe.
+ */
+export async function restartExportState(companyId: string, packaged: number): Promise<ExportState | null> {
+  return (await startFor(companyId, 'Subject2', packaged)) ?? (await salesStart(companyId, packaged))
 }
 
 /**

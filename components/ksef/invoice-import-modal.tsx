@@ -70,6 +70,8 @@ function splitIntoQuarters(from: string, to: string): Array<{ from: string; to: 
 }
 const pl = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('pl-PL', { timeZone: 'UTC' })
 
+type XmlStatus = { total: number; withXml: number; missing: number; failed: number; running: boolean; note: string | null }
+
 type ChunkState = { from: string; to: string; status: 'waiting' | 'running' | 'done' | 'error'; created?: number; fetched?: number; message?: string }
 
 interface InvoiceImportModalProps {
@@ -121,6 +123,30 @@ export function InvoiceImportModal({
     (!!blocker && /nie jest skonfigurowany/i.test(blocker))
   const rangeTooLong = daysBetween(dateFrom, dateTo) > 92
 
+  /** Pełna treść faktur (XML z pozycjami): pobiera się w tle po każdym imporcie, tu tylko postęp. */
+  const [xml, setXml] = useState<XmlStatus | null>(null)
+  const loadXml = async (start = false) => {
+    if (!companyId) return
+    try {
+      const r = await fetch(`/api/ksef/inbox/xml-status?company_id=${encodeURIComponent(companyId)}${start ? '&start=1' : ''}`, { cache: 'no-store' })
+      if (r.ok) setXml(await r.json())
+    } catch {
+      /* postęp jest tylko informacją */
+    }
+  }
+  useEffect(() => {
+    if (!open || !companyId || needsSetup || ksefStatus === undefined) return
+    void loadXml(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, companyId, needsSetup, ksefStatus])
+  const xmlActive = !!xml && (xml.running || xml.missing > 0)
+  useEffect(() => {
+    if (!open || !xmlActive) return
+    const t = setInterval(() => void loadXml(), 10_000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, xmlActive, companyId])
+
   const setFromStart = () => {
     setDateFrom(KSEF_START)
     setDateTo(today())
@@ -150,6 +176,7 @@ export function InvoiceImportModal({
       else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
       else toast.error(json.message || json.error || 'Nie udało się pobrać faktur')
       onSynced?.()
+      void loadXml(true)
     } finally {
       setRecentBusy(false)
     }
@@ -222,6 +249,7 @@ export function InvoiceImportModal({
       if (errs) toast.warning(`Pobrano ${total} nowych faktur. ${errs} okres(y) z błędem — możesz ponowić.`)
       else if (!cancelRef.current) toast.success(`Gotowe. Pobrano ${total} nowych faktur z KSeF`)
       onSynced?.()
+      void loadXml(true)
     } finally {
       setBulkBusy(false)
       setWaitInfo(null)
@@ -310,7 +338,7 @@ export function InvoiceImportModal({
         selectedInvoices.has(inv.ksefNumber) && !inv.isAlreadyImported
       )
       await onImport(selectedFull as any[])
-      toast.success(`Zaimportowano ${selectedFull.length} faktur`)
+      toast.success(`Zaimportowano ${selectedFull.length} faktur. Pełna treść z pozycjami pobiera się w tle.`)
       onOpenChange(false)
       setSelectedInvoices(new Set())
       setMetadata(null)
@@ -394,6 +422,35 @@ export function InvoiceImportModal({
                   </a>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Pełna treść faktur (pozycje) */}
+          {xml && xml.total > 0 && (
+            <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
+              {xml.missing === 0 && !xml.running ? (
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Pełna treść z pozycjami: <strong>{xml.withXml}</strong> z {xml.total} faktur
+                    {xml.failed > 0 && <span className="text-amber-600"> · {xml.failed} KSeF nie oddał</span>}
+                  </span>
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                      Pobieram pełną treść faktur (pozycje): <strong>{xml.withXml}</strong> z {xml.total}
+                    </span>
+                    <span className="text-muted-foreground">zostało {xml.missing}</span>
+                  </div>
+                  <Progress value={(xml.withXml / Math.max(1, xml.total)) * 100} />
+                  <p className="text-xs text-muted-foreground">
+                    {xml.note ? `${xml.note}. ` : ''}Dzieje się samo w tle, możesz zamknąć to okno.
+                  </p>
+                </>
+              )}
             </div>
           )}
 

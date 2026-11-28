@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { startXmlFetch } from '@/lib/ksef/xml-runs'
 import { createClient } from '@/lib/supabase/server'
 import { KsefInvoiceImportRequest, KsefInvoiceImportResponse, KsefImportedInvoice } from '@/lib/types'
 
@@ -109,6 +110,9 @@ export async function POST(request: NextRequest) {
         created += rows.length
       }
     }
+
+    // Pełna treść (pozycje) zaimportowanych faktur: pobieranie paczkowe w tle
+    if (created > 0) after(() => startXmlFetch('import').then(() => undefined))
 
     const response: KsefInvoiceImportResponse = {
       success: failed === 0,

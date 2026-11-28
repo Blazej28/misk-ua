@@ -1,7 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml, type FaInvoice } from '@/lib/ksef/fa-xml'
-import { activeRun } from '@/lib/ksef/xml-runs'
-import { startCronJob } from '@/lib/cron/self-call'
+import { activeRun, startXmlFetch } from '@/lib/ksef/xml-runs'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-food'
 
@@ -99,14 +98,7 @@ interface InvRow {
 }
 
 /** Brakuje treści faktur: uruchom w tle pobieranie paczkowe z KSeF (cron sam pomija, gdy przebieg już trwa). */
-async function startBackgroundFetch(): Promise<boolean> {
-  const active = await activeRun().catch(() => null)
-  if (active) return true
-  const secret = process.env.CRON_SECRET
-  if (!secret) return false
-  const r = await startCronJob('/api/cron/ksef-xml?trigger=sprzedaz', secret).catch(() => 'failed')
-  return r !== 'failed'
-}
+const startBackgroundFetch = () => startXmlFetch('sprzedaz')
 
 export async function salesReport(companyId: string, from: string, to: string, startFetch = false): Promise<SalesReport> {
   const supabase = createServiceRoleClient()

@@ -27,6 +27,8 @@ export interface CompanyProgress {
   retry_at?: string | null
   /** Stan eksportu paczkowego (lib/ksef/xml-export.ts) */
   export?: import('@/lib/ksef/xml-export').ExportState
+  /** Ile razy w tym przebiegu eksport zaczęto od nowa, bo doszły nowe faktury */
+  export_rounds?: number
 }
 
 export interface BackfillProgress {
