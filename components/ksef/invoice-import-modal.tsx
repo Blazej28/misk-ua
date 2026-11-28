@@ -1,6 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
+import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import {
   Dialog,
   DialogContent,
@@ -94,6 +97,28 @@ export function InvoiceImportModal({
   /** Błąd, którego ponawianie nic nie da (brak uprawnień, KSeF nieskonfigurowany) */
   const [blocker, setBlocker] = useState<string | null>(null)
   const cancelRef = useRef(false)
+  /** Status integracji KSeF firmy: undefined = sprawdzam, null = brak konfiguracji */
+  const [ksefStatus, setKsefStatus] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!open || !companyId) return
+    let off = false
+    setKsefStatus(undefined)
+    fetch(`/api/integrations/ksef?company_id=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => !off && setKsefStatus(d?.integration?.connection_status ?? null))
+      .catch(() => !off && setKsefStatus('unknown'))
+    return () => {
+      off = true
+    }
+  }, [open, companyId])
+  // KSeF nieskonfigurowany albo bez uprawnień: zamiast importu od razu konfiguracja
+  const needsSetup =
+    ksefStatus === null ||
+    ksefStatus === 'not_configured' ||
+    ksefStatus === 'not_connected' ||
+    ksefStatus === 'no_permission' ||
+    ksefStatus === 'waiting_for_permissions' ||
+    (!!blocker && /nie jest skonfigurowany/i.test(blocker))
   const rangeTooLong = daysBetween(dateFrom, dateTo) > 92
 
   const setFromStart = () => {
@@ -322,6 +347,36 @@ export function InvoiceImportModal({
         </DialogHeader>
 
         <div className="min-w-0 space-y-6">
+          {needsSetup && companyId && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                <p className="font-medium">Najpierw połącz firmę z KSeF</p>
+                <ol className="mt-2 list-decimal space-y-1 pl-5">
+                  <li>
+                    Klient loguje się do{' '}
+                    <a href={KSEF_PORTAL_URL} target="_blank" rel="noreferrer" className="font-medium underline">
+                      Aplikacji Podatnika KSeF
+                    </a>{' '}
+                    i w „Uprawnieniach” nadaje je osobie: <strong>{KSEF_GRANT_TARGET.name}</strong>, PESEL{' '}
+                    <strong>{KSEF_GRANT_TARGET.pesel}</strong> (przeglądanie i wystawianie faktur).
+                  </li>
+                  <li>Potem kliknij poniżej „Sprawdź połączenie”. Po połączeniu możesz od razu pobrać faktury.</li>
+                </ol>
+                <Link href="/integrations/ksef" className="mt-2 inline-block font-medium underline">
+                  Pełna instrukcja ze zrzutami ekranu
+                </Link>
+              </div>
+              <KsefStatusCard
+                companyId={companyId}
+                onStatus={st => {
+                  setKsefStatus(st)
+                  if (st === 'connected' || st === 'permissions_granted') setBlocker(null)
+                }}
+              />
+            </div>
+          )}
+
+          {!needsSetup && (<>
           {blocker && (
             <div role="alert" className="flex gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -551,6 +606,7 @@ export function InvoiceImportModal({
               </div>
             </div>
           )}
+          </>)}
         </div>
 
         <DialogFooter>
