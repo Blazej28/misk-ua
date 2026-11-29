@@ -287,6 +287,7 @@ export default function PriceListPage() {
   const editingProduct = editId ? products?.find(x => x.id === editId) : undefined
   const editingAiDept = !!editingProduct?.department_ai && !!form.department_id && form.department_id === editingProduct.department_id
   const noLabor = (products ?? []).filter(p => p.active && (p.cost_labor === null || p.cost_labor === undefined)).length
+  const manualAuxCount = (products ?? []).filter(p => p.active && !p.kit_id && Number(p.cost_aux_material) > 0).length
   const laborProposals = (products ?? []).filter(p => p.cost_labor_proposal).length
   const deptAiCount = (products ?? []).filter(p => p.department_ai).length
   const deptMissing = departments.length ? (products ?? []).filter(p => !p.department_id && !p.department_ai).length : 0
@@ -421,9 +422,14 @@ export default function PriceListPage() {
               </p>
             </div>
             <CostingPercentFields companyId={companyId} value={costingDraft} onChange={setCostingDraft} />
+            {manualAuxCount > 0 && (
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                Materiał pomocniczy wpisany ręcznie (bez zestawu): {manualAuxCount} poz., oznaczone gwiazdką. Przypisz im zestaw w „Zużyciu materiałów”, żeby liczyły się ze zużycia i cen z faktur.
+              </p>
+            )}
             {(noLabor > 0 || laborProposals > 0) && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/20">
-                {laborProposals > 0 && <span className="text-red-700 dark:text-red-300">Robocizna do sprawdzenia (propozycja AI): {laborProposals} poz.</span>}
+                {laborProposals > 0 && <span className="text-red-700 dark:text-red-300">Do sprawdzenia: {laborProposals} poz.</span>}
                 {noLabor > 0 && <span className="text-muted-foreground">Bez robocizny: {noLabor} poz.</span>}
                 {noLabor > 0 && (
                   <Button size="sm" variant="outline" className="ml-auto" disabled={aiBusy} onClick={proposeLabor}>
@@ -786,6 +792,8 @@ function PriceRows({
           : null
         const kitName = p.kit_id ? kits.get(p.kit_id)?.name : null
         const sub = [p.kind === 'product' ? 'towar' : null, kitName ? `zestaw: ${kitName}` : null, p.description, !p.active ? 'nieaktywna' : null].filter(Boolean).join(' · ')
+        // Materiał pomocniczy powinien wynikać z zestawu (zużycie × ceny z faktur), nie z ręcznego wpisu.
+        const manualAux = costs && !p.kit_id && Number(p.cost_aux_material) > 0
         const lp = !!p.cost_labor_proposal
         const laborFlag = lp && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -832,7 +840,13 @@ function PriceRows({
               {costing && (
                 <>
                   <div className="text-right tabular-nums text-muted-foreground">{costs && Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}</div>
-                  <div className="text-right tabular-nums text-muted-foreground">{costs ? num(p.cost_aux_material) : '—'}</div>
+                  <div
+                  className={cn('text-right tabular-nums', manualAux ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}
+                  title={manualAux ? 'Wpisany ręcznie. Przypisz zestaw w „Zużyciu materiałów”, żeby liczył się ze zużycia i cen z faktur.' : undefined}
+                >
+                  {costs ? num(p.cost_aux_material) : '—'}
+                  {manualAux && <span className="ml-0.5">*</span>}
+                </div>
                   <div className={cn('text-right tabular-nums', lp ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground')} title={p.cost_labor_note ?? undefined}>
                     {costs ? num(p.cost_labor) : '—'}
                   </div>
