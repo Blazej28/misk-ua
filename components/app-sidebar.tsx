@@ -588,6 +588,13 @@ export function AppSidebar() {
             <HelpCircle className="h-3.5 w-3.5" />
             Pomoc i wsparcie
           </Link>
+          <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 px-2 text-[11px] text-sidebar-foreground/45">
+            <Link href="/regulamin" target="_blank" className="hover:text-sidebar-foreground hover:underline">Regulamin</Link>
+            <span aria-hidden>·</span>
+            <Link href="/polityka-prywatnosci" target="_blank" className="hover:text-sidebar-foreground hover:underline">Prywatność</Link>
+            <span aria-hidden>·</span>
+            <Link href="/umowa-powierzenia" target="_blank" className="hover:text-sidebar-foreground hover:underline">Umowa powierzenia</Link>
+          </p>
         </div>
       </SidebarFooter>
     </Sidebar>
