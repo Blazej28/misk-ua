@@ -48,6 +48,9 @@ const s0 = (v: number | null | undefined) => (v === null || v === undefined ? ''
 
 const money = (v: number | string) => Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/** Notatka propozycji robocizny (AI albo norma zestawu) — zatwierdzenie przelicza cenę ze wzoru. */
+const isLaborProposalNote = (note: string | null | undefined) => !note || /^propozycja/i.test(note.trim())
+
 export default function PriceListPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
@@ -268,9 +271,12 @@ export default function PriceListPage() {
   const laborProposals = (products ?? []).filter(p => p.cost_labor_proposal).length
   const approveLabor = async (p: CatalogProduct) => {
     try {
-      const price = costing ? catalogPrice(p, costing) : Number(p.net_price)
+      // Propozycja robocizny (AI / norma zestawu) przelicza cenę ze wzoru. Inne oznaczenia „do sprawdzenia”
+      // (ceny z arkusza do weryfikacji, cena ostateczna bez rozbicia) zostawiają cenę bez zmian.
+      const recompute = !!costing && hasCatalogCosts(p) && isLaborProposalNote(p.cost_labor_note)
+      const price = recompute ? catalogPrice(p, costing!) : Number(p.net_price)
       await api(`/api/invoicing/products/${p.id}`, { method: 'PATCH', body: JSON.stringify({ cost_labor_proposal: false, cost_labor_note: null, net_price: String(price) }) })
-      toast.success(`Robocizna zatwierdzona, cena netto: ${money(price)} zł`)
+      toast.success(`Zatwierdzone, cena netto: ${money(price)} zł`)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -656,7 +662,8 @@ function PriceRows({
         const lp = !!p.cost_labor_proposal
         const laborFlag = lp && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <ProposalBadge label="robocizna: propozycja AI, sprawdź" />
+            <ProposalBadge label={isLaborProposalNote(p.cost_labor_note) ? 'robocizna: propozycja, sprawdź' : 'do sprawdzenia'} />
+            {p.cost_labor_note && !isLaborProposalNote(p.cost_labor_note) && <span className="text-[11px] text-red-600 dark:text-red-400">{p.cost_labor_note}</span>}
             <button type="button" className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline" title={p.cost_labor_note ?? undefined} onClick={() => onApproveLabor(p)}>
               <Check className="h-3 w-3" /> zatwierdź
             </button>
