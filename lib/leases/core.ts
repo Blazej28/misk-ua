@@ -1,8 +1,17 @@
 /**
- * Leasing auta: czyste funkcje (bez bazy) — odczyt faktury leasingowej z KSeF, dopasowanie faktury do umowy/auta,
- * postęp spłaty i wskazówki podatkowe (limit kosztów dla osobówek, VAT 50/100%).
+ * Leasingi (auta, maszyny, sprzęt): czyste funkcje (bez bazy) — odczyt faktury leasingowej z KSeF,
+ * dopasowanie faktury do umowy/auta, postęp spłaty i wskazówki podatkowe (limit kosztów osobówek, VAT 50/100%).
  */
-import { daysBetween, findRegistrationInText } from './core'
+import { daysBetween, findRegistrationInText } from '@/lib/vehicles/core'
+
+export const SUBJECT_KINDS = ['vehicle', 'machine', 'it', 'other'] as const
+export type SubjectKind = (typeof SUBJECT_KINDS)[number]
+export const SUBJECT_KIND_LABEL: Record<SubjectKind, string> = {
+  vehicle: 'Pojazd',
+  machine: 'Maszyna / urządzenie',
+  it: 'Sprzęt IT / biurowy (np. drukarka)',
+  other: 'Inne',
+}
 
 export const LEASE_TYPES = ['operating', 'financial'] as const
 export type LeaseType = (typeof LEASE_TYPES)[number]
@@ -23,10 +32,13 @@ export const EMISSION_LABEL: Record<Emission, string> = {
   other: 'Emisja CO₂ 50 g/km i więcej (spalinowy, zwykła hybryda)',
 }
 
-export interface VehicleLease {
+export interface Lease {
   id: string
   company_id: string
-  vehicle_id: string
+  subject_kind: SubjectKind
+  subject_name: string | null
+  vehicle_id: string | null
+  fixed_asset_id: string | null
   lessor_name: string
   lessor_nip: string | null
   contract_number: string | null
@@ -37,11 +49,11 @@ export interface VehicleLease {
   installment_net: number | string | null
   initial_payment_net: number | string | null
   buyout_net: number | string | null
-  vehicle_value_net: number | string | null
+  subject_value_net: number | string | null
   currency: string
   vat_deduction: '100' | '50'
-  car_category: CarCategory
-  emission: Emission
+  car_category: CarCategory | null
+  emission: Emission | null
   document_id: string | null
   bought_out_at: string | null
   notes: string | null
@@ -140,7 +152,7 @@ const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
 export interface MatchLease {
   id: string
-  vehicle_id: string
+  vehicle_id: string | null
   lessor_nip: string | null
   contract_number: string | null
   bought_out_at?: string | null
@@ -223,7 +235,7 @@ export function addMonths(iso: string, months: number): string {
 }
 
 /** Koniec umowy: wpisany albo wyliczony z daty startu i liczby rat. */
-export function leaseEndDate(l: Pick<VehicleLease, 'start_date' | 'end_date' | 'installments_count'>): string | null {
+export function leaseEndDate(l: Pick<Lease, 'start_date' | 'end_date' | 'installments_count'>): string | null {
   if (l.end_date) return l.end_date
   if (l.start_date && l.installments_count) return addMonths(l.start_date, l.installments_count)
   return null
@@ -243,7 +255,7 @@ export interface LeaseProgress {
   invoiced: { count: number; net: number; unpaid: number }
 }
 
-export function leaseProgress(l: VehicleLease, invoices: LeaseInvoiceRow[], today: string): LeaseProgress {
+export function leaseProgress(l: Lease, invoices: LeaseInvoiceRow[], today: string): LeaseProgress {
   const endDate = leaseEndDate(l)
   const daysToEnd = endDate ? daysBetween(today, endDate) : null
   const status: LeaseStatus = l.bought_out_at
@@ -283,8 +295,8 @@ export function leaseProgress(l: VehicleLease, invoices: LeaseInvoiceRow[], toda
  *   elektryczny/wodorowy 225 000 zł; umowy zawarte przed 2026 r. — 150 000 zł;
  *   od 2026 r.: emisja < 50 g CO₂/km — 150 000 zł, pozostałe — 100 000 zł. Ciężarowe (N1, VAT-1) — bez limitu.
  */
-export function leaseCostLimit(l: Pick<VehicleLease, 'car_category' | 'emission' | 'start_date'>): number | null {
-  if (l.car_category === 'truck') return null
+export function leaseCostLimit(l: Pick<Lease, 'subject_kind' | 'car_category' | 'emission' | 'start_date'>): number | null {
+  if (l.subject_kind !== 'vehicle' || l.car_category === 'truck') return null
   if (l.emission === 'electric') return 225_000
   if (l.start_date && l.start_date < '2026-01-01') return 150_000
   return l.emission === 'low' ? 150_000 : 100_000
@@ -301,9 +313,9 @@ export interface LeaseTax {
 const zl = (n: number) => `${n.toLocaleString('pl-PL', { maximumFractionDigits: 0 })} zł`
 const pct = (r: number) => `${(Math.round(r * 1000) / 10).toLocaleString('pl-PL')}%`
 
-export function leaseTax(l: VehicleLease, invoices: LeaseInvoiceRow[], year: string): LeaseTax {
+export function leaseTax(l: Lease, invoices: LeaseInvoiceRow[], year: string): LeaseTax {
   const limit = leaseCostLimit(l)
-  const value = num(l.vehicle_value_net)
+  const value = num(l.subject_value_net)
   const ratio = limit === null ? 1 : value && value > 0 ? Math.min(1, limit / value) : null
   const y = { capital: 0, interest: 0, other: 0, deductible: null as number | null, withSplit: 0 }
   for (const i of invoices) {
@@ -319,7 +331,14 @@ export function leaseTax(l: VehicleLease, invoices: LeaseInvoiceRow[], year: str
   if (l.lease_type === 'operating' && ratio !== null) y.deductible = r2(y.capital * ratio + y.interest + y.other)
 
   const hints: string[] = []
-  if (l.car_category === 'truck') {
+  const vehicle = l.subject_kind === 'vehicle'
+  if (!vehicle) {
+    hints.push(
+      l.lease_type === 'operating'
+        ? 'Przedmiot inny niż samochód osobowy: bez limitu wartości, cała rata netto i opłata wstępna idą w koszty, VAT z faktur odliczasz w 100% (gdy przedmiot służy sprzedaży opodatkowanej).'
+        : 'Przedmiot inny niż samochód osobowy: bez limitu wartości.',
+    )
+  } else if (l.car_category === 'truck') {
     hints.push('Auto ciężarowe / N1 z homologacją (VAT-1): bez limitu kosztów, VAT od rat zwykle w 100%, wydatki eksploatacyjne w 100%.')
   } else if (limit !== null) {
     if (value && ratio !== null && ratio < 1)
@@ -329,7 +348,7 @@ export function leaseTax(l: VehicleLease, invoices: LeaseInvoiceRow[], year: str
     if (l.start_date && l.start_date < '2026-01-01' && l.emission !== 'electric') hints.push('Umowa zawarta przed 2026 r.: zostaje limit 150 000 zł do końca umowy.')
     hints.push('Ubezpieczenie AC też idzie w koszty w tej samej proporcji (limit / wartość auta).')
   }
-  if (l.car_category === 'passenger') {
+  if (vehicle && l.car_category !== 'truck') {
     hints.push(
       l.vat_deduction === '100'
         ? 'VAT 100%: tylko auto wyłącznie firmowe, z VAT-26 złożonym w urzędzie skarbowym i ewidencją przebiegu. Paliwo i serwis wtedy w 100% w kosztach.'
@@ -337,9 +356,9 @@ export function leaseTax(l: VehicleLease, invoices: LeaseInvoiceRow[], year: str
     )
   }
   if (l.lease_type === 'financial') {
-    hints.push('Leasing finansowy: auto jest Twoim środkiem trwałym (amortyzacja), VAT od całej wartości jest na pierwszej fakturze, w kosztach z rat są tylko odsetki.')
+    hints.push(`Leasing finansowy: ${vehicle ? 'auto' : 'przedmiot'} jest Twoim środkiem trwałym (amortyzacja), VAT od całej wartości jest na pierwszej fakturze, w kosztach z rat są tylko odsetki.`)
   } else {
-    hints.push('Wykup po leasingu operacyjnym: na firmę — auto do środków trwałych, amortyzacja od ceny wykupu. Wykup na siebie i sprzedaż przed upływem 6 lat od wykupu to w JDG przychód z działalności.')
+    hints.push(vehicle ? 'Wykup po leasingu operacyjnym: na firmę — auto do środków trwałych, amortyzacja od ceny wykupu. Wykup na siebie i sprzedaż przed upływem 6 lat od wykupu to w JDG przychód z działalności.' : 'Wykup po leasingu operacyjnym: przedmiot do środków trwałych (amortyzacja od ceny wykupu), a do 10 000 zł netto można go od razu wrzucić w koszty.')
   }
   hints.push('To wskazówki do rozmowy z księgową, nie zastępują jej decyzji.')
   return { limit, ratio, year: y, hints }

@@ -9,10 +9,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { CAR_CATEGORIES, CAR_CATEGORY_LABEL, EMISSIONS, EMISSION_LABEL, LEASE_TYPES, LEASE_TYPE_LABEL, type VehicleLease } from '@/lib/vehicles/lease'
-import type { FuelType } from '@/lib/vehicles/core'
+import { CAR_CATEGORIES, CAR_CATEGORY_LABEL, EMISSIONS, EMISSION_LABEL, LEASE_TYPES, LEASE_TYPE_LABEL, SUBJECT_KINDS, SUBJECT_KIND_LABEL, type Lease } from '@/lib/leases/core'
+import { formatRegistration, type FuelType } from '@/lib/vehicles/core'
+
+const NONE = '__none__'
 
 const empty = {
+  subject_kind: 'vehicle',
+  subject_name: '',
+  vehicle_id: '',
+  fixed_asset_id: '',
   lessor_name: '',
   lessor_nip: '',
   contract_number: '',
@@ -23,7 +29,7 @@ const empty = {
   installment_net: '',
   initial_payment_net: '',
   buyout_net: '',
-  vehicle_value_net: '',
+  subject_value_net: '',
   vat_deduction: '50',
   car_category: 'passenger',
   emission: 'other',
@@ -33,7 +39,11 @@ const empty = {
 type Form = typeof empty
 
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
-const fromLease = (l: VehicleLease): Form => ({
+const fromLease = (l: Lease): Form => ({
+  subject_kind: l.subject_kind,
+  subject_name: s(l.subject_name),
+  vehicle_id: s(l.vehicle_id),
+  fixed_asset_id: s(l.fixed_asset_id),
   lessor_name: l.lessor_name,
   lessor_nip: s(l.lessor_nip),
   contract_number: s(l.contract_number),
@@ -44,10 +54,10 @@ const fromLease = (l: VehicleLease): Form => ({
   installment_net: s(l.installment_net),
   initial_payment_net: s(l.initial_payment_net),
   buyout_net: s(l.buyout_net),
-  vehicle_value_net: s(l.vehicle_value_net),
+  subject_value_net: s(l.subject_value_net),
   vat_deduction: l.vat_deduction,
-  car_category: l.car_category,
-  emission: l.emission,
+  car_category: l.car_category ?? 'passenger',
+  emission: l.emission ?? 'other',
   bought_out_at: s(l.bought_out_at),
   notes: s(l.notes),
 })
@@ -60,41 +70,51 @@ interface Suggestion {
   count: number
 }
 
-/** Dodawanie / edycja umowy leasingu auta. */
+/** Dodawanie / edycja umowy leasingu (auto, maszyna, drukarka…). Z karty auta: auto wybrane z góry. */
 export function LeaseDialog({
   open,
   onOpenChange,
-  vehicleId,
-  fuelType,
+  companyId,
   lease,
+  preset,
   onSaved,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
-  vehicleId: string
-  fuelType: FuelType
-  lease?: VehicleLease | null
+  companyId: string
+  lease?: Lease | null
+  preset?: { vehicleId: string; fuelType: FuelType } | null
   onSaved: () => void
 }) {
   const [form, setForm] = useState<Form>(empty)
   const [file, setFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [vehicles, setVehicles] = useState<{ id: string; registration: string; make: string | null; model: string | null }[]>([])
+  const [assets, setAssets] = useState<{ id: string; name: string; inventory_number: string | null }[]>([])
 
   useEffect(() => {
     if (!open) return
     setFile(null)
-    setForm(lease ? fromLease(lease) : { ...empty, emission: fuelType === 'electric' ? 'electric' : 'other' })
-    if (!lease) {
-      fetch(`/api/vehicles/${vehicleId}/leases`)
-        .then(r => (r.ok ? r.json() : { lessors: [] }))
-        .then(d => setSuggestions(d.lessors ?? []))
-        .catch(() => setSuggestions([]))
-    }
-  }, [open, lease, vehicleId, fuelType])
+    setForm(
+      lease
+        ? fromLease(lease)
+        : preset
+          ? { ...empty, subject_kind: 'vehicle', vehicle_id: preset.vehicleId, emission: preset.fuelType === 'electric' ? 'electric' : 'other' }
+          : empty,
+    )
+    fetch(`/api/leases/suggestions?company_id=${companyId}`)
+      .then(r => (r.ok ? r.json() : {}))
+      .then((d: { lessors?: Suggestion[]; vehicles?: typeof vehicles; assets?: typeof assets }) => {
+        setSuggestions(d.lessors ?? [])
+        setVehicles(d.vehicles ?? [])
+        setAssets(d.assets ?? [])
+      })
+      .catch(() => setSuggestions([]))
+  }, [open, lease, preset, companyId])
 
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
-  const pick = (k: keyof Form) => (v: string) => setForm(f => ({ ...f, [k]: v }))
+  const pick = (k: keyof Form) => (v: string) => setForm(f => ({ ...f, [k]: v === NONE ? '' : v }))
 
   const applySuggestion = (sg: Suggestion, contract?: string) =>
     setForm(f => ({
@@ -107,25 +127,32 @@ export function LeaseDialog({
 
   const save = async () => {
     if (!form.lessor_name.trim()) return toast.error('Wpisz leasingodawcę')
+    if (form.subject_kind !== 'vehicle' && !form.subject_name.trim()) return toast.error('Wpisz, co jest w leasingu (np. drukarka Konica C300)')
     setSaving(true)
     try {
-      let documentId: string | undefined
-      if (file) {
-        const fd = new FormData()
-        fd.append('file', file)
-        fd.append('title', `Umowa leasingu${form.contract_number ? ` ${form.contract_number}` : ''}`)
-        const up = await fetch(`/api/vehicles/${vehicleId}/documents`, { method: 'POST', body: fd })
-        const ud = await up.json().catch(() => ({}))
-        if (!up.ok) throw new Error(ud.error || 'Nie dodano pliku umowy')
-        documentId = ud.document?.id
+      const vehicle = form.subject_kind === 'vehicle'
+      const body = {
+        ...form,
+        company_id: companyId,
+        vehicle_id: vehicle ? form.vehicle_id || null : null,
+        fixed_asset_id: form.fixed_asset_id || null,
+        car_category: vehicle ? form.car_category : null,
+        emission: vehicle ? form.emission : null,
+        vat_deduction: vehicle && form.car_category === 'passenger' ? form.vat_deduction : '100',
       }
-      const res = await fetch(lease ? `/api/vehicles/leases/${lease.id}` : `/api/vehicles/${vehicleId}/leases`, {
+      const res = await fetch(lease ? `/api/leases/${lease.id}` : '/api/leases', {
         method: lease ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, ...(documentId ? { document_id: documentId } : {}) }),
+        body: JSON.stringify(body),
       })
       const d = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(d.error || 'Nie zapisano umowy')
+      if (file) {
+        const fd = new FormData()
+        fd.append('file', file)
+        const up = await fetch(`/api/leases/${d.lease.id}/contract`, { method: 'POST', body: fd })
+        if (!up.ok) toast.error('Umowa zapisana, ale plik się nie dodał. Spróbuj w „Edytuj”.')
+      }
       toast.success(lease ? 'Zapisano umowę' : 'Dodano leasing', { description: d.linked ? `Przypięto faktur leasingowych z KSeF: ${d.linked}` : undefined })
       onSaved()
       onOpenChange(false)
@@ -136,14 +163,15 @@ export function LeaseDialog({
     }
   }
 
-  const passenger = form.car_category === 'passenger'
+  const isVehicle = form.subject_kind === 'vehicle'
+  const passenger = isVehicle && form.car_category === 'passenger'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{lease ? 'Edytuj leasing' : 'Dodaj leasing auta'}</DialogTitle>
-          <DialogDescription>Faktury leasingowe z KSeF przypną się same: po numerze umowy, numerze rejestracyjnym albo NIP leasingodawcy.</DialogDescription>
+          <DialogTitle>{lease ? 'Edytuj leasing' : 'Dodaj leasing'}</DialogTitle>
+          <DialogDescription>Auto, maszyna, drukarka albo inny sprzęt. Faktury leasingowe z KSeF przypną się same: po numerze umowy, numerze rejestracyjnym albo NIP leasingodawcy.</DialogDescription>
         </DialogHeader>
 
         {!lease && suggestions.length > 0 && (
@@ -167,6 +195,70 @@ export function LeaseDialog({
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>Co jest w leasingu</Label>
+            <Select value={form.subject_kind} onValueChange={pick('subject_kind')} disabled={!!preset}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SUBJECT_KINDS.map(t => (
+                  <SelectItem key={t} value={t}>
+                    {SUBJECT_KIND_LABEL[t]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {isVehicle ? (
+            <div className="space-y-1.5">
+              <Label>Auto z „Pojazdy”</Label>
+              <Select value={form.vehicle_id || NONE} onValueChange={pick('vehicle_id')} disabled={!!preset}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>— bez przypięcia do auta —</SelectItem>
+                  {vehicles.map(v => (
+                    <SelectItem key={v.id} value={v.id}>
+                      {[formatRegistration(v.registration), v.make, v.model].filter(Boolean).join(' ')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label>Przedmiot leasingu *</Label>
+              <Input value={form.subject_name} onChange={set('subject_name')} placeholder="np. drukarka Konica C300, koparka JCB" />
+            </div>
+          )}
+          {isVehicle && !form.vehicle_id && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Opis auta (gdy nie ma go w „Pojazdy”)</Label>
+              <Input value={form.subject_name} onChange={set('subject_name')} placeholder="np. Toyota Proace WX 12345" />
+            </div>
+          )}
+          {assets.length > 0 && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Środek trwały (opcjonalnie)</Label>
+              <Select value={form.fixed_asset_id || NONE} onValueChange={pick('fixed_asset_id')}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>— brak —</SelectItem>
+                  {assets.map(a => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                      {a.inventory_number ? ` (${a.inventory_number})` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Leasing finansowy albo przedmiot po wykupie, gdy jest w ewidencji środków trwałych.</p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>Leasingodawca *</Label>
             <Input value={form.lessor_name} onChange={set('lessor_name')} placeholder="PKO Leasing S.A." />
@@ -220,25 +312,27 @@ export function LeaseDialog({
             <Input inputMode="decimal" value={form.buyout_net} onChange={set('buyout_net')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Wartość auta netto z umowy (zł)</Label>
-            <Input inputMode="decimal" value={form.vehicle_value_net} onChange={set('vehicle_value_net')} />
-            <p className="text-xs text-muted-foreground">Potrzebna do limitu kosztów osobówki.</p>
+            <Label>Wartość przedmiotu netto z umowy (zł)</Label>
+            <Input inputMode="decimal" value={form.subject_value_net} onChange={set('subject_value_net')} />
+            {isVehicle && <p className="text-xs text-muted-foreground">Potrzebna do limitu kosztów osobówki.</p>}
           </div>
-          <div className="space-y-1.5">
-            <Label>Rodzaj auta</Label>
-            <Select value={form.car_category} onValueChange={pick('car_category')}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CAR_CATEGORIES.map(t => (
-                  <SelectItem key={t} value={t}>
-                    {CAR_CATEGORY_LABEL[t]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {isVehicle && (
+            <div className="space-y-1.5">
+              <Label>Rodzaj auta</Label>
+              <Select value={form.car_category} onValueChange={pick('car_category')}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CAR_CATEGORIES.map(t => (
+                    <SelectItem key={t} value={t}>
+                      {CAR_CATEGORY_LABEL[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {passenger && (
             <>
               <div className="space-y-1.5">

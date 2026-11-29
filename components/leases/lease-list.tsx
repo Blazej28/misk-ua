@@ -1,38 +1,54 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { CheckCircle2, FileSignature, FileText, Info, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
+import { Car, CheckCircle2, FileSignature, FileText, Info, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LeaseDialog } from './lease-dialog'
-import { LEASE_INVOICE_KIND_LABEL, LEASE_STATUS_LABEL, LEASE_TYPE_LABEL, type LeaseInvoiceKind, type LeaseProgress, type LeaseTax, type VehicleLease } from '@/lib/vehicles/lease'
-import type { FuelType } from '@/lib/vehicles/core'
+import { LEASE_INVOICE_KIND_LABEL, LEASE_STATUS_LABEL, LEASE_TYPE_LABEL, SUBJECT_KIND_LABEL, type Lease, type LeaseInvoiceKind, type LeaseProgress, type LeaseTax } from '@/lib/leases/core'
+import { formatRegistration, type FuelType } from '@/lib/vehicles/core'
 
-export interface LeaseView extends VehicleLease {
+export interface LeaseView extends Lease {
   invoices: { id: string; invoice_number: string | null; issue_date: string | null; net_amount: number | string | null; gross_amount: number | string | null; payment_status: string | null; kind: LeaseInvoiceKind; number: number | null; capital: number | null; interest: number | null; description: string }[]
   progress: LeaseProgress
   tax: LeaseTax
   document: { id: string; file_name: string | null; file_url: string | null } | null
+  vehicle: { id: string; registration: string; make: string | null; model: string | null } | null
+  asset: { id: string; name: string } | null
 }
 
 const money = (n: number | string | null | undefined) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const pl = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
 const STATUS_VARIANT = { planned: 'secondary', active: 'default', ending: 'destructive', ended: 'destructive', bought_out: 'secondary' } as const
 
-/** Zakładka „Leasing” w karcie auta: umowy, postęp spłaty, faktury z KSeF i wskazówki podatkowe. */
-export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { vehicleId: string; fuelType: FuelType; leases: LeaseView[]; year: string; onChanged: () => void }) {
+/** Lista umów leasingu (strona „Leasingi” i zakładka „Leasing” w karcie auta): postęp spłaty, faktury z KSeF, wskazówki podatkowe. */
+export function LeaseList({
+  companyId,
+  leases,
+  year,
+  onChanged,
+  vehicle,
+}: {
+  companyId: string
+  leases: LeaseView[]
+  year: string
+  onChanged: () => void
+  /** Z karty auta: nowa umowa od razu przy tym aucie. */
+  vehicle?: { id: string; fuelType: FuelType }
+}) {
   const [open, setOpen] = useState(false)
-  const [edit, setEdit] = useState<VehicleLease | null>(null)
+  const [edit, setEdit] = useState<Lease | null>(null)
+  const preset = useMemo(() => (vehicle ? { vehicleId: vehicle.id, fuelType: vehicle.fuelType } : null), [vehicle?.id, vehicle?.fuelType]) // eslint-disable-line react-hooks/exhaustive-deps
   const taxYear = /^\d{4}$/.test(year) ? year : String(new Date().getFullYear())
 
   const remove = async (l: LeaseView) => {
-    if (!window.confirm(`Usunąć umowę leasingu ${l.contract_number ?? ''} (${l.lessor_name})? Faktury zostają w systemie i przy aucie.`)) return
-    const res = await fetch(`/api/vehicles/leases/${l.id}`, { method: 'DELETE' })
+    if (!window.confirm(`Usunąć umowę leasingu ${l.contract_number ?? ''} (${l.lessor_name})? Faktury zostają w systemie.`)) return
+    const res = await fetch(`/api/leases/${l.id}`, { method: 'DELETE' })
     if (res.ok) {
       toast.success('Usunięto umowę')
       onChanged()
@@ -40,9 +56,9 @@ export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { v
   }
   const boughtOut = async (l: LeaseView) => {
     const today = new Date().toISOString().slice(0, 10)
-    const res = await fetch(`/api/vehicles/leases/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bought_out_at: today }) })
+    const res = await fetch(`/api/leases/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bought_out_at: today }) })
     if (res.ok) {
-      toast.success('Oznaczono jako wykupione', { description: 'Wykup na firmę: dodaj auto do środków trwałych (amortyzacja od ceny wykupu).' })
+      toast.success('Oznaczono jako wykupione', { description: 'Wykup na firmę: dodaj przedmiot do środków trwałych (amortyzacja od ceny wykupu).' })
       onChanged()
     } else toast.error('Nie zapisano')
   }
@@ -50,7 +66,15 @@ export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { v
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Umowa leasingu auta: raty, wykup i faktury leasingowe z KSeF w jednym miejscu.</p>
+        <p className="text-sm text-muted-foreground">
+          {vehicle ? (
+            <>
+              Leasing tego auta. Wszystkie umowy (też maszyny i sprzęt) są w <Link href="/client/leases" className="text-primary hover:underline">Leasingi</Link>.
+            </>
+          ) : (
+            'Raty, wykup i faktury leasingowe z KSeF w jednym miejscu: auta, maszyny, drukarki i inny sprzęt.'
+          )}
+        </p>
         <Button size="sm" onClick={() => { setEdit(null); setOpen(true) }}>
           <Plus className="mr-2 h-4 w-4" /> Dodaj leasing
         </Button>
@@ -60,8 +84,8 @@ export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { v
         <Card>
           <CardContent className="space-y-2 py-8 text-center text-sm text-muted-foreground">
             <FileSignature className="mx-auto h-8 w-8" />
-            <p>To auto nie ma jeszcze umowy leasingu.</p>
-            <p>Dodaj umowę, a faktury od leasingodawcy z KSeF przypną się do auta same.</p>
+            <p>{vehicle ? 'To auto nie ma jeszcze umowy leasingu.' : 'Nie ma jeszcze żadnej umowy leasingu.'}</p>
+            <p>Dodaj umowę, a faktury od leasingodawcy z KSeF przypną się same.</p>
           </CardContent>
         </Card>
       )}
@@ -75,6 +99,19 @@ export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { v
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <CardTitle className="space-y-1 text-base">
+                  {!vehicle && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
+                      <Badge variant="outline">{SUBJECT_KIND_LABEL[l.subject_kind]}</Badge>
+                      {l.vehicle ? (
+                        <Link href={`/client/vehicles/${l.vehicle.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                          <Car className="h-3.5 w-3.5" /> {[formatRegistration(l.vehicle.registration), l.vehicle.make, l.vehicle.model].filter(Boolean).join(' ')}
+                        </Link>
+                      ) : (
+                        <span className="font-medium">{l.subject_name ?? '—'}</span>
+                      )}
+                      {l.asset && <span className="text-muted-foreground">· środek trwały: {l.asset.name}</span>}
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <FileSignature className="h-4 w-4" />
                     {l.lessor_name}
@@ -206,7 +243,7 @@ export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { v
         )
       })}
 
-      <LeaseDialog open={open} onOpenChange={setOpen} vehicleId={vehicleId} fuelType={fuelType} lease={edit} onSaved={onChanged} />
+      <LeaseDialog open={open} onOpenChange={setOpen} companyId={companyId} lease={edit} preset={preset} onSaved={onChanged} />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanVehicleInput } from '@/lib/vehicles/input'
 import { consumption, inspectionState, lastOdometer, oilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { vehicleCosts } from '@/lib/vehicles/costs'
-import { leasesForVehicle } from '@/lib/vehicles/lease-server'
+import { loadLeases } from '@/lib/leases/server'
 import { todayInPoland } from '@/lib/insurance/reminders'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     supabase.from('ksef_imported_invoices').select('id, issue_date, seller_name, invoice_number, gross_amount, currency').eq('vehicle_id', id).order('issue_date', { ascending: false }),
     supabase.from('documents').select('id, doc_date, created_at, file_name, original_file_name, document_type, counterparty, amount, currency, file_url').eq('vehicle_id', id).order('created_at', { ascending: false }),
     supabase.from('insurance_policies').select('id, start_date, end_date, policy_number, policy_type, insurer_name, premium_amount, document_url, document_name, payment_confirmation_url, payment_confirmation_name').order('end_date', { ascending: false }).eq('vehicle_id', id),
-    leasesForVehicle(id, yearParam).catch(() => []),
+    loadLeases({ vehicleId: id }, yearParam).catch(() => []),
   ])
   if (v.error || !v.data) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 404 })
   const vehicle = v.data as Vehicle

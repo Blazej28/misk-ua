@@ -260,6 +260,7 @@ export function AppSidebar() {
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'documents' },
+        { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'finance' },
       ],
     },
   ]

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { contractInText, leaseCostLimit, leaseEndDate, leaseProgress, leaseTax, matchLeaseInvoice, parseLeaseInvoice, type LeaseInvoiceRow, type VehicleLease } from '@/lib/vehicles/lease'
+import { contractInText, leaseCostLimit, leaseEndDate, leaseProgress, leaseTax, matchLeaseInvoice, parseLeaseInvoice, type LeaseInvoiceRow, type Lease } from '@/lib/leases/core'
 
 const xml = (items: string[], extra: [string, string][] = []) =>
   `<Fa>${items.map(i => `<FaWiersz><P_7>${i}</P_7></FaWiersz>`).join('')}${extra.map(([k, v]) => `<DodatkowyOpis><Klucz>${k}</Klucz><Wartosc>${v}</Wartosc></DodatkowyOpis>`).join('')}</Fa>`
 
-const lease = (o: Partial<VehicleLease> = {}): VehicleLease => ({
+const lease = (o: Partial<Lease> = {}): Lease => ({
   id: 'L1',
   company_id: 'C',
+  subject_kind: 'vehicle',
+  subject_name: null,
   vehicle_id: 'V1',
+  fixed_asset_id: null,
   lessor_name: 'PKO Leasing S.A.',
   lessor_nip: '7251735694',
   contract_number: '25/044911',
@@ -18,7 +21,7 @@ const lease = (o: Partial<VehicleLease> = {}): VehicleLease => ({
   installment_net: 1850,
   initial_payment_net: 20000,
   buyout_net: 1000,
-  vehicle_value_net: 200000,
+  subject_value_net: 200000,
   currency: 'PLN',
   vat_deduction: '50',
   car_category: 'passenger',
@@ -96,5 +99,16 @@ describe('postęp i podatki', () => {
     const t = leaseTax(lease(), [row({ parsed: { text: '', kind: 'installment', number: null, capital: 1000, interest: 500 } })], '2026')
     expect(t.ratio).toBe(0.75)
     expect(t.year.deductible).toBe(1250)
+  })
+  it('drukarka / maszyna: bez limitu, cała rata w kosztach', () => {
+    const l = lease({ subject_kind: 'it', subject_name: 'Drukarka Konica', vehicle_id: null, car_category: null, emission: null, subject_value_net: 300000 })
+    expect(leaseCostLimit(l)).toBeNull()
+    const t = leaseTax(l, [row({ parsed: { text: '', kind: 'installment', number: null, capital: 1000, interest: 500 } })], '2026')
+    expect(t.ratio).toBe(1)
+    expect(t.year.deductible).toBe(1500)
+    expect(t.hints.join(' ')).not.toContain('VAT-26')
+  })
+  it('umowa bez auta dopasowana po NIP nie przypina auta', () => {
+    expect(matchLeaseInvoice({ seller_nip: '1111111111', text: 'Opłata leasingowa' }, [{ id: 'L9', vehicle_id: null, lessor_nip: '1111111111', contract_number: null }], [])).toMatchObject({ leaseId: 'L9', vehicleId: null })
   })
 })

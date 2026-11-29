@@ -9,7 +9,7 @@ import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 import { runContractReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
-import { runLeaseJobs } from '@/lib/vehicles/lease-server'
+import { runLeaseJobs } from '@/lib/leases/server'
 import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
 
 /**
@@ -18,7 +18,7 @@ import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
  * i dzienne zestawienie faktur zakupowych do zapłaty (7 dni przed terminem i po terminie),
  * a także przypomnienia o kończących się umowach zlecenia (Kadry, 30 i 7 dni przed)
  * i o umowach czekających na podpis lub skan (co 3 dni)
- * oraz o przeglądach i wymianie oleju aut (Pojazdy), końcu leasingu aut i dopasowaniu faktur leasingowych do aut.
+ * oraz o przeglądach i wymianie oleju aut (Pojazdy), a także o końcu umów leasingu (Leasingi) z dopasowaniem faktur leasingowych do umów.
  * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.)
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
  */

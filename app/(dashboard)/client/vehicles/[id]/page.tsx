@@ -17,7 +17,7 @@ import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { VehicleEventDialog } from '@/components/vehicles/event-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
 import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
-import { LeasePanel, type LeaseView } from '@/components/vehicles/lease-panel'
+import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
 import { EVENT_LABEL, FUEL_LABEL, type ConsumptionPoint, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { COST_GROUP_LABEL, type CostGroup, type CostLine } from '@/lib/vehicles/costs'
 
@@ -350,7 +350,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         </TabsContent>
 
         <TabsContent value="leasing">
-          <LeasePanel vehicleId={v.id} fuelType={v.fuel_type} leases={d.leases ?? []} year={d.year} onChanged={load} />
+          <LeaseList companyId={activeCompany.id} vehicle={{ id: v.id, fuelType: v.fuel_type }} leases={d.leases ?? []} year={d.year} onChanged={load} />
         </TabsContent>
 
         <TabsContent value="policies">
