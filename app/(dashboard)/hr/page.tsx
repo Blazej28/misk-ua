@@ -5,10 +5,12 @@ import { useApp } from '@/lib/context'
 import { Employee, HRAlert } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList } from 'lucide-react'
+import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, Globe } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { endingContracts } from '@/lib/hr/attendance/contracts'
+import { legalAlerts, legalText } from '@/lib/hr/legalization/assess'
+import { todayPl } from '@/lib/hr/attendance/medical'
 
 export default function HRDashboard() {
   const { activeCompany } = useApp()
@@ -46,6 +48,7 @@ export default function HRDashboard() {
   const activeEmployees = employees.filter(e => e.status === 'active').length + contractors.filter(c => c.active).length
   const totalEmployees = employees.length + contractors.length
   const ending = endingContracts(contractors)
+  const legal = legalAlerts(contractors, todayPl())
   const onLeaveEmployees = employees.filter(e => e.status === 'on_leave').length
 
   if (loading) {
@@ -102,7 +105,7 @@ export default function HRDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Alerty</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">{alerts.length + ending.length}</div>
+            <div className="text-2xl font-bold text-orange-600">{alerts.length + ending.length + legal.length}</div>
           </CardContent>
         </Card>
       </div>
@@ -121,6 +124,24 @@ export default function HRDashboard() {
                 {e.worker.last_name} {e.worker.first_name}:{' '}
                 {e.days < 0 ? 'umowa wygasła' : e.days === 0 ? 'kończy się dziś' : `kończy się za ${e.days} dni`} (
                 {e.worker.contract_end!.split('-').reverse().join('.')})
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {legal.length > 0 && (
+        <Card className="border-rose-300">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-5 w-5 text-rose-600" />
+              Legalizacja cudzoziemców
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            {legal.map(e => (
+              <Link key={e.worker.id} href={`/hr/attendance?tab=workers&edit=${e.worker.id}`} className="block hover:underline">
+                {e.worker.last_name} {e.worker.first_name}: {legalText(e)}
               </Link>
             ))}
           </CardContent>
@@ -224,6 +245,18 @@ export default function HRDashboard() {
                 Wynagrodzenia
               </CardTitle>
               <CardDescription>Obliczenia wynagrodzeń i wypłaty</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/legalizacja">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Globe className="h-5 w-5" />
+                Legalizacja pobytu
+              </CardTitle>
+              <CardDescription>Cudzoziemcy: przewodnik po podstawach pracy, kalkulator 90/180, ściąga</CardDescription>
             </CardHeader>
           </Link>
         </Card>

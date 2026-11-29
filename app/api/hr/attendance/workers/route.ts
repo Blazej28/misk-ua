@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
 async function guardRow(id: string | null) {
   if (!id) return { error: jsonError(400, 'Brak osoby') }
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('attendance_workers').select('company_id, contract_end, medical_exam_valid_until').eq('id', id).maybeSingle()
+  const { data } = await supabase.from('attendance_workers').select('company_id, contract_end, medical_exam_valid_until, stay_valid_until, work_valid_until').eq('id', id).maybeSingle()
   if (!data) return { error: jsonError(404, 'Nie znaleziono osoby') }
   const auth = await requireHrAccess(data.company_id as string)
   if (auth.error) return { error: auth.error }
@@ -56,6 +56,8 @@ async function guardRow(id: string | null) {
     companyId: data.company_id as string,
     contractEnd: (data.contract_end as string | null) ?? null,
     medicalUntil: (data.medical_exam_valid_until as string | null) ?? null,
+    stayUntil: (data.stay_valid_until as string | null) ?? null,
+    workUntil: (data.work_valid_until as string | null) ?? null,
   }
 }
 
@@ -77,6 +79,10 @@ export async function PATCH(request: NextRequest) {
       ...((w.contract_end ?? null) !== g.contractEnd ? { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null } : {}),
       // nowa ważność badań = przypomnienia o badaniach od nowa
       ...((w.medical_exam_valid_until ?? null) !== g.medicalUntil ? { medical_reminder_month_sent_at: null, medical_reminder_week_sent_at: null } : {}),
+      // nowa data końca pobytu lub prawa do pracy cudzoziemca = przypomnienia od nowa
+      ...((w.stay_valid_until ?? null) !== g.stayUntil || (w.work_valid_until ?? null) !== g.workUntil
+        ? { legal_reminder_month_sent_at: null, legal_reminder_week_sent_at: null }
+        : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', body.id)

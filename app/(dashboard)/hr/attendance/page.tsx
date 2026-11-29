@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ClipboardList,
   Copy,
+  Globe,
   Loader2,
   Mic,
   MicOff,
@@ -73,6 +74,13 @@ import {
   medicalText,
 } from "@/lib/hr/attendance/medical";
 import type { MonthResponse, Worker } from "@/lib/hr/attendance/types";
+import { LegalizationFields } from "@/components/hr/legalization-fields";
+import {
+  legalAlerts,
+  legalStatus,
+  legalText,
+} from "@/lib/hr/legalization/assess";
+import { todayPl } from "@/lib/hr/attendance/medical";
 import {
   CONTRACT_TYPES,
   contractLabel,
@@ -338,6 +346,7 @@ export default function AttendancePage() {
 
   const ending = endingContracts(workers);
   const medical = medicalAlerts(workers);
+  const legal = legalAlerts(workers, todayPl());
   const warnings = sortedRows.filter(
     (r) => (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0,
   );
@@ -395,6 +404,27 @@ export default function AttendancePage() {
                   {m.worker.last_name} {m.worker.first_name}
                 </button>
                 : {medicalText(m, m.worker.medical_exam_valid_until)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {legal.length > 0 && (
+        <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100">
+          <div className="flex items-center gap-2 font-medium">
+            <Globe className="h-4 w-4" /> Legalizacja cudzoziemców
+          </div>
+          <ul className="mt-1 space-y-0.5">
+            {legal.map((m) => (
+              <li key={m.worker.id}>
+                <button
+                  className="underline hover:text-primary"
+                  onClick={() => setEditing(m.worker)}
+                >
+                  {m.worker.last_name} {m.worker.first_name}
+                </button>
+                : {legalText(m)}
               </li>
             ))}
           </ul>
@@ -902,6 +932,20 @@ export default function AttendancePage() {
                             </div>
                           );
                         })()}
+                        {(() => {
+                          const ls = legalStatus(w, todayPl());
+                          const t = legalText(ls);
+                          if (!t) return null;
+                          const bad =
+                            ls.status === "missing" || ls.status === "expired";
+                          return (
+                            <div
+                              className={`flex items-center gap-1 text-sm ${bad ? "text-rose-600" : ls.status === "expiring" ? "text-amber-600" : "text-muted-foreground"}`}
+                            >
+                              <Globe className="h-3.5 w-3.5" /> {t}
+                            </div>
+                          );
+                        })()}
                       </div>
                       <Button
                         variant="outline"
@@ -1092,6 +1136,10 @@ function WorkerDialog({
             lekarskie”{w.id ? "" : " (po zapisaniu osoby)"}.
           </p>
         </div>
+        <LegalizationFields
+          value={w}
+          onChange={(k, v) => set(k, v)}
+        />
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
           {hasBill(type) && (
             <label className="flex items-center gap-2 text-sm">

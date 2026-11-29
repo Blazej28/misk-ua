@@ -19,7 +19,8 @@ import { Plus, Search, Mail, Phone } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { contractLabel } from '@/lib/hr/contract-types'
-import { medicalStatus, medicalText } from '@/lib/hr/attendance/medical'
+import { medicalStatus, medicalText, todayPl } from '@/lib/hr/attendance/medical'
+import { legalStatus, legalText } from '@/lib/hr/legalization/assess'
 import { ContractEnd } from '@/components/hr/contract-end'
 
 const statusBadgeColor: Record<string, string> = {
@@ -188,6 +189,16 @@ export default function EmployeesPage() {
                             return (
                               <div className={`mt-1 text-xs ${ms.status === 'expiring' ? 'text-amber-600' : 'text-rose-600'}`}>
                                 {medicalText(ms, c.medical_exam_valid_until)}
+                              </div>
+                            )
+                          })()}
+                        {c.active &&
+                          (() => {
+                            const ls = legalStatus(c, todayPl())
+                            if (ls.status !== 'missing' && ls.status !== 'expired' && ls.status !== 'expiring') return null
+                            return (
+                              <div className={`mt-1 text-xs ${ls.status === 'expiring' ? 'text-amber-600' : 'text-rose-600'}`}>
+                                {legalText(ls)}
                               </div>
                             )
                           })()}

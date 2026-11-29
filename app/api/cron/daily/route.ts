@@ -6,7 +6,7 @@ import { runRecurringInvoices } from '@/lib/invoicing/recurring'
 import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insurance/reminders'
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
-import { runContractReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runLegalReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const legalization = await runLegalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const leases = await runLeaseJobs(deadline).catch(e => ({ error: (e as Error).message }))
@@ -53,5 +54,5 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, paidOnSpot, purchasesDue, contracts, medical, signatures, vehicles, leases, closedMonths })
+  return NextResponse.json({ ok: true, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
 }

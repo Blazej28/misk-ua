@@ -13,6 +13,7 @@ import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { contractLabel } from '@/lib/hr/contract-types'
 import { MEDICAL_REMINDER_DAYS, dueMedicalReminder, medicalReminderMessage } from './medical'
 import { dueSignatureReminder, signatureReminderMessage } from '@/lib/hr/contracts/sign'
+import { LEGAL_REMINDER_DAYS, dueLegalReminder, legalDeadline, legalReminderMessage } from '@/lib/hr/legalization/assess'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -153,6 +154,66 @@ export async function runMedicalReminders(deadline?: number, today = todayInPola
       if (to.length) {
         const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
         if ('error' in res) console.error('[medical-reminders] email failed:', res.error)
+        else out.emailed++
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Przypomnienia o końcu legalnego pobytu lub prawa do pracy cudzoziemca (kartoteka): 30 i 7 dni przed
+ * najbliższą z dat, dzwonek (typ „contract_reminder”, obszar Kadry) + e-mail do osób z „hr”.
+ */
+export async function runLegalReminders(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const limit = new Date(Date.parse(today + 'T12:00:00Z') + LEGAL_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('attendance_workers')
+    .select('id, company_id, first_name, last_name, citizenship, stay_basis, stay_valid_until, work_basis, work_valid_until, legal_reminder_month_sent_at, legal_reminder_week_sent_at')
+    .eq('active', true)
+    .or(
+      `and(stay_valid_until.gte.${today},stay_valid_until.lte.${limit}),and(work_valid_until.gte.${today},work_valid_until.lte.${limit})`,
+    )
+    .limit(500)
+  if (error) throw new Error(error.message)
+  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+  const emailCache = new Map<string, string[]>()
+  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
+  for (const w of data ?? []) {
+    if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(w.company_id as string)) continue
+    const row = { ...w, active: true }
+    const kind = dueLegalReminder(row, today)
+    if (!kind) continue
+    const { title, body } = legalReminderMessage(row, today)
+    const link = `/hr/attendance?tab=workers&edit=${w.id}`
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: w.company_id,
+      title,
+      body,
+      type: 'contract_reminder',
+      status: 'unread',
+      metadata: { worker_id: w.id, kind: `legalization_${kind}`, valid_until: legalDeadline(row)?.date, link },
+    })
+    if (insErr) {
+      console.error('[legal-reminders] insert failed:', insErr.message)
+      continue
+    }
+    const now = new Date().toISOString()
+    const stamp =
+      kind === 'week'
+        ? { legal_reminder_week_sent_at: now, legal_reminder_month_sent_at: w.legal_reminder_month_sent_at ?? now }
+        : { legal_reminder_month_sent_at: now }
+    await supabase.from('attendance_workers').update(stamp).eq('id', w.id)
+    out.sent++
+    if (emailConfigured()) {
+      if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
+      const to = emailCache.get(w.company_id) ?? []
+      if (to.length) {
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        if ('error' in res) console.error('[legal-reminders] email failed:', res.error)
         else out.emailed++
       }
     }

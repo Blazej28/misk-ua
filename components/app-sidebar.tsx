@@ -10,6 +10,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   LayoutDashboard,
   FileText,
   FolderOpen,
+  Globe,
   CalendarDays,
   ClipboardList,
   MessageSquare,
@@ -180,6 +181,7 @@ export function AppSidebar() {
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
         { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
+        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],
     },
   ]
@@ -258,6 +260,7 @@ export function AppSidebar() {
         { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
         { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
+        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'documents' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'finance' },

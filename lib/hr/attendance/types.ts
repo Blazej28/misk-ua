@@ -29,6 +29,12 @@ export interface Worker {
   medical_exam_valid_until: string | null
   contract_sign_status?: 'to_sign' | 'signed' | 'scanned' | null
   contract_sign_since?: string | null
+  /** Legalizacja cudzoziemca (kod państwa, klucze z lib/hr/legalization/data.ts). */
+  citizenship?: string | null
+  stay_basis?: string | null
+  stay_valid_until?: string | null
+  work_basis?: string | null
+  work_valid_until?: string | null
 }
 
 export interface AttendanceMonth {
