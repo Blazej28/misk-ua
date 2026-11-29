@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link2, Loader2, Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,17 @@ interface Prepared {
   history: { id: string; kind: Kind; to_email: string; subject: string; status: string; error: string | null; created_at: string }[]
 }
 
+/** Kopiuje do schowka link do faktury (podgląd i pobranie faktury z protokołem odbioru). */
+export async function copyInvoiceShareLink(invoiceId: string) {
+  try {
+    const r = await api<{ url: string }>(`/api/invoicing/invoices/${invoiceId}/share`, { method: 'POST' })
+    await navigator.clipboard.writeText(r.url).catch(() => undefined)
+    toast.success('Skopiowano link: faktura z protokołem odbioru', { description: r.url })
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+
 /** Przyciski „E-mail” i „Link” na fakturze oraz okno wysyłki z historią. */
 export function InvoiceEmailActions({
   invoiceId,
@@ -40,6 +51,37 @@ export function InvoiceEmailActions({
   onSent?: () => void
 }) {
   const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Mail className="mr-2 h-4 w-4" /> E-mail
+      </Button>
+      <Button
+        variant="outline"
+        onClick={() => copyInvoiceShareLink(invoiceId)}
+        title="Jeden link dla odbiorcy: podgląd i pobranie tej faktury oraz dołączonego protokołu odbioru, bez dostępu do niczego innego"
+      >
+        <Link2 className="mr-2 h-4 w-4" /> Wygeneruj link
+      </Button>
+      <InvoiceEmailDialog invoiceId={invoiceId} unpaid={unpaid} open={open} onOpenChange={setOpen} onSent={onSent} />
+    </>
+  )
+}
+
+/** Okno wysyłki faktury e-mailem (z historią wysyłek); sterowane z zewnątrz (strona faktury, menu na liście). */
+export function InvoiceEmailDialog({
+  invoiceId,
+  unpaid,
+  open,
+  onOpenChange: setOpen,
+  onSent,
+}: {
+  invoiceId: string
+  unpaid: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSent?: () => void
+}) {
   const [kind, setKind] = useState<Kind>('invoice')
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -60,11 +102,13 @@ export function InvoiceEmailActions({
     }
   }
 
-  const openDialog = (k: Kind) => {
-    setOpen(true)
+  // Każde otwarcie: świeży formularz i treść faktury
+  useEffect(() => {
+    if (!open) return
     setForm({ to: '', cc: '', subject: '', body: '' })
-    void prepare(k)
-  }
+    void prepare('invoice')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, invoiceId])
 
   const send = async () => {
     setSending(true)
@@ -80,24 +124,8 @@ export function InvoiceEmailActions({
     }
   }
 
-  const copyLink = async () => {
-    try {
-      const r = await api<{ url: string }>(`/api/invoicing/invoices/${invoiceId}/share`, { method: 'POST' })
-      await navigator.clipboard.writeText(r.url).catch(() => undefined)
-      toast.success('Skopiowano link: faktura z protokołem odbioru', { description: r.url })
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
-  }
-
   return (
     <>
-      <Button variant="outline" onClick={() => openDialog('invoice')}>
-        <Mail className="mr-2 h-4 w-4" /> E-mail
-      </Button>
-      <Button variant="outline" onClick={copyLink} title="Jeden link dla odbiorcy: podgląd i pobranie tej faktury oraz dołączonego protokołu odbioru, bez dostępu do niczego innego">
-        <Link2 className="mr-2 h-4 w-4" /> Wygeneruj link
-      </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

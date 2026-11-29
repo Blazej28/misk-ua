@@ -155,11 +155,13 @@ export interface InvoiceEditorProps {
   initialBuyerNip?: string
   /** Nowa faktura z oferty: kopiuje nabywcę, pozycje i projekt */
   fromOfferId?: string
+  /** „Wystaw ponownie”: nowy szkic z nabywcą, pozycjami i ustawieniami tej faktury (daty dzisiejsze) */
+  copyFromId?: string
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | null>(null)
@@ -371,8 +373,35 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             if (orderItems.length)
               setItems(orderItems.map(i => ({ ...i, id: undefined, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
           }
+          // „Wystaw ponownie”: kopia faktury jako nowy szkic (nowy numer i dzisiejsze daty, bez KSeF i wpłat)
+          let copied: SalesInvoice | null = null
+          let copyDays: number | null = null
+          if (copyFromId && !fromAdvanceId) {
+            const c = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${copyFromId}`)
+            if (off) return
+            copied = c.invoice
+            if (c.invoice.kind === 'PRO' || c.invoice.kind === 'UPR') setKind(c.invoice.kind)
+            setProjectId(c.invoice.project_id ?? '')
+            if (c.invoice.due_date && c.invoice.issue_date) {
+              const d = Math.round((Date.parse(c.invoice.due_date) - Date.parse(c.invoice.issue_date)) / 86400000)
+              if (d >= 0 && d <= 365) copyDays = d
+            }
+            const foreign = (c.invoice.currency || 'PLN') !== 'PLN'
+            setF(p => ({
+              ...p,
+              ...fromInvoice(c.invoice),
+              sale_date: today(),
+              // Kurs waluty z dnia poprzedzającego nową datę: do pobrania od nowa
+              exchange_rate: foreign ? '' : p.exchange_rate,
+              exchange_rate_date: foreign ? '' : p.exchange_rate_date,
+              exchange_rate_table: foreign ? '' : p.exchange_rate_table,
+            }))
+            const its = c.items.filter(i => !i.is_before)
+            if (its.length)
+              setItems(its.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
+          }
           let offerNote = ''
-          if (fromOfferId && !fromAdvanceId) {
+          if (fromOfferId && !fromAdvanceId && !copied) {
             // Faktura z oferty: nabywca, pozycje (ceny netto) i projekt z oferty
             const o = await api<{ offer: Offer }>(`/api/invoicing/offers/${fromOfferId}`)
             if (off) return
@@ -406,7 +435,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               )
             offerNote = `Na podstawie oferty ${of.number}${of.title ? ` (${of.title})` : ''}`
           }
-          setPaymentDays(st.settings.default_payment_days)
+          const days = copyDays ?? st.settings.default_payment_days
+          setPaymentDays(days)
+          if (copied) {
+            setF(p => ({ ...p, due_date: addDays(p.issue_date, days), bank_account_id: p.bank_account_id || def?.id || '' }))
+            return
+          }
           setF(p => ({
             ...p,
             due_date: addDays(p.issue_date, st.settings.default_payment_days),
@@ -428,7 +462,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {

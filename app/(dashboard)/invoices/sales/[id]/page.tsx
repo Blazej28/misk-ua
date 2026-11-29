@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { ProtocolProjectPanel } from '@/components/invoicing/protocol-project-panel'
-import { invoiceFileName } from '@/lib/invoicing/print-name'
+import { invoiceFileName, printWithFileName, safeFilePart } from '@/lib/invoicing/print-name'
+import { downloadElementPdf } from '@/lib/invoicing/element-pdf'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -34,7 +35,12 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const docRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   // Powrót tam, skąd otwarto fakturę (np. ?back=/invoices/bank); tylko ścieżki w aplikacji
-  const backParam = useSearchParams().get('back')
+  const sp = useSearchParams()
+  const backParam = sp.get('back')
+  // Akcja z menu na liście faktur: ?akcja=pdf | druk | duplikat
+  const action = sp.get('akcja')
+  const actionDone = useRef(false)
+  const [duplicateDate, setDuplicateDate] = useState<string | null>(null)
   const backHref = backParam && backParam.startsWith('/') && !backParam.startsWith('//') ? backParam : '/invoices'
   const [data, setData] = useState<{
     invoice: SalesInvoice
@@ -157,6 +163,34 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
     URL.revokeObjectURL(url)
   }
 
+  useEffect(() => {
+    if (!data || !action || actionDone.current) return
+    actionDone.current = true
+    // Bez powtórki akcji po odświeżeniu strony
+    const url = new URL(window.location.href)
+    url.searchParams.delete('akcja')
+    window.history.replaceState(null, '', url.toString())
+    const inv = data.invoice
+    const base = invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name)
+    const pdf = (name: string) =>
+      setTimeout(() => {
+        if (!docRef.current) return
+        downloadElementPdf(docRef.current, safeFilePart(name) || 'Faktura').catch(() =>
+          toast.error('Nie udało się przygotować PDF – użyj „Drukuj” i wybierz „Zapisz jako PDF”.'),
+        )
+      }, 300)
+    if (action === 'pdf') pdf(base)
+    else if (action === 'druk') setTimeout(() => printWithFileName(safeFilePart(base) || 'Faktura'), 300)
+    else if (action === 'duplikat') {
+      if (inv.ksef_status === 'accepted') {
+        toast.info('Faktura jest w KSeF: zamiast duplikatu nabywca może pobrać ją z KSeF po numerze KSeF.')
+        return
+      }
+      setDuplicateDate(new Date().toISOString().slice(0, 10))
+      pdf(`Duplikat ${base}`)
+    }
+  }, [data, action])
+
   if (error) return <div className="p-6 text-destructive">{error}</div>
   if (!data) {
     return (
@@ -276,7 +310,11 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           {inv.status === 'issued' && (
             <InvoiceEmailActions invoiceId={id} unpaid={inv.payment_status !== 'paid'} onSent={load} />
           )}
-          <PrintPdfButtons target={docRef} fileName={invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name)} primary="print" />
+          <PrintPdfButtons
+            target={docRef}
+            fileName={`${duplicateDate ? 'Duplikat ' : ''}${invoiceFileName(inv.number ?? 'Szkic faktury', inv.buyer_name)}`}
+            primary="print"
+          />
           {inv.status === 'issued' && !locked && (
             <Button
               variant="ghost"
@@ -311,6 +349,17 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           )}
         </div>
       </div>
+
+      {duplicateDate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-4 text-sm print:hidden">
+          <p>
+            Podgląd <b>duplikatu</b> z dnia {duplicateDate}. Wydrukuj go albo pobierz PDF; sama faktura się nie zmienia.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setDuplicateDate(null)}>
+            Wróć do oryginału
+          </Button>
+        </div>
+      )}
 
       {inv.ksef_status === 'accepted' && inv.ksef_number && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm print:hidden">
@@ -399,7 +448,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
         <div ref={docRef}>
-          <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} />
+          <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} duplicateDate={duplicateDate ?? undefined} />
         </div>
       </div>
     </div>

@@ -101,9 +101,12 @@ export function InvoicePreview({
   invoice: inv,
   items,
   showAppFooter = true,
+  duplicateDate,
 }: {
   invoice: SalesInvoice
   items: SalesInvoiceItem[]
+  /** Wydruk jako duplikat (art. 106l ustawy o VAT): oznaczenie „DUPLIKAT” i data jego wystawienia */
+  duplicateDate?: string
   /** Dopisek o aplikacji (Ustawienia programu → Informacja o aplikacji na dokumentach). */
   showAppFooter?: boolean
 }) {
@@ -132,6 +135,11 @@ export function InvoicePreview({
           <p className="text-2xl font-bold">{inv.number ?? L('SZKIC – bez numeru')}</p>
           {inv.ksef_number && <p className="mt-1 text-xs text-neutral-600">{L('Numer KSeF')}: {inv.ksef_number}</p>}
           {inv.status === 'cancelled' && <p className="mt-1 font-semibold text-red-600">{L('ANULOWANA')}</p>}
+          {duplicateDate && (
+            <p className="mt-1 font-semibold tracking-wide">
+              {L('DUPLIKAT')} · {L('z dnia')} {duplicateDate}
+            </p>
+          )}
         </div>
         <div className="text-right text-xs">
           <p>
