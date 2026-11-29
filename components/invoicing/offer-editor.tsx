@@ -25,6 +25,7 @@ import { useProductDepartments } from './product-departments'
 import { ItemCostingFields, OfferCostingCard, OfferCostingTable, kitOptionsFrom, useCostingSettings, type CostingTotals, type KitOption } from './costing-panel'
 import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
 import { OfferMatchPanel } from './offer-match-panel'
+import { PriceItemBuilder, type BuilderResult } from './price-item-builder'
 import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -290,6 +291,26 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
       description: it.description,
       quantity: it.quantity,
       match: { ...m, product_id: p.id, product_name: p.name, pct, alternatives, accepted: accept, remembered: false },
+    })
+  }
+  // Wycena pozycji spoza cennika (okno): wynik do pozycji, opcjonalnie nowa pozycja cennika
+  const [builderFor, setBuilderFor] = useState<number | null>(null)
+  const applyBuilder = (i: number, r: BuilderResult) => {
+    const it = items[i]
+    if (!it) return
+    // Notatka „DO WYCENY” z oferty AI znika, gdy pozycja ma już wycenę
+    const description = it.description?.startsWith('DO WYCENY') ? '' : it.description
+    if (!r.product) return updateItem(i, { costing: r.costing, description })
+    const p = r.product
+    setProducts(prev => [...prev, p].sort((a, b) => a.name.localeCompare(b.name, 'pl')))
+    updateItem(i, {
+      product_id: p.id,
+      costing: r.costing,
+      description,
+      unit: it.unit || p.unit,
+      ...(it.match
+        ? { match: { ...it.match, product_id: p.id, product_name: p.name, pct: 100, accepted: true, remembered: !!r.remembered } }
+        : {}),
     })
   }
   const toReview = items.filter(it => it.match && !it.match.accepted).length
@@ -646,7 +667,14 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           )}
           {items.map((it, i) => (
             <div key={i} className={`grid gap-2 rounded-lg border p-3 md:grid-cols-12 ${it.match && !it.match.accepted ? 'border-primary/40' : ''}`}>
-              {it.match && <OfferMatchPanel match={it.match} onAccept={() => acceptMatch(i)} onSwitch={(pid, pct) => switchMatch(i, pid, pct, false)} />}
+              {it.match && (
+                <OfferMatchPanel
+                  match={it.match}
+                  onAccept={() => acceptMatch(i)}
+                  onSwitch={(pid, pct) => switchMatch(i, pid, pct, false)}
+                  onPrice={costing ? () => setBuilderFor(i) : undefined}
+                />
+              )}
               <div className="space-y-1 md:col-span-4">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">
@@ -703,6 +731,11 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                     }
                   >
                     {it.costing ? 'cena ręcznie' : 'licz z kosztów'}
+                  </button>
+                )}
+                {costing && !it.product_id && (
+                  <button type="button" className="ml-2 text-[11px] font-medium text-primary hover:underline" onClick={() => setBuilderFor(i)}>
+                    wyceń i dodaj do cennika
                   </button>
                 )}
               </div>
@@ -822,6 +855,25 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           />
         </CardContent>
       </Card>
+      {costing && builderFor !== null && items[builderFor] && (
+        <PriceItemBuilder
+          open
+          onOpenChange={v => !v && setBuilderFor(null)}
+          companyId={companyId}
+          offer={costing}
+          departments={departments}
+          line={{
+            name: items[builderFor].name,
+            unit: items[builderFor].unit,
+            description: items[builderFor].description,
+            vat_rate: items[builderFor].vat_rate,
+            quantity: Number(String(items[builderFor].quantity).replace(',', '.')) || 0,
+            costing: items[builderFor].costing ?? null,
+            phrase: items[builderFor].match?.source_text ?? null,
+          }}
+          onApply={r => applyBuilder(builderFor, r)}
+        />
+      )}
     </div>
   )
 }

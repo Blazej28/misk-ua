@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, Sparkles } from 'lucide-react'
+import { Calculator, Check, Sparkles } from 'lucide-react'
 import { matchTone, type OfferItemMatch } from '@/lib/invoicing/offer-match'
 import { cn } from '@/lib/utils'
 
@@ -22,10 +22,13 @@ export function OfferMatchPanel({
   match,
   onAccept,
   onSwitch,
+  onPrice,
 }: {
   match: OfferItemMatch
   onAccept: () => void
   onSwitch: (productId: string, pct: number) => void
+  /** Wycena pozycji spoza cennika (okno z materiałami, robocizną i zapisem do cennika) */
+  onPrice?: () => void
 }) {
   if (match.accepted) {
     return (
@@ -55,10 +58,19 @@ export function OfferMatchPanel({
         ) : (
           <span className="font-medium text-red-700 dark:text-red-300">Brak odpowiednika w cenniku: wybierz pozycję albo wyceń ręcznie</span>
         )}
+        {!match.product_id && onPrice && (
+          <button
+            type="button"
+            onClick={onPrice}
+            className="ml-auto inline-flex items-center gap-1 rounded-md border border-primary bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
+          >
+            <Calculator className="h-3 w-3" /> Wyceń i dodaj do cennika
+          </button>
+        )}
         <button
           type="button"
           onClick={onAccept}
-          className="ml-auto inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
+          className={cn(!match.product_id && onPrice ? '' : 'ml-auto', ' inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90')}
         >
           <Check className="h-3 w-3" /> {match.product_id ? 'Akceptuj' : 'Sprawdzone'}
         </button>
