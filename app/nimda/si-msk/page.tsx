@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, Check, Loader2, MessageSquareText, RefreshCw, Search, ThumbsDown, ThumbsUp, Undo2 } from 'lucide-react'
+import { Archive, AlertTriangle, ArrowLeft, Loader2, MessageSquareText, RefreshCw, Search, Send, ThumbsDown, ThumbsUp, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 
 interface Stats {
   total: number
@@ -19,6 +20,9 @@ interface Stats {
   unknown: number
   error: number
   open_issues: number
+  open_questions: number
+  replied: number
+  archived: number
 }
 interface Item {
   id: string
@@ -32,16 +36,24 @@ interface Item {
   comment: string | null
   reviewed_at: string | null
   created_at: string
+  channel: 'app' | 'whatsapp' | null
+  escalated_at: string | null
+  admin_reply: string | null
+  admin_replied_at: string | null
+  reply_delivery: { app: boolean; email: boolean; whatsapp: 'sent' | 'window_closed' | 'failed' | null } | null
   companies: { name: string } | null
   users: { name: string | null; email: string | null } | null
 }
 
 const FILTERS = [
+  { key: 'questions', label: 'Pytania do administracji' },
+  { key: 'replied', label: 'Odpowiedziane' },
   { key: 'issues', label: 'Do sprawdzenia' },
   { key: 'down', label: 'Łapka w dół' },
   { key: 'commented', label: 'Z komentarzem' },
   { key: 'flagged', label: 'Zgłoszenia automatyczne' },
   { key: 'up', label: 'Łapka w górę' },
+  { key: 'archived', label: 'Archiwum' },
   { key: 'all', label: 'Wszystkie' },
 ] as const
 
@@ -52,7 +64,10 @@ const REASON: Record<string, string> = {
 }
 
 export default function SiMskAdminPage() {
-  const [filter, setFilter] = useState<string>('issues')
+  const [filter, setFilter] = useState<string>('questions')
+  const [replies, setReplies] = useState<Record<string, string>>({})
+  const [sending, setSending] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [days, setDays] = useState(30)
   const [q, setQ] = useState('')
   const [stats, setStats] = useState<Stats | null>(null)
@@ -78,6 +93,12 @@ export default function SiMskAdminPage() {
     }
   }, [filter, days, q])
 
+  // Link z e-maila „Odpowiedz w panelu” otwiera konkretny widok (?filter=questions)
+  useEffect(() => {
+    const f = new URLSearchParams(window.location.search).get('filter')
+    if (f && FILTERS.some(x => x.key === f)) setFilter(f)
+  }, [])
+
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,6 +114,34 @@ export default function SiMskAdminPage() {
     load()
   }
 
+  const sendReply = async (id: string) => {
+    const reply = (replies[id] ?? '').trim()
+    if (reply.length < 2) return toast.error('Wpisz odpowiedź')
+    setSending(id)
+    try {
+      const r = await fetch('/api/nimda/si-msk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, reply }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) return toast.error(d.error || 'Nie udało się wysłać')
+      toast.success(`Odpowiedź wysłana: ${deliveryLabel(d.delivery)}`)
+      setReplies(p => ({ ...p, [id]: '' }))
+      load()
+    } finally {
+      setSending(null)
+    }
+  }
+
+  const remove = async (id: string) => {
+    const r = await fetch(`/api/nimda/si-msk?id=${id}`, { method: 'DELETE' })
+    setConfirmDelete(null)
+    if (!r.ok) return toast.error('Nie udało się usunąć')
+    toast.success('Usunięto')
+    load()
+  }
+
   const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '–')
 
   return (
@@ -102,8 +151,10 @@ export default function SiMskAdminPage() {
           <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
             <ArrowLeft className="h-4 w-4" /> Panel
           </Link>
-          <h1 className="text-2xl font-bold">MiSKA: oceny i zgłoszenia</h1>
-          <p className="text-sm text-zinc-400">Łapki, komentarze użytkowników i automatyczne zgłoszenia (brak danych, „nie wiem”, błędy).</p>
+          <h1 className="text-2xl font-bold">MiSKA: pytania, oceny i zgłoszenia</h1>
+          <p className="text-sm text-zinc-400">
+            Pytania, na które MiSKA nie znała odpowiedzi (Twoja odpowiedź wraca do pytającego), łapki, komentarze i zgłoszenia. Archiwum zostaje w statystykach.
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <select
@@ -124,9 +175,10 @@ export default function SiMskAdminPage() {
       </div>
 
       {stats && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
           {[
             ['Pytania', stats.total, ''],
+            ['Do odpowiedzi', stats.open_questions, 'text-sky-400'],
             ['Do sprawdzenia', stats.open_issues, 'text-amber-400'],
             ['Łapka w górę', stats.up, 'text-emerald-400'],
             ['Łapka w dół', stats.down, 'text-red-400'],
@@ -200,7 +252,9 @@ export default function SiMskAdminPage() {
                   )}
                   {it.rating === 1 && <ThumbsUp className="h-4 w-4 text-emerald-400" aria-label="Łapka w górę" />}
                   {it.rating === -1 && <ThumbsDown className="h-4 w-4 text-red-400" aria-label="Łapka w dół" />}
-                  {it.reviewed_at && <Badge variant="outline" className="border-zinc-600 text-zinc-400">sprawdzone</Badge>}
+                  {it.channel === 'whatsapp' && <Badge variant="outline" className="border-emerald-600/50 text-emerald-400">WhatsApp</Badge>}
+                  {it.escalated_at && !it.admin_replied_at && <Badge variant="outline" className="border-sky-500/50 text-sky-400">czeka na odpowiedź</Badge>}
+                  {it.reviewed_at && <Badge variant="outline" className="border-zinc-600 text-zinc-400">archiwum</Badge>}
                 </div>
                 <div>
                   <span className="text-zinc-400">Pytanie: </span>
@@ -217,14 +271,53 @@ export default function SiMskAdminPage() {
                     <span className="whitespace-pre-wrap">{it.comment}</span>
                   </div>
                 )}
-                <div className="flex justify-end">
+                {it.admin_reply && (
+                  <div className="rounded-md border border-sky-500/30 bg-sky-500/5 p-2 text-zinc-200">
+                    <span className="text-sky-400">Odpowiedź administracji ({it.admin_replied_at ? new Date(it.admin_replied_at).toLocaleString('pl-PL') : ''}): </span>
+                    <span className="whitespace-pre-wrap">{it.admin_reply}</span>
+                    {it.reply_delivery && <div className="mt-1 text-xs text-zinc-400">Dostarczono: {deliveryLabel(it.reply_delivery)}</div>}
+                  </div>
+                )}
+                {!it.admin_replied_at && it.answer !== null && (
+                  <div className="space-y-2">
+                    <Textarea
+                      value={replies[it.id] ?? ''}
+                      onChange={e => setReplies(p => ({ ...p, [it.id]: e.target.value }))}
+                      placeholder={it.channel === 'whatsapp' ? 'Odpowiedź dla użytkownika (wróci na WhatsApp, do dzwonka i e-mailem)…' : 'Odpowiedź dla użytkownika (wróci do dzwonka w aplikacji i e-mailem)…'}
+                      maxLength={4000}
+                      rows={2}
+                      className="border-zinc-700 bg-zinc-950"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap justify-end gap-2">
+                  {!it.admin_replied_at && it.answer !== null && (
+                    <Button size="sm" onClick={() => sendReply(it.id)} disabled={sending === it.id || (replies[it.id] ?? '').trim().length < 2}>
+                      {sending === it.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />} Odpowiedz użytkownikowi
+                    </Button>
+                  )}
                   {it.reviewed_at ? (
                     <Button size="sm" variant="ghost" onClick={() => markReviewed(it.id, false)}>
-                      <Undo2 className="mr-1 h-4 w-4" /> Przywróć
+                      <Undo2 className="mr-1 h-4 w-4" /> Przywróć z archiwum
                     </Button>
                   ) : (
                     <Button size="sm" variant="outline" className="border-zinc-700 bg-zinc-900" onClick={() => markReviewed(it.id, true)}>
-                      <Check className="mr-1 h-4 w-4" /> Sprawdzone
+                      <Archive className="mr-1 h-4 w-4" /> Archiwizuj (rozpatrzone)
+                    </Button>
+                  )}
+                  {confirmDelete === it.id ? (
+                    <>
+                      <span className="self-center text-xs text-red-300">Usunąć na stałe? Zniknie też ze statystyk.</span>
+                      <Button size="sm" variant="destructive" onClick={() => remove(it.id)}>
+                        Tak, usuń
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
+                        Anuluj
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300" onClick={() => setConfirmDelete(it.id)}>
+                      <Trash2 className="mr-1 h-4 w-4" /> Usuń
                     </Button>
                   )}
                 </div>
@@ -235,4 +328,15 @@ export default function SiMskAdminPage() {
       )}
     </div>
   )
+}
+
+function deliveryLabel(d: Item['reply_delivery'] | undefined): string {
+  if (!d) return '–'
+  const parts: string[] = []
+  if (d.app) parts.push('dzwonek w aplikacji')
+  if (d.email) parts.push('e-mail')
+  if (d.whatsapp === 'sent') parts.push('WhatsApp')
+  if (d.whatsapp === 'window_closed') parts.push('WhatsApp niewysłany (minęły 24 h od ostatniej wiadomości klienta)')
+  if (d.whatsapp === 'failed') parts.push('WhatsApp: błąd wysyłki')
+  return parts.join(', ') || 'nie udało się dostarczyć'
 }

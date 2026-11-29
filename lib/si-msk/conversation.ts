@@ -37,6 +37,7 @@ const ACTION_LABELS: Record<string, string> = {
   offer: 'oferta',
   fuel: 'tankowanie',
   help: 'pomoc',
+  admin_reply: 'odpowiedź administracji',
 }
 
 /** Czy wiadomość wychodząca to wynik akcji systemu (zapisany znacznik albo typowy początek starszych komunikatów akcji). */

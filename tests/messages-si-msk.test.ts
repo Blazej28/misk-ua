@@ -228,7 +228,7 @@ describe('SI MSK: „nie wiem”, zgłoszenia i oceny', () => {
     expect(src).toContain("requireCompanyAccess(row.company_id, { module: 'si_msk' })")
   })
   it('panel zgłoszeń tylko dla superadmina', () => {
-    expect(read('app/api/nimda/si-msk/route.ts').match(/requireSuperAdminUser\(\)/g)?.length).toBe(2)
+    expect(read('app/api/nimda/si-msk/route.ts').match(/requireSuperAdminUser\(\)/g)?.length).toBe(4)
   })
   it('migracja 036: tabela ocen z rollbackiem, RLS i bez praw publicznych', () => {
     const sql = read('scripts/036-si-msk-oceny.sql')

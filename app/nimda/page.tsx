@@ -1224,7 +1224,7 @@ export default function NimdaPage() {
                 </div>
                 <div className="min-w-0 break-words">
                   <p className="text-base sm:text-lg font-bold text-white leading-tight">MiSKA</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Oceny, komentarze i zgłoszenia</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Pytania do administracji, oceny i zgłoszenia</p>
                 </div>
               </div>
             </CardContent>

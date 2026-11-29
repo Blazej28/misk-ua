@@ -12,6 +12,8 @@ import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { normalizeText } from '@/lib/intent-matcher'
 import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
+import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
+import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
@@ -138,6 +140,12 @@ export async function POST(request: NextRequest) {
     const reviewed = draftState.summary
       ? { text: formatInvoiceDraft(draftState.summary, 'app'), flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)
+    // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
+    const escalate = shouldEscalate(reviewed.flag)
+    if (escalate) {
+      reviewed.text = withAdminHint(reviewed.text, 'app')
+      await notifyAdminsOfQuestion({ question, companyName: data.companyName, channel: 'app' })
+    }
     const answerId = await saveAnswer(supabase, {
       company_id: companyId!,
       user_id: access.user.id,
@@ -146,6 +154,7 @@ export async function POST(request: NextRequest) {
       answer: reviewed.text,
       flag_reason: reviewed.flag,
       flag_detail: reviewed.detail,
+      escalated_at: escalate ? new Date().toISOString() : null,
     })
     await logMiskaConversation({
       ...logBase,
@@ -194,11 +203,12 @@ async function saveAnswer(
     answer: string | null
     flag_reason: 'no_data' | 'unknown' | 'error' | null
     flag_detail: string | null
+    escalated_at?: string | null
   },
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from('ai_assistant_answers')
-    .insert({ ...row, model: SI_MODEL, flagged: row.flag_reason !== null, question: row.question.slice(0, 4000) })
+    .insert({ ...row, channel: 'app', model: SI_MODEL, flagged: row.flag_reason !== null, question: row.question.slice(0, 4000) })
     .select('id')
     .single()
   if (error) {

@@ -7,6 +7,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
+import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
+import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { conversationMessages, SYSTEM_ACTIONS_NOTE, WHATSAPP_ACTIONS_NOTE, type ChatTurn } from '@/lib/si-msk/conversation'
 import { moduleDataTool } from '@/lib/si-msk/modules'
 import { siModulesFor } from '@/lib/si-msk/modules-core'
@@ -128,6 +130,13 @@ export async function askSiMsk(opts: {
     const reviewed = draftState.summary
       ? { text: formatInvoiceDraft(draftState.summary, opts.channel === 'whatsapp' ? 'whatsapp' : 'app'), flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)
+    // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
+    const channel = opts.channel === 'whatsapp' ? 'whatsapp' : 'app'
+    const escalate = shouldEscalate(reviewed.flag)
+    if (escalate) {
+      reviewed.text = withAdminHint(reviewed.text, channel)
+      await notifyAdminsOfQuestion({ question, companyName: data.companyName, channel })
+    }
     await supabase
       .from('ai_assistant_answers')
       .insert({
@@ -140,6 +149,9 @@ export async function askSiMsk(opts: {
         flag_detail: reviewed.detail,
         flagged: reviewed.flag !== null,
         model: SI_MODEL,
+        channel,
+        phone: channel === 'whatsapp' ? (opts.phone ?? null) : null,
+        escalated_at: escalate ? new Date().toISOString() : null,
       })
       .then(({ error }) => error && console.error('[si-msk/ask] zapis odpowiedzi:', error.code))
     return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.invoiceId, usage }
