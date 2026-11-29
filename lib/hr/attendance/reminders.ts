@@ -180,10 +180,11 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
   const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
-  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
+  const ids = [...new Set((data ?? []).map(r => r.company_id as string))]
+  const [hrOff, legalOff] = await Promise.all([companiesWithModuleDisabled(ids, 'hr'), companiesWithModuleDisabled(ids, 'legalization')])
   for (const w of data ?? []) {
     if (deadline && Date.now() > deadline) break
-    if (moduleOff.has(w.company_id as string)) continue
+    if (hrOff.has(w.company_id as string) || legalOff.has(w.company_id as string)) continue
     const row = { ...w, active: true }
     const kind = dueLegalReminder(row, today)
     if (!kind) continue

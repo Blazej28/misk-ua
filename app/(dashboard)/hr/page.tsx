@@ -11,9 +11,11 @@ import type { Worker } from '@/lib/hr/attendance/types'
 import { endingContracts } from '@/lib/hr/attendance/contracts'
 import { legalAlerts, legalText } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
+import { useModuleEnabled } from '@/lib/use-company-access'
 
 export default function HRDashboard() {
   const { activeCompany } = useApp()
+  const legalOn = useModuleEnabled(activeCompany?.id, 'legalization')
   const [employees, setEmployees] = useState<Employee[]>([])
   const [alerts, setAlerts] = useState<HRAlert[]>([])
   const [contractors, setContractors] = useState<Worker[]>([])
@@ -48,7 +50,7 @@ export default function HRDashboard() {
   const activeEmployees = employees.filter(e => e.status === 'active').length + contractors.filter(c => c.active).length
   const totalEmployees = employees.length + contractors.length
   const ending = endingContracts(contractors)
-  const legal = legalAlerts(contractors, todayPl())
+  const legal = legalOn ? legalAlerts(contractors, todayPl()) : []
   const onLeaveEmployees = employees.filter(e => e.status === 'on_leave').length
 
   if (loading) {
@@ -249,6 +251,7 @@ export default function HRDashboard() {
           </Link>
         </Card>
 
+{legalOn && (
         <Card className="hover:shadow-lg transition-shadow cursor-pointer">
           <Link href="/hr/legalizacja">
             <CardHeader>
@@ -260,6 +263,7 @@ export default function HRDashboard() {
             </CardHeader>
           </Link>
         </Card>
+        )}
 
         <Card className="hover:shadow-lg transition-shadow cursor-pointer">
           <Link href="/hr/documents">

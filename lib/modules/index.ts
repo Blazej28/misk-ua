@@ -35,6 +35,11 @@ export const MODULES = [
     label: 'Kadry i płace',
     hint: 'Pracownicy, umowy, listy obecności i rachunki, nieobecności, listy płac.',
   },
+  {
+    key: 'legalization',
+    label: 'Legalizacja pobytu cudzoziemców',
+    hint: 'Część Kadr: przewodnik zatrudniania cudzoziemców, kalkulator 90/180, pola obywatelstwa i terminów w kartotece, alerty i przypomnienia o końcu pobytu lub prawa do pracy. Wpisane dane zostają.',
+  },
   { key: 'reports', label: 'Zestawienia', hint: 'Wydatki według kategorii, opłacalność projektów, koszty ogólne.' },
   { key: 'insurance', label: 'Polisy', hint: 'Polisy ubezpieczeniowe firmy z przypomnieniami o płatnościach.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
@@ -59,8 +64,14 @@ export function isModuleKey(v: unknown): v is ModuleKey {
 /** Z listy wyłączonych (z bazy) robi mapę włączony/wyłączony; nieznane wpisy są pomijane. */
 export function moduleFlags(disabled: readonly string[] | null | undefined): ModuleFlags {
   const off = new Set(disabled ?? [])
-  return Object.fromEntries(MODULE_KEYS.map(k => [k, !off.has(k)])) as ModuleFlags
+  const flags = Object.fromEntries(MODULE_KEYS.map(k => [k, !off.has(k)])) as ModuleFlags
+  // moduły będące częścią innego: wyłączenie nadrzędnego wyłącza też podrzędny
+  for (const [child, parent] of Object.entries(MODULE_PARENT) as [ModuleKey, ModuleKey][]) if (!flags[parent]) flags[child] = false
+  return flags
 }
+
+/** Moduł podrzędny → nadrzędny (np. legalizacja pobytu jest częścią Kadr). */
+export const MODULE_PARENT: Partial<Record<ModuleKey, ModuleKey>> = { legalization: 'hr' }
 
 /** Czyści listę wyłączonych modułów z żądania (tylko znane klucze, bez powtórzeń). */
 export function cleanDisabledModules(v: unknown): ModuleKey[] {
@@ -79,6 +90,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
+  [/^\/hr\/legalizacja(\/|$)/, 'legalization'],
   [/^\/hr(\/|$)/, 'hr'],
   [/^\/client\/reports(\/|$)/, 'reports'],
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],

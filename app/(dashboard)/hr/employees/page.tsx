@@ -21,6 +21,7 @@ import type { Worker } from '@/lib/hr/attendance/types'
 import { contractLabel } from '@/lib/hr/contract-types'
 import { medicalStatus, medicalText, todayPl } from '@/lib/hr/attendance/medical'
 import { legalStatus, legalText } from '@/lib/hr/legalization/assess'
+import { useModuleEnabled } from '@/lib/use-company-access'
 import { ContractEnd } from '@/components/hr/contract-end'
 
 const statusBadgeColor: Record<string, string> = {
@@ -32,6 +33,7 @@ const statusBadgeColor: Record<string, string> = {
 
 export default function EmployeesPage() {
   const { activeCompany } = useApp()
+  const legalOn = useModuleEnabled(activeCompany?.id, 'legalization')
   const [employees, setEmployees] = useState<Employee[]>([])
   const [search, setSearch] = useState('')
   const [contractors, setContractors] = useState<Worker[]>([])
@@ -193,6 +195,7 @@ export default function EmployeesPage() {
                             )
                           })()}
                         {c.active &&
+                          legalOn &&
                           (() => {
                             const ls = legalStatus(c, todayPl())
                             if (ls.status !== 'missing' && ls.status !== 'expired' && ls.status !== 'expiring') return null

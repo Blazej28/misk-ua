@@ -137,3 +137,14 @@ describe('moduł protokołów od protokolantów', () => {
     expect(moduleForPath('/invoices/offers/protokoly')).toBe('offers')
   })
 })
+
+describe('moduł legalizacji pobytu', () => {
+  it('ma własny wyłącznik i stronę, a wyłączenie Kadr wyłącza też legalizację', () => {
+    expect(MODULE_KEYS).toContain('legalization')
+    expect(moduleForPath('/hr/legalizacja')).toBe('legalization')
+    expect(moduleForPath('/hr/employees')).toBe('hr')
+    expect(moduleFlags(['legalization'])).toMatchObject({ hr: true, legalization: false })
+    expect(moduleFlags(['hr'])).toMatchObject({ hr: false, legalization: false })
+    expect(moduleFlags([])).toMatchObject({ hr: true, legalization: true })
+  })
+})

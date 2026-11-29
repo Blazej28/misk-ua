@@ -81,6 +81,7 @@ import {
   legalText,
 } from "@/lib/hr/legalization/assess";
 import { todayPl } from "@/lib/hr/attendance/medical";
+import { useModuleEnabled } from "@/lib/use-company-access";
 import {
   CONTRACT_TYPES,
   contractLabel,
@@ -112,6 +113,7 @@ const newRow = (w: Worker, hours?: number): MonthRow => ({
 export default function AttendancePage() {
   const { activeCompany } = useApp();
   const companyId = activeCompany?.id;
+  const legalOn = useModuleEnabled(companyId, "legalization");
   const [period, setPeriod] = useState(currentPeriod());
   const [data, setData] = useState<MonthResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -346,7 +348,7 @@ export default function AttendancePage() {
 
   const ending = endingContracts(workers);
   const medical = medicalAlerts(workers);
-  const legal = legalAlerts(workers, todayPl());
+  const legal = legalOn ? legalAlerts(workers, todayPl()) : [];
   const warnings = sortedRows.filter(
     (r) => (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0,
   );
@@ -932,7 +934,7 @@ export default function AttendancePage() {
                             </div>
                           );
                         })()}
-                        {(() => {
+                        {legalOn && (() => {
                           const ls = legalStatus(w, todayPl());
                           const t = legalText(ls);
                           if (!t) return null;
@@ -1003,6 +1005,7 @@ function WorkerDialog({
   const [w, setW] = useState<Partial<Worker>>(worker);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Worker, v: unknown) => setW((x) => ({ ...x, [k]: v }));
+  const legalOn = useModuleEnabled(companyId, "legalization");
   const type = w.contract_type ?? "civil_law";
 
   const submit = async () => {
@@ -1136,10 +1139,10 @@ function WorkerDialog({
             lekarskie”{w.id ? "" : " (po zapisaniu osoby)"}.
           </p>
         </div>
-        <LegalizationFields
+        {legalOn && <LegalizationFields
           value={w}
           onChange={(k, v) => set(k, v)}
-        />
+        />}
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
           {hasBill(type) && (
             <label className="flex items-center gap-2 text-sm">
