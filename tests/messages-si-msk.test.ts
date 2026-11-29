@@ -245,7 +245,8 @@ describe('SI MSK: tylko Właściciel i Księgowa', () => {
     const { canUseSiMsk } = await import('@/lib/si-msk/scope')
     expect(canUseSiMsk('company_owner')).toBe(true)
     expect(canUseSiMsk('accountant')).toBe(true)
-    for (const r of ['company_admin', 'hr', 'invoicer', 'viewer', null]) expect(canUseSiMsk(r)).toBe(false)
+    expect(canUseSiMsk('company_admin')).toBe(true)
+    for (const r of ['hr', 'invoicer', 'viewer', null]) expect(canUseSiMsk(r)).toBe(false)
     expect(canUseSiMsk(null, true)).toBe(true)
   })
   it('serwer sprawdza rolę w czacie (GET i POST) i w ocenach', () => {

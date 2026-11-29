@@ -211,7 +211,7 @@ export function AppSidebar() {
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Historia rozmów WhatsApp z MiSKA: każdy członek firmy widzi rozmowy swojej firmy (serwer sprawdza dostęp)
     { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
-    // MiSKA: tylko Właściciel i Księgowa (serwer sprawdza to samo)
+    // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
     { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
     // Osoba, która jest też protokolantem innej firmy: wejście do jej panelu protokołów
     ...(authUser?.protocol_writer ? [{ title: 'Moje protokoły (protokolant)', icon: ClipboardCheck, href: '/protokolant' }] : []),

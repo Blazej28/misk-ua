@@ -10,14 +10,14 @@ import { APP_GUIDE } from './app-guide'
  * bo tych danych po prostu nie ma w zapytaniu do modelu.
  */
 
-/** Kto może korzystać z MiSKI: tylko Właściciel i Księgowa w danej firmie (oraz superadmin). */
-export const SI_MSK_ROLES = ['company_owner', 'accountant'] as const
+/** Kto może korzystać z MiSKI: Właściciel, Administrator i Księgowa w danej firmie (oraz superadmin). Dane i tak są przycinane do uprawnień osoby. */
+export const SI_MSK_ROLES = ['company_owner', 'company_admin', 'accountant'] as const
 
 export function canUseSiMsk(role: string | null | undefined, isSuperAdmin = false): boolean {
   return isSuperAdmin || (SI_MSK_ROLES as readonly string[]).includes(role ?? '')
 }
 
-export const SI_MSK_FORBIDDEN = 'MiSKA jest dostępna tylko dla Właściciela i Księgowej firmy'
+export const SI_MSK_FORBIDDEN = 'MiSKA jest dostępna tylko dla Właściciela, Administratora i Księgowej firmy'
 
 export type SiSection = 'sales' | 'costs' | 'taxes' | 'hr' | 'messages'
 
