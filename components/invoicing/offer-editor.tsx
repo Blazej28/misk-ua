@@ -21,6 +21,7 @@ import { useApp } from '@/lib/context'
 import { api } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker, type CatalogPickerProduct } from './catalog-picker'
+import { useProductDepartments } from './product-departments'
 import { ItemCostingFields, OfferCostingCard, OfferCostingTable, kitOptionsFrom, useCostingSettings, type CostingTotals, type KitOption } from './costing-panel'
 import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
 import { OfferMatchPanel } from './offer-match-panel'
@@ -81,6 +82,7 @@ type Head = {
 export function OfferEditor({ companyId, offerId }: { companyId: string; offerId?: string }) {
   const router = useRouter()
   const projectsOn = useModuleEnabled(companyId, 'projects')
+  const { departments } = useProductDepartments(companyId)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [offer, setOffer] = useState<Offer | null>(null)
@@ -653,6 +655,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   {products.length > 0 && (
                     <CatalogPicker
                       products={products}
+                      departments={departments}
                       onPick={p => {
                         // Punkt z zapytania: ręczny wybór pozycji = parametry z niej, treść zostaje, sformułowanie zapamiętane
                         if (it.match) return switchMatch(i, p.id, 100, true)
@@ -765,6 +768,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               {products.length > 0 ? (
                 <CatalogPicker
                   products={products}
+                  departments={departments}
                   placeholder="Wybierz pozycję z cennika (wpisz fragment nazwy)…"
                   className="h-10 w-full justify-between text-sm"
                   onPick={p => setItems(prev => [...prev.filter(i => i.name.trim()), addProduct(p as CatalogProduct)])}

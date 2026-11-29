@@ -39,6 +39,7 @@ export function SearchableSelect({
   'aria-label': ariaLabel,
   onCreate,
   createLabel = 'Dodaj nowy',
+  header,
 }: {
   options: SearchableOption[]
   value: string
@@ -55,6 +56,8 @@ export function SearchableSelect({
   /** Gdy podane: stały przycisk „+ …” na dole listy (zawsze widoczny, bez przewijania); dostaje wpisany tekst */
   onCreate?: (query: string) => void
   createLabel?: string
+  /** Dodatkowy pasek pod polem wyszukiwania (np. filtr działów cennika) */
+  header?: React.ReactNode
 }) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
@@ -104,6 +107,7 @@ export function SearchableSelect({
       >
         <Command shouldFilter={false} value={highlighted} onValueChange={setHighlighted}>
           <CommandInput autoFocus placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
+          {header}
           <CommandList>
             {!anyMatch && query.trim() && <div className="py-3 text-center text-sm text-muted-foreground">{emptyText}</div>}
             {shown.map(o => (

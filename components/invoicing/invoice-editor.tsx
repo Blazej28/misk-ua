@@ -22,6 +22,7 @@ import { formatAccount } from '@/lib/invoicing/validators'
 import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
 import { CatalogPicker } from './catalog-picker'
+import { useProductDepartments } from './product-departments'
 import type { Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 
@@ -52,6 +53,7 @@ interface Product {
   currency: string
   category?: string | null
   description?: string | null
+  department_id?: string | null
 }
 
 type Form = {
@@ -169,6 +171,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   // Moduł „Projekty” wyłączony w firmie: pole znika (zapisany projekt faktury zostaje bez zmian)
   const projectsOn = useModuleEnabled(companyId, 'projects')
   const retentionOn = useModuleEnabled(companyId, 'retention')
+  const { departments } = useProductDepartments(companyId)
   const [existing, setExisting] = useState<SalesInvoice | null>(null)
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
@@ -1157,7 +1160,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <div className="space-y-1 md:col-span-4">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">Nazwa</Label>
-                  {products.length > 0 && <CatalogPicker products={products} onPick={p => pickProduct(i, p.id)} />}
+                  {products.length > 0 && <CatalogPicker products={products} departments={departments} onPick={p => pickProduct(i, p.id)} />}
                 </div>
                 <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
               </div>

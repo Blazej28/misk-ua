@@ -1,6 +1,8 @@
 'use client'
 
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { inDepartment, type ProductDepartment } from '@/lib/invoicing/product-departments'
+import { DepartmentChips, useRememberedDepartment } from './product-departments'
 
 export interface CatalogPickerProduct {
   id: string
@@ -10,6 +12,7 @@ export interface CatalogPickerProduct {
   currency?: string
   category?: string | null
   description?: string | null
+  department_id?: string | null
 }
 
 const price = (p: CatalogPickerProduct) =>
@@ -18,19 +21,23 @@ const price = (p: CatalogPickerProduct) =>
 /**
  * Wybór pozycji z cennika z wyszukiwaniem po dowolnym fragmencie nazwy, kategorii lub opisu
  * (jak przy projektach). Po wyborze pole wraca do napisu zachęty.
+ * Gdy firma ma działy cennika, nad listą jest filtr działów (zapamiętuje ostatni wybór).
  */
 export function CatalogPicker({
   products,
   onPick,
   placeholder = 'z cennika',
   className = 'h-6 w-auto border-0 px-1 text-xs text-primary shadow-none',
+  departments = [],
 }: {
   products: CatalogPickerProduct[]
   onPick: (product: CatalogPickerProduct) => void
   placeholder?: string
   className?: string
+  departments?: ProductDepartment[]
 }) {
-  const sorted = [...products].sort(
+  const [department, setDepartment] = useRememberedDepartment(departments)
+  const sorted = [...inDepartment(products, departments, department)].sort(
     (a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'pl') || a.name.localeCompare(b.name, 'pl'),
   )
   return (
@@ -47,6 +54,11 @@ export function CatalogPicker({
       aria-label="Pozycja z cennika"
       className={className}
       contentClassName="w-[min(28rem,calc(100vw-2rem))]"
+      header={
+        departments.length ? (
+          <DepartmentChips className="border-b px-2 py-2" departments={departments} products={products} value={department} onChange={setDepartment} />
+        ) : undefined
+      }
       onChange={v => {
         const p = products.find(x => x.id === v)
         if (p) onPick(p)

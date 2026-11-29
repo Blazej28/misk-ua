@@ -127,6 +127,10 @@ export interface CatalogProduct {
   /** Robocizna zaproponowana przez AI, do zatwierdzenia (pokazywana na czerwono) */
   cost_labor_proposal?: boolean | null
   cost_labor_note?: string | null
+  /** Dział cennika (np. „Sucha zabudowa”); NULL = „Inne” albo jeszcze nie dobrany */
+  department_id?: string | null
+  /** Dział dobrało AI (do sprawdzenia) */
+  department_ai?: boolean | null
 }
 
 /** Jednostki proponowane w cenniku (można wpisać własną). */

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ClipboardPaste, FileSignature, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { Check, ClipboardPaste, FileSignature, Layers, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -25,12 +25,16 @@ import { calcCosting, catalogPrice, hasCatalogCosts, type OfferCosting } from '@
 import { kitCost, type CostingKit, type CostingMaterial } from '@/lib/invoicing/materials'
 import { PriceListTabs, ProposalBadge } from '@/components/invoicing/price-list-tabs'
 import { cn } from '@/lib/utils'
+import { DepartmentChips, useProductDepartments } from '@/components/invoicing/product-departments'
+import { DepartmentsDialog } from '@/components/invoicing/departments-dialog'
+import { ALL_DEPARTMENTS, inDepartment } from '@/lib/invoicing/product-departments'
 
 const NO_CATEGORY = 'Bez kategorii'
 
 const EMPTY = {
   name: '',
   category: '',
+  department_id: '',
   description: '',
   kind: 'service' as 'product' | 'service',
   unit: 'm²',
@@ -58,6 +62,14 @@ export default function PriceListPage() {
   const [products, setProducts] = useState<CatalogProduct[] | null>(null)
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<string | null>(null)
+  // Działy cennika (poziom nad kategorią); pusta lista = firma ich nie używa
+  const depts = useProductDepartments(companyId)
+  const departments = depts.departments
+  const [dept, setDept] = useState<string>(ALL_DEPARTMENTS)
+  const [deptOnlyAi, setDeptOnlyAi] = useState(false)
+  const [deptDialog, setDeptDialog] = useState(false)
+  const [deptAiBusy, setDeptAiBusy] = useState(false)
+  const deptName = useMemo(() => new Map(departments.map(d => [d.id, d.name])), [departments])
   const [showInactive, setShowInactive] = useState(false)
   const [open, setOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
@@ -147,9 +159,10 @@ export default function PriceListPage() {
   )
 
   const groups = useMemo(() => {
-    const shown = (products ?? []).filter(
+    const shown = inDepartment(products ?? [], departments, dept).filter(
       p =>
         (showInactive || p.active) &&
+        (!deptOnlyAi || p.department_ai) &&
         (!cat || (p.category?.trim() || NO_CATEGORY) === cat) &&
         matchesSearch([p.name, p.category, p.description, p.unit], q),
     )
@@ -161,11 +174,11 @@ export default function PriceListPage() {
     return [...map.entries()]
       .sort(([a], [b]) => (a === NO_CATEGORY ? 1 : b === NO_CATEGORY ? -1 : a.localeCompare(b, 'pl')))
       .map(([name, items]) => ({ name, items: items.sort((a, b) => a.name.localeCompare(b.name, 'pl')) }))
-  }, [products, q, cat, showInactive])
+  }, [products, q, cat, showInactive, departments, dept, deptOnlyAi])
 
   const startNew = () => {
     setEditId(null)
-    setForm({ ...EMPTY, category: cat && cat !== NO_CATEGORY ? cat : '' })
+    setForm({ ...EMPTY, category: cat && cat !== NO_CATEGORY ? cat : '', department_id: dept !== ALL_DEPARTMENTS ? dept : '' })
     setOpen(true)
   }
   const startEdit = (p: CatalogProduct) => {
@@ -173,6 +186,7 @@ export default function PriceListPage() {
     setForm({
       name: p.name,
       category: p.category ?? '',
+      department_id: p.department_id ?? '',
       description: p.description ?? '',
       kind: p.kind,
       unit: p.unit,
@@ -203,7 +217,10 @@ export default function PriceListPage() {
         ...(kit_id || editId ? { kit_id: kit_id || null } : {}),
         ...(cost_labor_proposal || editId ? { cost_labor_proposal, cost_labor_note: cost_labor_proposal ? cost_labor_note : null } : {}),
       }
-      const payload = costing ? { ...plain, ...costs, ...(formPrice !== null ? { net_price: String(formPrice) } : {}) } : plain
+      const { department_id, ...rest } = plain
+      // Dział wysyłamy tylko w firmach z działami (pusty = AI dobierze po zapisie)
+      const base = departments.length ? { ...rest, department_id: department_id || null } : rest
+      const payload = costing ? { ...base, ...costs, ...(formPrice !== null ? { net_price: String(formPrice) } : {}) } : base
       if (editId) {
         await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) })
       } else {
@@ -267,8 +284,35 @@ export default function PriceListPage() {
   if (!companyId) return <p className="p-6 text-muted-foreground">Wybierz firmę.</p>
 
   const total = (products ?? []).filter(p => showInactive || p.active).length
+  const editingProduct = editId ? products?.find(x => x.id === editId) : undefined
+  const editingAiDept = !!editingProduct?.department_ai && !!form.department_id && form.department_id === editingProduct.department_id
   const noLabor = (products ?? []).filter(p => p.active && (p.cost_labor === null || p.cost_labor === undefined)).length
   const laborProposals = (products ?? []).filter(p => p.cost_labor_proposal).length
+  const deptAiCount = (products ?? []).filter(p => p.department_ai).length
+  const deptMissing = departments.length ? (products ?? []).filter(p => !p.department_id && !p.department_ai).length : 0
+  const confirmDepartment = async (p: CatalogProduct) => {
+    try {
+      await api(`/api/invoicing/products/${p.id}`, { method: 'PATCH', body: JSON.stringify({ department_id: p.department_id ?? null }) })
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const classifyDepartments = async () => {
+    setDeptAiBusy(true)
+    try {
+      const r = await api<{ assigned: number; checked: number }>('/api/invoicing/product-departments/classify', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId }),
+      })
+      toast.success(r.assigned ? `AI przypisało dział ${r.assigned} poz. (do sprawdzenia)` : 'AI nie znalazło pasujących działów')
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDeptAiBusy(false)
+    }
+  }
   const approveLabor = async (p: CatalogProduct) => {
     try {
       // Propozycja robocizny (AI / norma zestawu) przelicza cenę ze wzoru. Inne oznaczenia „do sprawdzenia”
@@ -313,6 +357,42 @@ export default function PriceListPage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" placeholder="Szukaj usługi, np. „glazura”, „malow”, „łazien”…" value={q} onChange={e => setQ(e.target.value)} />
         </div>
+        {(departments.length > 0 || depts.canManage) && (
+          <div className="space-y-2">
+            <div className="flex items-start gap-2">
+              <DepartmentChips
+                className="min-w-0 flex-1 pb-1 sm:flex-wrap"
+                departments={departments}
+                products={(products ?? []).filter(p => showInactive || p.active)}
+                value={dept}
+                onChange={v => {
+                  setDept(v)
+                  setCat(null)
+                }}
+              />
+              {depts.canManage && (
+                <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={() => setDeptDialog(true)}>
+                  <Layers className="mr-1.5 h-4 w-4" /> {departments.length ? 'Działy' : 'Dodaj działy'}
+                </Button>
+              )}
+            </div>
+            {(deptAiCount > 0 || deptMissing > 0) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {deptAiCount > 0 && (
+                  <label className="flex items-center gap-1.5 text-red-700 dark:text-red-300">
+                    <Checkbox checked={deptOnlyAi} onCheckedChange={v => setDeptOnlyAi(!!v)} /> Dział od AI do sprawdzenia: {deptAiCount} poz.
+                  </label>
+                )}
+                {deptMissing > 0 && (
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={deptAiBusy} onClick={classifyDepartments}>
+                    {deptAiBusy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />} AI: dobierz dział ({deptMissing} poz. bez
+                    działu)
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {categories.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             <Badge variant={cat === null ? 'default' : 'outline'} className="cursor-pointer" onClick={() => setCat(null)}>
@@ -397,7 +477,16 @@ export default function PriceListPage() {
                 <h2 className="font-semibold">{g.name}</h2>
                 <span className="text-xs text-muted-foreground">{g.items.length} poz.</span>
               </div>
-              <PriceRows items={g.items} costing={costing} kits={kitById} onEdit={startEdit} onRemove={remove} onApproveLabor={approveLabor} />
+              <PriceRows
+                items={g.items}
+                costing={costing}
+                kits={kitById}
+                onEdit={startEdit}
+                onRemove={remove}
+                onApproveLabor={approveLabor}
+                departmentName={deptName}
+                onConfirmDepartment={confirmDepartment}
+              />
             </CardContent>
           </Card>
         ))
@@ -414,6 +503,19 @@ export default function PriceListPage() {
         ))}
       </datalist>
 
+      {depts.canManage && (
+        <DepartmentsDialog
+          open={deptDialog}
+          onOpenChange={setDeptDialog}
+          companyId={companyId}
+          departments={departments}
+          onChange={d => {
+            depts.setDepartments(d)
+            load()
+          }}
+        />
+      )}
+
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -424,6 +526,27 @@ export default function PriceListPage() {
               <Label>Nazwa</Label>
               <Input autoFocus value={form.name} placeholder="np. Układanie płytek ściennych" onChange={e => setForm({ ...form, name: e.target.value })} />
             </div>
+            {departments.length > 0 && (
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-2">
+                  Dział
+                  {editingAiDept && <ProposalBadge label="dobrane przez AI, sprawdź" />}
+                </Label>
+                <Select value={form.department_id || 'auto'} onValueChange={v => setForm({ ...form, department_id: v === 'auto' ? '' : v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">AI dobierze po zapisie</SelectItem>
+                    {departments.map(d => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Kategoria</Label>
@@ -620,6 +743,8 @@ function PriceRows({
   onEdit,
   onRemove,
   onApproveLabor,
+  departmentName,
+  onConfirmDepartment,
 }: {
   items: CatalogProduct[]
   costing: OfferCosting | null
@@ -627,6 +752,8 @@ function PriceRows({
   onEdit: (p: CatalogProduct) => void
   onRemove: (p: CatalogProduct) => void
   onApproveLabor: (p: CatalogProduct) => void
+  departmentName: Map<string, string>
+  onConfirmDepartment: (p: CatalogProduct) => void
 }) {
   const cols = costing
     ? 'lg:grid-cols-[minmax(0,1fr)_2.75rem_4.5rem_4.5rem_4.5rem_4.5rem_6rem_2.75rem_5rem_4.5rem]'
@@ -669,6 +796,18 @@ function PriceRows({
             </button>
           </div>
         )
+        const aiDept = p.department_ai && p.department_id ? departmentName.get(p.department_id) : null
+        const deptFlag = aiDept && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <ProposalBadge label={`dział od AI: ${aiDept}, sprawdź`} />
+            <button type="button" className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline" onClick={() => onConfirmDepartment(p)}>
+              <Check className="h-3 w-3" /> zatwierdź
+            </button>
+            <button type="button" className="text-[11px] text-muted-foreground hover:underline" onClick={() => onEdit(p)}>
+              zmień
+            </button>
+          </div>
+        )
         const actions = (
           <div className="flex justify-end">
             <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => onEdit(p)}>
@@ -687,6 +826,7 @@ function PriceRows({
                 <div className="break-words font-medium leading-snug">{p.name}</div>
                 {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
                 {laborFlag}
+                {deptFlag}
               </div>
               <div className="text-muted-foreground">{p.unit}</div>
               {costing && (
@@ -713,6 +853,7 @@ function PriceRows({
                   <div className="break-words font-medium leading-snug">{p.name}</div>
                   {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
                   {laborFlag}
+                  {deptFlag}
                 </div>
                 {actions}
               </div>

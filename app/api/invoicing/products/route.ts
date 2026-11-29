@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { productFromBody, withoutNewColumns } from './shared'
+import { productFromBody, withoutNewColumns, departmentBelongs } from './shared'
+import { classifyProductDepartments } from '@/lib/invoicing/product-departments-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,9 +31,12 @@ export async function POST(request: NextRequest) {
   const parsed = productFromBody(body, true)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const supabase = createServiceRoleClient()
+  if (!(await departmentBelongs(supabase, companyId!, parsed.row.department_id))) return NextResponse.json({ error: 'Nieznany dział' }, { status: 400 })
   const { data, error } = await withoutNewColumns({ ...parsed.row, company_id: companyId }, row =>
     supabase.from('invoice_products').insert(row).select().single(),
   )
   if (error) return dbError(error.message)
+  // Bez wybranego działu: AI dobierze go po zapisie (tylko w firmach z działami)
+  if (data && !data.department_id) after(() => classifyProductDepartments(companyId!, { productIds: [data.id], userId: g.user.id }).catch(() => undefined))
   return NextResponse.json({ product: data })
 }

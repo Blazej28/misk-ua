@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { productFromBody, withoutNewColumns } from '../shared'
+import { productFromBody, withoutNewColumns, departmentBelongs } from '../shared'
+import { classifyProductDepartments } from '@/lib/invoicing/product-departments-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,10 +23,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const parsed = productFromBody(body, false)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const supabase = createServiceRoleClient()
+  if (!(await departmentBelongs(supabase, row.company_id, parsed.row.department_id))) return NextResponse.json({ error: 'Nieznany dział' }, { status: 400 })
   const { data, error } = await withoutNewColumns({ ...parsed.row, updated_at: new Date().toISOString() }, row =>
     supabase.from('invoice_products').update(row).eq('id', id).select().single(),
   )
   if (error) return dbError(error.message)
+  if (data && 'department_id' in parsed.row && !data.department_id) {
+    after(() => classifyProductDepartments(row.company_id, { productIds: [data.id], userId: g.user.id }).catch(() => undefined))
+  }
   return NextResponse.json({ product: data })
 }
 

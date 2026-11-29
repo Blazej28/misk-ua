@@ -1,3 +1,4 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isVatRateCode } from '@/lib/invoicing/vat'
 import { num } from '@/lib/invoicing/calc'
 
@@ -54,6 +55,13 @@ export function productFromBody(
     if (k !== null && k !== '' && (typeof k !== 'string' || !/^[0-9a-f-]{36}$/i.test(k))) return { error: 'Nieznany zestaw materiałów' }
     row.kit_id = k || null
   }
+  // Dział cennika (093): ręczny wybór zdejmuje znacznik „dobrane przez AI”; pusty = AI dobierze sam
+  if ('department_id' in body) {
+    const d = body.department_id
+    if (d !== null && d !== '' && (typeof d !== 'string' || !/^[0-9a-f-]{36}$/i.test(d))) return { error: 'Nieznany dział' }
+    row.department_id = d || null
+    row.department_ai = false
+  }
   if ('cost_labor_proposal' in body) row.cost_labor_proposal = !!body.cost_labor_proposal
   if ('cost_labor_note' in body) row.cost_labor_note = str(body.cost_labor_note)?.slice(0, 1000) ?? null
   return { row }
@@ -68,6 +76,11 @@ export async function withoutNewColumns<T extends { error: { message: string } |
   run: (row: Record<string, unknown>) => PromiseLike<T>,
 ): Promise<T> {
   const r = await run(row)
+  if (r.error && /department_/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
+    // Baza przed migracją 093 (działy): zapis bez działu
+    const { department_id: _di, department_ai: _da, ...without093 } = row
+    return withoutNewColumns(without093, run)
+  }
   if (r.error && /(category|description|cost_|kit_id)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
     const { kit_id: _k, cost_labor_proposal: _p, cost_labor_note: _n, ...without077 } = row
     // Najpierw bez kolumn z 077 (zestawy, propozycje robocizny); gdy dalej błąd, bez kolumn z 061/076
@@ -77,4 +90,15 @@ export async function withoutNewColumns<T extends { error: { message: string } |
     return run(rest)
   }
   return r
+}
+
+/** Dział musi należeć do tej samej firmy co pozycja. */
+export async function departmentBelongs(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  companyId: string,
+  departmentId: unknown,
+): Promise<boolean> {
+  if (!departmentId) return true
+  const { data } = await supabase.from('product_departments').select('id').eq('id', departmentId).eq('company_id', companyId).maybeSingle()
+  return !!data
 }
