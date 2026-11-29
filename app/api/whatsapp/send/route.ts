@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
   }
   try {
-    const { to, message, mediaUrl } = await request.json()
+    const { to, message, mediaUrl, template } = await request.json()
     
     if (!to || !message) {
       return NextResponse.json(
@@ -57,6 +57,8 @@ export async function POST(request: NextRequest) {
         companyName: last?.company_name ?? null,
         userName: last?.user_name ?? null,
         senderLabel: last?.company_name ? `Twojej księgowej (${last.company_name})` : 'Twojej księgowej',
+        // „mamy odpowiedź na Twoje pytanie” zamiast „masz wiadomość”, gdy to odpowiedź na pytanie tej osoby
+        template: template === 'adminAnswer' ? 'adminAnswer' : 'waiting',
       })
       if (!q.ok && !q.queued) return NextResponse.json({ error: q.error }, { status: 502 })
       return NextResponse.json({
