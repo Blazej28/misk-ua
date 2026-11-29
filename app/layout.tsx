@@ -7,6 +7,7 @@ import { ThemeVariantProvider } from '@/components/theme-variant-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { LanguageProvider } from '@/components/language-provider'
 import { PublicBackButton } from '@/components/pwa/back-button'
+import { InstallPromptCatcher } from '@/components/pwa/install-prompt-catcher'
 import './globals.css'
 
 const inter = Inter({ 
@@ -42,6 +43,7 @@ export default function RootLayout({
               <LanguageProvider>
                 {children}
                 <PublicBackButton />
+                <InstallPromptCatcher />
                 <Toaster richColors position="top-right" />
               </LanguageProvider>
             </ThemeProvider>

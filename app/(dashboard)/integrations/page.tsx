@@ -8,6 +8,7 @@ import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle,
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
+import { InstallAppCard } from '@/components/pwa/install-app-card'
 
 type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon'
 
@@ -171,6 +172,7 @@ export default function IntegrationsPage() {
             </Card>
           )
         })}
+        <InstallAppCard />
       </div>
 
       {/* Info Section */}
