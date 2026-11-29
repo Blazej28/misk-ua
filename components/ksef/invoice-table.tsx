@@ -12,11 +12,14 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed } from 'lucide-react'
+import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Fragment, useMemo, useState } from 'react'
@@ -138,6 +141,9 @@ export function InvoiceTable({
   const cols = 8 + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const canSplit = showProject && !!onSplit && !!onCreateProject
+  // „Zapłać”: faktury zakupu (dane do przelewu; później zlecenie przelewu z banku)
+  const canPay = fixedSubjectType === 'Subject2' && !!onTogglePaid
+  const [payInvoice, setPayInvoice] = useState<KsefImportedInvoice | null>(null)
   // Faktury „KILKA” z zwiniętą listą pozycji
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const toggleLines = (id: string) =>
@@ -375,26 +381,47 @@ export function InvoiceTable({
         <TableCell>{getStatusBadge(invoice.status)}</TableCell>
       )}
       <TableCell onClick={(e) => e.stopPropagation()}>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Button variant="ghost" size="icon" className="h-8 w-8 data-[state=open]:bg-accent" aria-label="Akcje faktury" title="Akcje faktury">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{invoice.invoice_number}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => onRowClick(invoice)}>
+              <Eye className="mr-2 h-4 w-4" />
+              Podgląd
+            </DropdownMenuItem>
+            {canPay && invoice.payment_status !== 'paid' && (
+              <DropdownMenuItem onSelect={() => setPayInvoice(invoice)}>
+                <Landmark className="mr-2 h-4 w-4" />
+                Zapłać
+              </DropdownMenuItem>
+            )}
+            {onTogglePaid && (
+              <DropdownMenuItem onSelect={() => onTogglePaid(invoice)}>
+                {invoice.payment_status === 'paid' ? <CircleDashed className="mr-2 h-4 w-4" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                {invoice.payment_status === 'paid' ? 'Oznacz jako niezapłaconą' : 'Oznacz jako zapłaconą'}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <a href={`/api/ksef/inbox/${invoice.id}/xml?download=1`}>
                 <Download className="mr-2 h-4 w-4" />
                 Pobierz XML
               </a>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
-              className="text-destructive"
-              onClick={() => handleDelete(invoice.id)}
+              variant="destructive"
+              onSelect={() => {
+                if (window.confirm(`Usunąć fakturę ${invoice.invoice_number} z listy? W KSeF zostaje bez zmian, można ją pobrać ponownie.`)) void handleDelete(invoice.id)
+              }}
               disabled={deletingId === invoice.id}
             >
               <Trash2 className="mr-2 h-4 w-4" />
-              {deletingId === invoice.id ? 'Usuwanie...' : 'Usuń'}
+              {deletingId === invoice.id ? 'Usuwanie...' : 'Usuń z listy'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -480,6 +507,14 @@ export function InvoiceTable({
           )}
         </TableBody>
       </Table>
+      {payInvoice && (
+        <PurchasePayDialog
+          invoice={payInvoice}
+          open
+          onOpenChange={o => !o && setPayInvoice(null)}
+          onMarkPaid={onTogglePaid ? () => onTogglePaid(payInvoice) : undefined}
+        />
+      )}
     </div>
   )
 }

@@ -114,8 +114,8 @@ export function SalesInvoiceRowMenu({
             variant="ghost"
             size="icon"
             className="h-8 w-8 text-muted-foreground hover:text-foreground data-[state=open]:bg-accent"
-            aria-label="Więcej akcji"
-            title="Więcej akcji"
+            aria-label="Akcje faktury"
+            title="Akcje faktury: korekta, PDF, e-mail, zapłata, KSeF…"
           >
             <MoreHorizontal className="h-4 w-4" />
           </Button>

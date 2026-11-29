@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CloudUpload, FilePen, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings } from 'lucide-react'
+import { CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
-import { SalesInvoiceRowMenu, correctable, correctionHref } from './sales-invoice-row-menu'
+import { SalesInvoiceRowMenu } from './sales-invoice-row-menu'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -371,7 +371,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 {projectsOn && <TableHead>Projekt</TableHead>}
                 <TableHead>Płatność</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-20" />
+                <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -501,13 +501,6 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       )}
                     </TableCell>
                     <TableCell onClick={stop} className="whitespace-nowrap text-right">
-                      {correctable(r) && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" asChild>
-                          <Link href={correctionHref(r)} onClick={stop} aria-label="Wystaw korektę" title="Wystaw korektę">
-                            <FilePen className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                      )}
                       <SalesInvoiceRowMenu
                         row={r}
                         href={href}
