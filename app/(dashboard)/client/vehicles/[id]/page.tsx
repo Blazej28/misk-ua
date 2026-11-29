@@ -17,6 +17,7 @@ import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { VehicleEventDialog } from '@/components/vehicles/event-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
 import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
+import { LeasePanel, type LeaseView } from '@/components/vehicles/lease-panel'
 import { EVENT_LABEL, FUEL_LABEL, type ConsumptionPoint, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { COST_GROUP_LABEL, type CostGroup, type CostLine } from '@/lib/vehicles/costs'
 
@@ -41,6 +42,7 @@ interface Detail {
   }[]
   documents: { id: string; file_name: string | null; original_file_name: string | null; counterparty: string | null; amount: number | null; doc_date: string | null; created_at: string; file_url: string | null }[]
   invoices: { id: string; invoice_number: string | null; seller_name: string | null; gross_amount: number | null; issue_date: string | null }[]
+  leases?: LeaseView[]
   year: string
 }
 
@@ -204,6 +206,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           <TabsTrigger value="history">Historia</TabsTrigger>
           <TabsTrigger value="docs">Dokumenty ({d.documents.length + d.invoices.length + d.events.filter(e => e.receipt_url && !e.document_id && !e.ksef_invoice_id).length})</TabsTrigger>
           <TabsTrigger value="policies">Polisy ({d.policies.length})</TabsTrigger>
+          <TabsTrigger value="leasing">Leasing{d.leases?.length ? ` (${d.leases.length})` : ''}</TabsTrigger>
           <TabsTrigger value="costs">Koszty</TabsTrigger>
         </TabsList>
 
@@ -301,7 +304,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               Fakturę z KSeF przypiszesz do auta na karcie faktury, polisę w „Moje polisy”.
             </span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {(Object.keys(COST_GROUP_LABEL) as CostGroup[]).map(g => (
               <Card key={g}>
                 <CardContent className="pt-5">
@@ -344,6 +347,10 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               </Table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="leasing">
+          <LeasePanel vehicleId={v.id} fuelType={v.fuel_type} leases={d.leases ?? []} year={d.year} onChanged={load} />
         </TabsContent>
 
         <TabsContent value="policies">

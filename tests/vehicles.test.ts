@@ -79,7 +79,7 @@ describe('koszty auta', () => {
       documents: [],
       policies: [{ id: 'p1', start_date: '2026-03-01', policy_number: 'OC1', insurer_name: 'PZU', premium_amount: 1200 }],
     }, { from: '2026-01-01', to: '2026-12-31' })
-    expect(r.totals).toEqual({ fuel: 300, service: 0, tires: 400, insurance: 1200, other: 0 })
+    expect(r.totals).toEqual({ fuel: 300, service: 0, tires: 400, insurance: 1200, leasing: 0, other: 0 })
     expect(r.total).toBe(1900)
   })
 })

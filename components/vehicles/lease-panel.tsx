@@ -1,0 +1,212 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { toast } from 'sonner'
+import { CheckCircle2, FileSignature, FileText, Info, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { LeaseDialog } from './lease-dialog'
+import { LEASE_INVOICE_KIND_LABEL, LEASE_STATUS_LABEL, LEASE_TYPE_LABEL, type LeaseInvoiceKind, type LeaseProgress, type LeaseTax, type VehicleLease } from '@/lib/vehicles/lease'
+import type { FuelType } from '@/lib/vehicles/core'
+
+export interface LeaseView extends VehicleLease {
+  invoices: { id: string; invoice_number: string | null; issue_date: string | null; net_amount: number | string | null; gross_amount: number | string | null; payment_status: string | null; kind: LeaseInvoiceKind; number: number | null; capital: number | null; interest: number | null; description: string }[]
+  progress: LeaseProgress
+  tax: LeaseTax
+  document: { id: string; file_name: string | null; file_url: string | null } | null
+}
+
+const money = (n: number | string | null | undefined) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+const pl = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
+const STATUS_VARIANT = { planned: 'secondary', active: 'default', ending: 'destructive', ended: 'destructive', bought_out: 'secondary' } as const
+
+/** Zakładka „Leasing” w karcie auta: umowy, postęp spłaty, faktury z KSeF i wskazówki podatkowe. */
+export function LeasePanel({ vehicleId, fuelType, leases, year, onChanged }: { vehicleId: string; fuelType: FuelType; leases: LeaseView[]; year: string; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [edit, setEdit] = useState<VehicleLease | null>(null)
+  const taxYear = /^\d{4}$/.test(year) ? year : String(new Date().getFullYear())
+
+  const remove = async (l: LeaseView) => {
+    if (!window.confirm(`Usunąć umowę leasingu ${l.contract_number ?? ''} (${l.lessor_name})? Faktury zostają w systemie i przy aucie.`)) return
+    const res = await fetch(`/api/vehicles/leases/${l.id}`, { method: 'DELETE' })
+    if (res.ok) {
+      toast.success('Usunięto umowę')
+      onChanged()
+    } else toast.error('Nie usunięto umowy')
+  }
+  const boughtOut = async (l: LeaseView) => {
+    const today = new Date().toISOString().slice(0, 10)
+    const res = await fetch(`/api/vehicles/leases/${l.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bought_out_at: today }) })
+    if (res.ok) {
+      toast.success('Oznaczono jako wykupione', { description: 'Wykup na firmę: dodaj auto do środków trwałych (amortyzacja od ceny wykupu).' })
+      onChanged()
+    } else toast.error('Nie zapisano')
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Umowa leasingu auta: raty, wykup i faktury leasingowe z KSeF w jednym miejscu.</p>
+        <Button size="sm" onClick={() => { setEdit(null); setOpen(true) }}>
+          <Plus className="mr-2 h-4 w-4" /> Dodaj leasing
+        </Button>
+      </div>
+
+      {leases.length === 0 && (
+        <Card>
+          <CardContent className="space-y-2 py-8 text-center text-sm text-muted-foreground">
+            <FileSignature className="mx-auto h-8 w-8" />
+            <p>To auto nie ma jeszcze umowy leasingu.</p>
+            <p>Dodaj umowę, a faktury od leasingodawcy z KSeF przypną się do auta same.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {leases.map(l => {
+        const p = l.progress
+        const pct = l.installments_count && p.currentInstallment !== null ? Math.round((p.currentInstallment / l.installments_count) * 100) : null
+        const t = l.tax
+        return (
+          <Card key={l.id}>
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <CardTitle className="space-y-1 text-base">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FileSignature className="h-4 w-4" />
+                    {l.lessor_name}
+                    {l.contract_number && <span className="font-normal text-muted-foreground">umowa {l.contract_number}</span>}
+                    <Badge variant={STATUS_VARIANT[p.status]}>{LEASE_STATUS_LABEL[p.status]}</Badge>
+                  </div>
+                  <div className="text-xs font-normal text-muted-foreground">
+                    Leasing {LEASE_TYPE_LABEL[l.lease_type].toLowerCase()} · {pl(l.start_date)} – {pl(p.endDate)}
+                    {p.status !== 'bought_out' && p.daysToEnd !== null && p.daysToEnd >= 0 ? ` (za ${p.daysToEnd} dni)` : ''}
+                    {l.bought_out_at ? ` · wykupione ${pl(l.bought_out_at)}` : ''}
+                  </div>
+                </CardTitle>
+                <div className="flex flex-wrap gap-1">
+                  {!l.bought_out_at && (p.status === 'ending' || p.status === 'ended') && (
+                    <Button variant="outline" size="sm" onClick={() => boughtOut(l)}>
+                      <CheckCircle2 className="mr-1 h-4 w-4" /> Wykupione
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Edytuj" onClick={() => { setEdit(l); setOpen(true) }}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Usuń" onClick={() => remove(l)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <div className="text-xs text-muted-foreground">Rata netto</div>
+                  <div className="font-semibold">{money(l.installment_net)} zł</div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted-foreground">Raty</div>
+                  <div className="font-semibold">
+                    {p.currentInstallment ?? '—'} z {l.installments_count ?? '—'}
+                    {p.installmentsLeft !== null && p.status !== 'bought_out' ? <span className="font-normal text-muted-foreground"> (zostało {p.installmentsLeft})</span> : null}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted-foreground">Wykup netto</div>
+                  <div className="font-semibold">{money(l.buyout_net)} zł</div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted-foreground">Zostało do zapłaty netto</div>
+                  <div className="font-semibold">{p.remainingNet !== null ? `${money(p.remainingNet)} zł` : '—'}</div>
+                  {p.totalNet !== null && <div className="text-xs text-muted-foreground">cała umowa {money(p.totalNet)} zł</div>}
+                </div>
+              </div>
+              {pct !== null && <Progress value={pct} className="h-2" />}
+
+              <div className="flex flex-wrap gap-3">
+                {l.document?.file_url ? (
+                  <a href={l.document.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                    <FileText className="h-3.5 w-3.5" /> Umowa leasingu
+                  </a>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Brak pliku umowy (dodasz w „Edytuj”)</span>
+                )}
+                {p.invoiced.unpaid > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">Niezapłacone faktury: {p.invoiced.unpaid}</span>}
+              </div>
+
+              <div className="space-y-2 rounded-md bg-muted/50 p-3">
+                <div className="flex items-center gap-1 font-medium">
+                  <Info className="h-4 w-4" /> Podatki
+                </div>
+                {l.lease_type === 'operating' && (t.year.capital > 0 || t.year.interest > 0 || t.year.other > 0) && (
+                  <p>
+                    Faktury z {taxYear}: kapitał {money(t.year.capital)} zł, odsetki {money(t.year.interest)} zł{t.year.other ? `, inne opłaty ${money(t.year.other)} zł` : ''}.
+                    {t.year.deductible !== null ? (
+                      <>
+                        {' '}
+                        W kosztach ok. <span className="font-semibold">{money(t.year.deductible)} zł netto</span>.
+                      </>
+                    ) : null}
+                  </p>
+                )}
+                <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                  {t.hints.map(h => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Faktura</TableHead>
+                      <TableHead>Rodzaj</TableHead>
+                      <TableHead className="text-right">Netto</TableHead>
+                      <TableHead className="text-right">Kapitał / odsetki</TableHead>
+                      <TableHead>Płatność</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {l.invoices.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
+                          Brak przypiętych faktur. Wpisz numer umowy albo NIP leasingodawcy, a faktury z KSeF przypną się same.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {l.invoices.map(i => (
+                      <TableRow key={i.id}>
+                        <TableCell className="whitespace-nowrap">{pl(i.issue_date)}</TableCell>
+                        <TableCell>
+                          <Link href={`/ksef/${i.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                            <Receipt className="h-3.5 w-3.5" /> {i.invoice_number}
+                          </Link>
+                          {i.description && <div className="max-w-[18rem] truncate text-xs text-muted-foreground">{i.description}</div>}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {LEASE_INVOICE_KIND_LABEL[i.kind]}
+                          {i.number !== null ? ` ${i.number}` : ''}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{money(i.net_amount)} zł</TableCell>
+                        <TableCell className="whitespace-nowrap text-right text-muted-foreground">{i.capital !== null ? `${money(i.capital)} / ${money(i.interest)}` : '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap">{i.payment_status === 'paid' ? <Badge variant="secondary">zapłacona</Badge> : <Badge variant="outline">do zapłaty</Badge>}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        )
+      })}
+
+      <LeaseDialog open={open} onOpenChange={setOpen} vehicleId={vehicleId} fuelType={fuelType} lease={edit} onSaved={onChanged} />
+    </div>
+  )
+}

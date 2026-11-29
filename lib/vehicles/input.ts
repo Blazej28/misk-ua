@@ -97,3 +97,53 @@ export function cleanEventInput(b: Record<string, unknown>, partial: boolean): {
   }
   return { fields: out }
 }
+
+/** Czyszczenie umowy leasingu z formularza (moduł Pojazdy → Leasing). */
+export function cleanLeaseInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
+  const out: Record<string, unknown> = {}
+  const has = (k: string) => !partial || k in b
+  if (has('lessor_name')) {
+    const n = text(b.lessor_name, 200)
+    if (!n) return { fields: out, error: 'Wpisz leasingodawcę (np. PKO Leasing)' }
+    out.lessor_name = n
+  }
+  if (has('lessor_nip')) {
+    const nip = String(b.lessor_nip ?? '').replace(/\D/g, '')
+    if (nip && nip.length !== 10) return { fields: out, error: 'NIP leasingodawcy ma 10 cyfr' }
+    out.lessor_nip = nip || null
+  }
+  if (has('contract_number')) out.contract_number = text(b.contract_number, 100)
+  if (has('notes')) out.notes = text(b.notes, 2000)
+  const enums: [string, readonly string[], string][] = [
+    ['lease_type', ['operating', 'financial'], 'operating'],
+    ['vat_deduction', ['100', '50'], '50'],
+    ['car_category', ['passenger', 'truck'], 'passenger'],
+    ['emission', ['electric', 'low', 'other'], 'other'],
+  ]
+  for (const [k, allowed, def] of enums) {
+    if (!has(k)) continue
+    const v = String(b[k] ?? def)
+    if (!allowed.includes(v)) return { fields: out, error: 'Zła wartość pola' }
+    out[k] = v
+  }
+  for (const k of ['start_date', 'end_date', 'bought_out_at'] as const) {
+    if (!has(k)) continue
+    const v = date(b[k])
+    if (v === undefined) return { fields: out, error: 'Zła data' }
+    out[k] = v
+  }
+  if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date)) return { fields: out, error: 'Koniec umowy jest przed jej początkiem' }
+  if (has('installments_count')) {
+    const v = int(b.installments_count, 1, 240)
+    if (v === undefined) return { fields: out, error: 'Liczba rat: 1–240' }
+    out.installments_count = v
+  }
+  for (const k of ['installment_net', 'initial_payment_net', 'buyout_net', 'vehicle_value_net'] as const) {
+    if (!has(k)) continue
+    const v = dec(b[k], 0, 100_000_000)
+    if (v === undefined) return { fields: out, error: 'Zła kwota' }
+    out[k] = v
+  }
+  if ('document_id' in b) out.document_id = typeof b.document_id === 'string' && /^[0-9a-f-]{36}$/i.test(b.document_id) ? b.document_id : null
+  return { fields: out }
+}

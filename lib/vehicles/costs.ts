@@ -2,12 +2,13 @@ import type { EventKind } from './core'
 
 /** Koszty auta: zdarzenia (tankowania, serwisy), faktury z KSeF, dokumenty i polisy przypisane do auta — bez liczenia dwa razy. */
 
-export type CostGroup = 'fuel' | 'service' | 'tires' | 'insurance' | 'other'
+export type CostGroup = 'fuel' | 'service' | 'tires' | 'insurance' | 'leasing' | 'other'
 export const COST_GROUP_LABEL: Record<CostGroup, string> = {
   fuel: 'Paliwo',
   service: 'Serwis, olej, przeglądy',
   tires: 'Opony',
   insurance: 'Polisy',
+  leasing: 'Leasing',
   other: 'Inne faktury i dokumenty',
 }
 
@@ -25,12 +26,14 @@ export interface CostLine {
 const groupOfKind = (k: EventKind): CostGroup => (k === 'fuel' ? 'fuel' : k === 'tires' ? 'tires' : k === 'other' ? 'other' : 'service')
 
 const FUEL_WORDS = /orlen|bp |shell|circle ?k|moya|amic|lotos|stacja|paliw|diesel|benzyn|lpg/i
+const LEASING_WORDS = /leasing|lease|masterlease|prime car management/i
 const TIRE_WORDS = /opon|wulkaniz|tire/i
 const SERVICE_WORDS = /serwis|warsztat|mechani|olej|przegl|stacja kontroli|skp|naprawa|części|auto ?części/i
 
 /** Grupa kosztu faktury / dokumentu bez zdarzenia — po nazwie sprzedawcy. */
 export function guessGroup(text: string | null | undefined): CostGroup {
   const t = text ?? ''
+  if (LEASING_WORDS.test(t)) return 'leasing'
   if (TIRE_WORDS.test(t)) return 'tires'
   if (FUEL_WORDS.test(t)) return 'fuel'
   if (SERVICE_WORDS.test(t)) return 'service'
@@ -42,6 +45,8 @@ export interface CostInputs {
   ksef: { id: string; issue_date: string | null; seller_name: string | null; invoice_number: string | null; gross_amount: number | string | null; currency: string | null }[]
   documents: { id: string; doc_date: string | null; created_at: string; file_name: string | null; counterparty: string | null; amount: number | string | null; currency: string | null }[]
   policies: { id: string; start_date: string; policy_number: string; insurer_name: string | null; premium_amount: number | string | null }[]
+  /** Faktury przypięte do umowy leasingu auta (grupa „Leasing”). */
+  leaseInvoiceIds?: Set<string>
 }
 
 const n = (v: number | string | null | undefined) => {
@@ -70,7 +75,7 @@ export function vehicleCosts(i: CostInputs, range?: { from: string; to: string }
     // Faktura powiązana ze zdarzeniem z kwotą jest już policzona w zdarzeniu
     const ev = linkedKsef.get(k.id)
     if (amount === null || !inRange(date) || (ev && n(ev.amount) !== null && ev.status !== 'draft')) continue
-    lines.push({ id: k.id, source: 'ksef', group: ev ? groupOfKind(ev.kind) : guessGroup(k.seller_name), date, title: [k.seller_name, k.invoice_number].filter(Boolean).join(' · '), amount, currency: k.currency ?? 'PLN', href: `/ksef/${k.id}` })
+    lines.push({ id: k.id, source: 'ksef', group: i.leaseInvoiceIds?.has(k.id) ? 'leasing' : ev ? groupOfKind(ev.kind) : guessGroup(k.seller_name), date, title: [k.seller_name, k.invoice_number].filter(Boolean).join(' · '), amount, currency: k.currency ?? 'PLN', href: `/ksef/${k.id}` })
   }
   for (const d of i.documents) {
     const amount = n(d.amount)
@@ -85,7 +90,7 @@ export function vehicleCosts(i: CostInputs, range?: { from: string; to: string }
     lines.push({ id: p.id, source: 'policy', group: 'insurance', date: p.start_date, title: `Polisa ${p.policy_number}${p.insurer_name ? ` (${p.insurer_name})` : ''}`, amount, currency: 'PLN', href: '/client/insurance' })
   }
   lines.sort((a, b) => b.date.localeCompare(a.date))
-  const totals: Record<CostGroup, number> = { fuel: 0, service: 0, tires: 0, insurance: 0, other: 0 }
+  const totals: Record<CostGroup, number> = { fuel: 0, service: 0, tires: 0, insurance: 0, leasing: 0, other: 0 }
   for (const l of lines) if (l.currency === 'PLN') totals[l.group] = Math.round((totals[l.group] + l.amount) * 100) / 100
   const total = Math.round(Object.values(totals).reduce((s, x) => s + x, 0) * 100) / 100
   return { lines, totals, total }

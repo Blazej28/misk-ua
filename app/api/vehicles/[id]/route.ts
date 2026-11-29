@@ -4,6 +4,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanVehicleInput } from '@/lib/vehicles/input'
 import { consumption, inspectionState, lastOdometer, oilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { vehicleCosts } from '@/lib/vehicles/costs'
+import { leasesForVehicle } from '@/lib/vehicles/lease-server'
 import { todayInPoland } from '@/lib/insurance/reminders'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -16,12 +17,13 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   const supabase = createServiceRoleClient()
   const yearParam = new URL(request.url).searchParams.get('year') ?? todayInPoland().slice(0, 4)
   const range = /^\d{4}$/.test(yearParam) ? { from: `${yearParam}-01-01`, to: `${yearParam}-12-31` } : undefined
-  const [v, evs, ks, docs, pols] = await Promise.all([
+  const [v, evs, ks, docs, pols, leases] = await Promise.all([
     supabase.from('vehicles').select('*').eq('id', id).single(),
     supabase.from('vehicle_events').select('*').eq('vehicle_id', id).order('event_date', { ascending: false }).order('created_at', { ascending: false }),
     supabase.from('ksef_imported_invoices').select('id, issue_date, seller_name, invoice_number, gross_amount, currency').eq('vehicle_id', id).order('issue_date', { ascending: false }),
     supabase.from('documents').select('id, doc_date, created_at, file_name, original_file_name, document_type, counterparty, amount, currency, file_url').eq('vehicle_id', id).order('created_at', { ascending: false }),
     supabase.from('insurance_policies').select('id, start_date, end_date, policy_number, policy_type, insurer_name, premium_amount, document_url, document_name, payment_confirmation_url, payment_confirmation_name').order('end_date', { ascending: false }).eq('vehicle_id', id),
+    leasesForVehicle(id, yearParam).catch(() => []),
   ])
   if (v.error || !v.data) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 404 })
   const vehicle = v.data as Vehicle
@@ -34,8 +36,9 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     consumption: consumption(events),
     oil: oilStatus(vehicle, odo, today),
     inspection: inspectionState(vehicle.inspection_due_date, today),
-    costs: vehicleCosts({ events, ksef: (ks.data ?? []) as never[], documents: (docs.data ?? []) as never[], policies: (pols.data ?? []) as never[] }, range),
+    costs: vehicleCosts({ events, ksef: (ks.data ?? []) as never[], documents: (docs.data ?? []) as never[], policies: (pols.data ?? []) as never[], leaseInvoiceIds: new Set(leases.flatMap(l => l.invoices.map(i => i.id))) }, range),
     policies: pols.data ?? [],
+    leases,
     documents: docs.data ?? [],
     invoices: ks.data ?? [],
     year: range ? yearParam : 'all',
