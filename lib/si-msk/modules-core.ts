@@ -4,7 +4,7 @@ import { canView, type Permission } from '@/lib/team'
  * Moduły aplikacji, które MiSKA może odczytać narzędziem dane_modulu (WhatsApp i czat w aplikacji).
  * Każdy moduł jest dostępny tylko wtedy, gdy rola widzi go w aplikacji (te same zasady co menu i API).
  */
-export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'kaucje', 'cykliczne', 'bank'] as const
+export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank'] as const
 export type SiModule = (typeof SI_MODULES)[number]
 
 export const SI_MODULE_LABELS: Record<SiModule, string> = {
@@ -15,7 +15,8 @@ export const SI_MODULE_LABELS: Record<SiModule, string> = {
   zobowiazania: 'Zobowiązania: niezapłacone faktury zakupowe (komu, ile, termin)',
   magazyn: 'Magazyn z faktur i magazyn budowy: liczba pozycji, stany, wartość, poniżej minimum, wydania na budowy, remanenty',
   sprzedaz: 'Sprzedaż netto i brutto wg miesięcy i lat (faktury z aplikacji + KSeF), od początku danych, także dla jednego nabywcy',
-  oferty: 'Oferty dla klientów (numer, klient, kwota, status, ważność)',
+  oferty: 'Oferty dla klientów (numer, klient, kwota, status, ważność); z numerem oferty w „szukaj” także wszystkie pozycje: ilość, cena, kalkulacja z kosztów (mat. podstawowy, mat. pomocniczy, robocizna, %), zestaw materiałów, dopasowanie z zapytania',
+  zuzycie: 'Zużycie materiałów (zakładka przy cenniku): materiały z cenami (także z faktur zakupu) i zestawy dla rodzajów prac ze zużyciem na j.m.; z nich liczy się materiał pomocniczy pozycji cennika i ofert',
   kaucje: 'Kaucje gwarancyjne zatrzymane przez zamawiających (kwota, termin zwrotu)',
   cykliczne: 'Faktury cykliczne (harmonogramy, następne wystawienie)',
   bank: 'Bank: rachunki firmy, wpływy i wydatki z wyciągów, nierozliczone operacje',
@@ -28,6 +29,7 @@ export const SI_MODULE_APP_KEY: Partial<Record<SiModule, 'insurance' | 'vehicles
   projekty: 'projects',
   magazyn: 'warehouse',
   oferty: 'offers',
+  zuzycie: 'offers',
   kaucje: 'retention',
   cykliczne: 'recurring',
 }
@@ -41,7 +43,7 @@ export function siModulesFor(role: string | null, permissions: readonly Permissi
   if (canView(role, permissions, 'invoices')) out.push('naleznosci')
   if (canView(role, permissions, 'documents')) out.push('zobowiazania')
   // Te same obszary co w aplikacji: magazyn, oferty, kaucje i cykliczne są w menu Faktury i sprzedaż
-  if (canView(role, permissions, 'invoices')) out.push('magazyn', 'sprzedaz', 'oferty', 'kaucje', 'cykliczne')
+  if (canView(role, permissions, 'invoices')) out.push('magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne')
   if (canView(role, permissions, 'bank')) out.push('bank')
   return out
 }

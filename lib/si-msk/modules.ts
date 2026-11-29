@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayInPoland } from '@/lib/insurance/reminders'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { escapeData } from '@/lib/si-msk/scope'
-import { bankData, offersData, recurringData, retentionData, salesData, warehouseData } from '@/lib/si-msk/modules-extra'
+import { bankData, consumptionData, offersData, recurringData, retentionData, salesData, warehouseData } from '@/lib/si-msk/modules-extra'
 import { SI_MODULE_APP_KEY, SI_MODULE_LABELS, SI_MODULES, type SiModule } from '@/lib/si-msk/modules-core'
 
 type Row = Record<string, unknown>
@@ -152,10 +152,10 @@ export function moduleDataTool(supabase: SupabaseClient, companyId: string, allo
   return tool({
     description:
       `Odczytuje dane tej firmy z modułów aplikacji. Dostępne moduły: ${names}. ` +
-      'Użyj zawsze, gdy użytkownik pyta o polisy, auta, projekty / budowy, kto nam zalega, komu zalegamy, niezapłacone faktury, magazyn (pozycje, stany, remanent, wydania na budowy), sprzedaż netto lub za dowolny rok / nabywcę, oferty, kaucje, faktury cykliczne, bank i wyciągi – zanim powiesz, że nie masz danych.',
+      'Użyj zawsze, gdy użytkownik pyta o polisy, auta, projekty / budowy, kto nam zalega, komu zalegamy, niezapłacone faktury, magazyn (pozycje, stany, remanent, wydania na budowy), sprzedaż netto lub za dowolny rok / nabywcę, oferty i ich pozycje (podaj numer oferty w szukaj, np. OF/2/2026), zużycie materiałów / zestawy / materiał pomocniczy, kaucje, faktury cykliczne, bank i wyciągi – zanim powiesz, że nie masz danych.',
     inputSchema: z.object({
       modul: z.enum(SI_MODULES).describe('Który moduł odczytać'),
-      szukaj: z.string().max(100).optional().nullable().describe('Fragment nazwy do zawężenia (np. ubezpieczyciel, rejestracja, nazwa budowy, kontrahent, nazwa towaru w magazynie). Puste = wszystko.'),
+      szukaj: z.string().max(100).optional().nullable().describe('Fragment nazwy do zawężenia (np. ubezpieczyciel, rejestracja, nazwa budowy, kontrahent, nazwa towaru w magazynie, numer oferty, nazwa zestawu lub materiału). Puste = wszystko.'),
       tylko_aktualne: z.boolean().optional().nullable().describe('true (domyślnie) = tylko aktualne polisy / pojazdy w użyciu / projekty w toku; false = także wygasłe i rozliczone'),
     }),
     execute: async ({ modul, szukaj, tylko_aktualne }) => {
@@ -184,6 +184,8 @@ export function moduleDataTool(supabase: SupabaseClient, companyId: string, allo
             return await salesData(supabase, companyId, szukaj ?? null)
           case 'oferty':
             return await offersData(supabase, companyId, szukaj ?? null)
+          case 'zuzycie':
+            return await consumptionData(companyId, szukaj ?? null)
           case 'kaucje':
             return await retentionData(supabase, companyId, szukaj ?? null)
           case 'cykliczne':

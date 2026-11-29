@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayInPoland } from '@/lib/insurance/reminders'
 import { escapeData } from '@/lib/si-msk/scope'
 import { loadWarehouse } from '@/lib/warehouse/store'
+import { loadCostingSettings } from '@/lib/invoicing/costing-store'
+import { loadMaterialsData, materialsMissing } from '@/lib/invoicing/materials-store'
+import { formatConsumption, formatOfferDetail, type OfferDetailContext } from '@/lib/si-msk/offers-detail'
 
 /**
  * Dalsze moduły narzędzia dane_modulu: magazyn, sprzedaż netto/brutto, oferty, kaucje, faktury cykliczne, bank.
@@ -140,20 +143,53 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
 export async function offersData(sb: SupabaseClient, companyId: string, q: string | null): Promise<string> {
   const { data, error } = await sb
     .from('sales_offers')
-    .select('number, title, status, issue_date, valid_until, buyer_name, net_total, gross_total, currency, invoice_id')
+    .select('number, title, status, issue_date, valid_until, buyer_name, net_total, gross_total, currency, invoice_id, items, costing')
     .eq('company_id', companyId)
     .order('issue_date', { ascending: false })
-    .limit(500)
+    .limit(300)
   if (error) throw new Error(error.message)
-  const rows = ((data ?? []) as Row[]).filter(o => has(q, o.buyer_name, o.title, o.number))
-  if (!rows.length) return 'Brak ofert.'
+  const all = (data ?? []) as Row[]
+  const t = (q ?? '').trim().toLowerCase()
+  // Dokładny numer (OF/2/2026) wygrywa z fragmentem (OF/2 pasuje też do OF/20/…)
+  const exact = t ? all.filter(o => String(o.number ?? '').toLowerCase() === t) : []
+  const rows = exact.length ? exact : all.filter(o => has(q, o.buyer_name, o.title, o.number))
+  if (!rows.length) return t ? `Brak ofert pasujących do „${s(q)}”.` : 'Brak ofert.'
   const label: Record<string, string> = { draft: 'szkic', sent: 'wysłana', accepted: 'zaakceptowana', rejected: 'odrzucona', expired: 'wygasła' }
   const count = new Map<string, number>()
   for (const o of rows) count.set(String(o.status), (count.get(String(o.status)) ?? 0) + 1)
-  return [
+  const list = [
     `Oferty: ${rows.length} (${[...count.entries()].map(([k, v]) => `${label[k] ?? k}: ${v}`).join(', ')})`,
-    ...rows.slice(0, 40).map(o => `- ${s(o.number) || 'bez numeru'} ${s(o.title)} dla ${s(o.buyer_name) || '—'}, ${date(o.issue_date)}, ważna do ${date(o.valid_until)}, netto ${money(n(o.net_total), String(o.currency || 'PLN'))}, ${label[String(o.status)] ?? s(o.status)}${o.invoice_id ? ', zafakturowana' : ''}`),
-  ].join('\n')
+    ...rows.slice(0, 40).map(o => `- ${s(o.number) || 'bez numeru'} ${s(o.title)} dla ${s(o.buyer_name) || '—'}, ${date(o.issue_date)}, ważna do ${date(o.valid_until)}, ${Array.isArray(o.items) ? o.items.length : 0} pozycji, netto ${money(n(o.net_total), String(o.currency || 'PLN'))}, ${label[String(o.status)] ?? s(o.status)}${o.invoice_id ? ', zafakturowana' : ''}`),
+  ]
+  if (rows.length > 2) return [...list, 'Pozycje (ceny, kalkulacja, zestawy materiałów) pokażę po podaniu numeru oferty w polu szukaj, np. „OF/2/2026”.'].join('\n')
+  const ctx = await offerDetailContext(sb, companyId, rows)
+  return [...list, '', ...rows.map(o => formatOfferDetail(o, ctx))].join('\n')
+}
+
+async function offerDetailContext(sb: SupabaseClient, companyId: string, offers: Row[]): Promise<OfferDetailContext> {
+  const ids = [...new Set(offers.flatMap(o => (Array.isArray(o.items) ? (o.items as Row[]) : []).map(i => i.product_id)).filter((x): x is string => typeof x === 'string' && !!x))]
+  const [p, k] = await Promise.all([
+    ids.length
+      ? sb.from('invoice_products').select('id, name, cost_base_material, cost_aux_material, cost_labor, kit_id').eq('company_id', companyId).in('id', ids.slice(0, 300))
+      : Promise.resolve({ data: [], error: null }),
+    sb.from('costing_kits').select('id, name').eq('company_id', companyId).limit(2000),
+  ])
+  const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+  return {
+    // Starsze bazy bez kolumn kalkulacji / zestawów: pozycje i tak się pokażą, tylko bez porównania z cennikiem
+    products: new Map(((p.error ? [] : p.data ?? []) as Row[]).map(r => [String(r.id), { name: String(r.name ?? ''), cost_base_material: nn(r.cost_base_material), cost_aux_material: nn(r.cost_aux_material), cost_labor: nn(r.cost_labor), kit_id: (r.kit_id as string | null) ?? null }])),
+    kits: new Map(((k.error ? [] : k.data ?? []) as Row[]).map(r => [String(r.id), String(r.name ?? '')])),
+  }
+}
+
+export async function consumptionData(companyId: string, q: string | null): Promise<string> {
+  if (!(await loadCostingSettings(companyId))) return 'W tej firmie nie jest włączona kalkulacja cen z kosztów, więc nie ma zakładki „Zużycie materiałów”.'
+  try {
+    return formatConsumption(await loadMaterialsData(companyId), q)
+  } catch (e) {
+    if (materialsMissing((e as Error).message)) return 'Zakładka „Zużycie materiałów” nie jest jeszcze uruchomiona w bazie (administrator aplikacji musi uruchomić skrypt SQL).'
+    throw e
+  }
 }
 
 export async function retentionData(sb: SupabaseClient, companyId: string, q: string | null): Promise<string> {
