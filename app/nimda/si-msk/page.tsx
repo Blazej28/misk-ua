@@ -40,7 +40,7 @@ interface Item {
   escalated_at: string | null
   admin_reply: string | null
   admin_replied_at: string | null
-  reply_delivery: { app: boolean; email: boolean; whatsapp: 'sent' | 'window_closed' | 'failed' | null } | null
+  reply_delivery: { app: boolean; email: boolean; whatsapp: 'sent' | 'queued' | 'window_closed' | 'failed' | null } | null
   companies: { name: string } | null
   users: { name: string | null; email: string | null } | null
 }
@@ -337,6 +337,7 @@ function deliveryLabel(d: Item['reply_delivery'] | undefined): string {
   if (d.email) parts.push('e-mail')
   if (d.whatsapp === 'sent') parts.push('WhatsApp')
   if (d.whatsapp === 'window_closed') parts.push('WhatsApp niewysłany (minęły 24 h od ostatniej wiadomości klienta)')
+  if (d.whatsapp === 'queued') parts.push('WhatsApp: wysłano powiadomienie, treść dojdzie, gdy klient odpisze')
   if (d.whatsapp === 'failed') parts.push('WhatsApp: błąd wysyłki')
   return parts.join(', ') || 'nie udało się dostarczyć'
 }

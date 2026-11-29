@@ -242,3 +242,28 @@ export async function metaWabaSubscription(method: 'GET' | 'POST', wabaId = proc
   const data = await res.json().catch(() => ({}))
   return { ok: res.ok, status: res.status, data }
 }
+
+export interface MetaTemplateInfo {
+  name: string
+  status: string
+  category: string
+  language: string
+  rejected_reason?: string
+}
+
+/** Szablony konta WhatsApp Business (nazwa, status zatwierdzenia, kategoria). */
+export async function metaListTemplates(wabaId = process.env.META_WA_BUSINESS_ACCOUNT_ID): Promise<{ ok: true; templates: MetaTemplateInfo[] } | { ok: false; error: string }> {
+  if (!wabaId || !/^\d+$/.test(wabaId)) return { ok: false, error: 'Brak poprawnego META_WA_BUSINESS_ACCOUNT_ID' }
+  const res = await graph(`${wabaId}/message_templates?fields=name,status,category,language,rejected_reason&limit=200`)
+  const data = obj(await res.json().catch(() => ({})))
+  if (!res.ok) return { ok: false, error: `Meta ${res.status}: ${str(obj(data.error).message) || 'błąd'}` }
+  return { ok: true, templates: arr(data.data).map(t => obj(t) as unknown as MetaTemplateInfo) }
+}
+
+/** Zgłasza szablon do zatwierdzenia przez Meta. */
+export async function metaCreateTemplate(payload: Json, wabaId = process.env.META_WA_BUSINESS_ACCOUNT_ID): Promise<{ ok: boolean; status: number; data: unknown }> {
+  if (!wabaId || !/^\d+$/.test(wabaId)) return { ok: false, status: 400, data: { error: 'Brak poprawnego META_WA_BUSINESS_ACCOUNT_ID' } }
+  const res = await graph(`${wabaId}/message_templates`, { method: 'POST', json: payload })
+  const data = await res.json().catch(() => ({}))
+  return { ok: res.ok, status: res.status, data }
+}

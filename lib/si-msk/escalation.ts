@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { sendWhatsAppText, sessionOpen } from '@/lib/whatsapp/send'
+import { sendOrQueueWhatsApp } from '@/lib/whatsapp/send'
 import { adminReplyText } from '@/lib/si-msk/escalation-core'
 
 const baseUrl = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
@@ -24,7 +24,7 @@ export async function notifyAdminsOfQuestion(q: { question: string; companyName?
 export interface ReplyDelivery {
   app: boolean
   email: boolean
-  whatsapp: 'sent' | 'window_closed' | 'failed' | null
+  whatsapp: 'sent' | 'queued' | 'window_closed' | 'failed' | null
 }
 
 /** Odpowiedź superadmina wraca do pytającego: dzwonek w aplikacji, e-mail i WhatsApp (gdy pytał przez WhatsApp). */
@@ -59,13 +59,9 @@ export async function deliverAdminReply(row: {
     : null
 
   if (row.channel === 'whatsapp' && row.phone) {
-    if (await sessionOpen(row.phone)) {
-      const r = await sendWhatsAppText({ to: row.phone, body, companyId: row.company_id, userName: user?.name ?? null, action: 'admin_reply' })
-      delivery.whatsapp = r.ok ? 'sent' : 'failed'
-    } else {
-      // Poza 24 h okna Meta nie pozwala wysłać zwykłego tekstu – odpowiedź idzie w aplikacji i e-mailem
-      delivery.whatsapp = 'window_closed'
-    }
+    // Poza oknem 24 h idzie szablon „mamy odpowiedź na Twoje pytanie”, a treść po kliknięciu lub odpowiedzi
+    const r = await sendOrQueueWhatsApp({ to: row.phone, body, companyId: row.company_id, userName: user?.name ?? null, action: 'admin_reply', template: 'adminAnswer' })
+    delivery.whatsapp = !r.ok ? (r.queued ? 'window_closed' : 'failed') : r.queued ? 'queued' : 'sent'
   }
 
   if (user?.email && emailConfigured()) {

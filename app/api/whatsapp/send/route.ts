@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { metaConfigured, metaFromNumber, metaSendMedia, metaSendText } from '@/lib/whatsapp/meta'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUser, companyIdsForUser } from '@/lib/auth/company-access'
+import { sendOrQueueWhatsApp, sessionOpen } from '@/lib/whatsapp/send'
 
 
 // Send WhatsApp message
@@ -46,6 +47,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'WhatsApp (Meta) nie jest skonfigurowany' }, { status: 500 })
     }
     const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
+    // Poza oknem 24 h: szablon „w MiSKA czeka na Ciebie wiadomość”, a treść wyjdzie, gdy osoba odpisze
+    if (!mediaUrl && !(await sessionOpen(toWa))) {
+      const last = await lastConversation(toWa, __allowed)
+      const q = await sendOrQueueWhatsApp({
+        to: toWa,
+        body: message,
+        companyId: last?.company_id ?? null,
+        companyName: last?.company_name ?? null,
+        userName: last?.user_name ?? null,
+        senderLabel: last?.company_name ? `Twojej księgowej (${last.company_name})` : 'Twojej księgowej',
+      })
+      if (!q.ok && !q.queued) return NextResponse.json({ error: q.error }, { status: 502 })
+      return NextResponse.json({
+        success: true,
+        queued: true,
+        messageSid: q.ok ? q.sid : null,
+        status: 'queued',
+        note: q.ok
+          ? 'Osoba nie pisała od ponad 24 h: wysłaliśmy jej powiadomienie, a treść dostanie, gdy odpisze.'
+          : `Treść czeka w kolejce, ale powiadomienie nie wyszło (${q.error}). Dojdzie, gdy osoba sama napisze.`,
+      })
+    }
     const r = mediaUrl
       ? await metaSendMedia(toWa, mediaUrl, { caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) })
       : await metaSendText(toWa, message)
@@ -60,6 +83,19 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+}
+
+async function lastConversation(to: string, allowed: string[] | null) {
+  let q = createServiceRoleClient()
+    .from('whatsapp_messages')
+    .select('company_id, company_name, user_name')
+    .or(`from_number.eq."${to.replace(/"/g, '')}",to_number.eq."${to.replace(/"/g, '')}"`)
+    .not('company_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (allowed !== null) q = q.in('company_id', allowed)
+  const { data } = await q
+  return data?.[0] ?? null
 }
 
 async function saveOutgoing(m: {

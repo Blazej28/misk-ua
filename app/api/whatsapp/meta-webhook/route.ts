@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
-import { saveOutgoingWhatsApp, sendWhatsAppText } from '@/lib/whatsapp/send'
+import { flushQueuedWhatsApp, saveOutgoingWhatsApp, sendWhatsAppText } from '@/lib/whatsapp/send'
+import { isTemplateButtonReply } from '@/lib/whatsapp/templates'
 import { handleSuperAdminWhatsApp } from '@/lib/whatsapp/superadmin'
 import { isSuperAdminCommand, SA_REDACTED_IN, SA_REDACTED_OUT } from '@/lib/whatsapp/superadmin-core'
 import {
@@ -81,6 +82,34 @@ async function processMessage(m: MetaIncomingMessage) {
 
   // Tryb superadmina („SA …”): tylko z numeru konta super_admin; inaczej zwykła ścieżka
   if (isSuperAdminCommand(m.text) && (await processSuperAdmin(m, from, to, startTime))) return
+
+  // Osoba odpisała, więc okno 24 h jest otwarte: najpierw wysyłamy wiadomości czekające w kolejce
+  const queued = await flushQueuedWhatsApp(from).catch(e => {
+    console.error('[whatsapp/meta-webhook] kolejka:', (e as Error).message)
+    return { sent: 0, companyId: null, companyName: null }
+  })
+  // Kliknięcie przycisku z szablonu („Pokaż wiadomość”) to prośba o te wiadomości, nie pytanie do MiSKI
+  if (isTemplateButtonReply(m.text) && !m.media.length) {
+    await supabase.from('whatsapp_messages').insert({
+      message_sid: m.id,
+      account_sid: m.phoneNumberId,
+      from_number: from,
+      to_number: to,
+      body: m.text,
+      direction: 'incoming',
+      status: 'received',
+      user_phone: from.replace('whatsapp:', ''),
+      user_name: m.contactName,
+      company_id: queued.companyId,
+      company_name: queued.companyName,
+      raw_payload: { provider: 'meta', template_button: true },
+      processed: true,
+    })
+    if (!queued.sent) {
+      await sendWhatsAppText({ to: from, body: 'Wszystkie wiadomości są już wysłane powyżej. Jeśli masz pytanie, po prostu napisz 🙂', companyId: queued.companyId })
+    }
+    return
+  }
 
   const mediaFiles: IncomingMedia[] = []
   for (const [i, md] of m.media.slice(0, 10).entries()) {

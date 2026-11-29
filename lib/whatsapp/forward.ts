@@ -1,9 +1,10 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { sendWhatsAppText, sessionOpen, whatsappConfigured } from './send'
+import { sendOrQueueWhatsApp, whatsappConfigured } from './send'
 
 /**
  * Odpowiedź w rozmowie „WhatsApp: …” (Wiadomości w aplikacji) wysyłamy też na WhatsApp
- * pozostałym uczestnikom, którzy mają numer przy koncie i pisali w ciągu 24 h (zasada Meta).
+ * pozostałym uczestnikom, którzy mają numer przy koncie. Poza oknem 24 h idzie szablon „masz wiadomość”,
+ * a treść czeka, aż osoba odpisze (zasada Meta).
  */
 export async function forwardThreadMessageToWhatsApp(input: {
   threadId: string
@@ -28,7 +29,13 @@ export async function forwardThreadMessageToWhatsApp(input: {
     (input.attachments ? `\n📎 Załączniki: ${input.attachments} – zobacz w aplikacji, zakładka Wiadomości.` : '')
   for (const u of users ?? []) {
     if (u.id === input.senderId || !u.phone) continue
-    if (!(await sessionOpen(u.phone))) continue
-    await sendWhatsAppText({ to: u.phone, body: text, companyId: input.companyId, companyName: company?.name ?? null, userName: u.name })
+    await sendOrQueueWhatsApp({
+      to: u.phone,
+      body: text,
+      companyId: input.companyId,
+      companyName: company?.name ?? null,
+      userName: u.name,
+      senderLabel: sender?.name ?? 'Twojej księgowej',
+    })
   }
 }
