@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, Link2, Loader2, PackagePlus, RefreshCw, Search, Undo2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, Link2, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Search, Settings2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,8 @@ import { nameSimilarity } from '@/lib/warehouse/product-card'
 import { matchesSearch } from '@/lib/search-text'
 import type { WarehouseCoverage, WarehouseItem, WarehouseMove } from '@/lib/warehouse/store'
 import { cn } from '@/lib/utils'
+import { AddWarehouseCategoryDialog, useWarehouseCategories } from '@/components/warehouse/warehouse-categories-settings'
+import { categoryOrder, mergeCategoryLists } from '@/lib/warehouse/categories-core'
 
 const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
@@ -57,6 +59,13 @@ export default function WarehousePage() {
   const [mergeQ, setMergeQ] = useState('')
   const [moves, setMoves] = useState<WarehouseMove[] | null>(null)
   const [saving, setSaving] = useState(false)
+  const [sort, setSort] = useState<'name' | 'stock' | 'value' | 'last'>('name')
+  const [adding, setAdding] = useState(false)
+  const [edit, setEdit] = useState<WarehouseItem | null>(null)
+  const [editForm, setEditForm] = useState({ name: '', category: '', min_qty: '' })
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkCat, setBulkCat] = useState('')
+  const cats = useWarehouseCategories(companyId)
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -115,7 +124,7 @@ export default function WarehousePage() {
   }, [companyId, data, scanning, autoScanned, scan])
 
   const items = data?.items ?? []
-  const categories = useMemo(() => [...new Set(items.map(i => i.category ?? 'Inne'))].sort((a, b) => a.localeCompare(b, 'pl')), [items])
+  const categories = useMemo(() => mergeCategoryLists(cats.data?.categories ?? [], items.map(i => i.category ?? 'Inne')), [items, cats.data])
   const shown = items.filter(
     i =>
       (!onlyStock || i.stock > 0) &&
@@ -123,10 +132,39 @@ export default function WarehousePage() {
       matchesSearch([i.name, i.category, i.material?.name], q),
   )
   const grouped = useMemo(() => {
+    const value = (i: WarehouseItem) => Math.max(0, i.stock) * (i.last_price ?? 0)
+    const by: Record<typeof sort, (a: WarehouseItem, b: WarehouseItem) => number> = {
+      name: (a, b) => a.name.localeCompare(b.name, 'pl'),
+      stock: (a, b) => b.stock - a.stock || a.name.localeCompare(b.name, 'pl'),
+      value: (a, b) => value(b) - value(a) || a.name.localeCompare(b.name, 'pl'),
+      last: (a, b) => (b.last_purchase_at ?? '').localeCompare(a.last_purchase_at ?? '') || a.name.localeCompare(b.name, 'pl'),
+    }
     const m = new Map<string, WarehouseItem[]>()
+    // wybrana (np. dopiero dodana) kategoria pokazuje się także pusta
+    if (cat !== 'all') m.set(cat, [])
     for (const i of shown) m.set(i.category ?? 'Inne', [...(m.get(i.category ?? 'Inne') ?? []), i])
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pl'))
-  }, [shown])
+    const order = categoryOrder(categories)
+    return [...m.entries()].map(([c, list]) => [c, list.sort(by[sort])] as const).sort((a, b) => order(a[0], b[0]))
+  }, [shown, sort, cat, categories])
+  const toggle = (ids: string[], on: boolean) =>
+    setSelected(prev => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (on) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+  const addCategory = async (name: string) => {
+    await cats.post({ action: 'add', name })
+    toast.success(`Dodano kategorię „${name}”`)
+    if (edit) setEditForm(f => ({ ...f, category: name }))
+    else setCat(name)
+  }
+  const openEdit = (i: WarehouseItem) => {
+    setEdit(i)
+    setEditForm({ name: i.name, category: i.category ?? 'Inne', min_qty: i.min_qty == null ? '' : String(i.min_qty).replace('.', ',') })
+  }
   const visible = items
   const totalValue = visible.reduce((s, i) => s + Math.max(0, i.stock) * (i.last_price ?? 0), 0)
   const belowMin = visible.filter(i => i.min_qty != null && i.stock < i.min_qty).length
@@ -263,20 +301,81 @@ export default function WarehousePage() {
                 ))}
               </SelectContent>
             </Select>
+            <Button size="icon" variant="outline" title="Nowa kategoria" aria-label="Nowa kategoria" onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" />
+            </Button>
+            {cats.data?.can_manage && (
+              <Button size="icon" variant="ghost" title="Kategorie magazynu: nazwy, kolejność, usuwanie" aria-label="Ustawienia kategorii" asChild>
+                <Link href="/settings/program#kategorie-magazynu">
+                  <Settings2 className="h-4 w-4" />
+                </Link>
+              </Button>
+            )}
+            <Select value={sort} onValueChange={v => setSort(v as typeof sort)}>
+              <SelectTrigger className="w-[11rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="name">Nazwa A–Z</SelectItem>
+                <SelectItem value="stock">Największy stan</SelectItem>
+                <SelectItem value="value">Największa wartość</SelectItem>
+                <SelectItem value="last">Ostatni zakup</SelectItem>
+              </SelectContent>
+            </Select>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Checkbox checked={onlyStock} onCheckedChange={v => setOnlyStock(!!v)} /> Tylko na stanie
             </label>
           </div>
+
+          {selected.size > 0 && (
+            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-md border bg-background p-2 text-sm shadow-sm">
+              <span className="font-medium">Zaznaczone: {selected.size}</span>
+              <Select value={bulkCat} onValueChange={setBulkCat}>
+                <SelectTrigger className="h-9 w-[13rem]">
+                  <SelectValue placeholder="Przenieś do kategorii…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(c => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                disabled={saving || !bulkCat}
+                onClick={() => run({ action: 'set_category', item_ids: [...selected], category: bulkCat }, `Przeniesiono do „${bulkCat}”`, () => {
+                  setSelected(new Set())
+                  cats.load()
+                })}
+              >
+                Przenieś
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                Odznacz
+              </Button>
+            </div>
+          )}
 
           {grouped.length === 0 && <p className="text-sm text-muted-foreground">{scanning ? 'Przyjmuję pozycje z faktur…' : 'Brak pozycji.'}</p>}
           {grouped.map(([c, list]) => (
             <Card key={c}>
               <CardContent className="p-0">
                 <div className="flex items-center justify-between border-b px-4 py-2">
-                  <h3 className="font-semibold">{c}</h3>
+                  <label className="flex items-center gap-2">
+                    {list.length > 0 && (
+                      <Checkbox
+                        aria-label={`Zaznacz wszystkie w kategorii ${c}`}
+                        checked={list.every(i => selected.has(i.id))}
+                        onCheckedChange={v => toggle(list.map(i => i.id), !!v)}
+                      />
+                    )}
+                    <h3 className="font-semibold">{c}</h3>
+                  </label>
                   <span className="text-xs text-muted-foreground">{list.length} poz.</span>
                 </div>
-                <div className="hidden grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem] gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
+                <div className="hidden grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_12rem] gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
                   <span>Pozycja</span>
                   <span className="text-right">Stan</span>
                   <span className="text-right">Ostatnia cena</span>
@@ -285,11 +384,14 @@ export default function WarehousePage() {
                   <span />
                 </div>
                 <div className="divide-y">
+                  {list.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Brak pozycji. Zaznacz pozycje w innych kategoriach i przenieś je tutaj.</p>}
                   {list.map(i => {
                     const low = i.stock < 0 || (i.min_qty != null && i.stock < i.min_qty)
                     return (
-                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_9.5rem]')}>
-                        <div className="min-w-0">
+                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_12rem]')}>
+                        <div className="flex min-w-0 items-start gap-2">
+                          <Checkbox className="mt-0.5" aria-label={`Zaznacz ${i.name}`} checked={selected.has(i.id)} onCheckedChange={v => toggle([i.id], !!v)} />
+                          <div className="min-w-0">
                           <div className="break-words font-medium leading-snug">
                             <button
                               type="button"
@@ -344,6 +446,7 @@ export default function WarehousePage() {
                             </span>
                             {i.last_price != null && ` · ${money(i.last_price)} zł/${i.unit}`}
                           </div>
+                          </div>
                         </div>
                         <span className={cn('hidden text-right font-medium tabular-nums lg:block', low && red)}>
                           {qty(i.stock)} {i.unit}
@@ -377,6 +480,9 @@ export default function WarehousePage() {
                           <Button size="sm" variant="ghost" title="Ten sam produkt inaczej opisany: dołącz do innej pozycji" onClick={() => openMerge(i)}>
                             <Link2 className="h-4 w-4" />
                           </Button>
+                          <Button size="sm" variant="ghost" title="Zmień nazwę, kategorię, stan minimalny" onClick={() => openEdit(i)}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                         </div>
                       </div>
                     )
@@ -393,6 +499,68 @@ export default function WarehousePage() {
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
       )}
+
+      <AddWarehouseCategoryDialog open={adding} onOpenChange={setAdding} onAdd={addCategory} />
+
+      <Dialog open={!!edit} onOpenChange={o => !o && setEdit(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edycja pozycji</DialogTitle>
+            <DialogDescription>Stan i ceny liczą się z faktur, tu zmieniasz tylko opis.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="space-y-1.5">
+              <Label>Nazwa</Label>
+              <Input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Kategoria</Label>
+              <div className="flex gap-2">
+                <Select value={editForm.category} onValueChange={v => setEditForm({ ...editForm, category: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map(c => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button size="icon" variant="outline" title="Nowa kategoria" aria-label="Nowa kategoria" onClick={() => setAdding(true)}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Stan minimalny ({edit?.unit})</Label>
+              <Input inputMode="decimal" placeholder="brak" value={editForm.min_qty} onChange={e => setEditForm({ ...editForm, min_qty: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEdit(null)}>
+              Anuluj
+            </Button>
+            <Button
+              disabled={saving || !editForm.name.trim()}
+              onClick={() =>
+                edit &&
+                run(
+                  { action: 'update', item_id: edit.id, name: editForm.name, category: editForm.category, min_qty: editForm.min_qty.trim() === '' ? null : editForm.min_qty.replace(',', '.') },
+                  'Zapisano',
+                  () => {
+                    setEdit(null)
+                    cats.load()
+                  },
+                )
+              }
+            >
+              Zapisz
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!issue} onOpenChange={o => !o && setIssue(null)}>
         <DialogContent className="sm:max-w-md">

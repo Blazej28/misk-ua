@@ -18,6 +18,7 @@ import {
   warehouseMissing,
 } from '@/lib/warehouse/store'
 import { syncProjectIssues } from '@/lib/warehouse/project-issues'
+import { setItemsCategory } from '@/lib/warehouse/categories'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
 /**
  * POST /api/invoicing/warehouse
  * action: scan (nowe faktury) | issue (wydanie) | merge (from_id → to_id: ten sam produkt inaczej opisany) | count (inwentaryzacja) | undo (cofnięcie ręcznego ruchu)
- *         | update (nazwa, kategoria, stan min., ukrycie) | to_costing (pozycja jako materiał do ofert)
+ *         | update (nazwa, kategoria, stan min., ukrycie) | set_category (item_ids → category) | to_costing (pozycja jako materiał do ofert)
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -70,6 +71,8 @@ export async function POST(request: NextRequest) {
       case 'update':
         await updateItem(companyId!, str(body.item_id) ?? '', body)
         return NextResponse.json({ ok: true })
+      case 'set_category':
+        return NextResponse.json({ moved: await setItemsCategory(companyId!, g.user.id, body.item_ids, body.category) })
       case 'to_costing': {
         if (!(await loadCostingSettings(companyId!))) return bad('Kalkulacja cen nie jest włączona w tej firmie')
         const supabase = createServiceRoleClient()

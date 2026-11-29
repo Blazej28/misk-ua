@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
 import { ModulesSettings } from '@/components/modules/modules-settings'
 import { BrandColorSettings } from '@/components/brand/brand-color-settings'
+import { WarehouseCategoriesSettings } from '@/components/warehouse/warehouse-categories-settings'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
@@ -82,6 +83,17 @@ export default function ProgramSettingsPage() {
             <h2 className="text-lg font-semibold">Kategorie kosztów</h2>
             <CategoriesSettingsTab companyId={activeCompany.id} />
           </section>
+          {moduleOn(access, 'warehouse') && (
+            <section id="kategorie-magazynu" className="scroll-mt-20 space-y-3">
+              <div>
+                <h2 className="text-lg font-semibold">Kategorie magazynu</h2>
+                <p className="text-sm text-muted-foreground">
+                  Grupy, w których Magazyn pokazuje towary. Dodawaj, zmieniaj nazwy i kolejność. Usunięcie kategorii nie usuwa pozycji, tylko przenosi je do innej.
+                </p>
+              </div>
+              <WarehouseCategoriesSettings companyId={activeCompany.id} />
+            </section>
+          )}
           <section id="sklepy" className="scroll-mt-20 space-y-3">
             <div>
               <h2 className="text-lg font-semibold">Sklepy</h2>

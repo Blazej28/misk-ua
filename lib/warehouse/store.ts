@@ -3,6 +3,7 @@ import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { lineUnitNet, materialName, purchaseKey } from '@/lib/invoicing/purchase-materials'
 import { isWarehouseLine, warehouseCategory, warehouseUnit } from './classify'
 import { foodWarehouseCategory, isFoodBusiness, isFoodNonStock } from './classify-food'
+import { isItBusiness, itWarehouseCategory } from './classify-it'
 
 export const warehouseMissing = (m: string) => /warehouse_items|warehouse_moves|warehouse_scans/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
 export const WAREHOUSE_SQL_HINT = 'Uruchom w Supabase skrypt scripts/082-magazyn-z-faktur.sql'
@@ -185,7 +186,9 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
   // sklep spożywczy / cukiernia / gastronomia (PKD): kategorie spożywcze zamiast budowlanych
   const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
   const food = isFoodBusiness(comp ?? null)
+  const itCompany = !food && isItBusiness(comp ?? null)
   const categoryFor = (name: string) => {
+    if (itCompany) return { category: itWarehouseCategory(name) }
     if (!food) return { category: warehouseCategory(name) }
     const category = foodWarehouseCategory(name)
     return isFoodNonStock(category) ? { category, hidden: true } : { category }
