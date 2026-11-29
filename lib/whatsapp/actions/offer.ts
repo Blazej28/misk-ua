@@ -25,7 +25,7 @@ export const offerAction: WhatsAppAction = {
       return {
         intent: 'offer',
         reply:
-          'Wyślij zapytanie klienta: wklej treść e-maila albo dołącz plik (PDF, zdjęcie, Word, Excel) z dopiskiem „przygotuj ofertę”. Przygotuję szkic oferty z Twojego cennika.',
+          'Wyślij zapytanie klienta: wklej treść e-maila albo dołącz plik (PDF, zdjęcie, Word, Excel, e-mail .msg) z dopiskiem „przygotuj ofertę”. Przygotuję szkic oferty z Twojego cennika.',
       }
     }
     const company = ctx.company

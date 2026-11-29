@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { createClient } from '@/lib/supabase/client'
 import { api } from './api'
 
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.html'
 
 interface Draft {
   id: string
@@ -33,7 +33,7 @@ export function inquiryFilesProblem(files: File[]): string | null {
     if (!ALLOWED_EXT.includes(ext)) {
       return ext === 'xls' || ext === 'doc'
         ? `Plik „${f.name}” jest w starym formacie .${ext}. Zapisz go jako .${ext}x (Plik → Zapisz jako) albo PDF.`
-        : `Plik „${f.name}”: dodaj PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy`
+        : `Plik „${f.name}”: dodaj PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy`
     }
     if (f.size > MAX_FILE_BYTES) return `Plik „${f.name}” ma ponad 20 MB`
   }
@@ -127,7 +127,7 @@ export function OfferInquiryButton({ companyId, variant = 'default' }: { company
           <DialogHeader>
             <DialogTitle>Oferta z zapytania (AI)</DialogTitle>
             <DialogDescription>
-              Wklej e-mail od klienta i/lub dodaj załącznik z zapytaniem (PDF, zdjęcie, Word, Excel, przedmiar). AI rozpozna klienta, dobierze
+              Wklej e-mail od klienta i/lub dodaj załączniki z zapytaniem (PDF, zdjęcie, Word, Excel, przedmiar albo cały e-mail z Outlooka .msg / .eml z załącznikami). AI rozpozna klienta, dobierze
               pozycje z Twojego cennika i policzy ilości. Powstanie szkic, do klienta nic nie wychodzi.
             </DialogDescription>
           </DialogHeader>

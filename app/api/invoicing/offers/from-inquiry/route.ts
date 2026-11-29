@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
         const mime = inquiryMime(r.mimeIn, r.name)
         if (!mime) {
           return NextResponse.json(
-            { error: `Plik „${r.name}”: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy` },
+            { error: `Plik „${r.name}”: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy` },
             { status: 400 },
           )
         }

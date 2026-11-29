@@ -1,0 +1,37 @@
+From: Biuro <biuro@x.pl>
+To: marcin@fachowcy.pl
+Subject: FW: Zapytanie
+Content-Type: multipart/mixed; boundary=out
+
+--out
+Content-Type: text/html; charset=utf-8
+
+<p>Przesyłam dalej.</p>
+--out
+Content-Type: message/rfc822; name="fw.eml"
+Content-Disposition: attachment; filename="fw.eml"
+
+From: Anna Kowalska <anna@firma.pl>
+Subject: Zapytanie
+Content-Type: multipart/mixed; boundary=in
+
+--in
+Content-Type: text/plain; charset=utf-8
+
+Proszę o wycenę malowania 120 m2.
+--in
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name="p.xlsx"
+Content-Disposition: attachment; filename="p.xlsx"
+Content-Transfer-Encoding: base64
+
+UEsDBBQAAAAIACKFfV2mITyFMAAAAEAAAAAUAAAAeGwvc2hhcmVkU3RyaW5ncy54bWyzKS4usbMpzrSzKbFzL0otVjAzqDAzUCjIL05MqcpOtNEHyuqDpCFKco0QIvogrQBQSwMEFAAAAAgAIoV9Xa4toylHAAAAegAAABgAAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWyzKc8vyi7OSE0tsbMBUy6JJYl2NkX55QpFtkqGSnY2yQoltkrFQEaZnYGNfpmdjX4yiqAhQhDENTZFqNIHGgMkkczVR1gHAFBLAQIUABQAAAAIACKFfV2mITyFMAAAAEAAAAAUAAAAAAAAAAAAAAAAAAAAAAB4bC9zaGFyZWRTdHJpbmdzLnhtbFBLAQIUABQAAAAIACKFfV2uLaMpRwAAAHoAAAAYAAAAAAAAAAAAAAAAAGIAAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAIAAgCIAAAA3wAAAAAA
+--in--
+
+--out
+Content-Type: image/png
+Content-Disposition: inline
+Content-ID: <logo>
+Content-Transfer-Encoding: base64
+
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eA==
+--out--

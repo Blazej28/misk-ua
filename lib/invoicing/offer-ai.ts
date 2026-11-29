@@ -11,6 +11,7 @@ import { offerFieldsFromBody, type CatalogProduct, type InquiryDraft, type Offer
 
 export { inquiryDraftSummary, looksLikeOfferRequest, type InquiryDraft } from './offers'
 import { appBaseUrl, insertOffer } from './offer-store'
+import { expandEmailFile, isEmailFile, MSG_MIME } from './inquiry-email'
 
 /**
  * Oferta z zapytania ofertowego: treść e-maila i/lub załącznik (PDF, zdjęcie, Word, Excel, tekst)
@@ -38,8 +39,8 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const DIRECT = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const TEXTUAL = ['text/plain', 'text/csv', 'message/rfc822', 'text/html']
-export const INQUIRY_FILE_TYPES = [...DIRECT, DOCX, XLSX, ...TEXTUAL]
-export const INQUIRY_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
+export const INQUIRY_FILE_TYPES = [...DIRECT, DOCX, XLSX, ...TEXTUAL, MSG_MIME]
+export const INQUIRY_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.html'
 
 const BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
@@ -52,6 +53,7 @@ const BY_EXT: Record<string, string> = {
   txt: 'text/plain',
   csv: 'text/csv',
   eml: 'message/rfc822',
+  msg: MSG_MIME,
   html: 'text/html',
   htm: 'text/html',
 }
@@ -444,16 +446,49 @@ export async function readInquiry(opts: {
   costing?: OfferCosting | null
 }): Promise<InquiryReading | { error: string }> {
   const text = (opts.text ?? '').trim().slice(0, 20_000)
-  const files = [...(opts.files ?? []), ...(opts.file ? [opts.file] : [])]
-  if (files.length > MAX_FILES) return { error: `Dodaj najwyżej ${MAX_FILES} załączników naraz` }
-  if (files.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES) return { error: 'Załączniki razem mogą mieć najwyżej 30 MB' }
+  const given = [...(opts.files ?? []), ...(opts.file ? [opts.file] : [])]
+  if (given.length > MAX_FILES) return { error: `Dodaj najwyżej ${MAX_FILES} załączników naraz` }
+  if (given.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES) return { error: 'Załączniki razem mogą mieć najwyżej 30 MB' }
   const fileParts: FilePart[] = []
   const fileTexts: string[] = []
   let textBudget = MAX_TEXT
+  // Całe e-maile (.msg z Outlooka, .eml): treść do tekstu, załączniki jak osobno dodane pliki
+  const files: InquiryFile[] = []
+  const skipped: string[] = []
+  for (const f of given) {
+    if (!isEmailFile(f)) {
+      files.push(f)
+      continue
+    }
+    try {
+      const e = await expandEmailFile(f, inquiryMime)
+      const t = e.text.trim().slice(0, Math.max(0, textBudget))
+      textBudget -= t.length
+      if (t) fileTexts.push(`\n\n${t}`)
+      files.push(...e.attachments)
+      skipped.push(...e.skipped)
+    } catch (err) {
+      console.error('[offer-ai] e-mail', f.name, err instanceof Error ? err.message : err)
+      return { error: `Nie udało się otworzyć e-maila „${f.name ?? 'wiadomość'}”. Zapisz go ponownie z Outlooka albo dodaj treść i załączniki osobno.` }
+    }
+  }
+  // Załączniki z e-maili ponad limit (liczba, rozmiar) pomijamy z informacją zamiast przerywać
+  let total = 0
+  const kept = files.filter(f => {
+    const fits = f.bytes.length <= MAX_BYTES && total + f.bytes.length <= MAX_TOTAL_BYTES
+    if (!fits || files.indexOf(f) >= MAX_FILES * 2) {
+      skipped.push(f.name ?? 'załącznik')
+      return false
+    }
+    total += f.bytes.length
+    return true
+  })
+  files.splice(0, files.length, ...kept)
+  if (skipped.length) fileTexts.push(`\n\n(Pominięte załączniki e-maila, nieczytelne dla AI albo ponad limit: ${skipped.join(', ')})`)
   for (const f of files) {
     const label = f.name ? `„${f.name}”` : `nr ${files.indexOf(f) + 1}`
     if (f.bytes.length > MAX_BYTES) return { error: `Plik ${label} jest za duży (limit 20 MB)` }
-    if (!INQUIRY_FILE_TYPES.includes(f.mime)) return { error: `Plik ${label}: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy` }
+    if (!INQUIRY_FILE_TYPES.includes(f.mime)) return { error: `Plik ${label}: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy` }
     try {
       if (f.mime === 'application/pdf') fileParts.push({ type: 'file', data: await limitPages(f.bytes), mediaType: f.mime })
       else if (f.mime.startsWith('image/')) fileParts.push({ type: 'image', image: f.bytes, mediaType: f.mime })
