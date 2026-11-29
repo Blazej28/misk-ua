@@ -125,7 +125,7 @@ describe('proxy: strona główna', () => {
     expect(rewrittenTo(proxy(req('GET', '/', validToken())))).toBeNull()
   })
   it('publiczne strony nie wymagają sesji', () => {
-    for (const u of ['/o-nas', '/welcome', '/polityka-prywatnosci', '/login', '/register']) {
+    for (const u of ['/o-nas', '/welcome', '/polityka-prywatnosci', '/regulamin', '/umowa-powierzenia', '/login', '/register']) {
       const res = proxy(req('GET', u))
       expect(res.status).toBe(200)
       expect(rewrittenTo(res)).toBeNull()

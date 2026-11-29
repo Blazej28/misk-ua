@@ -25,9 +25,11 @@ export default function PrivacyPolicyPage() {
     <main className="min-h-screen bg-background px-4 py-10">
       <article className="mx-auto max-w-3xl space-y-8">
         <header className="space-y-2">
-          <p className="flex gap-4 text-sm">
+          <p className="flex flex-wrap gap-4 text-sm">
             <Link href="/login" className="text-primary hover:underline">← Wróć do aplikacji</Link>
             <Link href="/o-nas" className="text-primary hover:underline">O nas</Link>
+            <Link href="/regulamin" className="text-primary hover:underline">Regulamin</Link>
+            <Link href="/umowa-powierzenia" className="text-primary hover:underline">Umowa powierzenia</Link>
           </p>
           <h1 className="text-2xl font-bold">Polityka prywatności i ochrona danych (RODO)</h1>
           <p className="text-sm text-muted-foreground">Wersja z {versionDate}</p>
@@ -41,7 +43,12 @@ export default function PrivacyPolicyPage() {
           </p>
           <p>
             Dane, które firma wprowadza do aplikacji (faktury, kontrahenci, pracownicy, wyciągi bankowe), należą do tej firmy.
-            Firma jest ich administratorem, a my przetwarzamy je w jej imieniu, wyłącznie po to, żeby aplikacja działała (powierzenie przetwarzania, art. 28 RODO).
+            Firma jest ich administratorem, a my przetwarzamy je w jej imieniu, wyłącznie po to, żeby aplikacja działała, na podstawie{' '}
+            <Link href="/umowa-powierzenia" className="text-primary underline">umowy powierzenia przetwarzania danych</Link> (art. 28 RODO).
+          </p>
+          <p>
+            Inspektor Ochrony Danych: nie wyznaczyliśmy inspektora, ponieważ przepisy (art. 37 RODO) nie nakładają na nas takiego obowiązku.
+            Wszystkie sprawy dotyczące danych osobowych prowadzi zarząd spółki, kontakt jak wyżej.
           </p>
         </Section>
 
@@ -105,7 +112,17 @@ export default function PrivacyPolicyPage() {
           </p>
         </Section>
 
-        <Section title="8. Zmiany polityki">
+        <Section title="8. Pliki cookies">
+          <p>Używamy wyłącznie plików cookies niezbędnych do działania aplikacji, dlatego nie prosimy o zgodę na ich zapisanie:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li><strong>sk_session</strong>: utrzymanie zalogowania (szyfrowane, niedostępne dla skryptów), do wylogowania lub wygaśnięcia sesji.</li>
+            <li><strong>msk_lang</strong>: wybrany język interfejsu, do roku.</li>
+            <li><strong>sidebar_state</strong>: zwinięte lub rozwinięte menu, do tygodnia.</li>
+          </ul>
+          <p>Statystyki odwiedzin (Vercel Web Analytics) zbieramy bez plików cookies i bez identyfikowania osób. Nie używamy cookies reklamowych ani śledzących.</p>
+        </Section>
+
+        <Section title="9. Zmiany polityki">
           <p>Gdy zmienimy tę politykę, po zalogowaniu poprosimy o ponowną akceptację. Datę i wersję akceptacji zapisujemy w naszej bazie danych.</p>
         </Section>
       </article>

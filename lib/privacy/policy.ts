@@ -1,8 +1,8 @@
 /**
- * Polityka prywatności (RODO). Zmiana treści polityki = nowa wersja,
+ * Polityka prywatności (RODO), regulamin i umowa powierzenia mają wspólną wersję. Zmiana treści = nowa wersja,
  * wtedy każdy użytkownik po zalogowaniu akceptuje ją ponownie.
  */
-export const PRIVACY_POLICY_VERSION = '2026-11-26'
+export const PRIVACY_POLICY_VERSION = '2026-11-29'
 
 /** Dane administratora z ustawień Vercel (bez nich strona pokazuje ogólny opis operatora). */
 export function privacyController() {

@@ -21,7 +21,7 @@ function getSystemTheme(): 'light' | 'dark' {
 }
 
 /** Strony publiczne (dla gości) zawsze w jasnej odsłonie, niezależnie od motywu systemu i panelu. */
-const PUBLIC_LIGHT_PREFIXES = ['/welcome', '/o-nas', '/demo', '/login', '/register', '/polityka-prywatnosci']
+const PUBLIC_LIGHT_PREFIXES = ['/welcome', '/o-nas', '/demo', '/login', '/register', '/polityka-prywatnosci', '/regulamin', '/umowa-powierzenia']
 
 export function isPublicLightPath(pathname: string | null, loggedIn: boolean): boolean {
   if (!pathname) return false

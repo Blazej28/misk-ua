@@ -89,6 +89,14 @@ export function PrivacyConsentGate() {
                 <Link href="/polityka-prywatnosci" target="_blank" className="font-medium text-primary underline">
                   polityce prywatności
                 </Link>
+                . Zasady korzystania z programu opisuje{' '}
+                <Link href="/regulamin" target="_blank" className="font-medium text-primary underline">
+                  regulamin
+                </Link>
+                , a przetwarzanie danych Twojej firmy w naszym imieniu{' '}
+                <Link href="/umowa-powierzenia" target="_blank" className="font-medium text-primary underline">
+                  umowa powierzenia
+                </Link>
                 .
               </p>
             </div>
@@ -96,7 +104,7 @@ export function PrivacyConsentGate() {
         </AlertDialogHeader>
         <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
           <Checkbox checked={checked} onCheckedChange={v => setChecked(v === true)} className="mt-0.5" />
-          <span>Zapoznałem(-am) się z polityką prywatności i akceptuję zasady przetwarzania danych.</span>
+          <span>Akceptuję regulamin wraz z umową powierzenia oraz zapoznałem(-am) się z polityką prywatności.</span>
         </label>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter>

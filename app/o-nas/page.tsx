@@ -270,6 +270,7 @@ export default function AboutPage() {
                 <li><Link href="/welcome">MiSKA – strona główna</Link></li>
                 <li><Link href="/welcome#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
+                <li><Link href="/regulamin">Regulamin</Link></li>
                 <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>
               </ul>
             </div>

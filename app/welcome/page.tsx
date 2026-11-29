@@ -235,6 +235,7 @@ export default function Home() {
                 <li><a href="#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</a></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
                 <li><Link href="/register">Zarejestruj firmę</Link></li>
+                <li><Link href="/regulamin">Regulamin</Link></li>
                 <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>
               </ul>
             </div>

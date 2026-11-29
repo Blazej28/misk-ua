@@ -158,7 +158,7 @@ Logowanie: strona /login, adres e-mail i hasło. Zapomniane hasło: link „Nie 
     url: '/polityka-prywatnosci',
     text: `Dane są przechowywane w szyfrowanej bazie, dostęp tylko z serwera aplikacji. Połączenie jest szyfrowane.
 AI: korzystamy wyłącznie z płatnych usług AI, które nie trenują modeli na danych klientów, z ustawieniem „Zero Data Retention” (dostawca usuwa treść zaraz po odpowiedzi). Numer PESEL jest ukrywany, zanim tekst trafi do AI. AI nie podejmuje decyzji wywołujących skutki prawne.
-Szczegóły: polityka prywatności (/polityka-prywatnosci).`,
+Szczegóły: polityka prywatności (/polityka-prywatnosci). Zasady korzystania: regulamin (/regulamin). Firmy i biura dostają umowę powierzenia przetwarzania danych (/umowa-powierzenia), zawieraną razem z akceptacją regulaminu. Administratorem danych kont jest V TASK sp. z o.o.; inspektora ochrony danych nie wyznaczono, bo nie ma takiego obowiązku.`,
   },
   {
     id: 'o-firmie',

@@ -690,7 +690,15 @@ function RegisterForm() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Rejestrując się, potwierdzasz zapoznanie się z{' '}
+              Rejestrując się, akceptujesz{' '}
+              <Link href="/regulamin" target="_blank" className="text-primary hover:underline">
+                regulamin
+              </Link>
+              {' '}wraz z{' '}
+              <Link href="/umowa-powierzenia" target="_blank" className="text-primary hover:underline">
+                umową powierzenia danych
+              </Link>
+              {' '}i potwierdzasz zapoznanie się z{' '}
               <Link href="/polityka-prywatnosci" target="_blank" className="text-primary hover:underline">
                 polityką prywatności
               </Link>

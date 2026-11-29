@@ -397,6 +397,10 @@ function LoginInner() {
                   O nas
                 </Link>
                 {' · '}
+                <Link href="/regulamin" className="hover:underline">
+                  Regulamin
+                </Link>
+                {' · '}
                 <Link href="/polityka-prywatnosci" className="hover:underline">
                   Polityka prywatności i RODO
                 </Link>

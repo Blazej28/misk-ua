@@ -40,7 +40,7 @@ export function HeaderBackButton() {
 }
 
 // Strony bez menu panelu, na których w aplikacji nie było jak wrócić.
-const PUBLIC_PREFIXES = ['/login', '/register', '/welcome', '/o-nas', '/polityka-prywatnosci', '/join', '/f/', '/ksef-auth']
+const PUBLIC_PREFIXES = ['/login', '/register', '/welcome', '/o-nas', '/polityka-prywatnosci', '/regulamin', '/umowa-powierzenia', '/join', '/f/', '/ksef-auth']
 
 const isPublic = (path: string) => PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
 
