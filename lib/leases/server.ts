@@ -59,6 +59,7 @@ export interface LeaseDetail extends Lease {
   document: { id: string; file_name: string | null; file_url: string | null } | null
   vehicle: { id: string; registration: string; make: string | null; model: string | null } | null
   asset: { id: string; name: string } | null
+  files: { id: string; file_name: string | null; file_url: string | null; lease_doc_type: string | null; created_at: string; source: string | null }[]
 }
 
 export async function loadLeases(by: { companyId: string } | { vehicleId: string }, year: string, today = todayInPoland()): Promise<LeaseDetail[]> {
@@ -70,9 +71,12 @@ export async function loadLeases(by: { companyId: string } | { vehicleId: string
   if (!leases?.length) return []
   const ids = leases.map(l => l.id)
   const docIds = leases.map(l => l.document_id).filter(Boolean) as string[]
-  const [inv, docs] = await Promise.all([
+  const [inv, docs, files] = await Promise.all([
     supabase.from('ksef_imported_invoices').select('id, lease_id, invoice_number, issue_date, net_amount, gross_amount, payment_status, xml_content').in('lease_id', ids).order('issue_date', { ascending: false }),
     docIds.length ? supabase.from('documents').select('id, file_name, file_url').in('id', docIds) : Promise.resolve({ data: [] as { id: string; file_name: string | null; file_url: string | null }[] }),
+
+    // Pliki przy umowie (097-pliki-leasingu.sql); bez kolumny lease_id — pusta lista
+    supabase.from('documents').select('id, file_name, file_url, lease_doc_type, created_at, source, lease_id').in('lease_id', ids).order('created_at', { ascending: false }),
   ])
   const yearForTax = /^\d{4}$/.test(year) ? year : today.slice(0, 4)
   return (leases as (Lease & { vehicles: LeaseDetail['vehicle']; fixed_assets: LeaseDetail['asset'] })[]).map(({ vehicles, fixed_assets, ...l }) => {
@@ -87,6 +91,13 @@ export async function loadLeases(by: { companyId: string } | { vehicleId: string
       document: (docs.data ?? []).find(d => d.id === l.document_id) ?? null,
       vehicle: vehicles ?? null,
       asset: fixed_assets ?? null,
+      files: [
+        ...(files.data ?? []).filter(f => f.lease_id === l.id).map(({ lease_id: _x, ...f }) => f),
+        // Plik umowy dodany przed 097 (tylko document_id)
+        ...((docs.data ?? []) as { id: string; file_name: string | null; file_url: string | null }[])
+          .filter(d => d.id === l.document_id && !(files.data ?? []).some(f => f.id === d.id))
+          .map(d => ({ ...d, lease_doc_type: 'contract', created_at: l.created_at ?? '', source: null })),
+      ],
     }
   })
 }

@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { attachLeaseDocument } from '@/lib/leases/documents'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 import { protocolFromDocument } from './protocol'
 import { applyPaidOnSpotToDocument, SPOT_METHOD_LABEL } from '@/lib/invoicing/paid-on-spot'
@@ -169,6 +170,11 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
     } else {
       line += ' Nie odczytałem danych polisy – uzupełnij ją w „Moje polisy”.'
     }
+  }
+  // Umowa / harmonogram / aneks leasingu → „Leasingi” (przypięcie do umowy albo nowa umowa z odczytanymi danymi)
+  if (analysis.leaseDoc) {
+    const r = await attachLeaseDocument({ companyId, userId: ctx.user!.id, documentId: doc.id, docType: analysis.leaseDoc, file: { bytes, mime: m.contentType } })
+    if (r.message) line += `\n${r.message}`
   }
   if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') line += `\n⚠️ ${analysis.note}`
   // Protokół odbioru robót: od razu szkic faktury sprzedaży do zatwierdzenia

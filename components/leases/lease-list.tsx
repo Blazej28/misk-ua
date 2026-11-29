@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Car, CheckCircle2, FileSignature, FileText, Info, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
+import { Car, CheckCircle2, FileSignature, Info, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LeaseDialog } from './lease-dialog'
+import { LeaseFiles, type LeaseFile } from './lease-files'
 import { LEASE_INVOICE_KIND_LABEL, LEASE_STATUS_LABEL, LEASE_TYPE_LABEL, SUBJECT_KIND_LABEL, type Lease, type LeaseInvoiceKind, type LeaseProgress, type LeaseTax } from '@/lib/leases/core'
 import { formatRegistration, type FuelType } from '@/lib/vehicles/core'
 
@@ -20,6 +21,7 @@ export interface LeaseView extends Lease {
   document: { id: string; file_name: string | null; file_url: string | null } | null
   vehicle: { id: string; registration: string; make: string | null; model: string | null } | null
   asset: { id: string; name: string } | null
+  files?: LeaseFile[]
 }
 
 const money = (n: number | string | null | undefined) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -164,16 +166,9 @@ export function LeaseList({
               </div>
               {pct !== null && <Progress value={pct} className="h-2" />}
 
-              <div className="flex flex-wrap gap-3">
-                {l.document?.file_url ? (
-                  <a href={l.document.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                    <FileText className="h-3.5 w-3.5" /> Umowa leasingu
-                  </a>
-                ) : (
-                  <span className="text-xs text-muted-foreground">Brak pliku umowy (dodasz w „Edytuj”)</span>
-                )}
-                {p.invoiced.unpaid > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">Niezapłacone faktury: {p.invoiced.unpaid}</span>}
-              </div>
+              {p.invoiced.unpaid > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">Niezapłacone faktury: {p.invoiced.unpaid}</p>}
+
+              <LeaseFiles leaseId={l.id} files={l.files ?? []} onChanged={onChanged} />
 
               <div className="space-y-2 rounded-md bg-muted/50 p-3">
                 <div className="flex items-center gap-1 font-medium">

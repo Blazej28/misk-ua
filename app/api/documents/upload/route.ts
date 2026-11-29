@@ -8,6 +8,7 @@ import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { attachLeaseDocument } from '@/lib/leases/documents'
 import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
 import { readCashReport, type CashReportReading } from '@/lib/cash-register/analyze'
 import { saveCashReports } from '@/lib/cash-register/server'
@@ -385,6 +386,19 @@ export async function POST(request: NextRequest) {
           const { data: fresh } = await supabase.from('documents').select('*').eq('id', insertedDocument.id).maybeSingle()
           if (fresh) Object.assign(insertedDocument, fresh)
         }
+      }
+
+      // Umowa / harmonogram / aneks leasingu: przypięcie do umowy w „Leasingi” (albo nowa umowa z odczytanymi danymi)
+      if (file && !isCash && insertedDocument && analysis?.leaseDoc) {
+        const r = await attachLeaseDocument({
+          companyId: companyId!,
+          userId: __g.access.user.id,
+          documentId: insertedDocument.id,
+          docType: analysis.leaseDoc,
+          file: { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type },
+        })
+        if (r.message) policyMessage = policyMessage ? `${policyMessage} ${r.message}` : r.message
+        if (r.leaseId) insertedDocument.lease_id = r.leaseId
       }
 
       return NextResponse.json({

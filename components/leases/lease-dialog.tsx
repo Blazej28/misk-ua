@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Loader2, Sparkles } from 'lucide-react'
+import { FileUp, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -88,6 +88,7 @@ export function LeaseDialog({
 }) {
   const [form, setForm] = useState<Form>(empty)
   const [file, setFile] = useState<File | null>(null)
+  const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [vehicles, setVehicles] = useState<{ id: string; registration: string; make: string | null; model: string | null }[]>([])
@@ -125,6 +126,45 @@ export function LeaseDialog({
       installment_net: f.installment_net || (sg.last_installment_net !== null ? String(sg.last_installment_net) : ''),
     }))
 
+  /** Plik umowy / harmonogramu → AI odczytuje dane i wypełnia formularz (wpisane już pola zostają). */
+  const readFile = async (f: File | null) => {
+    setFile(f)
+    if (!f) return
+    setReading(true)
+    try {
+      const fd = new FormData()
+      fd.append('company_id', companyId)
+      fd.append('file', f)
+      const res = await fetch('/api/leases/read', { method: 'POST', body: fd })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error || 'Nie odczytano umowy')
+      const r = d.reading as Record<string, unknown> & { vehicle?: { make?: string | null; model?: string | null; registration?: string | null; fuel?: string | null; passenger?: boolean | null } | null }
+      const val = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+      setForm(cur => {
+        const next = { ...cur }
+        const fill = (k: keyof Form, v: unknown) => {
+          if (val(v) && (!cur[k] || (!lease && k !== 'vehicle_id'))) next[k] = val(v)
+        }
+        for (const k of ['lessor_name', 'lessor_nip', 'contract_number', 'lease_type', 'start_date', 'end_date', 'installments_count', 'installment_net', 'initial_payment_net', 'buyout_net', 'subject_value_net', 'notes'] as const) fill(k, r[k])
+        if (!preset && !lease) fill('subject_kind', r.subject_kind)
+        if (!cur.vehicle_id && d.vehicle_id) next.vehicle_id = d.vehicle_id
+        const car = r.vehicle
+        fill('subject_name', r.subject_name ?? (car ? [car.make, car.model, car.registration].filter(Boolean).join(' ') : null))
+        if (car && !lease) {
+          next.car_category = car.passenger === false ? 'truck' : 'passenger'
+          if (car.fuel === 'electric') next.emission = 'electric'
+          else if (car.fuel === 'plugin') next.emission = 'low'
+        }
+        return next
+      })
+      toast.success('Odczytano umowę', { description: d.warning ?? 'Sprawdź pola przed zapisaniem.' })
+    } catch (e) {
+      toast.error((e as Error).message, { description: 'Plik i tak dołączę do umowy po zapisaniu.' })
+    } finally {
+      setReading(false)
+    }
+  }
+
   const save = async () => {
     if (!form.lessor_name.trim()) return toast.error('Wpisz leasingodawcę')
     if (form.subject_kind !== 'vehicle' && !form.subject_name.trim()) return toast.error('Wpisz, co jest w leasingu (np. drukarka Konica C300)')
@@ -150,7 +190,8 @@ export function LeaseDialog({
       if (file) {
         const fd = new FormData()
         fd.append('file', file)
-        const up = await fetch(`/api/leases/${d.lease.id}/contract`, { method: 'POST', body: fd })
+        fd.append('kind', 'contract')
+        const up = await fetch(`/api/leases/${d.lease.id}/files`, { method: 'POST', body: fd })
         if (!up.ok) toast.error('Umowa zapisana, ale plik się nie dodał. Spróbuj w „Edytuj”.')
       }
       toast.success(lease ? 'Zapisano umowę' : 'Dodano leasing', { description: d.linked ? `Przypięto faktur leasingowych z KSeF: ${d.linked}` : undefined })
@@ -173,6 +214,20 @@ export function LeaseDialog({
           <DialogTitle>{lease ? 'Edytuj leasing' : 'Dodaj leasing'}</DialogTitle>
           <DialogDescription>Auto, maszyna, drukarka albo inny sprzęt. Faktury leasingowe z KSeF przypną się same: po numerze umowy, numerze rejestracyjnym albo NIP leasingodawcy.</DialogDescription>
         </DialogHeader>
+
+        <div className="space-y-1.5 rounded-md border border-primary/30 bg-primary/5 p-3">
+          <Label className="flex items-center gap-1">
+            <FileUp className="h-4 w-4" /> {lease ? 'Wczytaj umowę albo harmonogram' : 'Masz umowę? Wczytaj ją, a AI wypełni pola'}
+          </Label>
+          <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => readFile(e.target.files?.[0] ?? null)} disabled={reading} />
+          {reading ? (
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" /> Czytam umowę… (do minuty)
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">PDF albo zdjęcie umowy lub harmonogramu. Plik zapisze się przy umowie. Harmonogram, aneksy i inne pliki dodasz też później na liście umów.</p>
+          )}
+        </div>
 
         {!lease && suggestions.length > 0 && (
           <div className="space-y-2 rounded-md border border-dashed p-3">
@@ -364,11 +419,6 @@ export function LeaseDialog({
               </div>
             </>
           )}
-          <div className="space-y-1.5">
-            <Label>Plik umowy (PDF lub zdjęcie)</Label>
-            <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
-            {lease?.document_id && !file && <p className="text-xs text-muted-foreground">Umowa jest już dodana. Nowy plik ją zastąpi.</p>}
-          </div>
           {lease && (
             <div className="space-y-1.5">
               <Label>Data wykupu (gdy auto wykupione)</Label>
@@ -384,7 +434,7 @@ export function LeaseDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Anuluj
           </Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={save} disabled={saving || reading}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
           </Button>
         </DialogFooter>

@@ -36,6 +36,7 @@ const Result = z.object({
   paid: z.boolean().nullish().catch(null),
   payment_method: z.enum(['cash', 'card', 'mobile', 'transfer', 'other']).nullish().catch(null),
   paid_date: z.string().nullish(),
+  lease_doc: z.enum(['contract', 'schedule', 'annex', 'other']).nullish().catch(null),
   policy: z
     .object({
       number: z.string().nullish(),
@@ -73,6 +74,8 @@ export interface DocumentAnalysis {
   policy: PolicyData | null
   /** Zapłacono na miejscu (gotówka / karta / BLIK) wg dokumentu — tylko dokumenty kosztowe */
   payment?: SpotPayment | null
+  /** Dokument umowy leasingu (umowa, harmonogram, aneks…) — trafia do „Leasingi”; null = nie dotyczy */
+  leaseDoc?: 'contract' | 'schedule' | 'annex' | 'other' | null
 }
 
 /** Dane polisy odczytane z dokumentu (do „Moje polisy”). */
@@ -112,6 +115,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "paid": true gdy dokument mówi, że już zapłacono (np. „zapłacono”, „zapłacono gotówką/kartą”, paragon fiskalny), false gdy jest do zapłaty (termin płatności, przelew), null gdy nie wiadomo,
  "payment_method": "cash" (gotówka) | "card" (karta płatnicza, terminal) | "mobile" (BLIK, płatność telefonem) | "transfer" (przelew) | "other" | null,
  "paid_date": data zapłaty "YYYY-MM-DD" albo null,
+ "lease_doc": TYLKO gdy dokument dotyczy umowy leasingu (inaczej null): "contract" (umowa leasingu, wniosek / oferta leasingowa podpisana), "schedule" (harmonogram opłat leasingowych), "annex" (aneks do umowy leasingu, cesja, zmiana harmonogramu), "other" (OWU leasingu, protokół odbioru przedmiotu leasingu, wezwanie od leasingodawcy, zgoda na wykup). Zwykła miesięczna faktura za ratę leasingu to null,
  "policy": TYLKO dla polisy, aneksu lub certyfikatu ubezpieczenia (inaczej null): {
    "number": numer polisy,
    "insurer": nazwa ubezpieczyciela,
@@ -243,6 +247,7 @@ export async function analyzeDocument(opts: {
       counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
       number: str(ai.number, 100),
       confidence: ai.confidence,
+      leaseDoc: ai.lease_doc ?? null,
       payment:
         (ai.kind === 'invoice' || ai.kind === 'receipt') &&
         ai.company_role !== 'seller' &&
