@@ -9,6 +9,7 @@ import { InvoiceListView } from '@/components/ksef/invoice-list-view'
 import { SalesInvoiceList } from '@/components/invoicing/sales-invoice-list'
 import { ProjectsList } from '@/components/invoicing/projects-list'
 import { ArchivedInvoiceList } from '@/components/invoicing/archived-invoice-list'
+import { PhotoInvoicesCard } from '@/components/invoicing/photo-invoices-card'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
@@ -55,7 +56,10 @@ function InvoicesTabs() {
           </TabsList>
           <TabsContent value="sales">
             {activeCompany ? (
-              <SalesInvoiceList companyId={activeCompany.id} />
+              <>
+                <PhotoInvoicesCard key={`s-${activeCompany.id}`} companyId={activeCompany.id} kind="sales" />
+                <SalesInvoiceList companyId={activeCompany.id} />
+              </>
             ) : (
               <p className="text-muted-foreground">Wybierz firmę.</p>
             )}
@@ -75,6 +79,7 @@ function InvoicesTabs() {
             )}
           </TabsContent>
           <TabsContent value="purchases">
+            {activeCompany && <PhotoInvoicesCard key={`c-${activeCompany.id}`} companyId={activeCompany.id} kind="cost" />}
             <InvoiceListView
               fixedSubjectType="Subject2"
               title="Faktury zakupowe"

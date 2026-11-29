@@ -287,6 +287,16 @@ export async function syncCompanyInvoices(
   const status: SyncResult['status'] = errors.length === 0 ? 'ok' : created > 0 || fetched > 0 ? 'partial' : 'error'
   const message = errors.length ? errors.join('; ').slice(0, 900) : `Pobrano ${fetched}, nowych ${created}`
 
+  // Nowe faktury z KSeF: zdjęcia tych samych faktur (WhatsApp, „Moje dokumenty”) wiążą się z nimi – wersja z KSeF jest ważniejsza
+  if (created > 0) {
+    try {
+      const { linkInvoiceDocuments } = await import('@/lib/documents/invoice-match')
+      await linkInvoiceDocuments(companyId)
+    } catch (e) {
+      console.error('[ksef/sync] powiązanie zdjęć faktur:', (e as Error).message)
+    }
+  }
+
   if (run?.id) {
     await supabase
       .from('ksef_sync_runs')

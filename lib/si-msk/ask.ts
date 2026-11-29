@@ -1,3 +1,4 @@
+import { addressForm } from './address-form'
 import { generateText } from '@/lib/ai/private'
 import type { MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { stepCountIs } from 'ai'
@@ -61,6 +62,8 @@ export async function askSiMsk(opts: {
   if (!row) return { ok: false, error: 'MiSKA nie jest włączona w bazie' }
 
   const sections = siSectionsFor(opts.role, opts.permissions, opts.isSuperAdmin)
+  const { data: me } = await supabase.from('users').select('name').eq('id', opts.userId).maybeSingle()
+  const userName = (me?.name as string | null | undefined)?.trim() || null
   const data = await buildCompanyData(supabase, opts.companyId, opts.userId, sections)
   // Szkic faktury tylko, gdy TA wiadomość prosi o fakturę – inaczej „Halo” po wcześniejszej prośbie tworzyło drugi szkic z historii
   const invoiceTool = (!!opts.isSuperAdmin || opts.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
@@ -93,6 +96,9 @@ export async function askSiMsk(opts: {
       dataBlock: data.block,
       purchaseTool: sections.includes('costs'),
       invoiceTool,
+      canInvoice: opts.permissions.includes('invoices'),
+      userName,
+      addressForm: addressForm(userName),
       modules,
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +

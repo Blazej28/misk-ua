@@ -319,6 +319,15 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
       .is('issued_by', null)
     if (error) console.error('[issueInvoice] issued_by:', error.message)
   }
+  if ('number' in r) {
+    // Szkic ze zdjęcia faktury: dokument w „Moje dokumenty” przestaje czekać (bez migracji 095 tylko błąd w logu)
+    const { error } = await createServiceRoleClient()
+      .from('documents')
+      .update({ superseded_at: new Date().toISOString() })
+      .eq('sales_invoice_id', invoiceId)
+      .is('superseded_at', null)
+    if (error && !/sales_invoice_id|superseded_at/.test(error.message)) console.error('[issueInvoice] dokument ze zdjęcia:', error.message)
+  }
   return r
 }
 

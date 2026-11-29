@@ -20,6 +20,7 @@ const num = z.preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '
 
 const Ai = z.object({
   is_protocol: z.boolean().catch(false),
+  is_invoice: z.boolean().nullish().catch(null),
   buyer_name: z.string().nullish().catch(null),
   buyer_nip: z.string().nullish().catch(null),
   buyer_address: z.string().nullish().catch(null),
@@ -57,6 +58,8 @@ export interface ProtocolItem {
 
 export interface ProtocolReading {
   is_protocol: boolean
+  /** Plik to już wystawiona faktura (tytuł „Faktura”, numer faktury), a nie protokół do zafakturowania */
+  is_invoice?: boolean
   buyer_name: string | null
   buyer_nip: string | null
   buyer_address: string | null
@@ -79,6 +82,7 @@ Nabywca faktury to druga strona: zleceniodawca / zamawiający / generalny wykona
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
+ "is_invoice": czy to już WYSTAWIONA FAKTURA (tytuł „Faktura”, „Faktura VAT”, numer faktury, sprzedawca i nabywca), a nie protokół ani zestawienie prac — true/false,
  "is_protocol": czy dokument opisuje wykonane prace do zafakturowania (protokół odbioru, zestawienie robót, kosztorys powykonawczy) — true/false,
  "buyer_name": pełna nazwa zleceniodawcy (nabywcy), jak w dokumencie,
  "buyer_nip": NIP zleceniodawcy, tylko jeśli jest w dokumencie (NIE nasz NIP), inaczej null,
@@ -136,6 +140,7 @@ export function toProtocolReading(ai: AiRaw, ourNip?: string | null): ProtocolRe
   const vat = typeof ai.vat_rate === 'number' && [0, 5, 8, 23].includes(ai.vat_rate) ? ai.vat_rate : null
   return {
     is_protocol: ai.is_protocol,
+    is_invoice: ai.is_invoice === true,
     buyer_name: str(ai.buyer_name),
     buyer_nip: nip.length === 10 && nip !== ours ? nip : null,
     buyer_address: str(ai.buyer_address),

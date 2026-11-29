@@ -122,15 +122,37 @@ export async function buildCompanyData(
       if (error) throw error
       return summarizeInvoices((data ?? []).map(r => ({ ...r, gross: r.gross_amount })) as InvoiceLike[], today, 'Otrzymane')
     })
-    await safe('Dokumenty dodane ręcznie', async () => {
+    await safe('Dokumenty dodane ręcznie i zdjęcia faktur (WhatsApp, „Moje dokumenty”)', async () => {
       const { data, error } = await supabase
         .from('documents')
-        .select('status, created_at')
+        .select('status, created_at, source, document_type, ai_invoice_number, counterparty, amount, duplicate_of, ksef_invoice_id, sales_invoice_id, superseded_at')
         .eq('company_id', companyId)
         .gte('created_at', monthStart)
+        .order('created_at', { ascending: false })
         .limit(5000)
       if (error) throw error
-      return [`Dokumenty dodane w tym miesiącu: ${(data ?? []).length}`]
+      const rows = data ?? []
+      const out = [`Dokumenty dodane w tym miesiącu: ${rows.length} (wszystkie są w „Moje dokumenty”)`]
+      const inv = rows.filter(r => r.document_type === 'sales_invoice' || r.document_type === 'cost_invoice').slice(0, 20)
+      if (inv.length) {
+        out.push('Zdjęcia faktur z tego miesiąca (gdzie są w aplikacji):')
+        for (const r of inv) {
+          const kind = r.document_type === 'sales_invoice' ? 'sprzedaż' : 'zakup'
+          const where = r.duplicate_of
+            ? 'dubel – wysłana drugi raz, liczy się pierwszy egzemplarz'
+            : r.ksef_invoice_id
+              ? 'jest w KSeF – w Faktury (wersja z KSeF), zdjęcie w historii'
+              : r.sales_invoice_id
+                ? r.superseded_at
+                  ? 'zapisana w Faktury → Sprzedaż'
+                  : 'szkic w Faktury → Sprzedaż (sekcja „Ze zdjęć”), czeka na zatwierdzenie'
+                : r.document_type === 'sales_invoice'
+                  ? 'Faktury → Sprzedaż, sekcja „Ze zdjęć” (jeszcze nie zapisana w Fakturach)'
+                  : 'Faktury → Zakupy, sekcja „Ze zdjęć” (czeka na KSeF)'
+          out.push(`- ${r.ai_invoice_number ?? 'bez numeru'} (${kind}${r.counterparty ? `, ${escapeData(r.counterparty)}` : ''}${r.amount != null ? `, ${Number(r.amount).toFixed(2)} zł` : ''}${r.source === 'whatsapp' ? ', z WhatsApp' : ''}): ${where}`)
+        }
+      }
+      return out
     })
   }
 

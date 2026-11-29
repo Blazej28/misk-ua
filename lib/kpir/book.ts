@@ -383,6 +383,10 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
     .eq('company_id', companyId)
     .in('document_type', ['invoice', 'cost_invoice', 'receipt', 'sales_invoice'])
     .is('related_invoice_id', null)
+    // Zdjęcie faktury, która jest już w KSeF / w Fakturach sprzedaży, albo dubel – liczy się tylko raz
+    .is('duplicate_of', null)
+    .is('ksef_invoice_id', null)
+    .is('sales_invoice_id', null)
     .or(`and(doc_date.gte.${from},doc_date.lte.${to}),and(doc_date.is.null,month.gte.${year}-01,month.lte.${year}-12)`)
   for (const d of docs ?? []) {
     const date = d.doc_date || d.ai_issue_date || (d.month ? `${d.month}-01` : null)

@@ -134,7 +134,7 @@ async function findBuyer(companyId: string, reading: ProtocolReading): Promise<B
 }
 
 /** Adres z Białej Listy VAT (bez klucza API). Nie rzuca. */
-async function whitelistAddress(nip: string): Promise<ReturnType<typeof splitAddress> & { name: string | null }> {
+export async function whitelistAddress(nip: string): Promise<ReturnType<typeof splitAddress> & { name: string | null }> {
   const empty = { address: null, postal_code: null, city: null, name: null }
   try {
     const res = await fetch(`https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${todayPl()}`, { signal: AbortSignal.timeout(6000) })

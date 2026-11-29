@@ -5,6 +5,9 @@ import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 import { protocolFromDocument } from './protocol'
 import { applyPaidOnSpotToDocument, SPOT_METHOD_LABEL } from '@/lib/invoicing/paid-on-spot'
+import { applyInvoiceMatch, findDuplicateDoc, findInvoiceMatch, type InvoiceDoc } from '@/lib/documents/invoice-match'
+import { createPhotoSalesDraft, readSalesInvoicePhoto } from '@/lib/invoicing/invoice-photo'
+import { formatPhotoDraft, PHOTO_DRAFT_QUESTION } from '@/lib/invoicing/invoice-photo-core'
 
 const SUPPORTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -24,7 +27,10 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   if (/\bpolis|ubezpiecz/.test(hint)) return 'policy'
   if (/\bparagon/.test(hint)) return 'receipt'
   if (/\bfaktur.*sprzedaz|\bsprzedaz/.test(hint)) return 'sales_invoice'
-  if (/\bfaktur|\bkoszt/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
+  // „faktura” w dopisku nie mówi, czyja: gdy AI widzi naszą firmę jako sprzedawcę (np. „wystaw faktury z załączników”), to sprzedaż
+  if (a?.kind === 'invoice' && a.companyRole === 'seller') return 'sales_invoice'
+  if (/\bkoszt|\bzakup/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
+  if (/\bfaktur/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
   switch (a?.kind) {
     case 'invoice':
       return a.companyRole === 'seller' ? 'sales_invoice' : 'cost_invoice'
@@ -109,8 +115,25 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
       .eq('id', ctx.messageId)
   }
 
+  // Faktura: dubel, ta sama faktura w KSeF / w Fakturach albo (sprzedaż spoza KSeF) szkic z pytaniem o KSeF
+  if (type === 'sales_invoice' || type === 'cost_invoice') {
+    const invoiceLine = await handleInvoiceDocument(ctx, m, {
+      id: doc.id,
+      company_id: companyId,
+      document_type: type,
+      ai_invoice_number: analysis.number,
+      ai_contractor_nip: analysis.counterpartyNip,
+      amount: analysis.amount,
+      created_at: now.toISOString(),
+    }).catch(e => {
+      console.error('[whatsapp/document] faktura:', (e as Error).message)
+      return null
+    })
+    if (invoiceLine) return invoiceLine
+  }
+
   const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'PLN'}` : ''
-  const who = analysis.counterparty ? ` od ${analysis.counterparty}` : ''
+  const who = analysis.counterparty ? `${type === 'sales_invoice' ? ' dla' : ' od'} ${analysis.counterparty}` : ''
   let line = `✅ Dodano: ${KIND_LABEL[type] ?? 'dokument'}${who}${analysis.number ? ` nr ${analysis.number}` : ''}${amount}.`
 
   // Zapłacono gotówką / kartą: oznacz zapłatę; karta bez pokrycia na wyciągu → do zwrotu płacącemu
@@ -121,6 +144,10 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
       const { data: d } = await supabase.from('documents').select('refund_status').eq('id', doc.id).maybeSingle()
       if (d?.refund_status === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – prawdopodobnie z prywatnych środków, do zwrotu płacącemu.'
     }
+  }
+
+  if (type === 'cost_invoice') {
+    line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy („Ze zdjęć, czekają na KSeF”). Gdy ta faktura przyjdzie z KSeF, wersja z KSeF ją zastąpi, a zdjęcie zostanie w historii.'
   }
 
   if (type === 'policy') {
@@ -185,4 +212,64 @@ export const documentAction: WhatsAppAction = {
       },
     }
   },
+}
+
+const plTime = (iso: string) => new Date(iso).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Faktura ze zdjęcia: zwraca odpowiedź albo null (zwykły komunikat „Dodano”).
+ * - dubel → informacja, że już jest (dokument oznaczony, nie liczy się drugi raz),
+ * - ta sama faktura w KSeF / w Fakturach → powiązanie (wersja z KSeF jest ważniejsza, zdjęcie zostaje w historii),
+ * - sprzedaż, której nigdzie nie ma → szkic z oryginalnym numerem i pytanie: zapisać, wysłać do KSeF?
+ */
+async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc): Promise<string | null> {
+  const supabase = createServiceRoleClient()
+  const nr = doc.ai_invoice_number ? ` nr ${doc.ai_invoice_number}` : ''
+  const dup = await findDuplicateDoc(doc)
+  if (dup) {
+    await supabase.from('documents').update({ duplicate_of: dup.id }).eq('id', doc.id)
+    return `♻️ Fakturę${nr} już mam (wysłana ${plTime(dup.created_at)}) – nie liczę jej drugi raz.`
+  }
+  const match = await findInvoiceMatch(doc)
+  if (match.ksef || match.sales) {
+    await applyInvoiceMatch(doc, match)
+    if (match.ksef) {
+      return match.ksef.sale
+        ? `✅ Faktura sprzedaży${nr} jest już w KSeF (${match.ksef.ksefNumber}) i w Fakturach → Sprzedaż. Zdjęcie zachowałam w historii.`
+        : `✅ Faktura zakupowa${nr} jest już pobrana z KSeF – ważniejsza jest wersja z KSeF (oryginał). Zdjęcie zachowałam w historii, nie liczy się drugi raz.`
+    }
+    return match.sales!.status === 'draft'
+      ? `📝 Faktura${nr} czeka już jako szkic w Fakturach → Sprzedaż. Zdjęcie dołączyłam w historii.`
+      : `✅ Faktura${nr} jest już w Fakturach → Sprzedaż. Zdjęcie zachowałam w historii.`
+  }
+  // Zakup spoza KSeF: zwykły komunikat „Dodano” (z oznaczeniem zapłaty) + dopisek o KSeF
+  if (doc.document_type === 'cost_invoice') return null
+  // Sprzedaż spoza KSeF i spoza aplikacji: szkic do zatwierdzenia
+  if (!ctx.permissions.includes('invoices') || !m.bytes) {
+    return `✅ Dodano: faktura sprzedaży${nr}. Nie ma jej w KSeF – zapisać ją w Fakturach może osoba z uprawnieniem do faktur (Faktury → Sprzedaż → „Ze zdjęć”).`
+  }
+  const company = ctx.company!
+  const reading = await readSalesInvoicePhoto({ file: { bytes: m.bytes, mime: m.contentType }, company, companyId: company.id })
+  if ('error' in reading) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). ${reading.error} – szkic utworzysz w Faktury → Sprzedaż → „Ze zdjęć”.`
+  if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
+  const draft = await createPhotoSalesDraft({
+    companyId: company.id,
+    userId: ctx.user!.id,
+    reading,
+    documentId: doc.id,
+    file: { bytes: m.bytes, mime: m.contentType, name: `faktura-${doc.ai_invoice_number ?? 'zdjecie'}` },
+  })
+  if ('error' in draft) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). Szkicu nie udało się przygotować: ${draft.error}`
+  // Paczka zdjęć: każdy szkic czeka na tę samą odpowiedź (TAK / TAK BEZ KSEF / NIE); starsze szkice z protokołów wygasają
+  await supabase
+    .from('whatsapp_pending_invoices')
+    .update({ status: 'expired', decided_at: new Date().toISOString() })
+    .eq('user_id', ctx.user!.id)
+    .eq('status', 'pending')
+    .neq('kind', 'photo')
+  const { error } = await supabase
+    .from('whatsapp_pending_invoices')
+    .insert({ company_id: company.id, invoice_id: draft.invoiceId, user_id: ctx.user!.id, phone: ctx.phone, kind: 'photo' })
+  if (error) console.error('[whatsapp/document] potwierdzenie szkicu:', error.message)
+  return `${formatPhotoDraft(draft.line)}\n\n${error ? 'Zatwierdź szkic w aplikacji (link wyżej).' : PHOTO_DRAFT_QUESTION}`
 }

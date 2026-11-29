@@ -34,6 +34,8 @@ export interface DocRecord {
   paymentMethod?: string | null
   /** Karta bez pokrycia na wyciągu: to_refund | no_statement | refunded */
   refundStatus?: string | null
+  /** Faktura ze zdjęcia a Faktury (dubel, KSeF, szkic) – etykieta i link */
+  invoiceLink?: { label: string; href: string | null; muted: boolean } | null
 }
 
 export interface PaymentInfo {

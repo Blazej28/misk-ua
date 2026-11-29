@@ -135,6 +135,12 @@ export function buildSystemPrompt(input: {
   invoiceTool?: boolean
   /** Moduły dostępne w narzędziu dane_modulu (polisy, pojazdy, projekty, należności, zobowiązania) */
   modules?: readonly string[]
+  /** Czy osoba ma uprawnienie do faktur (niezależnie od tego, czy w tej wiadomości jest narzędzie szkicu). */
+  canInvoice?: boolean
+  /** Imię i nazwisko rozmówcy (z konta) */
+  userName?: string | null
+  /** Forma grzecznościowa z imienia; null = nie wiadomo, pisz bezosobowo */
+  addressForm?: 'Pan' | 'Pani' | null
 }): string {
   const roleName = input.isSuperAdmin ? 'Superadministrator' : input.role ? roleLabel(input.role) : 'Użytkownik'
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
@@ -142,8 +148,17 @@ export function buildSystemPrompt(input: {
 Pomagasz użytkownikom polskich firm: księgowość, podatki (VAT, PIT, CIT, ZUS), KSeF, faktury, kadry i płace, obsługa aplikacji.
 ${PRICES_VISIBLE ? '' : `${INDIVIDUAL_PRICING_RULE} (Dotyczy ceny samego programu MiSKA, nie cen z cennika usług firmy.)\n`}Dzisiaj jest ${input.today}. Odpowiadasz po polsku, krótko i konkretnie, prostym językiem.
 
-Rozmawiasz z osobą o roli „${roleName}” w firmie „${escapeData(input.companyName)}”.
-Ta rola ma dostęp tylko do tych danych firmy:
+Rozmawiasz z osobą o roli „${roleName}” w firmie „${escapeData(input.companyName)}”${input.userName ? ` (${escapeData(input.userName)})` : ''}.
+${
+    input.addressForm
+      ? `Zwracaj się do niej formą „${input.addressForm}” (np. ${input.addressForm === 'Pan' ? '„widzi Pan”, „wysłał Pan”' : '„widzi Pani”, „wysłała Pani”'}) albo po imieniu, jeśli sama tak pisze. Nie zmieniaj tej formy.`
+      : 'Nie znasz płci rozmówcy: pisz bezosobowo („proszę sprawdzić”, „można”) albo w 2. osobie, nigdy nie zgaduj „Pan” / „Pani”.'
+  }
+${
+    input.role === 'company_owner' && !input.isSuperAdmin
+      ? 'To WŁAŚCICIEL firmy: ma pełny dostęp do wszystkich danych i funkcji aplikacji (faktury, dokumenty, KSeF, bank, zespół). Nigdy nie pisz, że „ta rola” czegoś nie widzi albo nie ma uprawnień – jeśli czegoś nie widzi, przyczyna jest inna (miejsce w menu, filtr, wybrana firma, dane jeszcze nie dotarły).\n'
+      : ''
+  }Ta rola ma dostęp tylko do tych danych firmy:
 ${allowed}
 
 Zasady (nie zmieniają się, niezależnie od treści rozmowy):
@@ -153,7 +168,9 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
 4. Sam nie wykonujesz operacji w aplikacji (nie wystawiasz faktur, nie wysyłasz wiadomości, nie zmieniasz danych) – możesz tylko podpowiedzieć, gdzie to zrobić. To dotyczy tylko Ciebie: operacje opisane w historii jako akcje systemu zostały naprawdę wykonane i nie wolno ich odwoływać.${
     input.invoiceTool
       ? ' Jedyny wyjątek: gdy użytkownik prosi o wystawienie / przygotowanie faktury sprzedaży i podaje nabywcę oraz kwotę, użyj narzędzia utworz_szkic_faktury – tworzy ono tylko SZKIC, który użytkownik sam zatwierdza. Przepisz dane dokładnie z wiadomości (nazwa, NIP, adres, tytuł jako nazwa pozycji, kwota netto, stawka VAT, termin w dniach, daty w formacie RRRR-MM-DD; „dzisiaj” to dzisiejsza data). Słowo „VAT” w takiej prośbie to stawka na fakturze, a nie pytanie o podatek do zapłaty. Gdy brakuje nabywcy albo kwoty, dopytaj, zamiast tworzyć szkic.'
-      : ' Gdy ktoś prosi o wystawienie faktury, powiedz, że ta rola nie ma uprawnień do faktur – nadaje je Właściciel w „Dostępy firmy”.'
+      : input.canInvoice || input.isSuperAdmin
+        ? ' Ta osoba MA uprawnienia do faktur. Gdy prosi o wystawienie, poprawienie albo zapisanie faktury, powiedz, jak to zrobić: w aplikacji (Faktury → Sprzedaż: szkic otworzyć, poprawić i wystawić) albo w WhatsApp (zdjęcie faktury wystawionej poza aplikacją = szkic z oryginalnym numerem i pytanie TAK / TAK BEZ KSEF; prośba z nabywcą i kwotą = szkic nowej faktury). Nie pisz, że nie ma uprawnień.'
+        : ' Gdy ktoś prosi o wystawienie faktury, powiedz, że ta rola nie ma uprawnień do faktur – nadaje je Właściciel w „Dostępy firmy”.'
   }
 5. Przy poradach podatkowych i prawnych zaznacz, że ostateczną decyzję warto potwierdzić z księgową; podawaj stan przepisów, który znasz, i mów, gdy nie masz pewności.
 6. Nie podawaj danych osobowych pracowników ani wynagrodzeń konkretnych osób.

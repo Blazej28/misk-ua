@@ -121,6 +121,24 @@ interface DocumentRow {
   refund_status?: string | null
   project?: { id: string; name: string } | null
   payment?: PaymentInfo | null
+  duplicate_of?: string | null
+  ksef_invoice_id?: string | null
+  sales_invoice_id?: string | null
+  superseded_at?: string | null
+}
+
+/** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
+function invoiceLinkOf(r: DocumentRow): { label: string; href: string | null; muted: boolean } | null {
+  if (r.duplicate_of) return { label: 'Dubel – wysłana drugi raz, nie liczy się podwójnie', href: null, muted: true }
+  if (r.ksef_invoice_id)
+    return { label: 'Jest w KSeF – ważniejsza wersja z KSeF, to zdjęcie zostaje w historii', href: r.document_type === 'sales_invoice' ? '/invoices?tab=sales' : '/invoices?tab=purchases', muted: true }
+  if (r.sales_invoice_id)
+    return r.superseded_at
+      ? { label: 'Zapisana w Fakturach sprzedaży', href: `/invoices/sales/${r.sales_invoice_id}`, muted: true }
+      : { label: 'Szkic faktury czeka na zatwierdzenie', href: `/invoices/sales/${r.sales_invoice_id}`, muted: false }
+  if (r.document_type === 'sales_invoice') return { label: 'Nie ma jej w Fakturach ani w KSeF – przygotuj szkic', href: '/invoices?tab=sales', muted: false }
+  if (r.document_type === 'cost_invoice') return { label: 'Czeka na KSeF (Faktury → Zakupy)', href: '/invoices?tab=purchases', muted: true }
+  return null
 }
 
 /** Rodzaje dokumentów do wyboru przy dodawaniu. */
@@ -169,6 +187,7 @@ function rowToDocument(r: DocumentRow): Document {
       taxAuthority: r.tax_authority ?? null,
       paymentMethod: r.payment_method ?? null,
       refundStatus: r.refund_status ?? null,
+      invoiceLink: invoiceLinkOf(r),
       taxInfo: r.verification_note?.startsWith('Informacja podatkowa od księgowej')
         ? r.verification_note.replace('Informacja podatkowa od księgowej: ', 'Odczytano: ')
         : null,
@@ -982,6 +1001,20 @@ export default function ClientDocumentsPage() {
                               >
                                 <Calculator className="h-3 w-3" />
                                 Podatki: {doc.record.taxAuthority === 'zus' ? 'ZUS' : 'urząd'}
+                              </Badge>
+                            )}
+                            {doc.record.invoiceLink && (
+                              <Badge
+                                variant="outline"
+                                className={`gap-1 font-normal ${doc.record.invoiceLink.muted ? 'text-muted-foreground' : 'border-amber-400 text-amber-800 dark:text-amber-300'} ${doc.record.invoiceLink.href ? 'cursor-pointer' : ''}`}
+                                onClick={e => {
+                                  if (!doc.record?.invoiceLink?.href) return
+                                  e.stopPropagation()
+                                  router.push(doc.record.invoiceLink.href)
+                                }}
+                              >
+                                <FileText className="h-3 w-3" />
+                                {doc.record.invoiceLink.label}
                               </Badge>
                             )}
                             {doc.record.taxInfo && (

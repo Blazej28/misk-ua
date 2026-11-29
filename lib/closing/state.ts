@@ -113,6 +113,10 @@ export async function computeMonthState(companyId: string, month: string): Promi
     .from('documents')
     .select('id, document_type, file_name, original_file_name, month, doc_date, related_invoice_id, ai_net_amount, ai_vat_amount, ai_invoice_number, ai_contractor_name, amount')
     .eq('company_id', companyId)
+    // Zdjęcie faktury, która jest już w KSeF / w Fakturach sprzedaży, albo dubel – liczy się tylko raz
+    .is('duplicate_of', null)
+    .is('ksef_invoice_id', null)
+    .is('sales_invoice_id', null)
     .or(`month.eq.${month},and(month.is.null,doc_date.gte.${from},doc_date.lte.${to})`)
   for (const d of docs ?? []) {
     const type = String(d.document_type ?? '')
