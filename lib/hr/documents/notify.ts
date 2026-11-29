@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { KIND_LABELS } from './kinds'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Ważne pismo w kartotece pracownika (np. zajęcie komornicze, wypowiedzenie, L4): dzwonek w aplikacji firmy
@@ -45,6 +46,6 @@ export async function notifyImportantDocument(opts: {
   const to = [...new Set(((data ?? []) as unknown as { users: { email: string } | null }[]).map(r => r.users?.email).filter((e): e is string => !!e))]
   if (!to.length) return
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
-  const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz dokument', url: `${baseUrl}${link}` }) })
+  const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz dokument', url: withCompany(`${baseUrl}${link}`, opts.companyId) }) })
   if ('error' in res) console.error('[hr-documents] e-mail:', res.error)
 }

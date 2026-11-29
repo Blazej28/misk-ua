@@ -12,6 +12,7 @@ import { offerFieldsFromBody, type CatalogProduct, type InquiryDraft, type Offer
 export { inquiryDraftSummary, looksLikeOfferRequest, type InquiryDraft } from './offers'
 import { appBaseUrl, insertOffer } from './offer-store'
 import { expandEmailFile, isEmailFile, MSG_MIME } from './inquiry-email'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Oferta z zapytania ofertowego: treść e-maila i/lub załącznik (PDF, zdjęcie, Word, Excel, tekst)
@@ -584,7 +585,7 @@ export async function createOfferFromInquiry(opts: { companyId: string; userId: 
   return {
     id: saved.id,
     number: saved.number,
-    link: `${appBaseUrl()}/invoices/offers/${saved.id}`,
+    link: withCompany(`${appBaseUrl()}/invoices/offers/${saved.id}`, opts.companyId),
     buyer: r.buyer.name,
     items: r.items.length,
     matched: r.matched,

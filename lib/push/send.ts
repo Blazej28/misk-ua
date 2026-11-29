@@ -1,6 +1,7 @@
 import webpush from 'web-push'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { countUnread } from '@/lib/messages/counts'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Powiadomienia push (jak w WhatsApp): dymek systemowy o nowej wiadomości i licznik na ikonie
@@ -11,6 +12,8 @@ export interface PushPayload {
   title: string
   body: string
   url: string
+  /** firma, której dotyczy powiadomienie: kliknięcie otwiera aplikację w tej firmie (?firma=…) */
+  companyId?: string | null
   /** liczba na ikonie aplikacji (nieprzeczytane + do podpisu); brak = bez zmiany licznika */
   badge?: number
   tag?: string
@@ -41,7 +44,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint as string, keys: { p256dh: s.p256dh as string, auth: s.auth as string } },
-          JSON.stringify(payload),
+          JSON.stringify({ ...payload, url: withCompany(payload.url, payload.companyId) }),
           { TTL: 60 * 60 * 24, urgency: 'high' },
         )
         sent++
@@ -95,7 +98,8 @@ export async function notifyThreadMessage(input: {
     await sendPushToUser(userId, {
       title: title.slice(0, 120),
       body,
-      url: '/messages',
+      url: `/messages?rozmowa=${encodeURIComponent(input.threadId)}`,
+      companyId: input.companyId,
       badge: c.unread + c.to_sign,
       tag: `thread-${input.threadId}`,
     })

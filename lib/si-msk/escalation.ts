@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { sendOrQueueWhatsApp } from '@/lib/whatsapp/send'
 import { adminReplyText } from '@/lib/si-msk/escalation-core'
+import { withCompany } from '@/lib/company-link'
 
 const baseUrl = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
@@ -65,7 +66,7 @@ export async function deliverAdminReply(row: {
   }
 
   if (user?.email && emailConfigured()) {
-    const res = await sendEmail({ to: [user.email], subject: 'Odpowiedź na Twoje pytanie do MiSKI', text: body, html: textToHtml(body, { label: 'Otwórz MiSKĘ', url: `${baseUrl()}/si-msk` }) })
+    const res = await sendEmail({ to: [user.email], subject: 'Odpowiedź na Twoje pytanie do MiSKI', text: body, html: textToHtml(body, { label: 'Otwórz MiSKĘ', url: withCompany(`${baseUrl()}/si-msk`, row.company_id) }) })
     delivery.email = !('error' in res)
     if ('error' in res) console.error('[si-msk/escalation] e-mail do użytkownika:', res.error)
   }

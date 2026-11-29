@@ -42,7 +42,7 @@ export async function notifyProtocolSubmitted(opts: {
 
     const { data: members } = await supabase.from('company_users').select('user_id, role').eq('company_id', opts.companyId)
     const ids = [...new Set((members ?? []).filter(m => getsProtocolNotice(m.role as string)).map(m => m.user_id as string))]
-    await Promise.all(ids.map(id => sendPushToUser(id, { title, body: body.split('\n')[0] || title, url: link, tag: `site-protocol-${opts.protocolId}` }).catch(() => 0)))
+    await Promise.all(ids.map(id => sendPushToUser(id, { title, body: body.split('\n')[0] || title, url: link, companyId: opts.companyId, tag: `site-protocol-${opts.protocolId}` }).catch(() => 0)))
   } catch (e) {
     console.error('[site-protocols] powiadomienie:', (e as Error).message)
   }

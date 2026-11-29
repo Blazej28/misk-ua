@@ -1,9 +1,11 @@
 'use client'
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { mockUsers } from './mock-data'
 import { canUseAccountantMode, readViewMode, writeViewMode } from './view-mode'
 import { pickActiveCompany, readActiveCompanyId, writeActiveCompanyId } from './active-company'
+import { takeCompanyFromUrl } from './company-link'
 import { useDataStore } from './store'
 import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
@@ -242,7 +244,32 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   
   // Initialize active company when userCompanies changes
   // Najpierw zapamiętana w przeglądarce firma (jeśli nadal jest dostęp), dopiero potem pierwsza z listy.
+  // Firma z linku w powiadomieniu (?firma=<id>): odczytana raz, gdy lista firm jest już z serwera.
+  // undefined = jeszcze nie sprawdzono adresu, null = brak albo już obsłużona.
+  const urlCompanyRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
+    if (userCompanies.length > 0) {
+      if (urlCompanyRef.current === undefined) {
+        try {
+          const { companyId, cleanUrl } = takeCompanyFromUrl(window.location.href)
+          urlCompanyRef.current = companyId
+          if (companyId) window.history.replaceState(window.history.state, '', cleanUrl)
+        } catch {
+          urlCompanyRef.current = null
+        }
+      }
+      const wanted = urlCompanyRef.current
+      if (wanted) {
+        urlCompanyRef.current = null
+        const target = userCompanies.find(c => c.id === wanted)
+        if (target) {
+          if (target !== activeCompany) setActiveCompanyState(target)
+          if (currentUser) writeActiveCompanyId(currentUser.id, target.id)
+          return
+        }
+        toast.error('Nie masz dostępu do firmy, której dotyczy to powiadomienie. Poproś jej właściciela o dostęp.')
+      }
+    }
     if (userCompanies.length > 0 && !activeCompany) {
       setActiveCompanyState(pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null))
     } else if (userCompanies.length > 0 && activeCompany) {

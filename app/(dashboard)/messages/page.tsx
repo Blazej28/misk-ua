@@ -139,6 +139,8 @@ export default function MessagesPage() {
   const [detail, setDetail] = useState<ThreadDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
+  // rozmowa z linku w powiadomieniu (/messages?rozmowa=<id>) – otwieramy ją od razu
+  const [wantedThread, setWantedThread] = useState<string | null>(null)
 
   const loadThreads = useCallback(
     async (silent = false) => {
@@ -184,6 +186,26 @@ export default function MessagesPage() {
     setDetail(null)
     loadThreads()
   }, [loadThreads])
+
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href)
+      const id = u.searchParams.get('rozmowa')
+      if (!id) return
+      setWantedThread(id)
+      u.searchParams.delete('rozmowa')
+      window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}${u.hash}`)
+    } catch {
+      /* zły adres – zwykła lista rozmów */
+    }
+  }, [])
+
+  // po resecie listy (efekt wyżej) – dopiero gdy firma jest już wybrana
+  useEffect(() => {
+    if (!wantedThread || !companyId) return
+    setSelected(wantedThread)
+    setWantedThread(null)
+  }, [wantedThread, companyId])
 
   useEffect(() => {
     if (selected) loadDetail(selected)

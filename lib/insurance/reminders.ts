@@ -3,6 +3,7 @@ import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { effectivePermissions } from '@/lib/team'
 import { INSURANCE_POLICY_TYPE_LABELS, type InsurancePolicyType } from '@/lib/types'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Przypomnienia o kończącej się polisie: 30 dni (miesiąc) i 7 dni (tydzień) przed datą końca.
@@ -115,7 +116,7 @@ export async function runPolicyReminders(deadline?: number, today = todayInPolan
       if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await financeEmails(p.company_id))
       const to = emailCache.get(p.company_id) ?? []
       if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz polisy', url: `${baseUrl}/client/insurance` }) })
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz polisy', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })
         if ('error' in res) console.error('[policy-reminders] email failed:', res.error)
         else out.emailed++
       }
@@ -187,7 +188,7 @@ export async function runPaymentConfirmationReminders(deadline?: number, today =
       if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await financeEmails(p.company_id))
       const to = emailCache.get(p.company_id) ?? []
       if (to.length) {
-        const res = await sendEmail({ to, subject: m.title, text: m.body, html: textToHtml(m.body, { label: 'Dołącz potwierdzenie', url: `${baseUrl}/client/insurance` }) })
+        const res = await sendEmail({ to, subject: m.title, text: m.body, html: textToHtml(m.body, { label: 'Dołącz potwierdzenie', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })
         if ('error' in res) console.error('[payment-confirmation-reminders] email failed:', res.error)
         else out.emailed++
       }

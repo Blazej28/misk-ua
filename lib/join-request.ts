@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, exactILike, teamManagerEmails, trySendEmail } from '@/lib/team-server'
 import { normalizePhone } from '@/lib/phone'
 import { sendPushToUser } from '@/lib/push/send'
+import { withCompany } from '@/lib/company-link'
 import { sendWhatsAppText, sessionOpen, whatsappConfigured } from '@/lib/whatsapp/send'
 
 /**
@@ -121,13 +122,13 @@ export async function notifyOwnersAboutJoinRequest(
   const to = ownerEmails.length > 0 ? ownerEmails : await teamManagerEmails(company.id)
   await trySendEmail(to, `${user.name} prosi o dostęp do firmy ${company.name}`, text, {
     label: 'Rozpatrz prośbę',
-    url: `${appUrl()}${link}`,
+    url: withCompany(`${appUrl()}${link}`, company.id),
   })
 
   // 3) Powiadomienie push na urządzenia właściciela
   await Promise.all(
     owners.map(o =>
-      sendPushToUser(o.id, { title, body: `${user.name} prosi o dostęp do ${company.name}`, url: link, tag: 'join-request' }).catch(
+      sendPushToUser(o.id, { title, body: `${user.name} prosi o dostęp do ${company.name}`, url: link, companyId: company.id, tag: 'join-request' }).catch(
         () => 0,
       ),
     ),
@@ -142,7 +143,7 @@ export async function notifyOwnersAboutJoinRequest(
         to: o.phone,
         body:
           `${user.name} (${user.email}) prosi o dostęp do firmy ${company.name}. ` +
-          `Bez Twojej zgody nie zobaczy danych firmy. Rozpatrz: ${appUrl()}${link}`,
+          `Bez Twojej zgody nie zobaczy danych firmy. Rozpatrz: ${withCompany(`${appUrl()}${link}`, company.id)}`,
         companyId: company.id,
         companyName: company.name,
       })
@@ -296,11 +297,11 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
   const to = ownerEmails.length > 0 ? ownerEmails : await teamManagerEmails(company.id)
   await trySendEmail(to, `${name} chce dołączyć do firmy ${company.name}`, text, {
     label: 'Zatwierdź lub odrzuć',
-    url: `${appUrl()}${link}`,
+    url: withCompany(`${appUrl()}${link}`, company.id),
   })
   await Promise.all(
     owners.map(o =>
-      sendPushToUser(o.id, { title, body: `${name} (${email}) podał(a) NIP ${company.name}`, url: link, tag: 'signup-attempt' }).catch(() => 0),
+      sendPushToUser(o.id, { title, body: `${name} (${email}) podał(a) NIP ${company.name}`, url: link, companyId: company.id, tag: 'signup-attempt' }).catch(() => 0),
     ),
   )
   if (whatsappConfigured()) {
@@ -308,7 +309,7 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
       if (!o.phone || !(await sessionOpen(o.phone))) continue
       await sendWhatsAppText({
         to: o.phone,
-        body: `${name} (${email}) zakłada konto z NIP-em firmy ${company.name}. Bez Twojej zgody nie widzi danych. Czeka na liście osób – zaznacz dostępy i zatwierdź: ${appUrl()}${link}`,
+        body: `${name} (${email}) zakłada konto z NIP-em firmy ${company.name}. Bez Twojej zgody nie widzi danych. Czeka na liście osób – zaznacz dostępy i zatwierdź: ${withCompany(`${appUrl()}${link}`, company.id)}`,
         companyId: company.id,
         companyName: company.name,
       })

@@ -14,6 +14,7 @@ import { contractLabel } from '@/lib/hr/contract-types'
 import { MEDICAL_REMINDER_DAYS, dueMedicalReminder, medicalReminderMessage } from './medical'
 import { dueSignatureReminder, signatureReminderMessage } from '@/lib/hr/contracts/sign'
 import { LEGAL_REMINDER_DAYS, dueLegalReminder, legalDeadline, legalReminderMessage } from '@/lib/hr/legalization/assess'
+import { withCompany } from '@/lib/company-link'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -97,7 +98,7 @@ export async function runContractReminders(deadline?: number, today = todayInPol
       if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
       const to = emailCache.get(w.company_id) ?? []
       if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: withCompany(`${baseUrl}${link}`, w.company_id) }) })
         if ('error' in res) console.error('[contract-reminders] email failed:', res.error)
         else out.emailed++
       }
@@ -152,7 +153,7 @@ export async function runMedicalReminders(deadline?: number, today = todayInPola
       if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
       const to = emailCache.get(w.company_id) ?? []
       if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: withCompany(`${baseUrl}${link}`, w.company_id) }) })
         if ('error' in res) console.error('[medical-reminders] email failed:', res.error)
         else out.emailed++
       }
@@ -213,7 +214,7 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
       if (!emailCache.has(w.company_id)) emailCache.set(w.company_id, await hrEmails(w.company_id))
       const to = emailCache.get(w.company_id) ?? []
       if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: `${baseUrl}${link}` }) })
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: withCompany(`${baseUrl}${link}`, w.company_id) }) })
         if ('error' in res) console.error('[legal-reminders] email failed:', res.error)
         else out.emailed++
       }
@@ -270,7 +271,7 @@ export async function runSignatureReminders(deadline?: number, now = Date.now())
     if (emailConfigured()) {
       const to = await hrEmails(companyId)
       if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz umowy', url: `${baseUrl}${link}` }) })
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz umowy', url: withCompany(`${baseUrl}${link}`, companyId) }) })
         if ('error' in res) console.error('[signature-reminders] email failed:', res.error)
         else out.emailed++
       }

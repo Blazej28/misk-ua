@@ -22,6 +22,7 @@ import {
   vatRateFromAmounts,
   type DraftSummary,
 } from './protocol-core'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Szkic faktury sprzedaży z odczytanego protokołu odbioru:
@@ -484,7 +485,7 @@ export async function draftSummary(invoiceId: string, warnings?: string[]): Prom
     projectSuggestion: inv.project_id ? null : ((inv.source_protocol as { project_suggestion?: string | null } | null)?.project_suggestion ?? null),
     nextNumber,
     warnings: warnings ?? ((inv.source_protocol as { warnings?: string[] } | null)?.warnings ?? []),
-    link: `${APP_URL()}/invoices/sales/${invoiceId}`,
+    link: withCompany(`${APP_URL()}/invoices/sales/${invoiceId}`, inv.company_id as string),
   }
 }
 

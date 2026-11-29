@@ -6,6 +6,7 @@ import { buildInvoice, saveItems, type InvoiceInput } from './invoice-service'
 import { whitelistAddress } from './protocol-draft'
 import { splitAddress, todayPl } from './protocol-core'
 import { PhotoAi, photoPrompt, photoWarnings, toPhotoInvoice, type PhotoDraftLine, type PhotoInvoice } from './invoice-photo-core'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Faktura sprzedaży ze zdjęcia (wystawiona poza aplikacją: ręcznie albo w innym programie, bez KSeF):
@@ -164,7 +165,7 @@ export async function createPhotoSalesDraft(opts: {
       paymentMethod: p.paymentMethod,
       paid: p.paid,
       warnings,
-      link: `${APP_URL()}/invoices/sales/${row.id}`,
+      link: withCompany(`${APP_URL()}/invoices/sales/${row.id}`, companyId),
     },
   }
 }

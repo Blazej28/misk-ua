@@ -40,17 +40,24 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
+  // Adres z powiadomienia zawiera firmę (?firma=…) i konkretne miejsce (np. rozmowę) – aplikacja przełączy się na tę firmę.
   const url = new URL((event.notification.data && event.notification.data.url) || '/messages', self.location.origin)
   if (url.origin !== self.location.origin) return
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       for (const c of wins) {
-        if (new URL(c.url).origin === url.origin && 'focus' in c) {
-          await c.focus()
-          if ('navigate' in c) await c.navigate(url.href).catch(() => {})
-          return
+        if (new URL(c.url).origin !== url.origin) continue
+        // pełne przejście (nie tylko focus), żeby aplikacja odczytała firmę z adresu
+        if ('navigate' in c) {
+          const moved = await c.navigate(url.href).catch(() => null)
+          if (moved) {
+            if ('focus' in moved) await moved.focus().catch(() => {})
+            return
+          }
         }
+        if ('focus' in c) await c.focus().catch(() => {})
+        break
       }
       await self.clients.openWindow(url.href)
     })(),

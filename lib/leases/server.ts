@@ -3,6 +3,7 @@ import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { financeEmails, todayInPoland } from '@/lib/insurance/reminders'
 import { daysBetween, formatRegistration } from '@/lib/vehicles/core'
 import { leaseEndDate, leaseProgress, leaseTax, matchLeaseInvoice, parseLeaseInvoice, type Lease, type LeaseInvoiceRow } from './core'
+import { withCompany } from '@/lib/company-link'
 
 /**
  * Leasingi — operacje na bazie:
@@ -143,7 +144,7 @@ export async function runLeaseJobs(deadline?: number, today = todayInPoland()) {
     out.reminded++
     if (emailConfigured()) {
       const to = await financeEmails(l.company_id)
-      if (to.length) await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz umowę', url: `${baseUrl}${link}` }) }).catch(() => null)
+      if (to.length) await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz umowę', url: withCompany(`${baseUrl}${link}`, l.company_id) }) }).catch(() => null)
     }
   }
   return out
