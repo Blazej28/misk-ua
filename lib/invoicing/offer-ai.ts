@@ -23,9 +23,16 @@ const MODELS = [process.env.OFFER_AI_MODEL, 'anthropic/claude-sonnet-5.5', proce
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 const MAX_BYTES = 20 * 1024 * 1024
+/** Łącznie wszystkie załączniki jednego zapytania */
+export const MAX_TOTAL_BYTES = 30 * 1024 * 1024
+export const MAX_FILES = 10
 const MAX_PDF_PAGES = 15
 const MAX_TEXT = 40_000
 const MAX_CATALOG = 600
+/** Odpowiedź dla przedmiaru ze 150+ pozycjami */
+const MAX_OUTPUT_TOKENS = 24_000
+/** Łączny czas na odczyt (trasa API ma 300 s) */
+const READ_BUDGET_MS = 270_000
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -79,26 +86,30 @@ export function docxText(bytes: Uint8Array): string {
 
 /** Tekst z arkusza Excel (.xlsx): każdy wiersz w linii, komórki rozdzielone tabulatorem. */
 export function xlsxText(bytes: Uint8Array): string {
-  const files = unzipSync(bytes, { filter: f => f.name === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(f.name) })
+  // Arkusze z różnych programów (Excel, kosztorysy, eksporty .NET) mają różne nazwy plików i prefiksy tagów (np. <x:row>)
+  const isShared = (n: string) => /^xl\/sharedstrings\.xml$/i.test(n)
+  const isSheet = (n: string) => /^xl\/worksheets\/[^/]+\.xml$/i.test(n)
+  const files = unzipSync(bytes, { filter: f => isShared(f.name) || isSheet(f.name) })
   const shared: string[] = []
-  const ss = files['xl/sharedStrings.xml'] ? strFromU8(files['xl/sharedStrings.xml']) : ''
-  for (const m of ss.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(xmlText(m[1]))
+  const ssName = Object.keys(files).find(isShared)
+  const ss = ssName ? strFromU8(files[ssName]) : ''
+  for (const m of ss.matchAll(/<(?:\w+:)?si\b[^>]*>([\s\S]*?)<\/(?:\w+:)?si>/g)) shared.push(xmlText(m[1].replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '')))
   const sheets = Object.keys(files)
-    .filter(n => n.startsWith('xl/worksheets/'))
-    .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]))
+    .filter(isSheet)
+    .sort((a, b) => Number(a.match(/\d+/)?.[0] ?? 0) - Number(b.match(/\d+/)?.[0] ?? 0) || a.localeCompare(b))
   const out: string[] = []
   for (const name of sheets) {
     const xml = strFromU8(files[name])
-    for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    for (const row of xml.matchAll(/<(?:\w+:)?row\b[^>]*>([\s\S]*?)<\/(?:\w+:)?row>/g)) {
       const cells: string[] = []
-      for (const c of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of row[1].matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
         const attrs = c[1]
         const body = c[2] ?? ''
-        const v = body.match(/<v>([\s\S]*?)<\/v>/)?.[1]
+        const v = body.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/)?.[1]
         let val = ''
         if (/\bt="s"/.test(attrs) && v !== undefined) val = shared[Number(v)] ?? ''
         else if (/\bt="inlineStr"/.test(attrs)) val = xmlText(body)
-        else if (v !== undefined) val = xmlText(v)
+        else if (v !== undefined) val = xmlText(v).replace(/^(-?\d+\.\d*?)0{6,}\d$/, '$1').replace(/\.$/, '')
         cells.push(val.trim())
       }
       while (cells.length && !cells[cells.length - 1]) cells.pop()
@@ -214,7 +225,8 @@ Zasady:
 - Każdą pracę / materiał z zapytania dopasuj do pozycji cennika o tym samym zakresie (wpisz jej kod w "catalog"). Gdy w cenniku nie ma odpowiednika, "catalog": null i krótka nazwa pracy po polsku.
 - "source_text": treść punktu z zapytania dosłownie, tak jak napisał klient (bez skracania i poprawiania), bez numeru porządkowego.
 - "match_pct": trafność dopasowania 0–100 (100 = ten sam zakres prac; 70 = podobna praca, inny wariant, np. inna wysokość cokołu albo format płytki; poniżej 50 = tylko pokrewna). Uwzględnij „znane sformułowania klientów”.
-- "alternatives": do 2 innych pozycji cennika, które też mogą pasować, z trafnością (od najlepszej), albo [] gdy brak.
+- "alternatives": do 2 innych pozycji cennika, które też mogą pasować, z trafnością (od najlepszej), albo [] gdy brak albo gdy match_pct ≥ 90.
+- Bądź zwięzły: "note" tylko gdy coś liczyłeś albo czegoś brakuje, inaczej null. Przy długim przedmiarze ważniejsze są wszystkie pozycje niż uwagi.
 - Gdy zapytanie ma ponumerowane punkty (przedmiar, kosztorys), każdy punkt to osobna pozycja w tej samej kolejności.
 - Ilość podaj w jednostce pozycji cennika (np. m², mb, szt., godz.). Jeśli zapytanie podaje wymiary, policz ilość (np. ściany 2,5 m × 12 mb = 30 m²). Gdy ilości nie da się ustalić, quantity: 1 i napisz to w "note".
 - Klient to nadawca zapytania (osoba albo firma), NIE nasza firma. Jeśli w e-mailu jest stopka z danymi, użyj jej.
@@ -339,15 +351,58 @@ export function toInquiryReading(
   }
 }
 
-function parse(text: string): InquiryAiRaw | null {
-  const m = text.match(/\{[\s\S]*\}/)
-  if (!m) return null
+const safeJson = (s: string): unknown => {
   try {
-    const r = Ai.safeParse(JSON.parse(m[0]))
-    return r.success ? r.data : null
+    return JSON.parse(s)
   } catch {
-    return null
+    return undefined
   }
+}
+
+/**
+ * Ucięta odpowiedź (długi przedmiar przekroczył limit tokenów): zostawia pozycje do ostatniej pełnej
+ * i domyka JSON. Zwraca null, gdy nie da się nic uratować.
+ */
+export function repairTruncatedJson(text: string): unknown {
+  const start = text.indexOf('{')
+  if (start < 0) return undefined
+  const src = text.slice(start)
+  // Pozycje, po których obiekt/tablica jest kompletny (poza napisami), i stos otwartych nawiasów w tym miejscu
+  let inStr = false
+  let esc = false
+  const stack: string[] = []
+  let best: { at: number; stack: string[] } | null = null
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (inStr) {
+      if (esc) esc = false
+      else if (ch === '\\') esc = true
+      else if (ch === '"') inStr = false
+      continue
+    }
+    if (ch === '"') inStr = true
+    else if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']')
+    else if (ch === '}' || ch === ']') {
+      stack.pop()
+      if (!stack.length) return safeJson(src.slice(0, i + 1))
+      best = { at: i + 1, stack: [...stack] }
+    }
+  }
+  if (!best) return undefined
+  return safeJson(src.slice(0, best.at) + best.stack.reverse().join(''))
+}
+
+function parse(text: string): { ai: InquiryAiRaw; truncated: boolean } | null {
+  const m = text.match(/\{[\s\S]*\}/)
+  let json = m ? safeJson(m[0]) : undefined
+  let truncated = false
+  if (json === undefined) {
+    json = repairTruncatedJson(text)
+    truncated = json !== undefined
+  }
+  if (!json || typeof json !== 'object') return null
+  const r = Ai.safeParse(json)
+  return r.success ? { ai: r.data, truncated } : null
 }
 
 async function limitPages(buf: Uint8Array): Promise<Uint8Array> {
@@ -366,10 +421,21 @@ export async function loadCatalog(companyId: string): Promise<CatalogProduct[]> 
   return (data ?? []) as CatalogProduct[]
 }
 
+export interface InquiryFile {
+  bytes: Uint8Array
+  mime: string
+  name?: string | null
+}
+
+type FilePart = { type: 'file'; data: Uint8Array; mediaType: string } | { type: 'image'; image: Uint8Array; mediaType: string }
+
 /** Czyta zapytanie ofertowe. Nigdy nie rzuca: przy błędzie zwraca { error }. */
 export async function readInquiry(opts: {
   text?: string | null
-  file?: { bytes: Uint8Array; mime: string; name?: string | null } | null
+  /** Jeden załącznik (WhatsApp, starsze wywołania) */
+  file?: InquiryFile | null
+  /** Kilka załączników naraz (np. e-mail z przedmiarem i rzutem) */
+  files?: InquiryFile[] | null
   company: { name: string; nip: string | null }
   companyId: string
   catalog: CatalogProduct[]
@@ -378,44 +444,75 @@ export async function readInquiry(opts: {
   costing?: OfferCosting | null
 }): Promise<InquiryReading | { error: string }> {
   const text = (opts.text ?? '').trim().slice(0, 20_000)
-  let filePart: { type: 'file'; data: Uint8Array; mediaType: string } | { type: 'image'; image: Uint8Array; mediaType: string } | null = null
-  let fileText: string | null = null
-  if (opts.file) {
-    const { bytes, mime } = opts.file
-    if (bytes.length > MAX_BYTES) return { error: 'Plik jest za duży (limit 20 MB)' }
-    if (!INQUIRY_FILE_TYPES.includes(mime)) return { error: 'Załącznik dodaj jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy' }
+  const files = [...(opts.files ?? []), ...(opts.file ? [opts.file] : [])]
+  if (files.length > MAX_FILES) return { error: `Dodaj najwyżej ${MAX_FILES} załączników naraz` }
+  if (files.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES) return { error: 'Załączniki razem mogą mieć najwyżej 30 MB' }
+  const fileParts: FilePart[] = []
+  const fileTexts: string[] = []
+  let textBudget = MAX_TEXT
+  for (const f of files) {
+    const label = f.name ? `„${f.name}”` : `nr ${files.indexOf(f) + 1}`
+    if (f.bytes.length > MAX_BYTES) return { error: `Plik ${label} jest za duży (limit 20 MB)` }
+    if (!INQUIRY_FILE_TYPES.includes(f.mime)) return { error: `Plik ${label}: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy` }
     try {
-      if (mime === 'application/pdf') filePart = { type: 'file', data: await limitPages(bytes), mediaType: mime }
-      else if (mime.startsWith('image/')) filePart = { type: 'image', image: bytes, mediaType: mime }
-      else fileText = (inquiryFileText(bytes, mime) ?? '').slice(0, MAX_TEXT)
-    } catch {
-      return { error: 'Nie udało się otworzyć załącznika' }
+      if (f.mime === 'application/pdf') fileParts.push({ type: 'file', data: await limitPages(f.bytes), mediaType: f.mime })
+      else if (f.mime.startsWith('image/')) fileParts.push({ type: 'image', image: f.bytes, mediaType: f.mime })
+      else {
+        const t = (inquiryFileText(f.bytes, f.mime) ?? '').trim().slice(0, Math.max(0, textBudget))
+        textBudget -= t.length
+        if (t) fileTexts.push(`\n\nZAŁĄCZNIK ${label}:\n${t}`)
+      }
+    } catch (e) {
+      console.error('[offer-ai] plik', f.mime, e instanceof Error ? e.message : e)
+      return { error: `Nie udało się otworzyć pliku ${label}. Sprawdź, czy nie jest uszkodzony albo zabezpieczony hasłem.` }
     }
   }
-  if (!text && !filePart && !fileText?.trim()) return { error: 'Wklej treść zapytania albo dodaj załącznik' }
+  if (!text && !fileParts.length && !fileTexts.length) {
+    return { error: files.length ? 'Załącznik jest pusty: nie znalazłem w nim tekstu' : 'Wklej treść zapytania albo dodaj załącznik' }
+  }
 
   const parts = [
     inquiryPrompt(opts.company, opts.catalog, synonymsByProduct(opts.synonyms ?? [])),
     text ? `\n\nTREŚĆ ZAPYTANIA (e-mail):\n${text}` : '',
-    fileText ? `\n\nZAŁĄCZNIK${opts.file?.name ? ` „${opts.file.name}”` : ''}:\n${fileText}` : '',
+    ...fileTexts,
   ].join('')
 
+  // Długi przedmiar to długa odpowiedź: duży limit tokenów i wspólny budżet czasu dla wszystkich modeli
+  const deadline = Date.now() + READ_BUDGET_MS
+  let lastError: 'ai' | 'parse' = 'parse'
   for (const model of MODELS) {
+    const left = deadline - Date.now()
+    if (left < 20_000) break
     try {
-      const { text: out, usage } = await generateText({
+      const { text: out, usage, finishReason } = await generateText({
         model,
-        abortSignal: AbortSignal.timeout(80_000),
-        maxOutputTokens: 6_000,
-        messages: [{ role: 'user', content: [...(filePart ? [filePart] : []), { type: 'text' as const, text: parts }] }],
+        abortSignal: AbortSignal.timeout(left),
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        messages: [{ role: 'user', content: [...fileParts, { type: 'text' as const, text: parts }] }],
       })
       await recordAiTokens({ companyId: opts.companyId, source: 'offers', model: String(model), usage })
-      const ai = parse(out)
-      if (ai) return toInquiryReading(ai, opts.catalog, opts.company.nip, { synonyms: synonymIndex(opts.synonyms ?? []), costing: opts.costing })
+      const parsed = parse(out)
+      if (parsed) {
+        const reading = toInquiryReading(parsed.ai, opts.catalog, opts.company.nip, { synonyms: synonymIndex(opts.synonyms ?? []), costing: opts.costing })
+        if (parsed.truncated || finishReason === 'length') {
+          const more = `Zapytanie ma więcej pozycji niż AI odczytało za jednym razem (w szkicu ${reading.items.length}). Dopisz brakujące pozycje.`
+          reading.missing = [reading.missing, more].filter(Boolean).join(' ')
+        }
+        return reading
+      }
+      console.error('[offer-ai]', model, 'nieczytelna odpowiedź', finishReason, out.length, out.slice(0, 200))
+      lastError = 'parse'
     } catch (e) {
       console.error('[offer-ai]', model, e instanceof Error ? e.message : e)
+      lastError = 'ai'
     }
   }
-  return { error: 'Nie udało się odczytać zapytania' }
+  return {
+    error:
+      lastError === 'ai'
+        ? 'Nie udało się odczytać zapytania: AI nie odpowiedziało na czas. Spróbuj ponownie za chwilę.'
+        : 'Nie udało się odczytać zapytania. Spróbuj ponownie albo podziel duży przedmiar na mniejsze pliki.',
+  }
 }
 
 /** Szkic oferty z odczytanego zapytania (status „Szkic”, ważna 30 dni). */

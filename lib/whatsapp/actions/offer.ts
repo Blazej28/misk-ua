@@ -37,8 +37,11 @@ export const offerAction: WhatsAppAction = {
         try {
           const supabase = createServiceRoleClient()
           const catalog = await loadCatalog(company.id)
-          const file = media ? { bytes: media.bytes!, mime: inquiryMime(media.contentType, media.fileName)!, name: media.fileName } : null
-          const reading = await readInquiry({ text: ctx.text, file, company, companyId: company.id, catalog })
+          const files = ctx.media
+            .filter(m => m.bytes && inquiryMime(m.contentType, m.fileName))
+            .slice(0, 10)
+            .map(m => ({ bytes: m.bytes!, mime: inquiryMime(m.contentType, m.fileName)!, name: m.fileName }))
+          const reading = await readInquiry({ text: ctx.text, files, company, companyId: company.id, catalog })
           if ('error' in reading) return `❌ ${reading.error}. Możesz też przygotować ofertę w aplikacji: Oferty → „Oferta z zapytania (AI)”.`
           if (!reading.items.length) return '❓ Nie znalazłem w zapytaniu prac do wyceny. Sprawdź treść albo załącznik.'
           const draft = await createOfferFromInquiry({ companyId: company.id, userId: user.id, reading })

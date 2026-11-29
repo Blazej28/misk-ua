@@ -47,7 +47,7 @@ describe('oferty i cennik usług', () => {
 })
 
 describe('oferta z zapytania (AI)', async () => {
-  const { toInquiryReading, xlsxText, docxText, inquiryMime } = await import('@/lib/invoicing/offer-ai')
+  const { toInquiryReading, xlsxText, docxText, inquiryMime, repairTruncatedJson } = await import('@/lib/invoicing/offer-ai')
   const { looksLikeOfferRequest } = await import('@/lib/invoicing/offers')
   const { zipSync, strToU8 } = await import('fflate')
   const catalog = [
@@ -91,6 +91,21 @@ describe('oferta z zapytania (AI)', async () => {
     expect(xlsxText(xlsx)).toBe('Malowanie\tm2\t45.5')
     const docx = zipSync({ 'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Proszę o wycenę</w:t></w:r></w:p><w:p><w:r><w:t>łazienki &amp; WC</w:t></w:r></w:p></w:body></w:document>') })
     expect(docxText(docx)).toBe('Proszę o wycenę\nłazienki & WC')
+  })
+
+  it('czyta Excela z prefiksami tagów (eksport .NET) i nietypową nazwą arkusza', () => {
+    const xlsx = zipSync({
+      'xl/SharedStrings.xml': strToU8('<x:sst><x:si><x:r><x:t>Gres 60x60</x:t></x:r></x:si></x:sst>'),
+      'xl/worksheets/arkusz_przedmiar.xml': strToU8('<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"><x:v>12.300000000000001</x:v></x:c></x:row></x:sheetData></x:worksheet>'),
+    })
+    expect(xlsxText(xlsx)).toBe('Gres 60x60\t12.3')
+  })
+
+  it('ratuje uciętą odpowiedź AI do ostatniej pełnej pozycji', () => {
+    const cut = '{"is_inquiry":true,"title":"Gresy","items":[{"name":"Gres 60x60","quantity":120},{"name":"Cokół \\"x\\" {}","quantity":40},{"name":"Fuga'
+    const r = repairTruncatedJson(cut) as { items: { name: string }[] }
+    expect(r.items.map(i => i.name)).toEqual(['Gres 60x60', 'Cokół "x" {}'])
+    expect(repairTruncatedJson('brak json')).toBeUndefined()
   })
 
   it('rozpoznaje typ pliku po rozszerzeniu i prośbę o ofertę', () => {

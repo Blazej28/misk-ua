@@ -2,12 +2,12 @@ import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { createOfferFromInquiry, inquiryMime, loadCatalog, readInquiry } from '@/lib/invoicing/offer-ai'
+import { createOfferFromInquiry, inquiryMime, loadCatalog, MAX_FILES, readInquiry, type InquiryFile } from '@/lib/invoicing/offer-ai'
 import { loadSynonyms } from '@/lib/invoicing/offer-synonyms'
 import { loadCostingSettings } from '@/lib/invoicing/costing-store'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 300
 
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
@@ -18,7 +18,8 @@ const safeName = (name: string) =>
 /**
  * POST /api/invoicing/offers/from-inquiry — szkic oferty z zapytania ofertowego (AI).
  *  krok 1 (gdy jest plik): { action: 'prepare', company_id, file_name, size } → { path, token } (wysyłka prosto do magazynu)
- *  krok 2: { action: 'read', company_id, text?, path?, file_name?, mime_type? } → { id, number, matched, to_price, … }
+ *  krok 2: { action: 'read', company_id, text?, files?: [{ path, file_name, mime_type }] } → { id, number, matched, to_price, … }
+ *          (starszy zapis z jednym plikiem: path?, file_name?, mime_type?)
  * Powstaje tylko szkic; do klienta nic nie wychodzi.
  */
 export async function POST(request: NextRequest) {
@@ -40,22 +41,41 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'read') {
     const text = typeof body.text === 'string' ? body.text : ''
-    const path = typeof body.path === 'string' && body.path ? body.path : null
-    let file: { bytes: Uint8Array; mime: string; name: string } | null = null
-    if (path) {
-      if (!path.startsWith(prefix) || path.includes('..')) return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
-      const name = String(body.file_name ?? 'zapytanie').slice(0, 200)
-      const mime = inquiryMime(String(body.mime_type ?? ''), name)
-      if (!mime) {
-        await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined)
-        return NextResponse.json({ error: 'Załącznik dodaj jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy' }, { status: 400 })
-      }
-      const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(path)
-      if (dlErr || !blob) return dbError(dlErr?.message ?? 'Nie znaleziono pliku')
-      file = { bytes: new Uint8Array(await blob.arrayBuffer()), mime, name }
-      await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined)
+    const raw = Array.isArray(body.files)
+      ? (body.files as Record<string, unknown>[])
+      : typeof body.path === 'string' && body.path
+        ? [{ path: body.path, file_name: body.file_name, mime_type: body.mime_type }]
+        : []
+    const refs = raw
+      .filter(f => f && typeof f.path === 'string' && f.path)
+      .map(f => ({ path: String(f.path), name: String(f.file_name ?? 'zapytanie').slice(0, 200), mimeIn: String(f.mime_type ?? '') }))
+    const paths = refs.map(r => r.path)
+    const cleanup = () => (paths.length ? supabase.storage.from(BUCKET).remove(paths).then(() => undefined, () => undefined) : Promise.resolve())
+    if (refs.some(r => !r.path.startsWith(prefix) || r.path.includes('..'))) {
+      return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
     }
-    if (!text.trim() && !file) return NextResponse.json({ error: 'Wklej treść zapytania albo dodaj załącznik' }, { status: 400 })
+    if (refs.length > MAX_FILES) {
+      await cleanup()
+      return NextResponse.json({ error: `Dodaj najwyżej ${MAX_FILES} załączników naraz` }, { status: 400 })
+    }
+    const files: InquiryFile[] = []
+    try {
+      for (const r of refs) {
+        const mime = inquiryMime(r.mimeIn, r.name)
+        if (!mime) {
+          return NextResponse.json(
+            { error: `Plik „${r.name}”: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx) albo plik tekstowy` },
+            { status: 400 },
+          )
+        }
+        const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(r.path)
+        if (dlErr || !blob) return dbError(dlErr?.message ?? `Nie znaleziono pliku „${r.name}”`)
+        files.push({ bytes: new Uint8Array(await blob.arrayBuffer()), mime, name: r.name })
+      }
+    } finally {
+      await cleanup()
+    }
+    if (!text.trim() && !files.length) return NextResponse.json({ error: 'Wklej treść zapytania albo dodaj załącznik' }, { status: 400 })
 
     const [{ data: company }, catalog, synonyms, costing] = await Promise.all([
       supabase.from('companies').select('name, nip').eq('id', companyId!).maybeSingle(),
@@ -65,7 +85,7 @@ export async function POST(request: NextRequest) {
     ])
     const reading = await readInquiry({
       text,
-      file,
+      files,
       company: { name: company?.name ?? '', nip: company?.nip ?? null },
       companyId: companyId!,
       catalog,
