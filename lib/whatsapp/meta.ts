@@ -267,3 +267,34 @@ export async function metaCreateTemplate(payload: Json, wabaId = process.env.MET
   const data = await res.json().catch(() => ({}))
   return { ok: res.ok, status: res.status, data }
 }
+
+export interface MetaPhoneHealth {
+  ok: boolean
+  displayNumber?: string
+  verifiedName?: string
+  qualityRating?: string
+  error?: string
+}
+
+let phoneHealthCache: { at: number; value: MetaPhoneHealth } | null = null
+
+/**
+ * Sprawdza w Meta, czy numer nadawcy działa (token ważny, numer istnieje).
+ * Wynik jest trzymany 5 minut, żeby strona Integracje nie odpytywała Meta przy każdym wejściu.
+ */
+export async function metaPhoneHealth(force = false): Promise<MetaPhoneHealth> {
+  if (!metaConfigured()) return { ok: false, error: 'Brak konfiguracji Meta (numer lub token)' }
+  if (!force && phoneHealthCache && Date.now() - phoneHealthCache.at < 5 * 60_000) return phoneHealthCache.value
+  let value: MetaPhoneHealth
+  try {
+    const res = await graph(`${process.env.META_WA_PHONE_NUMBER_ID}?fields=display_phone_number,verified_name,quality_rating`, { signal: AbortSignal.timeout(8000) })
+    const data = obj(await res.json().catch(() => ({})))
+    value = res.ok
+      ? { ok: true, displayNumber: str(data.display_phone_number) || undefined, verifiedName: str(data.verified_name) || undefined, qualityRating: str(data.quality_rating) || undefined }
+      : { ok: false, error: `Meta ${res.status}: ${str(obj(data.error).message) || 'błąd'}` }
+  } catch (e) {
+    value = { ok: false, error: (e as Error).message }
+  }
+  phoneHealthCache = { at: Date.now(), value }
+  return value
+}

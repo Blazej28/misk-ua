@@ -49,6 +49,23 @@ export default function IntegrationsPage() {
   const { activeCompany, viewMode, currentUser } = useApp()
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
+  const [waStatus, setWaStatus] = useState<IntegrationStatus>('disconnected')
+  const [waInfo, setWaInfo] = useState<{ displayNumber?: string | null; lastMessageAt?: string | null; reason?: string } | null>(null)
+
+  // Status WhatsApp sprawdzany automatycznie: konfiguracja Meta + test numeru w Meta (po stronie serwera)
+  useEffect(() => {
+    if (!activeCompany) return
+    let cancelled = false
+    fetch(`/api/whatsapp/status?company_id=${activeCompany.id}`)
+      .then(r => r.json())
+      .then(d => {
+        if (cancelled) return
+        setWaStatus(d.status === 'connected' ? 'connected' : d.status === 'error' ? 'error' : 'disconnected')
+        setWaInfo(d)
+      })
+      .catch(() => { if (!cancelled) setWaStatus('error') })
+    return () => { cancelled = true }
+  }, [activeCompany])
   
   useEffect(() => {
     if (!activeCompany) {
@@ -85,14 +102,16 @@ export default function IntegrationsPage() {
     fetchKsefStatus()
   }, [activeCompany])
   
-  // W przyszlosci status bedzie pobierany z bazy danych
   let integrations: Integration[] = [
     {
       id: 'whatsapp',
       name: 'WhatsApp Business',
-      description: 'Automatyczna komunikacja z klientami przez WhatsApp. Odbieraj dokumenty, odpowiadaj na pytania i wysylaj powiadomienia.',
+      description: 'Automatyczna komunikacja z klientami przez WhatsApp. Odbieraj dokumenty, odpowiadaj na pytania i wysylaj powiadomienia.'
+        + (waStatus === 'connected' && waInfo?.displayNumber ? ` Numer MiSKI: ${waInfo.displayNumber}.` : '')
+        + (waInfo?.lastMessageAt ? ` Ostatnia wiadomosc: ${new Date(waInfo.lastMessageAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}.` : '')
+        + (waStatus === 'error' ? ' Meta nie potwierdzila polaczenia - sprawdz konfiguracje.' : ''),
       icon: <MessageSquare className="h-8 w-8 text-green-600" />,
-      status: 'disconnected', // W przyszlosci pobierane z bazy
+      status: waStatus,
       configUrl: '/settings/whatsapp',
       docsUrl: '/settings/whatsapp',
     },
