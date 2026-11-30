@@ -6,7 +6,7 @@ import type { ComponentType, ReactNode } from 'react'
  */
 export function ListHero({ children }: { children: ReactNode }) {
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-[oklch(0.27_0.09_262/0.14)] bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.08)_0%,oklch(0.27_0.09_262/0.035)_55%,oklch(0.70_0.14_166/0.08)_100%)] p-4 shadow-soft sm:p-6 dark:border-white/10 dark:bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.55)_0%,oklch(0.21_0.07_262/0.35)_55%,oklch(0.24_0.07_215/0.35)_100%)]">
+    <section className="relative overflow-hidden rounded-3xl border border-[oklch(0.27_0.09_262/0.22)] bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.16)_0%,oklch(0.27_0.09_262/0.10)_55%,oklch(0.70_0.14_166/0.14)_100%)] p-4 shadow-soft sm:p-6 dark:border-white/10 dark:bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.55)_0%,oklch(0.21_0.07_262/0.35)_55%,oklch(0.24_0.07_215/0.35)_100%)]">
       <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-[oklch(0.70_0.14_166/0.12)] blur-3xl" />
       <div className="pointer-events-none absolute -right-16 -bottom-28 h-72 w-72 rounded-full bg-[oklch(0.82_0.11_85/0.10)] blur-3xl" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.27_0.09_262/0.07)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(180deg,black,transparent_60%)] dark:bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)]" />
