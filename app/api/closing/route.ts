@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       supabase.from('tax_obligations').select('id, tax_type, amount, due_date, status, sent_at').eq('company_id', companyId!).eq('month', month),
     ])
     // Dokładna zaliczka PIT z księgi (KPiR / ewidencji) dla JDG i spółek osobowych
-    let pitAdvance: { advance: number; social: number; health: number; period: string; ready: boolean } | null = null
+    let pitAdvance: { advance: number; social: number; health: number; period: string; ready: boolean; revenueToDate: number } | null = null
     if (pitFormOf(company?.tax_form)) {
       try {
         const [y, m] = month.split('-').map(Number)
@@ -45,6 +45,8 @@ export async function GET(request: NextRequest) {
           health: mv?.health ?? 0,
           period: period ? (book.settings.settlement_period === 'quarterly' ? 'kwartał' : 'miesiąc') : 'brak zaliczki w tym miesiącu (kwartalnie)',
           ready: book.ready,
+          // Przychód od początku roku do końca tego miesiąca (próg składki zdrowotnej na ryczałcie)
+          revenueToDate: Math.round(pit.months.slice(0, m).reduce((a, x) => a + (Number(x.revenue) || 0), 0) * 100) / 100,
         }
       } catch {
         pitAdvance = null

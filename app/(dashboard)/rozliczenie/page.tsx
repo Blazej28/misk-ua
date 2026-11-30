@@ -85,7 +85,7 @@ interface Data {
   changes: Change[]
   obligations: { id: string; tax_type: string; amount: number; due_date: string | null; status: string; sent_at: string | null }[]
   canClose: boolean
-  pitAdvance?: { advance: number; social: number; health: number; period: string; ready: boolean } | null
+  pitAdvance?: { advance: number; social: number; health: number; period: string; ready: boolean; revenueToDate?: number } | null
 }
 
 const pln = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
@@ -185,8 +185,10 @@ function SettlementView() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Nie udało się policzyć miesiąca')
       setData(json)
+      // Przychód od początku roku z księgi; gdy jej nie ma – szacunek (miesiąc × liczba miesięcy)
       const m = Number(month.slice(5, 7))
-      setYearRevenue(String(Math.round(json.totals.revenue * m)))
+      const ytd = json.pitAdvance?.revenueToDate
+      setYearRevenue(String(Math.round(typeof ytd === 'number' && ytd > 0 ? ytd : json.totals.revenue * m)))
     } catch (e) {
       setError((e as Error).message)
       setData(null)

@@ -108,6 +108,17 @@ export async function computeMonthState(companyId: string, month: string): Promi
     }
   }
 
+  // Faktury zakupowe z KSeF z tego miesiąca, których nikt jeszcze nie zaksięgował: nie ma ich w kosztach ani w VAT naliczonym
+  const { data: unbooked } = await supabase
+    .from('ksef_imported_invoices')
+    .select('net_amount, vat_amount')
+    .eq('company_id', companyId)
+    .eq('subject_type', 'Subject2')
+    .eq('booking_type', 'none')
+    .eq('review_status', 'new')
+    .gte('issue_date', from)
+    .lte('issue_date', to)
+
   // Dokumenty dodane przez klienta albo księgową (faktury, paragony spoza KSeF)
   const { data: docs } = await supabase
     .from('documents')
@@ -146,6 +157,14 @@ export async function computeMonthState(companyId: string, month: string): Promi
   const income = round2(revenue - costs)
   const warnings = [...reg.warnings]
   if (all.some(i => i.unknown)) warnings.push('Część dokumentów nie ma odczytanych kwot. Sprawdź je i wpisz kwoty ręcznie.')
+  if (unbooked?.length) {
+    const n = unbooked.length
+    const net = round2(unbooked.reduce((a, r) => a + Number(r.net_amount ?? 0), 0))
+    const vat = round2(unbooked.reduce((a, r) => a + Number(r.vat_amount ?? 0), 0))
+    const few = [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
+    const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    warnings.push(`${n} ${n === 1 ? 'faktura zakupowa' : few ? 'faktury zakupowe' : 'faktur zakupowych'} z KSeF z tego miesiąca ${few ? 'czekają' : 'czeka'} na zaksięgowanie (netto ${fmt(net)} zł, VAT ${fmt(vat)} zł). Dopóki nie są oznaczone jako koszt w Fakturach z KSeF, nie liczą się do kosztów ani VAT naliczonego.`)
+  }
   if (rule.note) warnings.push(rule.note)
   if ((company as { vat_payer?: boolean } | null)?.vat_payer === false) warnings.push('Firma nie jest czynnym podatnikiem VAT')
 
