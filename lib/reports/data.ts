@@ -40,7 +40,7 @@ export async function loadCostItems(companyId: string, since: string) {
   const invoices = await all((a, b) =>
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, issue_date, net_amount, category_id, scope_id, project_id, cost_split, review_status, ' + INVOICE_SPREAD_COLUMNS)
+      .select('id, invoice_number, seller_name, issue_date, net_amount, net_pln, category_id, scope_id, project_id, cost_split, review_status, ' + INVOICE_SPREAD_COLUMNS)
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', since)
@@ -95,10 +95,13 @@ export async function loadCostItems(companyId: string, since: string) {
   }
   for (const inv of live) {
     const ls = inv.cost_split ? linesByInvoice.get(String(inv.id)) : undefined
+    // Faktury walutowe: kwoty w PLN (kurs NBP); pozycje podziału przeliczamy tym samym kursem
+    const netPln = num(inv.net_pln ?? inv.net_amount)
+    const fx = num(inv.net_amount) ? netPln / num(inv.net_amount) : 1
     if (ls?.length) {
-      for (const l of ls) items.push({ ...make(inv, num(l.net_amount), str(l.category_id), str(l.project_id), str(l.scope_id)), split: true })
+      for (const l of ls) items.push({ ...make(inv, num(l.net_amount) * fx, str(l.category_id), str(l.project_id), str(l.scope_id)), split: true })
     } else {
-      items.push(make(inv, num(inv.net_amount), str(inv.category_id), str(inv.project_id), str(inv.scope_id)))
+      items.push(make(inv, netPln, str(inv.category_id), str(inv.project_id), str(inv.scope_id)))
     }
   }
   return {
@@ -131,7 +134,7 @@ export async function loadProjectRevenues(companyId: string, projectIds: string[
     all((a, b) =>
       supabase
         .from('ksef_imported_invoices')
-        .select('id, project_id, net_amount, ksef_number, review_status')
+        .select('id, project_id, net_amount, net_pln, ksef_number, review_status')
         .eq('company_id', companyId)
         .in('project_id', projectIds)
         .eq('subject_type', 'Subject1')
@@ -150,6 +153,6 @@ export async function loadProjectRevenues(companyId: string, projectIds: string[
     ...app.map(r => ({ project_id: String(r.project_id), net: toPln(r) })),
     ...ksef
       .filter(r => r.review_status !== 'hidden' && !(str(r.ksef_number) && own.has(str(r.ksef_number))))
-      .map(r => ({ project_id: String(r.project_id), net: num(r.net_amount) })),
+      .map(r => ({ project_id: String(r.project_id), net: num(r.net_pln ?? r.net_amount) })),
   ]
 }

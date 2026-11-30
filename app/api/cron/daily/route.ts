@@ -11,6 +11,7 @@ import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
 import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
+import { ensureKsefExchangeRates } from '@/lib/ksef/exchange-rates'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -42,6 +43,8 @@ export async function GET(request: NextRequest) {
   const policyPayments = await runPaymentConfirmationReminders(deadline).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
   const paidOnSpot = await runPaidOnSpotBackfill(Math.min(deadline, Date.now() + 15_000)).catch(e => ({ error: (e as Error).message }))
+  // Kursy NBP dla faktur walutowych z KSeF, którym jeszcze brakuje kursu (wszystkie firmy)
+  const exchangeRates = await ensureKsefExchangeRates(null, 300).catch(e => ({ error: (e as Error).message }))
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
@@ -54,5 +57,5 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
+  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
 }

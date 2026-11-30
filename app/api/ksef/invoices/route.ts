@@ -1,3 +1,4 @@
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
@@ -80,6 +81,7 @@ export async function GET(request: NextRequest) {
   const from = (page - 1) * pageSize
   const grouped = sp.get('group') === 'seller'
   const listQuery = applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
+  await ensureKsefExchangeRatesQuietly(companyId)
   const [list, sums] = await Promise.all([
     grouped
       ? listQuery
@@ -88,7 +90,7 @@ export async function GET(request: NextRequest) {
           .order('issue_date', { ascending: true })
           .limit(1000)
       : listQuery.order(sortBy, { ascending, nullsFirst: false }).range(from, from + pageSize - 1),
-    applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount, payment_status, paid_amount')).limit(10000),
+    applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, payment_status, paid_amount')).limit(10000),
   ])
 
   if (list.error) {
@@ -98,11 +100,15 @@ export async function GET(request: NextRequest) {
 
   const totalCount = list.count ?? 0
   const summary = { totalCount, totalNet: 0, totalVat: 0, totalGross: 0, totalSales: 0, totalPurchases: 0, totalUnpaid: 0 }
-  for (const r of (sums.data ?? []) as { subject_type: string; net_amount: number; vat_amount: number; gross_amount: number; payment_status: string | null; paid_amount: number | null }[]) {
-    const gross = Number(r.gross_amount) || 0
-    if (r.payment_status !== 'paid') summary.totalUnpaid += Math.max(0, gross - (Number(r.paid_amount) || 0))
-    summary.totalNet += Number(r.net_amount) || 0
-    summary.totalVat += Number(r.vat_amount) || 0
+  type SumRow = { subject_type: string; net_amount: number; vat_amount: number; gross_amount: number; net_pln: number | null; vat_pln: number | null; gross_pln: number | null; payment_status: string | null; paid_amount: number | null }
+  for (const r of (sums.data ?? []) as SumRow[]) {
+    // Sumy w PLN: faktury walutowe po kursie NBP z dnia roboczego przed wystawieniem
+    const gCur = Number(r.gross_amount) || 0
+    const gross = Number(r.gross_pln ?? r.gross_amount) || 0
+    const fx = gCur ? gross / gCur : 1
+    if (r.payment_status !== 'paid') summary.totalUnpaid += Math.max(0, (gCur - (Number(r.paid_amount) || 0)) * fx)
+    summary.totalNet += Number(r.net_pln ?? r.net_amount) || 0
+    summary.totalVat += Number(r.vat_pln ?? r.vat_amount) || 0
     summary.totalGross += gross
     if (r.subject_type === 'Subject1') summary.totalSales += gross
     else if (r.subject_type === 'Subject2') summary.totalPurchases += gross

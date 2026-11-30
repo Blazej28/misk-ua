@@ -1,3 +1,4 @@
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml, type FaInvoice } from '@/lib/ksef/fa-xml'
 import { activeRun, startXmlFetch } from '@/lib/ksef/xml-runs'
@@ -93,6 +94,11 @@ interface InvRow {
   net_amount: number | null
   vat_amount: number | null
   gross_amount: number | null
+  net_pln: number | null
+  vat_pln: number | null
+  gross_pln: number | null
+  exchange_rate: number | null
+  currency: string | null
   xml_content: string | null
   xml_attempts: number | null
 }
@@ -101,6 +107,7 @@ interface InvRow {
 const startBackgroundFetch = () => startXmlFetch('sprzedaz')
 
 export async function salesReport(companyId: string, from: string, to: string, startFetch = false): Promise<SalesReport> {
+  await ensureKsefExchangeRatesQuietly(companyId)
   const supabase = createServiceRoleClient()
   const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
   const food = isFoodBusiness(comp ?? null)
@@ -109,7 +116,7 @@ export async function salesReport(companyId: string, from: string, to: string, s
   for (let off = 0; ; off += 1000) {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, xml_content, xml_attempts, review_status')
+      .select('id, ksef_number, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
       .gte('issue_date', from)
@@ -143,7 +150,8 @@ export async function salesReport(companyId: string, from: string, to: string, s
   }
 
   for (const inv of rows) {
-    const m: Money = { net: num(inv.net_amount), vat: num(inv.vat_amount), gross: num(inv.gross_amount) }
+    // Kwoty w PLN (faktury walutowe po kursie NBP z dnia roboczego przed wystawieniem)
+    const m: Money = { net: num(inv.net_pln ?? inv.net_amount), vat: num(inv.vat_pln ?? inv.vat_amount), gross: num(inv.gross_pln ?? inv.gross_amount) }
     totals.net += m.net
     totals.vat += m.vat
     totals.gross += m.gross
@@ -170,11 +178,13 @@ export async function salesReport(companyId: string, from: string, to: string, s
     }
     if (fa) withXml++
     // stawki VAT z podsumowania faktury
+    // (faktura walutowa: kwoty z XML są w walucie, przeliczamy kursem faktury)
+    const fx = (inv.currency ?? 'PLN') !== 'PLN' && num(inv.net_amount) ? m.net / num(inv.net_amount) : 1
     for (const vr of fa?.vatRows ?? []) {
       const rr = rates.get(vr.rate) ?? { rate: vr.rate, net: 0, vat: 0, gross: 0 }
-      rr.net += vr.net
-      rr.vat += vr.vat
-      rr.gross += vr.net + vr.vat
+      rr.net += vr.net * fx
+      rr.vat += vr.vat * fx
+      rr.gross += (vr.net + vr.vat) * fx
       rates.set(vr.rate, rr)
     }
     // pozycje: korekta = stan po minus stan przed

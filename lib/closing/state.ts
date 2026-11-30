@@ -91,7 +91,7 @@ export async function computeMonthState(companyId: string, month: string): Promi
   const { from, to } = monthBounds(p.year, p.m)
   const { data: noVatCosts } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, invoice_number, ksef_number, seller_name, net_amount')
+    .select('id, invoice_number, ksef_number, seller_name, net_amount, net_pln')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'cost')
@@ -104,14 +104,14 @@ export async function computeMonthState(companyId: string, month: string): Promi
       source: 'ksef',
       vat: 0,
       revenue: 0,
-      cost: round2(Number(r.net_amount ?? 0)),
+      cost: round2(Number(r.net_pln ?? r.net_amount ?? 0)),
     }
   }
 
   // Faktury zakupowe z KSeF z tego miesiąca, których nikt jeszcze nie zaksięgował: nie ma ich w kosztach ani w VAT naliczonym
   const { data: unbooked } = await supabase
     .from('ksef_imported_invoices')
-    .select('net_amount, vat_amount')
+    .select('net_amount, vat_amount, net_pln, vat_pln')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'none')
@@ -159,8 +159,8 @@ export async function computeMonthState(companyId: string, month: string): Promi
   if (all.some(i => i.unknown)) warnings.push('Część dokumentów nie ma odczytanych kwot. Sprawdź je i wpisz kwoty ręcznie.')
   if (unbooked?.length) {
     const n = unbooked.length
-    const net = round2(unbooked.reduce((a, r) => a + Number(r.net_amount ?? 0), 0))
-    const vat = round2(unbooked.reduce((a, r) => a + Number(r.vat_amount ?? 0), 0))
+    const net = round2(unbooked.reduce((a, r) => a + Number(r.net_pln ?? r.net_amount ?? 0), 0))
+    const vat = round2(unbooked.reduce((a, r) => a + Number(r.vat_pln ?? r.vat_amount ?? 0), 0))
     const few = [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
     const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     warnings.push(`${n} ${n === 1 ? 'faktura zakupowa' : few ? 'faktury zakupowe' : 'faktur zakupowych'} z KSeF z tego miesiąca ${few ? 'czekają' : 'czeka'} na zaksięgowanie (netto ${fmt(net)} zł, VAT ${fmt(vat)} zł). Dopóki nie są oznaczone jako koszt w Fakturach z KSeF, nie liczą się do kosztów ani VAT naliczonego.`)

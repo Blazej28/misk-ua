@@ -96,17 +96,26 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const stats = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10)
     const real = rows.filter(r => r.status === 'issued' && r.kind !== 'PRO')
-    const pln = real.filter(r => (r.currency || 'PLN') === 'PLN')
+    const isPln = (r: SalesInvoiceListRow) => (r.currency || 'PLN') === 'PLN'
+    // Faktury walutowe liczymy w PLN (kurs NBP z dnia roboczego przed wystawieniem); bez kursu pomijamy
+    const pln = real.filter(r => isPln(r) || r.gross_pln != null)
     const r2 = (n: number) => Math.round(n * 100) / 100
-    const left = (r: SalesInvoiceListRow) => (r.payment_status === 'paid' || !r.payment_status ? 0 : Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0)))
+    const val = (r: SalesInvoiceListRow, k: 'net' | 'vat' | 'gross') => Number((isPln(r) ? r[`${k}_total`] : r[`${k}_pln`]) ?? 0)
+    // Do zapłaty w walucie × kurs faktury
+    const left = (r: SalesInvoiceListRow) => {
+      if (r.payment_status === 'paid' || !r.payment_status) return 0
+      const l = Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0))
+      return isPln(r) || !Number(r.gross_total) ? l : (l * Number(r.gross_pln ?? 0)) / Number(r.gross_total)
+    }
     const overdue = pln.filter(r => left(r) > 0 && r.due_date && r.due_date < today)
     return {
       count: real.length,
       drafts: rows.filter(r => r.status === 'draft').length,
       foreign: real.length - pln.length,
-      net: r2(pln.reduce((s, r) => s + Number(r.net_total), 0)),
-      vat: r2(pln.reduce((s, r) => s + Number(r.vat_total), 0)),
-      gross: r2(pln.reduce((s, r) => s + Number(r.gross_total), 0)),
+      converted: pln.filter(r => !isPln(r)).length,
+      net: r2(pln.reduce((s, r) => s + val(r, 'net'), 0)),
+      vat: r2(pln.reduce((s, r) => s + val(r, 'vat'), 0)),
+      gross: r2(pln.reduce((s, r) => s + val(r, 'gross'), 0)),
       due: r2(pln.reduce((s, r) => s + left(r), 0)),
       overdue: r2(overdue.reduce((s, r) => s + left(r), 0)),
       overdueCount: overdue.length,
@@ -303,8 +312,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
               danger={stats.overdueCount > 0}
             />
           </StatGrid>
+          {stats.converted > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Faktury w walutach obcych ({stats.converted}) są w sumach przeliczone na PLN po średnim kursie NBP z ostatniego dnia roboczego przed datą wystawienia.
+            </p>
+          )}
           {stats.foreign > 0 && (
-            <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
+            <p className="text-xs text-muted-foreground">Bez przeliczenia (brak kursu): {stats.foreign} faktur w innych walutach.</p>
           )}
         </CollapsibleStats>
 
@@ -456,6 +470,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap text-right">
                       <div className="font-bold">{money(r.gross_total, r.currency)}</div>
                       <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {money(r.net_total, r.currency)}</div>
+                      {(r.currency || 'PLN') !== 'PLN' && r.gross_pln != null && (
+                        <div className="text-xs text-muted-foreground" title="Po średnim kursie NBP z dnia roboczego przed wystawieniem">
+                          ≈ {money(Number(r.gross_pln), 'PLN')}
+                        </div>
+                      )}
                     </TableCell>
                     {projectsOn && (
                     <TableCell onClick={stop} className="w-[9rem] @min-[76rem]:w-[10.5rem]">

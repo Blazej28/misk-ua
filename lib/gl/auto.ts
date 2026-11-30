@@ -108,7 +108,7 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   // ---------- Sprzedaż z KSeF spoza aplikacji ----------
   const { data: ksefSales } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, due_date, buyer_nip, buyer_name, net_amount, vat_amount, gross_amount, review_status')
+    .select('id, ksef_number, invoice_number, issue_date, due_date, buyer_nip, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, review_status')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject1')
     .gte('issue_date', from)
@@ -116,8 +116,8 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   for (const s of ksefSales ?? []) {
     if (s.review_status === 'hidden' || s.review_status === 'rejected' || (s.ksef_number && own.has(s.ksef_number))) continue
     const nip = cleanNip(s.buyer_nip) || null
-    const net = num(s.net_amount)
-    const vat = num(s.vat_amount)
+    const net = num(s.net_pln ?? s.net_amount)
+    const vat = num(s.vat_pln ?? s.vat_amount)
     out.push({
       journal: 'SPR',
       doc_number: s.invoice_number || s.ksef_number,
@@ -138,7 +138,7 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   // ---------- Zakupy z KSeF zaksięgowane jako koszt ----------
   const { data: purchases } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, booking_date, due_date, seller_nip, seller_name, net_amount, vat_amount, kpir_category, vat_deduction')
+    .select('id, ksef_number, invoice_number, issue_date, booking_date, due_date, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, kpir_category, vat_deduction')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'cost')
@@ -146,8 +146,8 @@ export async function proposeEntries(companyId: string, month: string): Promise<
     .lte('booking_date', to)
   for (const p of purchases ?? []) {
     const nip = cleanNip(p.seller_nip) || null
-    const net = num(p.net_amount)
-    const vat = num(p.vat_amount)
+    const net = num(p.net_pln ?? p.net_amount)
+    const vat = num(p.vat_pln ?? p.vat_amount)
     const share = !vatPayer ? 0 : p.vat_deduction === '0' ? 0 : p.vat_deduction === '50' ? 0.5 : 1
     const vatDeducted = r2(vat * share)
     const account = COST_ACCOUNT_BY_CATEGORY[p.kpir_category ?? 'other_expenses'] ?? '402'

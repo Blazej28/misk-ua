@@ -23,7 +23,10 @@ const n = (v: unknown) => {
   return Number.isFinite(x) ? x : 0
 }
 
-export function faSummary(xml: string): FaSummary | null {
+/**
+ * @param fallbackRate kurs zapisany przy fakturze (średni NBP), gdy XML nie podaje KursWaluty
+ */
+export function faSummary(xml: string, fallbackRate?: number | null): FaSummary | null {
   let doc: Record<string, unknown>
   try {
     doc = parser.parse(xml)
@@ -37,7 +40,7 @@ export function faSummary(xml: string): FaSummary | null {
   const foreign = currency !== 'PLN'
   // Kurs: KursWalutyZ (zaliczki) albo z pozycji; dla stawek z podatkiem mamy P_14_xW
   const lineRate = n((fa.FaWiersz ?? [])[0]?.KursWaluty)
-  const rate = foreign ? n(fa.KursWalutyZ) || lineRate || 0 : 1
+  const rate = foreign ? n(fa.KursWalutyZ) || lineRate || Number(fallbackRate) || 0 : 1
   const groups: FaSummary['groups'] = {}
   for (const g of ['1', '2', '3', '4']) {
     if (fa[`P_13_${g}`] === undefined) continue

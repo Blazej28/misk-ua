@@ -1,3 +1,4 @@
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { loadCashReports } from '@/lib/cash-register/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { cleanNip } from '@/lib/invoicing/validators'
@@ -200,6 +201,7 @@ function shiftDays(iso: string, days: number) {
 }
 
 export async function buildKpirBook(companyId: string, year: number): Promise<KpirBook> {
+  await ensureKsefExchangeRatesQuietly(companyId)
   const supabase = createServiceRoleClient()
   const from = `${year}-01-01`
   const to = `${year}-12-31`
@@ -306,7 +308,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
   // ---------- Sprzedaż z KSeF (wystawiona poza aplikacją) ----------
   const { data: ksefSales } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, buyer_nip, buyer_identifier_value, buyer_name, net_amount, vat_amount, gross_amount, currency, review_status, booking_type, xml_content')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_nip, buyer_identifier_value, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, review_status, booking_type, xml_content')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject1')
     .gte('issue_date', from)
@@ -325,17 +327,21 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       name: s.buyer_name || 'Klient',
       address: addressFromFa(s.xml_content, 'Podmiot2') ?? '',
       description: 'Sprzedaż towarów i usług',
-      k7: r2(vatPayer ? num(s.net_amount) : num(s.gross_amount) || num(s.net_amount) + num(s.vat_amount)),
+      // Kwoty w PLN: faktury walutowe po średnim kursie NBP z dnia roboczego przed wystawieniem
+      k7: r2(vatPayer ? num(s.net_pln) : num(s.gross_pln) || num(s.net_pln) + num(s.vat_pln)),
       source: 'ksef_sprzedaz',
     })
-    if ((s.currency ?? 'PLN') !== 'PLN') row.warnings.push('Faktura walutowa: sprawdź przeliczenie na PLN')
+    if ((s.currency ?? 'PLN') !== 'PLN') {
+      if (num(s.exchange_rate)) row.notes = `${s.currency}, kurs ${num(s.exchange_rate)}`
+      else row.warnings.push('Faktura walutowa bez kursu NBP: kwota nie jest przeliczona na PLN')
+    }
     rows.push(row)
   }
 
   // ---------- Zakupy z KSeF zaksięgowane jako koszt (albo przychód) ----------
   const { data: purchases } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, booking_date, booking_type, seller_nip, seller_name, net_amount, vat_amount, currency, kpir_category, xml_content, cost_spread')
+    .select('id, ksef_number, invoice_number, issue_date, booking_date, booking_type, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, kpir_category, xml_content, cost_spread')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .in('booking_type', ['cost', 'revenue'])
@@ -355,12 +361,12 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       source: 'ksef_zakup' as const,
     }
     if (p.booking_type === 'revenue') {
-      rows.push(emptyRow({ ...base, description: 'Pozostałe przychody', k8: r2(num(p.net_amount)) }))
+      rows.push(emptyRow({ ...base, description: 'Pozostałe przychody', k8: r2(num(p.net_pln)) }))
       continue
     }
     const col = COST_COLUMN[p.kpir_category ?? 'other_expenses'] ?? (p.kpir_category ? null : 'k13')
     if (!col) continue // środek trwały (ewidencja ŚT) albo wydatek niebędący kosztem
-    const cost = purchaseCost(num(p.net_amount), num(p.vat_amount), p.kpir_category, vatPayer)
+    const cost = purchaseCost(num(p.net_pln), num(p.vat_pln), p.kpir_category, vatPayer)
     const row = emptyRow({
       ...base,
       description: p.kpir_category === 'goods' ? 'Zakup towarów i materiałów' : p.kpir_category === 'salaries' ? 'Wynagrodzenia' : p.kpir_category === 'purchase_side_costs' ? 'Koszty uboczne zakupu' : 'Pozostałe wydatki',
@@ -371,7 +377,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       row.k16 = cost.amount
       row.k16desc = 'Koszty działalności badawczo-rozwojowej'
     }
-    if ((p.currency ?? 'PLN') !== 'PLN') row.warnings.push('Faktura walutowa: sprawdź przeliczenie na PLN')
+    if ((p.currency ?? 'PLN') !== 'PLN' && !num(p.exchange_rate)) row.warnings.push('Faktura walutowa bez kursu NBP: kwota nie jest przeliczona na PLN')
     if (p.cost_spread && p.cost_spread !== 'none') row.warnings.push('Koszt rozliczany w czasie: w KPiR ujęto całość w dacie księgowania')
     rows.push(row)
   }

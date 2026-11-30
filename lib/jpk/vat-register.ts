@@ -1,3 +1,4 @@
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { cleanNip } from '@/lib/invoicing/validators'
@@ -95,6 +96,7 @@ export async function buildVatRegister(
   month: number,
   basis: TaxDateBasis = 'sale',
 ): Promise<VatRegister> {
+  await ensureKsefExchangeRatesQuietly(companyId)
   const supabase = createServiceRoleClient()
   const { from, to } = monthBounds(year, month)
   const inMonth = (d: string | null | undefined) => !!d && d >= from && d <= to
@@ -169,7 +171,7 @@ export async function buildVatRegister(
   // ---------- Sprzedaż: faktury pobrane z KSeF (wystawione poza aplikacją) ----------
   const { data: ksefSales } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, buyer_nip, buyer_identifier_type, buyer_identifier_value, buyer_name, net_amount, vat_amount, currency, xml_content, review_status')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_nip, buyer_identifier_type, buyer_identifier_value, buyer_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, xml_content, review_status')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject1')
     .gte('issue_date', shift(from, -92))
@@ -178,7 +180,7 @@ export async function buildVatRegister(
   for (const r of ksefSales ?? []) {
     if (r.review_status === 'hidden' || r.review_status === 'rejected') continue
     if (r.ksef_number && ownKsef.has(r.ksef_number)) continue
-    const sum = r.xml_content ? faSummary(String(r.xml_content)) : null
+    const sum = r.xml_content ? faSummary(String(r.xml_content), Number(r.exchange_rate) || null) : null
     const taxDate = basis === 'issue' ? r.issue_date : sum?.saleDate || r.issue_date
     if (!inMonth(taxDate)) continue
     const nip = cleanNip(r.buyer_nip)
@@ -213,15 +215,18 @@ export async function buildVatRegister(
       }
     } else {
       // Bez XML: stawkę zgadujemy z proporcji VAT do netto
-      const net = Number(r.net_amount ?? 0)
-      const vat = Number(r.vat_amount ?? 0)
+      const net = Number(r.net_pln ?? r.net_amount ?? 0)
+      const vat = Number(r.vat_pln ?? r.vat_amount ?? 0)
       const ratio = net ? vat / net : 0
       const g = Math.abs(ratio - 0.23) < 0.01 ? '1' : Math.abs(ratio - 0.08) < 0.01 ? '2' : Math.abs(ratio - 0.05) < 0.01 ? '3' : vat === 0 ? '7' : '1'
       const map = GROUP_TO_K[g]
       for (const key of map.net) add(row.k, key, net)
       if (map.vat) add(row.k, map.vat, vat)
       row.warnings.push('Brak XML faktury — stawkę VAT ustalono z proporcji kwot; pobierz XML, żeby mieć pewność')
-      if ((r.currency ?? 'PLN') !== 'PLN') row.warnings.push('Faktura walutowa bez XML — kwoty mogą nie być w PLN')
+      if ((r.currency ?? 'PLN') !== 'PLN' && !Number(r.exchange_rate)) row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
+    }
+    if (sum && sum.currency !== 'PLN' && !Number(r.exchange_rate) && !Object.values(sum.groups).some(g => g.net)) {
+      row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
     }
     sales.push(row)
   }
@@ -266,7 +271,7 @@ export async function buildVatRegister(
   // ---------- Zakupy: faktury z KSeF zaksięgowane jako koszt ----------
   const { data: purchasesRaw } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, acquisition_date, booking_date, seller_nip, seller_name, net_amount, vat_amount, currency, xml_content, kpir_category, vat_deduction')
+    .select('id, ksef_number, invoice_number, issue_date, acquisition_date, booking_date, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, xml_content, kpir_category, vat_deduction')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'cost')
@@ -297,11 +302,14 @@ export async function buildVatRegister(
       warnings: [],
     }
     if ((r.currency ?? 'PLN') !== 'PLN') {
-      const sum = r.xml_content ? faSummary(String(r.xml_content)) : null
+      const sum = r.xml_content ? faSummary(String(r.xml_content), Number(r.exchange_rate) || null) : null
       if (sum) {
         net = round2(Object.values(sum.groups).reduce((t, v) => t + v.net, 0))
         vat = round2(Object.values(sum.groups).reduce((t, v) => t + v.vat, 0))
-      } else row.warnings.push('Faktura walutowa bez XML — kwoty mogą nie być w PLN')
+      } else if (Number(r.exchange_rate)) {
+        net = Number(r.net_pln ?? 0)
+        vat = Number(r.vat_pln ?? 0)
+      } else row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
     }
     const fixed = r.kpir_category === 'fixed_asset'
     add(row.k, fixed ? 'K_40' : 'K_42', net)

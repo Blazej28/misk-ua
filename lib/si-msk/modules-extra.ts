@@ -80,13 +80,13 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
   const [app, ksef, arch] = await Promise.all([
     sb
       .from('sales_invoices')
-      .select('number, issue_date, net_total, gross_total, currency, exchange_rate, ksef_number, buyer_name, kind')
+      .select('number, issue_date, net_total, gross_total, net_pln, gross_pln, currency, exchange_rate, ksef_number, buyer_name, kind')
       .eq('company_id', companyId)
       .not('status', 'in', '(draft,cancelled)')
       .limit(50000),
     sb
       .from('ksef_imported_invoices')
-      .select('issue_date, net_amount, gross_amount, currency, ksef_number, buyer_name, invoice_number')
+      .select('issue_date, net_amount, gross_amount, net_pln, gross_pln, exchange_rate, currency, ksef_number, buyer_name, invoice_number')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
@@ -95,14 +95,16 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
     sb.from('archived_invoices').select('issue_date, net_amount, gross_amount, currency, number, counterparty_name').eq('company_id', companyId).eq('kind', 'sale').limit(50000),
   ])
   if (app.error && ksef.error) throw new Error(app.error.message)
-  type Inv = { d: string; net: number; gross: number; party: string; cur: string }
+  // Faktury walutowe z kursem liczymy w PLN (kurs NBP z dnia roboczego przed wystawieniem)
+  type Inv = { d: string; net: number; gross: number; party: string; cur: string; fx?: boolean }
+  const conv = (cur: unknown, rate: unknown) => String(cur || 'PLN') !== 'PLN' && n(rate) > 0
   const own = ((app.data ?? []) as Row[]).filter(r => !/proforma/i.test(String(r.kind ?? '')))
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const rows: Inv[] = [
-    ...own.map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_total), gross: n(r.gross_total), party: s(r.buyer_name), cur: String(r.currency || 'PLN') })),
+    ...own.map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_total), gross: n(r.gross_pln ?? r.gross_total), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'PLN' : String(r.currency || 'PLN'), fx: conv(r.currency, r.exchange_rate) })),
     ...((ksef.data ?? []) as Row[])
       .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-      .map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_amount), gross: n(r.gross_amount), party: s(r.buyer_name), cur: String(r.currency || 'PLN') })),
+      .map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_amount), gross: n(r.gross_pln ?? r.gross_amount), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'PLN' : String(r.currency || 'PLN'), fx: conv(r.currency, r.exchange_rate) })),
   ]
   const known = new Set([...own.map(r => String(r.number ?? '')), ...((ksef.data ?? []) as Row[]).map(r => String(r.invoice_number ?? ''))].filter(Boolean))
   for (const r of (arch.error ? [] : arch.data ?? []) as Row[]) {
@@ -113,6 +115,7 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
   if (!found.length) return q ? `Brak faktur sprzedaży dla „${s(q)}”.` : 'Brak faktur sprzedaży.'
   const pln = found.filter(r => r.cur === 'PLN')
   const other = found.length - pln.length
+  const converted = pln.filter(r => r.fx).length
   const agg = (key: (r: Inv) => string) => {
     const m = new Map<string, { c: number; net: number; gross: number }>()
     for (const r of pln) {
@@ -130,7 +133,7 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
   const buyers = q ? [] : agg(r => r.party).sort((a, b) => b[1].net - a[1].net).slice(0, 10)
   const total = pln.reduce((a, r) => ({ net: a.net + r.net, gross: a.gross + r.gross }), { net: 0, gross: 0 })
   return [
-    `Sprzedaż${q ? ` dla „${s(q)}”` : ''} (faktury z aplikacji, z KSeF i z archiwum sprzed KSeF, bez szkiców i anulowanych), dane od ${date(pln.map(r => r.d).sort()[0])}: ${found.length} faktur, razem netto ${money(total.net)}, brutto ${money(total.gross)} (PLN)${other ? `; ${other} faktur w walutach obcych pominiętych w sumach` : ''}.`,
+    `Sprzedaż${q ? ` dla „${s(q)}”` : ''} (faktury z aplikacji, z KSeF i z archiwum sprzed KSeF, bez szkiców i anulowanych), dane od ${date(pln.map(r => r.d).sort()[0])}: ${found.length} faktur, razem netto ${money(total.net)}, brutto ${money(total.gross)} (PLN)${converted ? `; ${converted} faktur w walutach obcych przeliczonych na PLN po średnim kursie NBP z dnia roboczego przed wystawieniem` : ''}${other ? `; ${other} faktur w walutach obcych bez kursu pominiętych w sumach` : ''}.`,
     'Wg lat:',
     ...years.map(([y, x]) => `- ${y}: ${x.c} faktur, netto ${money(x.net)}, brutto ${money(x.gross)}`),
     'Ostatnie miesiące:',

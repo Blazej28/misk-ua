@@ -1,4 +1,5 @@
 import { loadCashReports } from '@/lib/cash-register/server'
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { sumCashReports } from '@/lib/cash-register/core'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -34,6 +35,7 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { from, to } = monthRange(month)
 
+  await ensureKsefExchangeRatesQuietly(companyId)
   const [checklistRes, taxesRes, salesRes, purchasesRes, ksefSalesRes] = await Promise.all([
     supabase
       .from('monthly_checklists')
@@ -50,7 +52,7 @@ export async function GET(request: NextRequest) {
       .order('due_date', { ascending: true }),
     supabase
       .from('sales_invoices')
-      .select('id, number, status, issue_date, buyer_name, net_total, vat_total, gross_total, currency, ksef_status, ksef_number')
+      .select('id, number, status, issue_date, buyer_name, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, currency, ksef_status, ksef_number')
       .eq('company_id', companyId!)
       .gte('issue_date', from)
       .lte('issue_date', to)
@@ -60,7 +62,7 @@ export async function GET(request: NextRequest) {
       .limit(200),
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, currency')
+      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', from)
@@ -70,7 +72,7 @@ export async function GET(request: NextRequest) {
     // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
     supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, currency')
+      .select('id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
@@ -109,10 +111,10 @@ export async function GET(request: NextRequest) {
   const own = salesRes.data ?? []
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const sales = [
-    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, currency: r.currency, source: 'app' as const })),
+    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, net_pln: Number(r.net_pln ?? r.net_total) || 0, vat_pln: Number(r.vat_pln ?? r.vat_total) || 0, gross_pln: Number(r.gross_pln ?? r.gross_total) || 0, currency: r.currency, source: 'app' as const })),
     ...(ksefSalesRes.data ?? [])
       .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, currency: r.currency || 'PLN', source: 'ksef' as const })),
+      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, net_pln: Number(r.net_pln ?? r.net_amount) || 0, vat_pln: Number(r.vat_pln ?? r.vat_amount) || 0, gross_pln: Number(r.gross_pln ?? r.gross_amount) || 0, currency: r.currency || 'PLN', source: 'ksef' as const })),
   ].sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
   // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
@@ -132,9 +134,9 @@ export async function GET(request: NextRequest) {
     sales: access.invoices
       ? {
           count: sales.length,
-          net: sum([...issuedSales.map(s => s.net_total), cash.net]),
-          vat: sum([...issuedSales.map(s => s.vat_total), cash.vat]),
-          gross: sum([...issuedSales.map(s => s.gross_total), cash.gross]),
+          net: sum([...issuedSales.map(s => s.net_pln), cash.net]),
+          vat: sum([...issuedSales.map(s => s.vat_pln), cash.vat]),
+          gross: sum([...issuedSales.map(s => s.gross_pln), cash.gross]),
           recent: sales.slice(0, 3),
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
@@ -142,9 +144,9 @@ export async function GET(request: NextRequest) {
     purchases: access.documents
       ? {
           count: purchases.length,
-          net: sum(purchases.map(p => p.net_amount)),
-          vat: sum(purchases.map(p => p.vat_amount)),
-          gross: sum(purchases.map(p => p.gross_amount)),
+          net: sum(purchases.map(p => p.net_pln ?? p.net_amount)),
+          vat: sum(purchases.map(p => p.vat_pln ?? p.vat_amount)),
+          gross: sum(purchases.map(p => p.gross_pln ?? p.gross_amount)),
           recent: purchases.slice(0, 3),
         }
       : empty,

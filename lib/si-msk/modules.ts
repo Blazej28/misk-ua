@@ -78,16 +78,16 @@ async function projects(sb: SupabaseClient, companyId: string, q: string | null,
   if (!rows.length) return 'Brak pasujących projektów.'
   const ids = rows.slice(0, MAX_ROWS).map(p => String(p.id))
   const [sales, buys] = await Promise.all([
-    sb.from('sales_invoices').select('project_id, net_total').eq('company_id', companyId).eq('status', 'issued').in('project_id', ids).limit(10000),
-    sb.from('ksef_imported_invoices').select('project_id, net_amount').eq('company_id', companyId).eq('subject_type', 'Subject2').in('project_id', ids).limit(20000),
+    sb.from('sales_invoices').select('project_id, net_pln').eq('company_id', companyId).eq('status', 'issued').in('project_id', ids).limit(10000),
+    sb.from('ksef_imported_invoices').select('project_id, net_pln').eq('company_id', companyId).eq('subject_type', 'Subject2').in('project_id', ids).limit(20000),
   ])
   const sum = (list: Row[] | null, key: string) => {
     const m = new Map<string, number>()
     for (const r of list ?? []) m.set(String(r.project_id), (m.get(String(r.project_id)) ?? 0) + n(r[key]))
     return m
   }
-  const sold = sum((sales.data ?? null) as Row[] | null, 'net_total')
-  const bought = sum((buys.data ?? null) as Row[] | null, 'net_amount')
+  const sold = sum((sales.data ?? null) as Row[] | null, 'net_pln')
+  const bought = sum((buys.data ?? null) as Row[] | null, 'net_pln')
   const lines = rows.slice(0, MAX_ROWS).map(p => {
     const id = String(p.id)
     return `- ${s(p.name)}${p.buyer_name ? ` (zleceniodawca ${s(p.buyer_name)})` : ''}${p.contract_number ? `, umowa ${s(p.contract_number)}` : ''}, ${date(p.start_date)}–${date(p.end_date)}, status ${p.status === 'settled' ? 'rozliczony' : 'w toku'}; sprzedaż netto ${money(sold.get(id) ?? 0)} (faktury z aplikacji), zakupy netto ${money(bought.get(id) ?? 0)}`
@@ -95,25 +95,32 @@ async function projects(sb: SupabaseClient, companyId: string, q: string | null,
   return `Projekty${activeOnly ? ' w toku' : ''}: ${rows.length}\n${lines.join('\n')}${rows.length > MAX_ROWS ? `\n… i ${rows.length - MAX_ROWS} kolejnych` : ''}`
 }
 
+/** Pozostało do zapłaty w PLN (wpłaty w walucie przeliczone kursem faktury). */
+function plnLeft(gross: unknown, grossPln: unknown, paid: unknown): number {
+  const g = n(gross)
+  const fx = g && grossPln != null ? n(grossPln) / g : 1
+  return (g - n(paid)) * fx
+}
+
 async function unpaid(sb: SupabaseClient, companyId: string, q: string | null, kind: 'sales' | 'purchases'): Promise<string> {
   const today = todayInPoland()
-  type Inv = { number: string; party: string; date: string | null; due: string | null; left: number; currency: string; src: string }
+  type Inv = { number: string; party: string; date: string | null; due: string | null; left: number; leftPln: number; currency: string; src: string }
   const out: Inv[] = []
   if (kind === 'sales') {
     const { data, error } = await sb
       .from('sales_invoices')
-      .select('number, buyer_name, issue_date, due_date, gross_total, paid_amount, currency, payment_status')
+      .select('number, buyer_name, issue_date, due_date, gross_total, gross_pln, paid_amount, currency, payment_status')
       .eq('company_id', companyId)
       .eq('status', 'issued')
       .in('payment_status', ['unpaid', 'partial'])
       .limit(5000)
     if (error) throw new Error(error.message)
     for (const r of (data ?? []) as Row[])
-      out.push({ number: s(r.number), party: s(r.buyer_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_total) - n(r.paid_amount), currency: String(r.currency || 'PLN'), src: 'aplikacja' })
+      out.push({ number: s(r.number), party: s(r.buyer_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_total) - n(r.paid_amount), leftPln: plnLeft(r.gross_total, r.gross_pln, r.paid_amount), currency: String(r.currency || 'PLN'), src: 'aplikacja' })
   }
   const { data: k, error: kErr } = await sb
     .from('ksef_imported_invoices')
-    .select('invoice_number, seller_name, buyer_name, issue_date, due_date, gross_amount, paid_amount, currency')
+    .select('invoice_number, seller_name, buyer_name, issue_date, due_date, gross_amount, gross_pln, paid_amount, currency')
     .eq('company_id', companyId)
     .eq('subject_type', kind === 'sales' ? 'Subject1' : 'Subject2')
     .in('payment_status', ['unpaid', 'partial'])
@@ -124,14 +131,15 @@ async function unpaid(sb: SupabaseClient, companyId: string, q: string | null, k
   for (const r of (k ?? []) as Row[]) {
     const number = s(r.invoice_number)
     if (known.has(number)) continue
-    out.push({ number, party: s(kind === 'sales' ? r.buyer_name : r.seller_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_amount) - n(r.paid_amount), currency: String(r.currency || 'PLN'), src: 'KSeF' })
+    out.push({ number, party: s(kind === 'sales' ? r.buyer_name : r.seller_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_amount) - n(r.paid_amount), leftPln: plnLeft(r.gross_amount, r.gross_pln, r.paid_amount), currency: String(r.currency || 'PLN'), src: 'KSeF' })
   }
   const list = out.filter(i => i.left > 0.01 && match(q, i.party, i.number)).sort((a, b) => String(a.due ?? '9999').localeCompare(String(b.due ?? '9999')))
   if (!list.length) return kind === 'sales' ? 'Brak niezapłaconych faktur sprzedaży.' : 'Brak niezapłaconych faktur zakupowych.'
   const overdue = list.filter(i => i.due && i.due < today)
-  const total = (l: Inv[]) => money(l.filter(i => i.currency === 'PLN').reduce((a, i) => a + i.left, 0))
+  // Sumy w PLN: faktury walutowe po kursie NBP z dnia roboczego przed wystawieniem
+  const total = (l: Inv[]) => money(l.reduce((a, i) => a + i.leftPln, 0))
   const byParty = new Map<string, number>()
-  for (const i of list) if (i.currency === 'PLN') byParty.set(i.party, (byParty.get(i.party) ?? 0) + i.left)
+  for (const i of list) byParty.set(i.party, (byParty.get(i.party) ?? 0) + i.leftPln)
   const top = [...byParty.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([p, v]) => `${p}: ${money(v)}`)
   const lines = list.slice(0, 40).map(i => `- ${i.number} (${i.src}), ${i.party}, wystawiona ${date(i.date)}, termin ${date(i.due)}${i.due && i.due < today ? ' [PO TERMINIE]' : ''}, do zapłaty ${money(i.left, i.currency)}`)
   return [

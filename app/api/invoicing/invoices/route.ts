@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
 
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS: string =
-  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via'
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -67,9 +68,10 @@ export async function GET(request: NextRequest) {
   // wystawiliśmy tutaj i wróciły z KSeF przy pobieraniu (ten sam numer KSeF).
   const wantsKsef = (!status || status === 'all' || status === 'issued') && (!ksef || ksef === 'all' || ksef === 'accepted')
   if (!wantsKsef) return NextResponse.json({ invoices: own })
+  await ensureKsefExchangeRatesQuietly(companyId)
   let kq = supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, project_id, imported_at')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, net_pln, vat_pln, gross_pln, payment_status, paid_amount, project_id, imported_at')
     .eq('company_id', companyId!)
     .eq('subject_type', 'Subject1')
     .neq('review_status', 'hidden')
@@ -123,6 +125,9 @@ export async function GET(request: NextRequest) {
       net_total: Number(r.net_amount ?? 0),
       vat_total: Number(r.vat_amount ?? 0),
       gross_total: Number(r.gross_amount ?? 0),
+      net_pln: Number(r.net_pln ?? r.net_amount ?? 0),
+      vat_pln: Number(r.vat_pln ?? r.vat_amount ?? 0),
+      gross_pln: Number(r.gross_pln ?? r.gross_amount ?? 0),
       payment_status: r.payment_status ?? 'unpaid',
       paid_amount: Number(r.paid_amount ?? 0),
       ksef_status: 'accepted',
@@ -153,6 +158,10 @@ export async function GET(request: NextRequest) {
       net_total: Number(r.net_amount ?? 0),
       vat_total: Number(r.vat_amount ?? 0),
       gross_total: Number(r.gross_amount ?? 0),
+      // Archiwum nie ma kursu: kwoty w walucie obcej zostają bez przeliczenia (lista je pomija w sumach)
+      net_pln: (r.currency || 'PLN') === 'PLN' ? Number(r.net_amount ?? 0) : null,
+      vat_pln: (r.currency || 'PLN') === 'PLN' ? Number(r.vat_amount ?? 0) : null,
+      gross_pln: (r.currency || 'PLN') === 'PLN' ? Number(r.gross_amount ?? 0) : null,
       payment_status: (r.payment_status as string | null) ?? null,
       paid_amount: Number(r.paid_amount ?? 0),
       ksef_status: r.ksef_number ? 'accepted' : 'none',

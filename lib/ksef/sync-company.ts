@@ -1,3 +1,4 @@
+import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
@@ -312,6 +313,8 @@ export async function syncCompanyInvoices(
       ...(status !== 'error' ? { last_sync_at: new Date().toISOString() } : {}),
     })
     .eq('company_id', companyId)
+  // Faktury w walutach obcych: kurs NBP z dnia roboczego przed wystawieniem (kwoty w PLN liczy baza)
+  if (created) await ensureKsefExchangeRatesQuietly(companyId, 3000)
 
   return {
     companyId,

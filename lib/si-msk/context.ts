@@ -26,8 +26,16 @@ export interface InvoiceLike {
   paid_amount: number | string | null
 }
 
-/** Podsumowanie faktur: bieżący i poprzedni miesiąc, rok, nieopłacone i po terminie (brutto, PLN). */
-export function summarizeInvoices(rows: InvoiceLike[], today: string, verb: string): string[] {
+/** Kwoty faktury w PLN: faktury walutowe po kursie NBP (gross_pln), wpłaty tym samym kursem. */
+function inPln<T extends { gross_pln?: unknown; paid_amount?: unknown }>(r: T, gross: unknown) {
+  const g = Number(gross || 0)
+  const gPln = r.gross_pln != null ? Number(r.gross_pln) : g
+  const fx = g ? gPln / g : 1
+  return { ...r, gross: gPln, paid_amount: Number(r.paid_amount || 0) * fx }
+}
+
+export /** Podsumowanie faktur: bieżący i poprzedni miesiąc, rok, nieopłacone i po terminie (brutto, PLN). */
+function summarizeInvoices(rows: InvoiceLike[], today: string, verb: string): string[] {
   const monthStart = today.slice(0, 8) + '01'
   const [py, pm] = prevMonth(today)
   const prevStart = `${py}-${String(pm).padStart(2, '0')}-01`
@@ -84,7 +92,7 @@ export async function buildCompanyData(
       const [app, ksef] = await Promise.all([
         supabase
           .from('sales_invoices')
-          .select('issue_date, due_date, gross_total, payment_status, paid_amount, ksef_number, status')
+          .select('issue_date, due_date, gross_total, gross_pln, payment_status, paid_amount, ksef_number, status')
           .eq('company_id', companyId)
           .neq('status', 'draft')
           .neq('status', 'cancelled')
@@ -92,7 +100,7 @@ export async function buildCompanyData(
           .limit(5000),
         supabase
           .from('ksef_imported_invoices')
-          .select('issue_date, due_date, gross_amount, payment_status, paid_amount, ksef_number')
+          .select('issue_date, due_date, gross_amount, gross_pln, payment_status, paid_amount, ksef_number')
           .eq('company_id', companyId)
           .eq('subject_type', 'Subject1')
           .neq('review_status', 'hidden')
@@ -100,11 +108,11 @@ export async function buildCompanyData(
           .limit(5000),
       ])
       if (app.error && ksef.error) throw app.error
-      const own = (app.data ?? []).map(r => ({ ...r, gross: r.gross_total }))
+      const own = (app.data ?? []).map(r => inPln(r, r.gross_total))
       const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
       const fromKsef = (ksef.data ?? [])
         .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-        .map(r => ({ ...r, gross: r.gross_amount }))
+        .map(r => inPln(r, r.gross_amount))
       return summarizeInvoices([...own, ...fromKsef] as InvoiceLike[], today, 'Wystawione')
     })
   }
@@ -113,14 +121,14 @@ export async function buildCompanyData(
     await safe('Faktury zakupowe (te same co w zakładce Zakupy: pobrane z KSeF)', async () => {
       const { data, error } = await supabase
         .from('ksef_imported_invoices')
-        .select('issue_date, due_date, gross_amount, payment_status, paid_amount')
+        .select('issue_date, due_date, gross_amount, gross_pln, payment_status, paid_amount')
         .eq('company_id', companyId)
         .eq('subject_type', 'Subject2')
         .neq('review_status', 'hidden')
         .gte('issue_date', yearAgo)
         .limit(5000)
       if (error) throw error
-      return summarizeInvoices((data ?? []).map(r => ({ ...r, gross: r.gross_amount })) as InvoiceLike[], today, 'Otrzymane')
+      return summarizeInvoices((data ?? []).map(r => inPln(r, r.gross_amount)) as InvoiceLike[], today, 'Otrzymane')
     })
     await safe('Dokumenty dodane ręcznie i zdjęcia faktur (WhatsApp, „Moje dokumenty”)', async () => {
       const { data, error } = await supabase
