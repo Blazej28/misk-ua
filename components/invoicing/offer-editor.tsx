@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Calculator, Car, ClipboardCheck, FileText, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Calculator, Car, ClipboardCheck, FileText, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -262,6 +262,15 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     return { ...fromProduct(p), ...(c ? { costing: c } : {}) }
   }
   const updateItem = (i: number, patch: Partial<OfferItem>) => setItems(prev => prev.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+  // Przesunięcie pozycji w górę/dół (np. żeby zachować kolejność z zapytania ofertowego)
+  const moveItem = (i: number, dir: -1 | 1) =>
+    setItems(prev => {
+      const j = i + dir
+      if (j < 0 || j >= prev.length) return prev
+      const next = [...prev]
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
 
   // Oferta z zapytania: akceptacja dopasowania zapamiętuje sformułowanie klienta przy pozycji cennika
   const rememberPhrase = (productId: string, phrase: string) => {
@@ -763,9 +772,25 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   <div className="font-medium tabular-nums">{formatMoney(calc.items[i]?.net ?? 0)}</div>
                   <div className="text-xs text-muted-foreground tabular-nums">brutto {formatMoney(calc.items[i]?.gross ?? 0)}</div>
                 </div>
-                <Button size="sm" variant="ghost" aria-label="Usuń pozycję" onClick={() => setItems(prev => prev.filter((_, k) => k !== i))}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                <div className="flex items-center">
+                  <Button size="sm" variant="ghost" className="px-2" aria-label="Przesuń pozycję w górę" title="Przesuń w górę" disabled={i === 0} onClick={() => moveItem(i, -1)}>
+                    <ArrowUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-2"
+                    aria-label="Przesuń pozycję w dół"
+                    title="Przesuń w dół"
+                    disabled={i === items.length - 1}
+                    onClick={() => moveItem(i, 1)}
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                  <Button size="sm" variant="ghost" className="px-2" aria-label="Usuń pozycję" onClick={() => setItems(prev => prev.filter((_, k) => k !== i))}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
               {costing && it.costing && (
                 <ItemCostingFields

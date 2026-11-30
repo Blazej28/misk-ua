@@ -20,11 +20,13 @@ export async function GET(request: NextRequest) {
     const allCompanies = searchParams.get('allCompanies') === 'true'
 
     // Pobierz dokumenty z tabeli whatsapp_messages
-    // Filtruj tylko przychodzące wiadomości
+    // Filtruj tylko przychodzące wiadomości z plikiem. Zwykłe rozmowy z MiSKĄ
+    // (sam tekst) są w zakładce WhatsApp, nie w dokumentach.
     let query = supabase
       .from('whatsapp_messages')
       .select('*')
       .eq('direction', 'incoming')
+      .or('num_media.gt.0,media_url.not.is.null,stored_file_url.not.is.null')
       .order('created_at', { ascending: false })
 
     // Filtruj w zależności od parametrów
