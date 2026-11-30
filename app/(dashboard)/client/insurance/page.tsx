@@ -229,7 +229,10 @@ export default function ClientInsurancePage() {
                   <div className="space-y-2 text-sm">
                     <p><span className="font-medium">Ubezpieczyciel:</span> {policy.insurer_name}</p>
                     {policy.insured_object && (
-                      <p><span className="font-medium">Dotyczy:</span> {policy.insured_object}</p>
+                      <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-primary">Dotyczy</p>
+                        <p className="mt-1 text-base font-medium leading-relaxed text-foreground break-words">{policy.insured_object}</p>
+                      </div>
                     )}
                     {vehicles && (
                       <PolicyVehicleField
@@ -265,12 +268,12 @@ export default function ClientInsurancePage() {
 
                   <div className="space-y-2 pt-2 border-t text-sm">
                     {policy.document_url && (
-                      <a href={policy.document_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline">
+                      <a href={policy.document_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]">
                         <FileText className="h-4 w-4" /> {policy.document_name || 'Plik polisy'}
                       </a>
                     )}
                     {policy.payment_confirmation_url ? (
-                      <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-green-700 hover:underline">
+                      <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-green-700 hover:underline [overflow-wrap:anywhere]">
                         <Receipt className="h-4 w-4" /> Potwierdzenie płatności{policy.payment_confirmation_name ? `: ${policy.payment_confirmation_name}` : ''}
                       </a>
                     ) : (
@@ -286,7 +289,7 @@ export default function ClientInsurancePage() {
                       </div>
                     )}
                     {policy.document_url && policy.payment_confirmation_url && (
-                      <Button size="sm" variant="outline" asChild>
+                      <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left" asChild>
                         <a href={`/api/insurance-policies/bundle?id=${policy.id}`}>
                           <Download className="h-4 w-4 mr-1.5" /> Pobierz polisę z potwierdzeniem (PDF)
                         </a>
