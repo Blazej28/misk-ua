@@ -28,6 +28,39 @@ import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
 
+function MiskaWordmark({ tone = 'dark', className }: { tone?: 'dark' | 'light'; className?: string }) {
+  return (
+    <div className={cn('flex flex-col items-center leading-none xl:items-start', className)}>
+      <span
+        className={cn(
+          'bg-clip-text text-[clamp(2rem,5vh,3rem)] font-extrabold italic tracking-tight text-transparent',
+          tone === 'dark'
+            ? 'bg-gradient-to-r from-emerald-300 via-teal-300 to-sky-300'
+            : 'bg-gradient-to-r from-teal-600 via-cyan-700 to-blue-800',
+        )}
+      >
+        MiSKA
+        <span
+          className={cn(
+            'ml-1.5 inline-block translate-y-[-0.35em] rounded-md px-1.5 py-0.5 align-middle text-[0.35em] not-italic font-bold text-white',
+            tone === 'dark' ? 'bg-teal-500/80' : 'bg-teal-600',
+          )}
+        >
+          AI
+        </span>
+      </span>
+      <span
+        className={cn(
+          'mt-1.5 text-[0.8rem] font-medium tracking-wide',
+          tone === 'dark' ? 'text-sidebar-foreground/70' : 'text-muted-foreground',
+        )}
+      >
+        Moja Interaktywna Super Księgowa
+      </span>
+    </div>
+  )
+}
+
 function getRedirectPath(user: { role?: string; has_companies?: boolean; is_demo?: boolean; protocol_writer?: boolean }): string {
   // Protokolant bez własnej firmy: od razu jego panel protokołów
   if (user.protocol_writer && user.has_companies === false && user.role !== 'super_admin') return '/protokolant'
@@ -138,7 +171,7 @@ function LoginInner() {
   }
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] bg-background">
+    <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] bg-background">
       {/* Panel marki */}
       <aside className="relative hidden lg:flex min-h-screen flex-col items-center justify-center overflow-hidden bg-sidebar px-10 py-[clamp(1rem,4vh,2.5rem)] text-sidebar-foreground xl:px-16">
         <div
@@ -150,24 +183,49 @@ function LoginInner() {
           className="pointer-events-none absolute -bottom-40 -left-24 h-[360px] w-[360px] rounded-full bg-sidebar-accent blur-3xl"
         />
 
-        <div className="relative flex w-full max-w-2xl flex-col items-center gap-[clamp(0.75rem,2.2vh,2rem)] text-center">
-          {/* Logo z miękką poświatą */}
-          <Link href="/welcome" aria-label="Strona główna MiSKA" className="relative block aspect-[1135/808] w-[clamp(11rem,37vh,33rem)] transition-transform hover:scale-[1.02]">
-            <div aria-hidden className="absolute inset-[8%] rounded-full bg-sky-200/35 blur-3xl" />
+        <div className="relative flex w-full max-w-5xl items-center gap-[clamp(1.5rem,3vw,3.5rem)]">
+          {/* MiSKA w całej postaci (szerokie ekrany) */}
+          <Link
+            href="/welcome"
+            aria-label="Strona główna MiSKA"
+            className="relative hidden aspect-[626/1529] h-[clamp(26rem,80vh,52rem)] shrink-0 xl:block"
+          >
+            <div aria-hidden className="absolute inset-x-[-25%] top-[8%] bottom-[20%] rounded-full bg-sidebar-primary/25 blur-3xl" />
+            <div aria-hidden className="absolute -bottom-2 left-[10%] right-[10%] h-6 rounded-[50%] bg-black/40 blur-md" />
             <Image
-              src="/images/logo-miska-soft.png"
+              src="/images/miska-postac.webp"
               alt="MiSKA – Moja Interaktywna Super Księgowa AI"
               fill
               priority
-              sizes="528px"
-              className="relative object-contain drop-shadow-[0_20px_45px_rgba(56,189,248,0.25)]"
+              sizes="360px"
+              className="relative object-contain drop-shadow-[0_18px_40px_rgba(0,0,0,0.35)]"
             />
           </Link>
 
+        <div className="relative flex w-full min-w-0 max-w-2xl flex-col items-center gap-[clamp(0.75rem,2.2vh,2rem)] text-center xl:items-start xl:text-left">
+          {/* Popiersie MiSKI (węższe ekrany) */}
+          <Link
+            href="/welcome"
+            aria-label="Strona główna MiSKA"
+            className="relative block aspect-[640/760] h-[clamp(10rem,30vh,20rem)] transition-transform hover:scale-[1.02] xl:hidden"
+          >
+            <div aria-hidden className="absolute inset-[10%] rounded-full bg-sidebar-primary/30 blur-3xl" />
+            <Image
+              src="/images/miska-popiersie.webp"
+              alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+              fill
+              priority
+              sizes="320px"
+              className="relative object-contain [mask-image:linear-gradient(to_bottom,black_75%,transparent)]"
+            />
+          </Link>
+
+          <MiskaWordmark />
+
           <div className="space-y-3">
-            <h2 className="text-[clamp(1.5rem,4.2vh,2.85rem)] font-semibold leading-[1.1] tracking-tight">
-              Księgowość Twojej firmy,
-              <br />
+            <h2 className="text-[clamp(1.5rem,4.2vh,2.85rem)] xl:text-[clamp(1.5rem,3.6vh,2.4rem)] font-semibold leading-[1.1] tracking-tight">
+              Księgowość Twojej firmy,{" "}
+              <br className="xl:hidden 2xl:block" />
               ułożona w&nbsp;jednym panelu.
             </h2>
             <p className="text-[clamp(0.9rem,2vh,1.25rem)] text-sidebar-foreground/70">
@@ -190,7 +248,7 @@ function LoginInner() {
           </ul>
 
           {/* Zaufanie: tylko to, co aplikacja naprawdę robi */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 xl:justify-start">
             {TRUST.map(t => (
               <span
                 key={t}
@@ -201,6 +259,7 @@ function LoginInner() {
               </span>
             ))}
           </div>
+        </div>
         </div>
       </aside>
 
@@ -214,18 +273,24 @@ function LoginInner() {
         </Link>
         <LanguageSwitcher className="absolute right-3 top-3" />
         <div className="w-full max-w-[420px] space-y-6">
-          {/* Logo na telefonie */}
-          <div className="flex justify-center lg:hidden">
-            <Link href="/welcome" aria-label="Strona główna MiSKA" className="relative block aspect-[1135/808] w-64 sm:w-80">
+          {/* MiSKA na telefonie: popiersie + nazwa */}
+          <div className="mt-6 flex items-center justify-center gap-4 lg:hidden">
+            <Link
+              href="/welcome"
+              aria-label="Strona główna MiSKA"
+              className="relative block aspect-[640/760] h-36 shrink-0 sm:h-44"
+            >
+              <div aria-hidden className="absolute inset-[12%] rounded-full bg-sky-300/30 blur-2xl" />
               <Image
-                src="/images/logo-miska-soft.png"
+                src="/images/miska-popiersie.webp"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 priority
-                sizes="320px"
-                className="object-contain"
+                sizes="(min-width: 640px) 148px, 122px"
+                className="relative object-contain [mask-image:linear-gradient(to_bottom,black_72%,transparent)]"
               />
             </Link>
+            <MiskaWordmark tone="light" className="items-start text-left" />
           </div>
 
           {/* Zakładki */}
