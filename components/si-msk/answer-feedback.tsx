@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MessageSquareText, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,26 @@ export function AnswerFeedback({ answerId }: { answerId: string }) {
   const [comment, setComment] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+
+  // Po otwarciu pola przewiń czat tak, żeby było widać pole z przyciskiem „Wyślij”,
+  // i ustaw w nim kursor. Drugie przewinięcie po chwili – na telefonie po
+  // wysunięciu klawiatury zmienia się wysokość ekranu.
+  useEffect(() => {
+    if (!open) return
+    const el = fieldRef.current
+    if (!el) return
+    const show = () => el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const t1 = window.setTimeout(() => {
+      show()
+      el.focus({ preventScroll: true })
+    }, 50)
+    const t2 = window.setTimeout(show, 400)
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+    }
+  }, [open])
 
   const send = async (patch: { rating?: 1 | -1 | null; comment?: string }) => {
     setBusy(true)
@@ -77,6 +97,7 @@ export function AnswerFeedback({ answerId }: { answerId: string }) {
       {open && (
         <div className="mt-2 flex items-end gap-2">
           <Textarea
+            ref={fieldRef}
             value={comment}
             onChange={e => setComment(e.target.value)}
             rows={2}
