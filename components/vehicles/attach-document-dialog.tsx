@@ -102,7 +102,7 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Podepnij dokument do auta</DialogTitle>
           <DialogDescription>Faktura za serwis, opony, protokół przeglądu, dowód rejestracyjny… Kwoty faktur i paragonów liczą się w kosztach auta.</DialogDescription>

@@ -209,7 +209,7 @@ export function LeaseDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{lease ? 'Edytuj leasing' : 'Dodaj leasing'}</DialogTitle>
           <DialogDescription>Auto, maszyna, drukarka albo inny sprzęt. Faktury leasingowe z KSeF przypną się same: po numerze umowy, numerze rejestracyjnym albo NIP leasingodawcy.</DialogDescription>

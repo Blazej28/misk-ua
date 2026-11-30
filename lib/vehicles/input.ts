@@ -1,4 +1,5 @@
 import { FUEL_TYPES, EVENT_KINDS, normalizeRegistration, formatRegistration } from './core'
+import { RATE_CLASSES, USAGE_KINDS } from './mileage'
 
 /** Czyszczenie danych auta / zdarzenia z formularza. */
 
@@ -16,6 +17,12 @@ const dec = (v: unknown, min: number, max: number): number | null | undefined =>
   if (v === null || v === '' || v === undefined) return null
   const n = Number(String(v).replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 100) / 100 : undefined
+}
+
+const dec4 = (v: unknown): number | null | undefined => {
+  if (v === null || v === '' || v === undefined) return null
+  const n = Number(String(v).replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n * 10000) / 10000 : undefined
 }
 
 export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
@@ -50,7 +57,21 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
     }
     out[k] = v
   }
-  for (const k of ['inspection_due_date', 'last_oil_change_date'] as const) {
+  if (has('usage_kind') && b.usage_kind !== undefined) {
+    if (!(USAGE_KINDS as readonly string[]).includes(String(b.usage_kind))) return { fields: out, error: 'Zły rodzaj używania auta' }
+    out.usage_kind = String(b.usage_kind)
+  }
+  if (has('rate_class') && b.rate_class !== undefined) {
+    if (!(RATE_CLASSES as readonly string[]).includes(String(b.rate_class))) return { fields: out, error: 'Zła klasa stawki za km' }
+    out.rate_class = String(b.rate_class)
+  }
+  if (has('rate_per_km') && b.rate_per_km !== undefined) {
+    const v = dec4(b.rate_per_km)
+    if (v === undefined) return { fields: out, error: 'Zła stawka za km' }
+    out.rate_per_km = v
+  }
+  for (const k of ['inspection_due_date', 'last_oil_change_date', 'vat26_date'] as const) {
+    if (k === 'vat26_date' && b[k] === undefined) continue
     if (!has(k)) continue
     const v = date(b[k])
     if (v === undefined) return { fields: out, error: 'Zła data' }

@@ -47,6 +47,11 @@ export interface Vehicle {
   oil_reminder_sent_at?: string | null
   archived_at: string | null
   created_at?: string
+  /** Kilometrówka (101): firmowe = ewidencja przebiegu do VAT, prywatne = zwrot za km */
+  usage_kind?: 'company' | 'private'
+  rate_class?: 'car_gt900' | 'car_le900' | 'motorcycle' | 'moped'
+  rate_per_km?: number | string | null
+  vat26_date?: string | null
 }
 
 export interface VehicleEvent {

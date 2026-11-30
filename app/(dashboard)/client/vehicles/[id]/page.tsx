@@ -16,6 +16,7 @@ import { VehicleFormDialog } from '@/components/vehicles/vehicle-form-dialog'
 import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { VehicleEventDialog } from '@/components/vehicles/event-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
+import { MileageTab } from '@/components/vehicles/mileage-tab'
 import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
 import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
 import { EVENT_LABEL, FUEL_LABEL, type ConsumptionPoint, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
@@ -61,6 +62,12 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   const [eventOpen, setEventOpen] = useState(false)
   const [editEvent, setEditEvent] = useState<VehicleEvent | null>(null)
   const [attachOpen, setAttachOpen] = useState(false)
+  const [tab, setTab] = useState('history')
+  // Powrót z wydruku ewidencji (#kilometrowka) otwiera zakładkę Kilometrówka
+  useEffect(() => {
+    if (window.location.hash === '#kilometrowka') setTab('mileage')
+  }, [])
+  const [mileageKey, setMileageKey] = useState(0)
 
   const router = useRouter()
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -201,9 +208,10 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         </Card>
       </div>
 
-      <Tabs defaultValue="history">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="history">Historia</TabsTrigger>
+          <TabsTrigger value="mileage">Kilometrówka</TabsTrigger>
           <TabsTrigger value="docs">Dokumenty ({d.documents.length + d.invoices.length + d.events.filter(e => e.receipt_url && !e.document_id && !e.ksef_invoice_id).length})</TabsTrigger>
           <TabsTrigger value="policies">Polisy ({d.policies.length})</TabsTrigger>
           <TabsTrigger value="leasing">Leasing{d.leases?.length ? ` (${d.leases.length})` : ''}</TabsTrigger>
@@ -283,6 +291,10 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               </Table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="mileage">
+          <MileageTab key={mileageKey} vehicleId={v.id} onEditVehicle={() => setEditOpen(true)} />
         </TabsContent>
 
         <TabsContent value="costs" className="space-y-4">
@@ -499,7 +511,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         </TabsContent>
       </Tabs>
 
-      <VehicleFormDialog open={editOpen} onOpenChange={setEditOpen} companyId={activeCompany.id} vehicle={v} onSaved={() => load()} />
+      <VehicleFormDialog open={editOpen} onOpenChange={setEditOpen} companyId={activeCompany.id} vehicle={v} onSaved={() => { load(); setMileageKey(k => k + 1) }} />
       <RefuelDialog open={refuelOpen} onOpenChange={setRefuelOpen} companyId={activeCompany.id} vehicles={[v]} vehicleId={v.id} onSaved={load} />
       <AttachDocumentDialog open={attachOpen} onOpenChange={setAttachOpen} vehicleId={v.id} onSaved={load} />
       <VehicleEventDialog open={eventOpen} onOpenChange={setEventOpen} vehicleId={v.id} event={editEvent} onSaved={load} />

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { AuthProvider } from '@/lib/auth'
@@ -14,6 +14,9 @@ const inter = Inter({
   subsets: ["latin", "latin-ext"],
   variable: '--font-inter',
 });
+
+/** Klawiatura na telefonie zmniejsza widok (100dvh), więc okna formularzy nie chowają się pod nią. */
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' }
 
 export const metadata: Metadata = {
   title: 'MiSKA – Moja Interaktywna Super Księgowa AI',
