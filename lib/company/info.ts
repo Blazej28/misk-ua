@@ -6,6 +6,9 @@
  */
 export const COMPANY = {
   name: 'V TASK sp. z o.o.',
+  /** adres kontaktowy (pomoc techniczna, pytania o program) */
+  email: 'kontakt@mojasuperksiegowa.pl',
+  emailHref: 'mailto:kontakt@mojasuperksiegowa.pl',
   /** telefon w sprawie pytań o program i wdrożenia */
   phone: '+48 731 282 923',
   phoneHref: 'tel:+48731282923',

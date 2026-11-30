@@ -9,7 +9,10 @@ import {
   FileText,
   Video,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react'
+import Link from 'next/link'
+import { COMPANY } from '@/lib/company/info'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import {
@@ -134,33 +137,41 @@ export default function HelpPage() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="flex items-center gap-3 p-4 bg-muted rounded-lg">
-              <Mail className="h-5 w-5 text-primary" />
-              <div>
+            <a href={COMPANY.emailHref} className="flex items-center gap-3 p-4 bg-muted rounded-lg hover:bg-muted/70">
+              <Mail className="h-5 w-5 text-primary shrink-0" />
+              <div className="min-w-0">
                 <p className="font-medium">Email</p>
-                <p className="text-sm text-muted-foreground">pomoc@superksiegowa.pl</p>
+                <p className="text-sm text-muted-foreground break-all">{COMPANY.email}</p>
               </div>
-            </div>
-            <div className="flex items-center gap-3 p-4 bg-muted rounded-lg">
-              <Phone className="h-5 w-5 text-primary" />
+            </a>
+            <a href={COMPANY.phoneHref} className="flex items-center gap-3 p-4 bg-muted rounded-lg hover:bg-muted/70">
+              <Phone className="h-5 w-5 text-primary shrink-0" />
               <div>
                 <p className="font-medium">Telefon</p>
-                <p className="text-sm text-muted-foreground">+48 123 456 789</p>
+                <p className="text-sm text-muted-foreground">{COMPANY.phone}</p>
               </div>
-            </div>
-            <div className="flex items-center gap-3 p-4 bg-muted rounded-lg">
-              <MessageSquare className="h-5 w-5 text-primary" />
+            </a>
+            <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-4 bg-muted rounded-lg hover:bg-muted/70">
+              <MessageSquare className="h-5 w-5 text-primary shrink-0" />
               <div>
-                <p className="font-medium">Chat</p>
-                <p className="text-sm text-muted-foreground">Pn-Pt 9:00-17:00</p>
+                <p className="font-medium">Czat WhatsApp</p>
+                <p className="text-sm text-muted-foreground">ten sam numer, napisz o każdej porze</p>
               </div>
-            </div>
+            </a>
           </div>
-          
-          <div className="mt-6">
-            <Button>
-              <MessageSquare className="h-4 w-4 mr-2" />
-              Rozpocznij czat z pomocą
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild>
+              <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">
+                <MessageSquare className="h-4 w-4 mr-2" />
+                Rozpocznij czat z pomocą
+              </a>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/si-msk">
+                <Sparkles className="h-4 w-4 mr-2" />
+                Zapytaj MiSKĘ
+              </Link>
             </Button>
           </div>
         </CardContent>
