@@ -13,6 +13,7 @@ import {
   type Project,
 } from '@/lib/invoicing/projects'
 import { syncContractDueDates } from '@/lib/invoicing/contracts'
+import { journalCostTotals } from '@/lib/site-workers/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,7 +54,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const available = [...(app.data ?? []).map(r => toTarget('app', r)), ...(ksef.data ?? []).map(r => toTarget('ksef', r))]
     .map(t => ({ ...t, summary: paymentSummary(t) }))
     .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
-  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), available })
+  // Koszty z dziennika budowy (moduł „Pracownicy na budowach”): robocizna i rachunki przeniesione do kosztów
+  const journal = (await journalCostTotals([id])).get(id) ?? null
+  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), journal, available })
 }
 
 /**

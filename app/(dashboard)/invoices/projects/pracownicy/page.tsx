@@ -1,0 +1,534 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, ArrowRightLeft, Copy, History, Loader2, MessageCircle, Pencil, Plus, UserX } from 'lucide-react'
+import { toast } from 'sonner'
+import { useApp } from '@/lib/context'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api } from '@/components/invoicing/api'
+import { SiteJournal } from '@/components/site-workers/site-journal'
+import { WORKER_KIND_LABEL, type WorkerKind } from '@/lib/site-workers/core'
+
+interface WorkerRow {
+  id: string
+  name: string
+  phone: string
+  kind: WorkerKind
+  hourly_rate: number | null
+  note: string | null
+  active: boolean
+  project: { id: string; name: string } | null
+  assigned_since: string | null
+  last_entry_at: string | null
+  month_hours: number
+}
+interface ProjectOpt {
+  id: string
+  name: string
+  status: string
+}
+interface Data {
+  workers: WorkerRow[]
+  projects: ProjectOpt[]
+  unassigned: number
+  misk_whatsapp: string
+}
+
+const KIND_TONE: Record<WorkerKind, string> = {
+  employee: 'bg-teal-100 text-teal-900 dark:bg-teal-900/40 dark:text-teal-100',
+  external: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100',
+  subcontractor: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-100',
+}
+const plDay = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
+const when = (iso: string | null) => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  const today = new Date().toDateString() === d.toDateString()
+  return today ? `dziś ${d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' })
+}
+const prettyPhone = (p: string) => (p.startsWith('+48') && p.length === 12 ? `+48 ${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9)}` : p)
+
+/** Pracownicy na budowach: kartoteka numerów WhatsApp, przypisanie do budów i przenoszenie, wpisy bez budowy. */
+export default function SiteWorkersPage() {
+  const { activeCompany } = useApp()
+  const companyId = activeCompany?.id ?? null
+  const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [moving, setMoving] = useState<string[] | null>(null)
+  const [editing, setEditing] = useState<WorkerRow | 'new' | null>(null)
+  const [history, setHistory] = useState<WorkerRow | null>(null)
+  const [showUnassigned, setShowUnassigned] = useState(false)
+  const [invite, setInvite] = useState<WorkerRow | null>(null)
+
+  const load = useCallback(async () => {
+    if (!companyId) return
+    try {
+      setData(await api<Data>(`/api/site-workers?company_id=${companyId}`))
+      setError(null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [companyId])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const activeProjects = useMemo(() => (data?.projects ?? []).filter(p => p.status === 'active'), [data])
+  const weekHours = useMemo(() => (data?.workers ?? []).reduce((s, w) => s + w.month_hours, 0), [data])
+
+  if (!companyId) return <div className="p-6 text-muted-foreground">Wybierz firmę.</div>
+  if (error) return <div className="p-6 text-destructive">{error}</div>
+  if (!data) {
+    return (
+      <div className="flex items-center gap-2 p-6 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+      </div>
+    )
+  }
+  const sel = [...picked]
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Link href="/invoices/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+            <ArrowLeft className="h-4 w-4" /> Projekty
+          </Link>
+          <h1 className="text-2xl font-semibold">Pracownicy na budowach</h1>
+          <p className="text-sm text-muted-foreground">
+            Pracownicy piszą do MiSKI na WhatsAppie nazwę budowy, godziny i co zrobili, wysyłają zdjęcia rachunków, problemów i postępu prac. Wpisy trafiają do Dziennika budowy w projekcie.
+          </p>
+        </div>
+        <Button variant="outline" disabled={!sel.length} onClick={() => setMoving(sel)}>
+          <ArrowRightLeft className="mr-2 h-4 w-4" /> Przenieś zaznaczonych
+        </Button>
+        <Button onClick={() => setEditing('new')}>
+          <Plus className="mr-2 h-4 w-4" /> Dodaj pracownika
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Stat label="Aktywni pracownicy" value={String(data.workers.length)} />
+        <Stat label="Godziny w tym miesiącu" value={`${Math.round(weekHours * 100) / 100} h`} />
+        <button type="button" className="text-left" onClick={() => setShowUnassigned(v => !v)}>
+          <Stat label="Wpisy bez budowy (do przypięcia)" value={String(data.unassigned)} warn={data.unassigned > 0} />
+        </button>
+      </div>
+
+      {showUnassigned && (
+        <div className="space-y-2 rounded-lg border p-4">
+          <h2 className="font-semibold">Wpisy bez budowy</h2>
+          <p className="text-sm text-muted-foreground">Pracownik nie podał budowy, więc wpis się nie liczy. Zaznacz wpisy i przypnij je do właściwej budowy.</p>
+          <SiteJournal companyId={companyId} projectId={null} projects={activeProjects} onChanged={load} />
+        </div>
+      )}
+
+      {data.workers.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
+          Nie ma jeszcze pracowników. Dodaj pierwszego: imię, numer WhatsApp i budowę, na której teraz pracuje.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="w-10 px-3 py-2">
+                  <Checkbox
+                    aria-label="Zaznacz wszystkich"
+                    checked={sel.length > 0 && sel.length === data.workers.length}
+                    onCheckedChange={v => setPicked(v ? new Set(data.workers.map(w => w.id)) : new Set())}
+                  />
+                </th>
+                <th className="px-3 py-2 font-medium">Pracownik</th>
+                <th className="px-3 py-2 font-medium">Telefon (WhatsApp)</th>
+                <th className="px-3 py-2 font-medium">Rodzaj</th>
+                <th className="px-3 py-2 font-medium">Budowa teraz</th>
+                <th className="px-3 py-2 text-right font-medium">Stawka</th>
+                <th className="px-3 py-2 text-right font-medium">Godz. w mies.</th>
+                <th className="px-3 py-2 font-medium">Ostatni wpis</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.workers.map(w => (
+                <tr key={w.id} className="border-t">
+                  <td className="px-3 py-2">
+                    <Checkbox
+                      aria-label={`Zaznacz ${w.name}`}
+                      checked={picked.has(w.id)}
+                      onCheckedChange={v =>
+                        setPicked(prev => {
+                          const n = new Set(prev)
+                          if (v) n.add(w.id)
+                          else n.delete(w.id)
+                          return n
+                        })
+                      }
+                    />
+                  </td>
+                  <td className="px-3 py-2 font-medium">{w.name}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{prettyPhone(w.phone)}</td>
+                  <td className="px-3 py-2">
+                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${KIND_TONE[w.kind]}`}>{WORKER_KIND_LABEL[w.kind]}</span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      {w.project ? (
+                        <Link href={`/invoices/projects/${w.project.id}`} className="text-primary hover:underline">
+                          {w.project.name}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">— nieprzypisany</span>
+                      )}
+                      {w.assigned_since && <span className="text-xs text-muted-foreground">od {plDay(w.assigned_since)}</span>}
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setMoving([w.id])}>
+                        przenieś
+                      </Button>
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{w.hourly_rate !== null ? `${w.hourly_rate} zł/h` : '—'}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{w.month_hours}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{when(w.last_entry_at)}</td>
+                  <td className="whitespace-nowrap px-1 py-2 text-right">
+                    <Button size="icon" variant="ghost" aria-label="Zaproszenie na WhatsApp" onClick={() => setInvite(w)}>
+                      <MessageCircle className="h-4 w-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" aria-label="Historia budów" onClick={() => setHistory(w)}>
+                      <History className="h-4 w-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" aria-label="Edytuj" onClick={() => setEditing(w)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Przeniesienie zamyka przypisanie do starej budowy z dzisiejszą datą i otwiera nowe, historia zostaje. O tym, na którą budowę idzie wpis, decyduje nazwa budowy w wiadomości pracownika; przypisanie pomaga tylko, gdy nazwa pasuje do kilku budów. Każdy pracownik widzi na WhatsAppie wyłącznie swoje wpisy.
+      </p>
+
+      <MoveDialog
+        companyId={companyId}
+        ids={moving}
+        projects={activeProjects}
+        names={(data.workers ?? []).filter(w => moving?.includes(w.id)).map(w => w.name)}
+        onClose={() => setMoving(null)}
+        onDone={() => {
+          setMoving(null)
+          setPicked(new Set())
+          load()
+        }}
+      />
+      <WorkerDialog
+        companyId={companyId}
+        worker={editing}
+        projects={activeProjects}
+        onClose={() => setEditing(null)}
+        onSaved={w => {
+          setEditing(null)
+          load()
+          if (w) setInvite(w)
+        }}
+      />
+      <HistoryDialog worker={history} onClose={() => setHistory(null)} />
+      <InviteDialog worker={invite} companyName={activeCompany?.name ?? ''} misk={data.misk_whatsapp} onClose={() => setInvite(null)} />
+    </div>
+  )
+}
+
+function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div className={`rounded-lg border p-3 ${warn ? 'border-amber-500/40 bg-amber-500/5' : ''}`}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`text-xl font-semibold tabular-nums ${warn ? 'text-amber-700 dark:text-amber-400' : ''}`}>{value}</p>
+    </div>
+  )
+}
+
+function MoveDialog({
+  companyId,
+  ids,
+  names,
+  projects,
+  onClose,
+  onDone,
+}: {
+  companyId: string
+  ids: string[] | null
+  names: string[]
+  projects: ProjectOpt[]
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [target, setTarget] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setTarget(''), [ids])
+  const save = async (projectId: string | null) => {
+    setBusy(true)
+    try {
+      await api('/api/site-workers/move', { method: 'POST', body: JSON.stringify({ company_id: companyId, worker_ids: ids, project_id: projectId }) })
+      toast.success(projectId ? 'Przeniesiono na budowę' : 'Zdjęto z budowy')
+      onDone()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={!!ids} onOpenChange={v => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Przenieś na budowę</DialogTitle>
+          <DialogDescription>{names.join(', ')}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1">
+          <Label htmlFor="mv-project">Nowa budowa</Label>
+          <select id="mv-project" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={target} onChange={e => setTarget(e.target.value)}>
+            <option value="">Wybierz budowę…</option>
+            {projects.map(p => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {projects.length === 0 && <p className="text-xs text-muted-foreground">Brak projektów w trakcie. Dodaj budowę w Projektach.</p>}
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" disabled={busy} onClick={() => save(null)}>
+            <UserX className="mr-2 h-4 w-4" /> Zdejmij z budowy
+          </Button>
+          <Button disabled={busy || !target} onClick={() => save(target)}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Przenieś
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function WorkerDialog({
+  companyId,
+  worker,
+  projects,
+  onClose,
+  onSaved,
+}: {
+  companyId: string
+  worker: WorkerRow | 'new' | null
+  projects: ProjectOpt[]
+  onClose: () => void
+  onSaved: (invite: WorkerRow | null) => void
+}) {
+  const isNew = worker === 'new'
+  const w = worker && worker !== 'new' ? worker : null
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [kind, setKind] = useState<WorkerKind>('employee')
+  const [rate, setRate] = useState('')
+  const [note, setNote] = useState('')
+  const [project, setProject] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setName(w?.name ?? '')
+    setPhone(w?.phone ?? '')
+    setKind(w?.kind ?? 'employee')
+    setRate(w?.hourly_rate !== null && w?.hourly_rate !== undefined ? String(w.hourly_rate) : '')
+    setNote(w?.note ?? '')
+    setProject('')
+  }, [worker]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async () => {
+    setBusy(true)
+    try {
+      const body = { company_id: companyId, name, phone, kind, hourly_rate: rate, note }
+      if (isNew) {
+        const r = await api<{ worker: WorkerRow }>('/api/site-workers', { method: 'POST', body: JSON.stringify({ ...body, project_id: project || null }) })
+        toast.success('Dodano pracownika')
+        onSaved(r.worker)
+      } else if (w) {
+        await api(`/api/site-workers/${w.id}`, { method: 'PATCH', body: JSON.stringify(body) })
+        toast.success('Zapisano')
+        onSaved(null)
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const deactivate = async () => {
+    if (!w || !window.confirm(`${w.name} przestanie być na liście, a MiSKA nie będzie przyjmować od niego wpisów. Zapisane wpisy zostają. Kontynuować?`)) return
+    setBusy(true)
+    try {
+      await api(`/api/site-workers/${w.id}`, { method: 'PATCH', body: JSON.stringify({ active: false }) })
+      toast.success('Pracownik usunięty z listy')
+      onSaved(null)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={!!worker} onOpenChange={v => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{isNew ? 'Dodaj pracownika' : 'Edytuj pracownika'}</DialogTitle>
+          <DialogDescription>Pracownik nie dostaje konta w aplikacji. Pisze do MiSKI na WhatsAppie z tego numeru.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={e => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="w-name">Imię i nazwisko albo nazwa firmy</Label>
+            <Input id="w-name" value={name} onChange={e => setName(e.target.value)} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="w-phone">Numer WhatsApp</Label>
+            <Input id="w-phone" type="tel" placeholder="600 100 200 albo +380 67 555 1212" value={phone} onChange={e => setPhone(e.target.value)} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="w-kind">Rodzaj</Label>
+            <select id="w-kind" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={kind} onChange={e => setKind(e.target.value as WorkerKind)}>
+              {(Object.keys(WORKER_KIND_LABEL) as WorkerKind[]).map(k => (
+                <option key={k} value={k}>
+                  {WORKER_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="w-rate">Stawka godzinowa (zł netto)</Label>
+            <Input id="w-rate" inputMode="decimal" placeholder="np. 35" value={rate} onChange={e => setRate(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Potrzebna do przeniesienia godzin do kosztów projektu. Podwykonawcę na umowę możesz zostawić bez stawki.</p>
+          </div>
+          {isNew && (
+            <div className="space-y-1">
+              <Label htmlFor="w-project">Budowa teraz (opcjonalnie)</Label>
+              <select id="w-project" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={project} onChange={e => setProject(e.target.value)}>
+                <option value="">— bez przypisania</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="space-y-1">
+            <Label htmlFor="w-note">Notatka</Label>
+            <Input id="w-note" value={note} onChange={e => setNote(e.target.value)} />
+          </div>
+          <DialogFooter className="gap-2">
+            {w && (
+              <Button type="button" variant="ghost" disabled={busy} onClick={deactivate}>
+                <UserX className="mr-2 h-4 w-4" /> Usuń z listy
+              </Button>
+            )}
+            <Button type="submit" disabled={busy}>
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function HistoryDialog({ worker, onClose }: { worker: WorkerRow | null; onClose: () => void }) {
+  const [rows, setRows] = useState<{ id: string; project_id: string; project_name: string; date_from: string; date_to: string | null }[] | null>(null)
+  useEffect(() => {
+    setRows(null)
+    if (!worker) return
+    api<{ assignments: NonNullable<typeof rows> }>(`/api/site-workers/${worker.id}`)
+      .then(r => setRows(r.assignments))
+      .catch(e => {
+        toast.error((e as Error).message)
+        setRows([])
+      })
+  }, [worker])
+  return (
+    <Dialog open={!!worker} onOpenChange={v => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Historia budów</DialogTitle>
+          <DialogDescription>{worker?.name}</DialogDescription>
+        </DialogHeader>
+        {rows === null ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Jeszcze nie był przypisany do żadnej budowy.</p>
+        ) : (
+          <ul className="divide-y rounded-md border text-sm">
+            {rows.map(a => (
+              <li key={a.id} className="flex justify-between gap-2 px-3 py-2">
+                <Link href={`/invoices/projects/${a.project_id}`} className="text-primary hover:underline">
+                  {a.project_name}
+                </Link>
+                <span className="text-muted-foreground">
+                  {a.date_from} – {a.date_to ?? 'teraz'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Zaproszenie: pracownik musi napisać do MiSKI pierwszy (wtedy przez 24 h MiSKA może mu odpowiadać bez płatnego szablonu Meta).
+ * Dajemy gotowy tekst z linkiem wa.me do wysłania SMS-em albo na WhatsAppie.
+ */
+function InviteDialog({ worker, companyName, misk, onClose }: { worker: WorkerRow | null; companyName: string; misk: string; onClose: () => void }) {
+  const link = `${misk}?text=${encodeURIComponent('pomoc')}`
+  const text = worker
+    ? `Cześć ${worker.name.split(' ')[0]}! Godziny i zdjęcia z budowy dla ${companyName} wysyłasz teraz do MiSKI na WhatsAppie. Kliknij link i wyślij „pomoc”, MiSKA odpisze, jak to działa: ${link}\nPrzykład: „Zielone 8h wylewka”. Bez nazwy budowy wpis się nie liczy.`
+    : ''
+  const sms = worker ? `sms:${worker.phone}?body=${encodeURIComponent(text)}` : '#'
+  const wa = worker ? `https://wa.me/${worker.phone.replace('+', '')}?text=${encodeURIComponent(text)}` : '#'
+  return (
+    <Dialog open={!!worker} onOpenChange={v => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Wyślij pracownikowi link do MiSKI</DialogTitle>
+          <DialogDescription>Pracownik musi napisać do MiSKI pierwszy. Wyślij mu tę wiadomość SMS-em albo na WhatsAppie ze swojego telefonu.</DialogDescription>
+        </DialogHeader>
+        <p className="whitespace-pre-line rounded-md border bg-muted/40 p-3 text-sm">{text}</p>
+        <DialogFooter className="flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              navigator.clipboard?.writeText(text).then(() => toast.success('Skopiowano'), () => toast.error('Nie udało się skopiować'))
+            }}
+          >
+            <Copy className="mr-2 h-4 w-4" /> Kopiuj
+          </Button>
+          <Button variant="outline" asChild>
+            <a href={sms}>SMS</a>
+          </Button>
+          <Button asChild>
+            <a href={wa} target="_blank" rel="noopener noreferrer">
+              WhatsApp
+            </a>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BellRing, FolderKanban, Loader2, Plus } from 'lucide-react'
+import { BellRing, FolderKanban, HardHat, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -46,6 +46,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<ProjectRow[] | null>(null)
   const [open, setOpen] = useState(false)
   const retentionOn = useModuleEnabled(companyId, 'retention')
+  const siteWorkersOn = useModuleEnabled(companyId, 'site_workers')
 
   const load = useCallback(async () => {
     try {
@@ -75,9 +76,18 @@ export function ProjectsList({ companyId }: { companyId: string }) {
               : 'Faktury sprzedaży i koszty w jednej paczce.'}
           </p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" /> Nowy projekt
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {siteWorkersOn && (
+            <Button variant="outline" asChild>
+              <Link href="/invoices/projects/pracownicy">
+                <HardHat className="mr-2 h-4 w-4" /> Pracownicy na budowach
+              </Link>
+            </Button>
+          )}
+          <Button onClick={() => setOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" /> Nowy projekt
+          </Button>
+        </div>
       </div>
 
       {upcoming.length > 0 && (

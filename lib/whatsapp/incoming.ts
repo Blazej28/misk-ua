@@ -7,6 +7,7 @@ import { strongestMembership } from '@/lib/auth/company-access'
 import { effectivePermissions, roleLabel, type Permission } from '@/lib/team'
 import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from '@/lib/whatsapp/router'
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
+import { prepareSiteWorker } from '@/lib/whatsapp/site-worker'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
@@ -133,10 +134,23 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   if (user && user.companies.length > 0) {
     matchedCompany = matchCompanyFromMessage(body, user.companies, user.name)
   }
+  // Pracownik na budowie (moduł „Pracownicy na budowach”): godziny, zdjęcia z budowy, historia.
+  // Numer bez konta – zawsze; numer z kontem – tylko wiadomości wyglądające na wpis z budowy.
+  const siteWorker = await prepareSiteWorker({
+    phone: phoneNumber,
+    text: body,
+    media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
+    isUser: !!user,
+  }).catch(e => {
+    console.error('[whatsapp/site-worker]', (e as Error).message)
+    return null
+  })
   // Licznik zużycia: wiadomość zawsze przypisujemy do firmy (nawet gdy AI dopiero dopytuje o firmę).
   // Jedna firma = ta firma, kilka = ostatnio używana z tego numeru, bez historii = pierwsza z listy.
   const billingCompany =
-    matchedCompany ?? (user && user.companies.length > 0 ? await defaultCompanyForPhone(supabase, phoneNumber, user.companies) : null)
+    siteWorker?.company ??
+    matchedCompany ??
+    (user && user.companies.length > 0 ? await defaultCompanyForPhone(supabase, phoneNumber, user.companies) : null)
   
   // Prepare raw payload for storage
   const rawPayload = input.rawPayload
@@ -182,7 +196,19 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   // 1. Router akcji: dokumenty, polisy, wiadomości do księgowej, moduły (np. Pojazdy – tankowanie)
   const membership = billingCompany && user ? user.companies.find(c => c.id === billingCompany.id) ?? null : null
   let routedIntent: string | null = null
-  if (user) {
+  if (siteWorker) {
+    try {
+      const r = await siteWorker.run(savedMessage?.id ?? null)
+      responseMessage = r.reply
+      routedIntent = r.intent
+      background = r.background ?? null
+    } catch (e) {
+      console.error('[whatsapp/site-worker] zapis:', (e as Error).message)
+      responseMessage = 'Nie udało się zapisać wpisu. Spróbuj ponownie za chwilę.'
+      routedIntent = 'site_error'
+    }
+    intentResult = { intentKey: `wa_${routedIntent}`, confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+  } else if (user) {
     ensureWhatsAppActions()
     const routed = await routeWhatsApp({
       text: body.trim(),

@@ -16,6 +16,7 @@ import { ProjectForm, projectToForm } from '@/components/invoicing/project-form'
 import { projectStatusLabel } from '@/components/invoicing/projects-list'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { ProjectContracts } from '@/components/invoicing/project-contracts'
+import { SiteJournal } from '@/components/site-workers/site-journal'
 
 interface Summary {
   gross: number
@@ -48,6 +49,7 @@ interface Data {
   available: Inv[]
   costs: Cost[]
   costTotals: { count: number; net: number; gross: number; unpaid: number }
+  journal?: { labor: number; receipts: number; hours: number } | null
 }
 interface Cost {
   id: string
@@ -76,6 +78,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
   const retentionOn = useModuleEnabled(data?.project?.company_id, 'retention')
+  const siteWorkersOn = useModuleEnabled(data?.project?.company_id, 'site_workers')
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +122,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const p = data.project
   const t = data.totals
   const ct = data.costTotals ?? { count: 0, net: 0, gross: 0, unpaid: 0 }
+  const jr = data.journal ?? null
+  const journalCost = jr ? jr.labor + jr.receipts : 0
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -207,10 +212,20 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Sprzedaż brutto" value={money(t.gross)} />
-        <Stat label="Koszty brutto" value={money(ct.gross)} hint={ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : 'brak przypisanych kosztów'} />
+        <Stat
+          label="Koszty brutto"
+          value={money(ct.gross + journalCost)}
+          hint={[
+            ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : journalCost ? null : 'brak przypisanych kosztów',
+            jr && jr.labor ? `robocizna z dziennika ${money(jr.labor)} (${jr.hours} h)` : null,
+            jr && jr.receipts ? `rachunki z dziennika ${money(jr.receipts)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
         <Stat
           label="Wynik (sprzedaż − koszty, brutto)"
-          value={money(t.gross - ct.gross)}
+          value={money(t.gross - ct.gross - journalCost)}
           hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
         />
       </div>
@@ -384,6 +399,18 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           </div>
         )}
       </div>
+
+      {siteWorkersOn && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Dziennik budowy</h2>
+            <Link href="/invoices/projects/pracownicy" className="text-sm text-primary hover:underline">
+              Pracownicy na budowach
+            </Link>
+          </div>
+          <SiteJournal companyId={p.company_id} projectId={p.id} />
+        </div>
+      )}
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">

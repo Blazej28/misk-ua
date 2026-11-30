@@ -19,6 +19,11 @@ export const MODULES = [
     hint: 'Projekty, umowy, budżety i zakresy prac. Znika też pole „Projekt” i podział pozycji przy fakturach.',
   },
   {
+    key: 'site_workers',
+    label: 'Pracownicy na budowach',
+    hint: 'Część Projektów: pracownicy (własni, zewnętrzni, podwykonawcy) wysyłają MiSKA na WhatsAppie godziny, rachunki i zdjęcia z budowy. Wpisy trafiają do Dziennika budowy w projekcie, a Ty przenosisz je do kosztów. Wpisy zostają po wyłączeniu.',
+  },
+  {
     key: 'retention',
     label: 'Kaucje gwarancyjne',
     hint: 'Kaucje zatrzymywane przez zamawiającego, ich zwroty i przypomnienia o terminach. Faktury z już zapisaną kaucją dalej ją pokazują.',
@@ -71,7 +76,7 @@ export function moduleFlags(disabled: readonly string[] | null | undefined): Mod
 }
 
 /** Moduł podrzędny → nadrzędny (np. legalizacja pobytu jest częścią Kadr). */
-export const MODULE_PARENT: Partial<Record<ModuleKey, ModuleKey>> = { legalization: 'hr' }
+export const MODULE_PARENT: Partial<Record<ModuleKey, ModuleKey>> = { legalization: 'hr', site_workers: 'projects' }
 
 /** Czyści listę wyłączonych modułów z żądania (tylko znane klucze, bez powtórzeń). */
 export function cleanDisabledModules(v: unknown): ModuleKey[] {
@@ -86,6 +91,7 @@ export function moduleLabel(key: ModuleKey): string {
 /** Moduł, do którego należy strona aplikacji (do ukrywania menu i blokady strony). */
 const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/recurring(\/|$)/, 'recurring'],
+  [/^\/invoices\/projects\/pracownicy(\/|$)/, 'site_workers'],
   [/^\/invoices\/projects(\/|$)/, 'projects'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],

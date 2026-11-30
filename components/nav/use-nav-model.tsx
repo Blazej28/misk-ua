@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
+import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
   FileText,
@@ -228,6 +228,7 @@ export function useNavModel() {
         { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
+        { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'invoices' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
         ...(activeCompany?.demo_kind === 'auto'
