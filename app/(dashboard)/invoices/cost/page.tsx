@@ -1,336 +1,257 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Upload, AlertCircle, CheckCircle2, Loader2, DollarSign } from 'lucide-react'
+import { ArrowLeft, Upload, AlertCircle, CheckCircle2, Loader2, Info } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 
+/** Te same formaty, które przyjmuje /api/documents/upload i odczyt AI faktur. */
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
+const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+const MAX_MB = 15
+
+interface UploadedDoc {
+  id: string
+  file_name: string
+  document_type: string
+  ai_invoice_number: string | null
+  ai_contractor_name: string | null
+  ai_contractor_nip: string | null
+  doc_date: string | null
+  amount: number | string | null
+  currency: string | null
+  verification_status: string | null
+  verification_note: string | null
+  ksef_invoice_id?: string | null
+}
+
+type Result = { name: string; doc?: UploadedDoc; duplicate?: string; error?: string }
+
+const money = (v: number | string | null, c: string | null) =>
+  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'PLN')
+const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
+
+/** Typ pliku: przeglądarka czasem podaje pusty (np. przeciągnięcie z niektórych folderów) — wtedy z rozszerzenia. */
+function withMime(file: File): File | null {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const mime = Object.values(MIME_BY_EXT).includes(file.type) ? file.type : MIME_BY_EXT[ext]
+  if (!mime) return null
+  return mime === file.type ? file : new File([file], file.name, { type: mime, lastModified: file.lastModified })
+}
+
+/**
+ * Faktura zakupowa spoza KSeF (np. od firmy zagranicznej, paragon z NIP, faktura papierowa):
+ * plik trafia do „Moje dokumenty” jako faktura kosztowa, AI odczytuje numer, sprzedawcę, datę i kwotę,
+ * a w Faktury → Zakupy pojawia się w sekcji „Faktury ze zdjęć”. Gdy ta sama faktura przyjdzie z KSeF, połączy się z plikiem.
+ */
 export default function AddCostPage() {
   const router = useRouter()
   const { activeCompany } = useApp()
-  
-  const [tab, setTab] = useState('upload')
-  const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'processing' | 'done' | 'error'>('idle')
-  const [file, setFile] = useState<File | null>(null)
-  const [extractedData, setExtractedData] = useState<{
-    invoiceNumber?: string
-    seller?: string
-    sellerNip?: string
-    date?: string
-    amount?: string
-    vatAmount?: string
-    gross?: string
-  } | null>(null)
-  
-  // Manual entry
-  const [manualData, setManualData] = useState({
-    invoiceNumber: '',
-    seller: '',
-    sellerNip: '',
-    date: '',
-    amount: '',
-    vatAmount: '',
-    gross: '',
-    costType: 'general',
-  })
-  
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0]
-    if (selectedFile) {
-      if (!['application/pdf', 'image/jpeg', 'image/png', 'text/xml'].includes(selectedFile.type)) {
-        toast.error('Obsługiwane formaty: PDF, JPG, PNG, XML')
-        return
+  const inputRef = useRef<HTMLInputElement>(null)
+  const dragDepth = useRef(0)
+  const [dragging, setDragging] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [results, setResults] = useState<Result[]>([])
+
+  const uploadFiles = async (list: FileList | File[] | null) => {
+    if (!activeCompany || busy) return
+    const files = Array.from(list ?? [])
+    if (!files.length) return
+    const out: Result[] = []
+    for (const raw of files) {
+      const file = withMime(raw)
+      if (!file) {
+        out.push({ name: raw.name, error: 'Nieobsługiwany format. Wyślij PDF albo zdjęcie (JPG, PNG).' })
+        continue
       }
-      setFile(selectedFile)
-      simulateOCR(selectedFile)
+      if (file.size > MAX_MB * 1024 * 1024) {
+        out.push({ name: file.name, error: `Plik jest za duży (limit ${MAX_MB} MB).` })
+        continue
+      }
+      setBusy(file.name)
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('companyId', activeCompany.id)
+        fd.append('documentType', 'cost_invoice')
+        const res = await fetch('/api/documents/upload', { method: 'POST', body: fd })
+        const j = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; document?: UploadedDoc; duplicate?: boolean; message?: string }
+        if (!res.ok || !j.success) out.push({ name: file.name, error: j.error || 'Nie udało się przesłać pliku.' })
+        else out.push({ name: file.name, doc: j.document, duplicate: j.duplicate ? j.message : undefined })
+      } catch {
+        out.push({ name: file.name, error: 'Brak połączenia. Spróbuj ponownie.' })
+      }
     }
+    setBusy(null)
+    setResults(r => [...out, ...r])
+    const ok = out.filter(r => r.doc && !r.duplicate).length
+    if (ok) toast.success(ok === 1 ? 'Faktura dodana do zakupów' : `Dodano faktury: ${ok}`)
+    for (const r of out) if (r.error) toast.error(`${r.name}: ${r.error}`)
+    for (const r of out) if (r.duplicate) toast.info(r.duplicate, { duration: 10000 })
   }
-  
-  const simulateOCR = (file: File) => {
-    setUploadStatus('uploading')
-    setTimeout(() => {
-      setUploadStatus('processing')
-      setTimeout(() => {
-        // Simulate OCR extraction
-        setExtractedData({
-          invoiceNumber: 'FK/2026/001',
-          seller: 'ABC Distribution Sp. z o.o.',
-          sellerNip: '1234567890',
-          date: new Date().toISOString().split('T')[0],
-          amount: '5000.00',
-          vatAmount: '1150.00',
-          gross: '6150.00',
-        })
-        setUploadStatus('done')
-      }, 2000)
-    }, 1000)
+
+  const onDragEnter = (e: React.DragEvent) => {
+    e.preventDefault()
+    dragDepth.current += 1
+    setDragging(true)
   }
-  
-  const handleConfirm = () => {
-    if (!extractedData && !Object.values(manualData).some(v => v)) {
-      toast.error('Nie uzupełniono danych')
-      return
-    }
-    
-    toast.success('Faktura kosztowa dodana pomyślnie')
-    setTimeout(() => router.push('/invoices'), 1000)
+  const onDragOver = (e: React.DragEvent) => {
+    // Bez preventDefault przeglądarka otwiera upuszczony plik zamiast go przekazać stronie
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
   }
-  
+  const onDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (!dragDepth.current) setDragging(false)
+  }
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    dragDepth.current = 0
+    setDragging(false)
+    uploadFiles(e.dataTransfer.files)
+  }
+  const openPicker = () => {
+    if (!busy) inputRef.current?.click()
+  }
+
   if (!activeCompany) {
     return (
       <div className="p-6">
-        <div className="text-center text-muted-foreground">
-          Wybierz firmę aby dodać koszt
-        </div>
+        <div className="text-center text-muted-foreground">Wybierz firmę aby dodać koszt</div>
       </div>
     )
   }
-  
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => router.back()}>
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <h1 className="text-3xl font-bold">Dodaj fakturę kosztową</h1>
+      <div className="flex items-center gap-4">
+        <Button variant="ghost" size="sm" onClick={() => router.back()} aria-label="Wróć">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div>
+          <h1 className="text-2xl font-bold sm:text-3xl">Dodaj fakturę kosztową</h1>
+          <p className="text-sm text-muted-foreground">Faktura spoza KSeF: PDF, skan albo zdjęcie</p>
         </div>
       </div>
-      
-      {/* Tabs */}
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="upload">Upload pliku</TabsTrigger>
-          <TabsTrigger value="manual">Ręczne wprowadzenie</TabsTrigger>
-          <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-        </TabsList>
-        
-        {/* Upload tab */}
-        <TabsContent value="upload" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Prześlij plik faktury</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {uploadStatus === 'idle' && (
-                <div>
-                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-gray-400 cursor-pointer transition">
-                    <Upload className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                    <p className="font-medium mb-2">Przeciągnij plik tutaj</p>
-                    <p className="text-sm text-gray-500 mb-4">lub kliknij aby wybrać</p>
-                    <input
-                      type="file"
-                      onChange={handleFileSelect}
-                      accept=".pdf,.jpg,.jpeg,.png,.xml"
-                      className="hidden"
-                      id="file-upload"
-                    />
-                    <label htmlFor="file-upload">
-                      <Button as="span" variant="outline">
-                        Wybierz plik
-                      </Button>
-                    </label>
-                    <p className="text-xs text-gray-400 mt-4">Obsługiwane: PDF, JPG, PNG, XML</p>
-                  </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Prześlij plik faktury</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Wybierz albo przeciągnij plik faktury"
+            onClick={openPicker}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                openPicker()
+              }
+            }}
+            onDragEnter={onDragEnter}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+            className={`cursor-pointer rounded-lg border-2 border-dashed p-8 text-center transition sm:p-12 ${
+              dragging ? 'border-primary bg-primary/5' : 'border-gray-300 hover:border-gray-400'
+            } ${busy ? 'pointer-events-none opacity-70' : ''}`}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="hidden"
+              onChange={e => {
+                const files = e.target.files ? Array.from(e.target.files) : []
+                e.target.value = ''
+                uploadFiles(files)
+              }}
+            />
+            {busy ? (
+              <>
+                <Loader2 className="mx-auto mb-4 h-12 w-12 animate-spin text-gray-400" />
+                <p className="mb-2 font-medium">Odczytuję fakturę…</p>
+                <p className="text-sm text-gray-500">{busy}</p>
+              </>
+            ) : (
+              <>
+                <Upload className="mx-auto mb-4 h-12 w-12 text-gray-400" />
+                <p className="mb-2 font-medium">{dragging ? 'Upuść plik tutaj' : 'Przeciągnij plik tutaj'}</p>
+                <p className="mb-4 text-sm text-gray-500">lub kliknij aby wybrać</p>
+                <Button type="button" variant="outline" onClick={e => (e.stopPropagation(), openPicker())}>
+                  Wybierz plik
+                </Button>
+                <p className="mt-4 text-xs text-gray-400">Obsługiwane: PDF, JPG, PNG (do {MAX_MB} MB, można kilka naraz)</p>
+              </>
+            )}
+          </div>
+
+          {results.map((r, i) => (
+            <div key={`${r.name}-${i}`} className="rounded-lg border p-4">
+              {r.error ? (
+                <div className="flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    <b>{r.name}</b>: {r.error}
+                  </span>
                 </div>
-              )}
-              
-              {uploadStatus === 'uploading' && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="text-center">
-                    <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
-                    <p>Przesyłanie pliku...</p>
+              ) : r.doc ? (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-2 text-sm">
+                    {r.duplicate ? <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />}
+                    <span>
+                      <b>{r.name}</b>
+                      {r.duplicate ? ' — ten plik był już dodany wcześniej.' : r.doc.ksef_invoice_id ? ' — ta faktura jest już w KSeF, połączono ją z plikiem.' : ' — dodana do zakupów.'}
+                    </span>
                   </div>
-                </div>
-              )}
-              
-              {uploadStatus === 'processing' && (
-                <div className="flex items-center justify-center py-12">
-                  <div className="text-center">
-                    <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2" />
-                    <p>Rozpoznawanie danych (OCR/AI)...</p>
-                  </div>
-                </div>
-              )}
-              
-              {(uploadStatus === 'done' || extractedData) && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 p-4 bg-green-50 border border-green-200 rounded-lg">
-                    <CheckCircle2 className="h-5 w-5 text-green-600" />
-                    <p className="text-sm text-green-800">Dane rozpoznane pomyślnie</p>
-                  </div>
-                  
-                  {extractedData && (
-                    <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded">
-                      <div>
-                        <Label className="text-xs text-gray-600">Numer faktury</Label>
-                        <p className="font-mono text-sm mt-1">{extractedData.invoiceNumber}</p>
-                      </div>
-                      <div>
-                        <Label className="text-xs text-gray-600">Sprzedawca</Label>
-                        <p className="text-sm mt-1">{extractedData.seller}</p>
-                      </div>
-                      <div>
-                        <Label className="text-xs text-gray-600">NIP sprzedawcy</Label>
-                        <p className="font-mono text-sm mt-1">{extractedData.sellerNip}</p>
-                      </div>
-                      <div>
-                        <Label className="text-xs text-gray-600">Data wystawienia</Label>
-                        <p className="text-sm mt-1">{extractedData.date}</p>
-                      </div>
-                      <div>
-                        <Label className="text-xs text-gray-600">Netto</Label>
-                        <p className="font-mono font-bold text-sm mt-1">{extractedData.amount} zł</p>
-                      </div>
-                      <div>
-                        <Label className="text-xs text-gray-600">VAT</Label>
-                        <p className="font-mono font-bold text-sm mt-1">{extractedData.vatAmount} zł</p>
-                      </div>
-                      <div className="col-span-2">
-                        <Label className="text-xs text-gray-600">Razem brutto</Label>
-                        <p className="font-mono font-bold text-lg mt-1">{extractedData.gross} zł</p>
-                      </div>
+                  <div className="grid grid-cols-1 gap-3 rounded bg-muted/50 p-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <div className="text-xs text-muted-foreground">Numer faktury</div>
+                      <div className="font-mono">{r.doc.ai_invoice_number ?? '—'}</div>
                     </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">Sprzedawca</div>
+                      <div>{r.doc.ai_contractor_name ?? '—'}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">NIP sprzedawcy</div>
+                      <div className="font-mono">{r.doc.ai_contractor_nip ?? '—'}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">Data</div>
+                      <div>{fmtDate(r.doc.doc_date)}</div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <div className="text-xs text-muted-foreground">Brutto</div>
+                      <div className="font-mono text-base font-bold">{money(r.doc.amount, r.doc.currency)}</div>
+                    </div>
+                  </div>
+                  {r.doc.verification_status === 'to_verify' && r.doc.verification_note && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">Do sprawdzenia: {r.doc.verification_note}</p>
                   )}
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        
-        {/* Manual entry tab */}
-        <TabsContent value="manual" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Wprowadź dane faktury ręcznie</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Numer faktury</Label>
-                  <Input
-                    value={manualData.invoiceNumber}
-                    onChange={(e) => setManualData({...manualData, invoiceNumber: e.target.value})}
-                    placeholder="FK/2026/001"
-                  />
-                </div>
-                <div>
-                  <Label>Data wystawienia</Label>
-                  <Input
-                    type="date"
-                    value={manualData.date}
-                    onChange={(e) => setManualData({...manualData, date: e.target.value})}
-                  />
-                </div>
-              </div>
-              
-              <div>
-                <Label>Sprzedawca</Label>
-                <Input
-                  value={manualData.seller}
-                  onChange={(e) => setManualData({...manualData, seller: e.target.value})}
-                  placeholder="Nazwa firmy"
-                />
-              </div>
-              
-              <div>
-                <Label>NIP sprzedawcy</Label>
-                <Input
-                  value={manualData.sellerNip}
-                  onChange={(e) => setManualData({...manualData, sellerNip: e.target.value})}
-                  placeholder="1234567890"
-                />
-              </div>
-              
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <Label>Netto</Label>
-                  <Input
-                    type="number"
-                    value={manualData.amount}
-                    onChange={(e) => setManualData({...manualData, amount: e.target.value})}
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <Label>VAT</Label>
-                  <Input
-                    type="number"
-                    value={manualData.vatAmount}
-                    onChange={(e) => setManualData({...manualData, vatAmount: e.target.value})}
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <Label>Brutto</Label>
-                  <Input
-                    type="number"
-                    value={manualData.gross}
-                    onChange={(e) => setManualData({...manualData, gross: e.target.value})}
-                    placeholder="0.00"
-                  />
-                </div>
-              </div>
-              
-              <div>
-                <Label>Typ kosztu</Label>
-                <select
-                  value={manualData.costType}
-                  onChange={(e) => setManualData({...manualData, costType: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                >
-                  <option value="general">Ogólny</option>
-                  <option value="materials">Materiały</option>
-                  <option value="services">Usługi</option>
-                  <option value="transport">Transport</option>
-                  <option value="utilities">Media</option>
-                </select>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-        
-        {/* WhatsApp tab */}
-        <TabsContent value="whatsapp" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pobierz faktury z WhatsApp</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-4 p-6 bg-blue-50 rounded-lg border border-blue-200">
-                <AlertCircle className="h-6 w-6 text-blue-600" />
-                <div>
-                  <p className="font-medium text-blue-900">Funkcja w przygotowaniu</p>
-                  <p className="text-sm text-blue-700">Automatyczne pobieranie faktur z WhatsApp będzie dostępne wkrótce</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-      
-      {/* Action buttons */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex gap-2 justify-end">
-            <Button variant="outline" onClick={() => router.back()}>
-              Anuluj
-            </Button>
-            <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleConfirm}>
-              <CheckCircle2 className="h-4 w-4 mr-2" />
-              Zatwierdź i dodaj
-            </Button>
-          </div>
+              ) : null}
+            </div>
+          ))}
         </CardContent>
       </Card>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="outline" asChild>
+          <Link href="/client/documents">Moje dokumenty</Link>
+        </Button>
+        <Button asChild>
+          <Link href="/invoices?tab=purchases">Przejdź do zakupów</Link>
+        </Button>
+      </div>
     </div>
   )
 }
