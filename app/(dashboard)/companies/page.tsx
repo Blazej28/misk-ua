@@ -770,6 +770,130 @@ export default function CompaniesPage() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
   }
 
+  const openAddCompanyDialog = () => {
+    setNewCompany({
+      name: '', nip: '', regon: '', krs: '', address: '', street: '',
+      city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
+    })
+    setNipError(null)
+    setSaveError(null)
+    setIsAddDialogOpen(true)
+  }
+
+  // Okno „Dodaj firmę”: w widoku listy i w widoku jednej firmy (klient z jedną firmą trafia od razu do jej szczegółów)
+  const addCompanyDialog = (
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
+          <DialogHeader>
+            <DialogTitle>Dodaj nową firmę</DialogTitle>
+            <DialogDescription>
+              Wprowadź NIP, aby pobrać dane z CEIDG/GUS
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {/* NIP z przyciskiem */}
+            <div className="space-y-2">
+              <Label htmlFor="nip">NIP *</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="nip"
+                  value={newCompany.nip}
+                  onChange={(e) => handleNipChange(e.target.value)}
+                  placeholder="10 cyfr"
+                  className="font-mono"
+                  maxLength={10}
+                />
+                <Button 
+                  type="button" 
+                  variant="outline"
+                  onClick={handleLookupNip}
+                  disabled={isLoadingNip || newCompany.nip.length < 10}
+                >
+                  {isLoadingNip ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  <span className="ml-2">Pobierz dane</span>
+                </Button>
+              </div>
+              {nipError && <p className="text-sm text-red-500">{nipError}</p>}
+              {nipSuccess && <p className="text-sm text-emerald-600">{nipSuccess}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="name">Nazwa firmy *</Label>
+              <Input
+                id="name"
+                value={newCompany.name}
+                onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
+              />
+            </div>
+
+            <div className={noKrs(newCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
+              <div className="space-y-2">
+                <Label>REGON</Label>
+                <Input value={newCompany.regon} onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })} />
+              </div>
+              {!noKrs(newCompany.legal_form) && (
+                <div className="space-y-2">
+                  <Label>KRS (dla spółek)</Label>
+                  <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label>Ulica</Label>
+              <Input value={newCompany.street} onChange={(e) => setNewCompany({ ...newCompany, street: e.target.value })} />
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label>Kod pocztowy</Label>
+                <Input value={newCompany.postal_code} onChange={(e) => setNewCompany({ ...newCompany, postal_code: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Miasto</Label>
+                <Input value={newCompany.city} onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Województwo</Label>
+                <Input value={newCompany.voivodeship} onChange={(e) => setNewCompany({ ...newCompany, voivodeship: e.target.value })} />
+              </div>
+            </div>
+
+            <TaxFormFields
+              idPrefix="new-tax"
+              value={newCompany}
+              onChange={(v) => setNewCompany({ ...newCompany, ...v })}
+            />
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Płatnik VAT</Label>
+                <div className="flex items-center h-10 gap-2">
+                  <input type="checkbox" id="vat_payer" checked={newCompany.vat_payer} onChange={(e) => setNewCompany({ ...newCompany, vat_payer: e.target.checked })} className="rounded" />
+                  <Label htmlFor="vat_payer" className="font-normal">Tak</Label>
+                </div>
+              </div>
+            </div>
+
+            {saveError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{saveError}</AlertDescription></Alert>}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>Anuluj</Button>
+            <Button onClick={handleAddCompany} disabled={!newCompany.name || !newCompany.nip || isSaving}>
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
+              Dodaj firmę
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+  )
+
   if (!currentUser || !canManageCompanies) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -817,6 +941,11 @@ export default function CompaniesPage() {
           
           {canManageRoles && (
             <div className="flex items-center gap-2">
+              {/* Kolejna firma, np. własna JDG obok spółki */}
+              <Button variant="outline" onClick={openAddCompanyDialog}>
+                <Plus className="h-4 w-4 mr-2" />
+                Dodaj firmę
+              </Button>
               {/* Przycisk przełączenia firmy */}
               {activeCompany?.id !== selectedCompany.id && (
                 <Button 
@@ -1258,6 +1387,7 @@ export default function CompaniesPage() {
           open={analysisOpen}
           onOpenChange={setAnalysisOpen}
         />
+        {addCompanyDialog}
       </div>
     )
   }
@@ -1272,15 +1402,7 @@ export default function CompaniesPage() {
             {viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}
           </p>
         </div>
-        <Button onClick={() => {
-          setNewCompany({
-            name: '', nip: '', regon: '', krs: '', address: '', street: '',
-            city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
-          })
-          setNipError(null)
-          setSaveError(null)
-          setIsAddDialogOpen(true)
-        }}>
+        <Button onClick={openAddCompanyDialog}>
           <Plus className="h-4 w-4 mr-2" />
           Dodaj firmę
         </Button>
@@ -1446,117 +1568,7 @@ export default function CompaniesPage() {
         </CardContent>
       </Card>
 
-      {/* Add Company Dialog */}
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
-          <DialogHeader>
-            <DialogTitle>Dodaj nową firmę</DialogTitle>
-            <DialogDescription>
-              Wprowadź NIP, aby pobrać dane z CEIDG/GUS
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            {/* NIP z przyciskiem */}
-            <div className="space-y-2">
-              <Label htmlFor="nip">NIP *</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="nip"
-                  value={newCompany.nip}
-                  onChange={(e) => handleNipChange(e.target.value)}
-                  placeholder="10 cyfr"
-                  className="font-mono"
-                  maxLength={10}
-                />
-                <Button 
-                  type="button" 
-                  variant="outline"
-                  onClick={handleLookupNip}
-                  disabled={isLoadingNip || newCompany.nip.length < 10}
-                >
-                  {isLoadingNip ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="h-4 w-4" />
-                  )}
-                  <span className="ml-2">Pobierz dane</span>
-                </Button>
-              </div>
-              {nipError && <p className="text-sm text-red-500">{nipError}</p>}
-              {nipSuccess && <p className="text-sm text-emerald-600">{nipSuccess}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="name">Nazwa firmy *</Label>
-              <Input
-                id="name"
-                value={newCompany.name}
-                onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
-              />
-            </div>
-
-            <div className={noKrs(newCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
-              <div className="space-y-2">
-                <Label>REGON</Label>
-                <Input value={newCompany.regon} onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })} />
-              </div>
-              {!noKrs(newCompany.legal_form) && (
-                <div className="space-y-2">
-                  <Label>KRS (dla spółek)</Label>
-                  <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label>Ulica</Label>
-              <Input value={newCompany.street} onChange={(e) => setNewCompany({ ...newCompany, street: e.target.value })} />
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>Kod pocztowy</Label>
-                <Input value={newCompany.postal_code} onChange={(e) => setNewCompany({ ...newCompany, postal_code: e.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Miasto</Label>
-                <Input value={newCompany.city} onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Województwo</Label>
-                <Input value={newCompany.voivodeship} onChange={(e) => setNewCompany({ ...newCompany, voivodeship: e.target.value })} />
-              </div>
-            </div>
-
-            <TaxFormFields
-              idPrefix="new-tax"
-              value={newCompany}
-              onChange={(v) => setNewCompany({ ...newCompany, ...v })}
-            />
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Płatnik VAT</Label>
-                <div className="flex items-center h-10 gap-2">
-                  <input type="checkbox" id="vat_payer" checked={newCompany.vat_payer} onChange={(e) => setNewCompany({ ...newCompany, vat_payer: e.target.checked })} className="rounded" />
-                  <Label htmlFor="vat_payer" className="font-normal">Tak</Label>
-                </div>
-              </div>
-            </div>
-
-            {saveError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{saveError}</AlertDescription></Alert>}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>Anuluj</Button>
-            <Button onClick={handleAddCompany} disabled={!newCompany.name || !newCompany.nip || isSaving}>
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
-              Dodaj firmę
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {addCompanyDialog}
 
       {serviceFeeCompany && (
         <ServiceFeeDialog
