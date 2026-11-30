@@ -1182,9 +1182,9 @@ export default function ClientDocumentsPage() {
 
       {/* Modal podglądu dokumentu */}
       <Dialog open={!!previewDoc} onOpenChange={(open) => !open && closePreview()}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="flex items-center gap-2">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overscroll-contain flex flex-col">
+          <DialogHeader className="flex-shrink-0 min-w-0">
+            <DialogTitle className="flex items-center gap-2 min-w-0 break-all pr-6">
               {previewDoc?.source === 'whatsapp' && (
                 <MessageSquare className="h-5 w-5 text-green-600" />
               )}
@@ -1193,7 +1193,7 @@ export default function ClientDocumentsPage() {
           </DialogHeader>
           
           {previewDoc && (
-            <div className="flex-1 overflow-hidden flex flex-col gap-4">
+            <div className="flex flex-col gap-4">
               {/* Informacje o dokumencie */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">
                 <div>
@@ -1240,8 +1240,10 @@ export default function ClientDocumentsPage() {
                     <p className="text-xs text-muted-foreground">Płatność</p>
                     <p className="font-medium">
                       {previewDoc.record.payment
-                        ? `Podpięta${previewDoc.record.payment.booking_date ? ` (${formatDate(previewDoc.record.payment.booking_date)})` : ''}`
-                        : 'Brak'}
+                        ? `Z wyciągu${previewDoc.record.payment.booking_date ? ` (${formatDate(previewDoc.record.payment.booking_date)})` : ''}`
+                        : previewDoc.record.paymentMethod && previewDoc.record.paymentMethod in SPOT_METHOD_LABEL
+                          ? `Zapłacono: ${SPOT_METHOD_LABEL[previewDoc.record.paymentMethod as SpotMethod]}`
+                          : 'Brak'}
                     </p>
                   </div>
                 )}
@@ -1324,10 +1326,10 @@ export default function ClientDocumentsPage() {
 
               {/* Podgląd pliku (obraz lub PDF) */}
               {previewDoc.file_url ? (
-                <div className="flex-1 overflow-auto bg-muted/30 rounded-lg flex items-center justify-center p-4 min-h-[300px]">
+                <div className="overflow-auto bg-muted/30 rounded-lg p-2 sm:p-4 min-h-[300px] flex">
                   {previewDoc.file_type === 'pdf' || previewDoc.media_content_type === 'application/pdf' ? (
                     // PDF Preview
-                    <div className="text-center">
+                    <div className="text-center m-auto">
                       <FileText className="h-20 w-20 mx-auto text-red-500 mb-4" />
                       <p className="text-lg font-medium mb-2">Dokument PDF</p>
                       <p className="text-sm text-muted-foreground mb-4">{previewDoc.file_name}</p>
@@ -1341,18 +1343,20 @@ export default function ClientDocumentsPage() {
                     </div>
                   ) : !imageError ? (
                     // Image Preview
+                    // Powiększenie zmienia szerokość obrazu (nie transform), więc cały obraz da się przewinąć w dół i na boki
                     <img
                       src={previewDoc.file_url}
                       alt={previewDoc.file_name}
-                      className="max-w-full h-auto object-contain transition-transform duration-200"
+                      className="m-auto h-auto max-w-none shrink-0 object-contain transition-[width] duration-200"
                       style={{
-                        transform: `scale(${imageZoom / 100}) rotate(${imageRotation}deg)`,
+                        width: `${imageZoom}%`,
+                        transform: imageRotation ? `rotate(${imageRotation}deg)` : undefined,
                       }}
                       onError={() => setImageError(true)}
                     />
                   ) : (
                     // Error fallback with retry button
-                    <div className="text-center">
+                    <div className="text-center m-auto">
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground mb-2">Nie można załadować podglądu</p>
                       <p className="text-sm text-muted-foreground mb-4 max-w-md">

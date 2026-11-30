@@ -11,7 +11,8 @@ import { numberSearchPart, sameInvoice } from './invoice-match-core'
  * - Dubel (to samo zdjęcie wysłane ponownie): oznaczony duplicate_of, nie liczy się drugi raz.
  */
 
-export const INVOICE_DOC_TYPES = ['sales_invoice', 'cost_invoice'] as const
+// 'invoice' – „Faktura” dodana w Moich dokumentach (bez rozróżnienia sprzedaż / koszt)
+export const INVOICE_DOC_TYPES = ['sales_invoice', 'cost_invoice', 'invoice'] as const
 
 export interface InvoiceDoc {
   id: string

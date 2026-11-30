@@ -123,6 +123,8 @@ export function InvoiceListView({
 
   // Fetch invoices
   const fetchInvoices = async (page: number = 1) => {
+    // Bez wybranej firmy API odpowiada 400 – czekamy, aż firma się wczyta (inaczej fałszywy „Błąd pobierania faktur”)
+    if (!activeCompany?.id) return
     setLoading(true)
     try {
       const params = new URLSearchParams({
@@ -163,7 +165,8 @@ export function InvoiceListView({
       })
     } catch (error) {
       console.error('[v0] Fetch invoices error:', error)
-      toast.error('Błąd pobierania faktur')
+      // Przerwane żądanie (zmiana strony, wygaszony ekran telefonu) to nie błąd
+      if ((error as Error)?.name !== 'AbortError') toast.error('Błąd pobierania faktur')
     } finally {
       setLoading(false)
     }
@@ -172,6 +175,7 @@ export function InvoiceListView({
   // Initial fetch and refetch on filter changes (pierwszy raz: strona z adresu)
   const firstLoad = useRef(true)
   useEffect(() => {
+    if (!activeCompany?.id) return
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
   }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, activeCompany?.id])

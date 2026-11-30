@@ -298,6 +298,17 @@ export async function POST(request: NextRequest) {
         documentId: insertedDocument?.id
       })
 
+      // Faktura, która już jest w KSeF: od razu wiążemy zdjęcie z wersją z KSeF (nie liczy się drugi raz)
+      if (insertedDocument?.ai_invoice_number && ['invoice', 'cost_invoice', 'sales_invoice'].includes(documentType)) {
+        try {
+          const { applyInvoiceMatch, findInvoiceMatch } = await import('@/lib/documents/invoice-match')
+          const m = await findInvoiceMatch(insertedDocument)
+          if (m.ksef) await applyInvoiceMatch(insertedDocument, { ksef: m.ksef })
+        } catch (matchError) {
+          console.error('[documents] invoice match', matchError)
+        }
+      }
+
       // Wpis w „Moje polisy”: nowa polisa, kontynuacja (ten sam numer) albo aneks — bez duplikatów
       let policyWarning: string | null = null
       let policyMessage: string | null = null
