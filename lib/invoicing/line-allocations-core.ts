@@ -105,3 +105,28 @@ export function groupLinesByInvoiceProject(rows: SplitCostRow[]) {
   }
   return [...map.values()]
 }
+
+export interface LineSummaryRow {
+  /** id słownika ('' = pozycje bez przypisania) */
+  id: string
+  net: number
+  gross: number
+  count: number
+}
+
+/**
+ * Podsumowanie pozycji faktury według kategorii, zakresu albo projektu:
+ * suma netto i brutto oraz liczba pozycji, od największej kwoty brutto.
+ */
+export function summarizeLines(lines: Pick<LineAllocation, 'net_amount' | 'gross_amount' | 'project_id' | 'category_id' | 'scope_id'>[], key: 'category_id' | 'scope_id' | 'project_id'): LineSummaryRow[] {
+  const map = new Map<string, LineSummaryRow>()
+  for (const l of lines) {
+    const id = l[key] ?? ''
+    let g = map.get(id)
+    if (!g) map.set(id, (g = { id, net: 0, gross: 0, count: 0 }))
+    g.net = round2(g.net + (Number(l.net_amount) || 0))
+    g.gross = round2(g.gross + (Number(l.gross_amount) || 0))
+    g.count++
+  }
+  return [...map.values()].sort((a, b) => b.gross - a.gross)
+}
