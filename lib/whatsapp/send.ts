@@ -153,7 +153,7 @@ export async function sendOrQueueWhatsApp(opts: {
     user_name: opts.userName ?? null,
     company_id: opts.companyId ?? null,
     company_name: opts.companyName ?? null,
-    raw_payload: { queued: true, ...(opts.action ? { source: 'action', action: opts.action } : {}) },
+    raw_payload: { queued: true, template_key: opts.template ?? 'waiting', ...(opts.senderLabel ? { sender_label: opts.senderLabel } : {}), ...(opts.action ? { source: 'action', action: opts.action } : {}) },
     processed: true,
   })
   if (qErr) return { ok: false, error: `Nie udało się zapisać wiadomości w kolejce: ${qErr.message}`, queued: false }
@@ -170,13 +170,23 @@ export async function sendOrQueueWhatsApp(opts: {
     .limit(1)
   if (recent && recent.length) return { ok: true, sid: null, queued: true }
 
+  const r = await sendQueueTemplate(to, opts)
+  if (!r.ok) return { ok: false, error: r.error, queued: true }
+  return { ok: true, sid: r.sid, queued: true }
+}
+
+/** Wysyła szablon „masz wiadomość” / „mamy odpowiedź” i zapisuje go w historii. */
+async function sendQueueTemplate(
+  to: string,
+  opts: { template?: WaTemplateKey; userName?: string | null; senderLabel?: string; companyId?: string | null; companyName?: string | null },
+): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   const def: WaTemplateDef = WA_TEMPLATES[opts.template ?? 'waiting']
   const name = greetingName(opts.userName)
   const params = def.example.length === 1 ? [name] : [name, opts.senderLabel ?? 'MiSKI']
   const r = await metaSendTemplate(to, def.name, WA_TEMPLATE_LANGUAGE, params)
   if (!r.ok) {
     console.error('[whatsapp/send] szablon:', r.error)
-    return { ok: false, error: r.error, queued: true }
+    return { ok: false, error: r.error }
   }
   await saveOutgoingWhatsApp({
     sid: r.id,
@@ -189,7 +199,46 @@ export async function sendOrQueueWhatsApp(opts: {
     category: 'utility',
     template: def.name,
   })
-  return { ok: true, sid: r.id, queued: true }
+  return { ok: true, sid: r.id }
+}
+
+/**
+ * Ponawia powiadomienie dla osób z wiadomościami w kolejce, którym szablon jeszcze nie wyszedł
+ * (np. czekał na zatwierdzenie przez Meta). Najwyżej jeden szablon na 23 h na numer.
+ */
+export async function retryQueuedTemplates(): Promise<{ phones: number; sent: number; errors: string[] }> {
+  const supabase = createServiceRoleClient()
+  const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString()
+  const { data: rows } = await supabase
+    .from('whatsapp_messages')
+    .select('to_number, user_phone, user_name, company_id, company_name, raw_payload, created_at')
+    .eq('direction', 'outgoing')
+    .eq('status', 'queued')
+    .gte('created_at', weekAgo)
+    .order('created_at', { ascending: true })
+    .limit(200)
+  const byPhone = new Map<string, NonNullable<typeof rows>[number]>()
+  for (const r of rows ?? []) if (r.to_number && !byPhone.has(r.to_number)) byPhone.set(r.to_number, r)
+  const since = new Date(Date.now() - 23 * 3600_000).toISOString()
+  let sent = 0
+  const errors: string[] = []
+  for (const [to, row] of byPhone) {
+    const { data: recent } = await supabase
+      .from('whatsapp_messages')
+      .select('id')
+      .eq('direction', 'outgoing')
+      .in('user_phone', phoneKeys(to))
+      .not('raw_payload->>template', 'is', null)
+      .gte('created_at', since)
+      .limit(1)
+    if (recent && recent.length) continue
+    const raw = (row.raw_payload ?? {}) as { template_key?: string; sender_label?: string }
+    const key = (raw.template_key && raw.template_key in WA_TEMPLATES ? raw.template_key : 'waiting') as WaTemplateKey
+    const r = await sendQueueTemplate(to, { template: key, userName: row.user_name, senderLabel: raw.sender_label, companyId: row.company_id, companyName: row.company_name })
+    if (r.ok) sent++
+    else errors.push(r.error)
+  }
+  return { phones: byPhone.size, sent, errors }
 }
 
 /** Wysyła wiadomości czekające w kolejce (po odpowiedzi osoby okno 24 h jest otwarte). Zwraca liczbę wysłanych. */
