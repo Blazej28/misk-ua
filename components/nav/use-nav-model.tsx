@@ -190,6 +190,7 @@ export function useNavModel() {
   const moduleAccess = useCompanyAccess(activeCompany?.id)
   const moduleVisible = (href: string) => {
     const m = moduleForPath(href)
+    if (m === 'site_workers' && !(moduleAccess?.view.site_workers ?? false)) return false
     return !m || moduleOn(moduleAccess, m)
   }
   const accountantNavGroups = allAccountantNavGroups
@@ -229,7 +230,7 @@ export function useNavModel() {
         { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
-        { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'invoices' },
+        { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
         ...(activeCompany?.demo_kind === 'auto'

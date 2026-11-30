@@ -71,3 +71,9 @@ export function moduleOn(access: MyCompanyAccess | null | undefined, module: Mod
 export function useModuleEnabled(companyId: string | null | undefined, module: ModuleKey): boolean {
   return moduleOn(useCompanyAccess(companyId), module)
 }
+
+/** Pracownicy na budowach: moduł włączony w firmie i osoba ma do niego dostęp (Księgowa tylko po zaznaczeniu w Dostępach firmy). */
+export function useSiteWorkersVisible(companyId: string | null | undefined): boolean {
+  const a = useCompanyAccess(companyId)
+  return moduleOn(a, 'site_workers') && (a?.view.site_workers ?? false)
+}

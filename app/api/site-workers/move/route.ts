@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const ids = Array.isArray(body.worker_ids) ? body.worker_ids.filter((x): x is string => typeof x === 'string').slice(0, 500) : []
   if (!ids.length) return NextResponse.json({ error: 'Wybierz pracowników' }, { status: 400 })

@@ -7,7 +7,7 @@ import { BellRing, FolderKanban, HardHat, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useModuleEnabled } from '@/lib/use-company-access'
+import { useModuleEnabled, useSiteWorkersVisible } from '@/lib/use-company-access'
 import { api } from './api'
 import { money } from './invoice-payments-panel'
 import { ProjectForm, emptyProject } from './project-form'
@@ -46,7 +46,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<ProjectRow[] | null>(null)
   const [open, setOpen] = useState(false)
   const retentionOn = useModuleEnabled(companyId, 'retention')
-  const siteWorkersOn = useModuleEnabled(companyId, 'site_workers')
+  const siteWorkersOn = useSiteWorkersVisible(companyId)
 
   const load = useCallback(async () => {
     try {

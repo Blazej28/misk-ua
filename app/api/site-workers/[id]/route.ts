@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const w = await load(id)
   if (!w) return NextResponse.json({ error: 'Nie znaleziono pracownika' }, { status: 404 })
-  const g = await guardCompany(w.company_id, undefined, undefined, 'site_workers')
+  const g = await guardCompany(w.company_id, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   return NextResponse.json({ worker: w, assignments: await assignmentHistory(id) })
 }
@@ -27,7 +27,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const w = await load(id)
   if (!w) return NextResponse.json({ error: 'Nie znaleziono pracownika' }, { status: 404 })
-  const g = await guardCompany(w.company_id, 'invoices', undefined, 'site_workers')
+  const g = await guardCompany(w.company_id, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const f = workerFields(body, true)

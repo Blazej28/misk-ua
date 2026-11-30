@@ -24,7 +24,7 @@ export interface WorkerSource {
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, undefined, undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const [hr, emp, contr, linked] = await Promise.all([

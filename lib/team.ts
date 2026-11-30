@@ -36,6 +36,7 @@ export const PERMISSIONS = [
   { key: 'bank', label: 'Rachunki bankowe i wyciągi' },
   { key: 'reports', label: 'Zestawienia: wydatki, opłacalność projektów, koszty ogólne' },
   { key: 'hr', label: 'Kadry i płace' },
+  { key: 'site_workers', label: 'Pracownicy na budowach: godziny, zdjęcia i dziennik budowy' },
   { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]['key']
@@ -45,6 +46,7 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   company_owner: [...PERMISSION_KEYS],
   // Zestawienia domyślnie widzi tylko Właściciel; innym można je zaznaczyć ręcznie
   company_admin: PERMISSION_KEYS.filter(p => p !== 'reports'),
+  // Księgowa nie widzi Pracowników na budowach, chyba że klient zaznaczy to w Dostępach firmy
   accountant: ['invoices', 'documents', 'ksef', 'finance', 'bank', 'hr'],
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
@@ -82,10 +84,12 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'reports': Zestawienia (wydatki, opłacalność projektów, koszty ogólne); domyślnie tylko Właściciel,
  *   nie wchodzi w „Tylko podgląd”
  * - 'hr': Kadry
+ * - 'site_workers': Pracownicy na budowach (godziny, dziennik budowy) – Właściciel i Administrator zawsze,
+ *   inni (np. Księgowa) tylko po zaznaczeniu w Dostępach firmy
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'reports' | 'hr' | 'team'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -97,6 +101,7 @@ export function canView(role: string | null | undefined, permissions: readonly s
   if (area === 'hr') return has('hr')
   if (area === 'reports') return has('reports')
   if (area === 'team') return isTeamAdminRole(role) && has('team')
+  if (area === 'site_workers') return isTeamAdminRole(role) || has('site_workers')
   if (role === 'viewer') return true
   switch (area) {
     case 'accounting':

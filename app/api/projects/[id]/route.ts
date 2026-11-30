@@ -55,7 +55,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .map(t => ({ ...t, summary: paymentSummary(t) }))
     .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   // Koszty z dziennika budowy (moduł „Pracownicy na budowach”): robocizna i rachunki przeniesione do kosztów
-  const journal = (await journalCostTotals([id])).get(id) ?? null
+  // (tylko dla osób z dostępem do „Pracownicy na budowach” – Księgowa domyślnie ich nie widzi)
+  const seesJournal = !(await guardCompany(p.company_id, undefined, 'site_workers', 'site_workers')).error
+  const journal = seesJournal ? ((await journalCostTotals([id])).get(id) ?? null) : null
   return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), journal, available })
 }
 

@@ -11,7 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
-  const g = await guardCompany(companyId, undefined, undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const projectId = sp.get('unassigned') === '1' ? null : sp.get('project_id')
   if (sp.get('unassigned') !== '1' && !projectId) return NextResponse.json({ error: 'Brak project_id' }, { status: 400 })
@@ -39,7 +39,7 @@ const STATUS_FOR: Record<string, string> = { approve: 'approved', reject: 'rejec
 export async function PATCH(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string').slice(0, 1000) : []
   if (!ids.length) return NextResponse.json({ error: 'Wybierz wpisy' }, { status: 400 })

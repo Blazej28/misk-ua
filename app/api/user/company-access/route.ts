@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
         reports: canView(role, p, 'reports'),
         hr: canView(role, p, 'hr'),
         team: canView(role, p, 'team'),
+        site_workers: canView(role, p, 'site_workers'),
       },
       // Moduły dodatkowe włączone w firmie (wyłączone znikają z menu i formularzy)
       modules: await getCompanyModules(request.nextUrl.searchParams.get('companyId')!),

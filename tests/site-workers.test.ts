@@ -97,3 +97,14 @@ describe('other helpers', () => {
     expect(moduleFlags(['projects'])).toMatchObject({ projects: false, site_workers: false })
   })
 })
+
+import { canView, effectivePermissions } from '@/lib/team'
+describe('dostęp do Pracowników na budowach', () => {
+  it('księgowa domyślnie nie widzi, właściciel i administrator tak', () => {
+    expect(canView('accountant', effectivePermissions('accountant'), 'site_workers')).toBe(false)
+    expect(canView('accountant', [...effectivePermissions('accountant'), 'site_workers'], 'site_workers')).toBe(true)
+    expect(canView('company_owner', effectivePermissions('company_owner'), 'site_workers')).toBe(true)
+    expect(canView('company_admin', ['invoices'], 'site_workers')).toBe(true)
+    expect(canView('viewer', [], 'site_workers')).toBe(false)
+  })
+})

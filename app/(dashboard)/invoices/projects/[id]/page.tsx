@@ -14,7 +14,7 @@ import { api } from '@/components/invoicing/api'
 import { money, paymentBadge } from '@/components/invoicing/invoice-payments-panel'
 import { ProjectForm, projectToForm } from '@/components/invoicing/project-form'
 import { projectStatusLabel } from '@/components/invoicing/projects-list'
-import { useModuleEnabled } from '@/lib/use-company-access'
+import { useModuleEnabled, useSiteWorkersVisible } from '@/lib/use-company-access'
 import { ProjectContracts } from '@/components/invoicing/project-contracts'
 import { SiteJournal } from '@/components/site-workers/site-journal'
 
@@ -78,7 +78,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
   const retentionOn = useModuleEnabled(data?.project?.company_id, 'retention')
-  const siteWorkersOn = useModuleEnabled(data?.project?.company_id, 'site_workers')
+  const siteWorkersOn = useSiteWorkersVisible(data?.project?.company_id)
 
   const load = useCallback(async () => {
     try {

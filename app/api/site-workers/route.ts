@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 /** GET /api/site-workers?company_id=…[&inactive=1] — pracownicy na budowach z bieżącą budową i godzinami w tym miesiącu. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, undefined, undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   try {
     const supabase = createServiceRoleClient()
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'site_workers')
+  const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
   const f = workerFields(body)
   if ('error' in f) return NextResponse.json({ error: f.error }, { status: 400 })
