@@ -49,7 +49,7 @@ interface Data {
   available: Inv[]
   costs: Cost[]
   costTotals: { count: number; net: number; gross: number; unpaid: number }
-  journal?: { labor: number; receipts: number; hours: number } | null
+  journal?: { laborEstimate: number; receipts: number; hours: number } | null
 }
 interface Cost {
   id: string
@@ -123,7 +123,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const t = data.totals
   const ct = data.costTotals ?? { count: 0, net: 0, gross: 0, unpaid: 0 }
   const jr = data.journal ?? null
-  const journalCost = jr ? jr.labor + jr.receipts : 0
+  // Do kosztów wchodzą tylko rachunki z dziennika; robocizna z godzin jest szacunkowa (oficjalnie: Kadry / faktura podwykonawcy)
+  const journalCost = jr ? jr.receipts : 0
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -217,7 +218,6 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           value={money(ct.gross + journalCost)}
           hint={[
             ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : journalCost ? null : 'brak przypisanych kosztów',
-            jr && jr.labor ? `robocizna z dziennika ${money(jr.labor)} (${jr.hours} h)` : null,
             jr && jr.receipts ? `rachunki z dziennika ${money(jr.receipts)}` : null,
           ]
             .filter(Boolean)
@@ -228,6 +228,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           value={money(t.gross - ct.gross - journalCost)}
           hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
         />
+        {jr && jr.hours > 0 && (
+          <Stat
+            label="Robocizna z dziennika (szacunkowo)"
+            value={money(jr.laborEstimate)}
+            hint={`${jr.hours} h zaakceptowanych × stawki. Nieoficjalnie – nie wchodzi do kosztów; oficjalne kwoty ustalają Kadry albo faktura podwykonawcy.`}
+          />
+        )}
       </div>
 
       <ProjectContracts projectId={id} companyId={p.company_id} endDate={p.end_date ?? null} onChanged={load} />

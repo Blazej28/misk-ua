@@ -26,8 +26,8 @@ export const ENTRY_KIND_LABEL: Record<EntryKind, string> = {
 }
 
 export const ENTRY_STATUS_LABEL: Record<EntryStatus, string> = {
-  new: 'Do przejrzenia',
-  approved: 'Zatwierdzone',
+  new: 'Do weryfikacji',
+  approved: 'Zaakceptowane',
   in_costs: 'W kosztach',
   rejected: 'Odrzucone',
   resolved: 'Rozwiązany',
@@ -291,8 +291,17 @@ export function workerHelp(companyName: string, projects: string[]): string {
   ].join('\n')
 }
 
-/** Koszt robocizny wpisu godzinowego (godziny × stawka). */
+/**
+ * Szacunkowa kwota za godziny (godziny × stawka). To NIE jest oficjalne wynagrodzenie ani koszt:
+ * oficjalne kwoty ustalają Kadry (pracownicy) albo faktura podwykonawcy wg wcześniejszych ustaleń.
+ * Zaakceptowane godziny są tylko podpowiedzią: dodatek do wypłaty albo kwota do faktury podwykonawcy.
+ */
 export function laborCost(hours: number | null, rate: number | null): number | null {
   if (!hours || rate === null || rate === undefined) return null
   return round2(Number(hours) * Number(rate))
+}
+
+/** Do czego służy podpowiedź z zaakceptowanych godzin, zależnie od rodzaju pracownika. */
+export function hintTarget(kind: WorkerKind): string {
+  return kind === 'employee' ? 'podpowiedź do wypłaty (Kadry)' : 'podpowiedź do faktury podwykonawcy'
 }

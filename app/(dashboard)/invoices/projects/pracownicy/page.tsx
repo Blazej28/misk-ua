@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
 import { SiteJournal } from '@/components/site-workers/site-journal'
+import { SiteHoursHints } from '@/components/site-workers/payroll-hints'
 import { WORKER_KIND_LABEL, type WorkerKind } from '@/lib/site-workers/core'
 import type { WorkerSource } from '@/app/api/site-workers/sources/route'
 
@@ -116,11 +117,13 @@ export default function SiteWorkersPage() {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="Aktywni pracownicy" value={String(data.workers.length)} />
-        <Stat label="Godziny w tym miesiącu" value={`${Math.round(weekHours * 100) / 100} h`} />
+        <Stat label="Godziny w tym miesiącu (zgłoszone, szacunkowo)" value={`${Math.round(weekHours * 100) / 100} h`} />
         <button type="button" className="text-left" onClick={() => setShowUnassigned(v => !v)}>
           <Stat label="Wpisy bez budowy (do przypięcia)" value={String(data.unassigned)} warn={data.unassigned > 0} />
         </button>
       </div>
+
+      <SiteHoursHints companyId={companyId} period={new Date().toISOString().slice(0, 7)} only="other" />
 
       {showUnassigned && (
         <div className="space-y-2 rounded-lg border p-4">

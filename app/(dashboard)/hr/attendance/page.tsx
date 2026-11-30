@@ -1,5 +1,6 @@
 "use client";
 
+import { SiteHoursHints } from "@/components/site-workers/payroll-hints";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -363,6 +364,8 @@ export default function AttendancePage() {
           listy obecności i rachunki do druku i podpisu.
         </p>
       </div>
+
+      <SiteHoursHints companyId={companyId} period={period} />
 
       {ending.length > 0 && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">

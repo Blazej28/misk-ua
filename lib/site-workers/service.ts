@@ -268,35 +268,78 @@ export async function journal(companyId: string, projectId: string | null, opts:
   }))
 }
 
-/** Koszty z dziennika przeniesione do projektu (robocizna i rachunki). */
-export async function journalCostTotals(projectIds: string[]): Promise<Map<string, { labor: number; receipts: number; hours: number }>> {
-  const out = new Map<string, { labor: number; receipts: number; hours: number }>()
+/**
+ * Dziennik w karcie projektu: rachunki przeniesione do kosztów (oficjalny koszt – dokument zakupu)
+ * i SZACUNKOWA robocizna z zaakceptowanych godzin (godziny × stawka; nie wchodzi do kosztów projektu,
+ * bo oficjalne kwoty ustalają Kadry albo faktura podwykonawcy).
+ */
+export async function journalCostTotals(projectIds: string[]): Promise<Map<string, { laborEstimate: number; receipts: number; hours: number }>> {
+  const out = new Map<string, { laborEstimate: number; receipts: number; hours: number }>()
   if (!projectIds.length) return out
   try {
     const supabase = createServiceRoleClient()
-    const { data, error } = await supabase.from('site_work_entries').select('project_id, kind, hours, cost_amount, amount').in('project_id', projectIds).eq('status', 'in_costs')
+    const { data, error } = await supabase
+      .from('site_work_entries')
+      .select('project_id, kind, hours, cost_amount, amount, status, site_workers(hourly_rate)')
+      .in('project_id', projectIds)
+      .in('status', ['approved', 'in_costs'])
     if (error) return out
-    for (const r of data ?? []) {
-      const t = out.get(r.project_id as string) ?? { labor: 0, receipts: 0, hours: 0 }
+    for (const r of (data ?? []) as unknown as { project_id: string; kind: string; hours: number | null; cost_amount: number | null; amount: number | null; status: string; site_workers: { hourly_rate: number | null } | null }[]) {
+      const t = out.get(r.project_id) ?? { laborEstimate: 0, receipts: 0, hours: 0 }
       if (r.kind === 'hours') {
-        t.labor += Number(r.cost_amount) || 0
         t.hours += Number(r.hours) || 0
-      } else if (r.kind === 'receipt') t.receipts += Number(r.cost_amount ?? r.amount) || 0
-      out.set(r.project_id as string, t)
+        t.laborEstimate += laborCost(r.hours, r.site_workers?.hourly_rate ?? null) ?? 0
+      } else if (r.kind === 'receipt' && r.status === 'in_costs') t.receipts += Number(r.cost_amount ?? r.amount) || 0
+      out.set(r.project_id, t)
     }
     for (const t of out.values()) {
-      t.labor = Math.round(t.labor * 100) / 100
+      t.laborEstimate = Math.round(t.laborEstimate * 100) / 100
       t.receipts = Math.round(t.receipts * 100) / 100
       t.hours = Math.round(t.hours * 100) / 100
     }
   } catch {
-    /* brak tabel przed migracją 099 – bez kosztów z dziennika */
+    /* brak tabel – bez danych z dziennika */
   }
   return out
 }
 
+/** Zaakceptowane godziny w okresie na pracownika (podpowiedź do wypłaty w Kadrach / do faktury podwykonawcy). */
+export async function acceptedHours(companyId: string, from: string, to: string) {
+  const supabase = createServiceRoleClient()
+  const { data, error } = await supabase
+    .from('site_work_entries')
+    .select('worker_id, hours, project_id, projects(name), site_workers(name, kind, hourly_rate, employee_id)')
+    .eq('company_id', companyId)
+    .eq('kind', 'hours')
+    .in('status', ['approved', 'in_costs'])
+    .gte('work_date', from)
+    .lte('work_date', to)
+  if (error) throw new Error(siteDbError(error.message))
+  const by = new Map<string, { worker_id: string; name: string; kind: WorkerKind; employee_id: string | null; hourly_rate: number | null; hours: number; projects: Map<string, number> }>()
+  for (const r of (data ?? []) as unknown as { worker_id: string; hours: number | null; projects: { name: string } | null; site_workers: { name: string; kind: WorkerKind; hourly_rate: number | null; employee_id: string | null } | null }[]) {
+    const t = by.get(r.worker_id) ?? { worker_id: r.worker_id, name: r.site_workers?.name ?? '—', kind: r.site_workers?.kind ?? 'employee', employee_id: r.site_workers?.employee_id ?? null, hourly_rate: r.site_workers?.hourly_rate ?? null, hours: 0, projects: new Map() }
+    const h = Number(r.hours) || 0
+    t.hours += h
+    const pn = r.projects?.name ?? '—'
+    t.projects.set(pn, (t.projects.get(pn) ?? 0) + h)
+    by.set(r.worker_id, t)
+  }
+  return [...by.values()]
+    .map(t => ({
+      worker_id: t.worker_id,
+      name: t.name,
+      kind: t.kind,
+      employee_id: t.employee_id,
+      hourly_rate: t.hourly_rate,
+      hours: Math.round(t.hours * 100) / 100,
+      estimate: laborCost(t.hours, t.hourly_rate),
+      projects: [...t.projects.entries()].map(([name, hours]) => ({ name, hours: Math.round(hours * 100) / 100 })),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+}
+
 /**
- * „Przenieś do kosztów”: godziny → koszt robocizny (godziny × stawka pracownika, zapamiętany na wpisie),
+ * „Przenieś do kosztów”: tylko rachunki (godziny są szacunkowe i zostają podpowiedzią);
  * rachunek → dokument zakupu w Moich dokumentach przypięty do budowy (raz; drugi raz tylko zmienia status).
  */
 export async function moveToCosts(companyId: string, entryIds: string[], userId: string): Promise<{ moved: number; skipped: string[] }> {
@@ -317,14 +360,11 @@ export async function moveToCosts(companyId: string, entryIds: string[], userId:
     }
     if (e.status === 'in_costs' || e.status === 'rejected') continue
     if (e.kind === 'hours') {
-      const cost = laborCost(e.hours, e.site_workers?.hourly_rate ?? null)
-      if (cost === null) {
-        skipped.push(`${e.site_workers?.name ?? 'pracownik'}: brak stawki godzinowej`)
-        continue
-      }
-      await supabase.from('site_work_entries').update({ status: 'in_costs', cost_amount: cost, moved_at: now, moved_by: userId, updated_at: now }).eq('id', e.id)
-      moved++
-    } else if (e.kind === 'receipt') {
+      // Godziny są szacunkowe: nie trafiają do kosztów; po akceptacji są podpowiedzią dla Kadr / do faktury podwykonawcy
+      skipped.push(`${e.site_workers?.name ?? 'godziny'}: godziny są szacunkowe – zaakceptuj je, trafią jako podpowiedź do Kadr`)
+      continue
+    }
+    if (e.kind === 'receipt') {
       let documentId = e.document_id
       const f = e.files[0]
       if (!documentId && f) {

@@ -177,7 +177,7 @@ export async function prepareSiteWorker(opts: { phone: string; text: string; med
         const week = await weekHours(worker.id, r.from, r.to)
         return {
           intent: 'site_hours',
-          reply: `✅ Zapisane: ${match.project.name}\n${plDate(parsed.date)} · ${fmtHours(parsed.hours)}${description ? ` · ${description}` : ''}\nW tym tygodniu masz ${fmtHours(Math.round(week * 100) / 100)}.`,
+          reply: `✅ Zapisane: ${match.project.name}\n${plDate(parsed.date)} · ${fmtHours(parsed.hours)}${description ? ` · ${description}` : ''}\nW tym tygodniu zgłosiłeś ${fmtHours(Math.round(week * 100) / 100)} (biuro je zweryfikuje).`,
         }
       }
 

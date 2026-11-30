@@ -108,22 +108,26 @@ export function SiteJournal({
     [rows, kind],
   )
 
+  // Godziny są SZACUNKOWE (nieoficjalne). Zaakceptowane = podpowiedź do wypłaty (Kadry) albo do faktury podwykonawcy.
   const hoursByWorker = useMemo(() => {
-    const m = new Map<string, { name: string; hours: number; cost: number | null; inCosts: number }>()
+    const m = new Map<string, { name: string; hours: number; accepted: number; estimate: number | null }>()
     for (const r of rows ?? []) {
       if (r.kind !== 'hours' || r.status === 'rejected') continue
-      const t = m.get(r.worker_id) ?? { name: r.worker_name, hours: 0, cost: 0, inCosts: 0 }
+      const t = m.get(r.worker_id) ?? { name: r.worker_name, hours: 0, accepted: 0, estimate: 0 }
       t.hours += Number(r.hours) || 0
-      const c = r.status === 'in_costs' ? r.cost_amount : laborCost(r.hours, r.hourly_rate)
-      t.cost = c === null || t.cost === null ? null : t.cost + c
-      if (r.status === 'in_costs') t.inCosts += Number(r.cost_amount) || 0
+      if (r.status === 'approved' || r.status === 'in_costs') {
+        t.accepted += Number(r.hours) || 0
+        const c = laborCost(r.hours, r.hourly_rate)
+        t.estimate = c === null || t.estimate === null ? null : t.estimate + c
+      }
       m.set(r.worker_id, t)
     }
     return [...m.values()].sort((a, b) => b.hours - a.hours)
   }, [rows])
   const totalHours = hoursByWorker.reduce((s, w) => s + w.hours, 0)
-  const totalCost = hoursByWorker.every(w => w.cost !== null) ? hoursByWorker.reduce((s, w) => s + (w.cost ?? 0), 0) : null
-  const inCosts = (rows ?? []).filter(r => r.status === 'in_costs').reduce((s, r) => s + (Number(r.cost_amount) || 0), 0)
+  const totalAccepted = hoursByWorker.reduce((s, w) => s + w.accepted, 0)
+  const totalEstimate = hoursByWorker.every(w => w.estimate !== null) ? hoursByWorker.reduce((s, w) => s + (w.estimate ?? 0), 0) : null
+  const r2 = (n: number) => Math.round(n * 100) / 100
 
   const act = async (action: string, ids: string[], extra: Record<string, unknown> = {}, ok = 'Zapisano') => {
     if (!ids.length) return
@@ -187,11 +191,11 @@ export function SiteJournal({
               <span className="px-1 font-medium">Zaznaczone: {sel.length}</span>
               {projectId && (
                 <>
-                  <Button size="sm" disabled={busy} onClick={() => act('approve', sel, {}, 'Zatwierdzono')}>
-                    <Check className="mr-1 h-4 w-4" /> Zatwierdź
+                  <Button size="sm" disabled={busy} onClick={() => act('approve', sel, {}, 'Zaakceptowano')}>
+                    <Check className="mr-1 h-4 w-4" /> Akceptuj
                   </Button>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => act('to_costs', sel)}>
-                    <Wallet className="mr-1 h-4 w-4" /> Przenieś do kosztów
+                    <Wallet className="mr-1 h-4 w-4" /> Rachunki do kosztów
                   </Button>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => act('undo_costs', sel, {}, 'Cofnięto z kosztów')}>
                     <Undo2 className="mr-1 h-4 w-4" /> Cofnij z kosztów
@@ -269,8 +273,8 @@ export function SiteJournal({
                         {r.files.length > 1 && <span className="text-muted-foreground"> · {r.files.length} zdjęcia</span>}
                       </p>
                       {r.raw_text && r.raw_text !== r.description && <p className="truncate text-xs text-muted-foreground" title={r.raw_text}>„{r.raw_text}”</p>}
-                      {cost !== null && r.kind !== 'receipt' && <p className="text-xs text-muted-foreground">Koszt robocizny: {zl(Number(cost))}</p>}
-                      {r.kind === 'hours' && r.hourly_rate === null && <p className="text-xs text-amber-700 dark:text-amber-400">Brak stawki pracownika – uzupełnij ją, żeby przenieść godziny do kosztów.</p>}
+                      {cost !== null && r.kind === 'hours' && <p className="text-xs text-muted-foreground">Szacunkowo {zl(Number(cost))} (nieoficjalnie)</p>}
+                      {r.kind === 'hours' && r.hourly_rate === null && <p className="text-xs text-muted-foreground">Bez stawki pracownika – bez szacunkowej kwoty.</p>}
                     </div>
                     <div className="flex shrink-0 flex-col gap-1">
                       {r.status !== 'in_costs' && (
@@ -298,7 +302,7 @@ export function SiteJournal({
 
         {projectId && (
           <div className="w-full space-y-2 rounded-lg border p-4 sm:w-80 sm:flex-1">
-            <p className="font-semibold">Godziny w wybranym okresie</p>
+            <p className="font-semibold">Godziny w okresie (szacunkowe)</p>
             {hoursByWorker.length === 0 ? (
               <p className="text-sm text-muted-foreground">Brak godzin.</p>
             ) : (
@@ -306,9 +310,14 @@ export function SiteJournal({
                 {hoursByWorker.map(w => (
                   <li key={w.name} className="flex justify-between gap-2">
                     <span className="truncate">{w.name}</span>
-                    <span className="tabular-nums">
-                      {fmtHours(Math.round(w.hours * 100) / 100)}
-                      {w.cost !== null && <span className="text-muted-foreground"> · {zl(w.cost)}</span>}
+                    <span className="text-right tabular-nums">
+                      {fmtHours(r2(w.hours))}
+                      {w.accepted > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          zaakceptowane {fmtHours(r2(w.accepted))}
+                          {w.estimate !== null && ` ≈ ${zl(w.estimate)}`}
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -316,25 +325,29 @@ export function SiteJournal({
             )}
             <div className="flex justify-between border-t pt-2 text-sm font-semibold">
               <span>Razem</span>
-              <span className="tabular-nums">
-                {fmtHours(Math.round(totalHours * 100) / 100)}
-                {totalCost !== null && totalHours > 0 && ` · ${zl(totalCost)}`}
+              <span className="text-right tabular-nums">
+                {fmtHours(r2(totalHours))}
+                {totalAccepted > 0 && (
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    zaakceptowane {fmtHours(r2(totalAccepted))}
+                    {totalEstimate !== null && ` ≈ ${zl(totalEstimate)}`}
+                  </span>
+                )}
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">W kosztach projektu (z dziennika, ten okres): {zl(inCosts)}</p>
             <Button
               className="w-full"
-              disabled={busy || !(rows ?? []).some(r => (r.kind === 'hours' || r.kind === 'receipt') && (r.status === 'new' || r.status === 'approved'))}
+              disabled={busy || !(rows ?? []).some(r => r.kind === 'receipt' && (r.status === 'new' || r.status === 'approved'))}
               onClick={() => {
-                const ids = (rows ?? []).filter(r => r.status === 'approved' && (r.kind === 'hours' || r.kind === 'receipt')).map(r => r.id)
-                if (!ids.length) return toast.info('Najpierw zatwierdź wpisy (zaznacz je i „Zatwierdź”) albo zaznacz je i użyj „Przenieś do kosztów”.')
+                const ids = (rows ?? []).filter(r => r.status === 'approved' && r.kind === 'receipt').map(r => r.id)
+                if (!ids.length) return toast.info('Najpierw zaakceptuj rachunki (zaznacz je i „Akceptuj”).')
                 act('to_costs', ids)
               }}
             >
-              <Wallet className="mr-2 h-4 w-4" /> Zatwierdzone do kosztów
+              <Wallet className="mr-2 h-4 w-4" /> Zaakceptowane rachunki do kosztów
             </Button>
             <p className="text-xs text-muted-foreground">
-              Godziny trafiają do kosztów jako robocizna (godziny × stawka). Rachunki trafiają do Moich dokumentów jako paragon przypięty do tej budowy. Przeniesiony wpis nie liczy się drugi raz.
+              Godziny od pracowników są szacunkowe i nie wchodzą do kosztów projektu. Po weryfikacji i akceptacji pojawiają się jako podpowiedź: dodatek do wypłaty w Kadrach albo kwota do faktury podwykonawcy. Oficjalne kwoty ustalają Kadry według wcześniejszych ustaleń. Rachunki po akceptacji trafiają do Moich dokumentów jako paragon przypięty do tej budowy.
             </p>
           </div>
         )}
