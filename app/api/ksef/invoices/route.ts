@@ -107,6 +107,39 @@ export async function GET(request: NextRequest) {
     if (r.subject_type === 'Subject1') summary.totalSales += gross
     else if (r.subject_type === 'Subject2') summary.totalPurchases += gross
   }
+  // Zakupy: faktury ze zdjęć bez wersji z KSeF (np. sprzedawca zagraniczny, który nie wystawia w KSeF) to pełne koszty –
+  // liczą się w statystykach. Filtry kategorii / płatności / statusu / wyszukiwania dotyczą tylko faktur z KSeF.
+  let photoCount = 0
+  if (
+    sp.get('subjectType') === 'Subject2' &&
+    !sp.get('category') && !sp.get('payment') && !sp.get('refund') && !sp.get('search')?.trim() &&
+    (!sp.get('status') || sp.get('status') === 'all')
+  ) {
+    let dq = supabase
+      .from('documents')
+      .select('amount, ai_gross_amount, ai_net_amount, ai_vat_amount, doc_date, ai_issue_date, created_at')
+      .eq('company_id', companyId)
+      .eq('document_type', 'cost_invoice')
+      .is('duplicate_of', null)
+      .is('ksef_invoice_id', null)
+      .is('superseded_at', null)
+    const dateFrom = sp.get('dateFrom')
+    const dateTo = sp.get('dateTo')
+    if (dateFrom) dq = dq.gte('doc_date', dateFrom)
+    if (dateTo) dq = dq.lte('doc_date', dateTo)
+    const { data: docs } = await dq.limit(2000)
+    for (const d of docs ?? []) {
+      const gross = Number(d.ai_gross_amount ?? d.amount) || 0
+      const vat = d.ai_vat_amount != null ? Number(d.ai_vat_amount) || 0 : 0
+      const net = d.ai_net_amount != null ? Number(d.ai_net_amount) || 0 : gross - vat
+      photoCount++
+      summary.totalNet += net
+      summary.totalVat += vat
+      summary.totalGross += gross
+      summary.totalPurchases += gross
+    }
+    summary.totalCount += photoCount
+  }
   for (const k of ['totalNet', 'totalVat', 'totalGross', 'totalSales', 'totalPurchases'] as const) {
     summary[k] = Math.round(summary[k] * 100) / 100
   }
@@ -116,6 +149,6 @@ export async function GET(request: NextRequest) {
     pagination: grouped
       ? { page: 1, pageSize: totalCount, totalCount, pageCount: 1 }
       : { page, pageSize, totalCount, pageCount: Math.ceil(totalCount / pageSize) },
-    summary,
+    summary: { ...summary, photoCount },
   })
 }

@@ -51,6 +51,7 @@ interface SummaryData {
   totalSales: number
   totalPurchases: number
   totalUnpaid?: number
+  photoCount?: number
 }
 
 export function InvoiceListView({
@@ -629,7 +630,11 @@ export function InvoiceListView({
           summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalNet)} netto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
         >
           <StatGrid>
-            <StatCard label="Faktury" value={String(summary.totalCount)} />
+            <StatCard
+              label="Faktury"
+              value={String(summary.totalCount)}
+              hint={summary.photoCount ? `w tym ze zdjęć: ${summary.photoCount}` : undefined}
+            />
             <StatCard
               label={fixedSubjectType === 'Subject2' ? 'Zakupy netto' : 'Sprzedaż netto'}
               value={plnFmt(summary.totalNet)}

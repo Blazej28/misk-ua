@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const since = new Date(Date.now() - 180 * 86_400_000).toISOString()
   const { data, error } = await createServiceRoleClient()
     .from('documents')
-    .select('id, created_at, source, file_url, mime_type, ai_invoice_number, doc_date, counterparty, ai_contractor_nip, amount, currency, sales_invoice_id, sales_invoice:sales_invoices(id, status, number)')
+    .select('id, created_at, source, file_url, mime_type, ai_invoice_number, doc_date, counterparty, ai_contractor_nip, amount, currency, payment_method, sales_invoice_id, sales_invoice:sales_invoices(id, status, number)')
     .eq('company_id', companyId!)
     .eq('document_type', kind === 'sales' ? 'sales_invoice' : 'cost_invoice')
     .is('duplicate_of', null)

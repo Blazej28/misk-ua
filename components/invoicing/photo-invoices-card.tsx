@@ -6,6 +6,7 @@ import { Camera, ExternalLink, FilePen, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 interface PhotoInvoiceRow {
@@ -18,6 +19,7 @@ interface PhotoInvoiceRow {
   counterparty: string | null
   amount: number | string | null
   currency: string | null
+  payment_method?: string | null
   sales_invoice: { id: string; status: string; number: string | null } | null
 }
 
@@ -78,13 +80,13 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         <div>
           <h3 className="flex items-center gap-2 font-semibold">
             <Camera className="h-4 w-4" />
-            {sales ? 'Ze zdjęć – faktury sprzedaży spoza KSeF' : 'Ze zdjęć, czekają na KSeF'}
+            {sales ? 'Ze zdjęć – faktury sprzedaży spoza KSeF' : 'Faktury ze zdjęć (bez wersji z KSeF)'}
             <Badge variant="secondary">{rows.length}</Badge>
           </h3>
           <p className="text-sm text-muted-foreground">
             {sales
               ? 'Faktury wysłane zdjęciem (WhatsApp, „Moje dokumenty”), których nie ma w KSeF ani na liście wystawionych. Otwórz szkic, sprawdź i wystaw – z wysyłką do KSeF albo bez (np. faktura wystawiona ręcznie).'
-              : 'Faktury zakupowe wysłane zdjęciem. Gdy ta sama faktura przyjdzie z KSeF, wersja z KSeF ją zastąpi (to oryginał), a zdjęcie zostanie w historii w „Moje dokumenty”.'}
+              : 'Faktury zakupowe dodane zdjęciem są pełnymi kosztami (liczą się w statystykach i w KPiR), także gdy sprzedawca nie wystawia faktur w KSeF, np. firma zagraniczna. Jeśli ta sama faktura jednak przyjdzie z KSeF, połączy się ze zdjęciem i nie policzy się drugi raz.'}
           </p>
         </div>
       </div>
@@ -106,9 +108,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                 <TableCell className="font-medium">{r.ai_invoice_number ?? '—'}</TableCell>
                 <TableCell className="max-w-[260px] truncate">{r.counterparty ?? '—'}</TableCell>
                 <TableCell>{fmtDate(r.doc_date ?? r.created_at)}</TableCell>
-                <TableCell className="text-right tabular-nums">{money(r.amount, r.currency)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {money(r.amount, r.currency)}
+                  {r.payment_method && r.payment_method in SPOT_METHOD_LABEL && (
+                    <div className="text-xs text-muted-foreground">zapłacono: {SPOT_METHOD_LABEL[r.payment_method as SpotMethod]}</div>
+                  )}
+                </TableCell>
                 <TableCell>
-                  <span className="text-xs text-muted-foreground">{r.source === 'whatsapp' ? 'WhatsApp' : 'Moje dokumenty'}</span>
+                  <Badge variant="outline" className="gap-1 whitespace-nowrap font-normal">
+                    <Camera className="h-3 w-3" />
+                    ze zdjęcia · {r.source === 'whatsapp' ? 'WhatsApp' : 'Moje dokumenty'}
+                  </Badge>
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">

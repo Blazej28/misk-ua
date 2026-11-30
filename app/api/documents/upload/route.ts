@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     }
     const documentName = text('documentName', 200)
     const rawType = text('documentType', 40)
-    const documentType = rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
+    let documentType = rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
     const description = text('description', 5000)
     const month = text('month', 7)
     const counterparty = text('counterparty', 300)
@@ -226,6 +226,11 @@ export async function POST(request: NextRequest) {
         hint: [documentName, description, counterparty],
         companyId,
       })
+    }
+    // „Faktura” bez rodzaju: AI mówi, czy firma kupuje, czy sprzedaje → koszt (Zakupy, czeka na KSeF) albo sprzedaż (szkic w Fakturach)
+    if (documentType === 'invoice' && analysis) {
+      if (analysis.companyRole === 'buyer') documentType = 'cost_invoice'
+      else if (analysis.companyRole === 'seller') documentType = 'sales_invoice'
     }
     const taxAuthority = analysis ? analysis.authority : taxAuthorityFromText(documentName, description, counterparty)
     const finalAmount = amount ?? analysis?.amount ?? null
