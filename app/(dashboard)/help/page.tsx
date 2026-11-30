@@ -149,13 +149,14 @@ export default function HelpPage() {
               <div>
                 <p className="font-medium">Telefon</p>
                 <p className="text-sm text-muted-foreground">{COMPANY.phone}</p>
+                <p className="text-xs text-muted-foreground">godz. 9:00–18:00</p>
               </div>
             </a>
             <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-4 bg-muted rounded-lg hover:bg-muted/70">
               <MessageSquare className="h-5 w-5 text-primary shrink-0" />
               <div>
                 <p className="font-medium">Czat WhatsApp</p>
-                <p className="text-sm text-muted-foreground">ten sam numer, napisz o każdej porze</p>
+                <p className="text-sm text-muted-foreground">całą dobę, 24/7</p>
               </div>
             </a>
           </div>
