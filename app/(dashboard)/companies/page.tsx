@@ -146,6 +146,15 @@ export default function CompaniesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  // /companies?add=1 (np. „Dodaj firmę” w przełączniku firm w nagłówku): od razu okno dodawania
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    if (sp.get('add') !== '1') return
+    setIsAddDialogOpen(true)
+    sp.delete('add')
+    const q = sp.toString()
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}`)
+  }, [])
   const [isEditCompanyDialogOpen, setIsEditCompanyDialogOpen] = useState(false)
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [teamCompanyId, setTeamCompanyId] = useState<string | null>(null)

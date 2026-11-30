@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, ChevronDown, Check, Search, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
+import { Building2, ChevronDown, Check, Plus, Search, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -109,6 +110,15 @@ export function CompanySwitcher() {
           )}
         </div>
         
+        <DropdownMenuSeparator />
+        {/* Kolejna firma (np. własna JDG obok spółki): ta sama ścieżka co „Firmy” → „Dodaj firmę” */}
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link href="/companies?add=1" onClick={() => setIsOpen(false)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Dodaj firmę
+          </Link>
+        </DropdownMenuItem>
+
         {activeRole && (
           <>
             <DropdownMenuSeparator />
