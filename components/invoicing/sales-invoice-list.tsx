@@ -367,7 +367,10 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 <TableHead>Nabywca</TableHead>
                 <TableHead className="hidden text-right @min-[76rem]:table-cell">Netto</TableHead>
                 <TableHead className="hidden text-right @min-[76rem]:table-cell">VAT</TableHead>
-                <TableHead className="text-right">Razem</TableHead>
+                <TableHead className="text-right">
+                  <span className="@min-[76rem]:hidden">Brutto / netto</span>
+                  <span className="hidden @min-[76rem]:inline">Brutto</span>
+                </TableHead>
                 {projectsOn && <TableHead>Projekt</TableHead>}
                 <TableHead>Płatność</TableHead>
                 <TableHead>Status</TableHead>
@@ -447,7 +450,10 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     </TableCell>
                     <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.net_total, r.currency)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-right @min-[76rem]:table-cell">{money(r.vat_total, r.currency)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-bold">{money(r.gross_total, r.currency)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div className="font-bold">{money(r.gross_total, r.currency)}</div>
+                      <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {money(r.net_total, r.currency)}</div>
+                    </TableCell>
                     {projectsOn && (
                     <TableCell onClick={stop} className="w-[9rem] @min-[76rem]:w-[10.5rem]">
                       {r.status === 'issued' && r.kind !== 'PRO' && r.source !== 'archive' ? (

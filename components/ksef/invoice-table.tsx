@@ -275,8 +275,11 @@ export function InvoiceTable({
       <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
         {formatCurrency(invoice.vat_amount)} zł
       </TableCell>
-      <TableCell className="whitespace-nowrap text-right font-bold">
-        {formatCurrency(invoice.gross_amount)} zł
+      <TableCell className="whitespace-nowrap text-right">
+        <div className="font-bold">{formatCurrency(invoice.gross_amount)} zł</div>
+        {fixedSubjectType && (
+          <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {formatCurrency(invoice.net_amount)} zł</div>
+        )}
       </TableCell>
       {showCategory && (
         <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
@@ -455,7 +458,14 @@ export function InvoiceTable({
             {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
             <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>
             <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>VAT</TableHead>
-            <TableHead className="text-right font-bold">Razem</TableHead>
+            <TableHead className="text-right font-bold">
+              {fixedSubjectType ? (
+                <>
+                  <span className="@min-[76rem]:hidden">Brutto / netto</span>
+                  <span className="hidden @min-[76rem]:inline">Brutto</span>
+                </>
+              ) : 'Brutto'}
+            </TableHead>
             {showCategory && <TableHead>{showProject ? 'Kategoria / projekt' : 'Kategoria'}</TableHead>}
             {showType && <TableHead>Typ</TableHead>}
             <TableHead>{onTogglePaid ? 'Płatność' : 'Status'}</TableHead>
