@@ -99,7 +99,7 @@ export default function VatInfoPage() {
           <p className="text-sm text-muted-foreground">{activeCompany?.name}: dane do informacji podsumowujących i korekt z art. 89a/89b — z ewidencji VAT i nierozliczonych faktur.</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <div><Label className="text-xs">Miesiąc</Label><Input type="month" className="w-40" value={month} onChange={e => e.target.value && setMonth(e.target.value)} /></div>
+          <div><Label className="text-xs">Miesiąc</Label><Input type="month" className="w-48" value={month} onChange={e => e.target.value && setMonth(e.target.value)} /></div>
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}</Button>
           <Button variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" /> Drukuj</Button>
         </div>

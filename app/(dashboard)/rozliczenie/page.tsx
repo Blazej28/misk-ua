@@ -311,7 +311,7 @@ function SettlementView() {
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
             <Label htmlFor="month" className="text-xs">Miesiąc</Label>
-            <Input id="month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} className="w-40" />
+            <Input id="month" type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} className="w-48" />
           </div>
           <Button variant="outline" size="icon" onClick={load} disabled={loading} title="Przelicz">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
