@@ -1,7 +1,7 @@
 import Image from 'next/image'
 
 /**
- * Ekran ładowania z MiSKĄ w całej postaci. Pokazuje się zaraz po systemowym
+ * Ekran ładowania z idącą MiSKĄ (animowany WebP, cała postać). Pokazuje się zaraz po systemowym
  * ekranie startowym aplikacji (który na Androidzie umie wyświetlić tylko ikonę),
  * dopóki program wczytuje sesję i dane.
  */
@@ -16,14 +16,15 @@ export function MiskaLoadingScreen({ message = 'Ładowanie…' }: { message?: st
         aria-hidden
         className="pointer-events-none absolute left-1/2 top-1/2 h-[70vh] w-[70vh] -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-300/20 blur-3xl"
       />
-      <div className="relative aspect-[626/1529] h-[min(62dvh,34rem)] animate-in fade-in zoom-in-95 duration-500">
+      <div className="relative aspect-[205/354] h-[min(48dvh,22rem)] animate-in fade-in zoom-in-95 duration-500">
         <div aria-hidden className="absolute -bottom-1 left-[12%] right-[12%] h-4 rounded-[50%] bg-black/15 blur-md" />
         <Image
-          src="/images/miska-postac.webp"
+          src="/images/miska-chodzi.webp"
           alt="MiSKA – Moja Interaktywna Super Księgowa"
           fill
           priority
-          sizes="240px"
+          sizes="205px"
+          unoptimized
           className="relative object-contain drop-shadow-[0_12px_28px_rgba(15,118,110,0.18)]"
         />
       </div>
