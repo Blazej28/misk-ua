@@ -42,6 +42,10 @@ export const KSEF_LOCKED = ['queued', 'sending', 'processing', 'accepted']
 export const correctable = (r: SalesInvoiceListRow) =>
   r.status === 'issued' && r.source !== 'archive' && (r.kind === 'VAT' || r.kind === 'UPR' || (r.kind === 'KOR' && !!r.corrected_invoice_id))
 
+/** „Wystaw ponownie”: nowy szkic z tym samym nabywcą i pozycjami (także z faktury pobranej z KSeF). */
+export const copyHref = (r: Pick<SalesInvoiceListRow, 'id' | 'source'>) =>
+  r.source === 'ksef' ? `/invoices/new?kopia=${r.id}&zrodlo=ksef` : `/invoices/new?kopia=${r.id}`
+
 export const correctionHref = (r: SalesInvoiceListRow) => `/invoices/new?korekta=${r.kind === 'KOR' ? r.corrected_invoice_id : r.id}`
 
 /**
@@ -134,9 +138,9 @@ export function SalesInvoiceRowMenu({
               </Link>
             </DropdownMenuItem>
           )}
-          {app && r.kind !== 'KOR' && (
+          {(app || source === 'ksef') && r.kind !== 'KOR' && (
             <DropdownMenuItem asChild>
-              <Link href={`/invoices/new?kopia=${r.id}`} title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą">
+              <Link href={copyHref(r)} title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą">
                 <Copy /> Wystaw ponownie
               </Link>
             </DropdownMenuItem>

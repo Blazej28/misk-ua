@@ -3,7 +3,7 @@
 import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Copy, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
@@ -141,7 +141,14 @@ export default function KsefInvoicePreviewPage({
             <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : fromReports ? 'Zestawienia' : 'Faktury z KSeF'}
           </Link>
         </Button>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {meta?.subject_type === 'Subject1' && !(fa?.kind ?? '').startsWith('KOR') && (
+            <Button variant="outline" asChild>
+              <Link href={`/invoices/new?kopia=${id}&zrodlo=ksef`} title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą">
+                <Copy className="mr-2 h-4 w-4" /> Wystaw ponownie
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" asChild disabled={!xml}>
             <a href={`/api/ksef/inbox/${id}/xml?download=1`}>
               <Download className="mr-2 h-4 w-4" /> XML

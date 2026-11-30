@@ -4,7 +4,7 @@ import { ModuleOnly } from '@/components/modules/module-only'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Ban, CloudUpload, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
+import { ArrowLeft, Ban, CloudUpload, Copy, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -254,6 +254,13 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             <Button variant="outline" asChild>
               <Link href={`/invoices/new?rodzaj=ROZ&zaliczka=${id}`}>
                 <FilePlus2 className="mr-2 h-4 w-4" /> Faktura końcowa
+              </Link>
+            </Button>
+          )}
+          {inv.kind !== 'KOR' && (
+            <Button variant="outline" asChild>
+              <Link href={`/invoices/new?kopia=${id}`} title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą">
+                <Copy className="mr-2 h-4 w-4" /> Wystaw ponownie
               </Link>
             </Button>
           )}

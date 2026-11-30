@@ -18,6 +18,7 @@ import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountI
 import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
 import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
+import type { KsefCopy } from '@/lib/invoicing/ksef-copy'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
@@ -157,11 +158,13 @@ export interface InvoiceEditorProps {
   fromOfferId?: string
   /** „Wystaw ponownie”: nowy szkic z nabywcą, pozycjami i ustawieniami tej faktury (daty dzisiejsze) */
   copyFromId?: string
+  /** copyFromId wskazuje fakturę sprzedaży pobraną z KSeF (wystawioną poza aplikacją) */
+  copyFromKsef?: boolean
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | null>(null)
@@ -377,7 +380,15 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           let copied: SalesInvoice | null = null
           let copyDays: number | null = null
           if (copyFromId && !fromAdvanceId) {
-            const c = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${copyFromId}`)
+            const c = copyFromKsef
+              ? await api<{ copy: KsefCopy & { project_id: string | null } }>(`/api/invoicing/invoices/ksef-copy/${copyFromId}`).then(r => {
+                  const { items: its, ...inv } = r.copy
+                  return {
+                    invoice: { ...inv, bank_account_id: null, doc_language: 'pl', exchange_rate: null, exchange_rate_date: null, exchange_rate_table: null } as unknown as SalesInvoice,
+                    items: its as SalesInvoiceItem[],
+                  }
+                })
+              : await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${copyFromId}`)
             if (off) return
             copied = c.invoice
             if (c.invoice.kind === 'PRO' || c.invoice.kind === 'UPR') setKind(c.invoice.kind)
@@ -462,7 +473,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {

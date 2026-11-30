@@ -18,6 +18,7 @@ function NewInvoice() {
   const buyerNip = sp.get('nabywca') ?? undefined
   const offerId = sp.get('oferta') ?? undefined
   const copyId = sp.get('kopia') ?? undefined
+  const copyFromKsef = sp.get('zrodlo') === 'ksef'
   if (!activeCompany || pending) {
     return <div className="p-6 text-center text-muted-foreground">{pending ? 'Przełączanie firmy…' : 'Wybierz firmę, aby wystawić fakturę.'}</div>
   }
@@ -34,6 +35,7 @@ function NewInvoice() {
         initialBuyerNip={buyerNip}
         fromOfferId={offerId}
         copyFromId={copyId}
+        copyFromKsef={copyFromKsef}
       />
     </div>
   )
