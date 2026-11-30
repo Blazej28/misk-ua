@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
 import { CollapsibleStats } from './collapsible-stats'
-import { ListHeader, StatCard, StatGrid } from './list-layout'
+import { ListHeader, ListHero, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -226,87 +226,90 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
   return (
     <div className="space-y-4">
-      <ListHeader
-        title="Faktury sprzedaży"
-        subtitle="Wystawione w aplikacji i pobrane z KSeF"
-        actions={
-          <>
-          {selected.size > 0 && (
-            <Button variant="secondary" size="sm" onClick={sendSelected} disabled={sending}>
-              {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
-              Wyślij do KSeF ({selected.size})
-            </Button>
-          )}
-          {recurringOn && (
+      <ListHero>
+        <ListHeader
+          title="Faktury sprzedaży"
+          icon={FileText}
+          subtitle="Wystawione w aplikacji i pobrane z KSeF"
+          actions={
+            <>
+            {selected.size > 0 && (
+              <Button variant="secondary" size="sm" onClick={sendSelected} disabled={sending}>
+                {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
+                Wyślij do KSeF ({selected.size})
+              </Button>
+            )}
+            {recurringOn && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/invoices/recurring">
+                  <Repeat className="mr-2 h-4 w-4" /> Cykliczne
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" size="sm" asChild>
-              <Link href="/invoices/recurring">
-                <Repeat className="mr-2 h-4 w-4" /> Cykliczne
+              <Link href="/invoices/bank">
+                <Landmark className="mr-2 h-4 w-4" /> Wyciąg bankowy
               </Link>
             </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/invoices/vat">
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> VAT i JPK
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/settings/invoices">
+                <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
+              </Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link href="/invoices/new">
+                <Plus className="mr-2 h-4 w-4" /> Nowa faktura
+              </Link>
+            </Button>
+                    </>
+          }
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthPicker value={month} onChange={setMonth} />
+          <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+          {projectsOn && (
+            <FilterToggle value={noProject} onChange={setNoProject}>
+              Bez projektu
+            </FilterToggle>
           )}
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/invoices/bank">
-              <Landmark className="mr-2 h-4 w-4" /> Wyciąg bankowy
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/invoices/vat">
-              <FileSpreadsheet className="mr-2 h-4 w-4" /> VAT i JPK
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/settings/invoices">
-              <Settings className="mr-2 h-4 w-4" /> Ustawienia faktur
-            </Link>
-          </Button>
-          <Button size="sm" asChild>
-            <Link href="/invoices/new">
-              <Plus className="mr-2 h-4 w-4" /> Nowa faktura
-            </Link>
-          </Button>
-                  </>
-        }
-      />
+        </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <MonthPicker value={month} onChange={setMonth} />
-        <UnpaidToggle value={unpaid} onChange={setUnpaid} />
-        {projectsOn && (
-          <FilterToggle value={noProject} onChange={setNoProject}>
-            Bez projektu
-          </FilterToggle>
-        )}
-      </div>
+        <CollapsibleStats
+          storageKey="sales"
+          summary={`${stats.count} faktur${cash.count ? ' + kasa' : ''} · ${money(stats.net + cash.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
+        >
+          <StatGrid>
+            <StatCard
+              label="Faktury"
+              value={String(stats.count)}
+              hint={[stats.drafts ? `+ ${stats.drafts} szkic(e)` : null, cash.count ? `kasa: ${cash.receipts ? `${cash.receipts} paragonów` : `${cash.count} raport(y)`}` : null].filter(Boolean).join(' · ') || undefined}
+            />
+            <StatCard
+              label="Sprzedaż netto"
+              value={money(Math.round((stats.net + cash.net) * 100) / 100, 'PLN')}
+              hint={cash.count ? `w tym z kasy ${money(cash.net, 'PLN')}` : `brutto ${money(stats.gross, 'PLN')}`}
+            />
+            <StatCard label="VAT należny" value={money(Math.round((stats.vat + cash.vat) * 100) / 100, 'PLN')} hint={cash.count ? `w tym z kasy ${money(cash.vat, 'PLN')}` : undefined} />
+            <StatCard
+              label="Do zapłaty"
+              value={money(stats.due, 'PLN')}
+              hint={stats.overdueCount ? `po terminie: ${money(stats.overdue, 'PLN')} (${stats.overdueCount})` : 'nic po terminie'}
+              danger={stats.overdueCount > 0}
+            />
+          </StatGrid>
+          {stats.foreign > 0 && (
+            <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
+          )}
+        </CollapsibleStats>
 
-      <CollapsibleStats
-        storageKey="sales"
-        summary={`${stats.count} faktur${cash.count ? ' + kasa' : ''} · ${money(stats.net + cash.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
-      >
-        <StatGrid>
-          <StatCard
-            label="Faktury"
-            value={String(stats.count)}
-            hint={[stats.drafts ? `+ ${stats.drafts} szkic(e)` : null, cash.count ? `kasa: ${cash.receipts ? `${cash.receipts} paragonów` : `${cash.count} raport(y)`}` : null].filter(Boolean).join(' · ') || undefined}
-          />
-          <StatCard
-            label="Sprzedaż netto"
-            value={money(Math.round((stats.net + cash.net) * 100) / 100, 'PLN')}
-            hint={cash.count ? `w tym z kasy ${money(cash.net, 'PLN')}` : `brutto ${money(stats.gross, 'PLN')}`}
-          />
-          <StatCard label="VAT należny" value={money(Math.round((stats.vat + cash.vat) * 100) / 100, 'PLN')} hint={cash.count ? `w tym z kasy ${money(cash.vat, 'PLN')}` : undefined} />
-          <StatCard
-            label="Do zapłaty"
-            value={money(stats.due, 'PLN')}
-            hint={stats.overdueCount ? `po terminie: ${money(stats.overdue, 'PLN')} (${stats.overdueCount})` : 'nic po terminie'}
-            danger={stats.overdueCount > 0}
-          />
-        </StatGrid>
-        {stats.foreign > 0 && (
-          <p className="text-xs text-muted-foreground">Sumy obejmują faktury w PLN. Faktury w innych walutach: {stats.foreign}.</p>
-        )}
-      </CollapsibleStats>
-
-      <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />
+        <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />
+      </ListHero>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />

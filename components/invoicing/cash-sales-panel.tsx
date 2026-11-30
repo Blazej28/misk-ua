@@ -210,7 +210,7 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
   if (hidden) return null
 
   return (
-    <section id="sprzedaz-z-kasy" className="space-y-3 rounded-lg border p-4">
+    <section id="sprzedaz-z-kasy" className="space-y-3 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[14rem] flex-1">
           <h2 className="flex items-center gap-2 text-lg font-semibold">

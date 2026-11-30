@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, Settings2 } from 'lucide-react'
+import { Plus, Download, Loader2, Settings2, FileText, ShoppingCart } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -18,7 +18,7 @@ import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
 import { InvoiceTable } from './invoice-table'
 import { CollapsibleStats } from '@/components/invoicing/collapsible-stats'
-import { ListHeader, StatCard, StatGrid } from '@/components/invoicing/list-layout'
+import { ListHeader, ListHero, StatCard, StatGrid } from '@/components/invoicing/list-layout'
 import { Input } from '@/components/ui/input'
 
 const plnFmt = (n: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
@@ -543,115 +543,118 @@ export function InvoiceListView({
 
   return (
     <div className="space-y-4">
-      {fixedSubjectType ? (
-        <ListHeader
-          title={title}
-          subtitle={subtitle}
-          actions={
-            <>
-              {fixedSubjectType === 'Subject2' && (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/invoices/cost">
-                    <Plus className="mr-2 h-4 w-4" /> Dodaj fakturę kosztową
+      <HeroWrap on={!!fixedSubjectType}>
+        {fixedSubjectType ? (
+          <ListHeader
+            title={title}
+            subtitle={subtitle}
+            icon={fixedSubjectType === 'Subject2' ? ShoppingCart : FileText}
+            actions={
+              <>
+                {fixedSubjectType === 'Subject2' && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href="/invoices/cost">
+                      <Plus className="mr-2 h-4 w-4" /> Dodaj fakturę kosztową
+                    </Link>
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
+                  <Download className="mr-2 h-4 w-4" /> Eksportuj CSV
+                </Button>
+                <Button size="sm" onClick={() => setImportModalOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Importuj z KSeF
+                </Button>
+              </>
+            }
+          />
+        ) : (
+          <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h1 className="text-3xl font-bold">{title}</h1>
+              <p className="text-muted-foreground">{subtitle}</p>
+            </div>
+            <div className="flex gap-2 w-full md:w-auto">
+              <Button onClick={() => setImportModalOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Importuj z KSeF
+              </Button>
+              <Button variant="outline" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
+                <Download className="mr-2 h-4 w-4" />
+                Eksportuj CSV
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Pasek miesięcy — w tym samym miejscu co w Sprzedaży (zaraz pod tytułem) */}
+        {fixedSubjectType && (
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthPicker value={month} onChange={setMonth} />
+            <UnpaidToggle value={unpaid} onChange={setUnpaid} />
+            {withCategories && (
+              <FilterToggle
+                value={refundOnly}
+                onChange={setRefundOnly}
+                tone="rose"
+                title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
+              >
+                Do zwrotu (karta)
+              </FilterToggle>
+            )}
+            {withCategories && (
+              <>
+                <SearchableSelect
+                  options={[
+                    { value: 'all', label: 'Wszystkie kategorie' },
+                    { value: 'none', label: 'Bez kategorii', muted: true },
+                    ...dictOptions(categories, null, true),
+                  ]}
+                  value={category}
+                  onChange={v => setCategory(v)}
+                  searchPlaceholder="Szukaj kategorii…"
+                  className="w-[14rem]"
+                  aria-label="Filtr kategorii"
+                />
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/settings/program#kategorie">
+                    <Settings2 className="mr-1 h-4 w-4" /> Kategorie
                   </Link>
                 </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
-                <Download className="mr-2 h-4 w-4" /> Eksportuj CSV
-              </Button>
-              <Button size="sm" onClick={() => setImportModalOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Importuj z KSeF
-              </Button>
-            </>
-          }
-        />
-      ) : (
-        <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">{title}</h1>
-            <p className="text-muted-foreground">{subtitle}</p>
+              </>
+            )}
           </div>
-          <div className="flex gap-2 w-full md:w-auto">
-            <Button onClick={() => setImportModalOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Importuj z KSeF
-            </Button>
-            <Button variant="outline" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
-              <Download className="mr-2 h-4 w-4" />
-              Eksportuj CSV
-            </Button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* Pasek miesięcy — w tym samym miejscu co w Sprzedaży (zaraz pod tytułem) */}
-      {fixedSubjectType && (
-        <div className="flex flex-wrap items-center gap-2">
-          <MonthPicker value={month} onChange={setMonth} />
-          <UnpaidToggle value={unpaid} onChange={setUnpaid} />
-          {withCategories && (
-            <FilterToggle
-              value={refundOnly}
-              onChange={setRefundOnly}
-              tone="rose"
-              title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
-            >
-              Do zwrotu (karta)
-            </FilterToggle>
-          )}
-          {withCategories && (
-            <>
-              <SearchableSelect
-                options={[
-                  { value: 'all', label: 'Wszystkie kategorie' },
-                  { value: 'none', label: 'Bez kategorii', muted: true },
-                  ...dictOptions(categories, null, true),
-                ]}
-                value={category}
-                onChange={v => setCategory(v)}
-                searchPlaceholder="Szukaj kategorii…"
-                className="w-[14rem]"
-                aria-label="Filtr kategorii"
+        {/* Summary Cards */}
+        {fixedSubjectType ? (
+          <CollapsibleStats
+            storageKey={fixedSubjectType}
+            summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalNet)} netto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
+          >
+            <StatGrid>
+              <StatCard
+                label="Faktury"
+                value={String(summary.totalCount)}
+                hint={summary.photoCount ? `w tym ze zdjęć: ${summary.photoCount}` : undefined}
               />
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/settings/program#kategorie">
-                  <Settings2 className="mr-1 h-4 w-4" /> Kategorie
-                </Link>
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      {fixedSubjectType ? (
-        <CollapsibleStats
-          storageKey={fixedSubjectType}
-          summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalNet)} netto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
-        >
-          <StatGrid>
-            <StatCard
-              label="Faktury"
-              value={String(summary.totalCount)}
-              hint={summary.photoCount ? `w tym ze zdjęć: ${summary.photoCount}` : undefined}
-            />
-            <StatCard
-              label={fixedSubjectType === 'Subject2' ? 'Zakupy netto' : 'Sprzedaż netto'}
-              value={plnFmt(summary.totalNet)}
-              hint={`brutto ${plnFmt(summary.totalGross)}`}
-            />
-            <StatCard label={fixedSubjectType === 'Subject2' ? 'VAT naliczony' : 'VAT należny'} value={plnFmt(summary.totalVat)} />
-            <StatCard label="Do zapłaty" value={plnFmt(summary.totalUnpaid ?? 0)} />
-          </StatGrid>
-        </CollapsibleStats>
-      ) : (
-        <InvoiceSummaryCards
-          totalCount={summary.totalCount}
-          totalSales={summary.totalSales}
-          totalPurchases={summary.totalPurchases}
-          totalVat={summary.totalVat}
-        />
-      )}
+              <StatCard
+                label={fixedSubjectType === 'Subject2' ? 'Zakupy netto' : 'Sprzedaż netto'}
+                value={plnFmt(summary.totalNet)}
+                hint={`brutto ${plnFmt(summary.totalGross)}`}
+              />
+              <StatCard label={fixedSubjectType === 'Subject2' ? 'VAT naliczony' : 'VAT należny'} value={plnFmt(summary.totalVat)} />
+              <StatCard label="Do zapłaty" value={plnFmt(summary.totalUnpaid ?? 0)} />
+            </StatGrid>
+          </CollapsibleStats>
+        ) : (
+          <InvoiceSummaryCards
+            totalCount={summary.totalCount}
+            totalSales={summary.totalSales}
+            totalPurchases={summary.totalPurchases}
+            totalVat={summary.totalVat}
+          />
+        )}
+      </HeroWrap>
 
       {/* Filters */}
       {fixedSubjectType ? (
@@ -795,4 +798,9 @@ export function InvoiceListView({
       />
     </div>
   )
+}
+
+/** Na listach z ustalonym typem (Sprzedaż/Zakupy) nagłówek i statystyki w wyróżnionej sekcji. */
+function HeroWrap({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <ListHero>{children}</ListHero> : <>{children}</>
 }
