@@ -44,11 +44,11 @@ export function AccountTypeSwitcher() {
       <div role="tablist" aria-label="Rodzaj konta" className="flex items-center gap-0.5 rounded-xl border border-border/70 bg-muted/50 p-0.5">
         <button type="button" role="tab" aria-selected={!personal} onClick={goCompany} title="Konto firmowe"
           className={cn(btn, !personal ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-          <Building2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">Firma</span>
+          <Building2 className="h-3.5 w-3.5" /><span className="hidden xl:inline">Firma</span>
         </button>
         <button type="button" role="tab" aria-selected={personal} onClick={goPersonal} title={account ? 'Konto prywatne' : 'Załóż konto prywatne'}
           className={cn(btn, personal ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-          <UserRound className="h-3.5 w-3.5" /><span className="hidden sm:inline">Prywatne</span>
+          <UserRound className="h-3.5 w-3.5" /><span className="hidden xl:inline">Prywatne</span>
           {!account && <span className="rounded bg-primary/15 px-1 text-[9px] font-semibold uppercase text-primary">nowe</span>}
         </button>
       </div>

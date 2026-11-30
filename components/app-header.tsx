@@ -52,7 +52,7 @@ export function AppHeader() {
     .toUpperCase()
   
   return (
-    <header className="sticky top-0 z-40 flex h-14 items-center gap-1 border-b border-border/70 bg-background/75 px-2.5 md:h-16 md:gap-2 md:px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
+    <header className="sticky top-0 z-40 flex h-14 min-w-0 items-center gap-1 border-b border-border/70 bg-background/75 px-2.5 md:h-16 md:gap-2 md:px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
       {/* Na telefonie menu jest w dolnym pasku („Więcej”); konto prywatne ma własne menu boczne */}
       <SidebarTrigger className={cn('-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground', !personal && 'max-md:hidden')} />
       {/* W zainstalowanej aplikacji nie ma paska przeglądarki, więc własne „Wstecz” */}
@@ -72,11 +72,11 @@ export function AppHeader() {
       <div className="flex-1 max-md:hidden" />
       
       {/* Search (na koncie prywatnym nie ma czego szukać w danych firmy) */}
-      <div className={`relative mr-2 hidden ${personal ? '' : 'md:block'}`}>
+      <div className={`relative mr-2 hidden min-w-0 max-w-72 flex-1 ${personal ? '' : 'lg:block'}`}>
         <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           placeholder="Szukaj..."
-          className="h-10 w-72 rounded-xl border-border/80 bg-muted/60 pl-10 pr-14 shadow-none transition-all focus-visible:w-80 focus-visible:bg-card"
+          className="h-10 w-full rounded-xl border-border/80 bg-muted/60 pl-10 pr-14 shadow-none transition-all focus-visible:bg-card"
         />
         <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-muted-foreground shadow-[0_1px_0_oklch(0.25_0.05_262/0.08)]">
           Ctrl K
@@ -91,18 +91,18 @@ export function AppHeader() {
       )}
 
       {/* Język programu i motyw (na telefonie w menu pod avatarem) */}
-      <LanguageSwitcher className="max-md:hidden" />
-      <div className="max-md:hidden"><ThemeToggle /></div>
+      <LanguageSwitcher className="max-lg:hidden" />
+      <div className="max-lg:hidden"><ThemeToggle /></div>
       
       {/* Settings Button */}
-      <Link href="/settings" className="hidden sm:block">
+      <Link href="/settings" className="hidden lg:block">
         <Button variant="ghost" size="icon" title="Ustawienia" className="rounded-xl text-muted-foreground hover:text-foreground">
           <Settings className="h-[18px] w-[18px]" />
         </Button>
       </Link>
       
       {/* Wiadomości: czerwona kropka z liczbą nowych */}
-      {!personal && <div className="max-md:hidden"><MessagesIndicator /></div>}
+      {!personal && <div className="max-lg:hidden"><MessagesIndicator /></div>}
 
       {/* Notifications */}
       {!personal && <NotificationsBell />}
@@ -134,7 +134,7 @@ export function AppHeader() {
           </DropdownMenuItem>
           {/* Telefon: język i motyw tutaj, żeby górny pasek się mieścił */}
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="md:hidden">
+            <DropdownMenuSubTrigger className="lg:hidden">
               <Languages className="h-4 w-4 mr-2" />
               Język: <span className="ml-1 font-semibold" data-no-i18n>{UI_LANGUAGES.find(l => l.code === lang)?.short}</span>
             </DropdownMenuSubTrigger>
@@ -148,7 +148,7 @@ export function AppHeader() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="md:hidden">
+            <DropdownMenuSubTrigger className="lg:hidden">
               {theme === 'dark' ? <Moon className="h-4 w-4 mr-2" /> : <Sun className="h-4 w-4 mr-2" />}
               Motyw
             </DropdownMenuSubTrigger>

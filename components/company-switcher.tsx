@@ -56,7 +56,7 @@ export function CompanySwitcher() {
               title="Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku."
             >
               <ShieldCheck className="h-3 w-3" />
-              <span className="max-md:hidden">Tryb superadmina</span>
+              <span className="hidden xl:inline">Tryb superadmina</span>
             </span>
           )}
           <ChevronDown className="h-3 w-3 text-muted-foreground" />
