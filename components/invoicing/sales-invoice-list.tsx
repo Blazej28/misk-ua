@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
+import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
 import { CollapsibleStats } from './collapsible-stats'
 import { ListHeader, StatCard, StatGrid } from './list-layout'
@@ -272,9 +272,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         <MonthPicker value={month} onChange={setMonth} />
         <UnpaidToggle value={unpaid} onChange={setUnpaid} />
         {projectsOn && (
-          <Button type="button" variant={noProject ? 'default' : 'outline'} size="sm" className="h-9" onClick={() => setNoProject(v => !v)}>
-            {noProject ? 'Pokazuję bez projektu' : 'Pokaż bez projektu'}
-          </Button>
+          <FilterToggle value={noProject} onChange={setNoProject}>
+            Bez projektu
+          </FilterToggle>
         )}
       </div>
 

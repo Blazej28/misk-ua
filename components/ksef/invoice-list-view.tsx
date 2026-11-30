@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
-import { MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
+import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, Settings2 } from 'lucide-react'
 import Link from 'next/link'
@@ -585,16 +585,14 @@ export function InvoiceListView({
           <MonthPicker value={month} onChange={setMonth} />
           <UnpaidToggle value={unpaid} onChange={setUnpaid} />
           {withCategories && (
-            <Button
-              type="button"
-              size="sm"
-              variant={refundOnly ? 'default' : 'outline'}
-              className={`h-9 ${refundOnly ? 'bg-rose-600 hover:bg-rose-700' : 'border-rose-300 text-rose-700 dark:text-rose-400'}`}
+            <FilterToggle
+              value={refundOnly}
+              onChange={setRefundOnly}
+              tone="rose"
               title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
-              onClick={() => setRefundOnly(v => !v)}
             >
-              {refundOnly ? 'Pokazuję do zwrotu' : 'Do zwrotu (karta)'}
-            </Button>
+              Do zwrotu (karta)
+            </FilterToggle>
           )}
           {withCategories && (
             <>

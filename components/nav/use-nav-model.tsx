@@ -1,0 +1,372 @@
+'use client'
+
+// Wspólny model menu: to samo menu boczne (komputer) i dolny pasek + ekran „Więcej” (telefon).
+import Image from 'next/image'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { Suspense, useEffect, useState } from 'react'
+import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban,
+  BarChart3,
+  LayoutDashboard,
+  FileText,
+  FolderOpen,
+  Globe,
+  CalendarDays,
+  ClipboardList,
+  MessageSquare,
+  CheckSquare,
+  Users,
+  Receipt,
+  Archive,
+  History,
+  Settings,
+  HelpCircle,
+  Building2,
+  Link2,
+  Bot,
+  Phone,
+  Calculator,
+  Plug,
+  Shield,
+  Users2,
+  FileDown,
+  Repeat,
+  Landmark,
+  Wallet,
+  FileSpreadsheet,
+  Package,
+  Warehouse,
+  ListChecks,
+  ChevronRight,
+  Mail,
+  Sparkles,
+  type LucideIcon,
+  ClipboardCheck,
+} from 'lucide-react'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarSeparator,
+} from '@/components/ui/sidebar'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import { useAuth } from '@/lib/auth'
+import { useApp } from '@/lib/context'
+import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
+import { ModeSwitcher } from '@/components/mode-switcher'
+import { isPersonalPath } from '@/components/personal/account-type-switcher'
+import { PersonalNav } from '@/components/personal/personal-nav'
+import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { moduleForPath } from '@/lib/modules'
+import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
+import { accountingScope, scopeForPath } from '@/lib/tax-forms'
+import type { ViewArea } from '@/lib/team'
+import { canUseSiMsk } from '@/lib/si-msk/scope'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+
+
+export function useNavModel() {
+  const pathname = usePathname() || ''
+  const { currentUser, viewMode, activeCompany, activeRole } = useApp()
+  const { currentUser: authUser } = useAuth()
+  // Nieprzeczytane wiadomości + dokumenty do mojego podpisu w wybranej firmie (wspólny licznik z nagłówkiem)
+  const messageCounts = useUnreadMessages(activeCompany?.id)
+  useEffect(() => {
+    refreshUnreadMessages()
+  }, [pathname])
+  const messageBadge = messageCounts && messageCounts.unread + messageCounts.to_sign > 0 ? messageCounts.unread + messageCounts.to_sign : null
+
+  const getInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase()
+  }
+  
+  // Check if user has accountant role
+  const isAccountant = activeRole === 'accountant' || activeRole === 'accountant_admin' || activeRole === 'super_admin'
+  // Check if user has admin rights (can manage users and settings)
+  const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
+  
+  // Zakres księgowości wg formy prawnej i opodatkowania wybranej firmy (JDG nie widzi planu kont i CIT, sp. z o.o. – KPiR)
+  const scope = accountingScope(activeCompany)
+  const kpirTitle = !scope.known ? 'KPiR i ewidencja ryczałtu' : scope.ryczalt ? 'Ewidencja przychodów (ryczałt)' : 'KPiR'
+  const scopeVisible = (href: string) => {
+    if (href === '/checklists') return !scope.known || !scope.cit
+    const need = scopeForPath(href)
+    return !need || scope[need]
+  }
+
+  // Menu księgowej: najczęstsze pozycje na górze, reszta w rozwijanych grupach (jak u klienta)
+  type AccountantNavItem = { title: string; icon: LucideIcon; href: string; badge?: number | null }
+  const accountantTopItems: AccountantNavItem[] = [
+    { title: 'Panel księgowej', icon: LayoutDashboard, href: '/' },
+    { title: 'Moi klienci', icon: Building2, href: '/companies' },
+    { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
+    { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
+    { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
+    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+  ]
+  const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
+    {
+      id: 'acc-docs',
+      title: 'Dokumenty',
+      icon: FolderOpen,
+      items: [
+        { title: 'Dokumenty firmy', icon: FolderOpen, href: '/client/documents' },
+        { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
+        { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals' },
+        { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' },
+      ],
+    },
+    {
+      id: 'acc-fin',
+      title: 'Faktury i podatki',
+      icon: FileText,
+      items: [
+        { title: 'Faktury', icon: FileText, href: '/invoices' },
+        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
+        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
+        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
+        { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
+      ],
+    },
+    {
+      id: 'acc-books',
+      title: 'Księgowość',
+      icon: BookOpen,
+      items: [
+        { title: kpirTitle, icon: BookOpen, href: '/ksiegi' },
+        { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
+        { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
+        { title: 'Pełna księgowość: plan kont, dziennik', icon: BookCopy, href: '/ksiegowosc' },
+        { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
+        { title: scope.known && !scope.cit ? 'Sprawozdania i zamknięcie roku' : 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
+      ],
+    },
+    {
+      id: 'acc-com',
+      title: 'Komunikacja',
+      icon: MessageSquare,
+      items: [
+        { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
+        { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
+        { title: 'MiSKA', icon: Sparkles, href: '/si-msk' },
+      ],
+    },
+    {
+      id: 'acc-hr',
+      title: 'Kadry i płace',
+      icon: Users2,
+      items: [
+        { title: 'Kadry', icon: Users2, href: '/hr' },
+        { title: 'Pracownicy', icon: Users, href: '/hr/employees' },
+        { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
+        { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
+        { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
+        { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
+        { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
+        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
+        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
+      ],
+    },
+  ]
+  // Moduły dodatkowe wyłączone w wybranej firmie znikają z menu (Ustawienia programu → Moduły)
+  const moduleAccess = useCompanyAccess(activeCompany?.id)
+  const moduleVisible = (href: string) => {
+    const m = moduleForPath(href)
+    return !m || moduleOn(moduleAccess, m)
+  }
+  const accountantNavGroups = allAccountantNavGroups
+    .map(group => ({ ...group, items: group.items.filter(item => moduleVisible(item.href) && scopeVisible(item.href)) }))
+    .filter(group => group.items.length > 0)
+  // Podświetlamy jedną pozycję: najdłuższy adres pasujący do bieżącej strony (także podstrony)
+  const activeAccountantHref = [...accountantTopItems, ...accountantNavGroups.flatMap(g => g.items)]
+    .map(item => item.href)
+    .filter(href => pathname === href || (href !== '/' && pathname.startsWith(href + '/')))
+    .sort((a, b) => b.length - a.length)[0]
+  const activeAccountantGroupId = accountantNavGroups.find(g => g.items.some(i => i.href === activeAccountantHref))?.id
+
+  // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
+  // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean }
+  type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
+
+  const clientTopItems: ClientNavItem[] = [
+    { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
+    { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
+    // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
+    { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Historia rozmów WhatsApp z MiSKA: każdy członek firmy widzi rozmowy swojej firmy (serwer sprawdza dostęp)
+    { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
+    // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
+    { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
+    // Osoba, która jest też protokolantem innej firmy: wejście do jej panelu protokołów
+    ...(authUser?.protocol_writer ? [{ title: 'Moje protokoły (protokolant)', icon: ClipboardCheck, href: '/protokolant' }] : []),
+  ]
+
+  const allClientNavGroups: ClientNavGroup[] = [
+    {
+      id: 'invoices',
+      title: 'Faktury i sprzedaż',
+      icon: FileText,
+      items: [
+        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
+        { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
+        { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
+        { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
+        // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
+        ...(activeCompany?.demo_kind === 'auto'
+          ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
+          : []),
+        // Protokoły odbioru robót od protokolantów (zatwierdzanie i faktura z protokołu)
+        { title: 'Protokoły od protokolantów', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
+        { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
+        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
+      ],
+    },
+    {
+      id: 'documents',
+      title: 'Dokumenty i księgowość',
+      icon: FolderOpen,
+      items: [
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
+        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'bank' },
+        { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank' },
+        { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
+        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
+      ],
+    },
+    {
+      id: 'company',
+      title: 'Firma',
+      icon: Building2,
+      items: [
+        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
+        { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
+        { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
+        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
+        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
+        { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'finance' },
+        { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'documents' },
+        { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'finance' },
+      ],
+    },
+  ]
+
+  // Pokazujemy tylko to, do czego osoba ma dostęp w wybranej firmie; puste grupy znikają.
+  // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
+  const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
+  const clientNavGroups = allClientNavGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href)),
+    }))
+    .filter(group => group.items.length > 0)
+  const visibleTopItems = clientTopItems.filter(item =>
+    !moduleVisible(item.href)
+      ? false
+      : item.siMsk
+      ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
+      : !item.area || (companyAccess?.view[item.area] ?? false),
+  )
+
+  const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)]
+
+  const managementNavItems = [
+    { 
+      title: 'Użytk. i uprawnienia', 
+      icon: Users, 
+      href: '/users',
+      badge: null,
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Numery telefonów', 
+      icon: Phone, 
+      href: '/settings/phones',
+      badge: null,
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Firmy', 
+      icon: Building2, 
+      href: '/companies',
+      badge: null,
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Integracje', 
+      icon: Plug, 
+      href: '/integrations',
+      badge: null,
+      requiresAdmin: true,
+    },
+    { 
+      title: 'Archiwum', 
+      icon: Archive, 
+      href: '/archive',
+      badge: null,
+    },
+    { 
+      title: 'Historia działań', 
+      icon: History, 
+      href: '/activity',
+      badge: null,
+    },
+    { 
+      title: 'Integracja WhatsApp', 
+      icon: MessageSquare, 
+      href: '/settings/whatsapp',
+      badge: null,
+      requiresAccountant: true,
+    },
+    { 
+      title: 'Ustawienia firmy', 
+      icon: Settings, 
+      href: '/settings',
+      badge: null,
+      requiresAdmin: true,
+    },
+  ].filter(item => {
+    if (item.requiresAdmin && !isAdmin) return false
+    if (item.requiresAccountant && !isAccountant) return false
+    return true
+  })
+  
+  // Podświetlamy tylko jedną pozycję: najdłuższy adres pasujący do bieżącej strony
+  const activeClientHref = clientNavItems
+    .map(item => item.href)
+    .filter(href => pathname === href || pathname.startsWith(href + '/'))
+    .sort((a, b) => b.length - a.length)[0]
+  const activeClientGroupId = clientNavGroups.find(group =>
+    group.items.some(item => item.href === activeClientHref),
+  )?.id
+
+  // Pozycje schowane, bo moduł jest wyłączony w Ustawieniach programu (ekran „Więcej” pokazuje je osobno)
+  const hiddenModuleItems = (viewMode === 'accountant'
+    ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
+    : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
+  ).filter((item, i, arr) => !moduleVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
+
+  return {
+    pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,
+    accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
+    visibleTopItems, clientNavGroups, clientNavItems, activeClientHref, activeClientGroupId,
+    managementNavItems, hiddenModuleItems,
+  }
+}

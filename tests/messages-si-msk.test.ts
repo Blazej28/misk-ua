@@ -161,7 +161,7 @@ describe('migracja 021', () => {
 
 describe('menu: Wiadomości i SI MSK dla każdej roli', () => {
   it('pozycje bez obszaru (widzi je każda rola)', () => {
-    const src = read('components/app-sidebar.tsx')
+    const src = read('components/nav/use-nav-model.tsx')
     expect(src).toMatch(/\{ title: 'Wiadomości', icon: Mail, href: '\/messages', badge: messageBadge \}/)
     expect(src).toContain("href: '/si-msk', siMsk: true")
     expect(fs.existsSync(path.join(root, 'app/(dashboard)/messages/page.tsx'))).toBe(true)
@@ -254,7 +254,7 @@ describe('SI MSK: tylko Właściciel i Księgowa', () => {
     expect(read('app/api/si-msk/feedback/route.ts')).toContain('canUseSiMsk(g.access.role, g.access.isSuperAdmin)')
   })
   it('menu klienta pokazuje SI MSK tylko tym rolom', () => {
-    const src = read('components/app-sidebar.tsx')
+    const src = read('components/nav/use-nav-model.tsx')
     expect(src).toContain("{ title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true }")
     expect(src).toContain('canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)')
   })

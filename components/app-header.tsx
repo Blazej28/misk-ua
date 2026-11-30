@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, LogOut, Settings, ReceiptText } from 'lucide-react'
+import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -9,8 +9,16 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { useTheme } from '@/lib/theme-provider'
+import { useLanguage } from '@/components/language-provider'
+import { UI_LANGUAGES } from '@/lib/i18n/core'
+import { OPEN_MORE_EVENT } from '@/components/nav/mobile-bottom-nav'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { HeaderBackButton } from '@/components/pwa/back-button'
 import { Separator } from '@/components/ui/separator'
@@ -33,6 +41,8 @@ export function AppHeader() {
   const canInvoiceSettings = viewMode === 'client' && !!access?.view.invoices
   const { logout } = useAuth()
   const personal = isPersonalPath(usePathname())
+  const { theme, setTheme } = useTheme()
+  const { lang, setLang } = useLanguage()
   const initials = (currentUser?.name ?? '')
     .split(' ')
     .filter(Boolean)
@@ -42,15 +52,16 @@ export function AppHeader() {
     .toUpperCase()
   
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-border/70 bg-background/75 px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
-      <SidebarTrigger className="-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground" />
+    <header className="sticky top-0 z-40 flex h-14 items-center gap-1 border-b border-border/70 bg-background/75 px-2.5 md:h-16 md:gap-2 md:px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
+      {/* Na telefonie menu jest w dolnym pasku („Więcej”); konto prywatne ma własne menu boczne */}
+      <SidebarTrigger className={cn('-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground', !personal && 'max-md:hidden')} />
       {/* W zainstalowanej aplikacji nie ma paska przeglądarki, więc własne „Wstecz” */}
       <HeaderBackButton />
       
-      <Separator orientation="vertical" className="mx-1 h-6 bg-border/80" />
+      <Separator orientation="vertical" className="mx-1 h-6 bg-border/80 max-md:hidden" />
       
       {/* Konto firmowe / prywatne (rozliczanie własnych podatków) */}
-      <AccountTypeSwitcher />
+      <div className="max-md:hidden"><AccountTypeSwitcher /></div>
 
       {personal ? (
         <span className="hidden truncate px-1 text-sm font-medium text-muted-foreground sm:inline">Moje podatki</span>
@@ -58,7 +69,7 @@ export function AppHeader() {
         <CompanySwitcher />
       )}
       
-      <div className="flex-1" />
+      <div className="flex-1 max-md:hidden" />
       
       {/* Search (na koncie prywatnym nie ma czego szukać w danych firmy) */}
       <div className={`relative mr-2 hidden ${personal ? '' : 'md:block'}`}>
@@ -72,11 +83,16 @@ export function AppHeader() {
         </kbd>
       </div>
       
-      {/* Język programu */}
-      <LanguageSwitcher />
+      {/* Telefon: lupa otwiera „Więcej” z wyszukiwarką menu */}
+      {!personal && (
+        <Button variant="ghost" size="icon" title="Szukaj" onClick={() => window.dispatchEvent(new Event(OPEN_MORE_EVENT))} className="h-10 w-10 rounded-xl text-muted-foreground md:hidden">
+          <Search className="h-5 w-5" />
+        </Button>
+      )}
 
-      {/* Theme Toggle */}
-      <ThemeToggle />
+      {/* Język programu i motyw (na telefonie w menu pod avatarem) */}
+      <LanguageSwitcher className="max-md:hidden" />
+      <div className="max-md:hidden"><ThemeToggle /></div>
       
       {/* Settings Button */}
       <Link href="/settings" className="hidden sm:block">
@@ -86,7 +102,7 @@ export function AppHeader() {
       </Link>
       
       {/* Wiadomości: czerwona kropka z liczbą nowych */}
-      {!personal && <MessagesIndicator />}
+      {!personal && <div className="max-md:hidden"><MessagesIndicator /></div>}
 
       {/* Notifications */}
       {!personal && <NotificationsBell />}
@@ -94,7 +110,7 @@ export function AppHeader() {
       {/* User Menu */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="ml-1 h-10 gap-2 rounded-xl pl-1 pr-2.5" title={currentUser.name}>
+          <Button variant="ghost" className="ml-0.5 h-10 gap-2 rounded-xl px-1 md:ml-1 md:pl-1 md:pr-2.5" title={currentUser.name}>
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[linear-gradient(140deg,oklch(0.74_0.14_166),oklch(0.45_0.12_240))] text-[12px] font-semibold text-white shadow-[0_4px_12px_-4px_oklch(0.55_0.13_200/0.6)] ring-2 ring-background">
               {initials}
             </span>
@@ -116,6 +132,32 @@ export function AppHeader() {
               Ustawienia
             </Link>
           </DropdownMenuItem>
+          {/* Telefon: język i motyw tutaj, żeby górny pasek się mieścił */}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="md:hidden">
+              <Languages className="h-4 w-4 mr-2" />
+              Język: <span className="ml-1 font-semibold" data-no-i18n>{UI_LANGUAGES.find(l => l.code === lang)?.short}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {UI_LANGUAGES.map(l => (
+                <DropdownMenuItem key={l.code} onClick={() => setLang(l.code)} className="cursor-pointer">
+                  <span className="flex-1" data-no-i18n>{l.label}</span>
+                  {l.code === lang && <Check className="h-4 w-4" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="md:hidden">
+              {theme === 'dark' ? <Moon className="h-4 w-4 mr-2" /> : <Sun className="h-4 w-4 mr-2" />}
+              Motyw
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onClick={() => setTheme('light')} className="cursor-pointer"><Sun className="h-4 w-4 mr-2" />Jasny{theme === 'light' && <Check className="ml-auto h-4 w-4" />}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('dark')} className="cursor-pointer"><Moon className="h-4 w-4 mr-2" />Ciemny{theme === 'dark' && <Check className="ml-auto h-4 w-4" />}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTheme('system')} className="cursor-pointer"><Monitor className="h-4 w-4 mr-2" />Systemowy{theme === 'system' && <Check className="ml-auto h-4 w-4" />}</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           {canInvoiceSettings && !personal && (
           <DropdownMenuItem asChild className="cursor-pointer">
             <Link href="/settings/invoices">

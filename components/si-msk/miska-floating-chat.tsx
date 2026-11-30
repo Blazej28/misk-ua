@@ -195,7 +195,7 @@ export function MiskaFloatingChat() {
           onClick={() => setOpen(true)}
           aria-label="Otwórz czat z MiSKĄ"
           title="Zapytaj MiSKĘ"
-          className="fixed bottom-4 right-4 z-40 h-16 w-16 rounded-full bg-gradient-to-br from-primary to-emerald-500 p-[3px] shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
+          className="fixed bottom-4 right-4 z-40 h-16 w-16 max-md:hidden rounded-full bg-gradient-to-br from-primary to-emerald-500 p-[3px] shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
         >
           <span className="relative block h-full w-full overflow-hidden rounded-full bg-white">
             <Image src="/images/miska-avatar.png" alt="" fill sizes="64px" className="object-cover" />

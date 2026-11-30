@@ -45,9 +45,9 @@ export function CompanySwitcher() {
   return (
     <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 h-9 rounded-xl px-2.5 hover:bg-muted">
+        <Button variant="ghost" size="sm" className="h-10 min-w-0 gap-2 rounded-xl px-2 hover:bg-muted max-md:flex-1 max-md:shrink max-md:justify-start max-md:bg-muted/60 md:h-9 md:px-2.5">
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary dark:bg-primary/20"><Building2 className="h-3.5 w-3.5" /></span>
-          <span className="font-medium max-w-[120px] truncate">
+          <span className="min-w-0 truncate font-medium max-md:flex-1 max-md:text-left md:max-w-[120px]">
             {activeCompany ? activeCompany.name : 'Wybierz firmę'}
           </span>
           {activeCompany?.superadmin_access && (
@@ -56,7 +56,7 @@ export function CompanySwitcher() {
               title="Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku."
             >
               <ShieldCheck className="h-3 w-3" />
-              Tryb superadmina
+              <span className="max-md:hidden">Tryb superadmina</span>
             </span>
           )}
           <ChevronDown className="h-3 w-3 text-muted-foreground" />

@@ -14,7 +14,7 @@ describe('SI MSK: wiedza o aplikacji i dane księgowe', () => {
   })
 
   it('przewodnik wymienia każdą pozycję menu księgowości z paska bocznego', () => {
-    const sidebar = readFileSync('components/app-sidebar.tsx', 'utf8')
+    const sidebar = readFileSync('components/nav/use-nav-model.tsx', 'utf8')
     const hrefs = [...sidebar.matchAll(/href: '(\/(?:ksiegi|ksiegowosc|pit-roczne|kalendarz|hr\/deklaracje|invoices\/vat)[^']*)'/g)].map(m => m[1])
     expect(hrefs.length).toBeGreaterThan(5)
     for (const h of hrefs) expect(APP_GUIDE).toContain(`(${h}`)

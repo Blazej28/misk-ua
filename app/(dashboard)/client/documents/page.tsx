@@ -55,6 +55,7 @@ import {
   CheckCircle2,
   Calculator,
   Trash2,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -283,6 +284,8 @@ export default function ClientDocumentsPage() {
   const [canFinance, setCanFinance] = useState(false)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
+  const [showFilters, setShowFilters] = useState(false)
+  const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
   const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
   const [docKind, setDocKind] = useState<string>('invoice')
   const [meta, setMeta] = useState(EMPTY_META)
@@ -296,6 +299,12 @@ export default function ClientDocumentsPage() {
       // Clean URL
       window.history.replaceState({}, '', '/client/documents')
     }
+  }, [])
+  // „+ Dodaj” w dolnym pasku telefonu, gdy ta strona jest już otwarta
+  useEffect(() => {
+    const open = () => setShowUploadModal(true)
+    window.addEventListener('documents:upload', open)
+    return () => window.removeEventListener('documents:upload', open)
   }, [])
 
   // Pobierz dokumenty z bazy danych
@@ -738,7 +747,8 @@ export default function ClientDocumentsPage() {
           </p>
         </div>
         
-        <Button onClick={() => setShowUploadModal(true)}>
+        {/* Na telefonie dodawanie jest pod „+” w dolnym pasku */}
+        <Button onClick={() => setShowUploadModal(true)} className="max-md:hidden">
           <Upload className="h-4 w-4 mr-2" />
           Dodaj dokument
         </Button>
@@ -808,7 +818,7 @@ export default function ClientDocumentsPage() {
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex flex-row gap-2 md:gap-4">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -818,10 +828,15 @@ export default function ClientDocumentsPage() {
                   className="pl-10"
                 />
               </div>
+              {/* Telefon: filtry schowane pod jednym przyciskiem */}
+              <Button type="button" variant="outline" className="shrink-0 gap-1.5 md:hidden" onClick={() => setShowFilters(v => !v)} aria-expanded={showFilters}>
+                <SlidersHorizontal className="h-4 w-4" />
+                Filtry{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </Button>
             </div>
             
             {/* Active Filters */}
-            <div className="flex flex-col md:flex-row gap-3 flex-wrap">
+            <div className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-row md:flex-wrap md:gap-3 [&>*]:min-w-0`}>
               <select 
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}

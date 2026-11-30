@@ -170,27 +170,29 @@ export default function SiMskPage() {
       </div>
 
       {status && (
-        <Card className="bg-muted/40">
-          <CardContent className="flex gap-3 py-3 text-xs text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            <div>
-              <div>
-                MiSKA widzi tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz.
-              </div>
-              <div className="mt-0.5">
-                Pozostało dziś: {status.remaining} z {status.limit} pytań. Ważne decyzje podatkowe potwierdź z księgową.
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        // Jedna linia zamiast ramki z tekstem; pełny opis zakresu po dotknięciu
+        <details className="group rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span className="min-w-0 flex-1 truncate">
+              Tylko dane Twojej roli · dziś {status.remaining}/{status.limit} pytań
+            </span>
+            <span className="shrink-0 font-medium text-primary group-open:hidden">Szczegóły</span>
+            <span className="hidden shrink-0 font-medium text-primary group-open:inline">Zwiń</span>
+          </summary>
+          <div className="mt-2 space-y-1 pl-6">
+            <p>MiSKA widzi: {status.sections.join(', ').toLowerCase()}.</p>
+            <p>Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz. Ważne decyzje podatkowe potwierdź z księgową.</p>
+          </div>
+        </details>
       )}
 
       <Card>
         <CardContent className="space-y-4 py-4">
           {messages.length === 0 ? (
-            <div className="py-6 text-center">
-              <p className="mb-4 text-sm text-muted-foreground">Zadaj pytanie albo wybierz przykład:</p>
-              <div className="flex flex-wrap justify-center gap-2">
+            <div className="py-1 sm:py-4 sm:text-center">
+              <p className="mb-2 text-xs font-medium text-muted-foreground sm:mb-3 sm:text-sm">Na przykład:</p>
+              <div className="flex flex-wrap gap-2 sm:justify-center">
                 {SUGGESTIONS.map(s => (
                   <Button key={s} variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" onClick={() => ask(s)} disabled={busy || status?.enabled === false}>
                     {s}

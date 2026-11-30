@@ -14,6 +14,7 @@ import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
 import { BrandColorApplier } from '@/components/brand/brand-color-applier'
 import { usePathname } from 'next/navigation'
+import { MobileBottomNav } from '@/components/nav/mobile-bottom-nav'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
@@ -92,12 +93,13 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <div className="contents print:hidden">
             <AppHeader />
           </div>
-          <main className="flex-1 overflow-auto p-4 lg:px-8 lg:py-6 dashboard-main">
+          <main className="flex-1 overflow-auto p-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-6 dashboard-main">
             <BrandColorApplier />
             <DemoBanner />
             <ModuleGate>{children}</ModuleGate>
           </main>
         </SidebarInset>
+        <MobileBottomNav />
       </SidebarProvider>
       <MiskaFloatingChat />
     </AppProvider>
