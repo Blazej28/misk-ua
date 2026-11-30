@@ -1104,6 +1104,7 @@ function WorkerDialog({
           <div className="sm:col-span-2">
             {field("address", "Miejsce zamieszkania")}
           </div>
+          {field("phone", "Telefon (WhatsApp)", { type: "tel" })}
           {field("father_name", "Imię ojca")}
           {field("mother_name", "Imię matki")}
           {field("position", "Stanowisko (na liście obecności)")}

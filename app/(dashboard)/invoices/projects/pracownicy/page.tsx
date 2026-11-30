@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/components/invoicing/api'
 import { SiteJournal } from '@/components/site-workers/site-journal'
 import { WORKER_KIND_LABEL, type WorkerKind } from '@/lib/site-workers/core'
+import type { WorkerSource } from '@/app/api/site-workers/sources/route'
 
 interface WorkerRow {
   id: string
@@ -338,6 +339,30 @@ function WorkerDialog({
   const [note, setNote] = useState('')
   const [project, setProject] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sources, setSources] = useState<WorkerSource[] | null>(null)
+  const [source, setSource] = useState<WorkerSource | null>(null)
+  const [query, setQuery] = useState('')
+  const [manual, setManual] = useState(false)
+  useEffect(() => {
+    if (!isNew) return
+    setSource(null)
+    setQuery('')
+    setManual(false)
+    api<{ sources: WorkerSource[] }>(`/api/site-workers/sources?company_id=${companyId}`)
+      .then(r => setSources(r.sources))
+      .catch(() => setSources([]))
+  }, [isNew, companyId])
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return (sources ?? []).filter(x => !q || x.name.toLowerCase().includes(q) || (x.hint ?? '').toLowerCase().includes(q)).slice(0, 30)
+  }, [sources, query])
+  const pick = (x: WorkerSource) => {
+    setSource(x)
+    setName(x.name)
+    setPhone(x.phone ?? '')
+    setKind(x.kind)
+    setRate(x.hourly_rate !== null ? String(x.hourly_rate) : '')
+  }
   useEffect(() => {
     setName(w?.name ?? '')
     setPhone(w?.phone ?? '')
@@ -352,7 +377,10 @@ function WorkerDialog({
     try {
       const body = { company_id: companyId, name, phone, kind, hourly_rate: rate, note }
       if (isNew) {
-        const r = await api<{ worker: WorkerRow }>('/api/site-workers', { method: 'POST', body: JSON.stringify({ ...body, project_id: project || null }) })
+        const r = await api<{ worker: WorkerRow }>('/api/site-workers', {
+          method: 'POST',
+          body: JSON.stringify({ ...body, project_id: project || null, ...(source ? { source: source.source, employee_id: source.id } : {}) }),
+        })
         toast.success('Dodano pracownika')
         onSaved(r.worker)
       } else if (w) {
@@ -393,6 +421,51 @@ function WorkerDialog({
             save()
           }}
         >
+          {isNew && !manual && !source && (
+            <div className="space-y-2">
+              <Label htmlFor="w-search">Wybierz z bazy (Kadry, pracownicy, kontrahenci)</Label>
+              <Input id="w-search" placeholder="Szukaj po nazwisku albo nazwie firmy" value={query} onChange={e => setQuery(e.target.value)} autoFocus />
+              {sources === null ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
+                </p>
+              ) : matches.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{sources.length ? 'Nikogo nie znaleziono.' : 'W bazie firmy nie ma jeszcze osób do wyboru.'}</p>
+              ) : (
+                <ul className="max-h-60 divide-y overflow-y-auto rounded-md border text-sm">
+                  {matches.map(x => (
+                    <li key={`${x.source}:${x.id}`}>
+                      <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50" onClick={() => pick(x)}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{x.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {WORKER_KIND_LABEL[x.kind]} · {x.hint}
+                          </span>
+                        </span>
+                        <span className="whitespace-nowrap text-xs text-muted-foreground">{x.phone ? prettyPhone(x.phone) : 'brak numeru'}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button type="button" variant="link" className="h-auto p-0" onClick={() => setManual(true)}>
+                Nie ma w bazie? Dodaj ręcznie (np. pracownik zewnętrzny)
+              </Button>
+            </div>
+          )}
+          {isNew && source && (
+            <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+              <span>
+                Z bazy: <b>{source.name}</b>
+                {!source.phone && <span className="block text-xs text-muted-foreground">Brak numeru w bazie – wpisz go raz, zapiszę go też w bazie.</span>}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSource(null)}>
+                Zmień
+              </Button>
+            </div>
+          )}
+          {(!isNew || manual || source) && (
+          <>
           <div className="space-y-1">
             <Label htmlFor="w-name">Imię i nazwisko albo nazwa firmy</Label>
             <Input id="w-name" value={name} onChange={e => setName(e.target.value)} required />
@@ -433,13 +506,15 @@ function WorkerDialog({
             <Label htmlFor="w-note">Notatka</Label>
             <Input id="w-note" value={note} onChange={e => setNote(e.target.value)} />
           </div>
+          </>
+          )}
           <DialogFooter className="gap-2">
             {w && (
               <Button type="button" variant="ghost" disabled={busy} onClick={deactivate}>
                 <UserX className="mr-2 h-4 w-4" /> Usuń z listy
               </Button>
             )}
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || (isNew && !manual && !source)}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
             </Button>
           </DialogFooter>

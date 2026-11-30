@@ -139,6 +139,7 @@ export function useNavModel() {
       items: [
         { title: 'Faktury', icon: FileText, href: '/invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
+        { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },

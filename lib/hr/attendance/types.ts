@@ -12,6 +12,8 @@ export interface Worker {
   father_name: string | null
   mother_name: string | null
   address: string | null
+  /** Telefon (WhatsApp); kolumna z migracji 100 */
+  phone?: string | null
   position: string | null
   contract_type: ContractType
   contract_number: string | null

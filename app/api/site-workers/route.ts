@@ -43,6 +43,11 @@ export async function POST(request: NextRequest) {
     const dup = /uq_site_workers_company_phone|duplicate key/i.test(error.message)
     return NextResponse.json({ error: dup ? 'Ten numer jest już na liście pracowników tej firmy' : siteDbError(error.message) }, { status: dup ? 409 : 500 })
   }
+  // Wybrany z bazy (Kadry / pracownicy / kontrahenci) bez numeru: zapisujemy numer także tam, żeby następnym razem uzupełnił się sam
+  const src = typeof body.source === 'string' ? ({ hr: 'attendance_workers', employee: 'employees', contractor: 'invoice_contractors' } as Record<string, string>)[body.source] : null
+  if (src && typeof body.employee_id === 'string' && f.fields.phone) {
+    await supabase.from(src).update({ phone: f.fields.phone }).eq('id', body.employee_id).eq('company_id', companyId!).is('phone', null)
+  }
   if (typeof body.project_id === 'string' && body.project_id) {
     const { data: p } = await supabase.from('projects').select('id').eq('id', body.project_id).eq('company_id', companyId!).maybeSingle()
     if (p) await moveWorker(companyId!, [data.id as string], p.id as string, g.user.id)
