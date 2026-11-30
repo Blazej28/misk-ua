@@ -15,6 +15,7 @@ import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offe
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
+import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -209,7 +210,7 @@ export default function SiMskPage() {
                       m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
                     }`}
                   >
-                    {m.content}
+                    {m.role === 'assistant' ? <MiskaRichText text={m.content} /> : m.content}
                     {m.offerId && (
                       <div className="mt-2">
                         <Button size="sm" asChild>

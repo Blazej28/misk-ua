@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -13,6 +13,7 @@ import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offe
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
+import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { cn } from '@/lib/utils'
 
 /**
@@ -40,21 +41,6 @@ const OFFER_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.htm
 const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Jak wystawić fakturę korygującą w KSeF?', 'Przygotuj ofertę z zapytania klienta']
 /** Strony z własnym czatem MiSKI: tam ikonka byłaby zdublowana. */
 const HIDDEN_ON = ['/si-msk', '/prywatne']
-
-function RichText({ text }: { text: string }) {
-  return (
-    <>
-      {text.split('\n').map((line, i) => (
-        <Fragment key={i}>
-          {i > 0 && <br />}
-          {line.split(/(\*\*[^*]+\*\*)/g).map((part, j) =>
-            part.startsWith('**') && part.endsWith('**') ? <strong key={j}>{part.slice(2, -2)}</strong> : <Fragment key={j}>{part}</Fragment>,
-          )}
-        </Fragment>
-      ))}
-    </>
-  )
-}
 
 export function MiskaFloatingChat() {
   const pathname = usePathname() || ''
@@ -276,7 +262,7 @@ export function MiskaFloatingChat() {
                       m.error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'bg-card text-card-foreground',
                     )}
                   >
-                    <RichText text={m.content} />
+                    <MiskaRichText text={m.content} />
                     {m.offerId && (
                       <Link
                         href={`/invoices/offers/${m.offerId}`}
