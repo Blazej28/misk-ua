@@ -15,7 +15,7 @@ import { moduleDataTool } from '@/lib/si-msk/modules'
 import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { normalizeText } from '@/lib/intent-matcher'
-import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
+import { draftStateText, invoiceDraftTool, newDraftState } from '@/lib/si-msk/invoice-draft'
 
 /**
  * Jedno pytanie do MiSKI poza czatem w aplikacji (np. z WhatsApp).
@@ -68,7 +68,7 @@ export async function askSiMsk(opts: {
   // Szkic faktury tylko, gdy TA wiadomość prosi o fakturę – inaczej „Halo” po wcześniejszej prośbie tworzyło drugi szkic z historii
   const invoiceTool = (!!opts.isSuperAdmin || opts.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
   const modules = siModulesFor(opts.role, opts.permissions, opts.isSuperAdmin)
-  const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
+  const draftState = newDraftState()
   const tools = {
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, opts.companyId, modules, data.missing) } : {}),
     ...(sections.includes('costs')
@@ -133,8 +133,9 @@ export async function askSiMsk(opts: {
       .eq('id', row.id)
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
     // Utworzony szkic faktury: podsumowanie zawsze w tej samej, sprawdzonej formie (na WhatsAppie z TAK / NIE)
-    const reviewed = draftState.summary
-      ? { text: formatInvoiceDraft(draftState.summary, opts.channel === 'whatsapp' ? 'whatsapp' : 'app'), flag: null, detail: null }
+    const draftText = draftStateText(draftState, opts.channel === 'whatsapp' ? 'whatsapp' : 'app')
+    const reviewed = draftText
+      ? { text: draftText, flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)
     // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
     const channel = opts.channel === 'whatsapp' ? 'whatsapp' : 'app'
@@ -160,7 +161,7 @@ export async function askSiMsk(opts: {
         escalated_at: escalate ? new Date().toISOString() : null,
       })
       .then(({ error }) => error && console.error('[si-msk/ask] zapis odpowiedzi:', error.code))
-    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.invoiceId, usage }
+    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.drafts[0]?.invoiceId ?? null, usage }
   } catch (e) {
     console.error('[si-msk/ask] model error:', (e as Error).name)
     return { ok: false, error: `MiSKA nie odpowiedziała. ${ACCOUNTANT_HINT}` }

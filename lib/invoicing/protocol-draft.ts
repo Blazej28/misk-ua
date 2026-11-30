@@ -13,6 +13,7 @@ import {
   mostCommon,
   MPP_THRESHOLD,
   nameScore,
+  projectNamedIn,
   normContract,
   plDate,
   plMoney,
@@ -181,7 +182,13 @@ export async function projectOptions(companyId: string, max = 6): Promise<string
  * Projekt dla faktury z protokołu, kolejno: numer umowy, nazwa / adres budowy (nazwa projektu, notatki,
  * przedmiot umowy), projekt, do którego przypisano poprzednie faktury tego nabywcy, jedyny aktywny projekt nabywcy.
  */
-async function findProject(companyId: string, reading: ProtocolReading, buyerNip: string | null): Promise<ProjectMatch | null> {
+async function findProject(
+  companyId: string,
+  reading: ProtocolReading,
+  buyerNip: string | null,
+  /** Prośba o fakturę napisana przez użytkownika: projekt tylko po umowie / nazwie inwestycji, bez zgadywania po nabywcy */
+  strict = false,
+): Promise<ProjectMatch | null> {
   const { list, cons } = await companyProjects(companyId)
   if (!list.length) return null
   const payDays = (id: string) => {
@@ -206,6 +213,11 @@ async function findProject(companyId: string, reading: ProtocolReading, buyerNip
       })
       .sort((a, b) => b.s - a.s)
     if (scored[0].s >= 0.6 && (scored.length === 1 || scored[1].s < scored[0].s)) return pick(scored[0].p, `po budowie „${site}”`)
+  }
+  if (strict) {
+    // Nazwa inwestycji bywa tylko w treści pozycji („… na inwestycji HOSSA Chwarzno …”): wszystkie słowa nazwy projektu muszą w niej być
+    const hit = projectNamedIn(list, reading.items.map(i => i.name).join(' '))
+    return hit ? pick(hit, 'po nazwie inwestycji w treści pozycji') : null
   }
   if (buyerNip) {
     // Poprzednie faktury tego nabywcy przypisane do projektu (z KSeF i z aplikacji)
@@ -301,6 +313,8 @@ export async function createProtocolDraft(opts: {
   file?: { bytes: Uint8Array; mime: string; name: string } | null
   /** Dane podane wprost przez użytkownika (np. prośba o fakturę w wiadomości) – mają pierwszeństwo przed domysłami. */
   overrides?: { issueDate?: string | null; saleDate?: string | null; dueDays?: number | null; notes?: string | null }
+  /** Projekt tylko przy pewnym dopasowaniu (umowa / nazwa inwestycji), bez przypisywania po poprzednich fakturach nabywcy */
+  strictProject?: boolean
 }): Promise<ProtocolDraftResult | { error: string }> {
   const ov = opts.overrides ?? {}
   const { companyId, reading } = opts
@@ -318,7 +332,7 @@ export async function createProtocolDraft(opts: {
   if (!buyer?.nip) warnings.push('Nie znam NIP-u nabywcy – uzupełnij go w aplikacji przed wystawieniem.')
   else if (buyer.matchedBy === 'name') warnings.push(`Nabywcę dopasowałem po nazwie do faktur z historii (NIP ${buyer.nip}).`)
 
-  const project = await findProject(companyId, reading, buyer?.nip ?? null)
+  const project = await findProject(companyId, reading, buyer?.nip ?? null, !!opts.strictProject)
   // Budowa z protokołu, której nie ma na liście projektów: proponujemy założenie projektu jednym kliknięciem
   const projectSuggestion = project ? null : projectNameFromProtocol(reading)
   if (projectSuggestion) warnings.push(`Nie znalazłem projektu „${projectSuggestion}” na liście projektów – możesz go założyć jednym kliknięciem i przypisać do niego tę fakturę.`)

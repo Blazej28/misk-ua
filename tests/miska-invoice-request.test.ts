@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { applyHardRules, normalizeText } from '@/lib/intent-matcher'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { readingFromRequest, dueDaysFrom } from '@/lib/si-msk/invoice-draft-core'
+import { formatInvoiceDrafts } from '@/lib/si-msk/invoice-draft'
+import { projectNamedIn, type DraftSummary } from '@/lib/invoicing/protocol-core'
 
 const KDM = `Proszę o wystawienie faktury:
 1. GRUPA KDM sp. z o.o. ul. Połczyńskiej 53, 01-336 Warszawa, NIP: 9522045621
@@ -53,5 +55,46 @@ describe('dane z prośby → szkic faktury', () => {
     expect(r.period_to).toBe('2026-11-24')
     expect(dueDaysFrom({ termin_dni: 21 })).toBe(21)
     expect(dueDaysFrom({ termin_dni: 999 })).toBeNull()
+  })
+})
+
+describe('kilka szkiców z jednej wiadomości', () => {
+  const summary = (net: number, rate: number, name: string, project: string | null): DraftSummary => ({
+    invoiceId: name,
+    companyName: 'DOPIESZCZANIE WNĘTRZ',
+    buyerName: 'FACHOWCY SP. Z O.O.',
+    buyerNip: '6040226558',
+    items: [{ name, unit: 'kpl', quantity: 1, unit_price: net, net, vat_rate: String(rate) }],
+    net,
+    vat: Math.round(net * rate) / 100,
+    gross: Math.round(net * (100 + rate)) / 100,
+    currency: 'PLN',
+    saleDate: '2026-11-30',
+    dueDate: '2027-01-09',
+    dueDays: 40,
+    splitPayment: true,
+    projectName: project,
+    projectHow: null,
+    projectOptions: [],
+    nextNumber: null,
+    warnings: [],
+    link: `https://mojasuperksiegowa.pl/invoices/sales/${name}`,
+  })
+  it('podsumowanie wymienia każdy szkic z linkiem, stawką VAT i sumą', () => {
+    const t = formatInvoiceDrafts([summary(28160.87, 8, 'HOSSA', null), summary(25612, 23, 'Szpital SOR', 'SOR Gdynia')], 'app')
+    expect(t).toContain('2 szkiców faktur')
+    expect(t).toContain('VAT 8%')
+    expect(t).toContain('VAT 23%')
+    expect(t).toContain('/invoices/sales/HOSSA')
+    expect(t).toContain('/invoices/sales/Szpital SOR')
+    expect(t).toContain('projekt: SOR Gdynia')
+    expect(t).toContain('bez projektu')
+    expect(t).toMatch(/brutto 61\s?916,50/)
+  })
+  it('projekt tylko, gdy jego nazwa jest w opisie pozycji', () => {
+    const projects = [{ name: 'Leśna' }, { name: 'BUDROS CHYCHŁY' }, { name: 'Bastion Lew' }]
+    expect(projectNamedIn(projects, 'Wykonanie zabudowy poddasza na inwestycji HOSSA Chwarzno Wiczlino')).toBeNull()
+    expect(projectNamedIn(projects, 'Układanie płytek na inwestycji ALMAR Dewelopment - Bastion Lew')?.name).toBe('Bastion Lew')
+    expect(projectNamedIn(projects, 'Prace przy ul. Leśnej')).toBeNull()
   })
 })

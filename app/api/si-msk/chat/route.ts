@@ -6,7 +6,7 @@ import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
-import { formatInvoiceDraft, invoiceDraftTool, type InvoiceDraftState } from '@/lib/si-msk/invoice-draft'
+import { draftStateText, invoiceDraftTool, newDraftState } from '@/lib/si-msk/invoice-draft'
 import { moduleDataTool } from '@/lib/si-msk/modules'
 import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
   const started = Date.now()
   const invoiceTool = (access.isSuperAdmin || access.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
   const modules = siModulesFor(access.role, access.permissions, access.isSuperAdmin)
-  const draftState: InvoiceDraftState = { invoiceId: null, summary: null }
+  const draftState = newDraftState()
   const nip = invoiceTool ? ((await supabase.from('companies').select('nip').eq('id', companyId!).maybeSingle()).data?.nip as string | null | undefined) ?? null : null
   const tools = {
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing) } : {}),
@@ -137,8 +137,9 @@ export async function POST(request: NextRequest) {
     const tokens = { input_tokens: result.totalUsage?.inputTokens ?? null, output_tokens: result.totalUsage?.outputTokens ?? null }
     await supabase.from('ai_assistant_usage').update(tokens).eq('id', row.id)
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
-    const reviewed = draftState.summary
-      ? { text: formatInvoiceDraft(draftState.summary, 'app'), flag: null, detail: null }
+    const draftText = draftStateText(draftState, 'app')
+    const reviewed = draftText
+      ? { text: draftText, flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)
     // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
     const escalate = shouldEscalate(reviewed.flag)
@@ -161,7 +162,7 @@ export async function POST(request: NextRequest) {
       answer: reviewed.text,
       intent: used.length ? used.join(', ') : 'odpowiedz',
       response_ms: Date.now() - started,
-      invoice_id: draftState.invoiceId,
+      invoice_id: draftState.drafts[0]?.invoiceId ?? null,
       model: SI_MODEL,
       ...tokens,
     })

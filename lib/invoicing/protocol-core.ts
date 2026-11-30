@@ -31,6 +31,16 @@ export function nameScore(a: string | null | undefined, b: string | null | undef
   return hit / short.length
 }
 
+/** Jedyny projekt, którego wszystkie słowa nazwy występują w tekście (np. w opisie pozycji faktury); inaczej null. */
+export function projectNamedIn<P extends { name: string | null }>(projects: P[], text: string): P | null {
+  const words = new Set(nameTokens(text))
+  const hits = projects.filter(p => {
+    const t = nameTokens(p.name)
+    return t.length > 0 && t.every(w => words.has(w))
+  })
+  return hits.length === 1 ? hits[0] : null
+}
+
 export const normContract = (s: string | null | undefined) =>
   String(s ?? '')
     .toLowerCase()
