@@ -15,6 +15,7 @@ import { DemoBanner } from '@/components/demo/demo-banner'
 import { BrandColorApplier } from '@/components/brand/brand-color-applier'
 import { usePathname } from 'next/navigation'
 import { MobileBottomNav } from '@/components/nav/mobile-bottom-nav'
+import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
@@ -65,14 +66,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   }, [needsJoin, needsPersonal, router, currentUser?.is_demo, currentUser?.protocol_writer])
   
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Ładowanie...</p>
-        </div>
-      </div>
-    )
+    return <MiskaLoadingScreen />
   }
   
   if (!isAuthenticated || needsJoin || needsPersonal) {

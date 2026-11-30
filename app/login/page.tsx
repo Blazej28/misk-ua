@@ -27,6 +27,7 @@ import {
 import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
 function MiskaWordmark({ tone = 'dark', className }: { tone?: 'dark' | 'light'; className?: string }) {
   return (
@@ -160,14 +161,7 @@ function LoginInner() {
   }
 
   if (isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <span className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-muted-foreground">Otwieram panel…</p>
-        </div>
-      </div>
-    )
+    return <MiskaLoadingScreen message="Otwieram panel…" />
   }
 
   return (
