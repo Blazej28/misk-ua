@@ -453,7 +453,8 @@ export function EmailInboxCard({
               {replyTo === r.id && (
                 <div className="mt-2 space-y-2 rounded-md border bg-muted/30 p-2">
                   <div>
-                    Do: <span className="font-medium text-foreground">{r.from_email}</span> (odpowiedź na Twój adres e-mail)
+                    Do: <span className="font-medium text-foreground">{r.from_email}</span> (odpowiedź na Twój adres e-mail). Stopkę dodamy sami
+                    (Ustawienia → „Adres e-mail firmy” → „Stopki maili pracowników”).
                   </div>
                   <Textarea
                     value={replyText}

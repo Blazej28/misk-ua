@@ -21,6 +21,7 @@ const PUBLIC_BY_DESIGN = new Set([
   'public/invoices/[token]', // losowy token udostępnienia
   'public/invoices/[token]/xml',
   'public/invoices/[token]/attachments/[attId]', // tylko protokół tej jednej faktury z linku
+  'public/email-signature-logo/[token]', // logo w stopce maila (losowy token stopki, sam obrazek)
   'referral/[code]',
   'i18n/dict', // same napisy programu (katalog), bez danych firm
   'i18n/translate', // tłumaczy tylko napisy z katalogu programu

@@ -8,6 +8,7 @@ import { get as getBlob } from '@vercel/blob'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { summarizeSpreadsheet } from '@/lib/documents/spreadsheet-summary'
 import { sendEmail, textToHtml } from './send'
+import { loadEmailSignature } from './signature-server'
 import {
   attachmentType,
   bareEmail,
@@ -574,16 +575,19 @@ export async function replyToInboundEmail(o: {
   if (!address) return { error: 'Firma nie ma adresu do faktur.', status: 400 }
   const { data: company } = await supabase.from('companies').select('name').eq('id', o.companyId).maybeSingle()
   const companyName = String(company?.name ?? '')
-  const signature = `\n\n--\n${o.user.name}${companyName ? `, ${companyName}` : ''}`
+  // Stopka osoby z Ustawień („Stopki maili pracowników”), a bez niej prosta stopka „imię, firma”
+  const custom = await loadEmailSignature(o.companyId, o.user.id)
   const quoted = row.subject ? `\n\nW odpowiedzi na: „${row.subject}”` : ''
+  const signature = custom ? `\n\n${custom.text}` : `\n\n--\n${o.user.name}${companyName ? `, ${companyName}` : ''}`
   const body = text + signature + quoted
+  const html = custom ? `${textToHtml(text)}${custom.html}${quoted ? textToHtml(quoted.trim()) : ''}` : textToHtml(body)
   const mid = row.message_id ? String(row.message_id) : null
   const r = await sendEmail({
     from: fromHeader(companyName || 'Faktury', address),
     to: [to],
     replyTo: o.user.email || null,
     subject: replySubject(row.subject as string | null),
-    html: textToHtml(body),
+    html,
     text: body,
     headers: mid ? { 'In-Reply-To': mid, References: mid } : undefined,
   })

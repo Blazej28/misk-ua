@@ -72,6 +72,7 @@ describe('proxy: trasy publiczne', () => {
     ['GET', '/api/join/token123'],
     ['GET', '/api/public/invoices/tok'],
     ['GET', '/api/public/invoices/tok/xml'],
+    ['GET', '/api/public/email-signature-logo/tok'],
     ['GET', '/api/whatsapp/meta-webhook'],
     ['POST', '/api/whatsapp/meta-webhook'],
     ['GET', '/api/cron/ksef-sync'],

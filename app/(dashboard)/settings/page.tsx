@@ -73,10 +73,10 @@ export default function SettingsPage() {
                 <br />
                 <EmailAddressText address={inboxAddress} className="font-medium text-foreground" />
                 <br />
-                Jak go używać i jak go zmienić.
+                Jak go używać i jak go zmienić. Stopki maili pracowników.
               </>
             ) : (
-              'Adres firmy do dokumentów: jak go używać i jak go zmienić'
+              'Adres firmy do dokumentów: jak go używać i jak go zmienić. Stopki maili pracowników.'
             ),
             icon: Mail,
             href: '/settings/email',

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmailAddressText } from '@/components/ui/email-address-text'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { InfoTip } from '@/components/personal/info-tip'
+import { EmailSignaturesCard } from '@/components/settings/email-signatures-card'
 
 /** Ustawienia → „Adres e-mail firmy”: adres firmy do dokumentów (np. fachowcy@dokumenty.mojasuperksiegowa.pl), zmiana adresu i krótka instrukcja. */
 export default function CompanyEmailSettingsPage() {
@@ -30,6 +31,8 @@ export default function CompanyEmailSettingsPage() {
         <p className="text-sm text-muted-foreground">Wybierz firmę, żeby zobaczyć jej adres.</p>
       )}
 
+      {activeCompany && <EmailSignaturesCard key={`s-${activeCompany.id}`} companyId={activeCompany.id} />}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Jak to działa</CardTitle>
@@ -47,7 +50,7 @@ export default function CompanyEmailSettingsPage() {
           </p>
           <p>
             <strong>3. Odpowiedź.</strong> Pod adresem widać ostatnie maile. „Odpowiedz” wysyła wiadomość do nadawcy z adresu firmy, a jego odpowiedź
-            wraca na Twój zwykły e-mail.
+            wraca na Twój zwykły e-mail. Na końcu odpowiedzi jest Twoja stopka z karty „Stopki maili pracowników” wyżej.
           </p>
           <p>
             <strong>4. Zmiana adresu.</strong> Adres zmienia tylko Właściciel firmy, tutaj: „Ustaw własny adres” albo „Nowy adres losowy”
