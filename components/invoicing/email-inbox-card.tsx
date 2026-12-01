@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, Copy, Info, Mail, RefreshCw, Reply, Send } from 'lucide-react'
+import { Check, Copy, Info, Mail, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface InboxLog {
@@ -27,7 +28,7 @@ const STATUS: Record<string, string> = {
 
 /**
  * Faktury → Zakupy → kafelek „Przekazywanie faktur z maila”: adres firmy (<token>@faktury.mojasuperksiegowa.pl),
- * „Kopiuj”, „Zmień adres” i ostatnie maile. Załączniki trafiają do Moich dokumentów i (po odczycie AI) do Zakupów.
+ * „Kopiuj”, „Ustaw własny adres” (Właściciel/Administrator), „Nowy adres losowy” i ostatnie maile. Załączniki trafiają do Moich dokumentów i (po odczycie AI) do Zakupów.
  */
 export function EmailInboxCard({ companyId }: { companyId: string }) {
   const [address, setAddress] = useState<string | null>(null)
@@ -39,6 +40,10 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
+  const [canCustomize, setCanCustomize] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [custom, setCustom] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     fetch(`/api/documents/email-inbox?companyId=${encodeURIComponent(companyId)}`)
@@ -47,6 +52,7 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
         if (!j) return
         setAddress(j.address ?? null)
         setActive(!!j.active)
+        setCanCustomize(!!j.canCustomize)
         setRecent(j.recent ?? [])
       })
       .catch(() => undefined)
@@ -81,6 +87,27 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
     } finally {
       setBusy(false)
       setConfirm(false)
+    }
+  }
+
+  const domain = address.split('@')[1] ?? ''
+  const saveCustom = async () => {
+    setSaving(true)
+    try {
+      const r = await fetch('/api/documents/email-inbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, custom }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Nie udało się zapisać adresu.')
+      setAddress(j.address)
+      setEditing(false)
+      toast.success('Zapisano nowy adres. Stary już nie działa.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -127,6 +154,34 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
             </TooltipProvider>
           </div>
           <div className="mt-1 break-all font-mono text-sm">{address}</div>
+          {editing && (
+            <div className="mt-2 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1 font-mono text-sm">
+                <Input
+                  value={custom}
+                  onChange={e => setCustom(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                  placeholder="np. fachowcy"
+                  className="h-8 w-48 font-mono"
+                  maxLength={40}
+                  autoFocus
+                  onKeyDown={e => e.key === 'Enter' && custom.length >= 3 && saveCustom()}
+                />
+                <span>@{domain}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Małe litery bez polskich znaków, cyfry, kropka i myślnik. Krótką nazwę łatwiej zgadnąć: obcy mogą wtedy wysyłać tu śmieci, ale nic nie
+                księguje się samo – każda faktura czeka na opis.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveCustom} disabled={saving || custom.length < 3}>
+                  {saving ? 'Zapisuję…' : 'Zapisz adres'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
+                  Anuluj
+                </Button>
+              </div>
+            </div>
+          )}
           {!active && <p className="mt-1 text-xs text-amber-600">Odbiór maili jest jeszcze uruchamiany – adres zacznie działać wkrótce.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -134,9 +189,21 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
             {copied ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
             {copied ? 'Skopiowano' : 'Kopiuj'}
           </Button>
+          {canCustomize && !editing && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setCustom(address.split('@')[0])
+                setEditing(true)
+              }}
+            >
+              <Pencil className="mr-1.5 h-4 w-4" /> Ustaw własny adres
+            </Button>
+          )}
           <Button variant={confirm ? 'destructive' : 'ghost'} size="sm" onClick={regenerate} disabled={busy} onBlur={() => setConfirm(false)}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-            {confirm ? 'Na pewno? Stary adres przestanie działać' : 'Zmień adres'}
+            {confirm ? 'Na pewno? Stary adres przestanie działać' : 'Nowy adres losowy'}
           </Button>
         </div>
       </div>

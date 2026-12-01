@@ -11,15 +11,66 @@ export function inboundDomain(): string {
   return (process.env.INBOUND_EMAIL_DOMAIN || DEFAULT_INBOUND_DOMAIN).trim().toLowerCase()
 }
 
-/** Token adresu: 10 znaków a–z i 2–9 (bez 0/1/l/o, żeby dało się go przepisać z ekranu). */
+/** Losowa końcówka: a–z i 2–9 (bez 0/1/l/o, żeby dało się ją przepisać z ekranu). */
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
-export const TOKEN_RE = /^[a-z2-9]{10}$/
+/**
+ * Część adresu przed @: małe litery, cyfry, kropka i myślnik, 3–40 znaków, bez kropki/myślnika na brzegach i obok siebie.
+ * Pasuje i do adresu domyślnego („fachowcy-k7x2p9”), i do własnego („fachowcy”), i do starych 10-znakowych.
+ */
+export const TOKEN_RE = /^(?=.{3,40}$)[a-z0-9]+(?:[.-][a-z0-9]+)*$/
 
-export function newInboxToken(): string {
-  const bytes = crypto.randomBytes(10)
+/** Nazwy, których nie można wybrać jako własnego adresu (systemowe albo mylące). */
+export const RESERVED_LOCALS = new Set([
+  'faktury', 'faktura', 'kontakt', 'admin', 'administrator', 'postmaster', 'abuse', 'noreply', 'no-reply', 'support',
+  'pomoc', 'info', 'biuro', 'root', 'hostmaster', 'webmaster', 'mailer-daemon', 'security', 'superksiegowa',
+  'mojasuperksiegowa', 'miska', 'test', 'demo',
+])
+
+function randomPart(len: number): string {
+  const bytes = crypto.randomBytes(len)
   let out = ''
   for (const b of bytes) out += ALPHABET[b % ALPHABET.length]
   return out
+}
+
+/** Nazwa firmy jako fragment adresu: „FACHOWCY Sp. z o.o.” → „fachowcy”, „Łódzka Stal” → „lodzka-stal”. */
+export function companySlug(name: string | null | undefined): string {
+  const words = String(name ?? '')
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(sp|spolka|z|o\.?o|s\.?a|s\.?c|s\.?k|s\.?k\.?a|sp\.?j|ltd|gmbh)\b\.?/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  let slug = ''
+  for (const w of words) {
+    const next = slug ? `${slug}-${w}` : w
+    if (next.length > 20) break
+    slug = next
+  }
+  return slug || words[0]?.slice(0, 20) || ''
+}
+
+/** Adres domyślny: „nazwa-firmy-xxxxxx” (6 losowych znaków – nie do zgadnięcia), bez nazwy samo „xxxxxxxxxx”. */
+export function newInboxToken(companyName?: string | null): string {
+  const slug = companySlug(companyName)
+  return slug ? `${slug}-${randomPart(6)}` : randomPart(10)
+}
+
+/** Sprawdza własny adres wpisany przez właściciela. Zwraca znormalizowany adres albo komunikat błędu. */
+export function validateCustomLocal(v: string): { local: string } | { error: string } {
+  const local = String(v ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/@.*$/, '')
+  if (local.length < 3) return { error: 'Adres musi mieć co najmniej 3 znaki.' }
+  if (local.length > 40) return { error: 'Adres może mieć najwyżej 40 znaków.' }
+  if (!TOKEN_RE.test(local)) return { error: 'Dozwolone są małe litery bez polskich znaków, cyfry, kropka i myślnik (nie na początku ani na końcu).' }
+  if (RESERVED_LOCALS.has(local)) return { error: 'Ten adres jest zarezerwowany. Wybierz inny.' }
+  return { local }
 }
 
 export function inboxAddress(token: string, domain = inboundDomain()): string {

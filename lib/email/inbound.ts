@@ -14,6 +14,7 @@ import {
   newInboxToken,
   pickAttachments,
   tokensFromRecipients,
+  validateCustomLocal,
   type InboundAttachment,
 } from './inbound-core'
 
@@ -52,16 +53,17 @@ export interface InboxLogRow {
 /** Adres firmy do przekazywania faktur (tworzy go przy pierwszym otwarciu albo na życzenie od nowa). */
 export async function companyInboxAddress(companyId: string, opts: { regenerate?: boolean } = {}): Promise<string | null> {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('companies').select('invoice_inbox_token').eq('id', companyId).maybeSingle()
+  const { data, error } = await supabase.from('companies').select('invoice_inbox_token, name').eq('id', companyId).maybeSingle()
   if (error) {
     // Baza bez migracji 105
     console.error('[email-inbox]', error.message)
     return null
   }
-  let token = (data as { invoice_inbox_token?: string | null } | null)?.invoice_inbox_token ?? null
+  const row = data as { invoice_inbox_token?: string | null; name?: string | null } | null
+  let token = row?.invoice_inbox_token ?? null
   if (!token || opts.regenerate) {
     for (let i = 0; i < 5; i++) {
-      const next = newInboxToken()
+      const next = newInboxToken(row?.name)
       const { error: upErr } = await supabase.from('companies').update({ invoice_inbox_token: next }).eq('id', companyId)
       if (!upErr) {
         token = next
@@ -71,6 +73,21 @@ export async function companyInboxAddress(companyId: string, opts: { regenerate?
     }
   }
   return token ? inboxAddress(token) : null
+}
+
+/** Własny adres firmy wpisany przez właściciela (np. „fachowcy”). Zajęty albo zarezerwowany → komunikat. */
+export async function setCustomInboxAddress(companyId: string, wanted: string): Promise<{ address: string } | { error: string; status: number }> {
+  const v = validateCustomLocal(wanted)
+  if ('error' in v) return { error: v.error, status: 400 }
+  const supabase = createServiceRoleClient()
+  const { data: taken } = await supabase.from('companies').select('id').eq('invoice_inbox_token', v.local).maybeSingle()
+  if (taken && String(taken.id) !== companyId) return { error: 'Ten adres jest już zajęty przez inną firmę. Wybierz inny.', status: 409 }
+  const { error } = await supabase.from('companies').update({ invoice_inbox_token: v.local }).eq('id', companyId)
+  if (error) {
+    if (error.code === '23505') return { error: 'Ten adres jest już zajęty przez inną firmę. Wybierz inny.', status: 409 }
+    return { error: 'Nie udało się zapisać adresu.', status: 500 }
+  }
+  return { address: inboxAddress(v.local) }
 }
 
 export async function recentInboxLog(companyId: string): Promise<InboxLogRow[]> {

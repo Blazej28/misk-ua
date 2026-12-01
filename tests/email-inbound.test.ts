@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   attachmentType,
   bareEmail,
+  companySlug,
+  validateCustomLocal,
   fromHeader,
   replySubject,
   newInboxToken,
@@ -15,13 +17,35 @@ import {
 const D = 'faktury.mojasuperksiegowa.pl'
 
 describe('faktury z maila – adres firmy', () => {
-  it('token ma 10 znaków bez mylących liter', () => {
-    for (let i = 0; i < 50; i++) expect(newInboxToken()).toMatch(TOKEN_RE)
+  it('adres domyślny: nazwa firmy + 6 losowych znaków (bez nazwy 10 znaków)', () => {
+    for (let i = 0; i < 50; i++) {
+      expect(newInboxToken()).toMatch(/^[a-z2-9]{10}$/)
+      const t = newInboxToken('FACHOWCY Sp. z o.o.')
+      expect(t).toMatch(/^fachowcy-[a-z2-9]{6}$/)
+      expect(t).toMatch(TOKEN_RE)
+    }
+  })
+  it('nazwa firmy w adresie', () => {
+    expect(companySlug('Łódzka Stal S.A.')).toBe('lodzka-stal')
+    expect(companySlug('ADBAL spółka z o.o.')).toBe('adbal')
+    expect(companySlug('Przedsiębiorstwo Usługowo Handlowe Kowalski')).toBe('przedsiebiorstwo')
+    expect(companySlug('!!!')).toBe('')
+  })
+  it('własny adres: zasady i zarezerwowane nazwy', () => {
+    expect(validateCustomLocal(' Fachowcy ')).toEqual({ local: 'fachowcy' })
+    expect(validateCustomLocal('fachowcy@faktury.mojasuperksiegowa.pl')).toEqual({ local: 'fachowcy' })
+    expect(validateCustomLocal('fach.owcy-2')).toEqual({ local: 'fach.owcy-2' })
+    expect(validateCustomLocal('ab')).toHaveProperty('error')
+    expect(validateCustomLocal('-fachowcy')).toHaveProperty('error')
+    expect(validateCustomLocal('fach..owcy')).toHaveProperty('error')
+    expect(validateCustomLocal('fachówcy')).toHaveProperty('error')
+    expect(validateCustomLocal('fach+owcy')).toHaveProperty('error')
+    expect(validateCustomLocal('kontakt')).toHaveProperty('error')
   })
   it('wyciąga tokeny tylko z naszej domeny', () => {
     expect(
-      tokensFromRecipients(['Faktury <ABCDEFGH23@faktury.mojasuperksiegowa.pl>', 'kontakt@mojasuperksiegowa.pl', 'abcdefgh23+x@' + D, 'zly@' + D, 5], D),
-    ).toEqual(['abcdefgh23'])
+      tokensFromRecipients(['Faktury <ABCDEFGH23@faktury.mojasuperksiegowa.pl>', 'kontakt@mojasuperksiegowa.pl', 'abcdefgh23+x@' + D, 'fachowcy@' + D, 'a@' + D, 5], D),
+    ).toEqual(['abcdefgh23', 'fachowcy'])
   })
   it('bareEmail', () => {
     expect(bareEmail('Jan K <Jan@Firma.PL>')).toBe('jan@firma.pl')

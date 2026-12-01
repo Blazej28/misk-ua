@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { companyInboxAddress, recentInboxLog } from '@/lib/email/inbound'
+import { companyInboxAddress, recentInboxLog, setCustomInboxAddress } from '@/lib/email/inbound'
+
+const OWNER_ROLES = ['company_owner', 'company_admin']
 
 export const dynamic = 'force-dynamic'
 
@@ -11,16 +13,32 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const [address, recent] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!)])
   return NextResponse.json(
-    { address, recent, active: !!process.env.RESEND_INBOUND_WEBHOOK_SECRET && !!process.env.RESEND_API_KEY },
+    {
+      address,
+      recent,
+      active: !!process.env.RESEND_INBOUND_WEBHOOK_SECRET && !!process.env.RESEND_API_KEY,
+      canCustomize: g.access.isSuperAdmin || OWNER_ROLES.includes(String(g.access.role)),
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
 
-/** POST /api/documents/email-inbox { companyId } – nowy adres (stary przestaje działać). Tylko z uprawnieniem „Faktury”. */
+/**
+ * POST /api/documents/email-inbox { companyId } – nowy adres domyślny „nazwa-firmy-xxxxxx” (stary przestaje działać),
+ * z uprawnieniem „Faktury”. { companyId, custom: 'fachowcy' } – własny adres, tylko Właściciel albo Administrator.
+ */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { companyId?: string }
+  const body = (await request.json().catch(() => ({}))) as { companyId?: string; custom?: string }
   const g = await requireCompanyAccess(body.companyId ?? null, { view: 'documents' })
   if (g.error) return g.error
+  if (typeof body.custom === 'string') {
+    if (!g.access.isSuperAdmin && !OWNER_ROLES.includes(String(g.access.role))) {
+      return NextResponse.json({ error: 'Własny adres może ustawić Właściciel albo Administrator firmy.' }, { status: 403 })
+    }
+    const r = await setCustomInboxAddress(body.companyId!, body.custom)
+    if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ address: r.address })
+  }
   if (!g.access.isSuperAdmin && !g.access.permissions.includes('invoices')) {
     return NextResponse.json({ error: 'Adres może zmienić osoba z uprawnieniem „Faktury”.' }, { status: 403 })
   }
