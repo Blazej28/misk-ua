@@ -294,39 +294,38 @@ export default function ClientReportsPage() {
 
   return (
     <div className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
-            <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
-          </h1>
-          <p className="mt-1 text-muted-foreground">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
-        </div>
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/settings/program#kategorie">
-            <Settings2 className="mr-2 h-4 w-4" /> Kategorie i rozłożenie kosztów
-          </Link>
-        </Button>
-      </div>
-
-      {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
-
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="expenses" className="gap-1.5">
-            <PieChart className="h-4 w-4" /> Wydatki
-          </TabsTrigger>
-          <TabsTrigger value="sales" className="gap-1.5">
-            <Receipt className="h-4 w-4" /> Sprzedaż
-          </TabsTrigger>
-          <ModuleOnly module="projects">
-            <TabsTrigger value="projects" className="gap-1.5">
-              <FolderKanban className="h-4 w-4" /> Opłacalność projektów
-            </TabsTrigger>
-          </ModuleOnly>
-          <TabsTrigger value="overhead" className="gap-1.5">
-            <Building className="h-4 w-4" /> Koszty ogólne na miesiąc
-          </TabsTrigger>
-        </TabsList>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
+              <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
+            </h1>
+            <TabsList className="h-auto max-w-full flex-wrap justify-start">
+              <TabsTrigger value="expenses" className="gap-1.5">
+                <PieChart className="h-4 w-4" /> Wydatki
+              </TabsTrigger>
+              <TabsTrigger value="sales" className="gap-1.5">
+                <Receipt className="h-4 w-4" /> Sprzedaż
+              </TabsTrigger>
+              <ModuleOnly module="projects">
+                <TabsTrigger value="projects" className="gap-1.5">
+                  <FolderKanban className="h-4 w-4" /> Opłacalność projektów
+                </TabsTrigger>
+              </ModuleOnly>
+              <TabsTrigger value="overhead" className="gap-1.5">
+                <Building className="h-4 w-4" /> Koszty ogólne na miesiąc
+              </TabsTrigger>
+            </TabsList>
+            <Button variant="outline" size="sm" asChild className="sm:ml-auto">
+              <Link href="/settings/program#kategorie">
+                <Settings2 className="mr-2 h-4 w-4" /> Kategorie i rozłożenie kosztów
+              </Link>
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
+        </div>
+
+        {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
 
         {/* ---------------- Sprzedaż według kontrahentów i rodzaju ---------------- */}
         <TabsContent value="sales" className="min-w-0">
