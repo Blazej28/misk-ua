@@ -9,6 +9,11 @@ import { applyPaidOnSpotToDocument, SPOT_METHOD_LABEL } from '@/lib/invoicing/pa
 import { applyInvoiceMatch, findDuplicateDoc, findInvoiceMatch, type InvoiceDoc } from '@/lib/documents/invoice-match'
 import { createPhotoSalesDraft, readSalesInvoicePhoto } from '@/lib/invoicing/invoice-photo'
 import { formatPhotoDraft, PHOTO_DRAFT_QUESTION } from '@/lib/invoicing/invoice-photo-core'
+import { promotePhotoPurchase } from '@/lib/documents/photo-purchase'
+import { withCompany } from '@/lib/company-link'
+
+const appLink = (path: string, companyId: string) =>
+  withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
 
 const SUPPORTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -51,7 +56,7 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
 }
 
 /** Zapisuje plik z WhatsApp w Dokumentach firmy (z odczytem AI). Zwraca linijkę odpowiedzi. */
-export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: number, opts: { skipProtocol?: boolean } = {}): Promise<string> {
+export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: number, opts: { skipProtocol?: boolean; startedAt?: number } = {}): Promise<string> {
   const companyId = ctx.company!.id
   const supabase = createServiceRoleClient()
   const bytes = m.bytes!
@@ -147,8 +152,25 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
     }
   }
 
-  if (type === 'cost_invoice') {
-    line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy („Ze zdjęć, czekają na KSeF”). Gdy ta faktura przyjdzie z KSeF, wersja z KSeF ją zastąpi, a zdjęcie zostanie w historii.'
+  // Faktura kosztowa / paragon: AI czyta pozycje i opisuje zakup (kategoria, projekt, płatność, karta → wyciąg)
+  if (type === 'cost_invoice' || type === 'receipt') {
+    const late = opts.startedAt !== undefined && Date.now() - opts.startedAt > 55_000
+    const r = late ? null : await promotePhotoPurchase(doc.id).catch(e => ({ ok: false as const, error: (e as Error).message }))
+    if (r?.ok) {
+      const { data: inv } = await supabase
+        .from('ksef_imported_invoices')
+        .select('category:invoice_categories(name), project:projects(name), payment_status')
+        .eq('id', r.invoiceId)
+        .maybeSingle()
+      const cat = (inv?.category as unknown as { name: string } | null)?.name
+      const proj = (inv?.project as unknown as { name: string } | null)?.name
+      line += `\n🧾 Opis: ${r.reading.summary ?? 'zakup'} · pozycji: ${r.reading.lines.length}${cat ? ` · kategoria: ${cat}` : ''}${proj ? ` · projekt: ${proj}` : ' · bez projektu'}.`
+      if (r.payment && !analysis.payment) line += ` Zapłacono: ${SPOT_METHOD_LABEL[r.payment]}.`
+      if (r.refund === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – oznaczyłam „zapłacono ze środków własnych, do zwrotu”.'
+      line += `\nSprawdź i popraw opis: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
+    } else {
+      line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy. Pozycje i opis AI uzupełni za chwilę – sprawdzisz je w Zakupach.'
+    }
   }
 
   if (type === 'policy') {
@@ -206,9 +228,10 @@ export const documentAction: WhatsAppAction = {
       reply: `📄 Mam ${files.length === 1 ? 'plik' : `${files.length} pliki`} dla firmy ${ctx.company.name}. Odczytuję i za chwilę napiszę, co dodałem.`,
       background: async () => {
         const lines: string[] = []
+        const startedAt = Date.now()
         for (let i = 0; i < files.length; i++) {
           try {
-            lines.push(await saveWhatsAppDocument(ctx, files[i], i))
+            lines.push(await saveWhatsAppDocument(ctx, files[i], i, { startedAt }))
           } catch (e) {
             console.error('[whatsapp/document]', (e as Error).message)
             lines.push('❌ Nie udało się odczytać jednego z plików. Dodaj go w aplikacji.')

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { startXmlFetch } from '@/lib/ksef/xml-runs'
@@ -102,12 +103,16 @@ export async function POST(request: NextRequest) {
         invoicing_date: selectedInvoice.invoicingDate ?? null,
       }))
 
-      const { error: insertError } = await supabase.from('ksef_imported_invoices').insert(rows)
+      // Faktura dodana wcześniej zdjęciem: dostaje numer i dane z KSeF zamiast drugiego wiersza (opis zostaje)
+      const toInsert = await claimPhotoInvoices(companyId, rows)
+      created += rows.length - toInsert.length
+      if (!toInsert.length) continue
+      const { error: insertError } = await supabase.from('ksef_imported_invoices').insert(toInsert)
       if (insertError) {
-        failed += rows.length
-        errors.push({ ksefNumber: rows[0].ksef_number, message: insertError.message })
+        failed += toInsert.length
+        errors.push({ ksefNumber: toInsert[0].ksef_number, message: insertError.message })
       } else {
-        created += rows.length
+        created += toInsert.length
       }
     }
 

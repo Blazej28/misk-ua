@@ -6,6 +6,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
+import { PURCHASE_DOC_TYPES, promotePhotoPurchase } from '@/lib/documents/photo-purchase'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import { attachLeaseDocument } from '@/lib/leases/documents'
@@ -402,6 +403,17 @@ export async function POST(request: NextRequest) {
           const { data: fresh } = await supabase.from('documents').select('*').eq('id', insertedDocument.id).maybeSingle()
           if (fresh) Object.assign(insertedDocument, fresh)
         }
+      }
+
+      // Faktura kosztowa / paragon: AI czyta pozycje i opisuje zakup (kategoria, projekt, płatność) – w tle,
+      // dokument trafia do Faktury → Zakupy jako faktura do opisania, tak jak faktury z KSeF
+      if (file && !isCash && insertedDocument && (PURCHASE_DOC_TYPES as readonly string[]).includes(documentType) && !insertedDocument.ksef_invoice_id) {
+        const docId = insertedDocument.id as string
+        after(() =>
+          promotePhotoPurchase(docId)
+            .then(r => (r.ok ? undefined : r.skipped ? undefined : console.warn('[documents] opis zakupu:', r.error)))
+            .catch(e => console.error('[documents] opis zakupu', e)),
+        )
       }
 
       // Umowa / harmonogram / aneks leasingu: przypięcie do umowy w „Leasingi” (albo nowa umowa z odczytanymi danymi)

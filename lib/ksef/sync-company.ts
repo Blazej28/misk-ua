@@ -1,4 +1,5 @@
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
+import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
 import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
@@ -252,7 +253,10 @@ export async function syncCompanyInvoices(
               .eq('company_id', companyId)
               .in('ksef_number', part.map(r => r.ksef_number))
             const have = new Set((existing ?? []).map((e: { ksef_number: string }) => e.ksef_number))
-            const fresh = part.filter(r => !have.has(r.ksef_number))
+            const notHave = part.filter(r => !have.has(r.ksef_number))
+            // Faktura dodana wcześniej zdjęciem: dostaje numer i dane z KSeF zamiast drugiego wiersza (opis zostaje)
+            const fresh = notHave.length ? await claimPhotoInvoices(companyId, notHave) : notHave
+            created += notHave.length - fresh.length
             if (fresh.length) {
               const { error } = await supabase.from('ksef_imported_invoices').insert(fresh)
               if (error) errors.push(`${subjectType}: ${error.message}`)

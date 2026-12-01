@@ -271,7 +271,7 @@ export async function buildVatRegister(
   // ---------- Zakupy: faktury z KSeF zaksięgowane jako koszt ----------
   const { data: purchasesRaw } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, acquisition_date, booking_date, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, xml_content, kpir_category, vat_deduction')
+    .select('id, ksef_number, invoice_number, issue_date, acquisition_date, booking_date, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, xml_content, kpir_category, vat_deduction, origin')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'cost')
@@ -288,11 +288,12 @@ export async function buildVatRegister(
       lp: 0,
       source: 'ksef',
       id: r.id,
-      doc_number: r.invoice_number ?? r.ksef_number ?? '',
+      doc_number: r.invoice_number ?? (r.origin === 'photo' ? '' : r.ksef_number) ?? '',
       issue_date: r.issue_date,
       other_date: r.booking_date ?? (r.acquisition_date ? String(r.acquisition_date).slice(0, 10) : null),
-      ksef_number: r.ksef_number,
-      mark: r.ksef_number ? 'KSEF' : 'DI',
+      // Faktura / paragon ze zdjęcia (poza KSeF): oznaczenie BFK, bez numeru KSeF
+      ksef_number: r.origin === 'photo' ? null : r.ksef_number,
+      mark: r.origin === 'photo' ? 'BFK' : r.ksef_number ? 'KSEF' : 'DI',
       counterparty_id: cleanNip(r.seller_nip) || 'BRAK',
       country: null,
       counterparty_name: r.seller_name || 'BRAK',

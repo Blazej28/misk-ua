@@ -24,7 +24,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, undefined, 'accounting'))) {
     return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
   }
-  return NextResponse.json({ invoice })
+  // Faktura / paragon ze zdjęcia: plik zdjęcia do podglądu obok opisu
+  let photo: { id: string; file_url: string | null; mime_type: string | null; source: string | null } | null = null
+  if (invoice.document_id) {
+    const { data: doc } = await createServiceRoleClient().from('documents').select('id, file_url, mime_type, source').eq('id', invoice.document_id).maybeSingle()
+    photo = doc ?? null
+  }
+  return NextResponse.json({ invoice, photo })
 }
 
 /**
@@ -157,6 +163,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!proj || proj.company_id !== invoice.company_id) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 400 })
       update.project_id = String(body.project_id)
     }
+    // Projekt wybrany ręcznie: znika oznaczenie „zaproponowało AI” (faktury ze zdjęć)
+    if (invoice.project_ai) update.project_ai = false
     // Jeden projekt dla całej faktury kończy podział na pozycje („KILKA”)
     if (invoice.cost_split) {
       const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', id)

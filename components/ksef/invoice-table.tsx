@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -236,6 +236,11 @@ export function InvoiceTable({
       </TableCell>
       <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
         <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
+        {invoice.origin === 'photo' && (
+          <Badge variant="outline" className="mt-0.5 gap-1 whitespace-nowrap px-1.5 py-0 text-[10px] font-normal" title="Dodana zdjęciem (poza KSeF) – pozycje i opis odczytało AI">
+            <Camera className="h-3 w-3" /> ze zdjęcia
+          </Badge>
+        )}
       </TableCell>
       <TableCell className="whitespace-nowrap">
       <div>{formatDate(invoice.issue_date)}</div>

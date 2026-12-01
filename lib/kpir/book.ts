@@ -341,7 +341,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
   // ---------- Zakupy z KSeF zaksięgowane jako koszt (albo przychód) ----------
   const { data: purchases } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, booking_date, booking_type, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, kpir_category, xml_content, cost_spread')
+    .select('id, ksef_number, invoice_number, issue_date, booking_date, booking_type, seller_nip, seller_name, net_amount, vat_amount, net_pln, vat_pln, exchange_rate, currency, kpir_category, xml_content, cost_spread, origin')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .in('booking_type', ['cost', 'revenue'])
@@ -353,7 +353,8 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       key: `ksefz:${p.id}`,
       date: p.booking_date as string,
       doc: p.invoice_number || p.ksef_number || 'bez numeru',
-      ksef: p.ksef_number,
+      // Faktura / paragon ze zdjęcia nie ma numeru KSeF
+      ksef: p.origin === 'photo' ? null : p.ksef_number,
       nip: cleanNip(p.seller_nip) || null,
       country: cleanNip(p.seller_nip) ? 'PL' : null,
       name: p.seller_name || 'Dostawca',

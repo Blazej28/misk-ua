@@ -6,6 +6,7 @@ import { runRecurringInvoices } from '@/lib/invoicing/recurring'
 import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insurance/reminders'
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
+import { promotePendingPhotoPurchases } from '@/lib/documents/photo-purchase'
 import { runContractReminders, runLegalReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
@@ -41,6 +42,8 @@ export async function GET(request: NextRequest) {
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const policies = await runPolicyReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const policyPayments = await runPaymentConfirmationReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  // Zdjęcia faktur / paragonów, których AI jeszcze nie opisało (np. chwilowy błąd odczytu)
+  const photoPurchases = await promotePendingPhotoPurchases({ deadline: Math.min(deadline, Date.now() + 40_000), max: 10 }).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
   const paidOnSpot = await runPaidOnSpotBackfill(Math.min(deadline, Date.now() + 15_000)).catch(e => ({ error: (e as Error).message }))
   // Kursy NBP dla faktur walutowych z KSeF, którym jeszcze brakuje kursu (wszystkie firmy)
@@ -57,5 +60,5 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
+  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
 }

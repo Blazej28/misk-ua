@@ -11,6 +11,7 @@ import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-p
 import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spread-picker'
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
+import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo-purchase-panel'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { useFollowCompany } from '@/lib/use-follow-company'
@@ -35,6 +36,18 @@ interface Meta {
   cost_spread?: string | null
   spread_months?: number | null
   spread_start?: string | null
+  /** 'photo' = faktura / paragon dodany zdjęciem (poza KSeF), opisany przez AI */
+  origin?: string | null
+  seller_name?: string | null
+  gross_amount?: number | string | null
+  currency?: string | null
+  payment_status?: string | null
+  payment_method?: string | null
+  refund_status?: string | null
+  ai_description?: string | null
+  category_ai?: boolean | null
+  project_ai?: boolean | null
+  kpir_category?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -92,6 +105,9 @@ export default function KsefInvoicePreviewPage({
     }
   }
   const [meta, setMeta] = useState<Meta | null>(null)
+  const [photo, setPhoto] = useState<PhotoFile | null>(null)
+  // Poprawka odczytu zdjęcia: XML i kwoty od nowa
+  const [reload, setReload] = useState(0)
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
   const projectsOn = useModuleEnabled(meta?.company_id, 'projects')
   useFollowCompany(meta?.company_id)
@@ -102,14 +118,15 @@ export default function KsefInvoicePreviewPage({
     let cancelled = false
     ;(async () => {
       try {
-        const m = await fetch(`/api/ksef/inbox/${id}`).then(async r => {
+        const m = await fetch(`/api/ksef/inbox/${id}`, { cache: 'no-store' }).then(async r => {
           const j = await r.json()
           if (!r.ok) throw new Error(j.error)
-          return j.invoice as Meta
+          return j as { invoice: Meta; photo?: PhotoFile | null }
         })
         if (cancelled) return
-        setMeta(m)
-        const r = await fetch(`/api/ksef/inbox/${id}/xml`)
+        setMeta(m.invoice)
+        setPhoto(m.photo ?? null)
+        const r = await fetch(`/api/ksef/inbox/${id}/xml`, { cache: 'no-store' })
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Nie udało się pobrać XML')
         const text = await r.text()
         if (!cancelled) setXml(text)
@@ -120,7 +137,7 @@ export default function KsefInvoicePreviewPage({
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, reload])
 
   const fa: FaInvoice | null = useMemo(() => {
     if (!xml) return null
@@ -131,7 +148,8 @@ export default function KsefInvoicePreviewPage({
     }
   }, [xml])
 
-  const verifyUrl = meta ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+  const fromPhoto = meta?.origin === 'photo'
+  const verifyUrl = meta && !fromPhoto ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
 
   return (
     <div className="space-y-4">
@@ -149,11 +167,13 @@ export default function KsefInvoicePreviewPage({
               </Link>
             </Button>
           )}
-          <Button variant="outline" asChild disabled={!xml}>
-            <a href={`/api/ksef/inbox/${id}/xml?download=1`}>
-              <Download className="mr-2 h-4 w-4" /> XML
-            </a>
-          </Button>
+          {!fromPhoto && (
+            <Button variant="outline" asChild disabled={!xml}>
+              <a href={`/api/ksef/inbox/${id}/xml?download=1`}>
+                <Download className="mr-2 h-4 w-4" /> XML
+              </a>
+            </Button>
+          )}
           <Button onClick={() => printWithFileName(invoiceFileName(fa?.number ?? meta?.invoice_number, meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name))} disabled={!fa}>
             <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
           </Button>
@@ -162,6 +182,15 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
+          {fromPhoto && (
+            <PhotoPurchasePanel
+              key={`${meta.id}-${reload}`}
+              meta={meta as Meta & { invoice_number: string }}
+              photo={photo}
+              fa={fa}
+              onChange={() => setReload(n => n + 1)}
+            />
+          )}
           {!meta.cost_split && (
             <InvoiceCategoryPicker
               invoiceId={id}
@@ -216,7 +245,9 @@ export default function KsefInvoicePreviewPage({
             <div>
               <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
               <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
-              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">Numer KSeF: {meta.ksef_number}</p>
+              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : `Numer KSeF: ${meta.ksef_number}`}
+              </p>
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-sm sm:text-right">
               <dt className="text-muted-foreground">Data wystawienia</dt>
@@ -349,10 +380,16 @@ export default function KsefInvoicePreviewPage({
           )}
 
           <footer className="mt-6 flex flex-col gap-1 border-t pt-4 text-xs text-muted-foreground">
-            <p className="flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" /> Wizualizacja faktury z Krajowego Systemu e-Faktur. Dokumentem jest
-              plik XML w KSeF.
-            </p>
+            {fromPhoto ? (
+              <p className="flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5" /> Odczyt zdjęcia faktury / paragonu (poza KSeF). Dokumentem jest oryginał ze zdjęcia.
+              </p>
+            ) : (
+              <p className="flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5" /> Wizualizacja faktury z Krajowego Systemu e-Faktur. Dokumentem jest
+                plik XML w KSeF.
+              </p>
+            )}
             {verifyUrl && (
               <p className="break-all">
                 Weryfikacja: <a href={verifyUrl} className="underline">{verifyUrl}</a>

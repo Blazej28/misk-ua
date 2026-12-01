@@ -187,6 +187,18 @@ export async function DELETE(
 
     const companyIds = companyUsers.map(cu => cu.company_id)
 
+    // Faktura / paragon ze zdjęcia: usunięcie z Zakupów = to nie jest koszt firmy. Zdjęcie zostaje
+    // w „Moje dokumenty” jako „inny dokument” (nie liczy się w kosztach i nie odczyta się ponownie).
+    const { data: photo } = await supabase
+      .from('ksef_imported_invoices')
+      .select('document_id, origin')
+      .eq('id', id)
+      .in('company_id', companyIds)
+      .maybeSingle()
+    if (photo?.origin === 'photo' && photo.document_id) {
+      await supabase.from('documents').update({ document_type: 'other', purchase_ai_error: 'Usunięto z Zakupów' }).eq('id', photo.document_id)
+    }
+
     // Verify and delete invoice
     const { error } = await supabase
       .from('ksef_imported_invoices')
