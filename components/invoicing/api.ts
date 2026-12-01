@@ -1,3 +1,4 @@
+import type { ThirdParty } from '@/lib/invoicing/third-parties'
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
   const json = await res.json().catch(() => ({}))
@@ -134,6 +135,7 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   order_number?: string | null
   order_date?: string | null
   buyer_eori?: string | null
+  third_parties?: ThirdParty[] | null
   payment_method: string
   bank_account_id: string | null
   bank_account: string | null

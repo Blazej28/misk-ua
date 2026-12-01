@@ -22,6 +22,8 @@ import type { KsefCopy } from '@/lib/invoicing/ksef-copy'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { api, INVOICE_KIND_LABEL, type AdvanceRef, type SalesInvoice, type SalesInvoiceItem, type SalesInvoiceListRow } from './api'
 import { BuyerSearch, type BuyerSuggestion } from './buyer-search'
+import { ThirdPartiesEditor } from './third-parties-editor'
+import type { ThirdParty } from '@/lib/invoicing/third-parties'
 import { CatalogPicker } from './catalog-picker'
 import { useProductDepartments } from './product-departments'
 import type { Offer } from '@/lib/invoicing/offers'
@@ -67,6 +69,7 @@ type Form = {
   order_number: string
   order_date: string
   buyer_eori: string
+  third_parties: ThirdParty[]
   payment_method: string
   payment_status: 'unpaid' | 'paid'
   bank_account_id: string
@@ -200,6 +203,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     order_number: '',
     order_date: '',
     buyer_eori: '',
+    third_parties: [],
     payment_method: 'transfer',
     payment_status: 'unpaid',
     bank_account_id: '',
@@ -303,6 +307,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           order_number: s(inv.order_number),
           order_date: s(inv.order_date),
           buyer_eori: s(inv.buyer_eori),
+          third_parties: Array.isArray(inv.third_parties) ? inv.third_parties : [],
           payment_method: inv.payment_method,
           bank_account_id: s(inv.bank_account_id),
           currency: inv.currency,
@@ -1092,6 +1097,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Label>E-mail (do wysyłki faktury)</Label>
               <Input type="email" value={f.buyer_email} onChange={e => set('buyer_email', e.target.value)} />
             </div>
+            <ThirdPartiesEditor value={f.third_parties} onChange={v => set('third_parties', v)} />
           </CardContent>
         </Card>
       </div>

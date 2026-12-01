@@ -53,6 +53,8 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   'Nr identyfikacyjny': 'Identifikationsnummer',
   'Nr BDO': 'BDO-Nr.',
   'Nr EORI': 'EORI-Nr.',
+  'Podmiot trzeci': 'Dritte Partei',
+  'Nr klienta': 'Kunden-Nr.',
   'Umowa nr': 'Vertrag Nr.',
   'Zamówienie nr': 'Bestellung Nr.',
   tel: 'Tel.',

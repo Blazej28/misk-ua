@@ -8,6 +8,7 @@ const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/W
 import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 import { cleanInvoiceLanguage } from './bilingual'
+import { cleanThirdParties, thirdPartyErrors } from './third-parties'
 
 /**
  * Zapis faktur wystawianych w aplikacji (tabele sales_invoices + sales_invoice_items).
@@ -45,6 +46,8 @@ export interface InvoiceInput {
   order_number?: string | null
   order_date?: string | null
   buyer_eori?: string | null
+  /** Podmioty trzecie (FA(3) Podmiot3), zob. third-parties.ts */
+  third_parties?: unknown
   due_date?: string | null
   payment_method?: string
   payment_status?: 'unpaid' | 'partial' | 'paid'
@@ -160,6 +163,8 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
       errors.push('Podaj kod kraju UE i numer VAT nabywcy')
     if (idType === 'OTHER' && !str(input.buyer_tax_id)) errors.push('Podaj identyfikator podatkowy nabywcy')
   }
+  const thirdParties = cleanThirdParties(input.third_parties)
+  if (forIssue) errors.push(...thirdPartyErrors(thirdParties))
 
   const rawItems = (input.items ?? []).filter(i => str(i.name) || num(i.unit_price) !== 0)
   for (const [i, it] of rawItems.entries()) {
@@ -242,6 +247,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     order_number: str(input.order_number)?.slice(0, 256) ?? null,
     order_date: /^\d{4}-\d{2}-\d{2}$/.test(String(input.order_date ?? '')) ? input.order_date : null,
     buyer_eori: str(input.buyer_eori)?.toUpperCase().replace(/\s+/g, '').slice(0, 256) ?? null,
+    third_parties: thirdParties,
     due_date: dueDate,
     payment_method: str(input.payment_method) ?? 'transfer',
     // Zaliczka jest z definicji otrzymana, więc faktura zaliczkowa jest zapłacona

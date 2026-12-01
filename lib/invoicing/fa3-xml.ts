@@ -1,5 +1,6 @@
 import { getVatRate } from './vat'
 import { cleanNip, cleanAccount } from './validators'
+import { thirdPartyErrors, type ThirdParty } from './third-parties'
 
 /**
  * Generowanie e-faktury w strukturze FA(3) (schemat 1-0E, przestrzeń nazw
@@ -90,6 +91,8 @@ export interface Fa3Invoice {
   order_date?: string | null
   /** Numer EORI nabywcy (Podmiot2/NrEORI) */
   buyer_eori?: string | null
+  /** Podmioty trzecie (Podmiot3): odbiorca, JST, członek grupy VAT, płatnik… */
+  third_parties?: ThirdParty[] | null
 }
 
 const esc = (v: unknown) =>
@@ -170,6 +173,27 @@ function buyerIdentification(inv: Fa3Invoice): string {
     id = (cc && cc !== 'PL' ? el('KodKraju', cc) : '') + el('NrID', inv.buyer_tax_id)
   } else id = el('BrakID', '1')
   return `<DaneIdentyfikacyjne>${id}${el('Nazwa', inv.buyer_name)}</DaneIdentyfikacyjne>`
+}
+
+/** Podmiot3 – kolejność elementów wg XSD: NrEORI?, DaneIdentyfikacyjne, Adres?, DaneKontaktowe?, Rola|RolaInna+OpisRoli, Udzial?, NrKlienta? */
+function thirdParty(p: ThirdParty): string {
+  let id = ''
+  if (p.id_type === 'NIP') id = el('NIP', cleanNip(p.nip))
+  else if (p.id_type === 'IDWEW') id = el('IDWew', p.nip)
+  else if (p.id_type === 'UE') id = el('KodUE', p.eu_code) + el('NrVatUE', p.tax_id)
+  else if (p.id_type === 'OTHER') id = el('KodKraju', p.eu_code) + el('NrID', p.tax_id)
+  else id = el('BrakID', '1')
+  const role = p.role === 'other' ? `<RolaInna>1</RolaInna>${el('OpisRoli', (p.role_other ?? '').slice(0, 256))}` : el('Rola', p.role)
+  return (
+    '<Podmiot3>' +
+    `<DaneIdentyfikacyjne>${id}${el('Nazwa', p.name)}</DaneIdentyfikacyjne>` +
+    address(p.country, p.address, p.postal_code, p.city) +
+    contacts(p.email, p.phone) +
+    role +
+    (p.role === '4' && p.share ? el('Udzial', dec(p.share, 6)) : '') +
+    el('NrKlienta', p.client_number) +
+    '</Podmiot3>'
+  )
 }
 
 /** Faktura zaliczkowa: zamówienie zamiast wierszy faktury (FaWiersz). */
@@ -293,6 +317,11 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   const footerRegistries = bdo ? `<Rejestry>${el('BDO', bdo)}</Rejestry>` : ''
   const footer = footerInfo || footerRegistries ? `<Stopka>${footerInfo}${footerRegistries}</Stopka>` : ''
 
+  // JST/GV w Podmiot2 = 1, gdy fakturę odbiera jednostka podległa JST (rola 8) lub członek grupy VAT (rola 10)
+  const parties = (inv.third_parties ?? []).slice(0, 100)
+  const jst = parties.some(p => p.role === '8') ? '1' : '2'
+  const gv = parties.some(p => p.role === '10') ? '1' : '2'
+
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
     `<Faktura xmlns="${FA3_NAMESPACE}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
@@ -313,8 +342,9 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     buyerIdentification(inv) +
     address(inv.buyer_country, inv.buyer_address, inv.buyer_postal_code, inv.buyer_city) +
     contacts(inv.buyer_email, null) +
-    '<JST>2</JST><GV>2</GV>' +
+    `<JST>${jst}</JST><GV>${gv}</GV>` +
     '</Podmiot2>' +
+    parties.map(thirdParty).join('') +
     '<Fa>' +
     el('KodWaluty', inv.currency) +
     el('P_1', inv.issue_date) +
@@ -371,5 +401,6 @@ export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
     errors.push('Brak podstawy zwolnienia z VAT')
   const acc = cleanAccount(inv.bank_account)
   if (acc && (acc.length < 10 || acc.length > 34)) errors.push('Nieprawidłowy numer rachunku')
+  errors.push(...thirdPartyErrors(inv.third_parties))
   return errors
 }

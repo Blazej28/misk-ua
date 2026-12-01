@@ -8,6 +8,7 @@ import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { amountInWordsDe, biLabel, labelDe, secondLanguage } from '@/lib/invoicing/bilingual'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
+import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 
 type Lang = 'de' | null
 
@@ -197,6 +198,29 @@ export function InvoicePreview({
           {inv.buyer_eori && <p>{L('Nr EORI')}: {inv.buyer_eori}</p>}
         </div>
       </div>
+
+      {(inv.third_parties ?? []).length > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-6">
+          {(inv.third_parties ?? []).map((p, i) => (
+            <div key={i}>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                {L('Podmiot trzeci')}: {roleLabel(p.role, p.role_other)}
+              </p>
+              <p className="font-semibold">{p.name}</p>
+              {p.address && <p>{p.address}</p>}
+              {(p.postal_code || p.city) && (
+                <p>
+                  {p.postal_code} {p.city}
+                  {p.country && p.country !== 'PL' ? `, ${p.country}` : ''}
+                </p>
+              )}
+              {thirdPartyIdText(p) && <p>{thirdPartyIdText(p)}</p>}
+              {p.share && <p>{p.share}%</p>}
+              {p.client_number && <p>{L('Nr klienta')}: {p.client_number}</p>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {(inv.contract_number || inv.contract_date || inv.order_number || inv.order_date) && (
         <div className="mt-3 text-xs">
