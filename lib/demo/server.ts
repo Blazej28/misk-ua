@@ -130,7 +130,8 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
       vat_payer: true,
       status: 'active',
       invoice_categories_seeded: true,
-      disabled_modules: info.disabledModules,
+      // Kasa fiskalna tylko w rodzajach demo, które mają raporty z kasy
+      disabled_modules: ds.cashReports?.length ? info.disabledModules : [...info.disabledModules, 'cash_register'],
       is_demo: true,
       demo_kind: kind,
       demo_last_used_at: now,

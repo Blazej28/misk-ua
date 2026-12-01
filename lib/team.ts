@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   { key: 'reports', label: 'Zestawienia: wydatki, opłacalność projektów, koszty ogólne' },
   { key: 'hr', label: 'Kadry i płace' },
   { key: 'site_workers', label: 'Pracownicy na budowach: godziny, zdjęcia i dziennik budowy' },
+  { key: 'cash_reports', label: 'Kasjer: dodawanie raportów z kasy fiskalnej' },
   { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]['key']
@@ -58,11 +59,12 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
 
 /**
  * Rola „Pracownik”: widzi tylko dokumenty i faktury, które sam dodał (documents.uploaded_by,
- * ksef_imported_invoices.submitted_by). Ma najwyżej uprawnienie „documents”, niczego więcej nie da się zaznaczyć.
+ * ksef_imported_invoices.submitted_by). Ma najwyżej uprawnienia „documents” i „cash_reports” (Kasjer: dodaje raporty z kasy
+ * fiskalnej i widzi tylko raporty, które sam dodał).
  * Trasy API domyślnie odmawiają tej roli; wpuszczają ją tylko te, które filtrują dane do własnych (ownOnly).
  */
 export const OWN_ONLY_ROLE = 'employee'
-const EMPLOYEE_PERMISSIONS: Permission[] = ['documents']
+const EMPLOYEE_PERMISSIONS: Permission[] = ['documents', 'cash_reports']
 
 export function isOwnOnlyRole(role: string | null | undefined): boolean {
   return role === OWN_ONLY_ROLE
@@ -86,7 +88,7 @@ export function cleanPermissions(v: unknown): Permission[] {
 export function effectivePermissions(role: string, saved?: string[] | null): Permission[] {
   if (role === 'company_owner') return [...PERMISSION_KEYS]
   if (role === OWN_ONLY_ROLE) {
-    return Array.isArray(saved) ? cleanPermissions(saved).filter(p => EMPLOYEE_PERMISSIONS.includes(p)) : [...EMPLOYEE_PERMISSIONS]
+    return Array.isArray(saved) ? cleanPermissions(saved).filter(p => EMPLOYEE_PERMISSIONS.includes(p)) : ['documents']
   }
   if (Array.isArray(saved)) return cleanPermissions(saved)
   return isTeamRole(role) ? DEFAULT_PERMISSIONS[role] : []

@@ -1,9 +1,24 @@
 import type { CashReportInput, CashReportType } from '@/lib/cash-register/core'
+import type { CompanyAccess } from '@/lib/auth/company-access'
+import { canView } from '@/lib/team'
 
 const TYPES: CashReportType[] = ['monthly', 'daily', 'periodic', 'summary']
 
-/** Sprzedaż z kasy dodaje i poprawia osoba z prawem do faktur sprzedaży albo do dokumentów. */
-export const canWriteCash = (perms: string[]) => perms.includes('invoices') || perms.includes('documents')
+/** Sprzedaż z kasy dodaje i poprawia osoba z prawem do faktur sprzedaży, do dokumentów albo Kasjer (cash_reports). */
+export const canWriteCash = (perms: string[]) => perms.includes('invoices') || perms.includes('documents') || perms.includes('cash_reports')
+
+/**
+ * Kto widzi które raporty z kasy:
+ * - osoba widząca faktury sprzedaży: wszystkie raporty firmy,
+ * - Kasjer bez dostępu do faktur (np. rola „Pracownik” z zaznaczonym „Kasjer”): tylko raporty, które sam dodał,
+ * - inni: brak dostępu (null).
+ */
+export function cashScope(access: CompanyAccess): { ownOnly: boolean } | null {
+  const role = access.isSuperAdmin ? 'company_owner' : access.role
+  if (!access.ownOnly && canView(role, access.permissions, 'invoices')) return { ownOnly: false }
+  if (access.permissions.includes('cash_reports')) return { ownOnly: true }
+  return null
+}
 
 const numOrNull = (v: unknown) => {
   if (v === null || v === undefined || v === '') return null

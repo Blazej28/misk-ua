@@ -4,8 +4,8 @@
  * Rdzeń (zawsze włączony): faktury sprzedaży i zakupu, KSeF, produkty i usługi, dokumenty,
  * wyciągi bankowe i rachunki, podatki i ZUS, rejestry VAT/JPK, wiadomości, powiadomienia, dostępy firmy.
  *
- * W bazie trzymamy listę WYŁĄCZONYCH modułów (companies.disabled_modules), więc każdy
- * nowy moduł i każda istniejąca firma mają domyślnie wszystko włączone.
+ * W bazie trzymamy listę WYŁĄCZONYCH modułów (companies.disabled_modules). Moduły włączane na życzenie
+ * (site_workers, cash_register) są w domyślnej wartości kolumny, więc nowa firma ma je wyłączone.
  */
 export const MODULES = [
   {
@@ -27,6 +27,11 @@ export const MODULES = [
     key: 'retention',
     label: 'Kaucje gwarancyjne',
     hint: 'Kaucje zatrzymywane przez zamawiającego, ich zwroty i przypomnienia o terminach. Faktury z już zapisaną kaucją dalej ją pokazują.',
+  },
+  {
+    key: 'cash_register',
+    label: 'Kasa fiskalna',
+    hint: 'Raporty sprzedaży z kasy fiskalnej (wgranie zdjęcia raportu albo wpis ręczny) w Fakturach sprzedaży. Liczą się w VAT, JPK i księdze. Wyłączenie chowa kartę „Sprzedaż z kasy fiskalnej”; zapisane raporty zostają w rozliczeniach.',
   },
   { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
   {

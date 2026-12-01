@@ -11,12 +11,13 @@ export const CASH_TABLE_MISSING = 'Baza nie ma jeszcze tabeli sprzedaży z kasy.
  */
 export async function loadCashReports(
   companyId: string,
-  opts: { fromMonth?: string; toMonth?: string; withDocuments?: boolean } = {},
+  opts: { fromMonth?: string; toMonth?: string; withDocuments?: boolean; createdBy?: string } = {},
 ): Promise<{ reports: CashReport[]; ready: boolean }> {
   const supabase = createServiceRoleClient()
   let q = supabase.from('cash_register_reports').select('*').eq('company_id', companyId)
   if (opts.fromMonth) q = q.gte('period_month', opts.fromMonth)
   if (opts.toMonth) q = q.lte('period_month', opts.toMonth)
+  if (opts.createdBy) q = q.eq('created_by', opts.createdBy)
   const { data, error } = await q.order('date_from', { ascending: false }).limit(2000)
   if (error) {
     if (isMissingTable(error)) return { reports: [], ready: false }

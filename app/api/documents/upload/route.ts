@@ -13,6 +13,7 @@ import { attachLeaseDocument } from '@/lib/leases/documents'
 import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
 import { readCashReport, type CashReportReading } from '@/lib/cash-register/analyze'
 import { saveCashReports } from '@/lib/cash-register/server'
+import { canWriteCash, cashScope } from '@/app/api/invoicing/cash-reports/shared'
 import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
@@ -36,8 +37,17 @@ const ALLOWED_MIME_TYPES = [
 
 export async function POST(request: NextRequest) {
   const __fd = await request.clone().formData().catch(() => null)
-  const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, { permission: 'documents', ownOnly: true })
+  // Raport z kasy fiskalnej może wgrać także Kasjer (uprawnienie cash_reports) bez prawa do dokumentów
+  const __cash = __fd?.get('documentType') === 'cash_report'
+  const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, {
+    permission: __cash ? undefined : 'documents',
+    module: __cash ? 'cash_register' : undefined,
+    ownOnly: true,
+  })
   if (__g.error) return __g.error
+  if (__cash && (!cashScope(__g.access) || !canWriteCash(__g.access.permissions))) {
+    return NextResponse.json({ error: 'Nie masz uprawnień do dodawania raportów z kasy' }, { status: 403 })
+  }
   after(() => checkCompanyIfClosed((__fd?.get('companyId') as string | null) ?? null))
   const supabase = createServiceRoleClient()
   

@@ -76,6 +76,8 @@ import { formatDate } from '@/lib/utils'
 import { handOverToImport, IMPORT_PATH, isZipFile } from '@/lib/import/pending-files'
 import { toast } from 'sonner'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
+import { CashierCard } from '@/components/invoicing/cashier-card'
+import { useCompanyAccess } from '@/lib/use-company-access'
 
 interface Document {
   id: string
@@ -303,12 +305,23 @@ export default function ClientDocumentsPage() {
   const [records, setRecords] = useState<Document[]>([])
   const [projects, setProjects] = useState<ProjectChoice[]>([])
   const [canFinance, setCanFinance] = useState(false)
+  // Kasa fiskalna (moduł włączany w Ustawieniach faktur): rodzaj „Sprzedaż z kasy” i karta dla Kasjera
+  const myAccess = useCompanyAccess(activeCompany?.id)
+  const cashOn = myAccess?.modules?.cash_register === true
+  const cashPerm = !!myAccess && (myAccess.permissions.includes('cash_reports') || (!myAccess.ownOnly && myAccess.view.invoices && (myAccess.permissions.includes('invoices') || myAccess.permissions.includes('documents'))))
+  const canAddCash = cashOn && cashPerm
+  // Kasjer bez dostępu do Faktur dodaje i poprawia raporty tutaj
+  const cashierPanel = cashOn && !!myAccess?.permissions.includes('cash_reports') && (!!myAccess?.ownOnly || !myAccess?.view.invoices)
+  const docKinds = DOC_KINDS.filter(k => k.value !== 'cash_report' || canAddCash)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
   const [showFilters, setShowFilters] = useState(false)
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
   const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
   const [docKind, setDocKind] = useState<string>('invoice')
+  useEffect(() => {
+    if (docKind === 'cash_report' && !canAddCash) setDocKind('invoice')
+  }, [docKind, canAddCash])
   const { counts: docComments, reload: reloadDocComments } = useCommentCounts(activeCompany?.id, 'document')
   const [meta, setMeta] = useState(EMPTY_META)
   const setMetaField = <K extends keyof typeof EMPTY_META>(k: K, v: (typeof EMPTY_META)[K]) => setMeta(m => ({ ...m, [k]: v }))
@@ -860,6 +873,8 @@ export default function ClientDocumentsPage() {
           Dodaj dokument
         </Button>
       </div>
+
+      {cashierPanel && <CashierCard key={`k-${activeCompany.id}`} companyId={activeCompany.id} />}
 
       {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} hideAddress />}
 
@@ -1589,7 +1604,7 @@ export default function ClientDocumentsPage() {
                 onChange={e => setDocKind(e.target.value)}
                 className="h-9 w-full rounded-md border bg-background px-2 text-sm"
               >
-                {DOC_KINDS.map(k => (
+                {docKinds.map(k => (
                   <option key={k.value} value={k.value}>{k.label}</option>
                 ))}
               </select>

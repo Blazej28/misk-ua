@@ -78,6 +78,12 @@ type Draft = { role: TeamRole; permissions: Permission[] }
 
 const EMPLOYEE_NOTE =
   'Pracownik dodaje dokumenty i faktury kosztowe (zdjęcia, pliki) w „Moje dokumenty” i widzi tylko to, co sam dodał. Nie widzi faktur sprzedaży, wyciągów, podatków ani dokumentów innych osób.'
+const CASHIER_LABEL = 'Kasjer: dodawanie raportów z kasy fiskalnej'
+const CASHIER_NOTE =
+  'Kasjer dodaje w „Moje dokumenty” raporty z kasy fiskalnej (zdjęcie albo wpis ręczny) i widzi tylko te, które sam dodał. Działa, gdy firma ma włączoną kasę fiskalną w Ustawieniach faktur.'
+/** Pracownik ma zawsze „documents”; „Kasjer” dokłada „cash_reports”. */
+const withCashier = (perms: Permission[], on: boolean): Permission[] =>
+  on ? [...new Set<Permission>([...perms, 'documents', 'cash_reports'])] : perms.filter(p => p !== 'cash_reports')
 interface TeamData {
   company: { id: string; name: string; nip: string | null }
   canManage: boolean
@@ -332,7 +338,16 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   {d.role === 'company_owner' ? (
                     <p className="text-xs text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
                   ) : d.role === 'employee' ? (
-                    <p className="text-xs text-muted-foreground">{EMPLOYEE_NOTE}</p>
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground">{EMPLOYEE_NOTE}</p>
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox
+                          checked={d.permissions.includes('cash_reports')}
+                          onCheckedChange={c => setDraft(r, { ...d, permissions: withCashier(d.permissions, c === true) })}
+                        />
+                        {CASHIER_LABEL}
+                      </label>
+                    </div>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
                       {permissionChoices.map(p => {
@@ -570,7 +585,17 @@ export function TeamManager({ companyId }: { companyId: string }) {
               {editor.role === 'company_owner' ? (
                 <p className="text-sm text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
               ) : editor.role === 'employee' ? (
-                <p className="text-sm text-muted-foreground">{EMPLOYEE_NOTE}</p>
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">{EMPLOYEE_NOTE}</p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={editor.permissions.includes('cash_reports')}
+                      onCheckedChange={c => setEditor({ ...editor, permissions: withCashier(editor.permissions, c === true) })}
+                    />
+                    {CASHIER_LABEL}
+                  </label>
+                  <p className="text-xs text-muted-foreground">{CASHIER_NOTE}</p>
+                </div>
               ) : (
                 <div className="space-y-2">
                   <Label>Co może robić</Label>

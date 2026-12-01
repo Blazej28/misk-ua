@@ -74,6 +74,14 @@ export function useModuleEnabled(companyId: string | null | undefined, module: M
   return moduleOn(useCompanyAccess(companyId), module)
 }
 
+/**
+ * Moduł włączany na życzenie (np. kasa fiskalna): pokazujemy dopiero, gdy wiadomo, że jest włączony,
+ * żeby wyłączona karta nie mignęła podczas wczytywania.
+ */
+export function useOptInModuleOn(companyId: string | null | undefined, module: ModuleKey): boolean {
+  return useCompanyAccess(companyId)?.modules?.[module] === true
+}
+
 /** Pracownicy na budowach: moduł włączony w firmie i osoba ma do niego dostęp (Księgowa tylko po zaznaczeniu w Dostępach firmy). */
 export function useSiteWorkersVisible(companyId: string | null | undefined): boolean {
   const a = useCompanyAccess(companyId)

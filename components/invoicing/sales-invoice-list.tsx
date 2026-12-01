@@ -19,7 +19,7 @@ import { CollapsibleStats } from './collapsible-stats'
 import { ListHeader, ListHero, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
-import { useModuleEnabled } from '@/lib/use-company-access'
+import { useModuleEnabled, useOptInModuleOn } from '@/lib/use-company-access'
 import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
 import { SalesInvoiceRowMenu } from './sales-invoice-row-menu'
 import { ksefDeadlineInfo, shortDate } from '@/lib/ksef/offline-deadline'
@@ -54,6 +54,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const { counts: saleComments } = useCommentCounts(companyId, 'sale')
   const { counts: ksefComments } = useCommentCounts(companyId, 'ksef')
   const recurringOn = useModuleEnabled(companyId, 'recurring')
+  // Kasa fiskalna: karta tylko, gdy firma włączyła moduł (Ustawienia faktur → Kasa fiskalna)
+  const cashOn = useOptInModuleOn(companyId, 'cash_register')
+  useEffect(() => {
+    if (!cashOn) setCash({ count: 0, receipts: 0, net: 0, vat: 0, gross: 0 })
+  }, [cashOn])
 
   useEffect(() => {
     let off = false
@@ -333,7 +338,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           )}
         </CollapsibleStats>
 
-        <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />
+        {cashOn && <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />}
       </ListHero>
 
       {waiting.length > 0 && (
