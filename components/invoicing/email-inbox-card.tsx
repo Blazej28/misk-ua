@@ -27,10 +27,10 @@ const STATUS: Record<string, string> = {
 }
 
 /**
- * Faktury → Zakupy → kafelek „Przekazywanie faktur z maila”: adres firmy (<token>@faktury.mojasuperksiegowa.pl),
+ * Faktury → Zakupy oraz Moje dokumenty → kafelek „Przekazywanie faktur z maila”: adres firmy (<nazwa-firmy>@dokumenty.mojasuperksiegowa.pl),
  * „Kopiuj”, „Ustaw własny adres” (Właściciel/Administrator), „Nowy adres losowy” i ostatnie maile. Załączniki trafiają do Moich dokumentów i (po odczycie AI) do Zakupów.
  */
-export function EmailInboxCard({ companyId }: { companyId: string }) {
+export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: string; className?: string }) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
   const [recent, setRecent] = useState<InboxLog[]>([])
@@ -133,22 +133,22 @@ export function EmailInboxCard({ companyId }: { companyId: string }) {
   }
 
   return (
-    <div className="mb-4 rounded-lg border bg-card p-4">
+    <div className={`rounded-lg border bg-card p-4 ${className}`}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
           <Mail className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 font-semibold">
-            Przekazywanie faktur z maila
+            Przekazywanie dokumentów z maila
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Info className="h-4 w-4 cursor-help text-muted-foreground" aria-label="Jak to działa" />
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
-                  Przekaż (prześlij dalej) maila z fakturą na ten adres albo ustaw go dostawcom jako adres do faktur. Załączniki PDF i zdjęcia trafią do
-                  „Moich dokumentów”, a faktury po odczycie AI do Zakupów, do opisu. Duble są pomijane.
+                  To adres e-mail Twojej firmy do dokumentów. Prześlij na niego maila z dokumentem albo podaj go kontrahentom. Załączniki PDF i zdjęcia
+                  trafią do „Moich dokumentów”, a faktury spoza KSeF po odczycie AI do Zakupów, do opisu. Duble są pomijane.
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>

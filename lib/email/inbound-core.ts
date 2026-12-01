@@ -5,7 +5,7 @@ import crypto from 'crypto'
  * Każda firma ma adres <token>@<INBOUND_EMAIL_DOMAIN>; maile przychodzą przez Resend (webhook „email.received”).
  */
 
-export const DEFAULT_INBOUND_DOMAIN = 'faktury.mojasuperksiegowa.pl'
+export const DEFAULT_INBOUND_DOMAIN = 'dokumenty.mojasuperksiegowa.pl'
 
 export function inboundDomain(): string {
   return (process.env.INBOUND_EMAIL_DOMAIN || DEFAULT_INBOUND_DOMAIN).trim().toLowerCase()
@@ -21,7 +21,7 @@ export const TOKEN_RE = /^(?=.{3,40}$)[a-z0-9]+(?:[.-][a-z0-9]+)*$/
 
 /** Nazwy, których nie można wybrać jako własnego adresu (systemowe albo mylące). */
 export const RESERVED_LOCALS = new Set([
-  'faktury', 'faktura', 'kontakt', 'admin', 'administrator', 'postmaster', 'abuse', 'noreply', 'no-reply', 'support',
+  'faktury', 'faktura', 'dokumenty', 'dokument', 'kontakt', 'admin', 'administrator', 'postmaster', 'abuse', 'noreply', 'no-reply', 'support',
   'pomoc', 'info', 'biuro', 'root', 'hostmaster', 'webmaster', 'mailer-daemon', 'security', 'superksiegowa',
   'mojasuperksiegowa', 'miska', 'test', 'demo',
 ])

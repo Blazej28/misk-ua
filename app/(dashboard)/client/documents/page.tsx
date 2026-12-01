@@ -69,6 +69,7 @@ import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, 
 import { formatDate } from '@/lib/utils'
 import { handOverToImport, IMPORT_PATH, isZipFile } from '@/lib/import/pending-files'
 import { toast } from 'sonner'
+import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 
 interface Document {
   id: string
@@ -762,6 +763,8 @@ export default function ClientDocumentsPage() {
           Dodaj dokument
         </Button>
       </div>
+
+      {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" />}
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">

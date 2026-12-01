@@ -20,7 +20,7 @@ import {
 } from './inbound-core'
 
 /**
- * Faktury z maila: mail przekazany na adres firmy (<token>@faktury.mojasuperksiegowa.pl) przychodzi z Resend
+ * Faktury z maila: mail przekazany na adres firmy (<nazwa-firmy>@dokumenty.mojasuperksiegowa.pl) przychodzi z Resend
  * (webhook /api/email/inbound). Załączniki PDF i zdjęcia zapisujemy w „Moich dokumentach” ze źródłem „email”
  * i odczytujemy jak zdjęcia faktur z WhatsAppa (AI → Faktury → Zakupy, duble pomijane). Nadawcy maila
  * nie da się potwierdzić, więc faktura zawsze czeka na opis fakturzystki (patrz photo-purchase.ts, „trusted”).
