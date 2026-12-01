@@ -26,7 +26,9 @@ const kindOf = (metadata: unknown) => (metadata && typeof metadata === 'object' 
 const visibleFor = (role: string | null, permissions: Parameters<typeof canView>[1], type: string | null | undefined, protocolsOn = true, kind?: unknown) =>
   type === SITE_PROTOCOL_NOTIFICATION
     ? protocolsOn && getsProtocolNotice(role)
-    : kind === 'email_received'
+    : kind === 'document_forwarded'
+      ? true // „Przekaż do…”: powiadomienie ma assigned_to, więc i tak widzi je tylko wybrana osoba
+      : kind === 'email_received'
       ? // Nowy mail do obróbki: Właściciel, Administrator, fakturzystka i inni z dostępem do dokumentów albo faktur (bez roli Pracownik)
         role !== 'employee' && (canView(role, permissions, 'documents') || canView(role, permissions, 'invoices'))
       : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type, kind))

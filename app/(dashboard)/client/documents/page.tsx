@@ -59,6 +59,10 @@ import {
   Trash2,
   SlidersHorizontal,
   Mail,
+  Ban,
+  Forward,
+  Receipt,
+  Undo2,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -434,16 +438,18 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
   }
-  const deleteRecord = async (id: string, name: string) => {
-    if (!window.confirm(`Usunąć dokument „${name}”? Plik zostanie usunięty na stałe.`)) return
+  const deleteRecord = async (id: string, name: string): Promise<boolean> => {
+    if (!window.confirm(`Usunąć dokument „${name}”? Plik zostanie usunięty na stałe.`)) return false
     try {
       const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
       const j = await res.json().catch(() => ({}))
       if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się usunąć dokumentu')
       toast.success(j.removedObligations ? `Usunięto dokument i ${j.removedObligations} zobowiązań z niego odczytanych` : 'Usunięto dokument')
       await loadRecords()
+      return true
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Nie udało się usunąć dokumentu')
+      return false
     }
   }
 
@@ -603,7 +609,77 @@ export default function ClientDocumentsPage() {
     setImageError(false)
   }
 
+  // Akcje w podglądzie dokumentu: „Dodaj do kosztów”, „Przekaż do…”, „Odrzuć” / „Przywróć”, „Usuń”
+  const [docAction, setDocAction] = useState<string | null>(null)
+  const [forwardOpen, setForwardOpen] = useState(false)
+  const [forwardPeople, setForwardPeople] = useState<{ id: string; name: string; role: string }[] | null>(null)
+  const [forwardTo, setForwardTo] = useState('')
+  const [forwardNote, setForwardNote] = useState('')
+
+  const docActionCall = async (id: string, body: Record<string, unknown>) => {
+    const res = await fetch(`/api/documents/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(j.error || 'Nie udało się.')
+    return j as { invoiceId?: string; status?: string }
+  }
+  const previewToCost = async (doc: Document) => {
+    setDocAction('to_cost')
+    try {
+      const j = await docActionCall(doc.id, { action: 'to_cost' })
+      toast.success('Dodano do kosztów. Jest w Faktury → Zakupy, do opisu.')
+      if (j.invoiceId) router.push(`/ksef/${j.invoiceId}?from=invoices`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDocAction(null)
+    }
+  }
+  const previewReject = async (doc: Document) => {
+    const reject = doc.status !== 'rejected'
+    setDocAction('reject')
+    try {
+      const j = await docActionCall(doc.id, { action: reject ? 'reject' : 'restore' })
+      setPreviewDoc(d => (d && d.id === doc.id ? { ...d, status: j.status ?? d.status } : d))
+      toast.success(reject ? 'Odrzucono dokument. Zostaje w Moich dokumentach ze statusem „Odrzucony”.' : 'Przywrócono dokument.')
+      await loadRecords()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDocAction(null)
+    }
+  }
+  const openForward = async (doc: Document) => {
+    setForwardOpen(o => !o)
+    if (forwardPeople) return
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/action`)
+      const j = await res.json().catch(() => ({}))
+      setForwardPeople(j.people ?? [])
+    } catch {
+      setForwardPeople([])
+    }
+  }
+  const sendForward = async (doc: Document) => {
+    if (!forwardTo) return
+    setDocAction('forward')
+    try {
+      await docActionCall(doc.id, { action: 'forward', userId: forwardTo, note: forwardNote })
+      const who = forwardPeople?.find(p => p.id === forwardTo)?.name ?? 'wybranej osoby'
+      toast.success(`Przekazano do: ${who}. Dostanie powiadomienie w dzwonku.`)
+      setForwardOpen(false)
+      setForwardTo('')
+      setForwardNote('')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDocAction(null)
+    }
+  }
+
   const closePreview = () => {
+    setForwardOpen(false)
+    setForwardTo('')
+    setForwardNote('')
     setPreviewDoc(null)
     setImageZoom(100)
     setImageRotation(0)
@@ -1230,6 +1306,69 @@ export default function ClientDocumentsPage() {
           
           {previewDoc && (
             <div className="flex flex-col gap-4">
+              {/* Akcje: co zrobić z dokumentem */}
+              {previewDoc.record && (
+                <div className="flex flex-col gap-2 flex-shrink-0">
+                  <div className="flex flex-wrap gap-2">
+                    {!previewDoc.record.invoiceLink &&
+                      ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(previewDoc.media_content_type ?? '') &&
+                      previewDoc.category !== 'sales_invoice' && (
+                        <Button size="sm" disabled={!!docAction} onClick={() => previewToCost(previewDoc)}>
+                          {docAction === 'to_cost' ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Receipt className="h-4 w-4 mr-1" />}
+                          Dodaj do kosztów
+                        </Button>
+                      )}
+                    <Button size="sm" variant="outline" disabled={!!docAction} onClick={() => openForward(previewDoc)}>
+                      <Forward className="h-4 w-4 mr-1" />
+                      Przekaż do…
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={!!docAction} onClick={() => previewReject(previewDoc)}>
+                      {previewDoc.status === 'rejected' ? <Undo2 className="h-4 w-4 mr-1" /> : <Ban className="h-4 w-4 mr-1" />}
+                      {previewDoc.status === 'rejected' ? 'Przywróć' : 'Odrzuć'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600 hover:text-red-700"
+                      disabled={!!docAction}
+                      onClick={async () => {
+                        const r = previewDoc.record!
+                        if (await deleteRecord(r.id, previewDoc.file_name)) closePreview()
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Usuń
+                    </Button>
+                  </div>
+                  {forwardOpen && (
+                    <div className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+                      <select
+                        className="h-9 rounded-md border bg-background px-2 text-sm"
+                        value={forwardTo}
+                        onChange={e => setForwardTo(e.target.value)}
+                      >
+                        <option value="">{forwardPeople === null ? 'Wczytuję osoby…' : forwardPeople.length ? 'Wybierz osobę…' : 'Brak innych osób w firmie'}</option>
+                        {(forwardPeople ?? []).map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.role})
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        className="h-9 flex-1"
+                        placeholder="Dopisek (opcjonalnie), np. sprawdź i dodaj do kosztów"
+                        value={forwardNote}
+                        maxLength={1000}
+                        onChange={e => setForwardNote(e.target.value)}
+                      />
+                      <Button size="sm" disabled={!forwardTo || docAction === 'forward'} onClick={() => sendForward(previewDoc)}>
+                        {docAction === 'forward' ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+                        Przekaż
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
               {/* Informacje o dokumencie */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">
                 <div>
