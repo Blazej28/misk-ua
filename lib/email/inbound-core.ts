@@ -187,3 +187,27 @@ export function fromHeader(name: string, address: string): string {
   const clean = name.replace(/["<>\r\n\\,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
   return clean ? `"${clean}" <${address}>` : address
 }
+
+/**
+ * Wpis na liście zablokowanych: pełny adres („jan@bat.pl”) albo cała domena („@bat.pl”, wpisana też jako „bat.pl”).
+ * Zwraca znormalizowany wpis albo komunikat błędu.
+ */
+export function normalizeBlockedSender(v: string): { sender: string } | { error: string } {
+  const raw = bareEmail(String(v ?? '')).replace(/\s+/g, '')
+  if (/^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(raw)) return { sender: raw }
+  const domain = raw.replace(/^@/, '')
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(domain)) return { sender: `@${domain}` }
+  return { error: 'Wpisz adres e-mail (jan@firma.pl) albo domenę (@firma.pl).' }
+}
+
+/** Czy nadawca jest na liście zablokowanych (adres albo jego domena, także subdomena: @bat.pl blokuje faktury.bat.pl). */
+export function isSenderBlocked(fromEmail: string, blocked: string[]): boolean {
+  const from = bareEmail(fromEmail)
+  const domain = from.slice(from.lastIndexOf('@') + 1)
+  return blocked.some(b => {
+    const e = b.toLowerCase()
+    if (!e.startsWith('@')) return e === from
+    const d = e.slice(1)
+    return domain === d || domain.endsWith(`.${d}`)
+  })
+}

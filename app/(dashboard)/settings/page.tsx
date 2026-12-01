@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -18,6 +18,8 @@ export default function SettingsPage() {
   const isCompanyAdmin = !!access && (access.isSuperAdmin || isTeamAdminRole(access.role))
   // Ustawienia faktur: dla osób z dostępem do faktur w wybranej firmie (wcześniej w menu bocznym)
   const canInvoices = isClient && !!activeCompany && !!access?.view.invoices
+  // Adres e-mail firmy do dokumentów: dla osób z dostępem do dokumentów w wybranej firmie
+  const canDocuments = isClient && !!activeCompany && !!access?.view.documents
   
   const settingsCards: { id: string; title: string; description: string; icon: typeof Building2; href: string; badge?: string }[] = [
     {
@@ -44,6 +46,18 @@ export default function SettingsPage() {
       href: '/companies',
       badge: activeCompany?.name,
     },
+    ...(canDocuments
+      ? [
+          {
+            id: 'email',
+            title: 'Adres e-mail firmy',
+            description: 'Adres do dokumentów (nazwa@dokumenty.mojasuperksiegowa.pl): jak go używać i jak go zmienić',
+            icon: Mail,
+            href: '/settings/email',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
     ...(canInvoices
       ? [
           {

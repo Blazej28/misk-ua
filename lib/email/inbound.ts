@@ -16,6 +16,8 @@ import {
   pickAttachments,
   tokensFromRecipients,
   validateCustomLocal,
+  isSenderBlocked,
+  normalizeBlockedSender,
   type InboundAttachment,
 } from './inbound-core'
 
@@ -103,6 +105,34 @@ export async function recentInboxLog(companyId: string): Promise<InboxLogRow[]> 
   return (data ?? []) as InboxLogRow[]
 }
 
+/** Zablokowani nadawcy firmy: pełne adresy i domeny („@bat.pl”). */
+export async function blockedSenders(companyId: string): Promise<string[]> {
+  const { data, error } = await createServiceRoleClient()
+    .from('email_inbound_blocked')
+    .select('sender')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+  if (error) return []
+  return (data ?? []).map(r => String(r.sender))
+}
+
+/** Dodaje albo usuwa nadawcę z listy zablokowanych. */
+export async function setSenderBlocked(
+  companyId: string,
+  value: string,
+  blocked: boolean,
+  by: string,
+): Promise<{ sender: string } | { error: string; status: number }> {
+  const v = normalizeBlockedSender(value)
+  if ('error' in v) return { error: v.error, status: 400 }
+  const supabase = createServiceRoleClient()
+  const { error } = blocked
+    ? await supabase.from('email_inbound_blocked').upsert({ company_id: companyId, sender: v.sender, created_by: by }, { onConflict: 'company_id,sender' })
+    : await supabase.from('email_inbound_blocked').delete().eq('company_id', companyId).eq('sender', v.sender)
+  if (error) return { error: 'Nie udało się zapisać listy zablokowanych.', status: 500 }
+  return { sender: v.sender }
+}
+
 async function resendGet<T>(path: string): Promise<T> {
   const res = await fetch(`https://api.resend.com${path}`, { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } })
   if (!res.ok) throw new Error(`Resend ${res.status}`)
@@ -149,6 +179,11 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
     const companyId = String(company.id)
     if (await isDemoCompany(companyId)) {
       out[token] = 'demo'
+      continue
+    }
+    // Zablokowany nadawca (Ustawienia → „Adres e-mail firmy”): mail pomijamy bez śladu na liście
+    if (isSenderBlocked(fromEmail, await blockedSenders(companyId))) {
+      out[token] = 'blocked sender'
       continue
     }
     const wanted = pickAttachments(d.attachments ?? [])

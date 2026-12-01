@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { companyInboxAddress, recentInboxLog, setCustomInboxAddress } from '@/lib/email/inbound'
+import { blockedSenders, companyInboxAddress, recentInboxLog, setCustomInboxAddress } from '@/lib/email/inbound'
 
 const OWNER_ROLES = ['company_owner', 'company_admin']
 
@@ -11,11 +11,12 @@ export async function GET(request: NextRequest) {
   const companyId = new URL(request.url).searchParams.get('companyId')
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
-  const [address, recent] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!)])
+  const [address, recent, blocked] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!), blockedSenders(companyId!)])
   return NextResponse.json(
     {
       address,
       recent,
+      blocked,
       active: !!process.env.RESEND_INBOUND_WEBHOOK_SECRET && !!process.env.RESEND_API_KEY,
       canCustomize: g.access.isSuperAdmin || OWNER_ROLES.includes(String(g.access.role)),
     },

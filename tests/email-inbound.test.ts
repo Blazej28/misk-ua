@@ -110,3 +110,20 @@ describe('faktury z maila – odpowiedź nadawcy', () => {
     expect(fromHeader('', 'abc@' + D)).toBe('abc@' + D)
   })
 })
+
+import { isSenderBlocked, normalizeBlockedSender } from '@/lib/email/inbound-core'
+
+describe('zablokowani nadawcy', () => {
+  it('normalizuje adres i domenę', () => {
+    expect(normalizeBlockedSender('Jan <Jan@BAT.pl>')).toEqual({ sender: 'jan@bat.pl' })
+    expect(normalizeBlockedSender('bat.pl')).toEqual({ sender: '@bat.pl' })
+    expect(normalizeBlockedSender('@bat.pl')).toEqual({ sender: '@bat.pl' })
+    expect('error' in normalizeBlockedSender('bat')).toBe(true)
+  })
+  it('blokuje adres, domenę i subdomenę, ale nie podobne domeny', () => {
+    expect(isSenderBlocked('jan@bat.pl', ['jan@bat.pl'])).toBe(true)
+    expect(isSenderBlocked('ola@bat.pl', ['jan@bat.pl'])).toBe(false)
+    expect(isSenderBlocked('"BAT" <faktury@mail.bat.pl>', ['@bat.pl'])).toBe(true)
+    expect(isSenderBlocked('x@combat.pl', ['@bat.pl'])).toBe(false)
+  })
+})

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, Copy, Info, Mail, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
+import { Ban, Check, Copy, Info, Mail, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -30,7 +30,16 @@ const STATUS: Record<string, string> = {
  * Faktury → Zakupy oraz Moje dokumenty → kafelek „Przekazywanie faktur z maila”: adres firmy (<nazwa-firmy>@dokumenty.mojasuperksiegowa.pl),
  * „Kopiuj”, „Ustaw własny adres” (Właściciel/Administrator), „Nowy adres losowy” i ostatnie maile. Załączniki trafiają do Moich dokumentów i (po odczycie AI) do Zakupów.
  */
-export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: string; className?: string }) {
+export function EmailInboxCard({
+  companyId,
+  className = 'mb-4',
+  manageBlocked = false,
+}: {
+  companyId: string
+  className?: string
+  /** Ustawienia → „Adres e-mail firmy”: lista zablokowanych i pole do blokowania widoczne zawsze (gdzie indziej tylko, gdy ktoś jest zablokowany). */
+  manageBlocked?: boolean
+}) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
   const [recent, setRecent] = useState<InboxLog[]>([])
@@ -44,6 +53,9 @@ export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: s
   const [editing, setEditing] = useState(false)
   const [custom, setCustom] = useState('')
   const [saving, setSaving] = useState(false)
+  const [blocked, setBlocked] = useState<string[]>([])
+  const [blockConfirm, setBlockConfirm] = useState<string | null>(null)
+  const [blockInput, setBlockInput] = useState('')
 
   useEffect(() => {
     fetch(`/api/documents/email-inbox?companyId=${encodeURIComponent(companyId)}`)
@@ -54,6 +66,7 @@ export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: s
         setActive(!!j.active)
         setCanCustomize(!!j.canCustomize)
         setRecent(j.recent ?? [])
+        setBlocked(j.blocked ?? [])
       })
       .catch(() => undefined)
   }, [companyId])
@@ -109,6 +122,30 @@ export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: s
     } finally {
       setSaving(false)
     }
+  }
+
+  const toggleBlock = async (sender: string, block: boolean) => {
+    try {
+      const r = await fetch('/api/documents/email-inbox/block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, sender, blocked: block }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Nie udało się zapisać.')
+      setBlocked(list => (block ? [j.sender, ...list.filter(x => x !== j.sender)] : list.filter(x => x !== j.sender)))
+      toast.success(block ? `Zablokowano ${j.sender}. Kolejne maile od niego nie trafią do aplikacji.` : `Odblokowano ${j.sender}.`)
+      setBlockInput('')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBlockConfirm(null)
+    }
+  }
+  const isBlocked = (email: string | null) => {
+    const e = String(email ?? '').toLowerCase()
+    const d = e.slice(e.lastIndexOf('@') + 1)
+    return blocked.some(b => (b.startsWith('@') ? d === b.slice(1) || d.endsWith(`.${b.slice(1)}`) : b === e))
   }
 
   const sendReply = async (row: InboxLog) => {
@@ -220,6 +257,18 @@ export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: s
                   {r.status === 'saved' ? `: ${r.saved} z ${r.attachments}` : ''}
                 </span>
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
+                {r.from_email && isBlocked(r.from_email) && <span className="text-destructive">· zablokowany</span>}
+                {r.from_email && canCustomize && !isBlocked(r.from_email) && (
+                  <Button
+                    variant={blockConfirm === r.id ? 'destructive' : 'ghost'}
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    onBlur={() => setBlockConfirm(null)}
+                    onClick={() => (blockConfirm === r.id ? toggleBlock(r.from_email!, true) : setBlockConfirm(r.id))}
+                  >
+                    <Ban className="mr-1 h-3.5 w-3.5" /> {blockConfirm === r.id ? 'Na pewno zablokować?' : 'Zablokuj'}
+                  </Button>
+                )}
                 {r.from_email && (
                   <Button
                     variant="ghost"
@@ -261,6 +310,36 @@ export function EmailInboxCard({ companyId, className = 'mb-4' }: { companyId: s
             </li>
           ))}
         </ul>
+      )}
+      {canCustomize && (blocked.length > 0 || manageBlocked) && (
+        <div className="mt-3 space-y-2 border-t pt-2 text-xs">
+          <div className="font-medium">Zablokowani nadawcy</div>
+          <p className="text-muted-foreground">Maile od nich nie trafiają do aplikacji. Możesz zablokować adres (jan@firma.pl) albo całą domenę (@firma.pl).</p>
+          {blocked.length > 0 && (
+            <ul className="space-y-1">
+              {blocked.map(b => (
+                <li key={b} className="flex items-center gap-2">
+                  <span className="font-mono">{b}</span>
+                  <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => toggleBlock(b, false)}>
+                    Odblokuj
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={blockInput}
+              onChange={e => setBlockInput(e.target.value.trim().toLowerCase())}
+              placeholder="np. spam@firma.pl albo @firma.pl"
+              className="h-8 w-64 font-mono text-xs"
+              onKeyDown={e => e.key === 'Enter' && blockInput.length > 3 && toggleBlock(blockInput, true)}
+            />
+            <Button size="sm" variant="outline" disabled={blockInput.length <= 3} onClick={() => toggleBlock(blockInput, true)}>
+              <Ban className="mr-1.5 h-4 w-4" /> Zablokuj
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   )

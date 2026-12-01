@@ -1,0 +1,59 @@
+'use client'
+
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
+import { useApp } from '@/lib/context'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
+
+/** Ustawienia → „Adres e-mail firmy”: adres firmy do dokumentów (<nazwa>@dokumenty.mojasuperksiegowa.pl), zmiana adresu i krótka instrukcja. */
+export default function CompanyEmailSettingsPage() {
+  const { activeCompany } = useApp()
+
+  return (
+    <div className="flex-1 space-y-6 p-6">
+      <div>
+        <Link href="/settings" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="mr-1 h-4 w-4" /> Ustawienia
+        </Link>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight">Adres e-mail firmy</h1>
+        <p className="mt-2 text-muted-foreground">Adres, na który Ty i Twoi kontrahenci wysyłacie dokumenty firmy. Wszystko, co przyjdzie, trafia prosto do aplikacji.</p>
+      </div>
+
+      {activeCompany ? (
+        <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" manageBlocked />
+      ) : (
+        <p className="text-sm text-muted-foreground">Wybierz firmę, żeby zobaczyć jej adres.</p>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Jak to działa</CardTitle>
+          <CardDescription>Do tego adresu nie trzeba się logować. To nie jest osobna skrzynka pocztowa, tylko „wrzutnia” do aplikacji.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            <strong>1. Wysyłanie.</strong> Ze swojej zwykłej poczty (Gmail, Outlook, telefon) prześlij dalej maila z dokumentem na adres firmy albo podaj
+            ten adres kontrahentom, np. jako adres do faktur.
+          </p>
+          <p>
+            <strong>2. Gdzie to znajdę.</strong> Załączniki PDF i zdjęcia pojawiają się w „Moich dokumentach” (źródło: e-mail). Faktury spoza KSeF po
+            odczycie AI czekają też w Faktury → Zakupy, do opisu. Nic nie księguje się samo.
+          </p>
+          <p>
+            <strong>3. Odpowiedź.</strong> Pod adresem widać ostatnie maile. „Odpowiedz” wysyła wiadomość do nadawcy z adresu firmy, a jego odpowiedź
+            wraca na Twój zwykły e-mail.
+          </p>
+          <p>
+            <strong>4. Zmiana adresu.</strong> Właściciel albo Administrator może kliknąć „Ustaw własny adres” i wpisać dowolną nazwę (jeśli jest
+            wolna). „Nowy adres losowy” tworzy trudny do zgadnięcia adres. Po zmianie stary adres przestaje działać, więc podaj nowy kontrahentom.
+          </p>
+          <p>
+            <strong>5. Spam.</strong> Przy mailu na liście kliknij „Zablokuj” albo wpisz adres lub całą domenę w „Zablokowani nadawcy”. Kolejne maile od
+            nich nie trafią do aplikacji. „Odblokuj” cofa blokadę. Blokować może Właściciel albo Administrator.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

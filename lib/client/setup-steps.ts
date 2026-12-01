@@ -59,7 +59,7 @@ export function computeSetupSteps(f: SetupFacts, companyId: string): SetupStatus
       label: 'Adres e-mail do dokumentów',
       hint: 'Własny adres firmy (nazwa@dokumenty.mojasuperksiegowa.pl), na który przekażesz faktury i inne dokumenty z maila. Trafią prosto do aplikacji.',
       done: f.emailInbox,
-      href: '/invoices',
+      href: '/settings/email',
       action: 'Pokaż adres',
     },
   ]
