@@ -147,7 +147,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                 <TableCell>
                   <Badge variant="outline" className="gap-1 whitespace-nowrap font-normal">
                     <Camera className="h-3 w-3" />
-                    {r.document_type === 'receipt' ? 'paragon' : 'ze zdjęcia'} · {r.source === 'whatsapp' ? 'WhatsApp' : 'Moje dokumenty'}
+                    {r.document_type === 'receipt' ? 'paragon' : 'ze zdjęcia'} · {r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'email' ? 'e-mail' : 'Moje dokumenty'}
                   </Badge>
                   {!sales && (
                     <div className={`mt-1 text-xs ${r.purchase_ai_error ? 'text-destructive' : 'text-muted-foreground'}`}>

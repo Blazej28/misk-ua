@@ -164,9 +164,9 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
   // Projekt wybrany przy dodawaniu dokumentu ma pierwszeństwo przed propozycją AI
   const aiProject = reading.project ? ((projs ?? []).find(p => p.name === reading.project)?.id as string | undefined) ?? null : null
   const proposedProject = (doc.project_id as string | null) ?? aiProject
-  // Od pracownika (WhatsApp albo bez uprawnienia „Faktury”) faktura czeka na opis fakturzystki:
-  // projekt jest tylko podpowiedzią, do projektu trafia dopiero po sprawdzeniu
-  const trusted = doc.source !== 'whatsapp' && (await canDescribePurchases(doc.uploaded_by as string | null, doc.company_id))
+  // Od pracownika (WhatsApp albo bez uprawnienia „Faktury”) i z maila przekazanego na adres firmy (nadawcy nie da się
+  // potwierdzić) faktura czeka na opis fakturzystki: projekt jest tylko podpowiedzią, do projektu trafia dopiero po sprawdzeniu
+  const trusted = doc.source !== 'whatsapp' && doc.source !== 'email' && (await canDescribePurchases(doc.uploaded_by as string | null, doc.company_id))
   const projectId = trusted ? proposedProject : null
   const xml = buildPurchaseXml(reading, { name: company?.name ?? '', nip: company?.nip ?? null })
   const booking = bookingFor(reading.kind)

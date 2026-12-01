@@ -10,6 +10,7 @@ import { SalesInvoiceList } from '@/components/invoicing/sales-invoice-list'
 import { ProjectsList } from '@/components/invoicing/projects-list'
 import { ArchivedInvoiceList } from '@/components/invoicing/archived-invoice-list'
 import { PhotoInvoicesCard } from '@/components/invoicing/photo-invoices-card'
+import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { PurchasesToDescribeCard } from '@/components/invoicing/purchase-describe'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
@@ -81,6 +82,7 @@ function InvoicesTabs() {
           </TabsContent>
           <TabsContent value="purchases">
             {activeCompany && <PurchasesToDescribeCard key={`d-${activeCompany.id}`} companyId={activeCompany.id} />}
+            {activeCompany && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} />}
             {activeCompany && <PhotoInvoicesCard key={`c-${activeCompany.id}`} companyId={activeCompany.id} kind="cost" />}
             <InvoiceListView
               fixedSubjectType="Subject2"

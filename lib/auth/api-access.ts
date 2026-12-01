@@ -22,6 +22,7 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET'], pattern: /^\/api\/public\/invoices\/[^/]+\/attachments\/[^/]+$/, why: 'protokół dołączony do faktury udostępnionej linkiem' },
   { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie\/[^/]+$/, why: 'podgląd zaproszenia protokolanta po tokenie' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/whatsapp\/meta-webhook$/, why: 'Meta WhatsApp (hub.verify_token przy GET, podpis X-Hub-Signature-256 przy POST)' },
+  { methods: ['POST'], pattern: /^\/api\/email\/inbound$/, why: 'Resend: maile z fakturami na adres firmy (podpis Svix, RESEND_INBOUND_WEBHOOK_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/ksef\/auth\/session\/[^/]+$/, why: 'link KSeF dla klienta (token sesji)' },
   { methods: ['POST'], pattern: /^\/api\/ksef\/auth\/authenticate$/, why: 'link KSeF dla klienta (token sesji)' },

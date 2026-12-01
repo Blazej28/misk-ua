@@ -55,8 +55,17 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   }
 }
 
-/** Zapisuje plik z WhatsApp w Dokumentach firmy (z odczytem AI). Zwraca linijkę odpowiedzi. */
-export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: number, opts: { skipProtocol?: boolean; startedAt?: number } = {}): Promise<string> {
+/**
+ * Zapisuje plik z WhatsApp (albo z maila przekazanego na adres firmy, source: 'email') w Dokumentach firmy
+ * z odczytem AI. Zwraca linijkę odpowiedzi.
+ */
+export async function saveWhatsAppDocument(
+  ctx: WaContext,
+  m: WaMedia,
+  index: number,
+  opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email' } = {},
+): Promise<string> {
+  const source = opts.source ?? 'whatsapp'
   const companyId = ctx.company!.id
   const supabase = createServiceRoleClient()
   const bytes = m.bytes!
@@ -64,7 +73,7 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
   const now = new Date()
   const y = now.getFullYear()
   const mo = String(now.getMonth() + 1).padStart(2, '0')
-  const name = `whatsapp-${now.toISOString().slice(0, 10)}-${Date.now()}-${index}.${ext}`
+  const name = `${source === 'email' ? 'email' : 'whatsapp'}-${now.toISOString().slice(0, 10)}-${Date.now()}-${index}.${ext}`
   const path = `documents/${companyId}/${y}/${mo}/${name}`
   const blob = await putPrivateFile(path, Buffer.from(bytes), m.contentType)
 
@@ -89,7 +98,7 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
       mime_type: m.contentType,
       file_size: bytes.length,
       status: 'received',
-      source: 'whatsapp',
+      source,
       uploaded_by: ctx.user!.id,
       month: (analysis.date ?? now.toISOString()).slice(0, 7),
       amount: analysis.amount,

@@ -133,7 +133,7 @@ export function PhotoPurchasePanel({
             {meta.kpir_category === 'no_vat_deduction' ? 'Paragon ze zdjęcia' : 'Faktura ze zdjęcia'} (poza KSeF)
           </p>
           <p className="text-muted-foreground">
-            Pozycje i kwoty odczytało AI ze zdjęcia{photo?.source === 'whatsapp' ? ' z WhatsAppa' : ''}. Opisz ją jak fakturę z KSeF: kategoria, projekt, pozycje.
+            Pozycje i kwoty odczytało AI ze zdjęcia{photo?.source === 'whatsapp' ? ' z WhatsAppa' : photo?.source === 'email' ? ' z załącznika maila' : ''}. Opisz ją jak fakturę z KSeF: kategoria, projekt, pozycje.
             {meta.kpir_category === 'no_vat_deduction' && ' Paragon bez NIP-u firmy: koszt bez odliczenia VAT.'}
           </p>
         </div>

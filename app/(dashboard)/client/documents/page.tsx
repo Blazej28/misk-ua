@@ -56,6 +56,7 @@ import {
   Calculator,
   Trash2,
   SlidersHorizontal,
+  Mail,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -557,6 +558,9 @@ export default function ClientDocumentsPage() {
   const getSourceIcon = (source: string, category?: string) => {
     if (source === 'whatsapp') {
       return <MessageSquare className="h-4 w-4 text-green-600" />
+    }
+    if (source === 'email') {
+      return <Mail className="h-4 w-4 text-sky-600" />
     }
     if (source === 'bank') {
       return <Landmark className="h-4 w-4 text-blue-600" />
