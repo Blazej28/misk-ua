@@ -398,14 +398,11 @@ export default function ClientReportsPage() {
                   </Card>
 
                   <Card className="2xl:col-span-3">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="flex items-center gap-1.5 text-base">{byScope ? 'Zakresy' : 'Kategorie'} <InfoTip icon="help" label="Co tu widać?">Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</InfoTip></CardTitle>
-                    </CardHeader>
                     <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>{byScope ? 'Zakres' : 'Kategoria'}</TableHead>
+                            <TableHead><span className="inline-flex items-center gap-1.5">{byScope ? 'Zakres' : 'Kategoria'} <InfoTip icon="help" label="Co tu widać?">Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</InfoTip></span></TableHead>
                             <TableHead className="text-right">Netto</TableHead>
                             <TableHead className="text-right">Udział</TableHead>
                             <TableHead className="hidden text-right md:table-cell">Projekty</TableHead>
@@ -488,9 +485,6 @@ export default function ClientReportsPage() {
           {data?.projects?.totals && (
             <>
               <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-1.5 text-base">Projekty <InfoTip icon="help" label="Co tu widać?">Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.</InfoTip></CardTitle>
-                </CardHeader>
                 <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                   {data.projects.rows.length === 0 ? (
                     <p className="p-8 text-center text-sm text-muted-foreground">
@@ -500,7 +494,7 @@ export default function ClientReportsPage() {
                     <Table className="hidden sm:table">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Projekt</TableHead>
+                          <TableHead><span className="inline-flex items-center gap-1.5">Projekt <InfoTip icon="help" label="Co tu widać?">Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.</InfoTip></span></TableHead>
                           <TableHead className="hidden text-right sm:table-cell">Przychody</TableHead>
                           <TableHead className="hidden text-right sm:table-cell">Koszty</TableHead>
                           <TableHead className="text-right">Marża</TableHead>
