@@ -141,6 +141,7 @@ export type TaxType =
   | 'PPK'           // Pracownicze Plany Kapitałowe
   | 'PPE'           // Pracownicze Programy Emerytalne
   | 'PFRON'         // PFRON
+  | 'FEE'           // faktura za księgowość (panel biura)
   | 'OTHER'
 
 export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_paid'
@@ -155,6 +156,7 @@ export const TAX_TYPE_LABELS: Record<TaxType, string> = {
   PPK: 'PPK',
   PPE: 'PPE',
   PFRON: 'PFRON',
+  FEE: 'Faktura za księgowość',
   OTHER: 'Inne',
 }
 

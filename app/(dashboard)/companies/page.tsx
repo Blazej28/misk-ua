@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { 
   Building2,
@@ -1402,10 +1403,22 @@ export default function CompaniesPage() {
             {viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}
           </p>
         </div>
-        <Button onClick={openAddCompanyDialog}>
-          <Plus className="h-4 w-4 mr-2" />
-          Dodaj firmę
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {viewMode === 'accountant' && (
+            <>
+              <Button variant="outline" asChild>
+                <Link href="/companies/statusy">Tablica statusów</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href="/tax-obligations/klienci">Składki i podatki klientów</Link>
+              </Button>
+            </>
+          )}
+          <Button onClick={openAddCompanyDialog}>
+            <Plus className="h-4 w-4 mr-2" />
+            Dodaj firmę
+          </Button>
+        </div>
       </div>
 
       <Card>

@@ -13,6 +13,7 @@ import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
 import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
 import { ensureKsefExchangeRates } from '@/lib/ksef/exchange-rates'
+import { runDocumentsReminders, runTaxReminders } from '@/lib/office/reminders'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -55,10 +56,13 @@ export async function GET(request: NextRequest) {
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const leases = await runLeaseJobs(deadline).catch(e => ({ error: (e as Error).message }))
+  // Panel biura: przypomnienia po terminie zapłaty i o dokumentach (tylko klienci z włączonym przypomnieniem)
+  const officeTax = await runTaxReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const officeDocs = await runDocumentsReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
   // Firmy demo nieużywane od 14 dni (konto i lead zostają)
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, closedMonths })
+  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

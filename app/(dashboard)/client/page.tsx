@@ -57,7 +57,7 @@ type TaxRow = {
   notes?: string | null
 }
 
-type DueRow = TaxRow & { month: string }
+type DueRow = TaxRow & { month: string; client_paid_at?: string | null }
 
 type MonthSummary = {
   month: string
@@ -113,7 +113,7 @@ const pln = (v: number, currency = 'PLN') =>
 
 const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
 
-const DUE_LABEL: Record<string, string> = { ZUS: 'ZUS', ZUS_SPOLKA: 'ZUS wspólnicy', VAT: 'VAT', CIT: 'CIT', PIT: 'PIT', PIT4: 'PIT-4 (wynagrodzenia)', PPK: 'PPK', OTHER: 'Inne' }
+const DUE_LABEL: Record<string, string> = { ZUS: 'ZUS', ZUS_SPOLKA: 'ZUS wspólnicy', VAT: 'VAT', CIT: 'CIT', PIT: 'PIT', PIT4: 'PIT-4 (wynagrodzenia)', PPK: 'PPK', FEE: 'Faktura za księgowość', OTHER: 'Inne' }
 const left = (r: TaxRow) => Math.round((Number(r.amount) - Number(r.paid_amount || 0)) * 100) / 100
 
 export default function ClientDashboard() {
@@ -124,6 +124,7 @@ export default function ClientDashboard() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [paying, setPaying] = useState<string | null>(null)
   const [openPaymentModal, setOpenPaymentModal] = useState<TaxGroup | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
 
@@ -264,6 +265,26 @@ export default function ClientDashboard() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się potwierdzić')
     } finally {
       setConfirming(false)
+    }
+  }
+
+  // Klient potwierdza zapłatę pozycji (biuro dostaje powiadomienie; przypomnienia o niej ustają)
+  const confirmPaid = async (r: DueRow, undo = false) => {
+    setPaying(r.id)
+    try {
+      const res = await fetch('/api/tax-obligations/confirm-paid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany.id, ids: [r.id], undo }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error || `Błąd ${res.status}`)
+      toast.success(undo ? 'Cofnięto potwierdzenie zapłaty' : 'Dziękujemy! Księgowa dostała potwierdzenie zapłaty.')
+      load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
+    } finally {
+      setPaying(null)
     }
   }
 
@@ -504,6 +525,22 @@ export default function ClientDashboard() {
                       {Number(r.paid_amount) > 0.005 ? ` · zapłacono ${pln(Number(r.paid_amount))} z ${pln(Number(r.amount))}` : ''}
                     </span>
                     {r.account_number && <span className="w-full font-mono text-xs text-muted-foreground">rachunek: {r.account_number}</span>}
+                    <span className="flex w-full items-center gap-2">
+                      {r.client_paid_at ? (
+                        <>
+                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                            <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Zapłaciłeś {plDate(r.client_paid_at)}, czekamy na wyciąg
+                          </Badge>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={paying === r.id} onClick={() => confirmPaid(r, true)}>
+                            Cofnij
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={paying === r.id} onClick={() => confirmPaid(r)}>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Zapłaciłem
+                        </Button>
+                      )}
+                    </span>
                   </li>
                 )
               })}

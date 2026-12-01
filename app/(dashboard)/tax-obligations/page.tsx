@@ -38,6 +38,8 @@ interface Obligation {
   sent_at: string | null
   account_number: string | null
   notes: string | null
+  client_paid_at?: string | null
+  reminder_sent_at?: string | null
   payment_state: State
   payments: Payment[]
 }
@@ -49,6 +51,7 @@ const ROWS: { type: string; label: string; hint: string; day: number }[] = [
   { type: 'CIT', label: 'CIT', hint: 'Zaliczka CIT-8', day: 20 },
   { type: 'PIT', label: 'PIT', hint: 'Zaliczka właściciela (PIT-5L, PIT-36, ryczałt)', day: 20 },
   { type: 'PIT4', label: 'PIT-4', hint: 'Zaliczki od wynagrodzeń (PIT-4R)', day: 20 },
+  { type: 'FEE', label: 'Faktura za księgowość', hint: 'Opłata za usługi biura', day: 10 },
 ]
 const LABEL: Record<string, string> = { ...Object.fromEntries(ROWS.map(r => [r.type, r.label])), ZUS_SPOLKA: 'ZUS wspólnicy', PPK: 'PPK', OTHER: 'Inne' }
 
@@ -214,6 +217,9 @@ export default function TaxObligationsPage() {
           <Button variant="outline" onClick={rematch} disabled={busy === 'match'}>
             {busy === 'match' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Dopasuj przelewy
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/tax-obligations/klienci">Wszyscy klienci</Link>
           </Button>
           <Button variant="outline" asChild>
             <Link href="/invoices/bank?filter=tax">
@@ -391,7 +397,11 @@ export default function TaxObligationsPage() {
                           {o.payment_state === 'overpaid' ? `: ${pln(diff)}` : ''}
                         </Badge>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">Termin {plDate(o.due_date)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Termin {plDate(o.due_date)}
+                        {o.client_paid_at && o.payment_state !== 'paid' && o.payment_state !== 'overpaid' ? ` · klient potwierdził zapłatę ${plDate(o.client_paid_at)}` : ''}
+                        {o.reminder_sent_at ? ` · przypomnienie wysłane ${plDate(o.reminder_sent_at)}` : ''}
+                      </p>
                       {o.payments.length > 0 && (
                         <ul className="mt-2 space-y-1 text-sm">
                           {o.payments.map(p => (

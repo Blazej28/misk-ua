@@ -8,6 +8,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
+  LayoutGrid,
+  Send,
   FileText,
   FolderOpen,
   Globe,
@@ -115,6 +117,7 @@ export function useNavModel() {
   const accountantTopItems: AccountantNavItem[] = [
     { title: 'Panel księgowej', icon: LayoutDashboard, href: '/' },
     { title: 'Moi klienci', icon: Building2, href: '/companies' },
+    { title: 'Tablica statusów', icon: LayoutGrid, href: '/companies/statusy' },
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
@@ -144,6 +147,7 @@ export function useNavModel() {
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
         { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
+        { title: 'Składki i podatki klientów', icon: Send, href: '/tax-obligations/klienci' },
       ],
     },
     {

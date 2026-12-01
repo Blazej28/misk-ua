@@ -95,6 +95,8 @@ const LABELS: Record<string, string> = {
   '/settings/whatsapp': 'Integracja WhatsApp',
   '/si-msk': 'MiSKA',
   '/tax-obligations': 'Zobowiązania podatkowe',
+  '/tax-obligations/klienci': 'Składki i podatki klientów',
+  '/companies/statusy': 'Tablica statusów klientów',
   '/taxes': 'Podatki',
   '/users': 'Użytkownicy i uprawnienia',
   '/whatsapp': 'WhatsApp',

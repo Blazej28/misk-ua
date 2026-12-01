@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const TYPES = new Set(['VAT', 'PIT', 'PIT4', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK', 'OTHER'])
+const TYPES = new Set(['VAT', 'PIT', 'PIT4', 'CIT', 'ZUS', 'ZUS_SPOLKA', 'PPK', 'FEE', 'OTHER'])
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**

@@ -6,7 +6,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
-import { monthRange } from '@/lib/months'
+import { monthLabelLower, monthRange } from '@/lib/months'
+import { notifyOffice } from '@/lib/office/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
   if (access.finance) {
     const { data: dueRows } = await supabase
       .from('tax_obligations')
-      .select('id, month, tax_type, amount, paid_amount, due_date, status, account_number, notes')
+      .select('id, month, tax_type, amount, paid_amount, due_date, status, account_number, notes, client_paid_at')
       .eq('company_id', companyId!)
       .not('sent_at', 'is', null)
       .neq('status', 'paid')
@@ -178,5 +179,13 @@ export async function POST(request: NextRequest) {
     .maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc' }, { status: 404 })
+  // Biuro dostaje powiadomienie (opiekun księgowy klienta albo wszystkie księgowe firmy)
+  const { data: company } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()
+  await notifyOffice(companyId!, {
+    title: `${company?.name ?? 'Klient'}: komplet dokumentów za ${monthLabelLower(month)}`,
+    body: `Klient potwierdził komplet dokumentów za ${monthLabelLower(month)}. Można zaczynać księgowanie.`,
+    type: 'documents_confirmed',
+    metadata: { kind: 'documents_confirmed', month, link: '/companies/statusy' },
+  }).catch(() => 0)
   return NextResponse.json({ checklist: data })
 }
