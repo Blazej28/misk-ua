@@ -487,16 +487,6 @@ export default function ClientReportsPage() {
         <TabsContent value="projects" className="min-w-0 space-y-4">
           {data?.projects?.totals && (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Stat label="Przychody projektów" value={money(data.projects.totals.revenue)} />
-                <Stat label="Koszty projektów" value={money(data.projects.totals.costs)} />
-                <Stat
-                  label="Marża razem"
-                  value={money(data.projects.totals.margin)}
-                  hint={data.projects.totals.marginPct != null ? `${data.projects.totals.marginPct.toLocaleString('pl-PL')}% przychodów` : undefined}
-                  tone={data.projects.totals.margin >= 0 ? 'good' : 'bad'}
-                />
-              </div>
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Projekty</CardTitle>
@@ -567,6 +557,20 @@ export default function ClientReportsPage() {
                           )
                         })}
                       </TableBody>
+                      <TableFooter className="bg-muted/40 text-sm">
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell className="font-medium text-muted-foreground">Razem ({data.projects.rows.length})</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{money(data.projects.totals.revenue)}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{money(data.projects.totals.costs)}</TableCell>
+                          <TableCell className={`text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                            {money(data.projects.totals.margin)}
+                          </TableCell>
+                          <TableCell className={`text-right tabular-nums ${data.projects.totals.margin >= 0 ? '' : 'text-red-600 dark:text-red-400'}`}>
+                            {data.projects.totals.marginPct != null ? `${data.projects.totals.marginPct.toLocaleString('pl-PL')}%` : '—'}
+                          </TableCell>
+                          <TableCell className="hidden lg:table-cell" />
+                        </TableRow>
+                      </TableFooter>
                     </Table>
                   )}
                   {data.projects.rows.length > 0 && (
@@ -591,6 +595,18 @@ export default function ClientReportsPage() {
                           </p>
                         </li>
                       ))}
+                      <li className="flex items-start justify-between gap-3 bg-muted/40 px-4 py-3 text-sm">
+                        <div>
+                          <p className="font-medium text-muted-foreground">Razem ({data.projects.rows.length})</p>
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            Przychody {money(data.projects.totals.revenue)} · Koszty {money(data.projects.totals.costs)}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                          {money(data.projects.totals.margin)}
+                          {data.projects.totals.marginPct != null && <span className="block text-xs font-normal">{data.projects.totals.marginPct.toLocaleString('pl-PL')}%</span>}
+                        </span>
+                      </li>
                     </ul>
                   )}
                 </CardContent>
