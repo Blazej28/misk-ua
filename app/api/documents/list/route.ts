@@ -32,8 +32,13 @@ export async function GET(request: NextRequest) {
     }
 
     let { data: documents, error } = await run(
-      '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title)',
+      '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title), ksef_invoice:ksef_imported_invoices!ksef_invoice_id(origin, description_status)',
     )
+    // Baza bez migracji 102 (faktury ze zdjęć) nie zna origin
+    if (error)
+      ({ data: documents, error } = await run(
+        '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title)',
+      ))
     // Baza bez migracji 023 nie zna project_id / bank_transaction_id
     if (error) ({ data: documents, error } = await run('*'))
 

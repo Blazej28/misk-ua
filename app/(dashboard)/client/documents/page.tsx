@@ -124,6 +124,7 @@ interface DocumentRow {
   payment?: PaymentInfo | null
   duplicate_of?: string | null
   ksef_invoice_id?: string | null
+  ksef_invoice?: { origin: string | null; description_status: string | null } | null
   sales_invoice_id?: string | null
   superseded_at?: string | null
 }
@@ -131,6 +132,10 @@ interface DocumentRow {
 /** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
 function invoiceLinkOf(r: DocumentRow): { label: string; href: string | null; muted: boolean } | null {
   if (r.duplicate_of) return { label: 'Dubel – wysłana drugi raz, nie liczy się podwójnie', href: null, muted: true }
+  if (r.ksef_invoice_id && r.ksef_invoice?.origin === 'photo')
+    return r.ksef_invoice.description_status === 'to_describe'
+      ? { label: 'W Fakturach → Zakupy – czeka na opis fakturzystki', href: `/ksef/${r.ksef_invoice_id}?from=invoices`, muted: false }
+      : { label: 'W Fakturach → Zakupy (spoza KSeF) – opisz projekt, pozycje i płatność', href: `/ksef/${r.ksef_invoice_id}?from=invoices`, muted: false }
   if (r.ksef_invoice_id)
     return { label: 'Jest w KSeF – ważniejsza wersja z KSeF, to zdjęcie zostaje w historii', href: r.document_type === 'sales_invoice' ? '/invoices?tab=sales' : '/invoices?tab=purchases', muted: true }
   if (r.sales_invoice_id)

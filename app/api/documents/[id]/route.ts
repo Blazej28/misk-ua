@@ -20,7 +20,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
-  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id').eq('id', id).single()
+  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id, ksef_invoice_id').eq('id', id).single()
   if (!doc) return jsonError(404, 'Nie znaleziono')
 
   const patch: Record<string, unknown> = {}
@@ -83,6 +83,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // Pokrycie operacji: stara i nowa (także gdy zmieniła się kwota dokumentu)
   const touched = new Set([prevTx, nextTx].filter((t): t is string => !!t))
   for (const t of touched) await syncTxCoverage(t)
+
+  // Faktura ze zdjęcia: projekt wybrany w „Moje dokumenty” przechodzi na fakturę w Zakupach.
+  // Faktura od pracownika (do opisu) dostaje go tylko jako podpowiedź — przypisuje fakturzystka.
+  if ('project_id' in patch && doc.ksef_invoice_id) {
+    const { data: inv } = await supabase.from('ksef_imported_invoices').select('id, origin, description_status').eq('id', doc.ksef_invoice_id).maybeSingle()
+    if (inv?.origin === 'photo') {
+      const invPatch =
+        inv.description_status === 'to_describe' ? { suggested_project_id: patch.project_id } : { project_id: patch.project_id, project_ai: false }
+      await supabase.from('ksef_imported_invoices').update(invPatch).eq('id', inv.id)
+    }
+  }
 
   return NextResponse.json({ success: true, document: data })
 }
