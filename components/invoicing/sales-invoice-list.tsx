@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings } from 'lucide-react'
+import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ import { createCompanyProject } from './purchase-project-picker'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
 import { SalesInvoiceRowMenu } from './sales-invoice-row-menu'
+import { ksefDeadlineInfo, shortDate } from '@/lib/ksef/offline-deadline'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -208,6 +209,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     }
   }
 
+  const today = new Date().toLocaleDateString('sv-SE')
+  const waiting = rows
+    .map(r => ({ r, d: ksefDeadlineInfo(r, today) }))
+    .filter((x): x is { r: SalesInvoiceListRow; d: NonNullable<ReturnType<typeof ksefDeadlineInfo>> } => !!x.d)
+  const overdueCount = waiting.filter(x => x.d.overdue).length
+
   const sendSelected = () => sendInvoices([...selected].slice(0, 25))
   const sendInvoices = async (ids: string[]) => {
     if (!ids.length) return
@@ -324,6 +331,32 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
         <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />
       </ListHero>
+
+      {waiting.length > 0 && (
+        <div
+          className={`flex flex-col gap-2 rounded-lg border p-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
+            overdueCount ? 'border-destructive/40 bg-destructive/5' : 'border-amber-500/40 bg-amber-500/10'
+          }`}
+        >
+          <span className="flex items-start gap-2">
+            <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${overdueCount ? 'text-destructive' : 'text-amber-600'}`} />
+            <span>
+              <b>Faktury poza KSeF: {waiting.length}</b>
+              {overdueCount ? `, w tym po terminie: ${overdueCount}` : ''}. Fakturę wystawioną poza KSeF (tryb offline) trzeba wysłać do KSeF
+              najpóźniej następnego dnia roboczego po dacie wystawienia.
+            </span>
+          </span>
+          <Button
+            size="sm"
+            variant={overdueCount ? 'destructive' : 'default'}
+            className="shrink-0"
+            disabled={sending}
+            onClick={() => sendInvoices(waiting.filter(x => sendable(x.r)).map(x => x.r.id).slice(0, 25))}
+          >
+            <CloudUpload className="mr-2 h-4 w-4" /> Wyślij wszystkie do KSeF
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />
@@ -527,6 +560,18 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       ) : (
                         <Badge variant="outline">{INVOICE_STATUS[r.status]}</Badge>
                       )}
+                      {(() => {
+                        const d = ksefDeadlineInfo(r, today)
+                        if (!d) return null
+                        return (
+                          <span
+                            className={`mt-1 block text-xs ${d.overdue ? 'font-medium text-destructive' : d.daysLeft === 0 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+                            title="Termin wysłania do KSeF faktury wystawionej poza KSeF: następny dzień roboczy po dacie wystawienia"
+                          >
+                            {d.overdue ? `po terminie KSeF (${shortDate(d.deadline)})` : d.daysLeft === 0 ? 'KSeF: termin dziś' : `KSeF do ${shortDate(d.deadline)}`}
+                          </span>
+                        )
+                      })()}
                     </TableCell>
                     <TableCell onClick={stop} className="whitespace-nowrap text-right">
                       <SalesInvoiceRowMenu
