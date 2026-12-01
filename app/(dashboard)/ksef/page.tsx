@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { BookDialog } from '@/components/ksef-inbox/book-dialog'
 import { MoveMonthDialog } from '@/components/ksef-inbox/move-month-dialog'
+import { HistoryExportButton } from '@/components/audit/history-export-dialog'
 import { PURCHASE_MONTH_RULES, type PurchaseMonthRule } from '@/lib/ksef/booking-month'
 import {
   BOOKING_LABELS,
@@ -233,6 +234,7 @@ export default function KsefInboxPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <HistoryExportButton companyId={companyId} />
           <Button variant="outline" asChild>
             <Link href={`/companies/${companyId}#ksef`}>
               <Settings2 className="mr-2 h-4 w-4" /> Ustawienia pobierania
