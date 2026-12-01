@@ -1,0 +1,34 @@
+# Przypomnienie: zmiany widoczne dla użytkownika powinny trafić do wiedzy MiSKI (lib/si-msk/app-guide.ts).
+# Tylko ostrzeżenie – nie blokuje scalenia. Zasada opisana w CLAUDE.md.
+name: Wiedza MiSKI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  app-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sprawdź, czy opis aplikacji dla MiSKI jest aktualny
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          changed=$(git diff --name-only "$BASE" "$HEAD")
+          ui=$(echo "$changed" | grep -E '^(app/|components/).*\.tsx$' | grep -v '/api/' || true)
+          guide=$(echo "$changed" | grep -x 'lib/si-msk/app-guide.ts' || true)
+          if [ -n "$ui" ] && [ -z "$guide" ]; then
+            if printf '%s' "$PR_BODY" | grep -qi 'Wiedza MiSKI:'; then
+              echo "Zmienione ekrany, a opis PR ma linię „Wiedza MiSKI:” – OK."
+            else
+              echo "::warning title=Wiedza MiSKI::PR zmienia ekrany, a nie zmienia lib/si-msk/app-guide.ts. Dopisz nowe przyciski/pola do wiedzy MiSKI albo dodaj w opisie PR linię „Wiedza MiSKI: bez zmian (…)”."
+              echo "$ui"
+            fi
+          else
+            echo "OK"
+          fi

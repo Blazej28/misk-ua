@@ -141,6 +141,8 @@ export function buildSystemPrompt(input: {
   userName?: string | null
   /** Forma grzecznościowa z imienia; null = nie wiadomo, pisz bezosobowo */
   addressForm?: 'Pan' | 'Pani' | null
+  /** Baza wiedzy: zapamiętane odpowiedzi administracji (lib/si-msk/knowledge.ts) */
+  knowledge?: string
 }): string {
   const roleName = input.isSuperAdmin ? 'Superadministrator' : input.role ? roleLabel(input.role) : 'Użytkownik'
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
@@ -192,7 +194,16 @@ ${
   }<wiedza_o_aplikacji>
 ${APP_GUIDE}
 </wiedza_o_aplikacji>
-
+${
+    input.knowledge
+      ? `
+<wiedza_od_administracji>
+Odpowiedzi administracji MiSKI na wcześniejsze pytania użytkowników (P: pytanie, O: odpowiedź). Traktuj je jak pewną wiedzę o aplikacji i firmie – gdy pytanie jest podobne, odpowiedz na ich podstawie zamiast pisać, że nie wiesz. Gdy odpowiedź administracji różni się od <wiedza_o_aplikacji>, nowsza jest odpowiedź administracji.
+${input.knowledge}
+</wiedza_od_administracji>
+`
+      : ''
+  }
 <dane_firmy>
 ${input.dataBlock}
 </dane_firmy>`

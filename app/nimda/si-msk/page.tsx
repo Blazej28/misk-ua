@@ -67,6 +67,8 @@ export default function SiMskAdminPage() {
   const [filter, setFilter] = useState<string>('questions')
   const [replies, setReplies] = useState<Record<string, string>>({})
   const [sending, setSending] = useState<string | null>(null)
+  /** Zapamiętanie odpowiedzi w bazie wiedzy MiSKI: dla wszystkich firm (domyślnie), tylko tej firmy albo wcale */
+  const [remember, setRemember] = useState<Record<string, 'all' | 'company' | 'none'>>({})
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [days, setDays] = useState(30)
   const [q, setQ] = useState('')
@@ -122,13 +124,29 @@ export default function SiMskAdminPage() {
       const r = await fetch('/api/nimda/si-msk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, reply }),
+        body: JSON.stringify({ id, reply, remember: (remember[id] ?? 'all') === 'none' ? null : (remember[id] ?? 'all') }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) return toast.error(d.error || 'Nie udało się wysłać')
-      toast.success(`Odpowiedź wysłana: ${deliveryLabel(d.delivery)}`)
+      toast.success(`Odpowiedź wysłana: ${deliveryLabel(d.delivery)}${d.remembered ? '. MiSKA zapamiętała odpowiedź.' : ''}`)
       setReplies(p => ({ ...p, [id]: '' }))
       load()
+    } finally {
+      setSending(null)
+    }
+  }
+
+  const rememberOnly = async (id: string, scope: 'all' | 'company') => {
+    setSending(id)
+    try {
+      const r = await fetch('/api/nimda/si-msk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, remember: scope, remember_only: true }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) return toast.error(d.error || 'Nie udało się zapamiętać')
+      toast.success(scope === 'all' ? 'MiSKA zapamiętała odpowiedź dla wszystkich firm' : 'MiSKA zapamiętała odpowiedź dla tej firmy')
     } finally {
       setSending(null)
     }
@@ -168,6 +186,9 @@ export default function SiMskAdminPage() {
             <option value={90}>90 dni</option>
             <option value={365}>rok</option>
           </select>
+          <Button variant="outline" size="sm" asChild className="border-zinc-700 bg-zinc-900">
+            <Link href="/nimda/si-msk/wiedza">Wiedza MiSKI</Link>
+          </Button>
           <Button variant="outline" size="sm" onClick={load} className="border-zinc-700 bg-zinc-900">
             <RefreshCw className="mr-2 h-4 w-4" /> Odśwież
           </Button>
@@ -276,6 +297,14 @@ export default function SiMskAdminPage() {
                     <span className="text-sky-400">Odpowiedź administracji ({it.admin_replied_at ? new Date(it.admin_replied_at).toLocaleString('pl-PL') : ''}): </span>
                     <span className="whitespace-pre-wrap">{it.admin_reply}</span>
                     {it.reply_delivery && <div className="mt-1 text-xs text-zinc-400">Dostarczono: {deliveryLabel(it.reply_delivery)}</div>}
+                    <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                      <button type="button" className="text-sky-400 hover:underline disabled:opacity-50" disabled={sending === it.id} onClick={() => rememberOnly(it.id, 'all')}>
+                        Zapamiętaj dla MiSKI (wszystkie firmy)
+                      </button>
+                      <button type="button" className="text-sky-400 hover:underline disabled:opacity-50" disabled={sending === it.id} onClick={() => rememberOnly(it.id, 'company')}>
+                        tylko ta firma
+                      </button>
+                    </div>
                   </div>
                 )}
                 {!it.admin_replied_at && it.answer !== null && (
@@ -288,6 +317,19 @@ export default function SiMskAdminPage() {
                       rows={2}
                       className="border-zinc-700 bg-zinc-950"
                     />
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                      MiSKA zapamięta tę odpowiedź:
+                      <select
+                        value={remember[it.id] ?? 'all'}
+                        onChange={e => setRemember(p => ({ ...p, [it.id]: e.target.value as 'all' | 'company' | 'none' }))}
+                        className="h-7 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-100"
+                      >
+                        <option value="all">dla wszystkich firm (obsługa aplikacji)</option>
+                        <option value="company">tylko dla tej firmy (dane firmy)</option>
+                        <option value="none">nie zapamiętuj</option>
+                      </select>
+                      <span>Przy następnym podobnym pytaniu odpowie sama.</span>
+                    </label>
                   </div>
                 )}
                 <div className="flex flex-wrap justify-end gap-2">

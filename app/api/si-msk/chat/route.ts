@@ -6,6 +6,7 @@ import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
+import { loadKnowledge } from '@/lib/si-msk/knowledge'
 import { draftStateText, invoiceDraftTool, newDraftState } from '@/lib/si-msk/invoice-draft'
 import { moduleDataTool } from '@/lib/si-msk/modules'
 import { siModulesFor } from '@/lib/si-msk/modules-core'
@@ -122,6 +123,7 @@ export async function POST(request: NextRequest) {
     purchaseTool: sections.includes('costs'),
     invoiceTool,
     modules,
+    knowledge: await loadKnowledge(supabase, companyId!),
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
   })
 

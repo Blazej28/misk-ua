@@ -10,7 +10,9 @@ type Filter = 'questions' | 'replied' | 'issues' | 'down' | 'up' | 'commented' |
 /**
  * GET /api/nimda/si-msk?filter=questions|replied|issues|down|up|commented|flagged|archived|all&days=30&q=
  * Statystyki MiSKI i lista odpowiedzi do wyszukiwania błędów (tylko superadmin).
- * POST { id, reply } – odpowiedź administracji na pytanie, którego MiSKA nie znała; wraca do użytkownika.
+ * POST { id, reply, remember?: 'all' | 'company' } – odpowiedź administracji na pytanie, którego MiSKA nie znała; wraca do użytkownika.
+ *   remember zapisuje pytanie i odpowiedź w bazie wiedzy MiSKI (dla wszystkich firm albo tylko tej firmy).
+ * POST { id, remember, reply? } przy pytaniu już odpowiedzianym – tylko zapamiętanie (bez ponownej wysyłki).
  * PATCH { id, reviewed: boolean } – archiwum (rozpatrzone; zostaje w statystykach) albo przywrócenie.
  * DELETE ?id= – trwałe usunięcie wpisu (znika też ze statystyk).
  */
@@ -95,16 +97,40 @@ export async function POST(request: NextRequest) {
   const id = typeof body?.id === 'string' ? body.id : ''
   const reply = typeof body?.reply === 'string' ? body.reply.trim() : ''
   if (!/^[0-9a-f-]{36}$/.test(id)) return jsonError(400, 'Brak id')
-  if (reply.length < 2) return jsonError(400, 'Wpisz odpowiedź')
+  const remember = body?.remember === 'all' || body?.remember === 'company' ? (body.remember as 'all' | 'company') : null
+  const rememberOnly = body?.remember_only === true
+  if (!rememberOnly && reply.length < 2) return jsonError(400, 'Wpisz odpowiedź')
   if (reply.length > 4000) return jsonError(400, 'Odpowiedź może mieć najwyżej 4000 znaków')
   const supabase = createServiceRoleClient()
   const { data: row, error } = await supabase
     .from('ai_assistant_answers')
-    .select('id, company_id, user_id, question, channel, phone')
+    .select('id, company_id, user_id, question, channel, phone, admin_reply')
     .eq('id', id)
     .maybeSingle()
   if (error) return jsonError(500, 'Błąd bazy')
   if (!row) return jsonError(404, 'Nie ma takiego pytania')
+
+  const rememberIt = async (answer: string): Promise<boolean> => {
+    if (!remember) return false
+    const { error: kErr } = await supabase.from('miska_knowledge').insert({
+      question: String(row.question ?? '').slice(0, 1000),
+      answer: answer.slice(0, 4000),
+      company_id: remember === 'company' ? row.company_id : null,
+      source_answer_id: row.id,
+      created_by: g.user.id,
+    })
+    if (kErr) console.error('[nimda/si-msk] wiedza:', kErr.message)
+    return !kErr
+  }
+
+  if (rememberOnly) {
+    const answer = reply || String(row.admin_reply ?? '')
+    if (!remember || answer.length < 2) return jsonError(400, 'Brak odpowiedzi do zapamiętania')
+    const remembered = await rememberIt(answer)
+    if (!remembered) return jsonError(500, 'Nie udało się zapamiętać (migracja 104?)')
+    return NextResponse.json({ success: true, remembered })
+  }
+
   const delivery = await deliverAdminReply(row, reply)
   const now = new Date().toISOString()
   const { error: upErr } = await supabase
@@ -112,7 +138,8 @@ export async function POST(request: NextRequest) {
     .update({ admin_reply: reply, admin_replied_at: now, admin_replied_by: g.user.id, reply_delivery: delivery, reviewed_at: now })
     .eq('id', id)
   if (upErr) return jsonError(500, 'Odpowiedź wysłana, ale nie udało się jej zapisać w panelu')
-  return NextResponse.json({ success: true, delivery })
+  const remembered = await rememberIt(reply)
+  return NextResponse.json({ success: true, delivery, remembered })
 }
 
 export async function DELETE(request: NextRequest) {

@@ -6,6 +6,7 @@ import { purchaseTool } from '@/lib/si-msk/purchases'
 import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
+import { loadKnowledge } from '@/lib/si-msk/knowledge'
 import { ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
@@ -100,6 +101,7 @@ export async function askSiMsk(opts: {
       userName,
       addressForm: addressForm(userName),
       modules,
+      knowledge: await loadKnowledge(supabase, opts.companyId),
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
     (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE : '') +
