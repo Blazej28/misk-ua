@@ -1,8 +1,15 @@
 'use client'
 
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 /** 'RRRR-MM' albo 'all' */
 export type MonthValue = string
@@ -30,46 +37,60 @@ const label = (m: MonthValue) => {
   return `${name} ${y}`
 }
 
+/** Ostatnie 24 miesiące do listy w rozwijanym menu (od bieżącego wstecz). */
+function recentMonths(n = 24): MonthValue[] {
+  const out: MonthValue[] = []
+  for (let i = 0; i < n; i++) out.push(shift(currentMonth(), -i))
+  return out
+}
+
 /**
- * Wybór okresu: przełącznik „Miesiąc | Wszystkie” (podświetlona jest tylko opcja, która działa)
- * i strzałki z nazwą miesiąca, gdy wybrany jest miesiąc.
+ * Wybór okresu w jednym kafelku: „‹ Grudzień 2026 ›”. Kliknięcie nazwy rozwija listę:
+ * „Wszystkie miesiące” i ostatnie miesiące. Przy „Wszystkie miesiące” strzałki wracają do miesięcy.
  */
 export function MonthPicker({ value, onChange }: { value: MonthValue; onChange: (v: MonthValue) => void }) {
   const all = value === 'all'
-  const seg = (on: boolean) =>
-    cn(
-      'h-7 rounded-md px-2.5 text-[13px] font-medium transition-colors',
-      on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-    )
+  const now = currentMonth()
+  const arrow = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-40'
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="radiogroup" aria-label="Okres" className="flex items-center rounded-lg border border-border/70 bg-muted/60 p-0.5">
-        <button type="button" role="radio" aria-checked={!all} className={seg(!all)} onClick={() => all && onChange(currentMonth())}>
-          Miesiąc
-        </button>
-        <button type="button" role="radio" aria-checked={all} className={seg(all)} onClick={() => !all && onChange('all')}>
-          Wszystkie
-        </button>
-      </div>
-      {!all && (
-        <div className="flex items-center gap-1">
-          <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={() => onChange(shift(value, -1))} aria-label="Poprzedni miesiąc">
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <div className="min-w-[112px] text-center text-sm font-semibold capitalize">{label(value)}</div>
-          <Button
+    <div role="group" aria-label="Okres" className="flex items-center rounded-lg border border-border/70 bg-muted/60 p-0.5">
+      <button type="button" className={arrow} onClick={() => onChange(all ? now : shift(value, -1))} aria-label="Poprzedni miesiąc">
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
             type="button"
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => onChange(shift(value, 1))}
-            disabled={value >= currentMonth()}
-            aria-label="Następny miesiąc"
+            className="flex h-7 min-w-[132px] items-center justify-center gap-1 rounded-md bg-card px-2.5 text-[13px] font-semibold capitalize shadow-sm"
+            aria-label="Wybierz okres"
           >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
+            {label(value)}
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center" className="max-h-80 overflow-y-auto">
+          <DropdownMenuItem onSelect={() => onChange('all')} className="font-medium">
+            {all && <Check className="mr-1.5 h-3.5 w-3.5" />}
+            Wszystkie miesiące
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {recentMonths().map(m => (
+            <DropdownMenuItem key={m} onSelect={() => onChange(m)} className="capitalize">
+              {m === value && <Check className="mr-1.5 h-3.5 w-3.5" />}
+              {label(m)}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button
+        type="button"
+        className={arrow}
+        onClick={() => onChange(all ? now : shift(value, 1))}
+        disabled={!all && value >= now}
+        aria-label="Następny miesiąc"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
     </div>
   )
 }

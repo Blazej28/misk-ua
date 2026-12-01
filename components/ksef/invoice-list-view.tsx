@@ -7,9 +7,9 @@ import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, Settings2, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
+import { Plus, Download, Loader2, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { dictOptions } from '@/components/invoicing/dict-select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
@@ -688,20 +688,36 @@ export function InvoiceListView({
                   className="w-[14rem]"
                   aria-label="Filtr kategorii"
                 />
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href="/settings/program#kategorie">
-                    <Settings2 className="mr-1 h-4 w-4" /> Kategorie
-                  </Link>
-                </Button>
-                <Select value={origin} onValueChange={setOrigin}>
-                  <SelectTrigger className="h-8 w-[10.5rem]" aria-label="Źródło">
+                {/* Jeden filtr zamiast dwóch: źródło faktury albo status (zaimportowana / przetworzona / wyeksportowana) */}
+                <Select
+                  value={status ? `s:${status}` : origin}
+                  onValueChange={v => {
+                    if (v.startsWith('s:')) {
+                      setOrigin('all')
+                      setStatus(v.slice(2))
+                    } else {
+                      setStatus('')
+                      setOrigin(v)
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-[11.5rem]" aria-label="Źródło i status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Źródło: wszystkie</SelectItem>
-                    <SelectItem value="ksef">Z KSeF</SelectItem>
-                    <SelectItem value="photo">Ze zdjęcia</SelectItem>
-                    <SelectItem value="email">Z e-maila</SelectItem>
+                    <SelectItem value="all">Wszystkie faktury</SelectItem>
+                    <SelectGroup>
+                      <SelectLabel>Źródło</SelectLabel>
+                      <SelectItem value="ksef">Z KSeF</SelectItem>
+                      <SelectItem value="photo">Ze zdjęcia</SelectItem>
+                      <SelectItem value="email">Z e-maila</SelectItem>
+                    </SelectGroup>
+                    <SelectGroup>
+                      <SelectLabel>Status</SelectLabel>
+                      <SelectItem value="s:imported">Zaimportowane</SelectItem>
+                      <SelectItem value="s:processed">Przetworzone</SelectItem>
+                      <SelectItem value="s:exported">Wyeksportowane</SelectItem>
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
                 <Select value={addedBy} onValueChange={setAddedBy}>
@@ -793,17 +809,20 @@ export function InvoiceListView({
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
-          <Select value={status || 'all'} onValueChange={v => setStatus(v === 'all' ? '' : v)}>
-            <SelectTrigger className="sm:w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">wszystkie</SelectItem>
-              <SelectItem value="imported">zaimportowane</SelectItem>
-              <SelectItem value="processed">przetworzone</SelectItem>
-              <SelectItem value="exported">wyeksportowane</SelectItem>
-            </SelectContent>
-          </Select>
+          {/* Przy zakupach status jest w filtrze „Wszystkie faktury” w nagłówku */}
+          {!withCategories && (
+            <Select value={status || 'all'} onValueChange={v => setStatus(v === 'all' ? '' : v)}>
+              <SelectTrigger className="sm:w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">wszystkie</SelectItem>
+                <SelectItem value="imported">zaimportowane</SelectItem>
+                <SelectItem value="processed">przetworzone</SelectItem>
+                <SelectItem value="exported">wyeksportowane</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
       ) : (
       <InvoiceFilters
