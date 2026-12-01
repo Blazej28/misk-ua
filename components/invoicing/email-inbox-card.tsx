@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
+import { EmailAddressText } from '@/components/ui/email-address-text'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface InboxLog {
@@ -34,12 +35,15 @@ export function EmailInboxCard({
   companyId,
   className = 'mb-4',
   manageBlocked = false,
+  allowChange = false,
   onAddress,
 }: {
   companyId: string
   className?: string
   /** Ustawienia → „Adres e-mail firmy”: lista zablokowanych i pole do blokowania widoczne zawsze (gdzie indziej tylko, gdy ktoś jest zablokowany). */
   manageBlocked?: boolean
+  /** Przyciski zmiany adresu („Ustaw własny adres”, „Nowy adres losowy”) – tylko w Ustawieniach, tylko dla Właściciela */
+  allowChange?: boolean
   /** Wywoływane z aktualnym adresem (po wczytaniu i po każdej zmianie), np. do instrukcji obok kafelka */
   onAddress?: (address: string) => void
 }) {
@@ -52,7 +56,9 @@ export function EmailInboxCard({
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
-  const [canCustomize, setCanCustomize] = useState(false)
+  const [canChange, setCanChange] = useState(false)
+  const [canBlock, setCanBlock] = useState(false)
+  const [saveConfirm, setSaveConfirm] = useState(false)
   const [editing, setEditing] = useState(false)
   const [custom, setCustom] = useState('')
   const [saving, setSaving] = useState(false)
@@ -67,7 +73,8 @@ export function EmailInboxCard({
         if (!j) return
         setAddress(j.address ?? null)
         setActive(!!j.active)
-        setCanCustomize(!!j.canCustomize)
+        setCanChange(!!j.canChange)
+        setCanBlock(!!j.canBlock)
         setRecent(j.recent ?? [])
         setBlocked(j.blocked ?? [])
       })
@@ -123,6 +130,7 @@ export function EmailInboxCard({
       if (!r.ok) throw new Error(j.error || 'Nie udało się zapisać adresu.')
       setAddress(j.address)
       setEditing(false)
+      setSaveConfirm(false)
       toast.success('Zapisano nowy adres. Stary już nie działa.')
     } catch (e) {
       toast.error((e as Error).message)
@@ -197,7 +205,9 @@ export function EmailInboxCard({
               </Tooltip>
             </TooltipProvider>
           </div>
-          <div className="mt-1 break-all font-mono text-sm">{address}</div>
+          <div className="mt-1 font-mono text-sm">
+            <EmailAddressText address={address} />
+          </div>
           {editing && (
             <div className="mt-2 space-y-1.5">
               <div className="flex flex-wrap items-center gap-1 font-mono text-sm">
@@ -216,11 +226,27 @@ export function EmailInboxCard({
                 Małe litery bez polskich znaków, cyfry, kropka i myślnik. Krótką nazwę łatwiej zgadnąć: obcy mogą wtedy wysyłać tu śmieci, ale nic nie
                 księguje się samo – każda faktura czeka na opis.
               </p>
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                Po zmianie maile wysłane na stary adres nie dotrą. Podaj nowy adres wszystkim, którzy wysyłają Wam dokumenty.
+              </p>
               <div className="flex gap-2">
-                <Button size="sm" onClick={saveCustom} disabled={saving || custom.length < 3}>
-                  {saving ? 'Zapisuję…' : 'Zapisz adres'}
+                <Button
+                  size="sm"
+                  variant={saveConfirm ? 'destructive' : 'default'}
+                  onClick={() => (saveConfirm ? saveCustom() : setSaveConfirm(true))}
+                  disabled={saving || custom.length < 3}
+                >
+                  {saving ? 'Zapisuję…' : saveConfirm ? 'Na pewno? Stary adres przestanie działać' : 'Zapisz adres'}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setEditing(false)
+                    setSaveConfirm(false)
+                  }}
+                  disabled={saving}
+                >
                   Anuluj
                 </Button>
               </div>
@@ -233,7 +259,7 @@ export function EmailInboxCard({
             {copied ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
             {copied ? 'Skopiowano' : 'Kopiuj'}
           </Button>
-          {canCustomize && !editing && (
+          {allowChange && canChange && !editing && (
             <Button
               variant="ghost"
               size="sm"
@@ -245,10 +271,12 @@ export function EmailInboxCard({
               <Pencil className="mr-1.5 h-4 w-4" /> Ustaw własny adres
             </Button>
           )}
-          <Button variant={confirm ? 'destructive' : 'ghost'} size="sm" onClick={regenerate} disabled={busy} onBlur={() => setConfirm(false)}>
-            <RefreshCw className={`mr-1.5 h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-            {confirm ? 'Na pewno? Stary adres przestanie działać' : 'Nowy adres losowy'}
-          </Button>
+          {allowChange && canChange && (
+            <Button variant={confirm ? 'destructive' : 'ghost'} size="sm" onClick={regenerate} disabled={busy} onBlur={() => setConfirm(false)}>
+              <RefreshCw className={`mr-1.5 h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+              {confirm ? 'Na pewno? Stary adres przestanie działać' : 'Nowy adres losowy'}
+            </Button>
+          )}
         </div>
       </div>
       {recent.length > 0 && (
@@ -265,7 +293,7 @@ export function EmailInboxCard({
                 </span>
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
                 {r.from_email && isBlocked(r.from_email) && <span className="text-destructive">· zablokowany</span>}
-                {r.from_email && canCustomize && !isBlocked(r.from_email) && (
+                {r.from_email && canBlock && !isBlocked(r.from_email) && (
                   <Button
                     variant={blockConfirm === r.id ? 'destructive' : 'ghost'}
                     size="sm"
@@ -318,7 +346,7 @@ export function EmailInboxCard({
           ))}
         </ul>
       )}
-      {canCustomize && (blocked.length > 0 || manageBlocked) && (
+      {canBlock && (blocked.length > 0 || manageBlocked) && (
         <div className="mt-3 space-y-2 border-t pt-2 text-xs">
           <div className="font-medium">Zablokowani nadawcy</div>
           <p className="text-muted-foreground">Maile od nich nie trafiają do aplikacji. Możesz zablokować adres (jan@firma.pl) albo całą domenę (@firma.pl).</p>

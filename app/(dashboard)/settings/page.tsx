@@ -8,6 +8,7 @@ import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
+import { EmailAddressText } from '@/components/ui/email-address-text'
 
 export default function SettingsPage() {
   const { viewMode, activeCompany } = useApp()
@@ -36,7 +37,7 @@ export default function SettingsPage() {
     }
   }, [canDocuments, activeCompany?.id])
   
-  const settingsCards: { id: string; title: string; description: string; icon: typeof Building2; href: string; badge?: string }[] = [
+  const settingsCards: { id: string; title: string; description: React.ReactNode; icon: typeof Building2; href: string; badge?: string }[] = [
     {
       id: 'password',
       title: 'Zmiana hasła',
@@ -66,9 +67,17 @@ export default function SettingsPage() {
           {
             id: 'email',
             title: 'Adres e-mail firmy',
-            description: inboxAddress
-              ? `Twój adres do dokumentów: ${inboxAddress}. Jak go używać i jak go zmienić.`
-              : 'Adres firmy do dokumentów: jak go używać i jak go zmienić',
+            description: inboxAddress ? (
+              <>
+                Twój adres do dokumentów:
+                <br />
+                <EmailAddressText address={inboxAddress} className="font-medium text-foreground" />
+                <br />
+                Jak go używać i jak go zmienić.
+              </>
+            ) : (
+              'Adres firmy do dokumentów: jak go używać i jak go zmienić'
+            ),
             icon: Mail,
             href: '/settings/email',
             badge: activeCompany?.name,

@@ -147,7 +147,7 @@ function invoiceLinkOf(r: DocumentRow): { label: string; href: string | null; mu
       ? { label: 'Zapisana w Fakturach sprzedaży', href: `/invoices/sales/${r.sales_invoice_id}`, muted: true }
       : { label: 'Szkic faktury czeka na zatwierdzenie', href: `/invoices/sales/${r.sales_invoice_id}`, muted: false }
   if (r.document_type === 'sales_invoice') return { label: 'Nie ma jej w Fakturach ani w KSeF – przygotuj szkic', href: '/invoices?tab=sales', muted: false }
-  if (r.document_type === 'cost_invoice') return { label: 'Czeka na KSeF (Faktury → Zakupy)', href: '/invoices?tab=purchases', muted: true }
+  if (r.document_type === 'cost_invoice') return { label: 'Czeka na KSeF – kliknij, a w Zakupach „Odczytaj i opisz” doda ją od razu', href: '/invoices?tab=purchases', muted: false }
   return null
 }
 
