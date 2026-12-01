@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3 } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -86,6 +86,14 @@ export default function SettingsPage() {
             description: 'Ustawienia tej firmy: włączanie i wyłączanie modułów, kategorie kosztów i zakresy. Tylko dla administratora.',
             icon: SlidersHorizontal,
             href: '/settings/program',
+            badge: activeCompany?.name,
+          },
+          {
+            id: 'usage',
+            title: 'Zużycie',
+            description: 'Ile firma wykorzystała w miesiącu: faktury, pobrania z KSeF, odczyty AI, WhatsApp i miejsce na dokumenty',
+            icon: BarChart3,
+            href: '/settings/zuzycie',
             badge: activeCompany?.name,
           },
         ]
