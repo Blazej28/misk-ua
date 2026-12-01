@@ -403,7 +403,7 @@ export default function ClientDashboard() {
 
             {/* Liczby miesiąca */}
             {(view.invoices || view.documents) && (
-            <div className="mt-6 grid max-w-2xl grid-cols-2 gap-3">
+            <div className={`mt-6 grid gap-3 ${view.invoices && view.documents ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
               {view.invoices && (
               <button type="button" aria-expanded={openTile === 'sales'} onClick={() => toggleTile('sales')} className={`${TILE} ${openTile === 'sales' ? TILE_ON : ''}`}>
                 <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'sales' ? 'rotate-180' : ''}`} /></p>
@@ -418,7 +418,7 @@ export default function ClientDashboard() {
               <button type="button" aria-expanded={openTile === 'purchases'} onClick={() => toggleTile('purchases')} className={`${TILE} ${openTile === 'purchases' ? TILE_ON : ''}`}>
                 <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'purchases' ? 'rotate-180' : ''}`} /></p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
-                <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych (KSeF, zdjęcia, e-mail)</p>
+                <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych</p>
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.purchases.gross ?? 0)}</p>
               </button>
               )}
@@ -935,7 +935,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
   const empty = (text: string) => <p className="px-2.5 py-3 text-sm text-white/50">{text}</p>
 
   return (
-    <div className="mt-3 max-w-2xl rounded-xl bg-white/[0.06] p-3 ring-1 ring-white/15">
+    <div className="mt-3 rounded-xl bg-white/[0.06] p-3 ring-1 ring-white/15">
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
         <p className="text-sm font-semibold text-white/90">{title}: {monthLabelLower(month)}</p>
         <button type="button" onClick={onClose} className="rounded-md p-1 text-white/55 hover:bg-white/10 hover:text-white" aria-label="Zwiń listę">
