@@ -222,11 +222,9 @@ export function EmailInboxCard({
     if (address) onAddress?.(address)
   }, [address, onAddress])
 
-  if (!address) return null
-
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(address)
+      await navigator.clipboard.writeText(address ?? "")
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -254,7 +252,7 @@ export function EmailInboxCard({
     }
   }
 
-  const domain = address.split('@')[1] ?? ''
+  const domain = (address ?? "").split('@')[1] ?? ''
   const saveCustom = async () => {
     setSaving(true)
     try {
@@ -376,6 +374,9 @@ export function EmailInboxCard({
       setSending(false)
     }
   }
+
+  // Dopiero po wszystkich hookach (inaczej React wyrzuca błąd „Rendered more hooks…” po wczytaniu adresu)
+  if (!address) return null
 
   return (
     <div className={`rounded-lg border bg-card ${hideAddress ? `px-4 py-2 ${recent.length === 0 ? 'hidden' : ''}` : 'p-4'} ${className}`}>
