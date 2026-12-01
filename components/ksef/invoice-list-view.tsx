@@ -6,7 +6,7 @@ import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, Settings2, FileText, ShoppingCart } from 'lucide-react'
+import { Plus, Download, Loader2, Settings2, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -16,7 +16,15 @@ import { toast } from 'sonner'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
-import { InvoiceTable } from './invoice-table'
+import { INVOICE_COLUMN_LABELS, InvoiceTable, type InvoiceColumnKey } from './invoice-table'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { CollapsibleStats } from '@/components/invoicing/collapsible-stats'
 import { ListHeader, ListHero, StatCard, StatGrid } from '@/components/invoicing/list-layout'
 import { Input } from '@/components/ui/input'
@@ -116,6 +124,31 @@ export function InvoiceListView({
   const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [stores, setStores] = useState<CategoryRow[]>([])
   const [category, setCategory] = useState(searchParams.get('kat') || 'all')
+  // Źródło (KSeF / zdjęcie / e-mail), „Dodano przez” i kosz „Odrzucone” — lista zakupów
+  const [origin, setOrigin] = useState('all')
+  const [addedBy, setAddedBy] = useState('all')
+  const [rejectedOnly, setRejectedOnly] = useState(false)
+  const [rejectedCount, setRejectedCount] = useState(0)
+  const [submitters, setSubmitters] = useState<{ id: string; name: string }[]>([])
+  // Wybór kolumn (zapamiętany w przeglądarce)
+  const colsKey = `ksef-list-columns:${fixedSubjectType ?? 'all'}`
+  const [hiddenCols, setHiddenCols] = useState<Set<InvoiceColumnKey>>(new Set(['source', 'addedBy']))
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(colsKey)
+      if (v) setHiddenCols(new Set(JSON.parse(v) as InvoiceColumnKey[]))
+    } catch {}
+  }, [colsKey])
+  const toggleCol = (k: InvoiceColumnKey, on: boolean) =>
+    setHiddenCols(prev => {
+      const n = new Set(prev)
+      if (on) n.delete(k)
+      else n.add(k)
+      try {
+        localStorage.setItem(colsKey, JSON.stringify([...n]))
+      } catch {}
+      return n
+    })
   // „Niezapłacone” na liście zakupów: grupy według kontrahenta, w grupie od najbliższego terminu
   const groupBySeller = withCategories && unpaid
   const range = monthRange(month)
@@ -141,6 +174,9 @@ export function InvoiceListView({
         ...(unpaid && { payment: 'unpaid' }),
         ...(withCategories && category !== 'all' && { category }),
         ...(groupBySeller && { group: 'seller' }),
+        ...(withCategories && origin !== 'all' && { origin }),
+        ...(withCategories && addedBy !== 'all' && { addedBy }),
+        ...(withCategories && rejectedOnly && { rejected: '1' }),
       })
 
       const response = await fetch(`/api/ksef/invoices?${params}`)
@@ -150,6 +186,8 @@ export function InvoiceListView({
 
       const data = await response.json()
       setInvoices(data.invoices || [])
+      setRejectedCount(data.rejectedCount ?? 0)
+      setSubmitters(data.submitters ?? [])
       setPagination(data.pagination || {
         page: 1,
         pageSize: 25,
@@ -179,7 +217,7 @@ export function InvoiceListView({
     if (!activeCompany?.id) return
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, origin, addedBy, rejectedOnly, activeCompany?.id])
 
   // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
   const refetchRef = useRef<() => void>(() => {})
@@ -630,8 +668,64 @@ export function InvoiceListView({
                     <Settings2 className="mr-1 h-4 w-4" /> Kategorie
                   </Link>
                 </Button>
+                <Select value={origin} onValueChange={setOrigin}>
+                  <SelectTrigger className="h-8 w-[10.5rem]" aria-label="Źródło">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Źródło: wszystkie</SelectItem>
+                    <SelectItem value="ksef">Z KSeF</SelectItem>
+                    <SelectItem value="photo">Ze zdjęcia</SelectItem>
+                    <SelectItem value="email">Z e-maila</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={addedBy} onValueChange={setAddedBy}>
+                  <SelectTrigger className="h-8 w-[11.5rem]" aria-label="Dodano przez">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Dodano przez: wszyscy</SelectItem>
+                    <SelectItem value="none">Pobrane z KSeF</SelectItem>
+                    {submitters.map(p => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FilterToggle
+                  value={rejectedOnly}
+                  onChange={setRejectedOnly}
+                  tone="rose"
+                  title="Kosz: faktury oznaczone jako odrzucone. Nie liczą się w sumach listy."
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Odrzucone{rejectedCount ? ` (${rejectedCount})` : ''}
+                </FilterToggle>
               </>
             )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 gap-1.5">
+                  <Columns3 className="h-4 w-4" /> Kolumny
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Pokaż kolumny</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(Object.keys(INVOICE_COLUMN_LABELS) as InvoiceColumnKey[])
+                  .filter(k => withCategories || (k !== 'category' && k !== 'source' && k !== 'addedBy'))
+                  .map(k => (
+                    <DropdownMenuCheckboxItem
+                      key={k}
+                      checked={!hiddenCols.has(k)}
+                      onCheckedChange={v => toggleCol(k, !!v)}
+                      onSelect={e => e.preventDefault()}
+                    >
+                      {INVOICE_COLUMN_LABELS[k]}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
 
@@ -718,6 +812,8 @@ export function InvoiceListView({
         onCreateProject={withProjects ? createProject : undefined}
         onDueDateChange={withCategories ? changeDueDate : undefined}
         groupBySeller={groupBySeller}
+        hiddenColumns={fixedSubjectType ? hiddenCols : undefined}
+        submitterNames={withCategories ? Object.fromEntries(submitters.map(p => [p.id, p.name])) : undefined}
         invoices={invoices}
         selectedIds={selectedInvoices}
         onSelectionChange={setSelectedInvoices}

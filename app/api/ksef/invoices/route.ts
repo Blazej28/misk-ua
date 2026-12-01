@@ -11,6 +11,8 @@ export const dynamic = 'force-dynamic'
  * „Zaimportowane z KSeF”. Dane czytamy z bazy, nie z API KSeF.
  * group=seller: bez stronicowania (do 1000), według kontrahenta, w grupie od najbliższego terminu płatności
  * (widok „do zapłaty” na liście zakupów).
+ * origin=ksef|photo|email (źródło), addedBy=<id osoby>|none (kto dodał; none = pobrane z KSeF),
+ * rejected=1: tylko odrzucone (kosz „Odrzucone”); domyślnie odrzucone i ukryte są pominięte.
  */
 const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at', 'due_date'])
 
@@ -45,10 +47,28 @@ export async function GET(request: NextRequest) {
     splitIds = [...new Set((data ?? []).map(r => r.invoice_id as string))]
   }
 
+  const origin = sp.get('origin')
+  const addedBy = sp.get('addedBy')
+  if (addedBy && addedBy !== 'none' && !/^[0-9a-f-]{36}$/i.test(addedBy)) return NextResponse.json({ error: 'Zła osoba' }, { status: 400 })
+  // Faktury przekazane mailem: zdjęcie/PDF zapisane w dokumentach ze źródłem „email”
+  let emailDocIds: string[] = []
+  if (origin === 'photo' || origin === 'email') {
+    const { data } = await supabase.from('documents').select('id').eq('company_id', companyId).eq('source', 'email').limit(5000)
+    emailDocIds = (data ?? []).map(r => r.id as string)
+  }
+
   // Wspólne filtry dla listy i podsumowania
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const applyFilters = (q: any) => {
-    q = q.eq('company_id', companyId).neq('review_status', 'hidden')
+    q = q.eq('company_id', companyId)
+    q = sp.get('rejected') === '1' ? q.eq('review_status', 'rejected') : q.not('review_status', 'in', '(hidden,rejected)')
+    if (origin === 'ksef') q = q.or('origin.is.null,origin.neq.photo')
+    else if (origin === 'photo') {
+      q = q.eq('origin', 'photo')
+      if (emailDocIds.length) q = q.or(`document_id.is.null,document_id.not.in.(${emailDocIds.join(',')})`)
+    } else if (origin === 'email') q = emailDocIds.length ? q.eq('origin', 'photo').in('document_id', emailDocIds) : q.eq('id', '00000000-0000-0000-0000-000000000000')
+    if (addedBy === 'none') q = q.is('submitted_by', null)
+    else if (addedBy) q = q.eq('submitted_by', addedBy)
     const subjectType = sp.get('subjectType')
     if (subjectType && subjectType !== 'all') q = q.eq('subject_type', subjectType)
     const status = sp.get('status')
@@ -119,6 +139,7 @@ export async function GET(request: NextRequest) {
   if (
     sp.get('subjectType') === 'Subject2' &&
     !sp.get('category') && !sp.get('payment') && !sp.get('refund') && !sp.get('search')?.trim() &&
+    !origin && !addedBy && sp.get('rejected') !== '1' &&
     (!sp.get('status') || sp.get('status') === 'all')
   ) {
     let dq = supabase
@@ -150,8 +171,34 @@ export async function GET(request: NextRequest) {
     summary[k] = Math.round(summary[k] * 100) / 100
   }
 
+  // Kosz „Odrzucone” (liczba w tym samym zakresie dat) i osoby, które dodawały faktury (filtr „Dodano przez”)
+  const subjectType = sp.get('subjectType')
+  let rq = supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('review_status', 'rejected')
+  if (subjectType && subjectType !== 'all') rq = rq.eq('subject_type', subjectType)
+  if (sp.get('dateFrom')) rq = rq.gte('issue_date', sp.get('dateFrom'))
+  if (sp.get('dateTo')) rq = rq.lte('issue_date', sp.get('dateTo'))
+  let subq = supabase.from('ksef_imported_invoices').select('submitted_by').eq('company_id', companyId).not('submitted_by', 'is', null)
+  if (subjectType && subjectType !== 'all') subq = subq.eq('subject_type', subjectType)
+  const [rejected, subs] = await Promise.all([rq, subq.limit(5000)])
+  const subIds = [...new Set((subs.data ?? []).map(r => r.submitted_by as string))]
+  const { data: people } = subIds.length ? await supabase.from('users').select('id, name, email').in('id', subIds) : { data: [] }
+  const submitters = (people ?? [])
+    .map((u: { id: string; name: string | null; email: string | null }) => ({ id: u.id, name: u.name || u.email || 'Osoba' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+
+  // Które faktury ze zdjęć przyszły mailem (kolumna „Źródło”)
+  const rows = (list.data ?? []) as { origin?: string | null; document_id?: string | null }[]
+  const photoDocIds = [...new Set(rows.filter(r => r.origin === 'photo' && r.document_id).map(r => r.document_id as string))]
+  const { data: emailDocs } = photoDocIds.length
+    ? await supabase.from('documents').select('id').in('id', photoDocIds).eq('source', 'email')
+    : { data: [] }
+  const emailSet = new Set((emailDocs ?? []).map((d: { id: string }) => d.id))
+  const invoices = rows.map(r => (r.document_id && emailSet.has(r.document_id) ? { ...r, email_source: true } : r))
+
   return NextResponse.json({
-    invoices: list.data ?? [],
+    rejectedCount: rejected.count ?? 0,
+    submitters,
+    invoices,
     pagination: grouped
       ? { page: 1, pageSize: totalCount, totalCount, pageCount: 1 }
       : { page, pageSize, totalCount, pageCount: Math.ceil(totalCount / pageSize) },

@@ -1629,6 +1629,8 @@ export interface KsefImportedInvoice {
   payment_method?: string | null // cash | card | mobile | user (ręcznie) — sposób zapłaty z faktury
   refund_status?: string | null // to_refund | no_statement | refunded — karta bez pokrycia na wyciągu
   origin?: string | null // ksef | photo — faktura / paragon dodany zdjęciem (poza KSeF)
+  submitted_by?: string | null // kto dodał (zdjęcie / mail); brak = pobrana z KSeF
+  email_source?: boolean // tylko w odpowiedzi listy: faktura przyszła mailem na adres firmy
   project_ai?: boolean | null // projekt zaproponowało AI (zdjęcie)
   description_status?: string | null // to_describe = od pracownika, czeka na opis fakturzystki
   due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)

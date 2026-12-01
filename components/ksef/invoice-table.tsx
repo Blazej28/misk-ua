@@ -86,6 +86,24 @@ interface InvoiceTableProps {
   onDueDateChange?: (invoice: KsefImportedInvoice, dueDate: string | null) => void
   /** Wiersze nagłówków grup według kontrahenta (widok „do zapłaty”) */
   groupBySeller?: boolean
+  /** Ukryte kolumny (wybór „Kolumny” nad listą) */
+  hiddenColumns?: Set<InvoiceColumnKey>
+  /** Imiona osób, które dodały faktury (kolumna „Dodano przez”) */
+  submitterNames?: Record<string, string>
+}
+
+export type InvoiceColumnKey = 'netvat' | 'category' | 'source' | 'addedBy'
+export const INVOICE_COLUMN_LABELS: Record<InvoiceColumnKey, string> = {
+  netvat: 'Netto i VAT',
+  category: 'Kategoria / projekt',
+  source: 'Źródło',
+  addedBy: 'Dodano przez',
+}
+
+/** Źródło faktury zakupowej: KSeF, zdjęcie (WhatsApp / aplikacja) albo e-mail. */
+export function invoiceSourceLabel(inv: { origin?: string | null; submitted_by?: string | null }, emailDoc?: boolean) {
+  if (inv.origin !== 'photo') return 'KSeF'
+  return emailDoc ? 'e-mail' : 'zdjęcie'
 }
 
 export function InvoiceTable({
@@ -111,6 +129,8 @@ export function InvoiceTable({
   onCreateProject,
   onDueDateChange,
   groupBySeller = false,
+  hiddenColumns,
+  submitterNames,
 }: InvoiceTableProps) {
   const today = useMemo(localToday, [])
   const showDue = fixedSubjectType === 'Subject2'
@@ -133,12 +153,15 @@ export function InvoiceTable({
     for (const g of list) g.items.sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
     return list.sort((a, b) => a.name.localeCompare(b.name, 'pl'))
   }, [groupBySeller, invoices])
-  const showCategory = !!categories && !!onCategoryChange
+  const showCategory = !!categories && !!onCategoryChange && !hiddenColumns?.has('category')
+  const showNetVat = !hiddenColumns?.has('netvat')
+  const showSource = !!hiddenColumns && !hiddenColumns.has('source')
+  const showAddedBy = !!submitterNames && !hiddenColumns?.has('addedBy')
   const showProject = !!projects && !!onProjectChange && !!onProjectCreate
   const showSeller = fixedSubjectType !== 'Subject1'
   const showBuyer = fixedSubjectType !== 'Subject2'
   const showType = !fixedSubjectType
-  const cols = 8 + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
+  const cols = 8 - (showNetVat ? 0 : 2) + (showSource ? 1 : 0) + (showAddedBy ? 1 : 0) + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const canSplit = showProject && !!onSplit && !!onCreateProject
   // „Zapłać”: faktury zakupu (dane do przelewu; później zlecenie przelewu z banku)
@@ -282,12 +305,26 @@ export function InvoiceTable({
           <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
         </TableCell>
       )}
+      {showSource && (
+        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+          {invoiceSourceLabel(invoice, (invoice as { email_source?: boolean }).email_source)}
+        </TableCell>
+      )}
+      {showAddedBy && (
+        <TableCell className="max-w-[9rem] truncate text-sm text-muted-foreground">
+          {invoice.submitted_by ? submitterNames?.[invoice.submitted_by] ?? 'Osoba z zespołu' : invoice.origin === 'photo' ? '—' : 'pobrana z KSeF'}
+        </TableCell>
+      )}
+      {showNetVat && (
       <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
         {formatCurrency(invoice.net_amount)} zł
       </TableCell>
+      )}
+      {showNetVat && (
       <TableCell className={`whitespace-nowrap text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>
         {formatCurrency(invoice.vat_amount)} zł
       </TableCell>
+      )}
       <TableCell className="whitespace-nowrap text-right">
         <div className="font-bold">{formatCurrency(invoice.gross_amount)} zł</div>
         {fixedSubjectType && (
@@ -469,8 +506,10 @@ export function InvoiceTable({
             <TableHead>Data</TableHead>
             {showSeller && <TableHead>{fixedSubjectType ? 'Sprzedawca' : 'Sprzedawca / NIP'}</TableHead>}
             {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
-            <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>
-            <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>VAT</TableHead>
+            {showSource && <TableHead>Źródło</TableHead>}
+            {showAddedBy && <TableHead>Dodano przez</TableHead>}
+            {showNetVat && <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>}
+            {showNetVat && <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>VAT</TableHead>}
             <TableHead className="text-right font-bold">
               {fixedSubjectType ? (
                 <>
