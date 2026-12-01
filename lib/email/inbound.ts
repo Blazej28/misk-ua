@@ -12,6 +12,7 @@ import {
   inboxAddress,
   MAX_ATTACHMENT_BYTES,
   newInboxToken,
+  defaultInboxCandidates,
   pickAttachments,
   tokensFromRecipients,
   validateCustomLocal,
@@ -62,8 +63,9 @@ export async function companyInboxAddress(companyId: string, opts: { regenerate?
   const row = data as { invoice_inbox_token?: string | null; name?: string | null } | null
   let token = row?.invoice_inbox_token ?? null
   if (!token || opts.regenerate) {
-    for (let i = 0; i < 5; i++) {
-      const next = newInboxToken(row?.name)
+    // Pierwszy adres: sama nazwa firmy, przy dublu z cyframi; „Nowy adres losowy”: nazwa + 6 losowych znaków
+    const candidates = opts.regenerate ? Array.from({ length: 5 }, () => newInboxToken(row?.name)) : defaultInboxCandidates(row?.name)
+    for (const next of candidates) {
       const { error: upErr } = await supabase.from('companies').update({ invoice_inbox_token: next }).eq('id', companyId)
       if (!upErr) {
         token = next

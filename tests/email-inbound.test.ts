@@ -4,6 +4,7 @@ import {
   attachmentType,
   bareEmail,
   companySlug,
+  defaultInboxCandidates,
   validateCustomLocal,
   fromHeader,
   replySubject,
@@ -24,6 +25,14 @@ describe('faktury z maila – adres firmy', () => {
       expect(t).toMatch(/^fachowcy-[a-z2-9]{6}$/)
       expect(t).toMatch(TOKEN_RE)
     }
+  })
+  it('adres pierwszy: sama nazwa, przy dublu nazwa z 3 cyframi', () => {
+    const c = defaultInboxCandidates('FACHOWCY Sp. z o.o.')
+    expect(c[0]).toBe('fachowcy')
+    expect(c[1]).toMatch(/^fachowcy-[0-9]{3}$/)
+    expect(c.at(-1)).toMatch(/^fachowcy-[a-z2-9]{6}$/)
+    expect(defaultInboxCandidates('Demo')[0]).toMatch(/^demo-/) // zarezerwowane → od razu z cyframi
+    expect(defaultInboxCandidates('')[0]).toMatch(/^[a-z2-9]{10}$/)
   })
   it('nazwa firmy w adresie', () => {
     expect(companySlug('Łódzka Stal S.A.')).toBe('lodzka-stal')

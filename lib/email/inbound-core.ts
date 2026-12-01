@@ -60,6 +60,19 @@ export function newInboxToken(companyName?: string | null): string {
   return slug ? `${slug}-${randomPart(6)}` : randomPart(10)
 }
 
+/**
+ * Kolejne propozycje adresu przy pierwszym utworzeniu: sama nazwa firmy („fachowcy”), a gdy zajęta –
+ * nazwa z 3 cyframi („fachowcy-482”), na końcu nazwa z 6 losowymi znakami. Bez nazwy – 10 losowych znaków.
+ */
+export function defaultInboxCandidates(companyName?: string | null): string[] {
+  const slug = companySlug(companyName)
+  const out: string[] = []
+  if (slug.length >= 3 && TOKEN_RE.test(slug) && !RESERVED_LOCALS.has(slug)) out.push(slug)
+  if (slug) for (let i = 0; i < 4; i++) out.push(`${slug}-${100 + (crypto.randomBytes(2).readUInt16BE(0) % 900)}`)
+  out.push(newInboxToken(companyName), newInboxToken(companyName))
+  return out
+}
+
 /** Sprawdza własny adres wpisany przez właściciela. Zwraca znormalizowany adres albo komunikat błędu. */
 export function validateCustomLocal(v: string): { local: string } | { error: string } {
   const local = String(v ?? '')
