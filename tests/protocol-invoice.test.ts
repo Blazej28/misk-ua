@@ -4,6 +4,8 @@ import {
   nameScore,
   normContract,
   parseProtocolReply,
+  protocolDateIssue,
+  PROTOCOL_DATE_WARNING,
   projectNameFromProtocol,
   splitAddress,
   vatRateFromAmounts,
@@ -188,5 +190,61 @@ describe('protokół do wystawionej faktury', () => {
     expect(invoiceNumberFromText('do faktury nr 12/11/2026.')).toBe('12/11/2026')
     expect(invoiceNumberFromText('wystaw fakturę z tego')).toBeNull()
     expect(looksLikeProtocolHint(normalizeText('do faktury FMPP/95/10/2026'))).toBe(true)
+  })
+})
+
+describe('sprawdzanie daty protokołu', () => {
+  const today = '2026-12-01'
+  it('kilka dni wstecz jest w porządku', () => {
+    expect(protocolDateIssue({ protocol_date: '2026-11-28' }, today)).toBeNull()
+    expect(protocolDateIssue({ protocol_date: '2026-11-21' }, today)).toBeNull()
+    expect(protocolDateIssue({ protocol_date: '2026-12-01', period_to: '2026-11-30' }, today)).toBeNull()
+    expect(protocolDateIssue({}, today)).toBeNull()
+  })
+  it('pyta, gdy protokół jest sprzed miesiąca (pomyłka przy kopiowaniu)', () => {
+    const w = protocolDateIssue({ protocol_date: '2026-10-28' }, today)!
+    expect(w.startsWith(PROTOCOL_DATE_WARNING)).toBe(true)
+    expect(w).toContain('28.10.2026')
+    expect(w).toContain('około miesiąc temu')
+    expect(w).toContain('Czy na pewno')
+    expect(protocolDateIssue({ protocol_date: '2026-11-15' }, today)).toContain('16 dni temu')
+    expect(protocolDateIssue({ protocol_date: '2025-11-28' }, today)).toContain('około 12 miesięcy temu')
+    expect(protocolDateIssue({ protocol_date: '2026-09-28' }, today)).toContain('około 2 miesiące temu')
+  })
+  it('bez daty protokołu sprawdza koniec okresu prac', () => {
+    expect(protocolDateIssue({ period_to: '2026-10-31' }, today)).toContain('Okres prac w protokole kończy się 31.10.2026')
+  })
+  it('pyta o datę z przyszłości i o okres kończący się po dacie protokołu', () => {
+    expect(protocolDateIssue({ protocol_date: '2026-12-28' }, today)).toContain('z przyszłości')
+    expect(protocolDateIssue({ protocol_date: '2026-12-02' }, today)).toBeNull()
+    expect(protocolDateIssue({ protocol_date: '2026-11-25', period_to: '2026-11-30' }, today)).toContain('okres prac kończy się później')
+  })
+  it('odpowiedź DATA poprawia datę', () => {
+    const p = (t: string) => parseProtocolReply(normalizeText(t), today)
+    expect(p('DATA 28.11.2026')).toEqual({ kind: 'date', date: '2026-11-28' })
+    expect(p('data: 2026-11-28')).toEqual({ kind: 'date', date: '2026-11-28' })
+    expect(p('Data 28.11')).toEqual({ kind: 'date', date: '2026-11-28' })
+    expect(p('data 28.11.26')).toEqual({ kind: 'date', date: '2026-11-28' })
+    expect(p('data dzisiaj')).toEqual({ kind: 'date', date: today })
+    expect(p('data 31.02.2026')).toBeNull()
+    expect(p('data jutro')).toBeNull()
+  })
+  it('na WhatsAppie pytanie o datę jest na górze szkicu', () => {
+    const w = protocolDateIssue({ protocol_date: '2026-10-28' }, today)!
+    const s: DraftSummary = {
+      invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
+      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '8' }],
+      net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: '2026-10-28', dueDate: null, dueDays: null, splitPayment: false,
+      projectName: 'Leśna', projectHow: null, projectOptions: [], nextNumber: null,
+      warnings: [w, 'Stawka VAT 8% jak na poprzednich fakturach dla tego nabywcy.'],
+      link: 'https://example.test/x',
+    }
+    const t = formatDraftForWhatsApp(s)
+    const lines = t.split('\n')
+    expect(lines[1]).toContain('❓ *Sprawdź datę protokołu*: Protokół ma datę 28.10.2026')
+    expect(t).toContain('*DATA dd.mm.rrrr*')
+    expect(t).toContain('*TAK* – data jest dobra')
+    expect(t).not.toContain('⚠️ Sprawdź datę')
+    expect(formatDraftForWhatsApp({ ...s, warnings: [] })).not.toContain('DATA dd.mm')
   })
 })

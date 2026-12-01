@@ -20,6 +20,8 @@ import {
   projectNameFromProtocol,
   splitAddress,
   todayPl,
+  protocolDateIssue,
+  PROTOCOL_DATE_WARNING,
   vatRateFromAmounts,
   type DraftSummary,
 } from './protocol-core'
@@ -351,6 +353,9 @@ export async function createProtocolDraft(opts: {
 
   const issueDate = ov.issueDate ?? todayPl()
   const saleDate = ov.saleDate ?? reading.period_to ?? reading.protocol_date ?? issueDate
+  // Data z protokołu wyraźnie starsza niż kilka dni (np. skopiowana ze starego protokołu) albo z przyszłości: pytamy, zanim ktoś wystawi
+  const dateIssue = ov.saleDate ? null : protocolDateIssue(reading, issueDate)
+  if (dateIssue) warnings.unshift(dateIssue)
   const dueDays = ov.dueDays ?? project?.paymentDays ?? buyer?.dueDays ?? DEFAULT_DUE_DAYS
   const [{ data: accounts }, { data: lastPlace }, { data: company }, { data: settings }] = await Promise.all([
     supabase.from('company_bank_accounts').select('id, kind, is_default').eq('company_id', companyId).order('is_default', { ascending: false }).order('created_at'),
@@ -512,7 +517,7 @@ async function loadDraft(invoiceId: string) {
 }
 
 /** Poprawka szkicu z WhatsAppa: stawka VAT wszystkich pozycji albo termin płatności (dni od wystawienia). */
-export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?: string; due_days?: number }): Promise<{ ok: true } | { error: string }> {
+export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?: string; due_days?: number; sale_date?: string }): Promise<{ ok: true } | { error: string }> {
   const d = await loadDraft(invoiceId)
   if (!d) return { error: 'Nie znalazłem szkicu' }
   if (d.inv.status !== 'draft') return { error: 'Ta faktura jest już wystawiona' }
@@ -521,6 +526,12 @@ export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?:
     items: d.items.map(i => ({ ...i, vat_rate: patch.vat_rate ?? i.vat_rate })) as InvoiceInput['items'],
   }
   if (patch.due_days !== undefined) input.due_date = addDays(d.inv.issue_date, patch.due_days)
+  const sp0 = (d.inv.source_protocol ?? null) as ({ protocol_date?: string | null; warnings?: string[] } & Record<string, unknown>) | null
+  if (patch.sale_date) {
+    input.sale_date = patch.sale_date
+    // „Na podstawie protokołu odbioru robót z dnia …” – poprawiona data także w uwagach
+    if (sp0?.protocol_date && typeof input.notes === 'string') input.notes = input.notes.replace(`z dnia ${plDate(sp0.protocol_date)}`, `z dnia ${plDate(patch.sale_date)}`)
+  }
   const built = buildInvoice(input, false)
   if ('errors' in built) return { error: built.errors[0] }
   // MPP: przelicz po zmianie stawki (brutto mogło przejść przez próg)
@@ -531,6 +542,20 @@ export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?:
   if (error) return { error: error.message }
   const e2 = await saveItems(invoiceId, built.items)
   if (e2) return { error: e2 }
+  // Użytkownik podał właściwą datę: pytanie o datę protokołu przestaje być aktualne
+  if (patch.sale_date && sp0) {
+    await supabase
+      .from('sales_invoices')
+      .update({
+        source_protocol: {
+          ...sp0,
+          protocol_date: sp0.protocol_date ? patch.sale_date : sp0.protocol_date ?? null,
+          date_confirmed: patch.sale_date,
+          warnings: (sp0.warnings ?? []).filter(w => !w.startsWith(PROTOCOL_DATE_WARNING)),
+        },
+      })
+      .eq('id', invoiceId)
+  }
   // Ostrzeżenie o stawce przestaje być aktualne
   if (patch.vat_rate && d.inv.source_protocol) {
     const sp = d.inv.source_protocol as { warnings?: string[] }

@@ -123,6 +123,51 @@ export function projectNameFromProtocol(r: { site?: string | null; site_address?
   return contract ? `Umowa ${contract}`.slice(0, 200) : null
 }
 
+/** Tyle dni wstecz data protokołu jest normalna (protokół z końca miesiąca, faktura kilka dni później). */
+export const PROTOCOL_DATE_OK_DAYS = 10
+/** Początek ostrzeżenia o podejrzanej dacie protokołu (po nim WhatsApp pyta o datę, a poprawka je usuwa). */
+export const PROTOCOL_DATE_WARNING = 'Sprawdź datę protokołu'
+
+/**
+ * Czy data protokołu wygląda na pomyłkę (np. dane skopiowane ze starszego protokołu):
+ * starsza niż kilka dni przed wystawieniem faktury, z przyszłości albo wcześniejsza niż koniec okresu prac.
+ * Zwraca treść pytania do użytkownika albo null, gdy data jest w porządku.
+ */
+export function protocolDateIssue(r: { protocol_date?: string | null; period_to?: string | null }, today: string): string | null {
+  const date = r.protocol_date ?? r.period_to ?? null
+  if (!date) return null
+  const what = r.protocol_date ? 'Protokół ma datę' : 'Okres prac w protokole kończy się'
+  const ago = daysBetween(date, today)
+  if (ago > PROTOCOL_DATE_OK_DAYS) {
+    const months = Math.round(ago / 30)
+    const when = ago < 28 ? `${ago} dni temu` : months <= 1 ? 'około miesiąc temu' : `około ${months} ${months % 10 >= 2 && months % 10 <= 4 && (months % 100 < 12 || months % 100 > 14) ? 'miesiące' : 'miesięcy'} temu`
+    return `${PROTOCOL_DATE_WARNING}: ${what} ${plDate(date)}, czyli ${when}. Czy na pewno ta data jest prawidłowa? Może dane skopiowano ze starszego protokołu.`
+  }
+  if (ago < -1) return `${PROTOCOL_DATE_WARNING}: ${what} ${plDate(date)}, to data z przyszłości. Czy na pewno jest prawidłowa?`
+  if (r.protocol_date && r.period_to && daysBetween(r.protocol_date, r.period_to) > 2) {
+    return `${PROTOCOL_DATE_WARNING}: protokół ma datę ${plDate(r.protocol_date)}, a okres prac kończy się później (${plDate(r.period_to)}). Czy daty są prawidłowe?`
+  }
+  return null
+}
+
+/** Data z odpowiedzi „DATA 28.11.2026” / „DATA 2026-11-28” / „DATA 28.11” (bieżący rok) / „DATA DZIS”. */
+export function parseReplyDate(s: string, today: string): string | null {
+  const t = s.trim()
+  if (/^(dzis|dzisiaj|dzisiejsza)$/.test(t)) return today
+  let y: number, m: number, d: number
+  const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  const pl = t.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2}|\d{4}))?$/)
+  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+  else if (pl) {
+    d = Number(pl[1])
+    m = Number(pl[2])
+    y = pl[3] ? Number(pl[3].length === 2 ? `20${pl[3]}` : pl[3]) : Number(today.slice(0, 4))
+  } else return null
+  const out = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  const dt = new Date(out + 'T12:00:00Z')
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === out ? out : null
+}
+
 export interface DraftSummary {
   invoiceId: string
   companyName: string
@@ -151,8 +196,13 @@ export interface DraftSummary {
 
 export function formatDraftForWhatsApp(s: DraftSummary): string {
   const rates = [...new Set(s.items.map(i => i.vat_rate))]
+  // Podejrzana data protokołu: pytanie na samej górze, zanim ktoś odpisze „TAK”
+  const dateQuestion = s.warnings.find(w => w.startsWith(PROTOCOL_DATE_WARNING))
   const lines = [
     `🧾 *Szkic faktury z protokołu* – ${s.companyName}`,
+    ...(dateQuestion
+      ? [`❓ *${PROTOCOL_DATE_WARNING}*${dateQuestion.slice(PROTOCOL_DATE_WARNING.length)}`, 'Jeśli to pomyłka, odpisz *DATA dd.mm.rrrr* z właściwą datą, a poprawię datę sprzedaży na fakturze.', '']
+      : []),
     `Nabywca: ${s.buyerName ?? '❓ nieznany'}${s.buyerNip ? `, NIP ${s.buyerNip}` : ''}`,
     ...s.items.slice(0, 6).map(i => `• ${i.name} – ${i.quantity.toLocaleString('pl-PL')} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
     ...(s.items.length > 6 ? [`• … i ${s.items.length - 6} kolejnych pozycji`] : []),
@@ -164,16 +214,16 @@ export function formatDraftForWhatsApp(s: DraftSummary): string {
         ? `Projekt: ❓ budowy „${s.projectSuggestion}” nie ma na liście projektów – załóż ją odpisując *PROJEKT NOWY ${s.projectSuggestion}*`
         : `Projekt: ❓ nie rozpoznałem${s.projectOptions.length ? ` – Twoje projekty: ${s.projectOptions.join(', ')}` : ''}`,
     ...(s.nextNumber ? [`Numer po wystawieniu: ${s.nextNumber}`] : []),
-    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith('Nie znalazłem projektu'))).map(w => `⚠️ ${w}`),
+    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith('Nie znalazłem projektu')) && w !== dateQuestion).map(w => `⚠️ ${w}`),
     '',
     'Odpisz:',
-    '*TAK* – wystawię fakturę i wyślę do KSeF',
+    dateQuestion ? '*TAK* – data jest dobra, wystawię fakturę i wyślę do KSeF' : '*TAK* – wystawię fakturę i wyślę do KSeF',
     '*TAK BEZ KSEF* – tylko wystawię',
     '*NIE* – usunę szkic',
     s.projectName
       ? 'Zmiana projektu: *PROJEKT nazwa*, *PROJEKT NOWY nazwa* albo *PROJEKT BRAK*'
       : 'Przypisz projekt: *PROJEKT nazwa* albo załóż nowy: *PROJEKT NOWY nazwa*',
-    'Poprawki: *VAT 23*, *TERMIN 30* (dni) albo w aplikacji:',
+    `Poprawki: *VAT 23*, *TERMIN 30* (dni)${dateQuestion ? ', *DATA dd.mm.rrrr*' : ''} albo w aplikacji:`,
     s.link,
   ]
   return lines.join('\n')
@@ -185,10 +235,16 @@ export type ProtocolReply =
   | { kind: 'vat'; rate: string }
   | { kind: 'due'; days: number }
   | { kind: 'project'; name: string | null; create: boolean }
+  | { kind: 'date'; date: string }
 
-/** Odpowiedź na szkic: TAK / TAK BEZ KSEF / NIE / VAT 8 / TERMIN 30. Tekst po normalizacji (małe litery, bez ogonków). */
-export function parseProtocolReply(normalized: string): ProtocolReply | null {
+/** Odpowiedź na szkic: TAK / TAK BEZ KSEF / NIE / VAT 8 / TERMIN 30 / DATA 28.11.2026. Tekst po normalizacji (małe litery, bez ogonków). */
+export function parseProtocolReply(normalized: string, today = todayPl()): ProtocolReply | null {
   const t = normalized.replace(/[.!,]+$/g, '').trim()
+  const dateReply = t.match(/^(?:data|data protokolu|data sprzedazy)\s*:?\s*(.+)$/)
+  if (dateReply) {
+    const date = parseReplyDate(dateReply[1], today)
+    return date ? { kind: 'date', date } : null
+  }
   if (/^(tak|ok|okej|wystaw|wystawiaj|zatwierdzam|zatwierdz|potwierdzam|akceptuje|tak wystaw)( (faktur[eay]?|prosze|wystaw))?( bez ksef)?$/.test(t))
     return { kind: 'issue', ksef: !/bez ksef/.test(t) }
   if (/^(nie|anuluj|usun|odrzuc|nie wystawiaj)( (szkic|fakture|faktury))?$/.test(t)) return { kind: 'cancel' }
