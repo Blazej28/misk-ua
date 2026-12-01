@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Download, Loader2, Search } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { InfoTip } from '@/components/personal/info-tip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -124,8 +125,7 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
                 <Card className="xl:col-span-3">
                   <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
                     <div>
-                      <CardTitle className="text-base">Rodzaj sprzedaży</CardTitle>
-                      <CardDescription>Z pozycji na fakturach. Kwoty dopasowane do sum faktur.</CardDescription>
+                      <CardTitle className="flex items-center gap-1.5 text-base">Rodzaj sprzedaży <InfoTip icon="help" label="Co tu widać?">Z pozycji na fakturach. Kwoty dopasowane do sum faktur.</InfoTip></CardTitle>
                     </div>
                     <CsvButton
                       onClick={() =>
@@ -168,8 +168,7 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
                 <Card className="xl:col-span-2">
                   <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
                     <div>
-                      <CardTitle className="text-base">Stawki VAT</CardTitle>
-                      <CardDescription>Z podsumowań faktur z pobraną treścią.</CardDescription>
+                      <CardTitle className="flex items-center gap-1.5 text-base">Stawki VAT <InfoTip icon="help" label="Co tu widać?">Z podsumowań faktur z pobraną treścią.</InfoTip></CardTitle>
                     </div>
                     {data.rates.length > 0 && (
                       <CsvButton
@@ -209,8 +208,7 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
               <Card>
                 <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2">
                   <div>
-                    <CardTitle className="text-base">Sprzedaż według kontrahentów</CardTitle>
-                    <CardDescription>Pod nazwą: jaki rodzaj sprzedaży kupował dany kontrahent.</CardDescription>
+                    <CardTitle className="flex items-center gap-1.5 text-base">Sprzedaż według kontrahentów <InfoTip icon="help" label="Co tu widać?">Pod nazwą: jaki rodzaj sprzedaży kupował dany kontrahent.</InfoTip></CardTitle>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="relative">
@@ -283,8 +281,7 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
                 <Card>
                   <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
                     <div>
-                      <CardTitle className="text-base">Najlepiej sprzedające się pozycje</CardTitle>
-                      <CardDescription>Według wartości netto z faktur sprzedażowych.</CardDescription>
+                      <CardTitle className="flex items-center gap-1.5 text-base">Najlepiej sprzedające się pozycje <InfoTip icon="help" label="Co tu widać?">Według wartości netto z faktur sprzedażowych.</InfoTip></CardTitle>
                     </div>
                     <CsvButton
                       onClick={() =>

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { InfoTip } from '@/components/personal/info-tip'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
 import { dictOptions } from '@/components/invoicing/dict-select'
@@ -299,6 +300,7 @@ export default function ClientReportsPage() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
               <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
+              <InfoTip icon="help" label="Co tu widać?">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</InfoTip>
             </h1>
             <TabsList className="h-auto max-w-full flex-wrap justify-start">
               <TabsTrigger value="expenses" className="gap-1.5">
@@ -322,7 +324,6 @@ export default function ClientReportsPage() {
               </Link>
             </Button>
           </div>
-          <p className="text-sm text-muted-foreground">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</p>
         </div>
 
         {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
@@ -367,8 +368,8 @@ export default function ClientReportsPage() {
                 <div className="grid gap-4 2xl:grid-cols-5">
                   <Card className="2xl:col-span-2">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Na co idą pieniądze</CardTitle>
-                      <CardDescription>{byScope ? 'Największe zakresy, netto' : 'Największe kategorie, netto'}{scopeName ? ` · zakres: ${scopeName}` : ''}</CardDescription>
+                      <CardTitle className="flex items-center gap-1.5 text-base">Na co idą pieniądze <InfoTip icon="help" label="Co tu widać?">{byScope ? 'Największe zakresy, netto.' : 'Największe kategorie, netto.'}</InfoTip></CardTitle>
+                      {scopeName && <CardDescription>Zakres: {scopeName}</CardDescription>}
                     </CardHeader>
                     <CardContent>
                       <div style={{ height: Math.max(160, expenseChart.length * 34 + 20) }}>
@@ -398,8 +399,7 @@ export default function ClientReportsPage() {
 
                   <Card className="2xl:col-span-3">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">{byScope ? 'Zakresy' : 'Kategorie'}</CardTitle>
-                      <CardDescription>Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</CardDescription>
+                      <CardTitle className="flex items-center gap-1.5 text-base">{byScope ? 'Zakresy' : 'Kategorie'} <InfoTip icon="help" label="Co tu widać?">Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</InfoTip></CardTitle>
                     </CardHeader>
                     <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                       <Table>
@@ -489,10 +489,7 @@ export default function ClientReportsPage() {
             <>
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Projekty</CardTitle>
-                  <CardDescription>
-                    Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.
-                  </CardDescription>
+                  <CardTitle className="flex items-center gap-1.5 text-base">Projekty <InfoTip icon="help" label="Co tu widać?">Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.</InfoTip></CardTitle>
                 </CardHeader>
                 <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                   {data.projects.rows.length === 0 ? (
@@ -648,10 +645,7 @@ export default function ClientReportsPage() {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Koszty ogólne w miesiącach {data.overhead.year}</CardTitle>
-                  <CardDescription>
-                    Koszty bez projektu, rozłożone według ustawienia: polisa roczna dzieli się na 12 miesięcy, czynsz biura liczy się w swoim miesiącu.
-                  </CardDescription>
+                  <CardTitle className="flex items-center gap-1.5 text-base">Koszty ogólne w miesiącach {data.overhead.year} <InfoTip icon="help" label="Co tu widać?">Koszty bez projektu, rozłożone według ustawienia: polisa roczna dzieli się na 12 miesięcy, czynsz biura liczy się w swoim miesiącu.</InfoTip></CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -679,10 +673,7 @@ export default function ClientReportsPage() {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Koszty ogólne według kategorii</CardTitle>
-                  <CardDescription>
-                    Sposób rozłożenia ustawisz przy kategorii (Ustawienia programu) albo przy pojedynczej fakturze, np. ubezpieczenie auta według okresu ochrony.
-                  </CardDescription>
+                  <CardTitle className="flex items-center gap-1.5 text-base">Koszty ogólne według kategorii <InfoTip icon="help" label="Co tu widać?">Sposób rozłożenia ustawisz przy kategorii (Ustawienia programu) albo przy pojedynczej fakturze, np. ubezpieczenie auta według okresu ochrony.</InfoTip></CardTitle>
                 </CardHeader>
                 <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                   {data.overhead.categories.length === 0 ? (
