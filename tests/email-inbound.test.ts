@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   attachmentType,
   bareEmail,
+  fromHeader,
+  replySubject,
   newInboxToken,
   pickAttachments,
   TOKEN_RE,
@@ -61,5 +63,17 @@ describe('faktury z maila – podpis webhooka', () => {
     const old = String(Math.floor(now / 1000) - 600)
     expect(verifySvixSignature(body, { id: 'msg_1', timestamp: old, signature: sig(body, old) }, secret, now)).toBe(false)
     expect(verifySvixSignature(body, { id: null, timestamp: ts, signature: sig(body) }, secret, now)).toBe(false)
+  })
+})
+
+describe('faktury z maila – odpowiedź nadawcy', () => {
+  it('temat z „Re:” bez podwajania', () => {
+    expect(replySubject('Faktura 12/2026')).toBe('Re: Faktura 12/2026')
+    expect(replySubject('RE: Faktura')).toBe('RE: Faktura')
+    expect(replySubject('')).toBe('Re: faktura')
+  })
+  it('nagłówek From bez znaków psujących nagłówek', () => {
+    expect(fromHeader('FACHOWCY "Sp. z o.o."\r\nBcc: x@y.pl', 'abc@' + D)).toBe('"FACHOWCY Sp. z o.o. Bcc: x@y.pl" <abc@' + D + '>')
+    expect(fromHeader('', 'abc@' + D)).toBe('abc@' + D)
   })
 })

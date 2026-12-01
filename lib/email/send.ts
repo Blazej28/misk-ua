@@ -20,6 +20,10 @@ export interface EmailMessage {
   html: string
   text?: string
   attachments?: EmailAttachment[]
+  /** Nadawca inny niż EMAIL_FROM (np. adres firmy do faktur przy odpowiedzi nadawcy); domena musi być zweryfikowana w Resend */
+  from?: string
+  /** Dodatkowe nagłówki, np. In-Reply-To / References przy odpowiedzi */
+  headers?: Record<string, string>
 }
 
 export function emailConfigured(): boolean {
@@ -42,7 +46,7 @@ export async function sendEmail(msg: EmailMessage): Promise<{ id: string } | { e
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
+        from: msg.from || process.env.EMAIL_FROM,
         to: msg.to,
         cc: msg.cc?.length ? msg.cc : undefined,
         reply_to: msg.replyTo || undefined,
@@ -50,6 +54,7 @@ export async function sendEmail(msg: EmailMessage): Promise<{ id: string } | { e
         html: msg.html,
         text: msg.text,
         attachments: msg.attachments?.length ? msg.attachments : undefined,
+        headers: msg.headers && Object.keys(msg.headers).length ? msg.headers : undefined,
       }),
     })
     const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string }

@@ -3,9 +3,12 @@ import { isDemoCompany } from '@/lib/demo/guard'
 import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { strongestMembership } from '@/lib/auth/company-access'
+import { sendEmail, textToHtml } from './send'
 import {
   attachmentType,
   bareEmail,
+  fromHeader,
+  replySubject,
   inboxAddress,
   MAX_ATTACHMENT_BYTES,
   newInboxToken,
@@ -30,12 +33,15 @@ export interface ReceivedEmailEvent {
     cc?: string[]
     received_for?: string[]
     subject?: string
+    message_id?: string
     attachments?: InboundAttachment[]
   }
 }
 
 export interface InboxLogRow {
+  id: string
   created_at: string
+  replied_at: string | null
   from_email: string | null
   subject: string | null
   attachments: number
@@ -70,7 +76,7 @@ export async function companyInboxAddress(companyId: string, opts: { regenerate?
 export async function recentInboxLog(companyId: string): Promise<InboxLogRow[]> {
   const { data, error } = await createServiceRoleClient()
     .from('email_inbound_log')
-    .select('created_at, from_email, subject, attachments, saved, status')
+    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at')
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .limit(5)
@@ -134,6 +140,7 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
         provider_id: `${emailId}:${companyId}`,
         company_id: companyId,
         from_email: fromEmail.slice(0, 300),
+        message_id: d.message_id ? String(d.message_id).slice(0, 500) : null,
         subject,
         attachments: wanted.length,
         saved: 0,
@@ -205,4 +212,51 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
     out[token] = { saved, of: wanted.length }
   }
   return out
+}
+
+/**
+ * „Odpowiedz” przy odebranym mailu: wiadomość idzie TYLKO do nadawcy tego maila (nie da się wpisać innego adresata),
+ * z adresu firmy do faktur, z Reply-To na osobę, która odpisuje. Nagłówki In-Reply-To / References trzymają wątek.
+ */
+export async function replyToInboundEmail(o: {
+  companyId: string
+  logId: string
+  text: string
+  user: { id: string; name: string; email: string }
+}): Promise<{ ok: true } | { error: string; status: number }> {
+  const text = o.text.trim()
+  if (text.length < 2) return { error: 'Wpisz treść odpowiedzi.', status: 400 }
+  if (text.length > 5000) return { error: 'Odpowiedź może mieć najwyżej 5000 znaków.', status: 400 }
+  const supabase = createServiceRoleClient()
+  const { data: row } = await supabase
+    .from('email_inbound_log')
+    .select('id, company_id, from_email, subject, message_id')
+    .eq('id', o.logId)
+    .eq('company_id', o.companyId)
+    .maybeSingle()
+  const to = String(row?.from_email ?? '')
+  if (!row || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) return { error: 'Nie znaleziono maila albo nadawca nie ma poprawnego adresu.', status: 404 }
+  const address = await companyInboxAddress(o.companyId)
+  if (!address) return { error: 'Firma nie ma adresu do faktur.', status: 400 }
+  const { data: company } = await supabase.from('companies').select('name').eq('id', o.companyId).maybeSingle()
+  const companyName = String(company?.name ?? '')
+  const signature = `\n\n--\n${o.user.name}${companyName ? `, ${companyName}` : ''}`
+  const quoted = row.subject ? `\n\nW odpowiedzi na: „${row.subject}”` : ''
+  const body = text + signature + quoted
+  const mid = row.message_id ? String(row.message_id) : null
+  const r = await sendEmail({
+    from: fromHeader(companyName || 'Faktury', address),
+    to: [to],
+    replyTo: o.user.email || null,
+    subject: replySubject(row.subject as string | null),
+    html: textToHtml(body),
+    text: body,
+    headers: mid ? { 'In-Reply-To': mid, References: mid } : undefined,
+  })
+  if ('error' in r) return { error: r.error, status: 502 }
+  await supabase
+    .from('email_inbound_log')
+    .update({ replied_at: new Date().toISOString(), replied_by: o.user.id, reply_text: text })
+    .eq('id', row.id)
+  return { ok: true }
 }

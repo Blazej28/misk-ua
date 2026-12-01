@@ -110,3 +110,16 @@ export function verifySvixSignature(
     return got.length === expected.length && crypto.timingSafeEqual(got, expected)
   })
 }
+
+/** Temat odpowiedzi: „Re: …” (bez podwajania „Re:”). */
+export function replySubject(subject: string | null | undefined): string {
+  const s = String(subject ?? '').trim()
+  if (!s) return 'Re: faktura'
+  return /^re:/i.test(s) ? s : `Re: ${s}`
+}
+
+/** Nazwa nadawcy w nagłówku From: bez znaków, które psują nagłówek („"<>, nowe linie). */
+export function fromHeader(name: string, address: string): string {
+  const clean = name.replace(/["<>\r\n\\,;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+  return clean ? `"${clean}" <${address}>` : address
+}
