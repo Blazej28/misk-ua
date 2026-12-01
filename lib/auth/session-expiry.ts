@@ -20,7 +20,7 @@ const IGNORED_API = [
 ]
 
 /** Strony, z których nie przenosimy na logowanie (publiczne albo samo logowanie). */
-const PUBLIC_PAGES = [/^\/login(\/|$)/, /^\/register(\/|$)/, /^\/welcome(\/|$)/, /^\/o-nas(\/|$)/, /^\/polityka-prywatnosci(\/|$)/, /^\/regulamin(\/|$)/, /^\/umowa-powierzenia(\/|$)/, /^\/f\//, /^\/ksef-auth(\/|$)/]
+const PUBLIC_PAGES = [/^\/login(\/|$)/, /^\/register(\/|$)/, /^\/welcome(\/|$)/, /^\/o-nas(\/|$)/, /^\/polityka-prywatnosci(\/|$)/, /^\/regulamin(\/|$)/, /^\/umowa-powierzenia(\/|$)/, /^\/f\//, /^\/ksef-auth(\/|$)/, /^\/ksef\/auth\//]
 
 /** Czy odpowiedź 401 z tego adresu może oznaczać wygasłą sesję. */
 export function isSessionExpiryCandidate(url: string, status: number, origin: string): boolean {

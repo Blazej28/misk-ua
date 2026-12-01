@@ -16,7 +16,7 @@ const PUBLIC_BY_DESIGN = new Set([
   'auth/verify-password', // wyłączony (410)
   'company-by-nip', // dane z rejestru do formularza rejestracji
   'company/lookup-nip', // dane z rejestru
-  'ksef/auth/authenticate', // losowy token sesji z linku
+  'ksef/auth/link/[sessionId]', // losowy token sesji z linku (ksef_auth_sessions, 24 h)
   'ksef/auth/session/[sessionId]',
   'public/invoices/[token]', // losowy token udostępnienia
   'public/invoices/[token]/xml',

@@ -26,6 +26,7 @@ import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 import { KSEF_SUBJECTS, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
+import { KsefConnectDialog } from '@/components/ksef/ksef-connect-panel'
 
 const KSEF_FIRST_DAY = '2026-02-01'
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
@@ -67,6 +68,13 @@ export default function KsefConfigWizardPage() {
   const [startMode, setStartMode] = useState<'all' | 'month' | 'date'>('all')
   const [startDate, setStartDate] = useState(monthStartIso())
   const [savingSettings, setSavingSettings] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [clientLink, setClientLink] = useState<string | null>(null)
+
+  // /integrations/ksef/wizard?polacz=1 – od razu okno „Połącz z KSeF”
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('polacz') === '1') setConnectOpen(true)
+  }, [])
 
   useEffect(() => {
     if (activeCompany?.id) {
@@ -184,12 +192,26 @@ export default function KsefConfigWizardPage() {
   }
 
   const handleSendInstruction = async () => {
+    if (!activeCompany?.id) return
     setIsLoading(true)
     try {
-      // Symulacja wysłania instrukcji
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      const res = await fetch('/api/ksef/auth/generate-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany.id }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.authUrl) throw new Error(data.error || 'Nie udało się utworzyć linku')
+      setClientLink(data.authUrl)
+      try {
+        await navigator.clipboard.writeText(data.authUrl)
+        toast.success('Link skopiowany – wyślij go klientowi (ważny 24 godziny)')
+      } catch {
+        toast.success('Link gotowy – skopiuj go poniżej i wyślij klientowi')
+      }
       setConfigStatus('instruction_sent')
-      toast.success('Instrukcja została wysłana do klienta')
+    } catch (e) {
+      toast.error((e as Error).message)
     } finally {
       setIsLoading(false)
     }
@@ -296,6 +318,52 @@ export default function KsefConfigWizardPage() {
         </CardContent>
       </Card>
 
+      {/* Połącz z KSeF – logowanie klienta i automatyczne nadanie uprawnień */}
+      {configStatus !== 'connected' && (
+        <Card className="border-primary/40">
+          <CardContent className="p-6 space-y-3">
+            <div className="flex items-start gap-3">
+              <Shield className="h-6 w-6 text-primary shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-lg font-semibold">Najszybciej: połącz przez Profil Zaufany</h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Podpisz plik logowania Profilem Zaufanym (albo podpisem kwalifikowanym, tokenem lub certyfikatem KSeF), a aplikacja sama
+                  nada biuru uprawnienia w KSeF. Bez klikania w portalu KSeF.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button onClick={() => setConnectOpen(true)} disabled={!activeCompany.nip} className="w-full">
+                <Link2 className="h-4 w-4 mr-2" />
+                Połącz z KSeF
+              </Button>
+              <Button onClick={handleSendInstruction} disabled={isLoading || !activeCompany.nip} variant="outline" className="w-full">
+                {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Copy className="h-4 w-4 mr-2" />}
+                Wyślij link klientowi
+              </Button>
+            </div>
+            {clientLink && (
+              <div className="p-3 rounded-lg border bg-muted text-xs break-all">
+                <p className="text-muted-foreground mb-1">Link dla klienta (ważny 24 godziny). Klient otwiera go bez logowania i łączy firmę z KSeF Profilem Zaufanym:</p>
+                <p className="font-mono">{clientLink}</p>
+              </div>
+            )}
+            {!activeCompany.nip && <p className="text-xs text-red-600">Uzupełnij NIP firmy, żeby połączyć ją z KSeF.</p>}
+          </CardContent>
+        </Card>
+      )}
+      <KsefConnectDialog
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        companyId={activeCompany.id}
+        companyName={activeCompany.name}
+        nip={activeCompany.nip || ''}
+        onConnected={r => {
+          if (r.connected) toast.success('Firma połączona z KSeF')
+          fetchIntegrationStatus()
+        }}
+      />
+
       {/* Steps */}
       <div className="grid gap-4">
         {/* Krok 1: Dane firmy */}
@@ -329,7 +397,8 @@ export default function KsefConfigWizardPage() {
         <Card>
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 2</p>
-            <h2 className="text-lg font-semibold mb-4">Dane biura do nadania uprawnień</h2>
+            <h2 className="text-lg font-semibold mb-1">Dane biura do nadania uprawnień</h2>
+            <p className="text-sm text-muted-foreground mb-4">Potrzebne tylko przy ręcznym nadawaniu uprawnień w portalu KSeF (bez „Połącz z KSeF”).</p>
             <div className="space-y-3">
               <div className="p-4 rounded-lg border-2 border-blue-200 bg-blue-50">
                 <p className="text-sm text-blue-900 mb-2">Przekaż poniższe dane do swojego klienta:</p>
@@ -409,7 +478,7 @@ export default function KsefConfigWizardPage() {
         <Card>
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 4</p>
-            <h2 className="text-lg font-semibold mb-4">Instrukcja dla klienta</h2>
+            <h2 className="text-lg font-semibold mb-4">Instrukcja dla klienta (ręcznie w portalu KSeF)</h2>
             <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 space-y-3 text-sm">
               <p className="font-semibold text-amber-950">Poproś klienta aby:</p>
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
@@ -437,7 +506,7 @@ export default function KsefConfigWizardPage() {
               {configStatus === 'not_started' && (
                 <Button onClick={handleSendInstruction} disabled={isLoading} className="w-full">
                   {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileText className="h-4 w-4 mr-2" />}
-                  Wyślij instrukcję klientowi
+                  Wyślij link klientowi
                 </Button>
               )}
               
@@ -519,7 +588,7 @@ export default function KsefConfigWizardPage() {
       <Alert>
         <Shield className="h-4 w-4" />
         <AlertDescription>
-          Klient musi sam się uwierzytelnić w KSeF. System przygotowuje dane, instrukcję i monitoruje status procesu.
+          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego logowania – używamy go raz, żeby nadać biuru uprawnienia do faktur.
         </AlertDescription>
       </Alert>
     </div>

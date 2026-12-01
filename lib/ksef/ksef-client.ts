@@ -15,9 +15,7 @@ import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target'
 
 import axios from 'axios'
 import { fetchAllInvoiceMetadata, splitRange } from '@/lib/ksef/metadata'
-import { createSign, createHash } from 'crypto'
-import { ExclusiveCanonicalization } from 'xml-crypto'
-import { DOMParser } from '@xmldom/xmldom'
+import { buildAuthTokenRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 
 // ============= Types & Interfaces =============
 
@@ -115,23 +113,6 @@ function getCertKey(): string {
 
 function getCertPassword(): string {
   return process.env.KSEF_CERT_PASSWORD ?? ''
-}
-
-function sha256Base64(data: Buffer): string {
-  return createHash('sha256').update(data).digest('base64')
-}
-
-function canonicalize(xmlString: string): Buffer {
-  const doc = new DOMParser().parseFromString(xmlString, 'application/xml')
-  const c14n = new ExclusiveCanonicalization()
-  return Buffer.from(c14n.process(doc.documentElement) as string, 'utf8')
-}
-
-function signEcdsa(data: Buffer, keyPem: string, password: string): string {
-  const s = createSign('SHA256')
-  s.update(data)
-  s.end()
-  return s.sign({ key: keyPem, passphrase: password, dsaEncoding: 'ieee-p1363' }).toString('base64')
 }
 
 function sleep(ms: number) {
@@ -480,98 +461,7 @@ export class KsefClient {
     if (!contextNip || contextNip === 'undefined') {
       throw new Error(`contextNip is required for XAdES XML building — received: "${contextNip}"`)
     }
-    const certPem = getCertPem()
-    const keyPem = getCertKey()
-    const password = getCertPassword()
-
-    const certBody = certPem
-      .split('\n')
-      .filter((l) => !l.startsWith('-----') && l.trim() !== '')
-      .join('')
-
-    const certDigest = sha256Base64(Buffer.from(certBody, 'base64'))
-    const signingTime = new Date().toISOString()
-    const signatureId = 'Signature-1'
-    const signedPropertiesId = 'SignedProperties-1'
-
-    const docXml = [
-      '<?xml version="1.0" encoding="utf-8"?>',
-      '<AuthTokenRequest',
-      ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
-      ' xmlns:xsd="http://www.w3.org/2001/XMLSchema"',
-      ' xmlns="http://ksef.mf.gov.pl/auth/token/2.1">',
-      `<Challenge>${challenge}</Challenge>`,
-      `<ContextIdentifier><Nip>${contextNip}</Nip></ContextIdentifier>`,
-      '<SubjectIdentifierType>certificateSubject</SubjectIdentifierType>',
-      '</AuthTokenRequest>',
-    ].join('')
-
-    const docDigest = sha256Base64(canonicalize(docXml))
-
-    const signedPropertiesXml = [
-      '<xades:SignedProperties',
-      ' xmlns:xades="http://uri.etsi.org/01903/v1.3.2#"',
-      ' xmlns:ds="http://www.w3.org/2000/09/xmldsig#"',
-      ` Id="${signedPropertiesId}">`,
-      '<xades:SignedSignatureProperties>',
-      `<xades:SigningTime>${signingTime}</xades:SigningTime>`,
-      '<xades:SigningCertificateV2><xades:Cert><xades:CertDigest>',
-      '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>',
-      `<ds:DigestValue>${certDigest}</ds:DigestValue>`,
-      '</xades:CertDigest></xades:Cert></xades:SigningCertificateV2>',
-      '</xades:SignedSignatureProperties>',
-      '</xades:SignedProperties>',
-    ].join('')
-
-    const signedPropsDigest = sha256Base64(canonicalize(signedPropertiesXml))
-
-    const signedInfoXml = [
-      '<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">',
-      '<ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>',
-      '<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"/>',
-      '<ds:Reference URI="">',
-      '<ds:Transforms>',
-      '<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>',
-      '<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>',
-      '</ds:Transforms>',
-      '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>',
-      `<ds:DigestValue>${docDigest}</ds:DigestValue>`,
-      '</ds:Reference>',
-      `<ds:Reference URI="#${signedPropertiesId}" Type="http://uri.etsi.org/01903#SignedProperties">`,
-      '<ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms>',
-      '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>',
-      `<ds:DigestValue>${signedPropsDigest}</ds:DigestValue>`,
-      '</ds:Reference>',
-      '</ds:SignedInfo>',
-    ].join('')
-
-    const signedInfoCanon = canonicalize(signedInfoXml)
-    const signatureValue = signEcdsa(signedInfoCanon, keyPem, password)
-
-    const signatureBlock = [
-      `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="${signatureId}">`,
-      signedInfoXml,
-      `<ds:SignatureValue>${signatureValue}</ds:SignatureValue>`,
-      '<ds:KeyInfo><ds:X509Data>',
-      `<ds:X509Certificate>${certBody}</ds:X509Certificate>`,
-      '</ds:X509Data></ds:KeyInfo>',
-      '<ds:Object>',
-      `<xades:QualifyingProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Target="#${signatureId}">`,
-      `<xades:SignedProperties Id="${signedPropertiesId}">`,
-      '<xades:SignedSignatureProperties>',
-      `<xades:SigningTime>${signingTime}</xades:SigningTime>`,
-      '<xades:SigningCertificateV2><xades:Cert><xades:CertDigest>',
-      '<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>',
-      `<ds:DigestValue>${certDigest}</ds:DigestValue>`,
-      '</xades:CertDigest></xades:Cert></xades:SigningCertificateV2>',
-      '</xades:SignedSignatureProperties>',
-      '</xades:SignedProperties>',
-      '</xades:QualifyingProperties>',
-      '</ds:Object>',
-      '</ds:Signature>',
-    ].join('')
-
-    return docXml.replace('</AuthTokenRequest>', `${signatureBlock}</AuthTokenRequest>`)
+    return signAuthTokenRequest(buildAuthTokenRequest(challenge, contextNip), getCertPem(), getCertKey(), getCertPassword())
   }
 }
 

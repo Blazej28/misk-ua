@@ -1,0 +1,332 @@
+'use client'
+
+/**
+ * Okno „Połącz z KSeF”: klient loguje się do KSeF (Profil Zaufany / podpis kwalifikowany,
+ * token KSeF albo certyfikat KSeF), a aplikacja sama nadaje biuru uprawnienia w KSeF.
+ * Używane w kreatorze (Integracje → KSeF) i na linku dla klienta (/ksef/auth/[sessionId]).
+ */
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, KeyRound, Loader2, ShieldCheck, Upload } from 'lucide-react'
+import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+
+export const PODPIS_ZAUFANY_URL = 'https://www.gov.pl/web/gov/podpisz-dokument-elektronicznie-wykorzystaj-podpis-zaufany'
+
+type Phase = 'idle' | 'sending' | 'waiting' | 'done' | 'error'
+
+export interface KsefConnectPanelProps {
+  /** zalogowany użytkownik: id firmy; link dla klienta: identyfikator sesji z linku */
+  companyId?: string
+  linkSessionId?: string
+  companyName: string
+  nip: string
+  onConnected?: (r: { connected: boolean; canReceiveInvoices?: boolean; canSendInvoices?: boolean }) => void
+}
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected }: KsefConnectPanelProps) {
+  const [tab, setTab] = useState('signature')
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [message, setMessage] = useState('')
+  const [result, setResult] = useState<{ connected: boolean; message: string } | null>(null)
+  // plik do podpisu
+  const [challengeState, setChallengeState] = useState<string | null>(null)
+  const [expiresAt, setExpiresAt] = useState<number | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const [signedFile, setSignedFile] = useState<File | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  // token / certyfikat
+  const [token, setToken] = useState('')
+  const [certFile, setCertFile] = useState<File | null>(null)
+  const [keyFile, setKeyFile] = useState<File | null>(null)
+  const [password, setPassword] = useState('')
+  const cancelled = useRef(false)
+
+  useEffect(() => () => { cancelled.current = true }, [])
+  useEffect(() => {
+    if (!expiresAt) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [expiresAt])
+
+  const call = async (payload: Record<string, unknown>) => {
+    const url = linkSessionId ? `/api/ksef/auth/link/${encodeURIComponent(linkSessionId)}` : '/api/ksef/auth/connect'
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...payload }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'Nie udało się połączyć z KSeF')
+    return data
+  }
+
+  const fail = (e: unknown) => {
+    setPhase('error')
+    setMessage((e as Error).message)
+  }
+
+  const start = async () => {
+    const r = await call({ action: 'start' })
+    setChallengeState(r.state)
+    setExpiresAt(Date.parse(r.expiresAt))
+    setNow(Date.now())
+    return r as { state: string; xml: string; fileName: string }
+  }
+
+  const downloadFile = async () => {
+    setPreparing(true)
+    setPhase('idle')
+    setMessage('')
+    setSignedFile(null)
+    try {
+      const r = await start()
+      const blob = new Blob([r.xml], { type: 'application/xml' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = r.fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+    } catch (e) {
+      fail(e)
+    } finally {
+      setPreparing(false)
+    }
+  }
+
+  const poll = async (state: string) => {
+    setPhase('waiting')
+    setMessage('KSeF sprawdza logowanie…')
+    const deadline = Date.now() + 15 * 60 * 1000
+    while (!cancelled.current && Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 3000))
+      const r = await call({ action: 'status', state })
+      if (r.done) {
+        setPhase('done')
+        setResult({ connected: !!r.connected, message: r.message })
+        onConnected?.({ connected: !!r.connected, canReceiveInvoices: r.canReceiveInvoices, canSendInvoices: r.canSendInvoices })
+        return
+      }
+      setMessage(r.message || 'KSeF sprawdza logowanie…')
+    }
+    if (!cancelled.current) throw new Error('KSeF nie odpowiedział na czas. Spróbuj ponownie.')
+  }
+
+  const submit = async (build: (state: string) => Promise<Record<string, unknown>>, needsFreshChallenge: boolean) => {
+    setPhase('sending')
+    setMessage('Wysyłamy do KSeF…')
+    try {
+      let state = challengeState
+      if (needsFreshChallenge || !state) state = (await start()).state
+      const r = await call(await build(state!))
+      setChallengeState(null)
+      setExpiresAt(null)
+      setMessage('Po zalogowaniu nadamy biuru uprawnienia i sprawdzimy połączenie…')
+      await poll(r.state)
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const submitSigned = () => {
+    if (!signedFile) return
+    submit(async state => ({ action: 'submit_signed', state, file_base64: toBase64(await signedFile.arrayBuffer()) }), false)
+  }
+  const submitToken = () => submit(async state => ({ action: 'submit_token', state, token: token.trim() }), true)
+  const submitCert = () => {
+    if (!certFile || !keyFile) return
+    submit(
+      async state => ({ action: 'submit_certificate', state, certificate: await certFile.text(), private_key: await keyFile.text(), password }),
+      true,
+    )
+  }
+
+  const left = expiresAt ? Math.max(0, Math.floor((expiresAt - now) / 1000)) : 0
+  const expired = !!expiresAt && left === 0
+  const busy = phase === 'sending' || phase === 'waiting'
+
+  if (phase === 'done' && result) {
+    return (
+      <div className="space-y-4 text-center py-4">
+        {result.connected ? <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" /> : <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />}
+        <p className="font-semibold">{result.connected ? 'Połączono z KSeF' : 'Prawie gotowe'}</p>
+        <p className="text-sm text-muted-foreground">{result.message}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 p-3">
+        <div className="min-w-0">
+          <p className="font-medium truncate">{companyName}</p>
+          <p className="text-sm text-muted-foreground font-mono">NIP {nip}</p>
+        </div>
+        <Badge variant="outline" className="border-green-600 text-green-700">Środowisko produkcyjne</Badge>
+      </div>
+
+      <Tabs value={tab} onValueChange={v => { if (!busy) { setTab(v); setPhase('idle'); setMessage('') } }}>
+        <TabsList className="grid w-full grid-cols-3 h-auto">
+          <TabsTrigger value="signature" className="text-xs sm:text-sm whitespace-normal">Profil Zaufany / podpis</TabsTrigger>
+          <TabsTrigger value="token" className="text-xs sm:text-sm">Token KSeF</TabsTrigger>
+          <TabsTrigger value="certificate" className="text-xs sm:text-sm">Certyfikat KSeF</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="signature" className="space-y-3 pt-2">
+          <p className="text-sm text-muted-foreground">
+            Bezpłatnie, przez gov.pl. Podpisujesz krótki plik logowania do KSeF, a my sami nadajemy biuru dostęp do faktur.
+          </p>
+          <div className="space-y-3">
+            <div className="rounded-lg border p-3 space-y-2">
+              <p className="text-sm font-medium">1. Pobierz plik do podpisu</p>
+              <Button onClick={downloadFile} disabled={preparing || busy} variant="outline" className="w-full">
+                {preparing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                {challengeState ? 'Pobierz nowy plik' : 'Pobierz plik do podpisu'}
+              </Button>
+              {challengeState && (
+                <p className={`text-xs ${expired ? 'text-red-600' : 'text-muted-foreground'}`}>
+                  {expired
+                    ? 'Plik wygasł – pobierz nowy.'
+                    : `Na podpis i wgranie masz ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min (limit KSeF).`}
+                </p>
+              )}
+            </div>
+            <div className="rounded-lg border p-3 space-y-2">
+              <p className="text-sm font-medium">2. Podpisz plik</p>
+              <p className="text-sm text-muted-foreground">
+                Profil Zaufany: na gov.pl wybierz „Podpisz dokument”, dodaj pobrany plik, podpisz i pobierz podpisany plik.
+                Podpis kwalifikowany: podpisz plik w swoim programie w formacie XAdES (podpis wewnątrz pliku).
+              </p>
+              <Button asChild variant="outline" className="w-full h-auto min-h-9 whitespace-normal py-2 text-center">
+                <a href={PODPIS_ZAUFANY_URL} target="_blank" rel="noopener noreferrer">
+                  <FileSignature className="h-4 w-4 mr-2 shrink-0" />
+                  Podpisz Profilem Zaufanym na gov.pl
+                  <ExternalLink className="h-3 w-3 ml-2 shrink-0" />
+                </a>
+              </Button>
+            </div>
+            <div className="rounded-lg border p-3 space-y-2">
+              <p className="text-sm font-medium">3. Wgraj podpisany plik</p>
+              <Input type="file" accept=".xml,application/xml,text/xml" disabled={busy} onChange={e => setSignedFile(e.target.files?.[0] ?? null)} />
+              <Button onClick={submitSigned} disabled={!signedFile || !challengeState || expired || busy} className="w-full">
+                {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+                Połącz z KSeF
+              </Button>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="token" className="space-y-3 pt-2">
+          <p className="text-sm text-muted-foreground">
+            Token wygenerujesz w portalu KSeF w „Tokeny → Generuj token”. Zaznacz uprawnienia: przeglądanie faktur, wystawianie
+            faktur i zarządzanie uprawnieniami (potrzebne, żeby nadać biuru dostęp).
+          </p>
+          <div className="space-y-1">
+            <Label htmlFor="ksef-token">Token KSeF</Label>
+            <Input id="ksef-token" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" placeholder="Wklej token" disabled={busy} />
+          </div>
+          <Button onClick={submitToken} disabled={token.trim().length < 20 || busy} className="w-full">
+            {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
+            Połącz z KSeF
+          </Button>
+        </TabsContent>
+
+        <TabsContent value="certificate" className="space-y-3 pt-2">
+          <p className="text-sm text-muted-foreground">
+            Certyfikat KSeF (uwierzytelniający) pobrany z portalu KSeF: plik certyfikatu, plik klucza prywatnego i hasło do klucza.
+            Używamy ich tylko do tego jednego logowania i nie zapisujemy.
+          </p>
+          <div className="space-y-1">
+            <Label>Certyfikat (.crt / .pem)</Label>
+            <Input type="file" accept=".crt,.pem,.cer" disabled={busy} onChange={e => setCertFile(e.target.files?.[0] ?? null)} />
+          </div>
+          <div className="space-y-1">
+            <Label>Klucz prywatny (.key / .pem)</Label>
+            <Input type="file" accept=".key,.pem" disabled={busy} onChange={e => setKeyFile(e.target.files?.[0] ?? null)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="ksef-key-pass">Hasło do klucza</Label>
+            <Input id="ksef-key-pass" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" disabled={busy} />
+          </div>
+          <Button onClick={submitCert} disabled={!certFile || !keyFile || busy} className="w-full">
+            {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <ShieldCheck className="h-4 w-4 mr-2" />}
+            Połącz z KSeF
+          </Button>
+        </TabsContent>
+      </Tabs>
+
+      {busy && (
+        <Alert>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      )}
+      {phase === 'error' && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      )}
+
+      <details className="rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Jednoosobowa działalność (JDG)</summary>
+        <div className="mt-2 space-y-1 text-muted-foreground">
+          <p>Podpisz plik swoim Profilem Zaufanym. KSeF rozpozna Cię jako właściciela firmy po PESEL i NIP, więc nic więcej nie trzeba.</p>
+        </div>
+      </details>
+      <details className="rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Spółka (z o.o., jawna, komandytowa i inne)</summary>
+        <ol className="mt-2 space-y-1 list-decimal list-inside text-muted-foreground">
+          <li>Spółka bez pieczęci kwalifikowanej: złóż w urzędzie skarbowym formularz ZAW-FA, wskazując osobę (np. członka zarządu), która będzie zarządzać uprawnieniami w KSeF.</li>
+          <li>Po przyjęciu ZAW-FA ta osoba podpisuje plik swoim Profilem Zaufanym albo podpisem kwalifikowanym.</li>
+          <li>Albo: podpisz plik kwalifikowaną pieczęcią spółki (z NIP spółki) – wtedy ZAW-FA nie jest potrzebny.</li>
+          <li>Po zalogowaniu aplikacja sama nada biuru uprawnienia do faktur.</li>
+        </ol>
+      </details>
+      <details className="rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Wolisz nadać uprawnienia ręcznie?</summary>
+        <p className="mt-2 text-muted-foreground">
+          W <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">portalu KSeF</a>: „Uprawnienia → Nadaj
+          uprawnienie” → „Osobie fizycznej do pracy w KSeF”, PESEL <span className="font-mono">{KSEF_GRANT_TARGET.pesel}</span> ({KSEF_GRANT_TARGET.name}),
+          zakres: wystawianie i przeglądanie faktur.
+        </p>
+      </details>
+      <p className="text-xs text-muted-foreground">
+        Nie zapisujemy Twojego logowania do KSeF. Używamy go raz, żeby nadać biuru {KSEF_GRANT_TARGET.office} uprawnienia do przeglądania
+        i wystawiania faktur. Uprawnienia możesz w każdej chwili odebrać w portalu KSeF.
+      </p>
+    </div>
+  )
+}
+
+export function KsefConnectDialog({
+  open,
+  onOpenChange,
+  ...panel
+}: KsefConnectPanelProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Połącz z KSeF</DialogTitle>
+          <DialogDescription>Zaloguj się do KSeF, a aplikacja sama nada biuru dostęp do faktur.</DialogDescription>
+        </DialogHeader>
+        {open && <KsefConnectPanel {...panel} />}
+      </DialogContent>
+    </Dialog>
+  )
+}

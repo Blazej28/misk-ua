@@ -64,6 +64,7 @@ export async function GET(
       session: {
         company_name: company.name,
         nip: session.nip,
+        status: session.status,
         expires_at: session.expires_at,
         created_at: session.created_at,
       },
