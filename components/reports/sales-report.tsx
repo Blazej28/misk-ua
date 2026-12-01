@@ -28,13 +28,11 @@ function downloadCsv(name: string, head: string[], rows: (string | number | null
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Card>
-      <CardContent className="p-4">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-      </CardContent>
-    </Card>
+    <div className="rounded-lg border bg-card px-3 py-2">
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+      <p className="text-base font-semibold leading-tight tabular-nums sm:text-lg">{value}</p>
+      {hint && <p className="truncate text-[11px] leading-tight text-muted-foreground">{hint}</p>}
+    </div>
   )
 }
 
@@ -101,7 +99,7 @@ export function SalesReportView({ companyId, from, to, controls }: { companyId: 
 
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <Stat label="Sprzedaż netto" value={money(data.totals.net)} hint={`${data.totals.count} faktur sprzedażowych`} />
             <Stat label="VAT należny" value={money(data.totals.vat)} />
             <Stat label="Sprzedaż brutto" value={money(data.totals.gross)} />

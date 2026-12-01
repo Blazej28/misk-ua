@@ -98,12 +98,12 @@ function Dot({ color }: { color: string }) {
 
 function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'good' | 'bad' }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums sm:text-2xl ${tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : ''}`}>
+    <div className="rounded-lg border bg-card px-3 py-2">
+      <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+      <p className={`text-base font-semibold leading-tight tabular-nums sm:text-lg ${tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : ''}`}>
         {value}
       </p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="truncate text-[11px] leading-tight text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -353,7 +353,7 @@ export default function ClientReportsPage() {
 
           {data && exp && (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <Stat label="Wydatki netto w okresie" value={money(exp.total)} hint={`${exp.invoiceCount} faktur zakupowych`} />
                 <Stat label="Na projekty" value={money(exp.rows.reduce((s, r) => s + r.project, 0))} />
                 <Stat label="Koszty ogólne (bez projektu)" value={money(exp.rows.reduce((s, r) => s + r.overhead, 0))} />
@@ -635,7 +635,7 @@ export default function ClientReportsPage() {
           </div>
           {data && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <Stat label="Średni koszt ogólny na miesiąc" value={money(data.overhead.avgMonthly)} hint={`Suma roku ${data.overhead.year} / 12`} />
                 <Stat label="w tym koszty stałe" value={money(data.overhead.avgFixed)} hint="miesięczne i rozłożone, np. biuro, polisy" />
                 <Stat label="w tym jednorazowe" value={money(data.overhead.avgOneTime)} hint="średnio na miesiąc" />
