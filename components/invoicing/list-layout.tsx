@@ -23,17 +23,19 @@ export const FOLDER_VARS =
 export function FolderTabsRow({ tabs }: { tabs: { value: string; label: string; short: string; icon: ComponentType<{ className?: string }> }[] }) {
   return (
     // Zakładki segregatora na górnej krawędzi kolorowej kartki: aktywna ma kolor kartki i łączy się z nią
-    // wklęsłymi zaokrągleniami (::before / ::after), pozostałe są niższe i lekko schowane za kartką.
-    <TabsList className="relative z-10 -mb-px flex h-auto w-full items-end justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-0 bg-transparent px-4 pt-1 pb-0 shadow-none [scrollbar-width:none] sm:px-6">
+    // wklęsłymi zaokrągleniami (::before / ::after, 12 px, wygładzone krawędzie), pozostałe są niższe
+    // i lekko schowane za kartką. Wcięcie px-7/sm:px-8 jest większe niż zaokrąglenie rogu kartki
+    // (rounded-tl-2xl), żeby wklęsły łuk pierwszej zakładki nie wchodził na zaokrąglony róg.
+    <TabsList className="relative z-10 -mb-px flex h-auto w-full items-end justify-start gap-1.5 overflow-x-auto overflow-y-hidden rounded-none border-0 bg-transparent px-7 pt-1 pb-0 shadow-none [scrollbar-width:none] sm:px-8">
       {tabs.map(t => (
         <TabsTrigger
           key={t.value}
           value={t.value}
-          className={`group relative h-auto flex-none gap-1.5 rounded-b-none rounded-t-2xl border border-b-0 px-3 text-[13px] font-medium shadow-none transition-all duration-300 sm:px-4 sm:text-sm ${FOLDER_VARS}
+          className={`group relative h-auto flex-none gap-1.5 rounded-b-none rounded-t-2xl border border-b-0 px-3 text-[13px] font-medium shadow-none transition-[background-color,color,padding] duration-300 sm:px-4 sm:text-sm ${FOLDER_VARS}
             data-[state=inactive]:mb-px data-[state=inactive]:border-border/60 data-[state=inactive]:bg-muted/80 data-[state=inactive]:py-1.5 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:pb-2 data-[state=inactive]:hover:text-foreground
             data-[state=active]:border-[color:var(--fold-b)] data-[state=active]:bg-[color:var(--fold)] data-[state=active]:z-10 data-[state=active]:py-2.5 data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-[color:var(--fold-b)] dark:data-[state=active]:bg-[color:var(--fold)]
-            before:pointer-events-none before:absolute before:bottom-0 before:-left-[15px] before:hidden before:h-3.5 before:w-3.5 before:bg-[image:radial-gradient(circle_at_0_0,transparent_13px,var(--fold-b)_13px,var(--fold-b)_14px,var(--fold)_14.5px)] data-[state=active]:before:block
-            after:pointer-events-none after:absolute after:-right-[15px] after:bottom-0 after:hidden after:h-3.5 after:w-3.5 after:bg-[image:radial-gradient(circle_at_100%_0,transparent_13px,var(--fold-b)_13px,var(--fold-b)_14px,var(--fold)_14.5px)] data-[state=active]:after:block`}
+            before:pointer-events-none before:absolute before:bottom-0 before:-left-3 before:hidden before:h-3 before:w-3 before:bg-[image:radial-gradient(circle_at_0_0,transparent_10.6px,var(--fold-b)_11.1px,var(--fold-b)_11.7px,var(--fold)_12.2px)] data-[state=active]:before:block
+            after:pointer-events-none after:absolute after:-right-3 after:bottom-0 after:hidden after:h-3 after:w-3 after:bg-[image:radial-gradient(circle_at_100%_0,transparent_10.6px,var(--fold-b)_11.1px,var(--fold-b)_11.7px,var(--fold)_12.2px)] data-[state=active]:after:block`}
         >
           <t.icon className="h-4 w-4 opacity-70 group-data-[state=active]:text-[oklch(0.55_0.12_166)] group-data-[state=active]:opacity-100" />
           <span className="sm:hidden">{t.short}</span>
@@ -54,20 +56,22 @@ export function ListHero({ children }: { children: ReactNode }) {
     <section
       className={`relative overflow-hidden rounded-3xl border p-4 shadow-soft sm:p-6 ${
         folder
-          ? `${FOLDER_VARS} border-[color:var(--fold-b)] bg-[color:var(--fold)] bg-[image:linear-gradient(135deg,transparent_0%,transparent_45%,oklch(0.70_0.14_166/0.14)_100%)] animate-in fade-in-0 slide-in-from-bottom-1 duration-300`
+          ? `${FOLDER_VARS} rounded-tl-2xl border-[color:var(--fold-b)] bg-[color:var(--fold)] bg-[image:linear-gradient(135deg,transparent_0%,transparent_45%,oklch(0.70_0.14_166/0.14)_100%)]`
           : 'border-[oklch(0.27_0.09_262/0.22)] dark:border-white/10 bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.16)_0%,oklch(0.27_0.09_262/0.10)_55%,oklch(0.70_0.14_166/0.14)_100%)] dark:bg-[linear-gradient(135deg,oklch(0.27_0.09_262/0.55)_0%,oklch(0.21_0.07_262/0.35)_55%,oklch(0.24_0.07_215/0.35)_100%)]'
       }`}
     >
-      <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-[oklch(0.70_0.14_166/0.12)] blur-3xl" />
+      {/* W segregatorze górny pas kartki ma czysty kolor zakładki (bez poświaty i kropek), żeby zakładka przechodziła w kartkę bez szwu. */}
+      {!folder && <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-[oklch(0.70_0.14_166/0.12)] blur-3xl" />}
       <div className="pointer-events-none absolute -right-16 -bottom-28 h-72 w-72 rounded-full bg-[oklch(0.82_0.11_85/0.10)] blur-3xl" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.27_0.09_262/0.07)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(180deg,black,transparent_60%)] dark:bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)]" />
+      <div className={`pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.27_0.09_262/0.07)_1px,transparent_1px)] [background-size:18px_18px] ${folder ? '[mask-image:linear-gradient(180deg,transparent_0,black_3rem,transparent_60%)]' : '[mask-image:linear-gradient(180deg,black,transparent_60%)]'} dark:bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)]`} />
       <div className="relative space-y-4">{children}</div>
     </section>
   )
   if (!folder) return section
   return (
     <>
-      <div>
+      {/* Animacja na całości (zakładki + kartka), żeby szew nie rozjeżdżał się przy przełączaniu. */}
+      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
         {folder.tabs}
         {section}
       </div>
