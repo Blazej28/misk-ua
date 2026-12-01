@@ -1,8 +1,10 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
-import { formatInvoiceNumber, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
+import { formatInvoiceNumber, issueDateConflict, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
 import { getVatRate, isVatRateCode } from './vat'
-import { usedSeqFloor } from './ksef-numbering'
+import { lastInSequence, usedSeqFloor } from './ksef-numbering'
+
+const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
 import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 import { cleanInvoiceLanguage } from './bilingual'
@@ -398,6 +400,12 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
     const pattern = isKor ? ctx.correction : isPro ? DEFAULT_PROFORMA_PATTERN : chosen!.pattern
     numberSeries = series
     period = numberPeriod(inv.issue_date, reset)
+    // Daty w jednej numeracji idą po kolei: nie dajemy numeru „wstecz” przed fakturą już wystawioną z późniejszą datą
+    if (!isPro) {
+      const last = await lastInSequence(supabase, String(inv.company_id), pattern, reset, inv.issue_date, invoiceId).catch(() => null)
+      const conflict = issueDateConflict(last, inv.issue_date, todayWarsaw())
+      if (conflict) return { error: conflict }
+    }
     // Do 5 prób, gdyby numer był już zajęty (np. wpisany ręcznie wcześniej)
     for (let attempt = 0; attempt < 5 && !number; attempt++) {
       const { data: n, error } = await supabase.rpc('next_invoice_number', {

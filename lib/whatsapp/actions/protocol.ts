@@ -150,10 +150,16 @@ export const protocolReplyAction: WhatsAppAction = {
       return { intent: 'protocol_edit', reply: formatDraftForWhatsApp(await draftSummary(pending.invoice_id)) }
     }
 
-    if (reply.kind === 'vat' || reply.kind === 'due' || reply.kind === 'date') {
+    if (reply.kind === 'vat' || reply.kind === 'due' || reply.kind === 'date' || reply.kind === 'issue_date') {
       const r = await updateProtocolDraft(
         pending.invoice_id,
-        reply.kind === 'vat' ? { vat_rate: reply.rate } : reply.kind === 'due' ? { due_days: reply.days } : { sale_date: reply.date },
+        reply.kind === 'vat'
+          ? { vat_rate: reply.rate }
+          : reply.kind === 'due'
+            ? { due_days: reply.days }
+            : reply.kind === 'date'
+              ? { sale_date: reply.date }
+              : { issue_date: reply.date },
       )
       if ('error' in r) return { intent: 'protocol_edit', reply: `❌ ${r.error}` }
       return { intent: 'protocol_edit', reply: formatDraftForWhatsApp(await draftSummary(pending.invoice_id)) }

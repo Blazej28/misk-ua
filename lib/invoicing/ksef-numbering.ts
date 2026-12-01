@@ -7,7 +7,7 @@
  *   żeby nowa faktura w aplikacji dostała kolejny wolny numer.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { formatInvoiceNumber, numberPeriod, type NumberReset } from './numbering'
+import { formatInvoiceNumber, latestInSequence, numberPeriod, type NumberReset } from './numbering'
 
 export interface DetectedNumbering {
   pattern: string
@@ -215,6 +215,53 @@ export async function usedSeqFloor(
     .eq('period', period)
     .maybeSingle()
   return Math.max(max, Number(c?.last_number ?? 0))
+}
+
+/**
+ * Ostatnia (najpóźniejsza datą wystawienia) faktura w tej samej serii i okresie numeracji co issueDate:
+ * wystawione w aplikacji, wysłane do KSeF z innego programu i przeniesione z poprzedniego programu.
+ */
+export async function lastInSequence(
+  supabase: SupabaseClient,
+  companyId: string,
+  pattern: string,
+  reset: NumberReset,
+  issueDate: string,
+  excludeInvoiceId?: string | null,
+): Promise<{ number: string; date: string } | null> {
+  const re = patternRegex(pattern, reset, issueDate)
+  const y = Number(issueDate.slice(0, 4))
+  const from = reset === 'never' ? '1900-01-01' : `${y - 1}-01-01`
+  let app = supabase
+    .from('sales_invoices')
+    .select('id, number, issue_date')
+    .eq('company_id', companyId)
+    .not('number', 'is', null)
+    .neq('status', 'cancelled')
+    .gte('issue_date', from)
+    .order('issue_date', { ascending: false })
+    .limit(2000)
+  if (excludeInvoiceId) app = app.neq('id', excludeInvoiceId)
+  const [a, k, r] = await Promise.all([
+    app,
+    supabase
+      .from('ksef_imported_invoices')
+      .select('invoice_number, issue_date')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject1')
+      .gte('issue_date', from)
+      .order('issue_date', { ascending: false })
+      .limit(2000),
+    supabase.from('archived_invoices').select('number, issue_date').eq('company_id', companyId).eq('kind', 'sale').gte('issue_date', from).order('issue_date', { ascending: false }).limit(2000),
+  ])
+  return latestInSequence(
+    [
+      ...((a.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({ number: x.number, date: x.issue_date })),
+      ...((k.data ?? []) as { invoice_number: string | null; issue_date: string | null }[]).map(x => ({ number: x.invoice_number, date: x.issue_date })),
+      ...((r.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({ number: x.number, date: x.issue_date })),
+    ],
+    re,
+  )
 }
 
 /**

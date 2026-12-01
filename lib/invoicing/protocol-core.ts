@@ -127,6 +127,8 @@ export function projectNameFromProtocol(r: { site?: string | null; site_address?
 export const PROTOCOL_DATE_OK_DAYS = 10
 /** Początek ostrzeżenia o podejrzanej dacie protokołu (po nim WhatsApp pyta o datę, a poprawka je usuwa). */
 export const PROTOCOL_DATE_WARNING = 'Sprawdź datę protokołu'
+/** Początek informacji o dacie wystawienia innej niż dzisiejsza (numer z poprzedniego miesiąca). */
+export const ISSUE_DATE_NOTE = 'Data wystawienia'
 
 /**
  * Czy data protokołu wygląda na pomyłkę (np. dane skopiowane ze starszego protokołu):
@@ -178,6 +180,8 @@ export interface DraftSummary {
   vat: number
   gross: number
   currency: string
+  /** Data wystawienia szkicu (gdy inna niż dzisiejsza, np. numer z poprzedniego miesiąca) */
+  issueDate?: string | null
   saleDate: string | null
   dueDate: string | null
   dueDays: number | null
@@ -207,7 +211,7 @@ export function formatDraftForWhatsApp(s: DraftSummary): string {
     ...s.items.slice(0, 6).map(i => `• ${i.name} – ${i.quantity.toLocaleString('pl-PL')} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
     ...(s.items.length > 6 ? [`• … i ${s.items.length - 6} kolejnych pozycji`] : []),
     `Netto ${plMoney(s.net, s.currency)} · VAT ${rates.map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')} ${plMoney(s.vat, s.currency)} · *Brutto ${plMoney(s.gross, s.currency)}*`,
-    `Data sprzedaży ${plDate(s.saleDate)} · termin płatności ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} dni)` : ''}${s.splitPayment ? ' · MPP' : ''}`,
+    `${s.issueDate ? `Data wystawienia ${plDate(s.issueDate)} · ` : ''}Data sprzedaży ${plDate(s.saleDate)} · termin płatności ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} dni)` : ''}${s.splitPayment ? ' · MPP' : ''}`,
     s.projectName
       ? `Projekt: *${s.projectName}*${s.projectHow ? ` (rozpoznany ${s.projectHow})` : ''}`
       : s.projectSuggestion
@@ -236,10 +240,16 @@ export type ProtocolReply =
   | { kind: 'due'; days: number }
   | { kind: 'project'; name: string | null; create: boolean }
   | { kind: 'date'; date: string }
+  | { kind: 'issue_date'; date: string }
 
 /** Odpowiedź na szkic: TAK / TAK BEZ KSEF / NIE / VAT 8 / TERMIN 30 / DATA 28.11.2026. Tekst po normalizacji (małe litery, bez ogonków). */
 export function parseProtocolReply(normalized: string, today = todayPl()): ProtocolReply | null {
   const t = normalized.replace(/[.!,]+$/g, '').trim()
+  const issueReply = t.match(/^(?:data wystawienia|wystaw z data)\s*:?\s*(.+)$/)
+  if (issueReply) {
+    const date = parseReplyDate(issueReply[1], today)
+    return date ? { kind: 'issue_date', date } : null
+  }
   const dateReply = t.match(/^(?:data|data protokolu|data sprzedazy)\s*:?\s*(.+)$/)
   if (dateReply) {
     const date = parseReplyDate(dateReply[1], today)

@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invoice-service'
 import { applyInvoiceProject, projectFields } from './projects'
-import { previewNextNumber } from './ksef-numbering'
+import { lastInSequence, previewNextNumber } from './ksef-numbering'
 import { numberingContext, resolveSeries, suggestedSeries } from './number-series'
 import { cleanNip, isValidNip } from './validators'
 import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
@@ -22,6 +22,8 @@ import {
   todayPl,
   protocolDateIssue,
   PROTOCOL_DATE_WARNING,
+  PROTOCOL_DATE_OK_DAYS,
+  ISSUE_DATE_NOTE,
   vatRateFromAmounts,
   type DraftSummary,
 } from './protocol-core'
@@ -300,6 +302,43 @@ export async function setDraftProject(
   return save(scored[0].p.id, scored[0].p.name, 'wybrany przez Ciebie')
 }
 
+const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia']
+const MONTH_NAMES = ['styczniowy', 'lutowy', 'marcowy', 'kwietniowy', 'majowy', 'czerwcowy', 'lipcowy', 'sierpniowy', 'wrześniowy', 'październikowy', 'listopadowy', 'grudniowy']
+const monthName = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1] ?? ''
+
+/**
+ * Data wystawienia faktury za sprzedaż z poprzedniego miesiąca (np. protokół z 30.11, prośba 1.12):
+ * przy numeracji z miesiącem (nr/MM/RRRR) faktura dostaje datę sprzedaży i kolejny numer z tamtego miesiąca,
+ * o ile w tej numeracji nie wystawiono już faktury z późniejszą datą. Numeracja ciągła bez miesiąca: dzisiaj.
+ */
+export async function chooseIssueDate(
+  companyId: string,
+  numberPattern: string | null,
+  saleDate: string | null,
+  today: string,
+): Promise<{ date: string; note: string | null }> {
+  const keep = { date: today, note: null }
+  if (!saleDate || saleDate >= today || saleDate.slice(0, 7) === today.slice(0, 7)) return keep
+  if (daysBetween(saleDate, today) > PROTOCOL_DATE_OK_DAYS) return keep
+  try {
+    const ser = resolveSeries(await numberingContext(companyId), numberPattern)
+    if (ser.reset !== 'monthly' && !/\{MM\}/.test(ser.pattern)) return keep
+    const supabase = createServiceRoleClient()
+    const last = await lastInSequence(supabase, companyId, ser.pattern, ser.reset, saleDate)
+    if (!last || last.date <= saleDate)
+      return { date: saleDate, note: `${ISSUE_DATE_NOTE} ${plDate(saleDate)} (jak data sprzedaży), więc faktura dostanie kolejny ${monthName(saleDate)} numer.` }
+    if (last.date.slice(0, 7) === saleDate.slice(0, 7) && last.date < today)
+      return { date: last.date, note: `${ISSUE_DATE_NOTE} ${plDate(last.date)}, taka jak ostatniej faktury ${last.number} – wcześniejszej nie można, bo numery muszą iść po kolei datami.` }
+    return {
+      date: today,
+      note: `${ISSUE_DATE_NOTE} dzisiejsza: w tej numeracji jest już faktura ${last.number} z ${plDate(last.date)}, więc tej nie można wystawić z datą z ${MONTHS_GEN[Number(saleDate.slice(5, 7)) - 1] ?? 'poprzedniego miesiąca'} ani ${monthName(saleDate)}m numerem.`,
+    }
+  } catch (e) {
+    console.error('[protocol-draft] data wystawienia:', (e as Error).message)
+    return keep
+  }
+}
+
 export interface ProtocolDraftResult {
   invoiceId: string
   summary: DraftSummary
@@ -351,11 +390,17 @@ export async function createProtocolDraft(opts: {
   }
   const vatCode = vat === 0 ? '0 KR' : String(vat)
 
-  const issueDate = ov.issueDate ?? todayPl()
-  const saleDate = ov.saleDate ?? reading.period_to ?? reading.protocol_date ?? issueDate
+  const today = ov.issueDate ?? todayPl()
+  const saleDate = ov.saleDate ?? reading.period_to ?? reading.protocol_date ?? today
   // Data z protokołu wyraźnie starsza niż kilka dni (np. skopiowana ze starego protokołu) albo z przyszłości: pytamy, zanim ktoś wystawi
-  const dateIssue = ov.saleDate ? null : protocolDateIssue(reading, issueDate)
+  const dateIssue = ov.saleDate ? null : protocolDateIssue(reading, today)
   if (dateIssue) warnings.unshift(dateIssue)
+  // Seria numeracji jak na ostatniej fakturze dla tego nabywcy (np. OBE/… albo FMPP/…)
+  const numberPattern = buyer?.nip ? await suggestedSeries(companyId, buyer.nip).catch(() => null) : null
+  // Sprzedaż z końca poprzedniego miesiąca: data wystawienia i numer z tamtego miesiąca (gdy numeracja na to pozwala)
+  const chosenIssue = ov.issueDate || dateIssue ? { date: today, note: null } : await chooseIssueDate(companyId, numberPattern, saleDate, today)
+  const issueDate = chosenIssue.date
+  if (chosenIssue.note) warnings.push(chosenIssue.note)
   const dueDays = ov.dueDays ?? project?.paymentDays ?? buyer?.dueDays ?? DEFAULT_DUE_DAYS
   const [{ data: accounts }, { data: lastPlace }, { data: company }, { data: settings }] = await Promise.all([
     supabase.from('company_bank_accounts').select('id, kind, is_default').eq('company_id', companyId).order('is_default', { ascending: false }).order('created_at'),
@@ -414,8 +459,7 @@ export async function createProtocolDraft(opts: {
     buyer_email: buyer?.email ?? null,
     split_payment: !!buyer?.nip && grossApprox > MPP_THRESHOLD,
     notes: notes.slice(0, 1000),
-    // Seria numeracji jak na ostatniej fakturze dla tego nabywcy (np. OBE/… albo FMPP/…)
-    number_pattern: buyer?.nip ? await suggestedSeries(companyId, buyer.nip).catch(() => null) : null,
+    number_pattern: numberPattern,
     items: reading.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: vatCode })),
   }
   const built = buildInvoice(input, false)
@@ -473,7 +517,7 @@ export async function draftSummary(invoiceId: string, warnings?: string[]): Prom
   let nextNumber: string | null = null
   try {
     const ser = resolveSeries(await numberingContext(inv.company_id), inv.number_pattern)
-    nextNumber = await previewNextNumber(supabase, inv.company_id, ser.pattern, ser.reset, todayPl(), ser.key)
+    nextNumber = await previewNextNumber(supabase, inv.company_id, ser.pattern, ser.reset, inv.issue_date ?? todayPl(), ser.key)
   } catch {
     nextNumber = null
   }
@@ -494,6 +538,7 @@ export async function draftSummary(invoiceId: string, warnings?: string[]): Prom
     vat: Number(inv.vat_total),
     gross: Number(inv.gross_total),
     currency: inv.currency,
+    issueDate: inv.issue_date,
     saleDate: inv.sale_date,
     dueDate: inv.due_date,
     dueDays: inv.due_date ? daysBetween(inv.issue_date, inv.due_date) : null,
@@ -517,7 +562,10 @@ async function loadDraft(invoiceId: string) {
 }
 
 /** Poprawka szkicu z WhatsAppa: stawka VAT wszystkich pozycji albo termin płatności (dni od wystawienia). */
-export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?: string; due_days?: number; sale_date?: string }): Promise<{ ok: true } | { error: string }> {
+export async function updateProtocolDraft(
+  invoiceId: string,
+  patch: { vat_rate?: string; due_days?: number; sale_date?: string; issue_date?: string },
+): Promise<{ ok: true } | { error: string }> {
   const d = await loadDraft(invoiceId)
   if (!d) return { error: 'Nie znalazłem szkicu' }
   if (d.inv.status !== 'draft') return { error: 'Ta faktura jest już wystawiona' }
@@ -526,9 +574,22 @@ export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?:
     items: d.items.map(i => ({ ...i, vat_rate: patch.vat_rate ?? i.vat_rate })) as InvoiceInput['items'],
   }
   if (patch.due_days !== undefined) input.due_date = addDays(d.inv.issue_date, patch.due_days)
+  if (patch.issue_date) {
+    // Data wystawienia podana wprost (np. po odmowie wystawienia „wstecz”): termin płatności przesuwa się razem z nią
+    const dueDays = d.inv.due_date ? daysBetween(d.inv.issue_date, d.inv.due_date) : DEFAULT_DUE_DAYS
+    input.issue_date = patch.issue_date
+    input.due_date = addDays(patch.issue_date, dueDays)
+  }
   const sp0 = (d.inv.source_protocol ?? null) as ({ protocol_date?: string | null; warnings?: string[] } & Record<string, unknown>) | null
+  let issueNote: string | null = null
   if (patch.sale_date) {
     input.sale_date = patch.sale_date
+    // Poprawiona data sprzedaży może zmienić datę wystawienia (numer z poprzedniego miesiąca); termin płatności zostaje w dniach
+    const chosen = await chooseIssueDate(d.inv.company_id, (d.inv.number_pattern as string | null) ?? null, patch.sale_date, todayPl())
+    const dueDays = d.inv.due_date ? daysBetween(d.inv.issue_date, d.inv.due_date) : DEFAULT_DUE_DAYS
+    input.issue_date = chosen.date
+    input.due_date = addDays(chosen.date, patch.due_days ?? dueDays)
+    issueNote = chosen.note
     // „Na podstawie protokołu odbioru robót z dnia …” – poprawiona data także w uwagach
     if (sp0?.protocol_date && typeof input.notes === 'string') input.notes = input.notes.replace(`z dnia ${plDate(sp0.protocol_date)}`, `z dnia ${plDate(patch.sale_date)}`)
   }
@@ -551,9 +612,15 @@ export async function updateProtocolDraft(invoiceId: string, patch: { vat_rate?:
           ...sp0,
           protocol_date: sp0.protocol_date ? patch.sale_date : sp0.protocol_date ?? null,
           date_confirmed: patch.sale_date,
-          warnings: (sp0.warnings ?? []).filter(w => !w.startsWith(PROTOCOL_DATE_WARNING)),
+          warnings: [...(sp0.warnings ?? []).filter(w => !w.startsWith(PROTOCOL_DATE_WARNING) && !w.startsWith(ISSUE_DATE_NOTE)), ...(issueNote ? [issueNote] : [])],
         },
       })
+      .eq('id', invoiceId)
+  }
+  if (patch.issue_date && !patch.sale_date && sp0) {
+    await supabase
+      .from('sales_invoices')
+      .update({ source_protocol: { ...sp0, warnings: (sp0.warnings ?? []).filter(w => !w.startsWith(ISSUE_DATE_NOTE)) } })
       .eq('id', invoiceId)
   }
   // Ostrzeżenie o stawce przestaje być aktualne
@@ -594,7 +661,13 @@ export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: bool
   if (d.inv.buyer_id_type === 'NIP' && !isValidNip(d.inv.buyer_nip)) return { ok: false, message: 'NIP nabywcy jest nieprawidłowy – popraw go w aplikacji.' }
 
   const r = await issueInvoice(invoiceId, opts.userId)
-  if ('error' in r) return { ok: false, message: `Nie udało się wystawić: ${r.error}` }
+  if ('error' in r) {
+    // Data wystawienia przed ostatnią fakturą w numeracji: na WhatsAppie można ją od razu zmienić
+    const hint = r.error.startsWith('Nie można wystawić faktury z datą')
+      ? '\nOdpisz *DATA WYSTAWIENIA DZIS* albo *DATA WYSTAWIENIA dd.mm.rrrr*, a potem *TAK*.'
+      : ''
+    return { ok: false, message: `Nie udało się wystawić: ${r.error}${hint}` }
+  }
   const gross = plMoney(Number(d.inv.gross_total), d.inv.currency)
   let message = `✅ Wystawiono fakturę *${r.number}* dla ${d.inv.buyer_name} na ${gross} brutto.`
   if (!opts.ksef) return { ok: true, number: r.number, message: `${message}\nNie wysłałem jej do KSeF – zrobisz to w aplikacji.` }
