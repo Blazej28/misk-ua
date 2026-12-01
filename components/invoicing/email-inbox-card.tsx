@@ -25,6 +25,7 @@ const STATUS: Record<string, string> = {
   processing: 'odczytuję…',
   no_attachments: 'brak PDF / zdjęć',
   error: 'nie udało się odczytać',
+  locked: 'PDF z hasłem',
 }
 
 /**
@@ -60,6 +61,7 @@ export function EmailInboxCard({
   const [canBlock, setCanBlock] = useState(false)
   const [saveConfirm, setSaveConfirm] = useState(false)
   const [retrying, setRetrying] = useState<string | null>(null)
+  const [pdfPassword, setPdfPassword] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState(false)
   const [custom, setCustom] = useState('')
   const [saving, setSaving] = useState(false)
@@ -164,24 +166,25 @@ export function EmailInboxCard({
     return blocked.some(b => (b.startsWith('@') ? d === b.slice(1) || d.endsWith(`.${b.slice(1)}`) : b === e))
   }
 
-  const retry = async (row: InboxLog) => {
+  const retry = async (row: InboxLog, password?: string) => {
     setRetrying(row.id)
     setRecent(list => list.map(x => (x.id === row.id ? { ...x, status: 'processing' } : x)))
     try {
       const r = await fetch('/api/documents/email-inbox/retry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, logId: row.id }),
+        body: JSON.stringify({ companyId, logId: row.id, password }),
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Nie udało się odczytać maila.')
       setRecent(list =>
-        list.map(x => (x.id === row.id ? { ...x, saved: j.saved, attachments: j.of, status: j.of ? (j.saved ? 'saved' : 'error') : 'no_attachments' } : x)),
+        list.map(x => (x.id === row.id ? { ...x, saved: j.saved, attachments: j.of, status: j.of ? (j.saved ? 'saved' : password !== undefined || row.status === 'locked' ? 'locked' : 'error') : 'no_attachments' } : x)),
       )
       if (j.saved) toast.success(`Dodano ${j.saved} z ${j.of}. Dokumenty są w „Moich dokumentach”.`)
-      else toast.error('Nadal nie udało się odczytać załączników.')
+      else toast.error(password ? 'To hasło nie pasuje. Sprawdź je w treści maila albo zapytaj nadawcę.' : 'Nadal nie udało się odczytać załączników.')
+      if (j.saved) setPdfPassword(p => ({ ...p, [row.id]: '' }))
     } catch (e) {
-      setRecent(list => list.map(x => (x.id === row.id ? { ...x, status: 'error' } : x)))
+      setRecent(list => list.map(x => (x.id === row.id ? { ...x, status: row.status } : x)))
       toast.error((e as Error).message)
     } finally {
       setRetrying(null)
@@ -317,6 +320,28 @@ export function EmailInboxCard({
                   {r.status === 'saved' ? `: ${r.saved} z ${r.attachments}` : ''}
                 </span>
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
+                {r.status === 'locked' && (
+                  <span className="inline-flex items-center gap-1">
+                    <Input
+                      type="password"
+                      autoComplete="off"
+                      value={pdfPassword[r.id] ?? ''}
+                      onChange={e => setPdfPassword(p => ({ ...p, [r.id]: e.target.value }))}
+                      onKeyDown={e => e.key === 'Enter' && (pdfPassword[r.id] ?? '').trim() && retry(r, pdfPassword[r.id])}
+                      placeholder="hasło do PDF"
+                      className="h-6 w-32 text-xs"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      disabled={retrying === r.id || !(pdfPassword[r.id] ?? '').trim()}
+                      onClick={() => retry(r, pdfPassword[r.id])}
+                    >
+                      Otwórz
+                    </Button>
+                  </span>
+                )}
                 {r.status === 'error' && (
                   <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" disabled={retrying === r.id} onClick={() => retry(r)}>
                     <RefreshCw className={`mr-1 h-3.5 w-3.5 ${retrying === r.id ? 'animate-spin' : ''}`} /> Spróbuj ponownie

@@ -3,6 +3,7 @@ import { isDemoCompany } from '@/lib/demo/guard'
 import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { strongestMembership } from '@/lib/auth/company-access'
+import { decryptPdf, isEncryptedPdf, pdfPasswordCandidates } from '@/lib/documents/pdf-password'
 import { sendEmail, textToHtml } from './send'
 import {
   attachmentType,
@@ -168,7 +169,7 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
   for (const token of tokens) {
     const { data: company } = await supabase
       .from('companies')
-      .select('id, name, nip')
+      .select('id, name, nip, regon, krs')
       .eq('invoice_inbox_token', token)
       .is('deleted_at', null)
       .maybeSingle()
@@ -221,10 +222,12 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
 async function processAttachments(o: {
   logId: string
   emailId: string
-  company: { id: unknown; name?: unknown; nip?: unknown }
+  company: { id: unknown; name?: unknown; nip?: unknown; regon?: unknown; krs?: unknown }
   fromEmail: string
   subject: string
   wanted: InboundAttachment[]
+  /** Hasło do PDF wpisane przez użytkownika przy mailu (nie jest zapisywane) */
+  password?: string
 }): Promise<number> {
   const companyId = String(o.company.id)
   const { emailId, fromEmail, subject, wanted } = o
@@ -251,7 +254,10 @@ async function processAttachments(o: {
   }
 
   let saved = 0
+  let locked = 0
   const notes: string[] = []
+  // PDF z hasłem: najpierw hasło od użytkownika, potem typowe hasła z danych firmy (np. ostatnie 4 cyfry NIP)
+  const passwords = [...(o.password ? [o.password] : []), ...pdfPasswordCandidates(company)]
   try {
     const list = await resendGet<{ data: (InboundAttachment & { download_url?: string })[] }>(`/emails/receiving/${emailId}/attachments`)
     const byId = new Map((list.data ?? []).map(a => [a.id, a]))
@@ -261,8 +267,18 @@ async function processAttachments(o: {
       try {
         const res = await fetch(a.download_url)
         if (!res.ok) throw new Error(`pobieranie ${res.status}`)
-        const bytes = new Uint8Array(await res.arrayBuffer())
+        let bytes: Uint8Array = new Uint8Array(await res.arrayBuffer())
         if (bytes.length > MAX_ATTACHMENT_BYTES) continue
+        if (attachmentType(a) === 'application/pdf' && isEncryptedPdf(bytes)) {
+          const plain = await decryptPdf(bytes, passwords)
+          if (!plain) {
+            locked++
+            notes.push(`🔒 ${a.filename ?? 'plik'}: PDF chroniony hasłem – wpisz hasło przy mailu`)
+            continue
+          }
+          bytes = plain
+          notes.push(`🔓 ${a.filename ?? 'plik'}: otwarto PDF z hasłem`)
+        }
         const line = await saveWhatsAppDocument(
           ctx,
           { bytes, contentType: attachmentType(a), fileName: a.filename || 'faktura.pdf', storedUrl: '', originalName: a.filename ?? null },
@@ -280,7 +296,7 @@ async function processAttachments(o: {
   }
   await supabase
     .from('email_inbound_log')
-    .update({ saved, status: saved ? 'saved' : 'error', note: notes.join('\n').slice(0, 4000) })
+    .update({ saved, status: saved ? 'saved' : locked ? 'locked' : 'error', note: notes.join('\n').slice(0, 4000) })
     .eq('id', o.logId)
 return saved
 }
@@ -289,7 +305,11 @@ return saved
  * „Spróbuj ponownie” przy mailu z błędem (np. Resend odmówił pobrania załącznika): pobiera załączniki jeszcze raz.
  * Resend trzyma odebrane maile przez kilka dni, więc działa tylko dla świeżych maili.
  */
-export async function retryInboundEmail(companyId: string, logId: string): Promise<{ saved: number; of: number } | { error: string; status: number }> {
+export async function retryInboundEmail(
+  companyId: string,
+  logId: string,
+  password?: string,
+): Promise<{ saved: number; of: number } | { error: string; status: number }> {
   const supabase = createServiceRoleClient()
   const { data: row } = await supabase
     .from('email_inbound_log')
@@ -298,9 +318,9 @@ export async function retryInboundEmail(companyId: string, logId: string): Promi
     .eq('company_id', companyId)
     .maybeSingle()
   if (!row) return { error: 'Nie znaleziono maila.', status: 404 }
-  if (row.status !== 'error') return { error: 'Ten mail nie wymaga ponownego odczytu.', status: 400 }
+  if (row.status !== 'error' && row.status !== 'locked') return { error: 'Ten mail nie wymaga ponownego odczytu.', status: 400 }
   const emailId = String(row.provider_id ?? '').split(':')[0]
-  const { data: company } = await supabase.from('companies').select('id, name, nip').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('id, name, nip, regon, krs').eq('id', companyId).maybeSingle()
   if (!emailId || !company) return { error: 'Brak danych maila.', status: 400 }
   let wanted: InboundAttachment[]
   try {
@@ -321,6 +341,7 @@ export async function retryInboundEmail(companyId: string, logId: string): Promi
     fromEmail: String(row.from_email ?? ''),
     subject: String(row.subject ?? ''),
     wanted,
+    password: password?.trim() || undefined,
   })
   return { saved, of: wanted.length }
 }
