@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Ban, Check, Copy, Eye, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
+import { Ban, Check, ChevronDown, ChevronUp, Copy, Download, Eye, Sparkles, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { EmailAddressText } from '@/components/ui/email-address-text'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { splitEmailBody } from '@/lib/email/body-split'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 interface InboxLog {
@@ -26,7 +27,10 @@ interface InboxMessage extends InboxLog {
   attachment_list: { name: string; size: number | null; type: string }[] | null
   note: string | null
   reply_text: string | null
+  documents?: { id: string; file_name: string; original_file_name: string | null; file_url: string | null; mime_type: string | null; ai_summary: string | null }[]
 }
+
+const SPREADSHEETS = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
 
 const fileIcon = (type: string) =>
   type.startsWith('image/') ? ImageIcon : /sheet|excel|csv|spreadsheet/.test(type) ? FileSpreadsheet : type === 'application/pdf' ? FileText : Paperclip
@@ -91,6 +95,26 @@ export function EmailInboxCard({
   const [hasMore, setHasMore] = useState(false)
   const [preview, setPreview] = useState<InboxMessage | null>(null)
   const [previewLoading, setPreviewLoading] = useState<string | null>(null)
+  const [showFull, setShowFull] = useState(false)
+  const [summarizing, setSummarizing] = useState<string | null>(null)
+
+  const summarize = async (documentId: string) => {
+    setSummarizing(documentId)
+    try {
+      const r = await fetch('/api/documents/email-inbox/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, documentId }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'AI nie odczytało pliku.')
+      setPreview(p => (p ? { ...p, documents: p.documents?.map(d => (d.id === documentId ? { ...d, ai_summary: j.summary } : d)) } : p))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSummarizing(null)
+    }
+  }
 
   const openPreview = async (id: string) => {
     setPreviewLoading(id)
@@ -98,6 +122,7 @@ export function EmailInboxCard({
       const r = await fetch(`/api/documents/email-inbox/message?companyId=${encodeURIComponent(companyId)}&logId=${encodeURIComponent(id)}`)
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.message) throw new Error(j.error || 'Nie udało się otworzyć maila.')
+      setShowFull(false)
       setPreview(j.message)
     } catch (e) {
       toast.error((e as Error).message)
@@ -460,46 +485,91 @@ export function EmailInboxCard({
         </div>
       )}
       <Dialog open={!!preview} onOpenChange={o => !o && setPreview(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90vh] gap-3 overflow-y-auto sm:max-w-2xl">
           {preview && (
             <>
               <DialogHeader>
-                <DialogTitle className="pr-6 text-lg">{preview.subject || '(bez tematu)'}</DialogTitle>
+                <DialogTitle className="pr-6 text-base">{preview.subject || '(bez tematu)'}</DialogTitle>
                 <DialogDescription>
                   Od: <span className="font-medium text-foreground">{preview.from_email ?? 'nieznany nadawca'}</span> ·{' '}
                   {new Date(preview.created_at).toLocaleString('pl-PL', { dateStyle: 'long', timeStyle: 'short' })}
                 </DialogDescription>
               </DialogHeader>
-              <div className="whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-4 text-sm leading-relaxed">
-                {preview.body_text?.trim() || (preview.body_text === null ? 'Treści tego maila nie udało się już pobrać (serwer pocztowy trzyma ją kilka dni).' : '(mail bez treści)')}
-              </div>
-              {(preview.attachment_list?.length ?? 0) > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-sm font-medium">Załączniki</div>
-                  <ul className="space-y-1 text-sm">
-                    {preview.attachment_list!.map((a, i) => {
-                      const Icon = fileIcon(a.type)
+              {(() => {
+                const docs = preview.documents ?? []
+                const savedNames = new Set(docs.map(d => d.original_file_name))
+                const all = preview.attachment_list ?? []
+                // PDF i zdjęcia po odczycie AI mają nową nazwę, więc przy komplecie zapisanych nie wyliczamy „niezapisanych”
+                const unsaved = docs.length >= all.length ? [] : all.filter(a => !savedNames.has(a.name))
+                const notes = (preview.note ?? '')
+                  .split('\n')
+                  .filter(l => l.trim() && !/^✅ Dodano plik:/.test(l))
+                if (!docs.length && !unsaved.length && !notes.length) return null
+                return (
+                  <div className="space-y-2 rounded-md border p-3">
+                    {docs.length > 0 && (
+                      <div className="text-xs font-medium text-muted-foreground">Zapisane w „Moich dokumentach” (źródło: e-mail)</div>
+                    )}
+                    {docs.map(d => {
+                      const Icon = fileIcon(d.mime_type ?? '')
                       return (
-                        <li key={i} className="flex items-center gap-2">
-                          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{a.name}</span>
-                          <span className="text-xs text-muted-foreground">{fileSize(a.size)}</span>
-                        </li>
+                        <div key={d.id} className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 truncate font-medium">{d.original_file_name || d.file_name}</span>
+                            {d.file_url && (
+                              <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs">
+                                <a href={d.file_url} target="_blank" rel="noreferrer" download>
+                                  <Download className="mr-1 h-3.5 w-3.5" /> Pobierz
+                                </a>
+                              </Button>
+                            )}
+                            {!d.ai_summary && SPREADSHEETS.includes(d.mime_type ?? '') && (
+                              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={summarizing === d.id} onClick={() => summarize(d.id)}>
+                                {summarizing === d.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />} Odczytaj AI
+                              </Button>
+                            )}
+                          </div>
+                          {d.ai_summary && (
+                            <p className="rounded bg-muted/40 px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
+                              <Sparkles className="mr-1 inline h-3 w-3" />
+                              {d.ai_summary}
+                            </p>
+                          )}
+                        </div>
                       )
                     })}
-                  </ul>
-                </div>
-              )}
-              {preview.note && (
-                <div className="space-y-1.5">
-                  <div className="text-sm font-medium">Co zrobiła aplikacja</div>
-                  <div className="whitespace-pre-wrap text-sm text-muted-foreground">{preview.note}</div>
-                </div>
-              )}
+                    {unsaved.length > 0 && (
+                      <div className="text-xs text-muted-foreground">
+                        Niezapisane załączniki: {unsaved.map(a => `${a.name}${a.size ? ` (${fileSize(a.size)})` : ''}`).join(', ')}
+                      </div>
+                    )}
+                    {notes.length > 0 && <div className="whitespace-pre-wrap text-xs text-muted-foreground">{notes.join('\n')}</div>}
+                  </div>
+                )
+              })()}
+              {(() => {
+                if (preview.body_text === null)
+                  return <p className="text-sm text-muted-foreground">Treści tego maila nie udało się już pobrać (serwer pocztowy trzyma ją kilka dni).</p>
+                const { main, rest } = splitEmailBody(preview.body_text)
+                return (
+                  <div className="space-y-1">
+                    <div className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted/30 p-3 text-sm leading-relaxed">
+                      {(showFull && rest ? `${main}\n\n${rest}` : main) || '(mail bez treści)'}
+                    </div>
+                    {rest && (
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setShowFull(v => !v)}>
+                        {showFull ? <ChevronUp className="mr-1 h-3.5 w-3.5" /> : <ChevronDown className="mr-1 h-3.5 w-3.5" />}
+                        {showFull ? 'Ukryj stopkę i wcześniejsze wiadomości' : 'Pokaż całość (stopka, wcześniejsze wiadomości)'}
+                      </Button>
+                    )}
+                  </div>
+                )
+              })()}
               {preview.reply_text && (
-                <div className="space-y-1.5">
-                  <div className="text-sm font-medium">Twoja odpowiedź</div>
-                  <div className="whitespace-pre-wrap rounded-md border p-3 text-sm">{preview.reply_text}</div>
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-muted-foreground">Wysłana odpowiedź</div>
+                  <div className="whitespace-pre-wrap rounded-md border p-2 text-sm">{preview.reply_text}</div>
                 </div>
               )}
               <DialogFooter className="gap-2 sm:gap-0">

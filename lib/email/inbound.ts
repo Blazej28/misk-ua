@@ -4,7 +4,9 @@ import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { strongestMembership } from '@/lib/auth/company-access'
 import { decryptPdf, isEncryptedPdf, pdfPasswordCandidates } from '@/lib/documents/pdf-password'
+import { get as getBlob } from '@vercel/blob'
 import { putPrivateFile } from '@/lib/storage/private-blob'
+import { summarizeSpreadsheet } from '@/lib/documents/spreadsheet-summary'
 import { sendEmail, textToHtml } from './send'
 import {
   attachmentType,
@@ -68,7 +70,24 @@ export interface InboxMessage extends InboxLogRow {
   attachment_list: InboxAttachmentInfo[] | null
   note: string | null
   reply_text: string | null
+  /** Pliki z tego maila zapisane w „Moich dokumentach” (do pobrania) */
+  documents: InboxSavedDocument[]
 }
+
+export interface InboxSavedDocument {
+  id: string
+  file_name: string
+  original_file_name: string | null
+  file_url: string | null
+  mime_type: string | null
+  document_type: string | null
+  ai_summary: string | null
+}
+
+/** Opis dokumentu z maila: po nim rozpoznajemy pliki z danego maila („Podgląd”). */
+export const emailDocDescription = (fromEmail: string, subject: string) => `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
+const AI_SUMMARY_PREFIX = '\n\nOpis AI: '
+const SPREADSHEET_MIME = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
 
 /** Adres firmy do przekazywania faktur (tworzy go przy pierwszym otwarciu albo na życzenie od nowa). */
 export async function companyInboxAddress(companyId: string, opts: { regenerate?: boolean } = {}): Promise<string | null> {
@@ -259,7 +278,7 @@ async function processAttachments(o: {
     await supabase.from('email_inbound_log').update({ status: 'error', note: 'Firma nie ma użytkowników' }).eq('id', o.logId)
     return 0
   }
-  const text = `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
+  const text = emailDocDescription(fromEmail, subject)
   const ctx: WaContext = {
     text,
     normalized: normalizeText(text),
@@ -332,7 +351,18 @@ async function processAttachments(o: {
 /** Plik bez odczytu AI (Excel, Word, CSV…) zapisany w „Moich dokumentach” jako dokument „inne”. */
 async function saveOtherFile(o: { companyId: string; userId: string; bytes: Uint8Array; contentType: string; fileName: string; note: string }): Promise<string> {
   const now = new Date()
-  const safe = o.fileName.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-120) || 'plik'
+  const safe =
+    o.fileName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[łŁ]/g, 'l')
+      .replace(/[^A-Za-z0-9._-]+/g, '_')
+      .replace(/^[._]+/, '')
+      .slice(-120) || 'plik'
+  // Excel / CSV: AI opisuje, co jest w arkuszu (sam plik nie trafia do Zakupów ani księgowania)
+  const summary = SPREADSHEET_MIME.includes(o.contentType)
+    ? await summarizeSpreadsheet({ bytes: o.bytes, mime: o.contentType, fileName: o.fileName, companyId: o.companyId })
+    : null
   const path = `documents/${o.companyId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/email-${Date.now()}-${safe}`
   try {
     const blob = await putPrivateFile(path, Buffer.from(o.bytes), o.contentType)
@@ -343,7 +373,7 @@ async function saveOtherFile(o: { companyId: string; userId: string; bytes: Uint
         file_name: o.fileName.slice(0, 200),
         original_file_name: o.fileName.slice(0, 200),
         document_type: 'other',
-        description: o.note.slice(0, 5000),
+        description: (o.note + (summary ? AI_SUMMARY_PREFIX + summary : '')).slice(0, 5000),
         file_path: path,
         file_url: blob.url,
         mime_type: o.contentType,
@@ -355,7 +385,9 @@ async function saveOtherFile(o: { companyId: string; userId: string; bytes: Uint
         is_test_data: false,
       })
     if (error) throw new Error(error.message)
-    return `✅ Dodano plik: ${o.fileName} (bez odczytu AI).`
+    return summary
+      ? `✅ Dodano plik: ${o.fileName}. Opis AI: ${summary}`
+      : `✅ Dodano plik: ${o.fileName}${SPREADSHEET_MIME.includes(o.contentType) || /excel/.test(o.contentType) ? ' (AI nie odczytało arkusza – np. stary Excel .xls)' : ' (bez odczytu AI)'}.`
   } catch (e) {
     console.error('[email-inbound] zapis pliku:', (e as Error).message)
     return `❌ ${o.fileName}: nie udało się zapisać pliku.`
@@ -414,7 +446,61 @@ export async function inboundMessage(companyId: string, logId: string): Promise<
       await supabase.from('email_inbound_log').update({ body_text: full.body, attachment_list: full.attachments }).eq('id', logId)
     }
   }
+  msg.documents = await emailDocuments(companyId, msg)
   return msg
+}
+
+/** Pliki zapisane z tego maila: źródło „email”, opis „Z maila od …”, dodane po odebraniu maila. */
+async function emailDocuments(companyId: string, msg: { created_at: string; from_email: string | null; subject: string | null }): Promise<InboxSavedDocument[]> {
+  const desc = emailDocDescription(String(msg.from_email ?? ''), String(msg.subject ?? ''))
+  const { data } = await createServiceRoleClient()
+    .from('documents')
+    .select('id, file_name, original_file_name, file_url, mime_type, document_type, description')
+    .eq('company_id', companyId)
+    .eq('source', 'email')
+    .gte('created_at', new Date(new Date(msg.created_at).getTime() - 60_000).toISOString())
+    .order('created_at', { ascending: true })
+    .limit(100)
+  return (data ?? [])
+    .filter(d => {
+      const t = String(d.description ?? '')
+      return t === desc || t.startsWith(desc + '\n')
+    })
+    .slice(0, 20)
+    .map(d => {
+      const t = String(d.description ?? '')
+      const i = t.indexOf(AI_SUMMARY_PREFIX)
+      return {
+        id: String(d.id),
+        file_name: String(d.file_name ?? ''),
+        original_file_name: (d.original_file_name as string | null) ?? null,
+        file_url: (d.file_url as string | null) ?? null,
+        mime_type: (d.mime_type as string | null) ?? null,
+        document_type: (d.document_type as string | null) ?? null,
+        ai_summary: i >= 0 ? t.slice(i + AI_SUMMARY_PREFIX.length) : null,
+      }
+    })
+}
+
+/** „Odczytaj AI” przy Excelu/CSV zapisanym z maila: AI opisuje arkusz i dopisuje opis do dokumentu. */
+export async function summarizeEmailDocument(companyId: string, documentId: string): Promise<{ summary: string } | { error: string; status: number }> {
+  const supabase = createServiceRoleClient()
+  const { data: d } = await supabase
+    .from('documents')
+    .select('id, file_path, file_name, mime_type, description, source')
+    .eq('id', documentId)
+    .eq('company_id', companyId)
+    .maybeSingle()
+  if (!d || d.source !== 'email') return { error: 'Nie znaleziono dokumentu.', status: 404 }
+  if (!SPREADSHEET_MIME.includes(String(d.mime_type))) return { error: 'AI czyta tu tylko arkusze Excel (.xlsx) i CSV.', status: 400 }
+  const file = await getBlob(String(d.file_path), { access: 'private' }).catch(() => null)
+  if (!file || file.statusCode !== 200 || !file.stream) return { error: 'Nie udało się otworzyć pliku.', status: 500 }
+  const bytes = new Uint8Array(await new Response(file.stream).arrayBuffer())
+  const summary = await summarizeSpreadsheet({ bytes, mime: String(d.mime_type), fileName: String(d.file_name ?? 'arkusz'), companyId })
+  if (!summary) return { error: 'AI nie odczytało tego arkusza.', status: 422 }
+  const base = String(d.description ?? '').split(AI_SUMMARY_PREFIX)[0]
+  await supabase.from('documents').update({ description: (base + AI_SUMMARY_PREFIX + summary).slice(0, 5000) }).eq('id', documentId)
+  return { summary }
 }
 
 /**
