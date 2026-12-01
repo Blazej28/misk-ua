@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { sameInvoice } from './invoice-match-core'
 import type { SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
+import { effectivePermissions } from '@/lib/team'
 import {
   PurchaseAi,
   bookingFor,
@@ -44,7 +45,7 @@ const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const RETRY_MS = 6 * 3600_000
 
 export type PromoteResult =
-  | { ok: true; invoiceId: string; reading: PurchaseReading; payment: SpotMethod | null; refund: string | null }
+  | { ok: true; invoiceId: string; reading: PurchaseReading; payment: SpotMethod | null; refund: string | null; toDescribe: boolean }
   | { ok: false; error: string; skipped?: boolean }
 
 async function fileBytes(doc: { file_path: string | null; file_url: string | null }): Promise<{ bytes: Uint8Array; mime: string } | null> {
@@ -102,7 +103,7 @@ async function readPurchase(opts: {
 }
 
 const DOC_COLS =
-  'id, company_id, document_type, file_path, file_url, mime_type, description, file_name, project_id, amount, currency, doc_date, ai_invoice_number, ai_contractor_nip, ai_contractor_name, payment_method, bank_transaction_id, ksef_invoice_id, duplicate_of, sales_invoice_id, related_invoice_id, purchase_ai_at, uploaded_by'
+  'id, company_id, document_type, file_path, file_url, mime_type, description, file_name, project_id, amount, currency, doc_date, ai_invoice_number, ai_contractor_nip, ai_contractor_name, payment_method, bank_transaction_id, ksef_invoice_id, duplicate_of, sales_invoice_id, related_invoice_id, purchase_ai_at, uploaded_by, source'
 
 /**
  * Zdjęcie faktury kosztowej / paragonu → faktura zakupowa z opisem (AI). Bezpieczne przy wielokrotnym
@@ -162,7 +163,11 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
   const categoryId = reading.category ? ((cats ?? []).find(c => c.name === reading.category)?.id as string | undefined) ?? null : null
   // Projekt wybrany przy dodawaniu dokumentu ma pierwszeństwo przed propozycją AI
   const aiProject = reading.project ? ((projs ?? []).find(p => p.name === reading.project)?.id as string | undefined) ?? null : null
-  const projectId = (doc.project_id as string | null) ?? aiProject
+  const proposedProject = (doc.project_id as string | null) ?? aiProject
+  // Od pracownika (WhatsApp albo bez uprawnienia „Faktury”) faktura czeka na opis fakturzystki:
+  // projekt jest tylko podpowiedzią, do projektu trafia dopiero po sprawdzeniu
+  const trusted = doc.source !== 'whatsapp' && (await canDescribePurchases(doc.uploaded_by as string | null, doc.company_id))
+  const projectId = trusted ? proposedProject : null
   const xml = buildPurchaseXml(reading, { name: company?.name ?? '', nip: company?.nip ?? null })
   const booking = bookingFor(reading.kind)
   const issue = reading.issueDate!
@@ -200,6 +205,9 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
     category_ai_checked_at: now,
     project_id: projectId,
     project_ai: !!projectId && !doc.project_id,
+    description_status: trusted ? null : 'to_describe',
+    suggested_project_id: trusted ? null : proposedProject,
+    submitted_by: (doc.uploaded_by as string | null) ?? null,
     ai_description: [reading.summary, reading.note ? `Uwaga z odczytu: ${reading.note}` : null, aiProject && !doc.project_id && reading.projectReason ? `Projekt: ${reading.projectReason}` : null]
       .filter(Boolean)
       .join('\n')
@@ -247,7 +255,19 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
     return null
   })
   const { data: after } = await supabase.from('ksef_imported_invoices').select('refund_status').eq('id', inv.id).maybeSingle()
-  return { ok: true, invoiceId: inv.id, reading, payment, refund: (after?.refund_status as string | null) ?? null }
+  if (!trusted) {
+    await notifyToDescribe({
+      companyId: doc.company_id,
+      invoiceId: inv.id,
+      submittedBy: (doc.uploaded_by as string | null) ?? null,
+      seller: reading.sellerName,
+      gross: reading.gross,
+      currency: reading.currency,
+      summary: reading.summary,
+      suggestedProject: proposedProject ? ((projs ?? []).find(p => p.id === proposedProject)?.name as string | undefined) ?? null : null,
+    })
+  }
+  return { ok: true, invoiceId: inv.id, reading, payment, refund: (after?.refund_status as string | null) ?? null, toDescribe: !trusted }
 }
 
 /** Zaległe zdjęcia faktur / paragonów (dodane przed tą funkcją albo nieodczytane) – w tle i w codziennym cronie. */
@@ -497,4 +517,87 @@ export async function setPhotoPayment(invoiceId: string, method: PhotoPayMethod)
   await applyPaidOnSpotToInvoice(inv.id)
   const { data: after } = await supabase.from('ksef_imported_invoices').select('refund_status').eq('id', inv.id).maybeSingle()
   return { ok: true, refund: (after?.refund_status as string | null) ?? null }
+}
+
+/** Czy osoba może opisywać faktury zakupowe (uprawnienie „Faktury”: fakturzystka, właściciel). */
+export async function canDescribePurchases(userId: string | null | undefined, companyId: string): Promise<boolean> {
+  if (!userId) return false
+  const { data } = await createServiceRoleClient().from('company_users').select('role, permissions').eq('company_id', companyId).eq('user_id', userId).maybeSingle()
+  if (!data) return false
+  return effectivePermissions(String(data.role), (data.permissions as string[] | null) ?? null).includes('invoices')
+}
+
+/**
+ * Nowa faktura / paragon do opisu: dzwonek w aplikacji firmy i push do osób z uprawnieniem „Faktury”
+ * (fakturzystka, właściciel). Błędy tylko logujemy.
+ */
+async function notifyToDescribe(o: {
+  companyId: string
+  invoiceId: string
+  submittedBy: string | null
+  seller: string | null
+  gross: number
+  currency: string
+  summary: string | null
+  suggestedProject: string | null
+}) {
+  try {
+    const supabase = createServiceRoleClient()
+    const [{ data: who }, { data: members }] = await Promise.all([
+      o.submittedBy ? supabase.from('users').select('name').eq('id', o.submittedBy).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from('company_users').select('user_id, role, permissions').eq('company_id', o.companyId),
+    ])
+    const link = `/ksef/${o.invoiceId}?from=invoices`
+    const amount = `${o.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${o.currency === 'PLN' ? 'zł' : o.currency}`
+    const title = `Faktura do opisu${who?.name ? ` od ${who.name}` : ''}: ${o.seller ?? 'zakup'}, ${amount}`
+    const body = [o.summary, o.suggestedProject ? `AI proponuje projekt: ${o.suggestedProject}` : 'Projekt do wybrania', 'Sprawdź, przypisz do projektu i zatwierdź opis.']
+      .filter(Boolean)
+      .join('\n')
+    const { error } = await supabase.from('client_notifications').insert({
+      company_id: o.companyId,
+      title,
+      body,
+      type: 'document_received',
+      status: 'unread',
+      metadata: { kind: 'purchase_to_describe', invoice_id: o.invoiceId, link },
+    })
+    if (error) console.error('[photo-purchase] powiadomienie:', error.message)
+    const { sendPushToUser } = await import('@/lib/push/send')
+    const ids = [
+      ...new Set(
+        (members ?? [])
+          .filter(m => m.user_id !== o.submittedBy && effectivePermissions(String(m.role), (m.permissions as string[] | null) ?? null).includes('invoices'))
+          .map(m => m.user_id as string),
+      ),
+    ]
+    await Promise.all(ids.map(id => sendPushToUser(id, { title, body: body.split('\n')[0] || title, url: link, companyId: o.companyId, tag: `purchase-describe-${o.invoiceId}` }).catch(() => 0)))
+  } catch (e) {
+    console.error('[photo-purchase] powiadomienie:', (e as Error).message)
+  }
+}
+
+/**
+ * Fakturzystka zatwierdza opis faktury: opcjonalnie projekt (null = koszt ogólny firmy).
+ * Faktura znika z kolejki „Do opisu” i liczy się w projekcie.
+ */
+export async function markDescribed(invoiceId: string, userId: string, project: { set: boolean; id: string | null }): Promise<{ ok: true } | { error: string }> {
+  const supabase = createServiceRoleClient()
+  const { data: inv } = await supabase.from('ksef_imported_invoices').select('id, company_id, cost_split').eq('id', invoiceId).maybeSingle()
+  if (!inv) return { error: 'Nie znaleziono faktury' }
+  const patch: Record<string, unknown> = { description_status: 'described', described_by: userId, described_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+  if (project.set) {
+    if (project.id) {
+      const { data: p } = await supabase.from('projects').select('company_id').eq('id', project.id).maybeSingle()
+      if (!p || p.company_id !== inv.company_id) return { error: 'Nie znaleziono projektu' }
+    }
+    patch.project_id = project.id
+    patch.project_ai = false
+    if (inv.cost_split) {
+      await supabase.from('invoice_line_allocations').delete().eq('invoice_id', inv.id)
+      patch.cost_split = false
+    }
+  }
+  const { error } = await supabase.from('ksef_imported_invoices').update(patch).eq('id', inv.id)
+  if (error) return { error: error.message }
+  return { ok: true }
 }

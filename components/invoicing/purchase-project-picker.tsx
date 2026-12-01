@@ -30,6 +30,7 @@ export function PurchaseProjectPicker({
   initial,
   split = false,
   onSplitChange,
+  onProjectChange,
 }: {
   invoiceId: string
   companyId: string
@@ -37,6 +38,8 @@ export function PurchaseProjectPicker({
   /** Faktura podzielona na pozycje („KILKA”) */
   split?: boolean
   onSplitChange?: (split: boolean) => void
+  /** Po zapisie projektu (np. odświeżenie stanu „do opisu”) */
+  onProjectChange?: (projectId: string | null) => void
 }) {
   const [projects, setProjects] = useState<ProjectChoice[]>([])
   const [categories, setCategories] = useState<CategoryRow[]>([])
@@ -75,6 +78,7 @@ export function PurchaseProjectPicker({
     try {
       await savePurchaseProject(invoiceId, pid)
       onSplitChange?.(false)
+      onProjectChange?.(pid)
       toast.success(pid ? 'Przypisano koszt do projektu' : 'Ustawiono jako koszt ogólny')
     } catch (e) {
       setValue(prev)
@@ -91,6 +95,7 @@ export function PurchaseProjectPicker({
       await savePurchaseProject(invoiceId, p.id)
       setValue(p.id)
       onSplitChange?.(false)
+      onProjectChange?.(p.id)
       toast.success(`Utworzono projekt „${p.name}” i przypisano koszt`)
     } catch (e) {
       toast.error((e as Error).message)

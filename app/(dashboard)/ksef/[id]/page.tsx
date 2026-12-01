@@ -12,6 +12,7 @@ import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spr
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo-purchase-panel'
+import { DescribeBanner, type DescribeInfo } from '@/components/invoicing/purchase-describe'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { useFollowCompany } from '@/lib/use-follow-company'
@@ -48,6 +49,7 @@ interface Meta {
   category_ai?: boolean | null
   project_ai?: boolean | null
   kpir_category?: string | null
+  description_status?: string | null
 }
 
 const fmt = (v: number | string | undefined, cur?: string) => {
@@ -106,6 +108,7 @@ export default function KsefInvoicePreviewPage({
   }
   const [meta, setMeta] = useState<Meta | null>(null)
   const [photo, setPhoto] = useState<PhotoFile | null>(null)
+  const [describeInfo, setDescribeInfo] = useState<DescribeInfo | null>(null)
   // Poprawka odczytu zdjęcia: XML i kwoty od nowa
   const [reload, setReload] = useState(0)
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
@@ -121,11 +124,12 @@ export default function KsefInvoicePreviewPage({
         const m = await fetch(`/api/ksef/inbox/${id}`, { cache: 'no-store' }).then(async r => {
           const j = await r.json()
           if (!r.ok) throw new Error(j.error)
-          return j as { invoice: Meta; photo?: PhotoFile | null }
+          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null }
         })
         if (cancelled) return
         setMeta(m.invoice)
         setPhoto(m.photo ?? null)
+        setDescribeInfo(m.describe ?? null)
         const r = await fetch(`/api/ksef/inbox/${id}/xml`, { cache: 'no-store' })
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Nie udało się pobrać XML')
         const text = await r.text()
@@ -182,6 +186,9 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
+          {meta.description_status === 'to_describe' && describeInfo && (
+            <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
+          )}
           {fromPhoto && (
             <PhotoPurchasePanel
               key={`${meta.id}-${reload}`}
@@ -213,11 +220,13 @@ export default function KsefInvoicePreviewPage({
           />
           {projectsOn && (
             <PurchaseProjectPicker
+              key={`${meta.project_id ?? 'none'}-${reload}`}
               invoiceId={id}
               companyId={meta.company_id}
               initial={meta.project_id ?? null}
               split={!!meta.cost_split}
               onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
+              onProjectChange={() => meta.description_status === 'to_describe' && setReload(n => n + 1)}
             />
           )}
           <PurchaseBankPanel id={id} />

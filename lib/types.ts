@@ -1630,6 +1630,7 @@ export interface KsefImportedInvoice {
   refund_status?: string | null // to_refund | no_statement | refunded — karta bez pokrycia na wyciągu
   origin?: string | null // ksef | photo — faktura / paragon dodany zdjęciem (poza KSeF)
   project_ai?: boolean | null // projekt zaproponowało AI (zdjęcie)
+  description_status?: string | null // to_describe = od pracownika, czeka na opis fakturzystki
   due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)

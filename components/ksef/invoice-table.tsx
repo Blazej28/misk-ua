@@ -241,6 +241,11 @@ export function InvoiceTable({
             <Camera className="h-3 w-3" /> ze zdjęcia
           </Badge>
         )}
+        {invoice.description_status === 'to_describe' && (
+          <Badge className="mt-0.5 ml-1 whitespace-nowrap bg-sky-600 px-1.5 py-0 text-[10px] font-normal text-white hover:bg-sky-600" title="Od pracownika – czeka na opis fakturzystki">
+            do opisu
+          </Badge>
+        )}
       </TableCell>
       <TableCell className="whitespace-nowrap">
       <div>{formatDate(invoice.issue_date)}</div>

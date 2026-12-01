@@ -159,15 +159,21 @@ export async function saveWhatsAppDocument(ctx: WaContext, m: WaMedia, index: nu
     if (r?.ok) {
       const { data: inv } = await supabase
         .from('ksef_imported_invoices')
-        .select('category:invoice_categories(name), project:projects(name), payment_status')
+        .select('category:invoice_categories(name), project:projects!project_id(name), payment_status')
         .eq('id', r.invoiceId)
         .maybeSingle()
       const cat = (inv?.category as unknown as { name: string } | null)?.name
       const proj = (inv?.project as unknown as { name: string } | null)?.name
-      line += `\n🧾 Opis: ${r.reading.summary ?? 'zakup'} · pozycji: ${r.reading.lines.length}${cat ? ` · kategoria: ${cat}` : ''}${proj ? ` · projekt: ${proj}` : ' · bez projektu'}.`
+      if (r.toDescribe) {
+        const { data: sp } = await supabase.from('ksef_imported_invoices').select('project:projects!suggested_project_id(name)').eq('id', r.invoiceId).maybeSingle()
+        const sugg = (sp?.project as unknown as { name: string } | null)?.name
+        line += `\n🧾 ${r.reading.summary ?? 'Zakup'} · pozycji: ${r.reading.lines.length}${sugg ? ` · proponowany projekt: ${sugg}` : ''}.\n📝 Trafiła do opisu – fakturzystka sprawdzi ją i przypisze do projektu.`
+      } else {
+        line += `\n🧾 Opis: ${r.reading.summary ?? 'zakup'} · pozycji: ${r.reading.lines.length}${cat ? ` · kategoria: ${cat}` : ''}${proj ? ` · projekt: ${proj}` : ' · bez projektu'}.`
+      }
       if (r.payment && !analysis.payment) line += ` Zapłacono: ${SPOT_METHOD_LABEL[r.payment]}.`
       if (r.refund === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – oznaczyłam „zapłacono ze środków własnych, do zwrotu”.'
-      line += `\nSprawdź i popraw opis: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
+      if (!r.toDescribe || ctx.permissions.includes('invoices')) line += `\nSprawdź i popraw opis: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
     } else {
       line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy. Pozycje i opis AI uzupełni za chwilę – sprawdzisz je w Zakupach.'
     }

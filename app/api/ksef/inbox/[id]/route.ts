@@ -30,7 +30,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const { data: doc } = await createServiceRoleClient().from('documents').select('id, file_url, mime_type, source').eq('id', invoice.document_id).maybeSingle()
     photo = doc ?? null
   }
-  return NextResponse.json({ invoice, photo })
+  // Faktura od pracownika czekająca na opis fakturzystki: kto przysłał i jaki projekt proponuje AI
+  let describe: { submitted_by_name: string | null; suggested_project: { id: string; name: string } | null; can_describe: boolean } | null = null
+  if (invoice.description_status === 'to_describe') {
+    const sb = createServiceRoleClient()
+    const [{ data: who }, { data: proj }, canDescribe] = await Promise.all([
+      invoice.submitted_by ? sb.from('users').select('name').eq('id', invoice.submitted_by).maybeSingle() : Promise.resolve({ data: null }),
+      invoice.suggested_project_id ? sb.from('projects').select('id, name').eq('id', invoice.suggested_project_id).maybeSingle() : Promise.resolve({ data: null }),
+      hasCompanyAccess(user.id, invoice.company_id, user.role, 'invoices'),
+    ])
+    describe = { submitted_by_name: (who?.name as string | undefined) ?? null, suggested_project: (proj as { id: string; name: string } | null) ?? null, can_describe: canDescribe }
+  }
+  return NextResponse.json({ invoice, photo, describe })
 }
 
 /**
@@ -165,6 +176,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     // Projekt wybrany ręcznie: znika oznaczenie „zaproponowało AI” (faktury ze zdjęć)
     if (invoice.project_ai) update.project_ai = false
+    // Faktura od pracownika: projekt wybrany przez fakturzystkę (uprawnienie „Faktury”) = opis zatwierdzony
+    if (invoice.description_status === 'to_describe' && update.project_id && (await hasCompanyAccess(user.id, invoice.company_id, user.role, 'invoices'))) {
+      Object.assign(update, { description_status: 'described', described_by: user.id, described_at: new Date().toISOString() })
+    }
     // Jeden projekt dla całej faktury kończy podział na pozycje („KILKA”)
     if (invoice.cost_split) {
       const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', id)
