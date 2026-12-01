@@ -58,6 +58,9 @@ export interface InboxLogRow {
   attachments: number
   saved: number
   status: string
+  /** Kiedy mail załatwiono (dodano do kosztów / odpowiedziano / odrzucono / załatwione); null = „do obróbki” */
+  handled_at?: string | null
+  handled_action?: string | null
 }
 
 export interface InboxAttachmentInfo {
@@ -83,7 +86,17 @@ export interface InboxSavedDocument {
   mime_type: string | null
   document_type: string | null
   ai_summary: string | null
+  amount: number | null
+  currency: string | null
+  counterparty: string | null
+  /** Faktura zakupowa w Zakupach utworzona z tego dokumentu */
+  ksef_invoice_id: string | null
+  duplicate_of: string | null
 }
+
+/** Jak załatwiono mail z dokumentami („do obróbki” → …). */
+export const HANDLED_ACTIONS = ['cost', 'replied', 'rejected', 'done'] as const
+export type HandledAction = (typeof HANDLED_ACTIONS)[number]
 
 /** Opis dokumentu z maila: po nim rozpoznajemy pliki z danego maila („Podgląd”). */
 export const emailDocDescription = (fromEmail: string, subject: string) => `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
@@ -134,7 +147,7 @@ export async function setCustomInboxAddress(companyId: string, wanted: string): 
 export async function recentInboxLog(companyId: string, limit = 5): Promise<InboxLogRow[]> {
   const { data, error } = await createServiceRoleClient()
     .from('email_inbound_log')
-    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at')
+    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, handled_at, handled_action')
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 100))
@@ -412,20 +425,115 @@ async function fetchEmailContent(emailId: string): Promise<{ body: string; attac
   }
 }
 
-/** Dzwonek: nowy mail na adres firmy (osoby z dostępem do dokumentów). Kliknięcie otwiera podgląd maila w „Moich dokumentach”. */
+/**
+ * Dzwonek (i push) o nowym mailu na adres firmy: Właściciel, Administrator i osoby z dostępem do dokumentów albo faktur
+ * (np. fakturzystka). Treść mówi, co rozpoznano i co zrobić; kliknięcie otwiera podgląd maila z przyciskami
+ * „Dodaj do kosztów”, „Odpowiedz”, „Odrzuć”, „Załatwione”.
+ */
 async function notifyNewEmail(o: { companyId: string; logId: string; fromEmail: string; subject: string; saved: number; of: number }) {
-  const files = o.of ? `Zapisano ${o.saved} z ${o.of} ${o.of === 1 ? 'załącznika' : 'załączników'} w Moich dokumentach.` : 'Bez załączników do zapisania – zobacz treść maila.'
-  const { error } = await createServiceRoleClient()
-    .from('client_notifications')
-    .insert({
-      company_id: o.companyId,
-      title: `Nowy e-mail od ${o.fromEmail || 'nieznanego nadawcy'}`.slice(0, 200),
-      body: `${o.subject ? `„${o.subject}”. ` : ''}${files}`,
-      type: 'document_received',
-      status: 'unread',
-      metadata: { kind: 'email_received', email_log_id: o.logId, link: `/client/documents?email=${o.logId}` },
-    })
+  const supabase = createServiceRoleClient()
+  const { data: log } = await supabase.from('email_inbound_log').select('note').eq('id', o.logId).maybeSingle()
+  const found = String(log?.note ?? '')
+    .split('\n')
+    .filter(l => /^(✅|🧾|📝|⚠️|🔒)/.test(l.trim()))
+    .slice(0, 4)
+    .join('\n')
+  const files = o.of ? (found || `Zapisano ${o.saved} z ${o.of} w Moich dokumentach.`) : 'Bez załączników – zobacz treść maila.'
+  const title = `Nowy e-mail do obróbki od ${o.fromEmail || 'nieznanego nadawcy'}`.slice(0, 200)
+  const body = [o.subject ? `„${o.subject}”` : null, files, 'Otwórz i wybierz: dodaj do kosztów, odpowiedz, odrzuć albo oznacz jako załatwione.']
+    .filter(Boolean)
+    .join('\n')
+  const link = `/client/documents?email=${o.logId}`
+  const { error } = await supabase.from('client_notifications').insert({
+    company_id: o.companyId,
+    title,
+    body,
+    type: 'document_received',
+    status: 'unread',
+    metadata: { kind: 'email_received', email_log_id: o.logId, link },
+  })
   if (error) console.error('[email-inbound] powiadomienie:', error.message)
+  // Push na telefon / przeglądarkę: Właściciel, Administrator i fakturzystka (dostęp do faktur albo dokumentów)
+  try {
+    const { data: members } = await supabase.from('company_users').select('user_id, role, permissions').eq('company_id', o.companyId)
+    const { effectivePermissions } = await import('@/lib/team')
+    const ids = [
+      ...new Set(
+        (members ?? [])
+          .filter(m => {
+            const role = String(m.role)
+            if (role === 'company_owner' || role === 'company_admin') return true
+            if (role === 'accountant' || role === 'accountant_admin') return false
+            const perms = effectivePermissions(role, (m.permissions as string[] | null) ?? null)
+            return perms.includes('invoices') || perms.includes('documents')
+          })
+          .map(m => String(m.user_id)),
+      ),
+    ]
+    const { sendPushToUser } = await import('@/lib/push/send')
+    await Promise.all(ids.map(id => sendPushToUser(id, { title, body: body.split('\n')[1] ?? title, url: link, companyId: o.companyId, tag: `email-${o.logId}` }).catch(() => 0)))
+  } catch (e) {
+    console.error('[email-inbound] push:', (e as Error).message)
+  }
+}
+
+/** Mail załatwiony: zapisuje kto i jak, a powiadomienie w dzwonku o tym mailu oznacza jako przeczytane. */
+export async function markEmailHandled(companyId: string, logId: string, action: HandledAction | null, userId: string, opts: { onlyIfOpen?: boolean } = {}) {
+  const supabase = createServiceRoleClient()
+  let q = supabase
+    .from('email_inbound_log')
+    .update(action ? { handled_at: new Date().toISOString(), handled_by: userId, handled_action: action } : { handled_at: null, handled_by: null, handled_action: null })
+    .eq('id', logId)
+    .eq('company_id', companyId)
+  if (opts.onlyIfOpen) q = q.is('handled_at', null)
+  const { error } = await q
+  if (error) return { error: error.message }
+  if (action) {
+    await supabase
+      .from('client_notifications')
+      .update({ status: 'read' })
+      .eq('company_id', companyId)
+      .eq('status', 'unread')
+      .eq('metadata->>email_log_id', logId)
+  }
+  return { ok: true as const }
+}
+
+/**
+ * „Dodaj do kosztów” przy dokumencie z maila (np. nota odsetkowa, faktura, paragon): dokument staje się dokumentem zakupu,
+ * AI czyta pozycje i dodaje go do Faktury → Zakupy z oznaczeniem „z maila – do obróbki” (do opisu przez fakturzystkę).
+ */
+export async function emailDocumentToCost(companyId: string, logId: string, documentId: string, userId: string): Promise<{ invoiceId: string } | { error: string; status: number }> {
+  const supabase = createServiceRoleClient()
+  const { data: d } = await supabase
+    .from('documents')
+    .select('id, document_type, source, ksef_invoice_id, duplicate_of, mime_type')
+    .eq('id', documentId)
+    .eq('company_id', companyId)
+    .maybeSingle()
+  if (!d || d.source !== 'email') return { error: 'Nie znaleziono dokumentu.', status: 404 }
+  if (d.ksef_invoice_id) {
+    await markEmailHandled(companyId, logId, 'cost', userId)
+    return { invoiceId: String(d.ksef_invoice_id) }
+  }
+  if (d.duplicate_of) return { error: 'Ten dokument jest już w aplikacji (dubel).', status: 409 }
+  if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(String(d.mime_type))) {
+    return { error: 'Do kosztów można dodać PDF albo zdjęcie dokumentu.', status: 400 }
+  }
+  if (d.document_type === 'sales_invoice') return { error: 'To faktura sprzedaży – otwórz ją w Faktury → Sprzedaż.', status: 400 }
+  if (d.document_type !== 'cost_invoice' && d.document_type !== 'receipt') {
+    await supabase.from('documents').update({ document_type: 'cost_invoice' }).eq('id', documentId)
+  }
+  const { promotePhotoPurchase } = await import('@/lib/documents/photo-purchase')
+  const r = await promotePhotoPurchase(documentId, { force: true })
+  let invoiceId: string | null = r.ok ? r.invoiceId : null
+  if (!invoiceId) {
+    const { data: again } = await supabase.from('documents').select('ksef_invoice_id').eq('id', documentId).maybeSingle()
+    invoiceId = (again?.ksef_invoice_id as string | null) ?? null
+  }
+  if (!invoiceId) return { error: r.ok ? 'Nie udało się dodać do kosztów.' : r.error, status: 422 }
+  await markEmailHandled(companyId, logId, 'cost', userId)
+  return { invoiceId }
 }
 
 /** „Podgląd” maila: treść, załączniki i co z nimi zrobiliśmy. Starsze maile bez zapisanej treści pobiera z Resend. */
@@ -433,7 +541,7 @@ export async function inboundMessage(companyId: string, logId: string): Promise<
   const supabase = createServiceRoleClient()
   const { data: row } = await supabase
     .from('email_inbound_log')
-    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, note, reply_text, body_text, attachment_list, provider_id')
+    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, handled_at, handled_action, note, reply_text, body_text, attachment_list, provider_id')
     .eq('id', logId)
     .eq('company_id', companyId)
     .maybeSingle()
@@ -456,7 +564,7 @@ async function emailDocuments(companyId: string, msg: { created_at: string; from
   const desc = emailDocDescription(String(msg.from_email ?? ''), String(msg.subject ?? ''))
   const { data } = await createServiceRoleClient()
     .from('documents')
-    .select('id, file_name, original_file_name, file_url, mime_type, document_type, description')
+    .select('id, file_name, original_file_name, file_url, mime_type, document_type, description, amount, currency, counterparty, ksef_invoice_id, duplicate_of')
     .eq('company_id', companyId)
     .eq('source', 'email')
     .gte('created_at', new Date(new Date(msg.created_at).getTime() - 60_000).toISOString())
@@ -479,6 +587,11 @@ async function emailDocuments(companyId: string, msg: { created_at: string; from
         mime_type: (d.mime_type as string | null) ?? null,
         document_type: (d.document_type as string | null) ?? null,
         ai_summary: i >= 0 ? t.slice(i + AI_SUMMARY_PREFIX.length) : null,
+        amount: d.amount === null || d.amount === undefined ? null : Number(d.amount),
+        currency: (d.currency as string | null) ?? null,
+        counterparty: (d.counterparty as string | null) ?? null,
+        ksef_invoice_id: (d.ksef_invoice_id as string | null) ?? null,
+        duplicate_of: (d.duplicate_of as string | null) ?? null,
       }
     })
 }
@@ -599,6 +712,7 @@ export async function replyToInboundEmail(o: {
     .from('email_inbound_log')
     .update({ replied_at: new Date().toISOString(), replied_by: o.user.id, reply_text: text })
     .eq('id', row.id)
+  await markEmailHandled(String(row.company_id), String(row.id), 'replied', o.user.id, { onlyIfOpen: true })
   return { ok: true }
 }
 

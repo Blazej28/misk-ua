@@ -24,7 +24,12 @@ const kindOf = (metadata: unknown) => (metadata && typeof metadata === 'object' 
 // Nowy protokół od protokolanta: wszyscy w firmie poza Kadrami i księgowymi
 // (gdy firma wyłączyła moduł protokołów, tych powiadomień nie pokazujemy nikomu)
 const visibleFor = (role: string | null, permissions: Parameters<typeof canView>[1], type: string | null | undefined, protocolsOn = true, kind?: unknown) =>
-  type === SITE_PROTOCOL_NOTIFICATION ? protocolsOn && getsProtocolNotice(role) : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type, kind))
+  type === SITE_PROTOCOL_NOTIFICATION
+    ? protocolsOn && getsProtocolNotice(role)
+    : kind === 'email_received'
+      ? // Nowy mail do obróbki: Właściciel, Administrator, fakturzystka i inni z dostępem do dokumentów albo faktur (bez roli Pracownik)
+        role !== 'employee' && (canView(role, permissions, 'documents') || canView(role, permissions, 'invoices'))
+      : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type, kind))
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
 // Pobiera powiadomienia dla użytkownika/firmy (z filtrowaniem czy powiadomienie jest dla niego)

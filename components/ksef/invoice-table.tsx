@@ -15,7 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Mail } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -274,12 +274,20 @@ export function InvoiceTable({
             <CommentCount counts={commentCounts?.[invoice.id]} />
           </div>
         )}
-        {invoice.origin === 'photo' && (
+        {invoice.origin === 'photo' && (invoice as { email_source?: boolean }).email_source ? (
+          <Badge
+            className={`mt-0.5 gap-1 whitespace-nowrap px-1.5 py-0 text-[10px] font-normal ${invoice.description_status === 'to_describe' ? 'bg-red-600 text-white hover:bg-red-600' : ''}`}
+            variant={invoice.description_status === 'to_describe' ? 'default' : 'outline'}
+            title="Przyszła mailem na adres firmy (poza KSeF) – pozycje i opis odczytało AI"
+          >
+            <Mail className="h-3 w-3" /> {invoice.description_status === 'to_describe' ? 'z maila – do obróbki' : 'z maila'}
+          </Badge>
+        ) : invoice.origin === 'photo' && (
           <Badge variant="outline" className="mt-0.5 gap-1 whitespace-nowrap px-1.5 py-0 text-[10px] font-normal" title="Dodana zdjęciem (poza KSeF) – pozycje i opis odczytało AI">
             <Camera className="h-3 w-3" /> ze zdjęcia
           </Badge>
         )}
-        {invoice.description_status === 'to_describe' && (
+        {invoice.description_status === 'to_describe' && !(invoice as { email_source?: boolean }).email_source && (
           <Badge className="mt-0.5 ml-1 whitespace-nowrap bg-sky-600 px-1.5 py-0 text-[10px] font-normal text-white hover:bg-sky-600" title="Od pracownika – czeka na opis fakturzystki">
             do opisu
           </Badge>

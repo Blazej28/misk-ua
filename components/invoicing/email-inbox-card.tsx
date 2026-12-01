@@ -20,6 +20,8 @@ interface InboxLog {
   attachments: number
   saved: number
   status: string
+  handled_at?: string | null
+  handled_action?: string | null
 }
 
 interface InboxMessage extends InboxLog {
@@ -27,8 +29,31 @@ interface InboxMessage extends InboxLog {
   attachment_list: { name: string; size: number | null; type: string }[] | null
   note: string | null
   reply_text: string | null
-  documents?: { id: string; file_name: string; original_file_name: string | null; file_url: string | null; mime_type: string | null; ai_summary: string | null }[]
+  documents?: {
+    id: string
+    file_name: string
+    original_file_name: string | null
+    file_url: string | null
+    mime_type: string | null
+    document_type?: string | null
+    ai_summary: string | null
+    amount?: number | null
+    currency?: string | null
+    counterparty?: string | null
+    ksef_invoice_id?: string | null
+    duplicate_of?: string | null
+  }[]
 }
+
+const HANDLED_LABEL: Record<string, string> = {
+  cost: 'dodano do kosztów',
+  replied: 'odpowiedziano',
+  rejected: 'odrzucono',
+  done: 'załatwione',
+}
+const COSTABLE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+const pln = (v: number, c: string | null | undefined) =>
+  `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'PLN' ? 'zł' : c}`
 
 const SPREADSHEETS = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
 
@@ -103,6 +128,41 @@ export function EmailInboxCard({
   const [previewLoading, setPreviewLoading] = useState<string | null>(null)
   const [showFull, setShowFull] = useState(false)
   const [summarizing, setSummarizing] = useState<string | null>(null)
+  const [acting, setActing] = useState<string | null>(null)
+
+  /** Obróbka maila: „Dodaj do kosztów”, „Odrzuć”, „Załatwione”, „Przywróć do obróbki”. */
+  const act = async (logId: string, action: 'cost' | 'rejected' | 'done' | 'reopen', documentId?: string) => {
+    setActing(documentId ?? action)
+    try {
+      const r = await fetch('/api/documents/email-inbox/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, logId, action, documentId }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Nie udało się zapisać.')
+      const handled = action === 'reopen' ? null : new Date().toISOString()
+      const handledAction = action === 'reopen' ? null : action
+      setRecent(list => list.map(x => (x.id === logId ? { ...x, handled_at: handled, handled_action: handledAction } : x)))
+      setPreview(p =>
+        p && p.id === logId
+          ? {
+              ...p,
+              handled_at: handled,
+              handled_action: handledAction,
+              documents: documentId ? p.documents?.map(d => (d.id === documentId ? { ...d, ksef_invoice_id: j.invoiceId ?? d.ksef_invoice_id } : d)) : p.documents,
+            }
+          : p,
+      )
+      if (action === 'cost') toast.success('Dodano do kosztów. Jest w Faktury → Zakupy z oznaczeniem „z maila – do opisu”.')
+      else if (action === 'rejected') toast.success('Odrzucono. Pliki zostają w Moich dokumentach.')
+      else if (action === 'done') toast.success('Oznaczono jako załatwione.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setActing(null)
+    }
+  }
 
   const summarize = async (documentId: string) => {
     setSummarizing(documentId)
@@ -307,7 +367,7 @@ export function EmailInboxCard({
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Nie udało się wysłać odpowiedzi.')
       toast.success(`Wysłano odpowiedź do ${row.from_email}`)
-      setRecent(list => list.map(x => (x.id === row.id ? { ...x, replied_at: new Date().toISOString() } : x)))
+      setRecent(list => list.map(x => (x.id === row.id ? { ...x, replied_at: new Date().toISOString(), handled_at: x.handled_at ?? new Date().toISOString(), handled_action: x.handled_action ?? 'replied' } : x)))
       setReplyTo(null)
       setReplyText('')
     } catch (e) {
@@ -430,6 +490,14 @@ export function EmailInboxCard({
                   {STATUS[r.status] ?? r.status}
                   {r.status === 'saved' ? `: ${r.saved} z ${r.attachments}` : ''}
                 </span>
+                {!r.handled_at && r.status !== 'processing' && (
+                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-medium text-white" title="Mail czeka na decyzję: dodaj do kosztów, odpowiedz, odrzuć albo oznacz jako załatwione (Podgląd)">
+                    do obróbki
+                  </span>
+                )}
+                {r.handled_at && r.handled_action && r.handled_action !== 'replied' && (
+                  <span className="text-emerald-600">· {HANDLED_LABEL[r.handled_action] ?? 'załatwione'}</span>
+                )}
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
                 {r.status === 'locked' && (
                   <span className="inline-flex items-center gap-1">
@@ -549,6 +617,20 @@ export function EmailInboxCard({
                   {new Date(preview.created_at).toLocaleString('pl-PL', { dateStyle: 'long', timeStyle: 'short' })}
                 </DialogDescription>
               </DialogHeader>
+              {!preview.handled_at ? (
+                <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+                  <span className="font-semibold">Do obróbki.</span> Wybierz, co zrobić: „Dodaj do kosztów” przy dokumencie, „Odpowiedz” nadawcy, „Odrzuć” albo
+                  „Załatwione”.
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  Załatwione: {HANDLED_LABEL[preview.handled_action ?? ''] ?? 'tak'} ({new Date(preview.handled_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })})
+                  <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" disabled={!!acting} onClick={() => act(preview.id, 'reopen')}>
+                    Przywróć do obróbki
+                  </Button>
+                </div>
+              )}
               {(() => {
                 const docs = preview.documents ?? []
                 const savedNames = new Set(docs.map(d => d.original_file_name))
@@ -583,7 +665,26 @@ export function EmailInboxCard({
                                 {summarizing === d.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />} Odczytaj AI
                               </Button>
                             )}
+                            {d.ksef_invoice_id ? (
+                              <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs">
+                                <a href={`/ksef/${d.ksef_invoice_id}?from=invoices`}>W Zakupach – otwórz i opisz</a>
+                              </Button>
+                            ) : d.duplicate_of ? (
+                              <span className="text-xs text-muted-foreground">już jest w aplikacji (dubel)</span>
+                            ) : (
+                              COSTABLE.includes(d.mime_type ?? '') &&
+                              d.document_type !== 'sales_invoice' && (
+                                <Button size="sm" className="h-7 bg-red-600 px-2 text-xs text-white hover:bg-red-700" disabled={!!acting} onClick={() => act(preview.id, 'cost', d.id)}>
+                                  {acting === d.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null} Dodaj do kosztów
+                                </Button>
+                              )
+                            )}
                           </div>
+                          {(d.counterparty || d.amount !== null && d.amount !== undefined) && (
+                            <div className="pl-6 text-xs text-muted-foreground">
+                              Rozpoznano: {[d.counterparty, d.amount !== null && d.amount !== undefined ? pln(d.amount, d.currency) : null].filter(Boolean).join(', ')}
+                            </div>
+                          )}
                           {d.ai_summary && (
                             <p className="rounded bg-muted/40 px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
                               <Sparkles className="mr-1 inline h-3 w-3" />
@@ -639,6 +740,16 @@ export function EmailInboxCard({
                   >
                     <Reply className="mr-1.5 h-4 w-4" /> Odpowiedz
                   </Button>
+                )}
+                {!preview.handled_at && (
+                  <>
+                    <Button variant="outline" disabled={!!acting} onClick={() => act(preview.id, 'rejected')}>
+                      <Ban className="mr-1.5 h-4 w-4" /> Odrzuć
+                    </Button>
+                    <Button variant="outline" disabled={!!acting} onClick={() => act(preview.id, 'done')}>
+                      <Check className="mr-1.5 h-4 w-4" /> Załatwione
+                    </Button>
+                  </>
                 )}
                 <Button variant="ghost" onClick={() => setPreview(null)}>
                   Zamknij
