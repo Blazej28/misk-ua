@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   FileText,
   Upload,
-  MessageSquare,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -501,8 +500,21 @@ export default function ClientDashboard() {
               </p>
             )}
             <Link
+              href="/client/documents"
+              className="group mt-auto flex items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/[0.1]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)] text-white">
+                <FolderOpen className="h-4 w-4" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-semibold text-white">Moje dokumenty</span>
+                <span className="truncate text-xs text-white/60">Wszystkie przesłane pliki</span>
+              </span>
+              <ChevronRight className="ml-auto h-4 w-4 text-white/50 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+            </Link>
+            <Link
               href="/client/documents?upload=1"
-              className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[oklch(0.25_0.08_262)] shadow-[0_8px_20px_-8px_oklch(0_0_0/0.5)] transition-all hover:-translate-y-px hover:bg-white/95"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[oklch(0.25_0.08_262)] shadow-[0_8px_20px_-8px_oklch(0_0_0/0.5)] transition-all hover:-translate-y-px hover:bg-white/95"
             >
               <Upload className="h-4 w-4" />
               Dodaj dokument
@@ -512,29 +524,6 @@ export default function ClientDashboard() {
       </section>
 
       <SetupProgress key={activeCompany.id} companyId={activeCompany.id} />
-
-      {/* Szybkie akcje */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[
-          { href: '/client/documents', icon: FolderOpen, title: 'Moje dokumenty', desc: 'Wszystkie przesłane pliki', tone: 'from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)]' },
-          { href: '/integrations', icon: MessageSquare, title: 'Integracje', desc: 'Połącz bank, KSeF i komunikatory', tone: 'from-[oklch(0.80_0.12_85)] to-[oklch(0.68_0.13_60)]' },
-        ].map(({ href, icon: Icon, title, desc, tone }) => (
-          <Link
-            key={title}
-            href={href}
-            className="group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
-          >
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${tone} text-white shadow-[0_8px_18px_-8px_oklch(0.3_0.08_262/0.6)]`}>
-              <Icon className="h-5 w-5" />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="font-semibold tracking-tight">{title}</span>
-              <span className="truncate text-sm text-muted-foreground">{desc}</span>
-            </span>
-            <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-          </Link>
-        ))}
-      </div>
 
       {view.finance && (
       <>
