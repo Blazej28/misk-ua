@@ -63,9 +63,11 @@ export async function GET(request: NextRequest) {
       .limit(200),
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency')
+      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, origin')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject2')
+      // Wszystkie zakupy (KSeF, zdjęcia, e-mail) jak w Faktury → Zakupy: bez ukrytych i odrzuconych
+      .not('review_status', 'in', '(hidden,rejected)')
       .gte('issue_date', from)
       .lte('issue_date', to)
       .order('issue_date', { ascending: false })
@@ -123,7 +125,7 @@ export async function GET(request: NextRequest) {
   const cash = sumCashReports(cashReports)
   const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
 
-  const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [] }
+  const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [], list: [] }
   const issuedSales = sales.filter(s => s.status === 'issued')
   return NextResponse.json({
     month,
@@ -139,6 +141,8 @@ export async function GET(request: NextRequest) {
           vat: sum([...issuedSales.map(s => s.vat_pln), cash.vat]),
           gross: sum([...issuedSales.map(s => s.gross_pln), cash.gross]),
           recent: sales.slice(0, 3),
+          // Pełna lista miesiąca do rozwinięcia kafelka „Sprzedaż” na pulpicie
+          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, currency: s.currency, source: s.source })),
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,
@@ -149,6 +153,8 @@ export async function GET(request: NextRequest) {
           vat: sum(purchases.map(p => p.vat_pln ?? p.vat_amount)),
           gross: sum(purchases.map(p => p.gross_pln ?? p.gross_amount)),
           recent: purchases.slice(0, 3),
+          // Pełna lista miesiąca do rozwinięcia kafelka „Zakupy” na pulpicie
+          list: purchases.slice(0, 100).map(p => ({ id: p.id, invoice_number: p.invoice_number, issue_date: p.issue_date, seller_name: p.seller_name, net: Number(p.net_pln ?? p.net_amount) || 0, vat: Number(p.vat_pln ?? p.vat_amount) || 0, gross_amount: p.gross_amount, currency: p.currency, origin: p.origin === 'photo' ? 'photo' : 'ksef' })),
         }
       : empty,
   })

@@ -19,6 +19,8 @@ import {
   Shield,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
+  X,
   FolderOpen,
   FileDown,
   Loader2,
@@ -77,6 +79,7 @@ type MonthSummary = {
     recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
     /** Sprzedaż z kasy fiskalnej w tym miesiącu (wliczona w net / vat / gross) */
     cash?: { reports: number; receipts: number; net: number; vat: number; gross: number; toVerify: number }
+    list?: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; net: number; vat: number; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
   }
   purchases: {
     count: number
@@ -84,6 +87,7 @@ type MonthSummary = {
     vat: number
     gross: number
     recent: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; gross_amount: number; currency: string }[]
+    list?: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; net: number; vat: number; gross_amount: number; currency: string; origin: 'ksef' | 'photo' }[]
   }
 }
 
@@ -114,6 +118,10 @@ const pln = (v: number, currency = 'PLN') =>
 const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
 
 const DUE_LABEL: Record<string, string> = { ZUS: 'ZUS', ZUS_SPOLKA: 'ZUS wspólnicy', VAT: 'VAT', CIT: 'CIT', PIT: 'PIT', PIT4: 'PIT-4 (wynagrodzenia)', PPK: 'PPK', FEE: 'Faktura za księgowość', OTHER: 'Inne' }
+// Kafelek liczb miesiąca na pulpicie: klik rozwija listę faktur pod kafelkami
+const TILE = 'rounded-xl bg-white/[0.06] px-4 py-3 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50'
+const TILE_ON = 'bg-white/[0.12] ring-white/30'
+
 const left = (r: TaxRow) => Math.round((Number(r.amount) - Number(r.paid_amount || 0)) * 100) / 100
 
 export default function ClientDashboard() {
@@ -127,6 +135,9 @@ export default function ClientDashboard() {
   const [paying, setPaying] = useState<string | null>(null)
   const [openPaymentModal, setOpenPaymentModal] = useState<TaxGroup | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  // Rozwinięty kafelek liczb miesiąca (Sprzedaż / Zakupy / VAT): lista faktur pod kafelkami
+  const [openTile, setOpenTile] = useState<'sales' | 'purchases' | 'vat' | null>(null)
+  const toggleTile = (t: 'sales' | 'purchases' | 'vat') => setOpenTile(cur => (cur === t ? null : t))
 
   const companyId = activeCompany?.id
   const router = useRouter()
@@ -393,30 +404,30 @@ export default function ClientDashboard() {
             {(view.invoices || view.documents) && (
             <div className={`mt-6 grid max-w-2xl gap-3 ${view.invoices && view.documents ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
               {view.invoices && (
-              <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż</p>
+              <button type="button" aria-expanded={openTile === 'sales'} onClick={() => toggleTile('sales')} className={`${TILE} ${openTile === 'sales' ? TILE_ON : ''}`}>
+                <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'sales' ? 'rotate-180' : ''}`} /></p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
                 <p className="text-xs text-white/55">
                   {data?.sales.count ?? 0} faktur{data?.sales.cash?.reports ? ` + kasa ${pln(data.sales.cash.gross)} brutto` : ' (aplikacja i KSeF)'}
                 </p>
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.sales.gross ?? 0)}</p>
-              </div>
+              </button>
               )}
               {view.documents && (
-              <div className="rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy z KSeF</p>
+              <button type="button" aria-expanded={openTile === 'purchases'} onClick={() => toggleTile('purchases')} className={`${TILE} ${openTile === 'purchases' ? TILE_ON : ''}`}>
+                <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Zakupy <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'purchases' ? 'rotate-180' : ''}`} /></p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.purchases.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
-                <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych</p>
+                <p className="text-xs text-white/55">{data?.purchases.count ?? 0} faktur kosztowych (KSeF, zdjęcia, e-mail)</p>
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.purchases.gross ?? 0)}</p>
-              </div>
+              </button>
               )}
               {view.invoices && view.documents && (() => {
                 const vatOut = data?.sales.vat ?? 0
                 const vatIn = data?.purchases.vat ?? 0
                 const diff = Math.round((vatOut - vatIn) * 100) / 100
                 return (
-                  <div className="col-span-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 sm:col-span-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT (szacunek)</p>
+                  <button type="button" aria-expanded={openTile === 'vat'} onClick={() => toggleTile('vat')} className={`${TILE} col-span-2 sm:col-span-1 ${openTile === 'vat' ? TILE_ON : ''}`}>
+                    <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT (szacunek) <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'vat' ? 'rotate-180' : ''}`} /></p>
                     <p className={`mt-1 text-lg font-bold tabular-nums ${diff > 0 ? 'text-[oklch(0.85_0.15_75)]' : 'text-[oklch(0.82_0.14_160)]'}`}>
                       {pln(Math.abs(diff))}
                     </p>
@@ -425,10 +436,19 @@ export default function ClientDashboard() {
                       <p className="flex justify-between gap-2"><span>należny (sprzedaż)</span><span>{pln(vatOut)}</span></p>
                       <p className="flex justify-between gap-2"><span>naliczony (zakupy)</span><span>{pln(vatIn)}</span></p>
                     </div>
-                  </div>
+                  </button>
                 )
               })()}
             </div>
+            )}
+
+            {openTile && (
+              <MonthTilePanel
+                kind={openTile}
+                month={month}
+                data={data}
+                onClose={() => setOpenTile(null)}
+              />
             )}
           </div>
 
@@ -697,11 +717,11 @@ export default function ClientDashboard() {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <CardTitle className="text-lg">Zakupy z KSeF</CardTitle>
-                <CardDescription>Faktury kosztowe: {monthLabelLower(month)}</CardDescription>
+                <CardTitle className="text-lg">Zakupy</CardTitle>
+                <CardDescription>Faktury kosztowe (KSeF, zdjęcia, e-mail): {monthLabelLower(month)}</CardDescription>
               </div>
               <Button variant="outline" size="sm" asChild>
-                <Link href="/invoices">
+                <Link href={`/invoices?tab=purchases&m=${month}`}>
                   Wszystkie
                   <ArrowRight className="ml-1 h-4 w-4" />
                 </Link>
@@ -710,7 +730,7 @@ export default function ClientDashboard() {
           </CardHeader>
           <CardContent className="space-y-3">
             {(data?.purchases.recent ?? []).map(inv => (
-              <div key={inv.id} className="flex items-center justify-between rounded-xl border bg-card p-3">
+              <Link key={inv.id} href={`/ksef/${inv.id}?from=invoices`} className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-500/10">
                     <FileDown className="h-4 w-4 text-emerald-600" />
@@ -721,7 +741,7 @@ export default function ClientDashboard() {
                   </div>
                 </div>
                 <p className="shrink-0 text-sm font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'PLN')}</p>
-              </div>
+              </Link>
             ))}
             {(data?.purchases.recent ?? []).length === 0 && (
               <div className="py-6 text-center text-muted-foreground">
@@ -843,6 +863,87 @@ export default function ClientDashboard() {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+/** Lista faktur pod kafelkiem „Sprzedaż” / „Zakupy” / „VAT (szacunek)” na pulpicie. */
+function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases' | 'vat'; month: string; data: MonthSummary | null; onClose: () => void }) {
+  const sales = data?.sales.list ?? []
+  const purchases = data?.purchases.list ?? []
+  const title = kind === 'sales' ? 'Faktury sprzedaży' : kind === 'purchases' ? 'Faktury zakupowe' : 'Zestawienie VAT'
+  const more =
+    kind === 'sales'
+      ? { href: '/invoices?tab=sales', label: 'Wszystkie w Faktury → Sprzedaż' }
+      : kind === 'purchases'
+        ? { href: `/invoices?tab=purchases&m=${month}`, label: 'Wszystkie w Faktury → Zakupy' }
+        : { href: '/invoices/vat', label: 'Rejestr VAT i JPK' }
+
+  const saleRow = (inv: (typeof sales)[number], showVat: boolean) => (
+    <li key={`s-${inv.source}-${inv.id}`}>
+      <Link
+        href={inv.source === 'ksef' ? `/ksef/${inv.id}` : `/invoices/sales/${inv.id}`}
+        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-white/[0.08]"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-white/90">{inv.buyer_name ?? '-'}</span>
+          <span className="block truncate text-xs text-white/50">{inv.number ?? 'Szkic'} · {plDate(inv.issue_date)}{inv.source === 'ksef' ? ' · KSeF' : ''}</span>
+        </span>
+        <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
+          {showVat ? pln(inv.vat) : pln(inv.gross_total, inv.currency || 'PLN')}
+          {showVat && <span className="block text-[11px] font-normal text-white/45">VAT należny</span>}
+        </span>
+      </Link>
+    </li>
+  )
+  const purchaseRow = (inv: (typeof purchases)[number], showVat: boolean) => (
+    <li key={`p-${inv.id}`}>
+      <Link
+        href={`/ksef/${inv.id}?from=invoices`}
+        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-white/[0.08]"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-white/90">{inv.seller_name ?? '-'}</span>
+          <span className="block truncate text-xs text-white/50">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)} · {inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</span>
+        </span>
+        <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
+          {showVat ? pln(inv.vat) : pln(inv.gross_amount, inv.currency || 'PLN')}
+          {showVat && <span className="block text-[11px] font-normal text-white/45">VAT naliczony</span>}
+        </span>
+      </Link>
+    </li>
+  )
+  const empty = (text: string) => <p className="px-2.5 py-3 text-sm text-white/50">{text}</p>
+
+  return (
+    <div className="mt-3 max-w-2xl rounded-xl bg-white/[0.06] p-3 ring-1 ring-white/15">
+      <div className="mb-1 flex items-center justify-between gap-2 px-1">
+        <p className="text-sm font-semibold text-white/90">{title}: {monthLabelLower(month)}</p>
+        <button type="button" onClick={onClose} className="rounded-md p-1 text-white/55 hover:bg-white/10 hover:text-white" aria-label="Zwiń listę">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="max-h-80 overflow-y-auto">
+        {kind === 'sales' && (sales.length ? <ul>{sales.map(i => saleRow(i, false))}</ul> : empty('Brak faktur sprzedaży w tym miesiącu'))}
+        {kind === 'purchases' && (purchases.length ? <ul>{purchases.map(i => purchaseRow(i, false))}</ul> : empty('Brak faktur zakupowych w tym miesiącu'))}
+        {kind === 'vat' && (
+          <>
+            <p className="px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">VAT należny (sprzedaż)</p>
+            {sales.length ? <ul>{sales.filter(i => i.status === 'issued').map(i => saleRow(i, true))}</ul> : empty('Brak faktur sprzedaży')}
+            {data?.sales.cash?.reports ? (
+              <p className="flex justify-between gap-3 px-2.5 py-2 text-sm text-white/80"><span>Kasa fiskalna ({data.sales.cash.reports} rap.)</span><span className="font-semibold tabular-nums">{pln(data.sales.cash.vat)}</span></p>
+            ) : null}
+            <p className="mt-2 px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">VAT naliczony (zakupy)</p>
+            {purchases.length ? <ul>{purchases.map(i => purchaseRow(i, true))}</ul> : empty('Brak faktur zakupowych')}
+          </>
+        )}
+      </div>
+      <div className="mt-2 flex justify-end border-t border-white/10 px-1 pt-2">
+        <Link href={more.href} className="inline-flex items-center gap-1 text-sm font-medium text-white/80 hover:text-white hover:underline">
+          {more.label}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
     </div>
   )
 }
