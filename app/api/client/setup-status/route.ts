@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { computeSetupSteps, type SetupFacts } from '@/lib/client/setup-steps'
+import { inboxAddress } from '@/lib/email/inbound-core'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +36,7 @@ export async function GET(request: NextRequest) {
     companyComplete: !!(c.nip && (c.street || c.address) && c.city && c.postal_code && c.tax_form),
     bankAccount: (accounts.data ?? []).some((a: { status?: string | null }) => a.status !== 'rejected'),
     emailInbox: !!c.invoice_inbox_token,
+    emailAddress: c.invoice_inbox_token ? inboxAddress(String(c.invoice_inbox_token)) : null,
   }
   return NextResponse.json(computeSetupSteps(facts, companyId!))
 }

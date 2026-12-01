@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +21,20 @@ export default function SettingsPage() {
   const canInvoices = isClient && !!activeCompany && !!access?.view.invoices
   // Adres e-mail firmy do dokumentów: dla osób z dostępem do dokumentów w wybranej firmie
   const canDocuments = isClient && !!activeCompany && !!access?.view.documents
+  // Rzeczywisty adres wybranej firmy (np. fachowcy@dokumenty.mojasuperksiegowa.pl) w opisie kafelka
+  const [inboxAddress, setInboxAddress] = useState<string | null>(null)
+  useEffect(() => {
+    setInboxAddress(null)
+    if (!canDocuments || !activeCompany) return
+    let off = false
+    fetch(`/api/documents/email-inbox?companyId=${encodeURIComponent(activeCompany.id)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => !off && setInboxAddress(j?.address ?? null))
+      .catch(() => undefined)
+    return () => {
+      off = true
+    }
+  }, [canDocuments, activeCompany?.id])
   
   const settingsCards: { id: string; title: string; description: string; icon: typeof Building2; href: string; badge?: string }[] = [
     {
@@ -51,7 +66,9 @@ export default function SettingsPage() {
           {
             id: 'email',
             title: 'Adres e-mail firmy',
-            description: 'Adres do dokumentów (nazwa@dokumenty.mojasuperksiegowa.pl): jak go używać i jak go zmienić',
+            description: inboxAddress
+              ? `Twój adres do dokumentów: ${inboxAddress}. Jak go używać i jak go zmienić.`
+              : 'Adres firmy do dokumentów: jak go używać i jak go zmienić',
             icon: Mail,
             href: '/settings/email',
             badge: activeCompany?.name,

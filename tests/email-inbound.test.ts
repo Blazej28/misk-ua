@@ -39,6 +39,13 @@ describe('faktury z maila – adres firmy', () => {
     expect(companySlug('ADBAL spółka z o.o.')).toBe('adbal')
     expect(companySlug('Przedsiębiorstwo Usługowo Handlowe Kowalski')).toBe('przedsiebiorstwo')
     expect(companySlug('!!!')).toBe('')
+    expect(companySlug('FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ')).toBe('fachowcy')
+    expect(companySlug('Dopieszczanie Wnętrz')).toBe('dopieszczanie-wnetrz')
+    expect(companySlug('Dopieszczanie Wnętrz Sp. z o.o.')).toBe('dopieszczanie-wnetrz')
+    expect(companySlug('BUDREX SPÓŁKA AKCYJNA')).toBe('budrex')
+    expect(companySlug('P.H.U. „ALFA” Jan Kowalski')).toBe('alfa')
+    expect(companySlug('PPHU Beta Jan Nowak')).toBe('beta')
+    expect(companySlug('Kowalski i Wspólnicy spółka jawna')).toBe('kowalski')
   })
   it('własny adres: zasady i zarezerwowane nazwy', () => {
     expect(validateCustomLocal(' Fachowcy ')).toEqual({ local: 'fachowcy' })

@@ -1,14 +1,17 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 
-/** Ustawienia → „Adres e-mail firmy”: adres firmy do dokumentów (<nazwa>@dokumenty.mojasuperksiegowa.pl), zmiana adresu i krótka instrukcja. */
+/** Ustawienia → „Adres e-mail firmy”: adres firmy do dokumentów (np. fachowcy@dokumenty.mojasuperksiegowa.pl), zmiana adresu i krótka instrukcja. */
 export default function CompanyEmailSettingsPage() {
   const { activeCompany } = useApp()
+  const [address, setAddress] = useState<string | null>(null)
+  const addr = address ?? 'adres firmy'
 
   return (
     <div className="flex-1 space-y-6 p-6">
@@ -21,7 +24,7 @@ export default function CompanyEmailSettingsPage() {
       </div>
 
       {activeCompany ? (
-        <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" manageBlocked />
+        <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" manageBlocked onAddress={setAddress} />
       ) : (
         <p className="text-sm text-muted-foreground">Wybierz firmę, żeby zobaczyć jej adres.</p>
       )}
@@ -33,8 +36,8 @@ export default function CompanyEmailSettingsPage() {
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <p>
-            <strong>1. Wysyłanie.</strong> Ze swojej zwykłej poczty (Gmail, Outlook, telefon) prześlij dalej maila z dokumentem na adres firmy albo podaj
-            ten adres kontrahentom, np. jako adres do faktur.
+            <strong>1. Wysyłanie.</strong> Ze swojej zwykłej poczty (Gmail, Outlook, telefon) prześlij dalej maila z dokumentem na{' '}
+            <span className="font-mono">{addr}</span> albo podaj ten adres kontrahentom, np. jako adres do faktur.
           </p>
           <p>
             <strong>2. Gdzie to znajdę.</strong> Załączniki PDF i zdjęcia pojawiają się w „Moich dokumentach” (źródło: e-mail). Faktury spoza KSeF po

@@ -34,11 +34,14 @@ export function EmailInboxCard({
   companyId,
   className = 'mb-4',
   manageBlocked = false,
+  onAddress,
 }: {
   companyId: string
   className?: string
   /** Ustawienia → „Adres e-mail firmy”: lista zablokowanych i pole do blokowania widoczne zawsze (gdzie indziej tylko, gdy ktoś jest zablokowany). */
   manageBlocked?: boolean
+  /** Wywoływane z aktualnym adresem (po wczytaniu i po każdej zmianie), np. do instrukcji obok kafelka */
+  onAddress?: (address: string) => void
 }) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
@@ -70,6 +73,10 @@ export function EmailInboxCard({
       })
       .catch(() => undefined)
   }, [companyId])
+
+  useEffect(() => {
+    if (address) onAddress?.(address)
+  }, [address, onAddress])
 
   if (!address) return null
 

@@ -33,25 +33,38 @@ function randomPart(len: number): string {
   return out
 }
 
-/** Nazwa firmy jako fragment adresu: „FACHOWCY Sp. z o.o.” → „fachowcy”, „Łódzka Stal” → „lodzka-stal”. */
+/** Słowa formy prawnej, pomijane w adresie („spółka z ograniczoną odpowiedzialnością”, „spółka akcyjna” itd.). */
+const LEGAL_WORDS = new Set([
+  'sp', 'spolka', 'spolki', 'z', 'o', 'oo', 'ograniczona', 'odpowiedzialnoscia', 'akcyjna', 'komandytowa', 'komandytowo', 'jawna',
+  'cywilna', 'partnerska', 'prosta', 'sa', 'sc', 'sk', 'ska', 'spj', 'spk', 'ltd', 'gmbh', 'w', 'likwidacji', 'upadlosci',
+])
+/** Skróty rodzaju działalności przed właściwą nazwą („P.H.U. ALFA”, „PPHU Beta”). */
+const TRADE_PREFIXES = new Set(['phu', 'pphu', 'fhu', 'ppuh', 'puh', 'fpuh', 'pw', 'zuh', 'phup', 'pu', 'ph', 'fh', 'firma', 'fpu', 'pphup'])
+
+/**
+ * Nazwa firmy jako fragment adresu: pierwszy człon bez formy prawnej („FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ” → „fachowcy”),
+ * a nazwa dwuczłonowa w całości („Dopieszczanie Wnętrz” → „dopieszczanie-wnetrz”). Nazwa w cudzysłowie ma pierwszeństwo
+ * („P.H.U. „ALFA” Jan Kowalski” → „alfa”), skróty typu PHU są pomijane.
+ */
 export function companySlug(name: string | null | undefined): string {
-  const words = String(name ?? '')
+  let text = String(name ?? '')
+  const quoted = /["„“”«»']([^"„“”«»']{2,})["„“”«»']/.exec(text)
+  if (quoted) text = quoted[1]
+  const words = text
     .toLowerCase()
     .replace(/ł/g, 'l')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\b(sp|spolka|z|o\.?o|s\.?a|s\.?c|s\.?k|s\.?k\.?a|sp\.?j|ltd|gmbh)\b\.?/g, ' ')
+    .replace(/\b(o\.\s?o|s\.\s?a|s\.\s?c|s\.\s?k\.?\s?a|s\.\s?k|sp\.\s?j|sp\.\s?k)\b\.?/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(/\s+/)
-    .filter(Boolean)
-  let slug = ''
-  for (const w of words) {
-    const next = slug ? `${slug}-${w}` : w
-    if (next.length > 20) break
-    slug = next
-  }
-  return slug || words[0]?.slice(0, 20) || ''
+    .filter(w => w && !LEGAL_WORDS.has(w))
+  while (words.length > 1 && TRADE_PREFIXES.has(words[0])) words.shift()
+  if (!words.length) return ''
+  const two = words.join('-')
+  if (words.length <= 2 && two.length <= 30) return two
+  return words[0].slice(0, 30)
 }
 
 /** Adres domyślny: „nazwa-firmy-xxxxxx” (6 losowych znaków – nie do zgadnięcia), bez nazwy samo „xxxxxxxxxx”. */

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { inboxAddress } from '@/lib/email/inbound-core'
 import { countUnread } from '@/lib/messages/counts'
 import { escapeData, type SiSection } from '@/lib/si-msk/scope'
 import { todayInPoland } from '@/lib/insurance/reminders'
@@ -70,12 +71,16 @@ export async function buildCompanyData(
   sections: SiSection[],
   now = new Date(),
 ): Promise<{ companyName: string; block: string; missing: string[] }> {
-  const { data: company } = await supabase.from('companies').select('name, nip, tax_form, legal_form, vat_payer, accounting_records').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('name, nip, tax_form, legal_form, vat_payer, accounting_records, invoice_inbox_token').eq('id', companyId).maybeSingle()
   const companyName = (company?.name as string) || 'Firma'
   const today = todayInPoland(now)
   const monthStart = today.slice(0, 8) + '01'
   const yearAgo = `${Number(today.slice(0, 4)) - 1}-01-01`
   const lines: string[] = [`Firma: ${escapeData(companyName)}${company?.nip ? `, NIP ${escapeData(company.nip)}` : ''}`]
+  if (company?.invoice_inbox_token) {
+    // Adres e-mail firmy do dokumentów – w odpowiedziach podawaj ten, a nie przykładowy z opisu aplikacji
+    lines.push(`Adres e-mail firmy do dokumentów: ${escapeData(inboxAddress(String(company.invoice_inbox_token)))}`)
+  }
 
   const missing: string[] = []
   const safe = async (title: string, fn: () => Promise<string[]>) => {

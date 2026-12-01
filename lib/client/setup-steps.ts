@@ -7,6 +7,8 @@ export interface SetupFacts {
   companyComplete: boolean
   bankAccount: boolean
   emailInbox: boolean
+  /** Adres firmy do dokumentów, gdy już nadany (pokazywany w podpowiedzi) */
+  emailAddress?: string | null
 }
 
 export interface SetupStep {
@@ -57,7 +59,9 @@ export function computeSetupSteps(f: SetupFacts, companyId: string): SetupStatus
     {
       id: 'email',
       label: 'Adres e-mail do dokumentów',
-      hint: 'Własny adres firmy (nazwa@dokumenty.mojasuperksiegowa.pl), na który przekażesz faktury i inne dokumenty z maila. Trafią prosto do aplikacji.',
+      hint: f.emailAddress
+        ? `Adres Twojej firmy: ${f.emailAddress}. Przekaż na niego faktury i inne dokumenty z maila, trafią prosto do aplikacji.`
+        : 'Własny adres firmy w domenie dokumenty.mojasuperksiegowa.pl, na który przekażesz faktury i inne dokumenty z maila. Trafią prosto do aplikacji.',
       done: f.emailInbox,
       href: '/settings/email',
       action: 'Pokaż adres',
