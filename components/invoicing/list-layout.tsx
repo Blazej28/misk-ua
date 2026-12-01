@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /**
  * Wyróżniona górna część listy (tytuł, przyciski, miesiące, statystyki) — spokojniejsza,
@@ -39,8 +40,7 @@ export function ListHeader({
         )}
         <div className="min-w-0">
           {eyebrow && <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{eyebrow}</p>}
-          <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-          <p className="text-muted-foreground">{subtitle}</p>
+          <h1 className="text-3xl font-bold tracking-tight">{title} <InfoTip icon="help" label="Co tu widać?">{subtitle}</InfoTip></h1>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 sm:justify-end">{actions}</div>

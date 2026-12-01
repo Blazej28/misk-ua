@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Doc {
   id: string
@@ -115,8 +116,7 @@ export default function HrDocumentsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Dokumenty kadrowe</h1>
-          <p className="text-muted-foreground">Wszystkie dokumenty z kartotek pracowników. Program rozpoznaje pismo i podpowiada, co z nim zrobić.</p>
+          <h1 className="text-3xl font-bold">Dokumenty kadrowe <InfoTip icon="help" label="Co tu widać?">Wszystkie dokumenty z kartotek pracowników. Program rozpoznaje pismo i podpowiada, co z nim zrobić.</InfoTip></h1>
         </div>
         <Button onClick={() => setBulk(true)} disabled={!companyId}>
           <Files className="mr-2 h-4 w-4" /> Dodaj dokumenty

@@ -48,6 +48,7 @@ import { CHEATSHEET, CHEAT_TOPICS, type CheatTopic } from '@/lib/hr/legalization
 import { addDays, assess, legalStatus, legalText, needsLegalization, shortStay, staysFor, type Verdict } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import type { Worker } from '@/lib/hr/attendance/types'
+import { InfoTip } from '@/components/personal/info-tip'
 
 const plDate = (d: string) => d.split('-').reverse().join('.')
 const QUICK = ['UA', 'BY', 'MD', 'AM', 'GE', 'CO', 'IN', 'PH', 'UZ', 'DE']
@@ -75,10 +76,7 @@ function LegalizationInner() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Legalizacja pobytu i pracy cudzoziemców</h1>
-          <p className="mt-1 text-muted-foreground">
-            Wybierz obywatelstwo i sytuację, a przewodnik pokaże podstawę zatrudnienia, procedurę, dokumenty, terminy i pułapki.
-          </p>
+          <h1 className="text-3xl font-bold">Legalizacja pobytu i pracy cudzoziemców <InfoTip icon="help" label="Co tu widać?">Wybierz obywatelstwo i sytuację, a przewodnik pokaże podstawę zatrudnienia, procedurę, dokumenty, terminy i pułapki.</InfoTip></h1>
         </div>
         <Badge variant="outline" className="whitespace-nowrap text-sm" title={LEGAL_STATE.note}>
           Stan prawny na {plDate(LEGAL_STATE.date)} r.

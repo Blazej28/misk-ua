@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useApp } from '@/lib/context'
 import Link from 'next/link'
+import { InfoTip } from '@/components/personal/info-tip'
 
 export default function ClientHelpPage() {
   const { activeCompany } = useApp()
@@ -59,10 +60,7 @@ export default function ClientHelpPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <MessageCircle className="h-6 w-6 text-primary" />
             Asystent AI
-          </h1>
-          <p className="text-muted-foreground">
-            Zapytaj o podatki, dokumenty, faktury i terminy
-          </p>
+           <InfoTip icon="help" label="Co tu widać?">Zapytaj o podatki, dokumenty, faktury i terminy</InfoTip></h1>
         </div>
       </div>
       

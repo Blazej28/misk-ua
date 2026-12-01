@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { useApp } from '@/lib/context'
 import { currentMonth, monthLabel, shiftMonth } from '@/lib/months'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface UsageCounts {
   sales_invoices: number
@@ -75,8 +76,7 @@ export default function UsagePage() {
         </Link>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
           <BarChart3 className="h-6 w-6 text-primary" /> Zużycie
-        </h1>
-        <p className="mt-2 text-muted-foreground">Ile {activeCompany?.name ?? 'firma'} wykorzystała w wybranym miesiącu.</p>
+         <InfoTip icon="help" label="Co tu widać?">Ile firma wykorzystała w wybranym miesiącu.</InfoTip></h1>
       </div>
 
       <Card>

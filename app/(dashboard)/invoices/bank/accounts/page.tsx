@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/components/invoicing/api'
 import { AccountMoney } from '@/components/bank/account-money'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Stats {
   count: number
@@ -201,10 +202,7 @@ function BankAccounts() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-semibold">Rachunki firmy</h1>
-          <p className="text-sm text-muted-foreground">
-            Rachunek z nowego wyciągu dodaje się sam. Nadaj rachunkom nazwy robocze i wskaż, który jest główny, dodatkowy, a który jest rachunkiem VAT. Przelewy między nimi (także w różnych bankach) nie są przychodem ani kosztem.
-          </p>
+          <h1 className="text-2xl font-semibold">Rachunki firmy <InfoTip icon="help" label="Co tu widać?">Rachunek z nowego wyciągu dodaje się sam. Nadaj rachunkom nazwy robocze i wskaż, który jest główny, dodatkowy, a który jest rachunkiem VAT. Przelewy między nimi (także w różnych bankach) nie są przychodem ani kosztem.</InfoTip></h1>
         </div>
       </div>
 

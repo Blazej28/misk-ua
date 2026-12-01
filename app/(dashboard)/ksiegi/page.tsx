@@ -17,6 +17,7 @@ import { ZUS_VARIANT_LABELS } from '@/lib/settlement/zus'
 import { RYCZALT_RATES } from '@/lib/pit/params'
 import type { KpirRow, KpirMonthSum, PitSettingsRow, KpirSource } from '@/lib/kpir/book'
 import type { PitYearView } from '@/lib/kpir/settlement'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface BookData {
   year: number
@@ -165,10 +166,7 @@ export default function BooksPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <BookOpen className="h-6 w-6 text-primary" /> {ryczalt ? 'Ewidencja przychodów' : 'Księga przychodów i rozchodów'}
-          </h1>
-          <p className="text-muted-foreground">
-            {activeCompany.name}: zapisy z faktur, KSeF, dokumentów i płac, zaliczki PIT narastająco, plik JPK.
-          </p>
+           <InfoTip icon="help" label="Co tu widać?">Zapisy z faktur, KSeF, dokumentów i płac, zaliczki PIT narastająco, plik JPK.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">

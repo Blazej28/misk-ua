@@ -16,6 +16,7 @@ import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dial
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -159,8 +160,7 @@ export default function SiMskPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Sparkles className="h-6 w-6 text-primary" />
             MiSKA
-          </h1>
-          <p className="text-muted-foreground">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</p>
+           <InfoTip icon="help" label="Co tu widać?">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</InfoTip></h1>
         </div>
         {messages.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setMessages([])}>

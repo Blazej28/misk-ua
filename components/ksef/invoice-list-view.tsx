@@ -44,6 +44,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface PaginationData {
   page: number
@@ -620,8 +621,7 @@ export function InvoiceListView({
         ) : (
           <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
             <div>
-              <h1 className="text-3xl font-bold">{title}</h1>
-              <p className="text-muted-foreground">{subtitle}</p>
+              <h1 className="text-3xl font-bold">{title} <InfoTip icon="help" label="Co tu widać?">{subtitle}</InfoTip></h1>
             </div>
             <div className="flex gap-2 w-full md:w-auto">
               <Button onClick={() => setImportModalOpen(true)}>

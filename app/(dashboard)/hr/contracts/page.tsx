@@ -25,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
 import { ContractGenerator } from '@/components/hr/contract-generator'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface ContractFile {
   id: string
@@ -121,8 +122,7 @@ export default function ContractsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Umowy</h1>
-          <p className="text-muted-foreground">Umowy z kartoteki z plikami i stanem podpisu, oraz umowy o pracę</p>
+          <h1 className="text-3xl font-bold">Umowy <InfoTip icon="help" label="Co tu widać?">Umowy z kartoteki z plikami i stanem podpisu, oraz umowy o pracę</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setGenerate('')} disabled={!companyId}>

@@ -223,9 +223,6 @@ export default function MissingDocumentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Lista braków</h1>
-          <p className="text-muted-foreground">
-            Brakujące dokumenty firmy {activeCompany.name}
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <Select value={selectedMonth} onValueChange={setSelectedMonth}>

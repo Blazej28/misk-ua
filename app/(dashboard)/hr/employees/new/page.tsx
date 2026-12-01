@@ -47,7 +47,6 @@ export default function NewEmployeePage() {
         </Link>
         <div>
           <h1 className="text-3xl font-bold">Nowy pracownik</h1>
-          <p className="text-muted-foreground">Dodaj osobę do bazy pracowników firmy</p>
         </div>
       </div>
       <EmployeeForm

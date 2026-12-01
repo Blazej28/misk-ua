@@ -158,7 +158,6 @@ export default function ClientInsurancePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Moje polisy ubezpieczeniowe</h1>
-          <p className="text-muted-foreground mt-1">Zarządzaj swoimi polisami ubezpieczeniowymi</p>
         </div>
         <Button onClick={() => setIsAddOpen(true)} className="bg-blue-600 hover:bg-blue-700">
           <Plus className="h-4 w-4 mr-2" />

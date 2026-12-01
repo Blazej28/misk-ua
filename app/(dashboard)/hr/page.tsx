@@ -63,7 +63,6 @@ export default function HRDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-4xl font-bold">HR i Kadry</h1>
-          <p className="text-muted-foreground mt-2">Zarządzaj pracownikami, umowami i wymaganiami HR</p>
         </div>
         <Link href="/hr/attendance?tab=workers&add=1">
           <Button>

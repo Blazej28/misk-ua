@@ -14,6 +14,7 @@ import { api } from '@/components/invoicing/api'
 import { currentMonth, monthLabelLower, recentMonths, shiftMonth } from '@/lib/months'
 import { BOARD_COLUMNS, MARK_STATES, STATE_LABEL, isDone, type BoardKind, type CellState } from '@/lib/office/core'
 import { ClientSettingsDialog, type OfficeSettings, type StaffMember } from '@/components/office/client-settings-dialog'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Cell {
   state: CellState
@@ -153,8 +154,7 @@ export default function ClientStatusBoardPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <LayoutGrid className="h-6 w-6" />
             Tablica statusów klientów
-          </h1>
-          <p className="text-muted-foreground">Za {monthLabelLower(month)}: ZUS, podatek dochodowy, VAT, UPO, zeznanie roczne i komplet dokumentów każdego klienta</p>
+           <InfoTip icon="help" label="Co tu widać?">Za {monthLabelLower(month)}: ZUS, podatek dochodowy, VAT, UPO, zeznanie roczne i komplet dokumentów każdego klienta</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Select value={month} onValueChange={setMonth}>

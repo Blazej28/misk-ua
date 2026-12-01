@@ -142,9 +142,6 @@ export default function IntegrationsPage() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Integracje</h1>
-        <p className="text-muted-foreground">
-          Zarzadzaj polaczeniami z zewnetrznymi systemami dla firmy {activeCompany.name}
-        </p>
       </div>
 
       {/* Integrations Grid */}

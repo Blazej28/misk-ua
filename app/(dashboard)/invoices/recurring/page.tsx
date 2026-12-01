@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PricingForm } from '@/components/billing/pricing-form'
 import { UsagePicker, USAGE_OPTIONS } from '@/components/billing/usage-picker'
 import { useCompanyFromQuery } from '@/lib/use-company-from-query'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Schedule {
   id: string
@@ -127,10 +128,7 @@ function RecurringInvoices() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-bold">Faktury cykliczne</h1>
-          <p className="text-sm text-muted-foreground">
-            Nowy harmonogram ustawisz przyciskiem „Cyklicznie” na wystawionej fakturze. Faktury powstają codziennie rano.
-          </p>
+          <h1 className="text-2xl font-bold">Faktury cykliczne <InfoTip icon="help" label="Co tu widać?">Nowy harmonogram ustawisz przyciskiem „Cyklicznie” na wystawionej fakturze. Faktury powstają codziennie rano.</InfoTip></h1>
         </div>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => setShowPricing(v => !v)}>
           <Coins className="mr-2 h-4 w-4" /> Cennik zużycia

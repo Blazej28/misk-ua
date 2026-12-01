@@ -103,9 +103,6 @@ export default function MonthlySettlementPage() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Rozliczenie miesiąca
           </h1>
-          <p className="text-muted-foreground">
-            Szczegółowy przegląd okresu rozliczeniowego
-          </p>
         </div>
         
         <div className="flex items-center gap-3">

@@ -40,7 +40,6 @@ export default function DeadlinesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Terminy i alerty</h1>
-        <p className="text-muted-foreground">Ważne daty i przypomnienia</p>
       </div>
 
       <Card>

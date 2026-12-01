@@ -19,6 +19,7 @@ import type { Product } from '@/lib/types'
 import { PRODUCT_TYPE_LABELS } from '@/lib/types'
 import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/utils'
+import { InfoTip } from '@/components/personal/info-tip'
 
 export default function ProductsPage() {
   const { activeCompany, currentUser } = useApp()
@@ -135,14 +136,11 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Towary magazynowe
-          </h1>
-          <p className="text-muted-foreground">
-            Towary, których stany liczy Magazyn ({activeCompany.name}). Usługi i ceny do ofert i faktur są w{' '}
+           <InfoTip icon="help" label="Co tu widać?">Towary, których stany liczy Magazyn. Usługi i ceny do ofert i faktur są w{' '}
             <Link href="/invoices/price-list" className="text-primary hover:underline">
               Cenniku usług i produktów
             </Link>
-            .
-          </p>
+            .</InfoTip></h1>
         </div>
         <Button onClick={() => {
           resetForm()

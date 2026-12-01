@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { enablePush, pushOptedOut, pushState, turnOffPush, type PushState } from '@/lib/push/client'
 import { playNotificationSound, setSoundEnabled, soundEnabled } from '@/lib/notification-sound'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /**
  * Ustawienia › Powiadomienia: dymki o nowych wiadomościach i licznik na ikonie aplikacji.
@@ -70,8 +71,7 @@ export default function NotificationSettingsPage() {
         </Link>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
           <BellRing className="h-6 w-6 text-primary" /> Powiadomienia
-        </h1>
-        <p className="mt-2 text-muted-foreground">Twoje osobiste ustawienie, osobno na każdym komputerze i telefonie.</p>
+         <InfoTip icon="help" label="Co tu widać?">Twoje osobiste ustawienie, osobno na każdym komputerze i telefonie.</InfoTip></h1>
       </div>
 
       <section id="wiadomosci" className="scroll-mt-20 space-y-3">

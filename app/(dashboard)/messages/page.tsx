@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { refreshUnreadMessages } from '@/lib/messages/unread-store'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /** Co ile sekund odświeżamy listę i otwartą rozmowę (gdy karta jest widoczna). */
 const LIVE_REFRESH_MS = 10_000
@@ -245,10 +246,7 @@ export default function MessagesPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Mail className="h-6 w-6" />
             Wiadomości
-          </h1>
-          <p className="text-muted-foreground">
-            Wiadomości i pliki między osobami z firmy {activeCompany.name}, także z księgową. Widzą je tylko uczestnicy rozmowy.
-          </p>
+           <InfoTip icon="help" label="Co tu widać?">Wiadomości i pliki między osobami z firmy, także z księgową. Widzą je tylko uczestnicy rozmowy.</InfoTip></h1>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => (selected ? loadDetail(selected) : loadThreads())}>

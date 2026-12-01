@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /** Te same formaty, które przyjmuje /api/documents/upload i odczyt AI faktur. */
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
@@ -134,8 +135,7 @@ export default function AddCostPage() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Dodaj fakturę kosztową</h1>
-          <p className="text-sm text-muted-foreground">Faktura spoza KSeF: PDF, skan albo zdjęcie</p>
+          <h1 className="text-2xl font-bold sm:text-3xl">Dodaj fakturę kosztową <InfoTip icon="help" label="Co tu widać?">Faktura spoza KSeF: PDF, skan albo zdjęcie</InfoTip></h1>
         </div>
       </div>
 

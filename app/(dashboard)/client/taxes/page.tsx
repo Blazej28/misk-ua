@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate } from '@/lib/utils'
 import { TAX_AUTHORITY_LABEL, type TaxAuthority } from '@/lib/taxes/classify'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface TaxDoc {
   id: string
@@ -136,10 +137,7 @@ export default function ClientTaxesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Podatki i ZUS</h1>
-        <p className="text-muted-foreground">
-          Dokumenty i płatności dotyczące ZUS oraz urzędów firmy {activeCompany.name}. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów bankowych.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight">Podatki i ZUS <InfoTip icon="help" label="Co tu widać?">Dokumenty i płatności dotyczące ZUS oraz urzędów firmy. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów bankowych.</InfoTip></h1>
       </div>
 
       {canFinance && (

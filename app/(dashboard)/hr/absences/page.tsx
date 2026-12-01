@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Plus, Calendar } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import Link from 'next/link'
+import { InfoTip } from '@/components/personal/info-tip'
 
 export default function AbsencesPage() {
   const { activeCompany } = useApp()
@@ -51,8 +52,7 @@ export default function AbsencesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Nieobecności</h1>
-          <p className="text-muted-foreground">Urlopy, choroby, urlopy macierzyńskie</p>
+          <h1 className="text-3xl font-bold">Nieobecności <InfoTip icon="help" label="Co tu widać?">Urlopy, choroby, urlopy macierzyńskie</InfoTip></h1>
         </div>
         <Link href="/hr/absences/new">
           <Button>

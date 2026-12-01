@@ -93,6 +93,7 @@ import {
   type CompanyTaxForm,
   type LegalForm,
 } from '@/lib/tax-forms'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /** Ustawia rozpoznaną formę prawną, gdy jeszcze jej nie ma, i zeruje formę opodatkowania, jeśli do niej nie pasuje. */
 interface CompanyWithRole extends Company {
@@ -1400,10 +1401,7 @@ export default function CompaniesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{viewMode === 'accountant' ? 'Moi klienci' : 'Moje firmy'}</h1>
-          <p className="text-muted-foreground">
-            {viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{viewMode === 'accountant' ? 'Moi klienci' : 'Moje firmy'} <InfoTip icon="help" label="Co tu widać?">{viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {viewMode === 'accountant' && (

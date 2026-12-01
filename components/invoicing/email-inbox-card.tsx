@@ -52,6 +52,7 @@ export function EmailInboxCard({
   allowChange = false,
   onAddress,
   openEmailId,
+  hideAddress = false,
 }: {
   companyId: string
   className?: string
@@ -63,6 +64,8 @@ export function EmailInboxCard({
   onAddress?: (address: string) => void
   /** Otwiera od razu „Podgląd” tego maila (np. po kliknięciu powiadomienia w dzwonku: ?email=…) */
   openEmailId?: string | null
+  /** Bez nagłówka i adresu – sama lista „Ostatnie maile” (Moje dokumenty; adres jest w Ustawieniach, poda go też MiSKA) */
+  hideAddress?: boolean
 }) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
@@ -253,7 +256,8 @@ export function EmailInboxCard({
   }
 
   return (
-    <div className={`rounded-lg border bg-card p-4 ${className}`}>
+    <div className={`rounded-lg border bg-card ${hideAddress ? `px-4 py-2 ${recent.length === 0 ? 'hidden' : ''}` : 'p-4'} ${className}`}>
+      {!hideAddress && (
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
           <Mail className="h-4 w-4" />
@@ -347,8 +351,9 @@ export function EmailInboxCard({
           )}
         </div>
       </div>
+      )}
       {recent.length > 0 && (
-        <div className="mt-4 border-t pt-3">
+        <div className={hideAddress ? '' : 'mt-4 border-t pt-3'}>
         <div className="mb-2 text-sm font-medium">Ostatnie maile</div>
         <ul className="divide-y text-sm text-muted-foreground">
           {recent.map(r => (

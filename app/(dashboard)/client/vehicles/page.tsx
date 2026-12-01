@@ -13,6 +13,7 @@ import { VehicleFormDialog } from '@/components/vehicles/vehicle-form-dialog'
 import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
 import { FUEL_LABEL, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
+import { InfoTip } from '@/components/personal/info-tip'
 
 type Row = Vehicle & {
   lastOdometer: number
@@ -81,8 +82,7 @@ export default function VehiclesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Car className="h-6 w-6" /> Pojazdy
-          </h1>
-          <p className="text-sm text-muted-foreground">Auta firmy: przebieg, spalanie, koszty (paliwo, serwis, opony, polisy), olej i przeglądy.</p>
+           <InfoTip icon="help" label="Co tu widać?">Auta firmy: przebieg, spalanie, koszty (paliwo, serwis, opony, polisy), olej i przeglądy.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setAddOpen(true)}>

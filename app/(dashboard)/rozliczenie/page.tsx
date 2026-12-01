@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { ZUS_VARIANT_LABELS, dueDates, healthContribution, socialZus, type ZusVariant } from '@/lib/settlement/zus'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Totals {
   vat_due: number
@@ -305,10 +306,7 @@ function SettlementView() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Calculator className="h-6 w-6 text-primary" /> Rozliczenie miesiąca
-          </h1>
-          <p className="text-muted-foreground">
-            {activeCompany.name}: VAT, ZUS, składka zdrowotna i podatek dochodowy. Po zamknięciu każda zmiana w dokumentach trafi do Ciebie w powiadomieniach.
-          </p>
+           <InfoTip icon="help" label="Co tu widać?">VAT, ZUS, składka zdrowotna i podatek dochodowy. Po zamknięciu każda zmiana w dokumentach trafi do Ciebie w powiadomieniach.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">

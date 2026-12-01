@@ -15,6 +15,7 @@ import { useApp } from '@/lib/context'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower, recentMonths } from '@/lib/months'
 import { api } from '@/components/invoicing/api'
 import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
+import { InfoTip } from '@/components/personal/info-tip'
 
 type State = 'unpaid' | 'partial' | 'paid' | 'overpaid'
 
@@ -207,10 +208,7 @@ export default function TaxObligationsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Calculator className="h-6 w-6" />
             Zobowiązania podatkowe
-          </h1>
-          <p className="text-muted-foreground">
-            {activeCompany.name}: kwoty ZUS, VAT, CIT i PIT wyliczone przez księgową i ich zapłata z wyciągu
-          </p>
+           <InfoTip icon="help" label="Co tu widać?">Kwoty ZUS, VAT, CIT i PIT wyliczone przez księgową i ich zapłata z wyciągu</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {cid && <TaxInfoUpload companyId={cid} onDone={load} variant="default" />}

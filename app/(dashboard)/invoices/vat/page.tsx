@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { api } from '@/components/invoicing/api'
 import { TAX_OFFICES } from '@/lib/jpk/tax-offices'
 import type { VatRegister, VatRow } from '@/lib/jpk/vat-register'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Settings {
   jpk_period: 'M' | 'K'
@@ -186,8 +187,7 @@ export default function VatJpkPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-2xl font-semibold">Rejestry VAT i JPK</h1>
-            <p className="text-sm text-muted-foreground">Ewidencja sprzedaży i zakupów oraz plik JPK_V7M / JPK_V7K</p>
+            <h1 className="text-2xl font-semibold">Rejestry VAT i JPK <InfoTip icon="help" label="Co tu widać?">Ewidencja sprzedaży i zakupów oraz plik JPK_V7M / JPK_V7K</InfoTip></h1>
           </div>
         </div>
         <div className="flex items-center gap-2">

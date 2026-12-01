@@ -15,6 +15,7 @@ import { api } from '@/components/invoicing/api'
 import { currentMonth, monthLabel, monthLabelLower, recentMonths, shiftMonth } from '@/lib/months'
 import { OBLIGATION_LABEL, OBLIGATION_TYPES, STATE_LABEL, dueDateFor, obligationState, templateApplies, type CellState, type Template } from '@/lib/office/core'
 import { ClientSettingsDialog, type OfficeSettings, type StaffMember } from '@/components/office/client-settings-dialog'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Obligation {
   id: string
@@ -173,8 +174,7 @@ export default function OfficeObligationsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Calculator className="h-6 w-6" />
             Składki i podatki klientów
-          </h1>
-          <p className="text-muted-foreground">Kwoty ZUS, PIT-4, PPK, VAT-7, zaliczek i faktury za księgowość wszystkich klientów w jednym miejscu</p>
+           <InfoTip icon="help" label="Co tu widać?">Kwoty ZUS, PIT-4, PPK, VAT-7, zaliczek i faktury za księgowość wszystkich klientów w jednym miejscu</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={setPeriod}>

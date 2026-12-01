@@ -19,6 +19,7 @@ import type { Candidate } from '@/lib/bank/matching'
 import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
 import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPreview } from '@/components/bank/statement-import'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
+import { InfoTip } from '@/components/personal/info-tip'
 
 type AnyCandidate = Candidate | PurchaseCandidate
 const partyOf = (c: AnyCandidate) => (c.source === 'purchase' ? c.seller_name : c.buyer_name)
@@ -317,8 +318,7 @@ function BankStatements() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-semibold">Wyciągi bankowe</h1>
-          <p className="text-sm text-muted-foreground">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</p>
+          <h1 className="text-2xl font-semibold">Wyciągi bankowe <InfoTip icon="help" label="Co tu widać?">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</InfoTip></h1>
         </div>
         <Button variant="outline" className="ml-auto" asChild>
           <Link href="/invoices/bank/accounts">

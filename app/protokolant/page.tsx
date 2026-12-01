@@ -18,6 +18,7 @@ import { matchesSearch } from '@/lib/search-text'
 import { ownAppPath } from '@/lib/own-app-path'
 import { useAuth } from '@/lib/auth'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Company {
   company_id: string
@@ -127,10 +128,7 @@ export default function ProtocolistHome() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Moje protokoły</h1>
-          <p className="text-sm text-muted-foreground">
-            Sporządzasz protokół odbioru robót, firma go zatwierdza i wystawia fakturę. Fakturę zobaczysz tutaj przy protokole.
-          </p>
+          <h1 className="text-2xl font-semibold">Moje protokoły <InfoTip icon="help" label="Co tu widać?">Sporządzasz protokół odbioru robót, firma go zatwierdza i wystawia fakturę. Fakturę zobaczysz tutaj przy protokole.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {data.companies.map(c => (

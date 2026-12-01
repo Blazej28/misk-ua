@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { KST_PRESETS, METHOD_LABELS, type DepreciationEntry, type DepreciationMethod } from '@/lib/assets/depreciation'
 import type { AssetYearRow, FixedAsset } from '@/lib/assets/server'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Candidate { id: string; invoice_number: string | null; ksef_number: string | null; issue_date: string; booking_date: string | null; seller_name: string | null; net_amount: number; vat_amount: number; vat_deduction: string | null }
 interface Data { ready: boolean; year: number; rows: AssetYearRow[]; candidates: Candidate[]; canEdit: boolean }
@@ -89,8 +90,7 @@ export default function FixedAssetsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Building className="h-6 w-6 text-primary" /> Środki trwałe i WNiP</h1>
-          <p className="text-muted-foreground">{activeCompany.name}: ewidencja, plan amortyzacji i odpisy, które trafiają do KPiR i ksiąg.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Building className="h-6 w-6 text-primary" /> Środki trwałe i WNiP <InfoTip icon="help" label="Co tu widać?">Ewidencja, plan amortyzacji i odpisy, które trafiają do KPiR i ksiąg.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1"><Label className="text-xs">Rok</Label><Input type="number" className="w-24" value={year} onChange={e => setYear(Number(e.target.value) || new Date().getFullYear())} /></div>

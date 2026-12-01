@@ -77,7 +77,6 @@ export default function EmployeesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Pracownicy</h1>
-          <p className="text-muted-foreground">Zarządzaj bazą pracowników firmy</p>
         </div>
         <Link href="/hr/attendance?tab=workers&add=1">
           <Button>

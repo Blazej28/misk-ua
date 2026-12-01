@@ -11,6 +11,7 @@ import { CategoriesSettingsTab } from '@/components/invoicing/categories-setting
 import { ModulesSettings } from '@/components/modules/modules-settings'
 import { BrandColorSettings } from '@/components/brand/brand-color-settings'
 import { WarehouseCategoriesSettings } from '@/components/warehouse/warehouse-categories-settings'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
@@ -36,10 +37,7 @@ export default function ProgramSettingsPage() {
         </Link>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
           <SlidersHorizontal className="h-6 w-6 text-primary" /> Ustawienia programu
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          Ustawienia tylko dla firmy {activeCompany?.name ?? ''}. Zmienia je administrator firmy, inne firmy mają własne.
-        </p>
+         <InfoTip icon="help" label="Co tu widać?">Ustawienia tylko dla tej firmy. Zmienia je administrator firmy, inne firmy mają własne.</InfoTip></h1>
       </div>
 
       {!activeCompany ? (

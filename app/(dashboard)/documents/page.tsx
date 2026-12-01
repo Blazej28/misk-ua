@@ -423,9 +423,6 @@ export default function DocumentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dokumenty</h1>
-          <p className="text-muted-foreground">
-            Zarządzaj dokumentami firmy {activeCompany.name}
-          </p>
         </div>
         <Button onClick={() => setIsAddDialogOpen(true)}>
           <Upload className="h-4 w-4 mr-2" />

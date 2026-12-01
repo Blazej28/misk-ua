@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from '@/components/personal/info-tip'
 
 import { SiteHoursHints } from "@/components/site-workers/payroll-hints";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -358,11 +359,8 @@ export default function AttendancePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Listy obecności i rachunki</h1>
-        <p className="text-muted-foreground">
-          Co miesiąc: wpisz lub podyktuj osoby i godziny, a aplikacja przygotuje
-          listy obecności i rachunki do druku i podpisu.
-        </p>
+        <h1 className="text-3xl font-bold">Listy obecności i rachunki <InfoTip icon="help" label="Co tu widać?">Co miesiąc: wpisz lub podyktuj osoby i godziny, a aplikacja przygotuje
+          listy obecności i rachunki do druku i podpisu.</InfoTip></h1>
       </div>
 
       <SiteHoursHints companyId={companyId} period={period} />

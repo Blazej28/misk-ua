@@ -22,6 +22,7 @@ import { RetentionPicker, invoiceKeyOf } from './import-retention'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis } from '@/lib/import/tabular'
 import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface ImportResult {
   batch_id: string
@@ -259,10 +260,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
         <Link href="/settings/invoices?tab=import" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
           <ArrowLeft className="h-4 w-4" /> Ustawienia faktur
         </Link>
-        <h1 className="text-3xl font-bold">Przenieś dane z innego programu</h1>
-        <p className="text-muted-foreground">
-          Fakturownia, fakturowo.pl, inFakt, wFirma i inne: faktury, kontrahenci i produkty. Duplikaty pomijamy automatycznie.
-        </p>
+        <h1 className="text-3xl font-bold">Przenieś dane z innego programu <InfoTip icon="help" label="Co tu widać?">Fakturownia, fakturowo.pl, inFakt, wFirma i inne: faktury, kontrahenci i produkty. Duplikaty pomijamy automatycznie.</InfoTip></h1>
       </div>
 
       <Card>

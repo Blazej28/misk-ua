@@ -776,9 +776,6 @@ export default function ClientDocumentsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             {viewMode === 'accountant' ? 'Dokumenty firmy' : 'Moje dokumenty'}
           </h1>
-          <p className="text-muted-foreground">
-            Dokumenty firmy {activeCompany.name}
-          </p>
         </div>
         
         {/* Na telefonie dodawanie jest pod „+” w dolnym pasku */}
@@ -788,7 +785,7 @@ export default function ClientDocumentsPage() {
         </Button>
       </div>
 
-      {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} />}
+      {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} hideAddress />}
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">

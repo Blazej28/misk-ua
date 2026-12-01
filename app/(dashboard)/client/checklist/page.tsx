@@ -59,9 +59,6 @@ export default function ClientChecklistPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Checklista dokumentów</h1>
-          <p className="text-muted-foreground">
-            {isAccountant ? 'Zarządzaj checklistą dla' : 'Twoja checklista dla'} {activeCompany.name}
-          </p>
         </div>
         
         {/* Nawigacja miesięcy */}

@@ -15,6 +15,7 @@ import { SiteJournal } from '@/components/site-workers/site-journal'
 import { SiteHoursHints } from '@/components/site-workers/payroll-hints'
 import { WORKER_KIND_LABEL, type WorkerKind } from '@/lib/site-workers/core'
 import type { WorkerSource } from '@/app/api/site-workers/sources/route'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface WorkerRow {
   id: string
@@ -102,10 +103,7 @@ export default function SiteWorkersPage() {
           <Link href="/invoices/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
             <ArrowLeft className="h-4 w-4" /> Projekty
           </Link>
-          <h1 className="text-2xl font-semibold">Pracownicy na budowach</h1>
-          <p className="text-sm text-muted-foreground">
-            Pracownicy piszą do MiSKI na WhatsAppie nazwę budowy, godziny i co zrobili, wysyłają zdjęcia rachunków, problemów i postępu prac. Wpisy trafiają do Dziennika budowy w projekcie.
-          </p>
+          <h1 className="text-2xl font-semibold">Pracownicy na budowach <InfoTip icon="help" label="Co tu widać?">Pracownicy piszą do MiSKI na WhatsAppie nazwę budowy, godziny i co zrobili, wysyłają zdjęcia rachunków, problemów i postępu prac. Wpisy trafiają do Dziennika budowy w projekcie.</InfoTip></h1>
         </div>
         <Button variant="outline" disabled={!sel.length} onClick={() => setMoving(sel)}>
           <ArrowRightLeft className="mr-2 h-4 w-4" /> Przenieś zaznaczonych

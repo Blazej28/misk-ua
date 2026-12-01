@@ -155,7 +155,6 @@ export default function InvoiceSettingsPage() {
         </Button>
         <div>
           <h1 className="text-2xl font-bold">Ustawienia faktur</h1>
-          <p className="text-sm text-muted-foreground">{activeCompany.name}</p>
         </div>
       </div>
 

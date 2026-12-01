@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Deadline } from '@/lib/tax/deadlines'
+import { InfoTip } from '@/components/personal/info-tip'
 
 type Item = Deadline & { done: boolean }
 const KIND: Record<Deadline['kind'], { label: string; cls: string }> = {
@@ -68,8 +69,7 @@ export default function DeadlinesCalendarPage() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><CalendarClock className="h-6 w-6" /> Kalendarz terminów</h1>
-          <p className="text-sm text-muted-foreground">Terminy VAT, PIT, CIT, ZUS, deklaracji płatnika, zeznań rocznych i sprawozdań wszystkich Twoich klientów. Terminy w weekend lub święto przesunięte na najbliższy dzień roboczy.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><CalendarClock className="h-6 w-6" /> Kalendarz terminów <InfoTip icon="help" label="Co tu widać?">Terminy VAT, PIT, CIT, ZUS, deklaracji płatnika, zeznań rocznych i sprawozdań wszystkich Twoich klientów. Terminy w weekend lub święto przesunięte na najbliższy dzień roboczy.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div><Label className="text-xs">Od</Label><Input type="date" className="w-40" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>

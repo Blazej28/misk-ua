@@ -7,6 +7,7 @@ import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmailAddressText } from '@/components/ui/email-address-text'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /** Ustawienia → „Adres e-mail firmy”: adres firmy do dokumentów (np. fachowcy@dokumenty.mojasuperksiegowa.pl), zmiana adresu i krótka instrukcja. */
 export default function CompanyEmailSettingsPage() {
@@ -20,8 +21,7 @@ export default function CompanyEmailSettingsPage() {
         <Link href="/settings" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="mr-1 h-4 w-4" /> Ustawienia
         </Link>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight">Adres e-mail firmy</h1>
-        <p className="mt-2 text-muted-foreground">Adres, na który Ty i Twoi kontrahenci wysyłacie dokumenty firmy. Wszystko, co przyjdzie, trafia prosto do aplikacji.</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight">Adres e-mail firmy <InfoTip icon="help" label="Co tu widać?">Adres, na który Ty i Twoi kontrahenci wysyłacie dokumenty firmy. Wszystko, co przyjdzie, trafia prosto do aplikacji.</InfoTip></h1>
       </div>
 
       {activeCompany ? (

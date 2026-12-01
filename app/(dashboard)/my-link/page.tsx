@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Copy, Plus, Link2, Users, Trash2, Check, Building2, UserPlus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface ReferralCode {
   id: string
@@ -210,10 +211,7 @@ export default function MyLinkPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Moj link</h1>
-        <p className="text-muted-foreground">
-          Udostepnij link klientom - po rejestracji zostana automatycznie przypisani do Ciebie jako glownej ksiegowej
-        </p>
+        <h1 className="text-2xl font-bold text-foreground">Moj link <InfoTip icon="help" label="Co tu widać?">Udostepnij link klientom - po rejestracji zostana automatycznie przypisani do Ciebie jako glownej ksiegowej</InfoTip></h1>
       </div>
 
       {/* Referral Links Section */}

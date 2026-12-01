@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { Statements } from '@/lib/gl/ledger'
 import type { CashFlowRow } from '@/lib/gl/cashflow'
 import { ADJ_LABELS, type CitAdjustment, type CitSettings, type CitYear } from '@/lib/gl/cit'
+import { InfoTip } from '@/components/personal/info-tip'
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
 const pln = (v: number | null | undefined) => (v == null ? '' : v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -93,8 +94,7 @@ export default function StatementsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
           <Link href="/ksiegowosc" className="mb-1 inline-flex items-center text-xs text-muted-foreground hover:underline"><ArrowLeft className="mr-1 h-3 w-3" /> Pełna księgowość</Link>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><FileBarChart className="h-6 w-6" /> Sprawozdania, CIT i zamknięcie roku</h1>
-          <p className="text-sm text-muted-foreground">{activeCompany?.name}: bilans, rachunek zysków i strat (wariant porównawczy), przepływy pieniężne, zaliczki CIT i CIT-8, dekrety zamknięcia i bilans otwarcia.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><FileBarChart className="h-6 w-6" /> Sprawozdania, CIT i zamknięcie roku <InfoTip icon="help" label="Co tu widać?">Bilans, rachunek zysków i strat (wariant porównawczy), przepływy pieniężne, zaliczki CIT i CIT-8, dekrety zamknięcia i bilans otwarcia.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div><Label className="text-xs">Rok</Label><Input type="number" className="w-24" value={year} onChange={e => { setYear(Number(e.target.value) || year); setTo('') }} /></div>

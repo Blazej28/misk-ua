@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { interestRows, type PartySummary, type SettlementItem } from '@/lib/gl/settlements'
 import { balanceConfirmationHtml, interestNoteHtml, paymentDemandHtml, type LetterParty } from '@/lib/gl/letters'
 import { elixirFile, toCp1250, validateTransfer, type ElixirTransfer } from '@/lib/bank/elixir'
+import { InfoTip } from '@/components/personal/info-tip'
 
 const RATE_KEY = 'sk-late-interest-rate'
 const pln = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -177,8 +178,7 @@ export default function SettlementsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link href="/ksiegowosc" className="mb-1 inline-flex items-center text-xs text-muted-foreground hover:underline"><ArrowLeft className="mr-1 h-3 w-3" /> Pełna księgowość</Link>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><Scale className="h-6 w-6" /> Rozrachunki</h1>
-          <p className="text-sm text-muted-foreground">Nierozliczone należności i zobowiązania z kont rozrachunkowych, wiekowanie, potwierdzenia sald, wezwania, noty odsetkowe i paczki przelewów.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><Scale className="h-6 w-6" /> Rozrachunki <InfoTip icon="help" label="Co tu widać?">Nierozliczone należności i zobowiązania z kont rozrachunkowych, wiekowanie, potwierdzenia sald, wezwania, noty odsetkowe i paczki przelewów.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div><Label className="text-xs">Stan na dzień</Label><Input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} className="w-40" /></div>

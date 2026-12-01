@@ -55,9 +55,6 @@ export default function HelpPage() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Pomoc</h1>
-        <p className="text-muted-foreground">
-          Znajdź odpowiedzi na pytania i skontaktuj się z nami
-        </p>
       </div>
       
       {/* Quick Links */}

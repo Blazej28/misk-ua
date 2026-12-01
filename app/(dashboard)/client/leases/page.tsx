@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useApp } from '@/lib/context'
 import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
+import { InfoTip } from '@/components/personal/info-tip'
 
 const money = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -52,8 +53,7 @@ export default function LeasesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <FileSignature className="h-6 w-6" /> Leasingi
-          </h1>
-          <p className="text-sm text-muted-foreground">Umowy leasingu firmy: auta, maszyny, drukarki i inny sprzęt. Leasing auta widać też w jego karcie w „Pojazdy”.</p>
+           <InfoTip icon="help" label="Co tu widać?">Umowy leasingu firmy: auta, maszyny, drukarki i inny sprzęt. Leasing auta widać też w jego karcie w „Pojazdy”.</InfoTip></h1>
         </div>
         <Select value={year} onValueChange={setYear}>
           <SelectTrigger className="w-44">

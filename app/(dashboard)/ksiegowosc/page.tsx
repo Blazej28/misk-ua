@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { GlAccountRow, LedgerLine, TurnoverRow } from '@/lib/gl/ledger'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Line { id?: string; account_number: string; side: 'Wn' | 'Ma'; amount: number | string; description?: string | null; counterparty_nip?: string | null; counterparty_name?: string | null; settlement_doc?: string | null }
 interface Entry { id: string; entry_no: number | null; journal: string; doc_number: string; doc_date: string; booking_date: string; description: string; counterparty_name: string | null; status: 'buffer' | 'posted'; source_key: string | null; gl_lines: Line[] }
@@ -111,8 +112,7 @@ export default function GeneralLedgerPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><BookCopy className="h-6 w-6 text-primary" /> Pełna księgowość</h1>
-          <p className="text-muted-foreground">{activeCompany.name}: plan kont, dziennik z dekretacją automatyczną, obroty i salda, księga główna. <a href="/ksiegowosc/rozrachunki" className="text-primary underline">Rozrachunki →</a></p>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><BookCopy className="h-6 w-6 text-primary" /> Pełna księgowość <InfoTip icon="help" label="Co tu widać?">Plan kont, dziennik z dekretacją automatyczną, obroty i salda, księga główna. <a href="/ksiegowosc/rozrachunki" className="text-primary underline">Rozrachunki →</a></InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1"><Label className="text-xs">Rok</Label><Input type="number" className="w-24" value={year} onChange={e => setYear(Number(e.target.value) || year)} /></div>
