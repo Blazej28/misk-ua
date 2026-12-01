@@ -59,6 +59,7 @@ export function EmailInboxCard({
   const [canChange, setCanChange] = useState(false)
   const [canBlock, setCanBlock] = useState(false)
   const [saveConfirm, setSaveConfirm] = useState(false)
+  const [retrying, setRetrying] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [custom, setCustom] = useState('')
   const [saving, setSaving] = useState(false)
@@ -161,6 +162,30 @@ export function EmailInboxCard({
     const e = String(email ?? '').toLowerCase()
     const d = e.slice(e.lastIndexOf('@') + 1)
     return blocked.some(b => (b.startsWith('@') ? d === b.slice(1) || d.endsWith(`.${b.slice(1)}`) : b === e))
+  }
+
+  const retry = async (row: InboxLog) => {
+    setRetrying(row.id)
+    setRecent(list => list.map(x => (x.id === row.id ? { ...x, status: 'processing' } : x)))
+    try {
+      const r = await fetch('/api/documents/email-inbox/retry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, logId: row.id }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Nie udało się odczytać maila.')
+      setRecent(list =>
+        list.map(x => (x.id === row.id ? { ...x, saved: j.saved, attachments: j.of, status: j.of ? (j.saved ? 'saved' : 'error') : 'no_attachments' } : x)),
+      )
+      if (j.saved) toast.success(`Dodano ${j.saved} z ${j.of}. Dokumenty są w „Moich dokumentach”.`)
+      else toast.error('Nadal nie udało się odczytać załączników.')
+    } catch (e) {
+      setRecent(list => list.map(x => (x.id === row.id ? { ...x, status: 'error' } : x)))
+      toast.error((e as Error).message)
+    } finally {
+      setRetrying(null)
+    }
   }
 
   const sendReply = async (row: InboxLog) => {
@@ -292,6 +317,11 @@ export function EmailInboxCard({
                   {r.status === 'saved' ? `: ${r.saved} z ${r.attachments}` : ''}
                 </span>
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
+                {r.status === 'error' && (
+                  <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" disabled={retrying === r.id} onClick={() => retry(r)}>
+                    <RefreshCw className={`mr-1 h-3.5 w-3.5 ${retrying === r.id ? 'animate-spin' : ''}`} /> Spróbuj ponownie
+                  </Button>
+                )}
                 {r.from_email && isBlocked(r.from_email) && <span className="text-destructive">· zablokowany</span>}
                 {r.from_email && canBlock && !isBlocked(r.from_email) && (
                   <Button

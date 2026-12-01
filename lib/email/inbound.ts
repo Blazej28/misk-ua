@@ -211,61 +211,118 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
       continue
     }
 
-    const user = await uploaderFor(companyId, fromEmail)
-    if (!user) {
-      await supabase.from('email_inbound_log').update({ status: 'error', note: 'Firma nie ma użytkowników' }).eq('id', log.id)
-      continue
-    }
-    const text = `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
-    const ctx: WaContext = {
-      text,
-      normalized: normalizeText(text),
-      media: [],
-      phone: '',
-      messageId: null,
-      user,
-      company: { id: companyId, name: String(company.name ?? ''), nip: (company.nip as string | null) ?? null },
-      role: null,
-      // Tylko zapis dokumentu i odczyt faktury; bez szkiców sprzedaży z pytaniami na WhatsAppie i bez wyciągów
-      permissions: ['documents'],
-      companies: [],
-    }
-
-    let saved = 0
-    const notes: string[] = []
-    try {
-      const list = await resendGet<{ data: (InboundAttachment & { download_url?: string })[] }>(`/emails/receiving/${emailId}/attachments`)
-      const byId = new Map((list.data ?? []).map(a => [a.id, a]))
-      for (let i = 0; i < wanted.length; i++) {
-        const a = byId.get(wanted[i].id)
-        if (!a?.download_url) continue
-        try {
-          const res = await fetch(a.download_url)
-          if (!res.ok) throw new Error(`pobieranie ${res.status}`)
-          const bytes = new Uint8Array(await res.arrayBuffer())
-          if (bytes.length > MAX_ATTACHMENT_BYTES) continue
-          const line = await saveWhatsAppDocument(
-            ctx,
-            { bytes, contentType: attachmentType(a), fileName: a.filename || 'faktura.pdf', storedUrl: '', originalName: a.filename ?? null },
-            i,
-            { source: 'email', skipProtocol: true, startedAt: Date.now() },
-          )
-          if (!line.startsWith('❌')) saved++
-          notes.push(line)
-        } catch (e) {
-          notes.push(`❌ ${a.filename ?? 'plik'}: ${(e as Error).message}`)
-        }
-      }
-    } catch (e) {
-      notes.push(`❌ ${(e as Error).message}`)
-    }
-    await supabase
-      .from('email_inbound_log')
-      .update({ saved, status: saved ? 'saved' : 'error', note: notes.join('\n').slice(0, 4000) })
-      .eq('id', log.id)
+    const saved = await processAttachments({ logId: String(log.id), emailId, company, fromEmail, subject, wanted })
     out[token] = { saved, of: wanted.length }
   }
   return out
+}
+
+/** Pobiera załączniki maila z Resend i zapisuje je jak dokumenty (Moje dokumenty → odczyt AI → Zakupy). Zwraca liczbę zapisanych. */
+async function processAttachments(o: {
+  logId: string
+  emailId: string
+  company: { id: unknown; name?: unknown; nip?: unknown }
+  fromEmail: string
+  subject: string
+  wanted: InboundAttachment[]
+}): Promise<number> {
+  const companyId = String(o.company.id)
+  const { emailId, fromEmail, subject, wanted } = o
+  const company = o.company
+  const supabase = createServiceRoleClient()
+  const user = await uploaderFor(companyId, fromEmail)
+  if (!user) {
+    await supabase.from('email_inbound_log').update({ status: 'error', note: 'Firma nie ma użytkowników' }).eq('id', o.logId)
+    return 0
+  }
+  const text = `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
+  const ctx: WaContext = {
+    text,
+    normalized: normalizeText(text),
+    media: [],
+    phone: '',
+    messageId: null,
+    user,
+    company: { id: companyId, name: String(company.name ?? ''), nip: (company.nip as string | null) ?? null },
+    role: null,
+    // Tylko zapis dokumentu i odczyt faktury; bez szkiców sprzedaży z pytaniami na WhatsAppie i bez wyciągów
+    permissions: ['documents'],
+    companies: [],
+  }
+
+  let saved = 0
+  const notes: string[] = []
+  try {
+    const list = await resendGet<{ data: (InboundAttachment & { download_url?: string })[] }>(`/emails/receiving/${emailId}/attachments`)
+    const byId = new Map((list.data ?? []).map(a => [a.id, a]))
+    for (let i = 0; i < wanted.length; i++) {
+      const a = byId.get(wanted[i].id)
+      if (!a?.download_url) continue
+      try {
+        const res = await fetch(a.download_url)
+        if (!res.ok) throw new Error(`pobieranie ${res.status}`)
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        if (bytes.length > MAX_ATTACHMENT_BYTES) continue
+        const line = await saveWhatsAppDocument(
+          ctx,
+          { bytes, contentType: attachmentType(a), fileName: a.filename || 'faktura.pdf', storedUrl: '', originalName: a.filename ?? null },
+          i,
+          { source: 'email', skipProtocol: true, startedAt: Date.now() },
+        )
+        if (!line.startsWith('❌')) saved++
+        notes.push(line)
+      } catch (e) {
+        notes.push(`❌ ${a.filename ?? 'plik'}: ${(e as Error).message}`)
+      }
+    }
+  } catch (e) {
+    notes.push(`❌ ${(e as Error).message}`)
+  }
+  await supabase
+    .from('email_inbound_log')
+    .update({ saved, status: saved ? 'saved' : 'error', note: notes.join('\n').slice(0, 4000) })
+    .eq('id', o.logId)
+return saved
+}
+
+/**
+ * „Spróbuj ponownie” przy mailu z błędem (np. Resend odmówił pobrania załącznika): pobiera załączniki jeszcze raz.
+ * Resend trzyma odebrane maile przez kilka dni, więc działa tylko dla świeżych maili.
+ */
+export async function retryInboundEmail(companyId: string, logId: string): Promise<{ saved: number; of: number } | { error: string; status: number }> {
+  const supabase = createServiceRoleClient()
+  const { data: row } = await supabase
+    .from('email_inbound_log')
+    .select('id, company_id, provider_id, from_email, subject, status')
+    .eq('id', logId)
+    .eq('company_id', companyId)
+    .maybeSingle()
+  if (!row) return { error: 'Nie znaleziono maila.', status: 404 }
+  if (row.status !== 'error') return { error: 'Ten mail nie wymaga ponownego odczytu.', status: 400 }
+  const emailId = String(row.provider_id ?? '').split(':')[0]
+  const { data: company } = await supabase.from('companies').select('id, name, nip').eq('id', companyId).maybeSingle()
+  if (!emailId || !company) return { error: 'Brak danych maila.', status: 400 }
+  let wanted: InboundAttachment[]
+  try {
+    const list = await resendGet<{ data: InboundAttachment[] }>(`/emails/receiving/${emailId}/attachments`)
+    wanted = pickAttachments(list.data ?? [])
+  } catch (e) {
+    return { error: `Nie udało się pobrać maila z Resend (${(e as Error).message}).`, status: 502 }
+  }
+  if (!wanted.length) {
+    await supabase.from('email_inbound_log').update({ status: 'no_attachments', attachments: 0 }).eq('id', logId)
+    return { saved: 0, of: 0 }
+  }
+  await supabase.from('email_inbound_log').update({ status: 'processing', attachments: wanted.length }).eq('id', logId)
+  const saved = await processAttachments({
+    logId,
+    emailId,
+    company,
+    fromEmail: String(row.from_email ?? ''),
+    subject: String(row.subject ?? ''),
+    wanted,
+  })
+  return { saved, of: wanted.length }
 }
 
 /**
