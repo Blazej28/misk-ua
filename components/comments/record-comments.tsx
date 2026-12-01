@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Lock, MessageSquare, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { CommentTarget, CommentVisibility } from '@/lib/comments/core'
+import { InfoTip } from '@/components/personal/info-tip'
 
 interface Comment {
   id: string
@@ -157,8 +158,8 @@ export function RecordComments({ type, id, compact, onChange }: { type: CommentT
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <MessageSquare className="h-4 w-4" /> Komentarze
+          <InfoTip icon="help" label="Co tu widać?">Pytania i uwagi do tej pozycji{canInternal ? ': z klientem albo wewnętrzne biura' : ' dla księgowej'}.</InfoTip>
         </CardTitle>
-        <CardDescription>Pytania i uwagi do tej pozycji{canInternal ? ': z klientem albo wewnętrzne biura' : ' dla księgowej'}.</CardDescription>
       </CardHeader>
       <CardContent>{inner}</CardContent>
     </Card>

@@ -462,16 +462,16 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           <ApprovalPanel key={`appr-${apprKey}`} type="sale" id={id} onChange={load} />
         </div>
       )}
-      {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
-      {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
-      <div className="print:hidden">
-        <RecordComments type="sale" id={id} />
-      </div>
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
         <div ref={docRef}>
           <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} duplicateDate={duplicateDate ?? undefined} />
         </div>
+      </div>
+      {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
+      {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
+      <div className="print:hidden">
+        <RecordComments type="sale" id={id} />
       </div>
     </div>
   )

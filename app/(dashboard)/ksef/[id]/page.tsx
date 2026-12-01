@@ -190,61 +190,8 @@ export default function KsefInvoicePreviewPage({
       </div>
 
       {meta?.subject_type === 'Subject2' && (
-        <div className="mx-auto max-w-4xl space-y-3 print:hidden">
+        <div className="mx-auto max-w-4xl print:hidden">
           <ApprovalPanel key={`appr-${reload}`} type="ksef" id={id} />
-          {meta.description_status === 'to_describe' && describeInfo && (
-            <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
-          )}
-          {fromPhoto && (
-            <PhotoPurchasePanel
-              key={`${meta.id}-${reload}`}
-              meta={meta as Meta & { invoice_number: string }}
-              photo={photo}
-              fa={fa}
-              onChange={() => setReload(n => n + 1)}
-            />
-          )}
-          {!meta.cost_split && (
-            <InvoiceCategoryPicker
-              invoiceId={id}
-              companyId={meta.company_id}
-              initial={meta.category_id ?? null}
-              onChange={v => setMeta(m => (m ? { ...m, category_id: v } : m))}
-            />
-          )}
-          {projectsOn && !meta.cost_split && (
-            <InvoiceCategoryPicker kind="scopes" invoiceId={id} companyId={meta.company_id} initial={meta.scope_id ?? null} />
-          )}
-          <InvoiceCategoryPicker kind="stores" invoiceId={id} companyId={meta.company_id} initial={meta.store_id ?? null} />
-          <InvoiceCategoryPicker kind="vehicles" invoiceId={id} companyId={meta.company_id} initial={meta.vehicle_id ?? null} />
-          <InvoiceCostSpreadPicker
-            invoiceId={id}
-            companyId={meta.company_id}
-            categoryId={meta.category_id ?? null}
-            split={!!meta.cost_split}
-            initial={meta}
-          />
-          {projectsOn && (
-            <PurchaseProjectPicker
-              key={`${meta.project_id ?? 'none'}-${reload}`}
-              invoiceId={id}
-              companyId={meta.company_id}
-              initial={meta.project_id ?? null}
-              split={!!meta.cost_split}
-              onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
-              onProjectChange={() => meta.description_status === 'to_describe' && setReload(n => n + 1)}
-            />
-          )}
-          <PurchaseBankPanel id={id} />
-          <RecordComments type="ksef" id={id} />
-        </div>
-      )}
-
-      {meta?.subject_type === 'Subject1' && (
-        <div className="mx-auto max-w-4xl space-y-4">
-          <InvoicePaymentsPanel source="ksef" id={id} />
-          <InvoiceAttachmentsPanel source="ksef" id={id} />
-          <RecordComments type="ksef" id={id} />
         </div>
       )}
 
@@ -414,6 +361,64 @@ export default function KsefInvoicePreviewPage({
             )}
           </footer>
         </article>
+      )}
+
+      {meta?.subject_type === 'Subject2' && (
+        <div className="mx-auto max-w-4xl space-y-3 print:hidden">
+          {meta.description_status === 'to_describe' && describeInfo && (
+            <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
+          )}
+          {fromPhoto && (
+            <PhotoPurchasePanel
+              key={`${meta.id}-${reload}`}
+              meta={meta as Meta & { invoice_number: string }}
+              photo={photo}
+              fa={fa}
+              onChange={() => setReload(n => n + 1)}
+            />
+          )}
+          {!meta.cost_split && (
+            <InvoiceCategoryPicker
+              invoiceId={id}
+              companyId={meta.company_id}
+              initial={meta.category_id ?? null}
+              onChange={v => setMeta(m => (m ? { ...m, category_id: v } : m))}
+            />
+          )}
+          {projectsOn && !meta.cost_split && (
+            <InvoiceCategoryPicker kind="scopes" invoiceId={id} companyId={meta.company_id} initial={meta.scope_id ?? null} />
+          )}
+          <InvoiceCategoryPicker kind="stores" invoiceId={id} companyId={meta.company_id} initial={meta.store_id ?? null} />
+          <InvoiceCategoryPicker kind="vehicles" invoiceId={id} companyId={meta.company_id} initial={meta.vehicle_id ?? null} />
+          <InvoiceCostSpreadPicker
+            invoiceId={id}
+            companyId={meta.company_id}
+            categoryId={meta.category_id ?? null}
+            split={!!meta.cost_split}
+            initial={meta}
+          />
+          {projectsOn && (
+            <PurchaseProjectPicker
+              key={`${meta.project_id ?? 'none'}-${reload}`}
+              invoiceId={id}
+              companyId={meta.company_id}
+              initial={meta.project_id ?? null}
+              split={!!meta.cost_split}
+              onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
+              onProjectChange={() => meta.description_status === 'to_describe' && setReload(n => n + 1)}
+            />
+          )}
+          <PurchaseBankPanel id={id} />
+          <RecordComments type="ksef" id={id} />
+        </div>
+      )}
+
+      {meta?.subject_type === 'Subject1' && (
+        <div className="mx-auto max-w-4xl space-y-4 print:hidden">
+          <InvoicePaymentsPanel source="ksef" id={id} />
+          <InvoiceAttachmentsPanel source="ksef" id={id} />
+          <RecordComments type="ksef" id={id} />
+        </div>
       )}
     </div>
   )
