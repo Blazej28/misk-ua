@@ -437,7 +437,7 @@ export default function MaterialsPage() {
                             </div>
                             <div className="flex shrink-0">
                               {props > 0 && (
-                                <Button size="sm" variant="ghost" className={red} title="Zatwierdź wszystkie składniki" onClick={() => approve(k.id, 'kit')}>
+                                <Button size="sm" variant="ghost" className={red} title="Zatwierdź wszystkie składniki (zużycia i ceny materiałów)" onClick={() => approve(k.id, 'kit')}>
                                   <Check className="h-4 w-4" />
                                 </Button>
                               )}

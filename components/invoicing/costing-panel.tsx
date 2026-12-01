@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { formatMoney } from '@/lib/invoicing/calc'
 import { calcCosting, type CostingResult, type ItemCosting, type ItemPriceHistory, type OfferCosting, type OverheadSuggestion } from '@/lib/invoicing/costing'
 import { kitCost, type CostingKit, type CostingMaterial } from '@/lib/invoicing/materials'
+import { formulaValue, isFormula } from '@/lib/invoicing/formula'
+import { betterTileKit } from '@/lib/invoicing/tile-kit'
 import { cn } from '@/lib/utils'
 import { api } from './api'
 
@@ -251,6 +253,53 @@ function Stat({ label, value, strong, tone }: { label: string; value: string; st
   )
 }
 
+/**
+ * Pole kwoty, które przyjmuje też formułę jak w arkuszu, np. „=67*1,1” albo „(30+4,2)/2”.
+ * Zwykłą liczbę przekazuje od razu; formułę liczy po wyjściu z pola albo Enterze i wpisuje wynik.
+ */
+function FormulaInput({ value, onChange, className, title }: { value: string; onChange: (v: string) => void; className?: string; title?: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const preview = draft != null && isFormula(draft) ? formulaValue(draft) : null
+  const commit = () => {
+    if (draft == null) return
+    if (isFormula(draft)) {
+      const v = formulaValue(draft)
+      if (v != null) onChange(v)
+      else toast.error(`Nie umiem policzyć „${draft}”. Dozwolone: liczby, + - * / ( ) i %.`)
+    }
+    setDraft(null)
+  }
+  return (
+    <div className="relative">
+      <Input
+        inputMode="text"
+        className={className}
+        title={title ?? 'Możesz wpisać liczbę albo formułę, np. =67*1,1'}
+        value={draft ?? value}
+        placeholder="0 lub =formuła"
+        onChange={e => {
+          const t = e.target.value
+          setDraft(t)
+          if (!isFormula(t)) onChange(t)
+        }}
+        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          }
+          if (e.key === 'Escape') setDraft(null)
+        }}
+      />
+      {draft != null && isFormula(draft) && (
+        <div className={cn('mt-0.5 text-[11px]', preview != null ? 'text-muted-foreground' : 'text-red-600 dark:text-red-400')}>
+          {preview != null ? `= ${Number(preview).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} (Enter)` : 'niepełna formuła'}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function MoneyField({
   label,
   value,
@@ -271,14 +320,7 @@ function MoneyField({
     <div className="space-y-1">
       <Label className={cn('text-[11px]', warn ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>{label}</Label>
       {onChange ? (
-        <Input
-          inputMode="decimal"
-          className={cn('h-8 text-sm', highlight && 'border-primary', warn && 'border-red-400 text-red-600 dark:text-red-400')}
-          title={warn}
-          value={value}
-          placeholder="0"
-          onChange={e => onChange(e.target.value)}
-        />
+        <FormulaInput value={value} onChange={onChange} title={warn} className={cn('h-8 text-sm', highlight && 'border-primary', warn && 'border-red-400 text-red-600 dark:text-red-400')} />
       ) : (
         <div className="flex h-8 items-center rounded-md bg-muted/60 px-2 text-sm tabular-nums">{value}</div>
       )}
@@ -340,6 +382,7 @@ export function ItemCostingFields({
   lineNet,
   onChange,
   hints,
+  itemName,
 }: {
   costing: ItemCosting
   offer: OfferCosting
@@ -347,6 +390,8 @@ export function ItemCostingFields({
   lineNet: number
   onChange: (c: ItemCosting) => void
   hints?: ItemCostingHints
+  /** Nazwa pozycji oferty: z wymiaru płytki („59,8x59,8cm”) podpowiadamy pasujący zestaw */
+  itemName?: string
 }) {
   const r: CostingResult = calcCosting(costing, offer)
   const set = (patch: Partial<ItemCosting>) => onChange({ ...costing, ...patch })
@@ -357,6 +402,7 @@ export function ItemCostingFields({
   const kits = hints?.kits ?? []
   const kit = costing.kit_id ? kits.find(k => k.id === costing.kit_id) : undefined
   const laborWarn = cat?.labor_proposal && cat.labor != null && Number(String(costing.labor).replace(',', '.')) === Number(cat.labor) ? (cat.labor_note ?? 'Propozycja AI') : undefined
+  const better = itemName ? betterTileKit(itemName, costing.kit_id, kits) : null
   const pickKit = (id: string) => {
     const k = kits.find(x => x.id === id)
     if (!k) return set({ kit_id: null })
@@ -380,6 +426,16 @@ export function ItemCostingFields({
               </option>
             ))}
           </select>
+          {better && (
+            <button
+              type="button"
+              className="font-medium text-amber-700 hover:underline dark:text-amber-400"
+              title="Wymiar płytki w nazwie pozycji pasuje do innego zestawu niż przypięty w cenniku"
+              onClick={() => pickKit(better.id)}
+            >
+              rozmiar płytki pasuje do „{better.name}” (pom. {fmt(better.aux)} zł) – wstaw
+            </button>
+          )}
           {kit && kit.proposals > 0 && (
             <span className="font-medium text-red-600 dark:text-red-400">zestaw ma {kit.proposals} wartości do sprawdzenia</span>
           )}

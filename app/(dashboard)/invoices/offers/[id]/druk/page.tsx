@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, Loader2 } from 'lucide-react'
@@ -11,7 +11,8 @@ import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { invoiceFileName } from '@/lib/invoicing/print-name'
 import { amountInWords, calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
-import type { Offer } from '@/lib/invoicing/offers'
+import { OFFER_STATUS_LABEL, type Offer } from '@/lib/invoicing/offers'
+import { calcCosting, DEFAULT_COSTING } from '@/lib/invoicing/costing'
 
 interface Seller {
   name: string
@@ -25,12 +26,28 @@ interface Seller {
 
 const pl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '')
 const qty = (v: string) => Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 3 })
+const num = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pct = (v: number) => `${v.toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%`
 
 export default function OfferPrintPage() {
   const { id } = useParams<{ id: string }>()
   const [data, setData] = useState<{ offer: Offer; seller: Seller; seller_logo: string | null } | null>(null)
 
   const docRef = useRef<HTMLDivElement>(null)
+  /** Wydruk wewnętrzny: wszystkie składniki ceny (materiały, robocizna, narzuty, zysk) – nie dla klienta */
+  const [internal, setInternal] = useState(false)
+
+  useEffect(() => {
+    setInternal(new URLSearchParams(window.location.search).get('kalkulacja') === '1')
+  }, [])
+
+  const pickMode = (on: boolean) => {
+    setInternal(on)
+    const url = new URL(window.location.href)
+    if (on) url.searchParams.set('kalkulacja', '1')
+    else url.searchParams.delete('kalkulacja')
+    window.history.replaceState(null, '', url.toString())
+  }
 
   useEffect(() => {
     api<{ offer: Offer; seller: Seller; seller_logo: string | null }>(`/api/invoicing/offers/${id}`)
@@ -49,6 +66,7 @@ export default function OfferPrintPage() {
   const calc = calcInvoice(o.items, 'net')
   const cur = o.currency || 'PLN'
   const anyDiscount = o.items.some(i => Number(i.discount_pct) > 0)
+  const hasCosting = o.items.some(i => i.costing)
 
   return (
     <div className="offer-print mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 print:p-0">
@@ -60,11 +78,31 @@ export default function OfferPrintPage() {
             </Link>
           </Button>
           <h1 className="text-2xl font-bold">Oferta {o.number}</h1>
+          {o.status === 'draft' && <span className="rounded border px-2 py-0.5 text-xs text-muted-foreground">Szkic</span>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <PrintPdfButtons target={docRef} fileName={`Oferta_${invoiceFileName(o.number, o.buyer_name)}`} />
+          {hasCosting && (
+            <div className="flex rounded-md border p-0.5" role="group" aria-label="Rodzaj wydruku">
+              <Button size="sm" variant={internal ? 'ghost' : 'secondary'} onClick={() => pickMode(false)}>
+                Dla klienta
+              </Button>
+              <Button size="sm" variant={internal ? 'secondary' : 'ghost'} onClick={() => pickMode(true)}>
+                Z kalkulacją (wewnętrzny)
+              </Button>
+            </div>
+          )}
+          <PrintPdfButtons target={docRef} fileName={`${internal ? 'Kalkulacja' : 'Oferta'}_${invoiceFileName(o.number, o.buyer_name)}`} />
         </div>
       </div>
+      {internal && (
+        <p className="text-sm text-amber-700 print:hidden dark:text-amber-400">
+          Wydruk wewnętrzny: pokazuje koszty, narzuty i zysk. Nie wysyłaj go klientowi – dla klienta wybierz „Dla klienta”.
+        </p>
+      )}
+
+      {internal ? (
+        <InternalCosting offer={o} seller={seller.name} docRef={docRef} />
+      ) : (
 
       <div ref={docRef} className="mx-auto max-w-[210mm] bg-white p-10 text-[12.5px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <div className="flex items-start justify-between gap-6">
@@ -223,6 +261,117 @@ export default function OfferPrintPage() {
           <div className="w-56 border-t border-neutral-400 pt-1 text-center text-xs text-neutral-500">akceptacja klienta</div>
           <div className="w-56 border-t border-neutral-400 pt-1 text-center text-xs text-neutral-500">wystawił(a)</div>
         </div>
+      </div>
+      )}
+    </div>
+  )
+}
+
+/** Kalkulacja oferty do druku (A4 poziomo): wszystkie parametry każdej pozycji, jak arkusz. */
+function InternalCosting({ offer: o, seller, docRef }: { offer: Offer; seller: string; docRef: RefObject<HTMLDivElement | null> }) {
+  const settings = o.costing ?? DEFAULT_COSTING
+  const calc = calcInvoice(o.items, 'net')
+  const cur = o.currency || 'PLN'
+  const th = 'border border-neutral-300 px-1 py-1 text-right font-medium'
+  const td = 'whitespace-nowrap border border-neutral-300 px-1 py-0.5 text-right align-top tabular-nums'
+  let sumCost = 0
+  let sumNet = 0
+  const rows = o.items.map((it, i) => {
+    const q = Number(String(it.quantity).replace(',', '.')) || 0
+    const lineNet = calc.items[i]?.net ?? 0
+    sumNet += lineNet
+    if (!it.costing) return { it, q, lineNet, r: null as ReturnType<typeof calcCosting> | null }
+    const r = calcCosting(it.costing, settings)
+    sumCost += r.cost * q
+    return { it, q, lineNet, r }
+  })
+  const profit = sumNet - sumCost
+  return (
+    <div ref={docRef} className="mx-auto max-w-[297mm] bg-white p-8 text-[10.5px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <style>{'@media print { @page { size: A4 landscape; margin: 10mm; } }'}</style>
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <div className="text-base font-bold">KALKULACJA OFERTY nr {o.number}</div>
+          <div className="text-neutral-600">Do użytku wewnętrznego – nie przekazywać klientowi</div>
+          {o.title && <div className="mt-1 font-semibold">Dotyczy: {o.title}</div>}
+          {o.buyer_name && <div>Dla: {o.buyer_name}</div>}
+        </div>
+        <div className="text-right">
+          <div className="font-semibold">{seller}</div>
+          <div>Data: {pl(o.issue_date)}</div>
+          {o.valid_until && <div>Ważna do: {pl(o.valid_until)}</div>}
+          <div>Status: {OFFER_STATUS_LABEL[o.status] ?? o.status}</div>
+        </div>
+      </div>
+      <div className="mt-3 text-neutral-700">
+        Narzuty całej oferty: straty i transport {pct(settings.waste_pct)}, koszty stałe {pct(settings.overhead_pct)}, zysk {pct(settings.profit_pct)}. Kwoty w {cur} netto.
+      </div>
+
+      <table className="mt-3 w-full border-collapse">
+        <thead>
+          <tr className="bg-neutral-100">
+            <th className="border border-neutral-300 px-1 py-1 text-left font-medium">Lp.</th>
+            <th className="border border-neutral-300 px-1 py-1 text-left font-medium">Pozycja</th>
+            <th className={th}>Ilość</th>
+            <th className={th}>Mat. podst. / j.m.</th>
+            <th className={th}>Mat. pom. / j.m.</th>
+            <th className={th}>Straty %</th>
+            <th className={th}>Mat. z narz.</th>
+            <th className={th}>Robocizna / j.m.</th>
+            <th className={th}>K. stałe %</th>
+            <th className={th}>Koszt / j.m.</th>
+            <th className={th}>Zysk %</th>
+            <th className={th}>Cena / j.m.</th>
+            <th className={th}>Wartość netto</th>
+            <th className={th}>Koszt poz.</th>
+            <th className={th}>Zysk poz.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ it, q, lineNet, r }, i) => (
+            <tr key={i} className="break-inside-avoid">
+              <td className="border border-neutral-300 px-1 py-0.5 align-top">{i + 1}</td>
+              <td className="border border-neutral-300 px-1 py-0.5 align-top">{it.name}</td>
+              <td className={td}>
+                {qty(it.quantity)} {it.unit}
+              </td>
+              {r ? (
+                <>
+                  <td className={td}>{num(r.base)}</td>
+                  <td className={td}>{num(r.aux)}</td>
+                  <td className={td}>{pct(r.waste_pct)}</td>
+                  <td className={td}>{num(r.material)}</td>
+                  <td className={td}>{num(r.labor)}</td>
+                  <td className={td}>{pct(r.overhead_pct)}</td>
+                  <td className={td}>{num(r.cost)}</td>
+                  <td className={td}>{pct(r.profit_pct)}</td>
+                </>
+              ) : (
+                <td className="border border-neutral-300 px-1 py-0.5 text-center align-top text-neutral-500" colSpan={8}>
+                  cena wpisana ręcznie, bez kalkulacji
+                </td>
+              )}
+              <td className={`${td} font-semibold`}>{num(Number(it.unit_price) || 0)}</td>
+              <td className={td}>{num(lineNet)}</td>
+              <td className={td}>{r ? num(r.cost * q) : '–'}</td>
+              <td className={td}>{r ? num(lineNet - r.cost * q) : '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="bg-neutral-100 font-semibold">
+            <td className="border border-neutral-300 px-1 py-1" colSpan={12}>
+              Razem
+            </td>
+            <td className={td}>{num(sumNet)}</td>
+            <td className={td}>{num(sumCost)}</td>
+            <td className={td}>{num(profit)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div className="mt-2 text-right text-neutral-700">
+        Razem netto {formatMoney(sumNet, cur)} · koszt {formatMoney(sumCost, cur)} · zysk {formatMoney(profit, cur)}
+        {sumNet > 0 && ` (${pct(Math.round((profit / sumNet) * 1000) / 10)} wartości)`}
       </div>
     </div>
   )

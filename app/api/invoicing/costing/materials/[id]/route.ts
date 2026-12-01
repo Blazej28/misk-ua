@@ -27,7 +27,7 @@ const fail = (m: string) => (materialsMissing(m) ? NextResponse.json({ error: MA
 
 /**
  * PATCH /api/invoicing/costing/materials/[id] — zmiana materiału albo zestawu (type=kit).
- * approve=true: tylko zatwierdza propozycje (materiał albo wszystkie składniki zestawu), bez zmiany wartości.
+ * approve=true: tylko zatwierdza propozycje (materiał albo wszystkie składniki zestawu razem z cenami jego materiałów), bez zmiany wartości.
  * Po zmianie pozycje cennika z przypisanym zestawem są przeliczane (materiał pomocniczy i cena).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -50,8 +50,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (error) return fail(error.message)
     }
   } else if (body.approve === true) {
-    const { error } = await supabase.from('costing_kit_items').update({ proposal: false }).eq('kit_id', id)
+    // „Zatwierdź wszystkie składniki”: zużycia w zestawie i ceny materiałów, z których zestaw się składa.
+    // Bez zatwierdzenia cen materiałów zestaw dalej pokazywał „N wartości do sprawdzenia”.
+    const { data: kitItems, error } = await supabase.from('costing_kit_items').update({ proposal: false }).eq('kit_id', id).select('material_id')
     if (error) return fail(error.message)
+    const materialIds = [...new Set((kitItems ?? []).map(i => i.material_id as string).filter(Boolean))]
+    if (materialIds.length) {
+      const { error: me } = await supabase
+        .from('costing_materials')
+        .update({ proposal: false, updated_by: user.id, updated_at: now })
+        .eq('company_id', companyId)
+        .eq('proposal', true)
+        .in('id', materialIds)
+      if (me) return fail(me.message)
+    }
   } else {
     const { data: mats, error: me } = await supabase.from('costing_materials').select('id').eq('company_id', companyId)
     if (me) return fail(me.message)

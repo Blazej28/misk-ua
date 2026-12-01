@@ -423,6 +423,11 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk`)}>
             <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
           </Button>
+          {costing && priced.some(it => it.costing) && (
+            <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk?kalkulacja=1`)} title="Wydruk wewnętrzny ze wszystkimi składnikami ceny – nie dla klienta">
+              <Calculator className="mr-1.5 h-4 w-4" /> Drukuj kalkulację
+            </Button>
+          )}
           {vehicle && (
             <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/protokoly/nowy?oferta=${id}`)}>
               <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokół odbioru
@@ -799,6 +804,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                   quantity={Number(String(it.quantity).replace(',', '.')) || 0}
                   lineNet={calc.items[i]?.net ?? 0}
                   onChange={c => updateItem(i, { costing: c })}
+                  itemName={it.name}
                   hints={(() => {
                     const p = it.product_id ? products.find(x => x.id === it.product_id) : null
                     return {

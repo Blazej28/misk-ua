@@ -230,7 +230,7 @@ Zasady:
 - "match_pct": trafność dopasowania 0–100 (100 = ten sam zakres prac; 70 = podobna praca, inny wariant, np. inna wysokość cokołu albo format płytki; poniżej 50 = tylko pokrewna). Uwzględnij „znane sformułowania klientów”.
 - "alternatives": do 2 innych pozycji cennika, które też mogą pasować, z trafnością (od najlepszej), albo [] gdy brak albo gdy match_pct ≥ 90.
 - Bądź zwięzły: "note" tylko gdy coś liczyłeś albo czegoś brakuje, inaczej null. Przy długim przedmiarze ważniejsze są wszystkie pozycje niż uwagi.
-- Gdy zapytanie ma ponumerowane punkty (przedmiar, kosztorys), każdy punkt to osobna pozycja w tej samej kolejności.
+- Zachowaj kolejność pozycji dokładnie taką jak w zapytaniu (od góry do dołu, załącznik po załączniku) – nie grupuj i nie sortuj. Gdy zapytanie ma ponumerowane punkty (przedmiar, kosztorys), każdy punkt to osobna pozycja w tej samej kolejności.
 - Ilość podaj w jednostce pozycji cennika (np. m², mb, szt., godz.). Jeśli zapytanie podaje wymiary, policz ilość (np. ściany 2,5 m × 12 mb = 30 m²). Gdy ilości nie da się ustalić, quantity: 1 i napisz to w "note".
 - Klient to nadawca zapytania (osoba albo firma), NIE nasza firma. Jeśli w e-mailu jest stopka z danymi, użyj jej.
 - Nie wymyślaj prac, których klient nie chce. Nie podawaj cen — ceny weźmiemy z cennika.
