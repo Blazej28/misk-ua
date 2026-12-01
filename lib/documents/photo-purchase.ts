@@ -103,6 +103,24 @@ async function readPurchase(opts: {
   return { error: 'Nie udało się odczytać dokumentu' }
 }
 
+/** Powiadomienie w aplikacji firmy: dokumentu zakupu nie udało się odczytać – trzeba go sprawdzić. */
+async function notifyReadFailed(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  doc: { id: string; company_id: string; file_name?: string | null; ai_invoice_number?: string | null },
+  error: string,
+) {
+  const name = doc.ai_invoice_number || doc.file_name || 'dokument'
+  const { error: e } = await supabase.from('client_notifications').insert({
+    company_id: doc.company_id,
+    title: 'Nie udało się odczytać dokumentu zakupu',
+    body: `${name}: ${error}. Sprawdź go w Faktury → Zakupy (sekcja „Faktury i paragony ze zdjęć”) i kliknij „Odczytaj ponownie” albo wpisz dane ręcznie.`,
+    type: 'system',
+    status: 'unread',
+    metadata: { kind: 'purchase_read_failed', document_id: doc.id, link: '/invoices?tab=purchases' },
+  })
+  if (e) console.error('[photo-purchase] powiadomienie:', e.message)
+}
+
 const DOC_COLS =
   'id, company_id, document_type, file_path, file_url, mime_type, description, file_name, project_id, amount, currency, doc_date, ai_invoice_number, ai_contractor_nip, ai_contractor_name, payment_method, bank_transaction_id, ksef_invoice_id, duplicate_of, sales_invoice_id, related_invoice_id, purchase_ai_at, uploaded_by, source'
 
@@ -132,6 +150,8 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
 
   const fail = async (error: string): Promise<PromoteResult> => {
     await supabase.from('documents').update({ purchase_ai_error: error.slice(0, 300) }).eq('id', doc.id)
+    // Alert w dzwonku przy pierwszym, automatycznym odczycie (ręczne „Odczytaj ponownie” pokazuje błąd od razu)
+    if (!opts.force && !doc.purchase_ai_at) await notifyReadFailed(supabase, doc, error)
     return { ok: false, error }
   }
 

@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { BookDialog } from '@/components/ksef-inbox/book-dialog'
 import { MoveMonthDialog } from '@/components/ksef-inbox/move-month-dialog'
+import { PartialPaymentDialog } from '@/components/ksef-inbox/partial-payment-dialog'
 import { HistoryExportButton } from '@/components/audit/history-export-dialog'
 import { PURCHASE_MONTH_RULES, type PurchaseMonthRule } from '@/lib/ksef/booking-month'
 import {
@@ -105,6 +106,7 @@ export default function KsefInboxPage() {
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [partialFor, setPartialFor] = useState<InboxInvoice | null>(null)
   const [bookFor, setBookFor] = useState<string[] | null>(null)
   const [moveFor, setMoveFor] = useState<InboxInvoice | null>(null)
 
@@ -477,6 +479,11 @@ export default function KsefInboxPage() {
                     </TableCell>
                     <TableCell className={`text-sm ${PAYMENT_STYLE[inv.payment_status]}`}>
                       {PAYMENT_STATUS_LABELS[inv.payment_status]}
+                      {inv.payment_status === 'partial' && inv.paid_amount != null && (
+                        <div className="whitespace-nowrap text-[11px] text-muted-foreground">
+                          {money(Number(inv.paid_amount), inv.currency)} z {money(inv.gross_amount, inv.currency)}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm">
                       {inv.booking_type === 'none' ? (
@@ -530,10 +537,12 @@ export default function KsefInboxPage() {
                           {(Object.keys(PAYMENT_STATUS_LABELS) as PaymentStatus[]).map(p => (
                             <DropdownMenuItem
                               key={p}
-                              disabled={inv.payment_status === p}
-                              onClick={() => patch([inv.id], { payment_status: p }, PAYMENT_STATUS_LABELS[p])}
+                              disabled={inv.payment_status === p && p !== 'partial'}
+                              onClick={() =>
+                                p === 'partial' ? setPartialFor(inv) : patch([inv.id], { payment_status: p }, PAYMENT_STATUS_LABELS[p])
+                              }
                             >
-                              <Banknote className="mr-2 h-4 w-4" /> {PAYMENT_STATUS_LABELS[p]}
+                              <Banknote className="mr-2 h-4 w-4" /> {p === 'partial' ? 'Zapłacono częściowo…' : PAYMENT_STATUS_LABELS[p]}
                             </DropdownMenuItem>
                           ))}
                           <DropdownMenuSeparator />
@@ -576,6 +585,13 @@ export default function KsefInboxPage() {
         </details>
       )}
 
+      <PartialPaymentDialog
+        invoice={partialFor}
+        onOpenChange={v => !v && setPartialFor(null)}
+        onConfirm={async (target, r) => {
+          await patch([target.id], r.payment_status === 'partial' ? r : { payment_status: r.payment_status }, r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : PAYMENT_STATUS_LABELS[r.payment_status])
+        }}
+      />
       <MoveMonthDialog
         invoice={moveFor}
         onOpenChange={v => !v && setMoveFor(null)}

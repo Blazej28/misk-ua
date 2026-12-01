@@ -15,7 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Mail } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -68,6 +68,8 @@ interface InvoiceTableProps {
   fixedSubjectType?: 'Subject1' | 'Subject2'
   /** Gdy podane: kolumna Płatność (klik zmienia zapłacona / do zapłaty) zamiast Status */
   onTogglePaid?: (invoice: KsefImportedInvoice) => void
+  /** „Zapłacono częściowo…” – okno z kwotą */
+  onPartialPaid?: (invoice: KsefImportedInvoice) => void
   /** Karta bez pokrycia na wyciągu: „zwrócono” / „do zwrotu” */
   onRefundChange?: (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded') => void
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
@@ -120,6 +122,7 @@ export function InvoiceTable({
   isLoading = false,
   fixedSubjectType,
   onTogglePaid,
+  onPartialPaid,
   onRefundChange,
   categories,
   onCategoryChange,
@@ -421,6 +424,11 @@ export function InvoiceTable({
           >
             {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
           </button>
+          {invoice.payment_status === 'partial' && invoice.paid_amount != null && (
+            <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground" title="Zapłacono / kwota faktury">
+              {formatCurrency(Number(invoice.paid_amount))} z {formatCurrency(Number(invoice.gross_amount))} zł
+            </div>
+          )}
           {invoice.payment_status === 'paid' && invoice.payment_method && invoice.payment_method in SPOT_METHOD_LABEL && (
             <div className="mt-0.5 text-[11px] text-muted-foreground">{SPOT_METHOD_LABEL[invoice.payment_method as SpotMethod]}</div>
           )}
@@ -476,6 +484,12 @@ export function InvoiceTable({
               <DropdownMenuItem onSelect={() => onTogglePaid(invoice)}>
                 {invoice.payment_status === 'paid' ? <CircleDashed className="mr-2 h-4 w-4" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
                 {invoice.payment_status === 'paid' ? 'Oznacz jako niezapłaconą' : 'Oznacz jako zapłaconą'}
+              </DropdownMenuItem>
+            )}
+            {onPartialPaid && invoice.payment_status !== 'paid' && (
+              <DropdownMenuItem onSelect={() => onPartialPaid(invoice)}>
+                <Coins className="mr-2 h-4 w-4" />
+                Zapłacono częściowo…
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

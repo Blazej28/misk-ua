@@ -36,6 +36,8 @@ import { api } from '@/components/invoicing/api'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceImportModal } from './invoice-import-modal'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
+import { PartialPaymentDialog, type PartialPaymentTarget } from '@/components/ksef-inbox/partial-payment-dialog'
+import type { PartialResult } from '@/lib/ksef/partial-payment'
 import {
   Pagination,
   PaginationContent,
@@ -104,6 +106,7 @@ export function InvoiceListView({
   const [loading, setLoading] = useState(true)
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState<KsefImportedInvoice | null>(null)
+  const [partialFor, setPartialFor] = useState<KsefImportedInvoice | null>(null)
   const [detailPanelOpen, setDetailPanelOpen] = useState(false)
 
   // Filters
@@ -428,6 +431,26 @@ export function InvoiceListView({
       toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
     } catch (e) {
       toast.error((e as Error).message)
+    }
+  }
+
+  const savePartial = async (target: PartialPaymentTarget, r: PartialResult) => {
+    try {
+      const res = await fetch(`/api/ksef/inbox/${target.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(r.payment_status === 'partial' ? r : { payment_status: r.payment_status }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      setInvoices(prev =>
+        unpaid && r.payment_status === 'paid'
+          ? prev.filter(i => i.id !== target.id)
+          : prev.map(i => (i.id === target.id ? { ...i, payment_status: r.payment_status, paid_amount: r.paid_amount } : i)),
+      )
+      toast.success(r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : r.payment_status === 'paid' ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
     }
   }
 
@@ -800,6 +823,7 @@ export function InvoiceListView({
       <InvoiceTable
         fixedSubjectType={fixedSubjectType}
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
+        onPartialPaid={fixedSubjectType ? setPartialFor : undefined}
         onRefundChange={withCategories ? changeRefund : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
@@ -891,6 +915,7 @@ export function InvoiceListView({
       )}
 
       {/* Modals */}
+      <PartialPaymentDialog invoice={partialFor} onOpenChange={o => !o && setPartialFor(null)} onConfirm={savePartial} />
       <InvoiceImportModal
         open={importModalOpen}
         onOpenChange={setImportModalOpen}
