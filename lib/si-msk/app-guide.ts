@@ -31,6 +31,7 @@ Grupa „Kadry i płace”: Kadry, Pracownicy, Umowy, Listy obecności i rachunk
 
 MENU KLIENTA (właściciel firmy i jego zespół; pozycje zależą od uprawnień)
 - Panel klienta, Zestawienia (raporty przychodów i kosztów), Powiadomienia, Wiadomości, MiSKA.
+- Panel klienta → karta „Konfiguracja konta” (np. „2 z 4”, pasek w %): kroki „Połączenie z KSeF”, „Dane firmy”, „Rachunek bankowy”, „Adres e-mail do faktur”, przy każdym przycisk do miejsca, gdzie się to ustawia („Połącz z KSeF” / „Dokończ połączenie”, „Uzupełnij dane”, „Dodaj rachunek”, „Pokaż adres”). Krzyżyk „Ukryj” chowa kartę. Dopóki KSeF nie działa, nad kartą jest żółty pasek „Dokończ połączenie z KSeF” (prowadzi do kreatora Integracje → KSeF). Gdy wszystko jest gotowe, karta i pasek znikają.
 - Faktury i sprzedaż: Faktury, Faktury cykliczne, Projekty, Oferty (/invoices/offers), Cennik usług i produktów (/invoices/price-list), Magazyn (z towarami magazynowymi).
 - Dokumenty i księgowość: Moje dokumenty (wszystkie dokumenty i zdjęcia dodane w aplikacji, przez WhatsApp i z maili przekazanych na adres firmy), Wyciągi bankowe, Rachunki firmy, Podatki i ZUS (kwoty do zapłaty przekazane przez księgową), Rejestry VAT i JPK.
 - Firma: Dostępy firmy (zapraszanie osób i nadawanie uprawnień – robi to Właściciel albo Administrator), HR i Kadry, Moje polisy, Pojazdy.

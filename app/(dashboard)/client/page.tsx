@@ -36,6 +36,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
+import { SetupProgress } from '@/components/client/setup-progress'
 import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
@@ -450,6 +451,8 @@ export default function ClientDashboard() {
           </div>
         </div>
       </section>
+
+      <SetupProgress key={activeCompany.id} companyId={activeCompany.id} />
 
       {/* Szybkie akcje */}
       <div className="grid gap-4 sm:grid-cols-2">
