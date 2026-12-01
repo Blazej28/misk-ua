@@ -190,51 +190,55 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </div>
       )}
 
-      <div className={`grid gap-3 ${retentionOn ? 'sm:grid-cols-2' : ''}`}>
-        {retentionOn && <Stat
-          label="Kaucja do zwrotu"
-          value={money(t.retentionHeld)}
-          hint={t.retention > 0 ? `z ${money(t.retention)} zatrzymanej${p.retention_due_date ? `, termin zwrotu ${p.retention_due_date}` : ''}` : 'brak kaucji'}
-          tone="primary"
-        />}
-        <Stat
-          label="Zaległe płatności"
-          value={money(t.overdue)}
-          hint={t.overdueCount ? `${t.overdueCount} ${t.overdueCount === 1 ? 'faktura' : 'faktur(y)'} po terminie` : 'nic po terminie'}
-          tone={t.overdue > 0 ? 'danger' : undefined}
-        />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Faktury" value={String(t.count)} />
-        <Stat label="Brutto razem" value={money(t.gross)} />
-        <Stat label="Zapłacono" value={money(t.paid)} />
-        <Stat label="Do zapłaty teraz" value={money(t.remainingNow)} />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Sprzedaż brutto" value={money(t.gross)} />
-        <Stat
-          label="Koszty brutto"
-          value={money(ct.gross + journalCost)}
-          hint={[
-            ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : journalCost ? null : 'brak przypisanych kosztów',
-            jr && jr.receipts ? `rachunki z dziennika ${money(jr.receipts)}` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        />
-        <Stat
-          label="Wynik (sprzedaż − koszty, brutto)"
-          value={money(t.gross - ct.gross - journalCost)}
-          hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
-        />
-        {jr && jr.hours > 0 && (
-          <Stat
-            label="Robocizna z dziennika (szacunkowo)"
-            value={money(jr.laborEstimate)}
-            hint={`${jr.hours} h zaakceptowanych × stawki. Nieoficjalnie – nie wchodzi do kosztów; oficjalne kwoty ustalają Kadry albo faktura podwykonawcy.`}
-          />
-        )}
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-medium">Faktury</th>
+              <th className="px-3 py-2 text-right font-medium">Brutto</th>
+              <th className="px-3 py-2 text-right font-medium">Koszty brutto</th>
+              <th className="px-3 py-2 text-right font-medium">Do zapłaty</th>
+              <th className="px-3 py-2 text-right font-medium">Zaległe płatności</th>
+              {retentionOn && <th className="px-3 py-2 text-right font-medium">Kaucja do zwrotu</th>}
+              {retentionOn && <th className="px-3 py-2 font-medium">Zwrot kaucji</th>}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t">
+              <td className="px-3 py-2">{t.count}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(t.gross)}</td>
+              <td
+                className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
+                title={
+                  [
+                    ct.count ? `${ct.count} faktur kosztowych · netto ${money(ct.net)}` : null,
+                    journalCost ? `rachunki z dziennika ${money(journalCost)}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
+                }
+              >
+                {ct.count || journalCost ? money(ct.gross + journalCost) : '—'}
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(t.remainingNow)}</td>
+              <td
+                className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${t.overdue > 0 ? 'font-medium text-destructive' : ''}`}
+                title={t.overdueCount ? `${t.overdueCount} faktur po terminie` : undefined}
+              >
+                {money(t.overdue)}
+              </td>
+              {retentionOn && (
+                <td
+                  className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
+                  title={t.retention > 0 ? `z ${money(t.retention)} zatrzymanej` : 'brak kaucji'}
+                >
+                  {money(t.retentionHeld)}
+                </td>
+              )}
+              {retentionOn && <td className="whitespace-nowrap px-3 py-2">{p.retention_due_date ?? '—'}</td>}
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <ProjectContracts projectId={id} companyId={p.company_id} endDate={p.end_date ?? null} onChanged={load} />
@@ -418,6 +422,22 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           <SiteJournal companyId={p.company_id} projectId={p.id} />
         </div>
       )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Zapłacono" value={money(t.paid)} />
+        <Stat
+          label="Wynik (sprzedaż − koszty, brutto)"
+          value={money(t.gross - ct.gross - journalCost)}
+          hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
+        />
+        {jr && jr.hours > 0 && (
+          <Stat
+            label="Robocizna z dziennika (szacunkowo)"
+            value={money(jr.laborEstimate)}
+            hint={`${jr.hours} h zaakceptowanych × stawki. Nieoficjalnie – nie wchodzi do kosztów; oficjalne kwoty ustalają Kadry albo faktura podwykonawcy.`}
+          />
+        )}
+      </div>
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
