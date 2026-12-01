@@ -11,10 +11,12 @@ export const dynamic = 'force-dynamic'
 
 /** GET /api/documents/email-inbox?companyId=… – adres firmy do przekazywania faktur mailem i ostatnie maile. */
 export async function GET(request: NextRequest) {
-  const companyId = new URL(request.url).searchParams.get('companyId')
+  const sp = new URL(request.url).searchParams
+  const companyId = sp.get('companyId')
+  const limit = Number(sp.get('limit')) || 5
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
-  const [address, recent, blocked] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!), blockedSenders(companyId!)])
+  const [address, recent, blocked] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!, limit), blockedSenders(companyId!)])
   return NextResponse.json(
     {
       address,

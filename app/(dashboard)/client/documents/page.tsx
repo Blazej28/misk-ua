@@ -273,6 +273,11 @@ function importToDocument(i: BankImport, companyId: string): Document {
 export default function ClientDocumentsPage() {
   const { activeCompany, viewMode } = useApp()
   const router = useRouter()
+  // Powiadomienie „Nowy e-mail” w dzwonku: /client/documents?email=<id> otwiera podgląd maila
+  const [openEmailId, setOpenEmailId] = useState<string | null>(null)
+  useEffect(() => {
+    setOpenEmailId(new URLSearchParams(window.location.search).get('email'))
+  }, [])
   const [documents, setDocuments] = useState<Document[]>([])
   const [statements, setStatements] = useState<Document[]>([])
   const [previews, setPreviews] = useState<PdfPreview[]>([])
@@ -783,7 +788,7 @@ export default function ClientDocumentsPage() {
         </Button>
       </div>
 
-      {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" />}
+      {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} />}
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">

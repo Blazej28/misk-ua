@@ -129,6 +129,20 @@ export function tokensFromRecipients(recipients: unknown[], domain = inboundDoma
 
 /** Rodzaje plików, które odczytujemy jak zdjęcia faktur. */
 export const INBOUND_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const
+/** Pozostałe pliki (Excel, Word, CSV…): zapisujemy w „Moich dokumentach” bez odczytu AI. */
+export const OTHER_FILE_TYPES: Record<string, string> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  csv: 'text/csv',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  odt: 'application/vnd.oasis.opendocument.text',
+  rtf: 'application/rtf',
+  txt: 'text/plain',
+  xml: 'application/xml',
+  zip: 'application/zip',
+}
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
 export const MAX_ATTACHMENTS = 10
 
@@ -144,24 +158,51 @@ export interface InboundAttachment {
 export function attachmentType(a: Pick<InboundAttachment, 'filename' | 'content_type'>): string {
   const ct = String(a.content_type ?? '').toLowerCase().split(';')[0].trim()
   if ((INBOUND_TYPES as readonly string[]).includes(ct)) return ct === 'image/jpg' ? 'image/jpeg' : ct
-  const ext = String(a.filename ?? '').toLowerCase().split('.').pop()
+  const ext = String(a.filename ?? '').toLowerCase().split('.').pop() ?? ''
   if (ext === 'pdf') return 'application/pdf'
   if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
   if (ext === 'png') return 'image/png'
   if (ext === 'webp') return 'image/webp'
+  if (OTHER_FILE_TYPES[ext]) return OTHER_FILE_TYPES[ext]
   return ct === 'image/jpg' ? 'image/jpeg' : ct
 }
 
+/** PDF albo zdjęcie – AI odczytuje je jak faktury; reszta (Excel, Word…) tylko się zapisuje. */
+export const isReadableByAi = (a: Pick<InboundAttachment, 'filename' | 'content_type'>) => (INBOUND_TYPES as readonly string[]).includes(attachmentType(a))
+const isOtherFile = (a: Pick<InboundAttachment, 'filename' | 'content_type'>) => Object.values(OTHER_FILE_TYPES).includes(attachmentType(a))
+
 /**
- * Załączniki do odczytu: PDF i zdjęcia, bez za dużych i bez małych obrazków osadzonych w treści
+ * Załączniki do zapisu: PDF, zdjęcia oraz Excel/Word/CSV itp., bez za dużych i bez małych obrazków osadzonych w treści
  * (logo w stopce maila ma content_disposition „inline” i zwykle kilka KB).
  */
 export function pickAttachments(list: InboundAttachment[]): InboundAttachment[] {
   return list
-    .filter(a => (INBOUND_TYPES as readonly string[]).includes(attachmentType(a)))
+    .filter(a => isReadableByAi(a) || isOtherFile(a))
     .filter(a => !a.size || a.size <= MAX_ATTACHMENT_BYTES)
-    .filter(a => !(a.content_disposition === 'inline' && attachmentType(a) !== 'application/pdf' && (a.size ?? 0) < 30_000))
+    .filter(a => !(a.content_disposition === 'inline' && attachmentType(a).startsWith('image/') && (a.size ?? 0) < 30_000))
     .slice(0, MAX_ATTACHMENTS)
+}
+
+/** Treść maila do podglądu: tekst, a gdy jest tylko HTML – HTML zamieniony na zwykły tekst. */
+export function emailBodyText(e: { text?: string | null; html?: string | null }, max = 20_000): string {
+  let t = String(e.text ?? '').trim()
+  if (!t && e.html) {
+    t = String(e.html)
+      .replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/&amp;/gi, '&')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  }
+  return t.slice(0, max)
 }
 
 /**

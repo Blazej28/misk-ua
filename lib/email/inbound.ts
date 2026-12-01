@@ -4,6 +4,7 @@ import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { strongestMembership } from '@/lib/auth/company-access'
 import { decryptPdf, isEncryptedPdf, pdfPasswordCandidates } from '@/lib/documents/pdf-password'
+import { putPrivateFile } from '@/lib/storage/private-blob'
 import { sendEmail, textToHtml } from './send'
 import {
   attachmentType,
@@ -19,6 +20,8 @@ import {
   validateCustomLocal,
   isSenderBlocked,
   normalizeBlockedSender,
+  isReadableByAi,
+  emailBodyText,
   type InboundAttachment,
 } from './inbound-core'
 
@@ -52,6 +55,19 @@ export interface InboxLogRow {
   attachments: number
   saved: number
   status: string
+}
+
+export interface InboxAttachmentInfo {
+  name: string
+  size: number | null
+  type: string
+}
+
+export interface InboxMessage extends InboxLogRow {
+  body_text: string | null
+  attachment_list: InboxAttachmentInfo[] | null
+  note: string | null
+  reply_text: string | null
 }
 
 /** Adres firmy do przekazywania faktur (tworzy go przy pierwszym otwarciu albo na życzenie od nowa). */
@@ -95,13 +111,13 @@ export async function setCustomInboxAddress(companyId: string, wanted: string): 
   return { address: inboxAddress(v.local) }
 }
 
-export async function recentInboxLog(companyId: string): Promise<InboxLogRow[]> {
+export async function recentInboxLog(companyId: string, limit = 5): Promise<InboxLogRow[]> {
   const { data, error } = await createServiceRoleClient()
     .from('email_inbound_log')
     .select('id, created_at, from_email, subject, attachments, saved, status, replied_at')
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
-    .limit(5)
+    .limit(Math.min(Math.max(limit, 1), 100))
   if (error) return []
   return (data ?? []) as InboxLogRow[]
 }
@@ -165,6 +181,8 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
   const fromEmail = bareEmail(String(d.from ?? ''))
   const subject = String(d.subject ?? '').slice(0, 300)
   const out: Record<string, unknown> = {}
+  // Treść maila i pełna lista załączników do podglądu („Podgląd” przy mailu); webhook ma tylko metadane
+  const full = await fetchEmailContent(emailId)
 
   for (const token of tokens) {
     const { data: company } = await supabase
@@ -200,6 +218,7 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
         attachments: wanted.length,
         saved: 0,
         status: wanted.length ? 'processing' : 'no_attachments',
+        ...(full ? { body_text: full.body, attachment_list: full.attachments } : {}),
       })
       .select('id')
       .single()
@@ -208,11 +227,13 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
       continue
     }
     if (!wanted.length) {
+      await notifyNewEmail({ companyId, logId: String(log.id), fromEmail, subject, saved: 0, of: 0 })
       out[token] = 'no attachments'
       continue
     }
 
     const saved = await processAttachments({ logId: String(log.id), emailId, company, fromEmail, subject, wanted })
+    await notifyNewEmail({ companyId, logId: String(log.id), fromEmail, subject, saved, of: wanted.length })
     out[token] = { saved, of: wanted.length }
   }
   return out
@@ -269,6 +290,13 @@ async function processAttachments(o: {
         if (!res.ok) throw new Error(`pobieranie ${res.status}`)
         let bytes: Uint8Array = new Uint8Array(await res.arrayBuffer())
         if (bytes.length > MAX_ATTACHMENT_BYTES) continue
+        // Excel, Word, CSV…: tylko zapis w „Moich dokumentach” (dokument „inne”), bez odczytu AI
+        if (!isReadableByAi(a)) {
+          const line = await saveOtherFile({ companyId, userId: user.id, bytes, contentType: attachmentType(a), fileName: a.filename || 'plik', note: text })
+          if (!line.startsWith('❌')) saved++
+          notes.push(line)
+          continue
+        }
         if (attachmentType(a) === 'application/pdf' && isEncryptedPdf(bytes)) {
           const plain = await decryptPdf(bytes, passwords)
           if (!plain) {
@@ -298,7 +326,95 @@ async function processAttachments(o: {
     .from('email_inbound_log')
     .update({ saved, status: saved ? 'saved' : locked ? 'locked' : 'error', note: notes.join('\n').slice(0, 4000) })
     .eq('id', o.logId)
-return saved
+  return saved
+}
+
+/** Plik bez odczytu AI (Excel, Word, CSV…) zapisany w „Moich dokumentach” jako dokument „inne”. */
+async function saveOtherFile(o: { companyId: string; userId: string; bytes: Uint8Array; contentType: string; fileName: string; note: string }): Promise<string> {
+  const now = new Date()
+  const safe = o.fileName.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-120) || 'plik'
+  const path = `documents/${o.companyId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/email-${Date.now()}-${safe}`
+  try {
+    const blob = await putPrivateFile(path, Buffer.from(o.bytes), o.contentType)
+    const { error } = await createServiceRoleClient()
+      .from('documents')
+      .insert({
+        company_id: o.companyId,
+        file_name: o.fileName.slice(0, 200),
+        original_file_name: o.fileName.slice(0, 200),
+        document_type: 'other',
+        description: o.note.slice(0, 5000),
+        file_path: path,
+        file_url: blob.url,
+        mime_type: o.contentType,
+        file_size: o.bytes.length,
+        status: 'received',
+        source: 'email',
+        uploaded_by: o.userId,
+        month: now.toISOString().slice(0, 7),
+        is_test_data: false,
+      })
+    if (error) throw new Error(error.message)
+    return `✅ Dodano plik: ${o.fileName} (bez odczytu AI).`
+  } catch (e) {
+    console.error('[email-inbound] zapis pliku:', (e as Error).message)
+    return `❌ ${o.fileName}: nie udało się zapisać pliku.`
+  }
+}
+
+/** Treść maila i lista wszystkich załączników z Resend (do podglądu). Null, gdy Resend nie odpowie. */
+async function fetchEmailContent(emailId: string): Promise<{ body: string; attachments: InboxAttachmentInfo[] } | null> {
+  try {
+    const e = await resendGet<{ text?: string | null; html?: string | null; attachments?: InboundAttachment[] }>(`/emails/receiving/${emailId}`)
+    return {
+      body: emailBodyText(e),
+      attachments: (e.attachments ?? [])
+        .filter(a => !(a.content_disposition === 'inline' && attachmentType(a).startsWith('image/') && (a.size ?? 0) < 30_000))
+        .slice(0, 50)
+        .map(a => ({ name: String(a.filename ?? 'plik').slice(0, 200), size: a.size ?? null, type: attachmentType(a) })),
+    }
+  } catch (e) {
+    console.error('[email-inbound] treść maila:', (e as Error).message)
+    return null
+  }
+}
+
+/** Dzwonek: nowy mail na adres firmy (osoby z dostępem do dokumentów). Kliknięcie otwiera podgląd maila w „Moich dokumentach”. */
+async function notifyNewEmail(o: { companyId: string; logId: string; fromEmail: string; subject: string; saved: number; of: number }) {
+  const files = o.of ? `Zapisano ${o.saved} z ${o.of} ${o.of === 1 ? 'załącznika' : 'załączników'} w Moich dokumentach.` : 'Bez załączników do zapisania – zobacz treść maila.'
+  const { error } = await createServiceRoleClient()
+    .from('client_notifications')
+    .insert({
+      company_id: o.companyId,
+      title: `Nowy e-mail od ${o.fromEmail || 'nieznanego nadawcy'}`.slice(0, 200),
+      body: `${o.subject ? `„${o.subject}”. ` : ''}${files}`,
+      type: 'document_received',
+      status: 'unread',
+      metadata: { kind: 'email_received', email_log_id: o.logId, link: `/client/documents?email=${o.logId}` },
+    })
+  if (error) console.error('[email-inbound] powiadomienie:', error.message)
+}
+
+/** „Podgląd” maila: treść, załączniki i co z nimi zrobiliśmy. Starsze maile bez zapisanej treści pobiera z Resend. */
+export async function inboundMessage(companyId: string, logId: string): Promise<InboxMessage | null> {
+  const supabase = createServiceRoleClient()
+  const { data: row } = await supabase
+    .from('email_inbound_log')
+    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, note, reply_text, body_text, attachment_list, provider_id')
+    .eq('id', logId)
+    .eq('company_id', companyId)
+    .maybeSingle()
+  if (!row) return null
+  const { provider_id, ...msg } = row as InboxMessage & { provider_id: string | null }
+  if (msg.body_text === null) {
+    const full = await fetchEmailContent(String(provider_id ?? '').split(':')[0])
+    if (full) {
+      msg.body_text = full.body
+      msg.attachment_list = full.attachments
+      await supabase.from('email_inbound_log').update({ body_text: full.body, attachment_list: full.attachments }).eq('id', logId)
+    }
+  }
+  return msg
 }
 
 /**
@@ -318,7 +434,7 @@ export async function retryInboundEmail(
     .eq('company_id', companyId)
     .maybeSingle()
   if (!row) return { error: 'Nie znaleziono maila.', status: 404 }
-  if (row.status !== 'error' && row.status !== 'locked') return { error: 'Ten mail nie wymaga ponownego odczytu.', status: 400 }
+  if (row.status !== 'error' && row.status !== 'locked' && row.status !== 'no_attachments') return { error: 'Ten mail nie wymaga ponownego odczytu.', status: 400 }
   const emailId = String(row.provider_id ?? '').split(':')[0]
   const { data: company } = await supabase.from('companies').select('id, name, nip, regon, krs').eq('id', companyId).maybeSingle()
   if (!emailId || !company) return { error: 'Brak danych maila.', status: 400 }

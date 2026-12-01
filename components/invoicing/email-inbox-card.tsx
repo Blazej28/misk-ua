@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Ban, Check, Copy, Info, Mail, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
+import { Ban, Check, Copy, Eye, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { EmailAddressText } from '@/components/ui/email-address-text'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 interface InboxLog {
   id: string
@@ -20,10 +21,22 @@ interface InboxLog {
   status: string
 }
 
+interface InboxMessage extends InboxLog {
+  body_text: string | null
+  attachment_list: { name: string; size: number | null; type: string }[] | null
+  note: string | null
+  reply_text: string | null
+}
+
+const fileIcon = (type: string) =>
+  type.startsWith('image/') ? ImageIcon : /sheet|excel|csv|spreadsheet/.test(type) ? FileSpreadsheet : type === 'application/pdf' ? FileText : Paperclip
+const fileSize = (n: number | null) => (!n ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+const PAGE = 10
+
 const STATUS: Record<string, string> = {
   saved: 'dodano',
   processing: 'odczytuję…',
-  no_attachments: 'brak PDF / zdjęć',
+  no_attachments: 'brak załączników',
   error: 'nie udało się odczytać',
   locked: 'PDF z hasłem',
 }
@@ -38,6 +51,7 @@ export function EmailInboxCard({
   manageBlocked = false,
   allowChange = false,
   onAddress,
+  openEmailId,
 }: {
   companyId: string
   className?: string
@@ -47,6 +61,8 @@ export function EmailInboxCard({
   allowChange?: boolean
   /** Wywoływane z aktualnym adresem (po wczytaniu i po każdej zmianie), np. do instrukcji obok kafelka */
   onAddress?: (address: string) => void
+  /** Otwiera od razu „Podgląd” tego maila (np. po kliknięciu powiadomienia w dzwonku: ?email=…) */
+  openEmailId?: string | null
 }) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
@@ -68,9 +84,32 @@ export function EmailInboxCard({
   const [blocked, setBlocked] = useState<string[]>([])
   const [blockConfirm, setBlockConfirm] = useState<string | null>(null)
   const [blockInput, setBlockInput] = useState('')
+  const [limit, setLimit] = useState(PAGE)
+  const [hasMore, setHasMore] = useState(false)
+  const [preview, setPreview] = useState<InboxMessage | null>(null)
+  const [previewLoading, setPreviewLoading] = useState<string | null>(null)
+
+  const openPreview = async (id: string) => {
+    setPreviewLoading(id)
+    try {
+      const r = await fetch(`/api/documents/email-inbox/message?companyId=${encodeURIComponent(companyId)}&logId=${encodeURIComponent(id)}`)
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.message) throw new Error(j.error || 'Nie udało się otworzyć maila.')
+      setPreview(j.message)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setPreviewLoading(null)
+    }
+  }
 
   useEffect(() => {
-    fetch(`/api/documents/email-inbox?companyId=${encodeURIComponent(companyId)}`)
+    if (openEmailId) openPreview(openEmailId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openEmailId, companyId])
+
+  useEffect(() => {
+    fetch(`/api/documents/email-inbox?companyId=${encodeURIComponent(companyId)}&limit=${limit + 1}`)
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
         if (!j) return
@@ -78,11 +117,12 @@ export function EmailInboxCard({
         setActive(!!j.active)
         setCanChange(!!j.canChange)
         setCanBlock(!!j.canBlock)
-        setRecent(j.recent ?? [])
+        setRecent((j.recent ?? []).slice(0, limit))
+        setHasMore((j.recent ?? []).length > limit)
         setBlocked(j.blocked ?? [])
       })
       .catch(() => undefined)
-  }, [companyId])
+  }, [companyId, limit])
 
   useEffect(() => {
     if (address) onAddress?.(address)
@@ -227,8 +267,8 @@ export function EmailInboxCard({
                   <Info className="h-4 w-4 cursor-help text-muted-foreground" aria-label="Jak to działa" />
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
-                  To adres e-mail Twojej firmy do dokumentów. Prześlij na niego maila z dokumentem albo podaj go kontrahentom. Załączniki PDF i zdjęcia
-                  trafią do „Moich dokumentów”, a faktury spoza KSeF po odczycie AI do Zakupów, do opisu. Duble są pomijane.
+                  To adres e-mail Twojej firmy do dokumentów. Prześlij na niego maila z dokumentem albo podaj go kontrahentom. Załączniki (PDF, zdjęcia,
+                  Excel, Word, CSV) trafią do „Moich dokumentów”, a faktury spoza KSeF po odczycie AI do Zakupów, do opisu. Duble są pomijane. „Podgląd” pokazuje treść maila.
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -308,13 +348,17 @@ export function EmailInboxCard({
         </div>
       </div>
       {recent.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t pt-2 text-xs text-muted-foreground">
+        <div className="mt-4 border-t pt-3">
+        <div className="mb-2 text-sm font-medium">Ostatnie maile</div>
+        <ul className="divide-y text-sm text-muted-foreground">
           {recent.map(r => (
-            <li key={r.id}>
-              <div className="flex flex-wrap items-center gap-x-2">
-                <span>{new Date(r.created_at).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-                <span className="truncate">{r.from_email}</span>
-                {r.subject && <span className="truncate">„{r.subject}”</span>}
+            <li key={r.id} className="py-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="tabular-nums">{new Date(r.created_at).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="max-w-[260px] truncate">{r.from_email}</span>
+                <button type="button" className="max-w-[360px] truncate text-left text-foreground hover:underline" onClick={() => openPreview(r.id)}>
+                  {r.subject ? `„${r.subject}”` : '(bez tematu)'}
+                </button>
                 <span className="font-medium text-foreground">
                   {STATUS[r.status] ?? r.status}
                   {r.status === 'saved' ? `: ${r.saved} z ${r.attachments}` : ''}
@@ -334,7 +378,7 @@ export function EmailInboxCard({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-6 px-2 text-xs"
+                      className="h-7 px-2 text-xs"
                       disabled={retrying === r.id || !(pdfPassword[r.id] ?? '').trim()}
                       onClick={() => retry(r, pdfPassword[r.id])}
                     >
@@ -342,8 +386,11 @@ export function EmailInboxCard({
                     </Button>
                   </span>
                 )}
-                {r.status === 'error' && (
-                  <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" disabled={retrying === r.id} onClick={() => retry(r)}>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={previewLoading === r.id} onClick={() => openPreview(r.id)}>
+                  {previewLoading === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Eye className="mr-1 h-3.5 w-3.5" />} Podgląd
+                </Button>
+                {(r.status === 'error' || r.status === 'no_attachments') && (
+                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={retrying === r.id} onClick={() => retry(r)}>
                     <RefreshCw className={`mr-1 h-3.5 w-3.5 ${retrying === r.id ? 'animate-spin' : ''}`} /> Spróbuj ponownie
                   </Button>
                 )}
@@ -352,7 +399,7 @@ export function EmailInboxCard({
                   <Button
                     variant={blockConfirm === r.id ? 'destructive' : 'ghost'}
                     size="sm"
-                    className="h-6 px-2 text-xs"
+                    className="h-7 px-2 text-xs"
                     onBlur={() => setBlockConfirm(null)}
                     onClick={() => (blockConfirm === r.id ? toggleBlock(r.from_email!, true) : setBlockConfirm(r.id))}
                   >
@@ -363,7 +410,7 @@ export function EmailInboxCard({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 text-xs"
+                    className="h-7 px-2 text-xs"
                     onClick={() => {
                       setReplyTo(replyTo === r.id ? null : r.id)
                       setReplyText('')
@@ -400,7 +447,78 @@ export function EmailInboxCard({
             </li>
           ))}
         </ul>
+        {hasMore && (
+          <Button variant="ghost" size="sm" className="mt-1 text-xs" onClick={() => setLimit(l => l + 20)}>
+            Pokaż starsze maile
+          </Button>
+        )}
+        </div>
       )}
+      <Dialog open={!!preview} onOpenChange={o => !o && setPreview(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          {preview && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="pr-6 text-lg">{preview.subject || '(bez tematu)'}</DialogTitle>
+                <DialogDescription>
+                  Od: <span className="font-medium text-foreground">{preview.from_email ?? 'nieznany nadawca'}</span> ·{' '}
+                  {new Date(preview.created_at).toLocaleString('pl-PL', { dateStyle: 'long', timeStyle: 'short' })}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-4 text-sm leading-relaxed">
+                {preview.body_text?.trim() || (preview.body_text === null ? 'Treści tego maila nie udało się już pobrać (serwer pocztowy trzyma ją kilka dni).' : '(mail bez treści)')}
+              </div>
+              {(preview.attachment_list?.length ?? 0) > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-sm font-medium">Załączniki</div>
+                  <ul className="space-y-1 text-sm">
+                    {preview.attachment_list!.map((a, i) => {
+                      const Icon = fileIcon(a.type)
+                      return (
+                        <li key={i} className="flex items-center gap-2">
+                          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{a.name}</span>
+                          <span className="text-xs text-muted-foreground">{fileSize(a.size)}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
+              {preview.note && (
+                <div className="space-y-1.5">
+                  <div className="text-sm font-medium">Co zrobiła aplikacja</div>
+                  <div className="whitespace-pre-wrap text-sm text-muted-foreground">{preview.note}</div>
+                </div>
+              )}
+              {preview.reply_text && (
+                <div className="space-y-1.5">
+                  <div className="text-sm font-medium">Twoja odpowiedź</div>
+                  <div className="whitespace-pre-wrap rounded-md border p-3 text-sm">{preview.reply_text}</div>
+                </div>
+              )}
+              <DialogFooter className="gap-2 sm:gap-0">
+                {preview.from_email && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (!recent.some(x => x.id === preview.id)) setRecent(list => [preview, ...list])
+                      setReplyTo(preview.id)
+                      setReplyText('')
+                      setPreview(null)
+                    }}
+                  >
+                    <Reply className="mr-1.5 h-4 w-4" /> Odpowiedz
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => setPreview(null)}>
+                  Zamknij
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       {canBlock && (blocked.length > 0 || manageBlocked) && (
         <div className="mt-3 space-y-2 border-t pt-2 text-xs">
           <div className="font-medium">Zablokowani nadawcy</div>
@@ -410,7 +528,7 @@ export function EmailInboxCard({
               {blocked.map(b => (
                 <li key={b} className="flex items-center gap-2">
                   <span className="font-mono">{b}</span>
-                  <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => toggleBlock(b, false)}>
+                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => toggleBlock(b, false)}>
                     Odblokuj
                   </Button>
                 </li>

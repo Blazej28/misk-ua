@@ -17,11 +17,14 @@ const NOTIFICATION_AREA: Record<string, ViewArea> = {
   contract_reminder: 'hr',
   medical_reminder: 'hr',
 }
-const areaOf = (type: string | null | undefined): ViewArea => NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
+// Nowy mail na adres firmy (Moje dokumenty) – dla osób z dostępem do dokumentów
+const areaOf = (type: string | null | undefined, kind?: unknown): ViewArea =>
+  kind === 'email_received' ? 'documents' : NOTIFICATION_AREA[type ?? ''] ?? 'accounting'
+const kindOf = (metadata: unknown) => (metadata && typeof metadata === 'object' ? (metadata as { kind?: unknown }).kind : undefined)
 // Nowy protokół od protokolanta: wszyscy w firmie poza Kadrami i księgowymi
 // (gdy firma wyłączyła moduł protokołów, tych powiadomień nie pokazujemy nikomu)
-const visibleFor = (role: string | null, permissions: Parameters<typeof canView>[1], type: string | null | undefined, protocolsOn = true) =>
-  type === SITE_PROTOCOL_NOTIFICATION ? protocolsOn && getsProtocolNotice(role) : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type))
+const visibleFor = (role: string | null, permissions: Parameters<typeof canView>[1], type: string | null | undefined, protocolsOn = true, kind?: unknown) =>
+  type === SITE_PROTOCOL_NOTIFICATION ? protocolsOn && getsProtocolNotice(role) : canView(role as Parameters<typeof canView>[0], permissions, areaOf(type, kind))
 
 // GET /api/notifications?company_id=xxx&user_id=xxx&status=unread
 // Pobiera powiadomienia dla użytkownika/firmy (z filtrowaniem czy powiadomienie jest dla niego)
@@ -73,13 +76,13 @@ export async function GET(request: NextRequest) {
     }
     // Tylko powiadomienia z obszarów, do których osoba ma dostęp (np. rola Kadry nie dostaje księgowych)
     const protocolsOn = (await getCompanyModules(company_id)).site_protocols
-    const visible = (rows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn))
+    const visible = (rows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn, kindOf(n.metadata)))
     const notifications = visible.slice(0, 50)
 
     // Policz nieprzeczytane
     let unreadQuery = supabase
       .from('client_notifications')
-      .select('id, type')
+      .select('id, type, metadata')
       .eq('company_id', company_id)
       .eq('status', 'unread')
 
@@ -92,7 +95,7 @@ export async function GET(request: NextRequest) {
     }
 
     const { data: unreadRows } = await unreadQuery
-    const unreadCount = (unreadRows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn)).length
+    const unreadCount = (unreadRows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn, kindOf(n.metadata))).length
 
     return NextResponse.json({
       notifications,

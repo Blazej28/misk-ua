@@ -41,8 +41,9 @@ export default function CompanyEmailSettingsPage() {
             {address ? <EmailAddressText address={address} className="font-mono" /> : addr} albo podaj ten adres kontrahentom, np. jako adres do faktur.
           </p>
           <p>
-            <strong>2. Gdzie to znajdę.</strong> Załączniki PDF i zdjęcia pojawiają się w „Moich dokumentach” (źródło: e-mail). Faktury spoza KSeF po
-            odczycie AI czekają też w Faktury → Zakupy, do opisu. Nic nie księguje się samo.
+            <strong>2. Gdzie to znajdę.</strong> Załączniki (PDF, zdjęcia, Excel, Word, CSV) pojawiają się w „Moich dokumentach” (źródło: e-mail).
+            Faktury spoza KSeF po odczycie AI czekają też w Faktury → Zakupy, do opisu. Nic nie księguje się samo. O każdym nowym mailu informuje
+            dzwonek u góry, a „Podgląd” przy mailu pokazuje jego treść.
           </p>
           <p>
             <strong>3. Odpowiedź.</strong> Pod adresem widać ostatnie maile. „Odpowiedz” wysyła wiadomość do nadawcy z adresu firmy, a jego odpowiedź

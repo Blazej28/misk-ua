@@ -10,6 +10,8 @@ import {
   replySubject,
   newInboxToken,
   pickAttachments,
+  isReadableByAi,
+  emailBodyText,
   TOKEN_RE,
   tokensFromRecipients,
   verifySvixSignature,
@@ -74,15 +76,28 @@ describe('faktury z maila – załączniki', () => {
     expect(attachmentType({ filename: 'FV 12.PDF', content_type: 'application/octet-stream' })).toBe('application/pdf')
     expect(attachmentType({ filename: 'x.jpg', content_type: 'image/jpg' })).toBe('image/jpeg')
   })
-  it('pomija logo w stopce, za duże pliki i inne typy', () => {
+  it('rozpoznaje Excel i Word po rozszerzeniu', () => {
+    expect(attachmentType({ filename: 'Przychody 2026.xlsx', content_type: 'application/octet-stream' })).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    expect(isReadableByAi({ filename: 'a.xlsx', content_type: null })).toBe(false)
+    expect(isReadableByAi({ filename: 'a.pdf', content_type: null })).toBe(true)
+  })
+  it('treść maila z HTML zamienia na tekst', () => {
+    expect(emailBodyText({ html: '<p>Dzień dobry,</p><p>w załączniku &amp; więcej<br>Pozdrawiam</p><style>p{}</style>' })).toBe('Dzień dobry,\nw załączniku & więcej\nPozdrawiam')
+    expect(emailBodyText({ text: ' Treść ', html: '<p>x</p>' })).toBe('Treść')
+  })
+  it('pomija logo w stopce, za duże pliki i nieznane typy', () => {
     const picked = pickAttachments([
       { id: '1', filename: 'fv.pdf', content_type: 'application/pdf', size: 50_000 },
       { id: '2', filename: 'logo.png', content_type: 'image/png', content_disposition: 'inline', size: 4_000 },
       { id: '3', filename: 'skan.jpg', content_type: 'image/jpeg', size: 900_000 },
       { id: '4', filename: 'umowa.docx', content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
       { id: '5', filename: 'big.pdf', content_type: 'application/pdf', size: 40 * 1024 * 1024 },
+      { id: '6', filename: 'program.exe', content_type: 'application/octet-stream' },
+      { id: '7', filename: 'Przychody 2026.xlsx', content_type: 'application/octet-stream', size: 20_000 },
     ])
-    expect(picked.map(a => a.id)).toEqual(['1', '3'])
+    expect(picked.map(a => a.id)).toEqual(['1', '3', '4', '7'])
   })
 })
 
