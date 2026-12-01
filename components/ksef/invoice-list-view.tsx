@@ -7,7 +7,7 @@ import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
+import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -34,7 +34,6 @@ const plnFmt = (n: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimu
 import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
 import { api } from '@/components/invoicing/api'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
-import { InvoiceImportModal } from './invoice-import-modal'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
 import { PartialPaymentDialog, type PartialPaymentTarget } from '@/components/ksef-inbox/partial-payment-dialog'
 import type { PartialResult } from '@/lib/ksef/partial-payment'
@@ -104,7 +103,6 @@ export function InvoiceListView({
     totalPurchases: 0,
   })
   const [loading, setLoading] = useState(true)
-  const [importModalOpen, setImportModalOpen] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState<KsefImportedInvoice | null>(null)
   const [partialFor, setPartialFor] = useState<KsefImportedInvoice | null>(null)
   const [detailPanelOpen, setDetailPanelOpen] = useState(false)
@@ -371,7 +369,7 @@ export function InvoiceListView({
     }
   }
 
-  // Odświeżenie po automatycznym pobraniu z KSeF (raz dziennie po zalogowaniu)
+  // Odświeżenie po automatycznym pobraniu z KSeF (wejście w aplikację / Panel klienta)
   useEffect(() => {
     const onSynced = () => fetchInvoices(1)
     window.addEventListener('ksef-synced', onSynced)
@@ -489,36 +487,33 @@ export function InvoiceListView({
     }
   }
 
-  const handleImport = async (invoices: any[]) => {
+  /**
+   * „Pobierz z KSeF” — od razu pobiera nowe faktury (od ostatnio pobranej do teraz), bez okna.
+   * Import okresu i całej historii jest w Integracje → KSeF.
+   */
+  const [pulling, setPulling] = useState(false)
+  const pullFromKsef = async () => {
+    if (!activeCompany?.id) return
+    setPulling(true)
+    const settings = { label: 'Ustawienia KSeF', onClick: () => router.push('/integrations/ksef') }
     try {
-      const response = await fetch('/api/ksef/invoices/import', {
+      const res = await fetch('/api/ksef/inbox/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          companyId: activeCompany?.id,
-          selectedInvoices: invoices.map(inv => ({
-            ksefNumber: inv.ksefNumber,
-            invoiceNumber: inv.invoiceNumber,
-            sellerNip: inv.sellerNip,
-            sellerName: inv.sellerName,
-            buyerNip: inv.buyerNip,
-            buyerName: inv.buyerName,
-            netAmount: inv.netAmount,
-            vatAmount: inv.vatAmount,
-            grossAmount: inv.grossAmount,
-            currency: inv.currency,
-            invoiceType: inv.invoiceType,
-            subjectType: inv.subject_type,
-            issueDate: inv.issueDate,
-            invoicingDate: inv.invoicingDate,
-          })),
-        }),
+        body: JSON.stringify({ company_id: activeCompany.id, mode: 'recent' }),
       })
-      if (!response.ok) throw new Error('Import failed')
+      const json = await res.json().catch(() => ({}))
+      if (json.noPermission || json.status === 'skipped' || /nie jest skonfigurowany/i.test(String(json.error ?? json.message ?? ''))) {
+        toast.error(json.message || json.error || 'Nie można pobrać faktur z KSeF', { action: settings })
+      } else if (json.rateLimited) toast.warning(json.message || 'KSeF ogranicza liczbę zapytań. Spróbuj za chwilę.')
+      else if (json.status === 'ok') toast.success(json.created ? `Pobrano ${json.created} nowych faktur z KSeF` : 'Brak nowych faktur w KSeF')
+      else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created ?? 0}). ${json.message ?? ''}`)
+      else toast.error(json.message || json.error || 'Nie udało się pobrać faktur', { action: settings })
       await fetchInvoices(1)
-    } catch (error) {
-      console.error('[v0] Import error:', error)
-      throw error
+    } catch {
+      toast.error('Nie udało się połączyć z KSeF. Spróbuj ponownie.')
+    } finally {
+      setPulling(false)
     }
   }
 
@@ -635,8 +630,8 @@ export function InvoiceListView({
                 <Button variant="outline" size="sm" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
                   <Download className="mr-2 h-4 w-4" /> Eksportuj CSV
                 </Button>
-                <Button size="sm" onClick={() => setImportModalOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" /> Importuj z KSeF
+                <Button size="sm" onClick={pullFromKsef} disabled={pulling}>
+                  {pulling ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Pobierz z KSeF
                 </Button>
               </>
             }
@@ -647,9 +642,9 @@ export function InvoiceListView({
               <h1 className="text-3xl font-bold">{title} <InfoTip icon="help" label="Co tu widać?">{subtitle}</InfoTip></h1>
             </div>
             <div className="flex gap-2 w-full md:w-auto">
-              <Button onClick={() => setImportModalOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" />
-                Importuj z KSeF
+              <Button onClick={pullFromKsef} disabled={pulling}>
+                {pulling ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                Pobierz z KSeF
               </Button>
               <Button variant="outline" onClick={handleExport} disabled={invoices.length === 0 && selectedInvoices.size === 0}>
                 <Download className="mr-2 h-4 w-4" />
@@ -676,64 +671,6 @@ export function InvoiceListView({
             )}
             {withCategories && (
               <>
-                <SearchableSelect
-                  options={[
-                    { value: 'all', label: 'Wszystkie kategorie' },
-                    { value: 'none', label: 'Bez kategorii', muted: true },
-                    ...dictOptions(categories, null, true),
-                  ]}
-                  value={category}
-                  onChange={v => setCategory(v)}
-                  searchPlaceholder="Szukaj kategorii…"
-                  className="w-[14rem]"
-                  aria-label="Filtr kategorii"
-                />
-                {/* Jeden filtr zamiast dwóch: źródło faktury albo status (zaimportowana / przetworzona / wyeksportowana) */}
-                <Select
-                  value={status ? `s:${status}` : origin}
-                  onValueChange={v => {
-                    if (v.startsWith('s:')) {
-                      setOrigin('all')
-                      setStatus(v.slice(2))
-                    } else {
-                      setStatus('')
-                      setOrigin(v)
-                    }
-                  }}
-                >
-                  <SelectTrigger className="h-8 w-[11.5rem]" aria-label="Źródło i status">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Wszystkie faktury</SelectItem>
-                    <SelectGroup>
-                      <SelectLabel>Źródło</SelectLabel>
-                      <SelectItem value="ksef">Z KSeF</SelectItem>
-                      <SelectItem value="photo">Ze zdjęcia</SelectItem>
-                      <SelectItem value="email">Z e-maila</SelectItem>
-                    </SelectGroup>
-                    <SelectGroup>
-                      <SelectLabel>Status</SelectLabel>
-                      <SelectItem value="s:imported">Zaimportowane</SelectItem>
-                      <SelectItem value="s:processed">Przetworzone</SelectItem>
-                      <SelectItem value="s:exported">Wyeksportowane</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <Select value={addedBy} onValueChange={setAddedBy}>
-                  <SelectTrigger className="h-8 w-[11.5rem]" aria-label="Dodano przez">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Dodano przez: wszyscy</SelectItem>
-                    <SelectItem value="none">Pobrane z KSeF</SelectItem>
-                    {submitters.map(p => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
                 <FilterToggle
                   value={rejectedOnly}
                   onChange={setRejectedOnly}
@@ -803,12 +740,76 @@ export function InvoiceListView({
 
       {/* Filters */}
       {fixedSubjectType ? (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:flex-nowrap">
           <Input
+            className="sm:min-w-[16rem] sm:flex-1"
             placeholder="Szukaj: numer, sprzedawca, NIP, nr KSeF"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
+          {/* Filtry listy zakupów w jednej linii z wyszukiwaniem, po prawej stronie */}
+          {withCategories && (
+            <>
+            <SearchableSelect
+              options={[
+                { value: 'all', label: 'Wszystkie kategorie' },
+                { value: 'none', label: 'Bez kategorii', muted: true },
+                ...dictOptions(categories, null, true),
+              ]}
+              value={category}
+              onChange={v => setCategory(v)}
+              searchPlaceholder="Szukaj kategorii…"
+              className="sm:w-[14rem]"
+              aria-label="Filtr kategorii"
+            />
+            {/* Jeden filtr zamiast dwóch: źródło faktury albo status (zaimportowana / przetworzona / wyeksportowana) */}
+            <Select
+              value={status ? `s:${status}` : origin}
+              onValueChange={v => {
+                if (v.startsWith('s:')) {
+                  setOrigin('all')
+                  setStatus(v.slice(2))
+                } else {
+                  setStatus('')
+                  setOrigin(v)
+                }
+              }}
+            >
+              <SelectTrigger className="h-9 sm:w-[11.5rem]" aria-label="Źródło i status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Wszystkie faktury</SelectItem>
+                <SelectGroup>
+                  <SelectLabel>Źródło</SelectLabel>
+                  <SelectItem value="ksef">Z KSeF</SelectItem>
+                  <SelectItem value="photo">Ze zdjęcia</SelectItem>
+                  <SelectItem value="email">Z e-maila</SelectItem>
+                </SelectGroup>
+                <SelectGroup>
+                  <SelectLabel>Status</SelectLabel>
+                  <SelectItem value="s:imported">Zaimportowane</SelectItem>
+                  <SelectItem value="s:processed">Przetworzone</SelectItem>
+                  <SelectItem value="s:exported">Wyeksportowane</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select value={addedBy} onValueChange={setAddedBy}>
+              <SelectTrigger className="h-9 sm:w-[11.5rem]" aria-label="Dodano przez">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Dodano przez: wszyscy</SelectItem>
+                <SelectItem value="none">Pobrane z KSeF</SelectItem>
+                {submitters.map(p => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            </>
+          )}
           {/* Przy zakupach status jest w filtrze „Wszystkie faktury” w nagłówku */}
           {!withCategories && (
             <Select value={status || 'all'} onValueChange={v => setStatus(v === 'all' ? '' : v)}>
@@ -935,13 +936,6 @@ export function InvoiceListView({
 
       {/* Modals */}
       <PartialPaymentDialog invoice={partialFor} onOpenChange={o => !o && setPartialFor(null)} onConfirm={savePartial} />
-      <InvoiceImportModal
-        open={importModalOpen}
-        onOpenChange={setImportModalOpen}
-        onImport={handleImport}
-        onSynced={() => fetchInvoices(1)}
-        companyId={activeCompany?.id}
-      />
 
       <InvoiceDetailPanel
         invoice={selectedInvoice}

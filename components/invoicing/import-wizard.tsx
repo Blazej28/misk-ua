@@ -269,14 +269,14 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             <CloudDownload className="h-5 w-5" /> Krok 1. Faktury od 1 lutego 2026 pobierz z KSeF
           </CardTitle>
           <CardDescription>
-            Każda faktura wystawiona w innym programie po wejściu KSeF jest już w KSeF. Pobierz je razem z zakupami: w zakładce
-            Zakupy kliknij <b>Importuj z KSeF</b>, potem <b>Od początku KSeF</b> i wybierz typ „sprzedaż i zakupy”. Numeracja
+            Każda faktura wystawiona w innym programie po wejściu KSeF jest już w KSeF. Pobierz je razem z zakupami: w Integracje → KSeF
+            kliknij <b>Importuj faktury</b>, potem <b>Od początku KSeF</b> i <b>Pobierz wszystko z okresu</b>. Numeracja
             faktur sama będzie kontynuowana.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="outline" asChild>
-            <Link href="/invoices?tab=purchases">Przejdź do pobierania z KSeF</Link>
+            <Link href="/integrations/ksef?import=1">Przejdź do pobierania z KSeF</Link>
           </Button>
         </CardContent>
       </Card>

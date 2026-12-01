@@ -460,7 +460,7 @@ export function InvoiceImportModal({
               <p className="font-medium">Pobierz ostatnie</p>
               <p className="text-sm text-muted-foreground">
                 Sprawdza, kiedy ostatnio pobrano sprzedaż i zakupy, i pobiera tylko nowe faktury. Dzieje się to też
-                automatycznie raz dziennie po zalogowaniu.
+                automatycznie po wejściu w Panel klienta (najwyżej co 15 minut).
               </p>
             </div>
             <Button onClick={handleRecent} disabled={recentBusy || bulkBusy || !companyId} className="shrink-0">

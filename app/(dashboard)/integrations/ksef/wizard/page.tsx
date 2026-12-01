@@ -308,9 +308,15 @@ export default function KsefConfigWizardPage() {
               <div className="text-right">
                 <div className="p-3 rounded-lg bg-green-50 border border-green-200">
                   <p className="text-xs text-green-700 font-medium mb-1">✓ Gotowe do użytku</p>
-                  <Link href="/integrations/ksef">
-                    <Button size="sm" variant="outline">Zarządzaj integracją</Button>
-                  </Link>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {/* Zaraz po połączeniu: import faktur (okres albo cała historia) */}
+                    <Link href="/integrations/ksef?import=1">
+                      <Button size="sm">Importuj faktury z KSeF</Button>
+                    </Link>
+                    <Link href="/integrations/ksef">
+                      <Button size="sm" variant="outline">Zarządzaj integracją</Button>
+                    </Link>
+                  </div>
                 </div>
               </div>
             )}

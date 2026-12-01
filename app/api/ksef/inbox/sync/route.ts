@@ -8,13 +8,14 @@ import { startXmlFetch } from '@/lib/ksef/xml-runs'
 
 export const maxDuration = 60
 
-const warsawDay = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+/** Automatyczne pobieranie (wejście w Panel klienta) najwyżej co 15 minut na firmę. */
+const AUTO_EVERY_MS = 15 * 60 * 1000
 
 /**
  * POST /api/ksef/inbox/sync
  * { company_id, days_back? }                          — „Pobierz teraz” (ostatnie N dni)
  * { company_id, mode: 'recent', auto? }               — „Pobierz ostatnie”: od ostatnio pobranej faktury
- *                                                       (auto: true — raz dziennie po zalogowaniu)
+ *                                                       (auto: true — po wejściu w aplikację / Panel klienta, najwyżej co 15 min)
  * { company_id, mode: 'range', date_from, date_to }   — zadany okres (≤ 3 miesiące na wywołanie)
  */
 export async function POST(request: NextRequest) {
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
   const mode = body.mode === 'recent' || body.mode === 'range' ? body.mode : 'days'
 
   if (body.auto) {
-    // Automatycznie najwyżej raz dziennie na firmę (niezależnie od urządzenia)
+    // Automatycznie najwyżej raz na 15 minut na firmę (niezależnie od urządzenia i osoby)
     const { data: integ } = await supabase
       .from('ksef_integrations')
       .select('connection_status, auto_sync_enabled, last_auto_sync_at')
@@ -39,8 +40,8 @@ export async function POST(request: NextRequest) {
     if (!integ || !['connected', 'permissions_granted'].includes(integ.connection_status) || integ.auto_sync_enabled === false) {
       return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'KSeF nie jest połączony' })
     }
-    if (integ.last_auto_sync_at && warsawDay(new Date(integ.last_auto_sync_at)) === warsawDay(new Date())) {
-      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'Dziś już pobrano' })
+    if (integ.last_auto_sync_at && Date.now() - new Date(integ.last_auto_sync_at).getTime() < AUTO_EVERY_MS) {
+      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'Pobrano przed chwilą' })
     }
   }
 

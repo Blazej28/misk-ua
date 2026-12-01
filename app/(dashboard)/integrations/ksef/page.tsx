@@ -4,7 +4,9 @@ import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, MessageCircle, Mail, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, MessageCircle, Mail, SlidersHorizontal, History } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { InvoiceImportModal } from '@/components/ksef/invoice-import-modal'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
@@ -13,6 +15,39 @@ import Image from 'next/image'
 export default function KsefIntegrationPage() {
   const { activeCompany } = useApp()
   const router = useRouter()
+  const [importOpen, setImportOpen] = useState(false)
+  // /integrations/ksef?import=1 (np. zaraz po pierwszym połączeniu z KSeF) od razu otwiera import faktur
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('import') === '1') setImportOpen(true)
+  }, [])
+
+  /** „Podejrzyj i wybierz faktury” → „Importuj”: zapis wybranych faktur. */
+  const importSelected = async (invoices: any[]) => {
+    const response = await fetch('/api/ksef/invoices/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        companyId: activeCompany?.id,
+        selectedInvoices: invoices.map(inv => ({
+          ksefNumber: inv.ksefNumber,
+          invoiceNumber: inv.invoiceNumber,
+          sellerNip: inv.sellerNip,
+          sellerName: inv.sellerName,
+          buyerNip: inv.buyerNip,
+          buyerName: inv.buyerName,
+          netAmount: inv.netAmount,
+          vatAmount: inv.vatAmount,
+          grossAmount: inv.grossAmount,
+          currency: inv.currency,
+          invoiceType: inv.invoiceType,
+          subjectType: inv.subject_type,
+          issueDate: inv.issueDate,
+          invoicingDate: inv.invoicingDate,
+        })),
+      }),
+    })
+    if (!response.ok) throw new Error('Import failed')
+  }
 
   return (
     <div className="space-y-6">
@@ -51,6 +86,23 @@ export default function KsefIntegrationPage() {
           </Button>
         </CardContent>
       </Card>
+
+      {/* Import okresu i całej historii (z list faktur „Pobierz z KSeF” pobiera tylko nowe) */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <p className="font-medium">Import faktur z KSeF</p>
+            <p className="text-sm text-muted-foreground">
+              Pobierz wybrany okres albo całą historię od 1.02.2026, podejrzyj i wybierz faktury. Nowe faktury pobierają się same, a w Fakturach służy do tego „Pobierz z KSeF”.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => setImportOpen(true)} disabled={!activeCompany?.id}>
+            <History className="mr-2 h-4 w-4" />
+            Importuj faktury
+          </Button>
+        </CardContent>
+      </Card>
+      <InvoiceImportModal open={importOpen} onOpenChange={setImportOpen} onImport={importSelected} companyId={activeCompany?.id} />
 
       {/* Section 1: How to Grant Permissions */}
       <Card>
