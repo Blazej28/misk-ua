@@ -4,7 +4,8 @@ import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, MessageCircle, Mail } from 'lucide-react'
+import { ArrowLeft, MessageCircle, Mail, SlidersHorizontal } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import Image from 'next/image'
@@ -32,6 +33,24 @@ export default function KsefIntegrationPage() {
 
       {/* Status card with active company */}
       <KsefStatusCard companyId={activeCompany?.id} />
+
+      {/* Które faktury pobierać i od kiedy (kreator, krok 3) */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <p className="font-medium">Zakres pobierania faktur</p>
+            <p className="text-sm text-muted-foreground">
+              Typy faktur (sprzedażowe, zakupowe, podmiotu innego, podmiotu upoważnionego) i data startu pobierania.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href="/integrations/ksef/wizard">
+              <SlidersHorizontal className="mr-2 h-4 w-4" />
+              Ustaw zakres pobierania
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Section 1: How to Grant Permissions */}
       <Card>

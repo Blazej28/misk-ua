@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
       invoice.gross_amount || 0,
       invoice.currency || 'PLN',
       invoice.invoice_type || '',
-      invoice.subject_type === 'Subject1' ? 'Sprzedaż' : 'Zakupy',
+      KSEF_SUBJECT_LABEL[invoice.subject_type as KsefSubject] ?? 'Zakupy',
       invoice.status || '',
       invoice.notes || '',
       invoice.imported_at || '',

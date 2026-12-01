@@ -25,6 +25,19 @@ import {
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
+import { KSEF_SUBJECTS, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
+
+const KSEF_FIRST_DAY = '2026-02-01'
+const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+const monthStartIso = () => `${todayIso().slice(0, 8)}01`
+
+/** Opisy typów faktur w kreatorze (krok 3) */
+const SUBJECT_HINT: Record<KsefSubject, string> = {
+  Subject1: 'Faktury wystawione przez firmę',
+  Subject2: 'Faktury kosztowe, w których firma jest nabywcą',
+  Subject3: 'Firma jest na fakturze jako np. odbiorca, płatnik albo członek grupy VAT – nie liczy się sama jako koszt',
+  SubjectAuthorized: 'Firma jest upoważniona do faktury (np. przedstawiciel) – nie liczy się sama jako koszt',
+}
 
 type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permission' | 'test_mode'
 type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
@@ -49,6 +62,11 @@ export default function KsefConfigWizardPage() {
   const [sendInvoices, setSendInvoices] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [integration, setIntegration] = useState<any>(null)
+  // Krok 3: które faktury pobierać i od kiedy
+  const [subjects, setSubjects] = useState<KsefSubject[]>([...KSEF_SUBJECTS])
+  const [startMode, setStartMode] = useState<'all' | 'month' | 'date'>('all')
+  const [startDate, setStartDate] = useState(monthStartIso())
+  const [savingSettings, setSavingSettings] = useState(false)
 
   useEffect(() => {
     if (activeCompany?.id) {
@@ -63,6 +81,14 @@ export default function KsefConfigWizardPage() {
       if (response.ok) {
         const data = await response.json()
         setIntegration(data.integration)
+        const saved = data.integration?.sync_subject_types as KsefSubject[] | null | undefined
+        setSubjects(saved?.length ? KSEF_SUBJECTS.filter(x => saved.includes(x)) : [...KSEF_SUBJECTS])
+        const sd = data.integration?.sync_start_date as string | null | undefined
+        if (!sd) setStartMode('all')
+        else {
+          setStartMode(sd === monthStartIso() ? 'month' : 'date')
+          setStartDate(sd)
+        }
         
         // Determine current status based on integration state
         if (data.integration?.connection_status === 'connected') {
@@ -83,6 +109,50 @@ export default function KsefConfigWizardPage() {
       }
     } catch (error) {
       console.error('Error fetching integration:', error)
+    }
+  }
+
+  const toggleSubject = (x: KsefSubject) =>
+    setSubjects(prev => (prev.includes(x) ? prev.filter(y => y !== x) : KSEF_SUBJECTS.filter(y => y === x || prev.includes(y))))
+
+  const handleSaveSyncSettings = async () => {
+    if (!activeCompany?.id) return
+    if (!subjects.length) {
+      toast.error('Zaznacz co najmniej jeden typ faktur')
+      return
+    }
+    const start = startMode === 'all' ? null : startMode === 'month' ? monthStartIso() : startDate
+    setSavingSettings(true)
+    try {
+      const res = await fetch('/api/integrations/ksef', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany.id,
+          action: 'save_sync_settings',
+          sync_subject_types: subjects.length === KSEF_SUBJECTS.length ? null : subjects,
+          sync_start_date: start,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Nie udało się zapisać ustawień')
+      toast.success('Ustawienia pobierania zapisane')
+      // Połączona firma: od razu pobierz faktury wybranych typów (od daty startu albo od ostatnio pobranej)
+      if (configStatus === 'connected') {
+        const sync = await fetch('/api/ksef/inbox/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ company_id: activeCompany.id, mode: 'recent' }),
+        })
+        const r = await sync.json().catch(() => ({}))
+        if (sync.ok) toast.success(`Pobrano z KSeF: ${r.fetched ?? 0}, nowych ${r.created ?? 0}`)
+        else toast.warning(r.message || r.error || 'Pobieranie z KSeF nie powiodło się – spróbuj później')
+      }
+      fetchIntegrationStatus()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSavingSettings(false)
     }
   }
 
@@ -280,16 +350,50 @@ export default function KsefConfigWizardPage() {
         <Card>
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 3</p>
-            <h2 className="text-lg font-semibold mb-4">Zakres dostępu</h2>
+            <h2 className="text-lg font-semibold mb-1">Zakres pobierania</h2>
+            <p className="text-sm text-muted-foreground mb-4">Wybierz, które faktury pobierać z KSeF i od kiedy.</p>
             <div className="space-y-3">
-              <div className="flex items-start gap-3 p-3 rounded-lg border">
-                <input type="checkbox" checked={receiveInvoices} readOnly className="mt-1" />
-                <div className="flex-1">
-                  <p className="font-medium">Pobieranie faktur z KSeF</p>
-                  <p className="text-sm text-muted-foreground">Automatyczne pobieranie faktur kosztowych</p>
-                </div>
-                {receiveInvoices && <CheckCircle2 className="h-5 w-5 text-green-600" />}
+              <p className="text-sm font-medium">Typy faktur</p>
+              {KSEF_SUBJECTS.map(x => (
+                <label key={x} className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer">
+                  <input type="checkbox" checked={subjects.includes(x)} onChange={() => toggleSubject(x)} className="mt-1" />
+                  <div className="flex-1">
+                    <p className="font-medium">{x === 'Subject1' ? 'Sprzedażowe' : x === 'Subject2' ? 'Zakupowe' : KSEF_SUBJECT_LABEL[x]}</p>
+                    <p className="text-sm text-muted-foreground">{SUBJECT_HINT[x]}</p>
+                  </div>
+                </label>
+              ))}
+              <p className="text-sm font-medium pt-2">Data startu pobierania</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {([
+                  ['all', 'Wszystkie (od 1.02.2026)'],
+                  ['month', 'Od początku miesiąca'],
+                  ['date', 'Od wskazanej daty'],
+                ] as const).map(([v, label]) => (
+                  <label key={v} className={`flex items-center gap-2 p-3 rounded-lg border cursor-pointer ${startMode === v ? 'border-primary bg-primary/5' : ''}`}>
+                    <input type="radio" name="ksef-start" checked={startMode === v} onChange={() => setStartMode(v)} />
+                    <span className="text-sm">{label}</span>
+                  </label>
+                ))}
               </div>
+              {startMode === 'date' && (
+                <input
+                  type="date"
+                  value={startDate}
+                  min={KSEF_FIRST_DAY}
+                  max={todayIso()}
+                  onChange={e => setStartDate(e.target.value)}
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                />
+              )}
+              <p className="text-xs text-muted-foreground">
+                Starszych faktur aplikacja nie pobierze sama. Można je pobrać później ręcznie w Fakturach (pobieranie za wybrany okres).
+              </p>
+              <Button onClick={handleSaveSyncSettings} disabled={savingSettings || !integration} className="w-full">
+                {savingSettings ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                {configStatus === 'connected' ? 'Zapisz i pobierz faktury' : 'Zapisz ustawienia'}
+              </Button>
+              {!integration && <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po podłączeniu firmy do KSeF.</p>}
               <div className="flex items-start gap-3 p-3 rounded-lg border opacity-50">
                 <input type="checkbox" checked={sendInvoices} readOnly disabled className="mt-1" />
                 <div className="flex-1">

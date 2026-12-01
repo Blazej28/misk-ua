@@ -181,6 +181,16 @@ export function InvoiceListView({
     firstLoad.current = false
   }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, activeCompany?.id])
 
+  // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
+  const refetchRef = useRef<() => void>(() => {})
+  refetchRef.current = () => fetchInvoices(pagination.page)
+  useEffect(() => {
+    if (fixedSubjectType !== 'Subject2') return
+    const on = () => refetchRef.current()
+    window.addEventListener('ksef-purchases-changed', on)
+    return () => window.removeEventListener('ksef-purchases-changed', on)
+  }, [fixedSubjectType])
+
   useEffect(() => {
     if (!withCategories || !activeCompany?.id) return
     let off = false

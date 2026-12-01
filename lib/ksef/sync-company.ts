@@ -4,6 +4,7 @@ import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'
+import { isOtherRole, normalizeSubjects, KSEF_OTHER_ROLES, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
 
 /**
  * Pobieranie faktur z KSeF dla jednej firmy (etap 1).
@@ -78,7 +79,10 @@ export async function getToken(supabase: Supa, companyId: string, nip: string, i
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toRow(companyId: string, subjectType: string, inv: any) {
+  // Podmiot inny / upoważniony: osobna lista w Zakupach, nie liczy się jako koszt ani VAT bez decyzji użytkownika
+  const role = isOtherRole(subjectType) ? subjectType : null
   return {
+    ...(role ? { ksef_role: role } : {}),
     company_id: companyId,
     ksef_number: inv.ksefNumber,
     invoice_number: inv.invoiceNumber ?? inv.ksefNumber,
@@ -135,29 +139,34 @@ export interface SyncResultExt extends SyncResult {
   resumeFrom?: string
 }
 
+/** Faktury danego typu: podmiot inny / upoważniony po roli (mogły zostać przeniesione do zakupów), reszta bez nich. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function bySubject(q: any, subjectType: string) {
+  return isOtherRole(subjectType) ? q.eq('ksef_role', subjectType) : q.eq('subject_type', subjectType).is('ksef_role', null)
+}
+
 /** Data, od której pobieramy „ostatnie” dla danego typu faktur. */
-async function recentStart(supabase: Supa, companyId: string, subjectType: string): Promise<Date> {
-  const { data: byStorage } = await supabase
-    .from('ksef_imported_invoices')
-    .select('permanent_storage_date')
-    .eq('company_id', companyId)
-    .eq('subject_type', subjectType)
+async function recentStart(supabase: Supa, companyId: string, subjectType: string, startDate: Date | null): Promise<Date> {
+  const { data: byStorage } = await bySubject(
+    supabase.from('ksef_imported_invoices').select('permanent_storage_date').eq('company_id', companyId),
+    subjectType,
+  )
     .not('permanent_storage_date', 'is', null)
     .order('permanent_storage_date', { ascending: false })
     .limit(1)
   const last = byStorage?.[0]?.permanent_storage_date
   if (last) return new Date(new Date(last).getTime() - 60 * 60 * 1000)
 
-  const { data: byIssue } = await supabase
-    .from('ksef_imported_invoices')
-    .select('issue_date')
-    .eq('company_id', companyId)
-    .eq('subject_type', subjectType)
+  const { data: byIssue } = await bySubject(
+    supabase.from('ksef_imported_invoices').select('issue_date').eq('company_id', companyId),
+    subjectType,
+  )
     .order('issue_date', { ascending: false })
     .limit(1)
   const lastIssue = byIssue?.[0]?.issue_date
   if (lastIssue) return new Date(new Date(lastIssue).getTime() - 7 * 86400000)
-  return new Date(Date.now() - 30 * 86400000)
+  // Nic jeszcze nie pobrano: od daty startu z kreatora, inaczej ostatnie 30 dni
+  return startDate ?? new Date(Date.now() - 30 * 86400000)
 }
 
 export async function syncCompanyInvoices(
@@ -176,7 +185,7 @@ export async function syncCompanyInvoices(
 
   const { data: integration } = await supabase
     .from('ksef_integrations')
-    .select('access_token, refresh_token, token_valid_until, connection_status, auto_sync_days_back')
+    .select('*')
     .eq('company_id', companyId)
     .maybeSingle()
   if (!integration) {
@@ -184,12 +193,19 @@ export async function syncCompanyInvoices(
   }
 
   const mode = opts.mode ?? 'days'
-  const subjects: Array<'Subject1' | 'Subject2'> =
+  // Typy faktur: sprzedaż/zakupy wg trybu fakturowania, do tego podmiot inny i upoważniony;
+  // wybór z kreatora KSeF (sync_subject_types) zawęża listę. Kolejność ma znaczenie: przy tej samej
+  // fakturze w dwóch rolach zostaje pierwsza (zakup przed podmiotem innym).
+  const base: KsefSubject[] =
     opts.subjects === 'both' ? ['Subject1', 'Subject2'] : subjectsFor(company.invoicing_mode)
+  const chosen = normalizeSubjects(integration.sync_subject_types)
+  const subjects: KsefSubject[] = [...base, ...KSEF_OTHER_ROLES].filter(s => !chosen || chosen.includes(s))
+  // Data startu z kreatora: starszych faktur nie pobieramy automatycznie (zadany okres „od–do” jej nie podlega)
+  const startDate: Date | null = integration.sync_start_date ? new Date(`${integration.sync_start_date}T00:00:00Z`) : null
   const now = new Date()
 
   // Okres dla każdego typu faktur
-  const plan: Array<{ subjectType: 'Subject1' | 'Subject2'; from: Date; to: Date }> = []
+  const plan: Array<{ subjectType: KsefSubject; from: Date; to: Date }> = []
   for (const subjectType of subjects) {
     let from: Date
     let to: Date = now
@@ -200,11 +216,12 @@ export async function syncCompanyInvoices(
       if (opts.to && /^\d{4}-\d{2}-\d{2}$/.test(opts.to)) to = new Date(`${opts.to}T23:59:59.999Z`)
       if (to > now) to = now
     } else if (mode === 'recent') {
-      from = await recentStart(supabase, companyId, subjectType)
+      from = await recentStart(supabase, companyId, subjectType, startDate)
     } else {
       const days = Math.min(Math.max(opts.daysBack ?? integration.auto_sync_days_back ?? 7, 1), 90)
       from = new Date(now.getTime() - days * 86400000)
     }
+    if (mode !== 'range' && startDate && from < startDate) from = startDate
     if (from < to) plan.push({ subjectType, from, to })
   }
   const planFrom = plan.length ? new Date(Math.min(...plan.map(p => p.from.getTime()))) : now
@@ -272,7 +289,7 @@ export async function syncCompanyInvoices(
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const err = e as any
           const detail = err?.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionDescription
-          errors.push(`${subjectType === 'Subject1' ? 'sprzedaż' : 'zakupy'}: ${detail ?? err?.message ?? 'błąd'}`)
+          errors.push(`${KSEF_SUBJECT_LABEL[subjectType].toLowerCase()}: ${detail ?? err?.message ?? 'błąd'}`)
           break
         }
       }

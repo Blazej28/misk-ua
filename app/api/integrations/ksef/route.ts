@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
+import { normalizeSubjects } from '@/lib/ksef/subjects'
+import { KSEF_START_DATE } from '@/lib/ksef/metadata'
 
 // Allow up to 60 seconds for KSeF authentication (Vercel Pro limit)
 // Hobby plan limited to 10 seconds, so full auth would timeout
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest) {
     
     const { data, error } = await supabase
       .from('ksef_integrations')
-      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at, sync_subject_types, sync_start_date')
       .eq('company_id', companyId)
       .single()
     
@@ -302,6 +304,26 @@ export async function PUT(request: NextRequest) {
       company_id = cu[0].company_id
     }
     
+    // Kreator KSeF: które faktury pobierać i od jakiej daty
+    if (action === 'save_sync_settings') {
+      const subjects = normalizeSubjects(body.sync_subject_types)
+      if (Array.isArray(body.sync_subject_types) && !subjects) {
+        return NextResponse.json({ error: 'Zaznacz co najmniej jeden typ faktur' }, { status: 400 })
+      }
+      const start = body.sync_start_date ? String(body.sync_start_date) : null
+      if (start && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < KSEF_START_DATE || start > new Date().toISOString().slice(0, 10))) {
+        return NextResponse.json({ error: `Data startu musi być między ${KSEF_START_DATE} a dziś` }, { status: 400 })
+      }
+      const { data: existing } = await supabase.from('ksef_integrations').select('id').eq('company_id', company_id).maybeSingle()
+      if (!existing) return NextResponse.json({ error: 'Najpierw podłącz firmę do KSeF' }, { status: 404 })
+      const { error } = await supabase
+        .from('ksef_integrations')
+        .update({ sync_subject_types: subjects, sync_start_date: start, updated_at: new Date().toISOString() })
+        .eq('company_id', company_id)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ success: true, sync_subject_types: subjects, sync_start_date: start })
+    }
+
     if (action === 'test_connection') {
       const supabase = createServiceRoleClient()
 

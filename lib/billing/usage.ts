@@ -179,6 +179,8 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .from('ksef_imported_invoices')
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
+        // podmiot inny / upoważniony (nieprzeniesione do zakupów) nie są fakturami firmy
+        .in('subject_type', ['Subject1', 'Subject2'])
         // po dacie wystawienia, nie dacie wczytania: import archiwum z poprzednich lat
         // nie może nabić licznika bieżącego miesiąca
         .gte('issue_date', p.from)

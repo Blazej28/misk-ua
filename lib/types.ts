@@ -1618,7 +1618,7 @@ export interface InsurancePolicy {
 // ==================== KSEF IMPORTED INVOICES ====================
 
 export type KsefImportedInvoiceStatus = 'imported' | 'processed' | 'exported'
-export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' // Subject1 = sales, Subject2 = purchases
+export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' | 'Subject3' | 'SubjectAuthorized' // Subject1 = sprzedaż, Subject2 = zakupy, Subject3 = podmiot inny, SubjectAuthorized = podmiot upoważniony
 
 export interface KsefImportedInvoice {
   id: string

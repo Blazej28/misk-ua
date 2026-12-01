@@ -42,6 +42,8 @@ export async function findInvoiceMatch(doc: InvoiceDoc): Promise<InvoiceMatch> {
       .from('ksef_imported_invoices')
       .select('id, invoice_number, ksef_number, subject_type, seller_nip, buyer_nip, gross_amount')
       .eq('company_id', doc.company_id)
+      // podmiot inny / upoważniony to nie koszt firmy: zdjęcie nie może się z nim powiązać (zniknęłoby z KPiR)
+      .in('subject_type', ['Subject1', 'Subject2'])
       .ilike('invoice_number', like(part))
       .limit(50),
     supabase

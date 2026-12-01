@@ -198,6 +198,9 @@ export function InvoiceTable({
     if (subjectType === 'Subject1') {
       return <Badge variant="outline" className="bg-green-50">Sprzedaż</Badge>
     }
+    if (subjectType === 'Subject3' || subjectType === 'SubjectAuthorized') {
+      return <Badge variant="outline" className="bg-violet-50">{subjectType === 'Subject3' ? 'Podmiot inny' : 'Podmiot upoważniony'}</Badge>
+    }
     return <Badge variant="outline" className="bg-blue-50">Zakupy</Badge>
   }
 
