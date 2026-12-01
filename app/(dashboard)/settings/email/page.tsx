@@ -26,7 +26,7 @@ export default function CompanyEmailSettingsPage() {
       </div>
 
       {activeCompany ? (
-        <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" manageBlocked allowChange onAddress={setAddress} />
+        <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" manageBlocked allowChange hideRecent onAddress={setAddress} />
       ) : (
         <p className="text-sm text-muted-foreground">Wybierz firmę, żeby zobaczyć jej adres.</p>
       )}

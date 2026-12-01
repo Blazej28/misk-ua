@@ -57,6 +57,7 @@ export function EmailInboxCard({
   onAddress,
   openEmailId,
   hideAddress = false,
+  hideRecent = false,
 }: {
   companyId: string
   className?: string
@@ -70,6 +71,8 @@ export function EmailInboxCard({
   openEmailId?: string | null
   /** Bez nagłówka i adresu – sama lista „Ostatnie maile” (Moje dokumenty; adres jest w Ustawieniach, poda go też MiSKA) */
   hideAddress?: boolean
+  /** Bez listy „Ostatnie maile” (Ustawienia → „Adres e-mail firmy”; lista jest w Moich dokumentach) */
+  hideRecent?: boolean
 }) {
   const [address, setAddress] = useState<string | null>(null)
   const [active, setActive] = useState(true)
@@ -411,7 +414,7 @@ export function EmailInboxCard({
         </div>
       </div>
       )}
-      {recent.length > 0 && (
+      {!hideRecent && recent.length > 0 && (
         <div className={hideAddress ? '' : 'mt-4 border-t pt-3'}>
         <div className="mb-2 text-sm font-medium">Ostatnie maile</div>
         <ul className="divide-y text-sm text-muted-foreground">
