@@ -567,7 +567,7 @@ export async function replyToInboundEmail(o: {
   const supabase = createServiceRoleClient()
   const { data: row } = await supabase
     .from('email_inbound_log')
-    .select('id, company_id, from_email, subject, message_id')
+    .select('id, company_id, from_email, subject, message_id, body_text, created_at')
     .eq('id', o.logId)
     .eq('company_id', o.companyId)
     .maybeSingle()
@@ -579,10 +579,11 @@ export async function replyToInboundEmail(o: {
   const companyName = String(company?.name ?? '')
   // Stopka osoby z Ustawień („Stopki maili pracowników”), a bez niej prosta stopka „imię, firma”
   const custom = o.signatureUserId === 'none' ? null : await loadEmailSignature(o.companyId, o.signatureUserId || o.user.id)
-  const quoted = row.subject ? `\n\nW odpowiedzi na: „${row.subject}”` : ''
+  // Kolejność jak w Gmailu/Outlooku: treść → stopka → cytowany oryginał (data, nadawca, treść)
+  const q = quoteOriginal({ from: to, subject: row.subject as string | null, body: row.body_text as string | null, at: row.created_at as string | null })
   const signature = custom ? `\n\n${custom.text}` : `\n\n--\n${o.user.name}${companyName ? `, ${companyName}` : ''}`
-  const body = text + signature + quoted
-  const html = custom ? `${textToHtml(text)}${custom.html}${quoted ? textToHtml(quoted.trim()) : ''}` : textToHtml(body)
+  const body = text + signature + q.text
+  const html = `${textToHtml(text)}${custom ? custom.html : textToHtml(signature.trim())}${q.html}`
   const mid = row.message_id ? String(row.message_id) : null
   const r = await sendEmail({
     from: fromHeader(companyName || 'Faktury', address),
@@ -599,4 +600,23 @@ export async function replyToInboundEmail(o: {
     .update({ replied_at: new Date().toISOString(), replied_by: o.user.id, reply_text: text })
     .eq('id', row.id)
   return { ok: true }
+}
+
+const escHtml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** Cytat odebranego maila pod odpowiedzią: „W dniu … <nadawca> napisał(a):” i treść (jak „Odpowiedz” w Gmailu). */
+export function quoteOriginal(o: { from: string; subject: string | null; body: string | null; at: string | null }): { text: string; html: string } {
+  const when = o.at
+    ? new Date(o.at).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const head = `${when ? `W dniu ${when} ` : ''}${o.from} napisał(a):`
+  let body = (o.body ?? '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  if (body.length > 4000) body = body.slice(0, 4000).trimEnd() + ' …'
+  if (!body) body = o.subject ? `Temat: ${o.subject}` : ''
+  const text = `\n\n${head}\n${body.split('\n').map(l => `> ${l}`).join('\n')}`
+  const html =
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#555;margin-top:22px;max-width:600px">` +
+    `<div style="margin-bottom:6px">${escHtml(head)}</div>` +
+    `<blockquote style="margin:0 0 0 4px;padding:0 0 0 12px;border-left:2px solid #ccc;color:#555">${escHtml(body).replace(/\n/g, '<br>')}</blockquote></div>`
+  return { text, html }
 }

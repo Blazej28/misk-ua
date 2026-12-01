@@ -47,14 +47,32 @@ function formatNip(nip: string): string {
   return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8)}` : nip
 }
 
+/** „GDAŃSK” → „Gdańsk”, „PIOTRKÓW TRYBUNALSKI” → „Piotrków Trybunalski” (tylko gdy całość wielkimi literami). */
+export function titleCase(v: string): string {
+  const t = v.trim()
+  if (!t || t !== t.toUpperCase() || !/\p{Lu}/u.test(t)) return t
+  return t.toLowerCase().replace(/(^|[\s\-/(])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
+}
+
+/** Ulica bez kodu i miasta (dane z GUS mają czasem „POTOKOWA 2, GDAŃSK, 80-283”), z „ul.” gdy brak przedrostka. */
+export function streetLine(c: CompanyForSignature): string {
+  let street = (c.street || c.address || '').trim()
+  if (!street) return ''
+  street = street.split(',')[0].trim()
+  street = titleCase(street).replace(/^(Ul|Al|Pl|Os)\.?\s/, m => m.toLowerCase())
+  if (/^(ul\.|al\.|pl\.|os\.|aleja|aleje|plac|osiedle|rynek)/i.test(street)) return street
+  return `ul. ${street}`
+}
+
 /** Podpowiedź danych firmy do nowej stopki (z danych firmy w aplikacji). */
 export function defaultCompanyLines(c: CompanyForSignature): string {
   const lines: string[] = []
   if (c.name) lines.push(shortCompanyName(c.name))
-  const city = [c.postal_code, c.city].filter(Boolean).join(' ').trim()
+  // Kolejność jak w stopce Andrzeja Demchuka: kod i miasto, potem ulica
+  const city = [c.postal_code?.trim(), c.city ? titleCase(c.city) : ''].filter(Boolean).join(' ')
   if (city) lines.push(city)
-  const street = (c.street || c.address || '').trim()
-  if (street) lines.push(/^(ul\.|al\.|pl\.|os\.)/i.test(street) ? street : `ul. ${street}`)
+  const street = streetLine(c)
+  if (street) lines.push(street)
   if (c.nip) lines.push(`NIP: ${formatNip(c.nip)}`)
   if (c.krs) lines.push(`KRS: ${c.krs}`)
   return lines.join('\n')

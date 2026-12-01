@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { quoteOriginal } from '@/lib/email/inbound'
 import { defaultCompanyLines, shortCompanyName, signatureHtml, signatureText } from '@/lib/email/signature'
 
 const sig = {
@@ -16,6 +17,19 @@ describe('stopki maili', () => {
     expect(
       defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', postal_code: '80-283', city: 'Gdańsk', street: 'Potokowa 2', nip: '6040226558', krs: '0000926966' }),
     ).toBe('FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\nNIP: 604-022-65-58\nKRS: 0000926966')
+    // Dane z GUS wielkimi literami, adres z miastem i kodem po przecinku
+    expect(defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', address: 'POTOKOWA 2, GDAŃSK, 80-283', city: 'GDAŃSK', postal_code: '80-283' })).toBe(
+      'FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2',
+    )
+    expect(defaultCompanyLines({ street: 'ALEJA 3 MAJA 6/20', city: 'PIOTRKÓW TRYBUNALSKI', postal_code: '97-300' })).toBe('97-300 Piotrków Trybunalski\nAleja 3 Maja 6/20')
+  })
+
+  it('cytat oryginału pod odpowiedzią', () => {
+    const q = quoteOriginal({ from: 'jan@firma.pl', subject: 'PD: Przychody 2026', body: 'Dzień dobry,\nw załączniku <plik>', at: '2026-12-01T21:58:00Z' })
+    expect(q.text).toContain('W dniu 1 grudnia 2026')
+    expect(q.text).toContain('jan@firma.pl napisał(a):\n> Dzień dobry,\n> w załączniku <plik>')
+    expect(q.html).toContain('&lt;plik&gt;')
+    expect(q.html).toContain('border-left')
   })
 
   it('HTML: logo, dane, klikalny telefon, escapowanie', () => {
