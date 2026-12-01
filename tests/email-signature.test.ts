@@ -46,3 +46,12 @@ describe('stopki maili', () => {
     expect(signatureText(sig).split('\n').slice(0, 4)).toEqual(['--', 'Andrzej Demchuk', 'tel: 733 987 008', 'FACHOWCY Sp. z o.o.'])
   })
 })
+
+describe('telefon w stopce', () => {
+  it('formatuje numery', async () => {
+    const { formatPhone } = await import('@/lib/email/signature')
+    expect(formatPhone('+48725568766')).toBe('+48 725 568 766')
+    expect(formatPhone('733987008')).toBe('733 987 008')
+    expect(formatPhone('+49 30 1234')).toBe('+49 30 1234')
+  })
+})

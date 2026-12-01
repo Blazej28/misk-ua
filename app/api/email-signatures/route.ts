@@ -3,6 +3,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isTeamAdminRole } from '@/lib/team'
 import { defaultCompanyLines, LOGO_MAX, LOGO_RE } from '@/lib/email/signature'
+import { ensureDefaultSignatures } from '@/lib/email/signature-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,8 @@ export async function GET(request: NextRequest) {
   const me = g.access.user.id
   const canManageAll = g.access.isSuperAdmin || isTeamAdminRole(g.access.role)
   const supabase = createServiceRoleClient()
+  // Każda osoba w firmie dostaje od razu domyślną stopkę-wizytówkę (istniejących nie zmieniamy)
+  await ensureDefaultSignatures(companyId!, canManageAll ? undefined : [me])
 
   const [membersRes, sigRes, companyRes, logoRes] = await Promise.all([
     supabase.from('company_users').select('user_id, role, users!inner(id, name, email, phone)').eq('company_id', companyId!),

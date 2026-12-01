@@ -90,10 +90,17 @@ function lineHtml(line: string, linkColor: string): string {
   return esc(line)
 }
 
+/** „+48725568766” → „+48 725 568 766”, „733987008” → „733 987 008” (inne zapisy bez zmian). */
+export function formatPhone(phone: string): string {
+  const p = phone.trim()
+  const m = p.replace(/[\s-]/g, '').match(/^(\+48)?(\d{3})(\d{3})(\d{3})$/)
+  return m ? `${m[1] ? '+48 ' : ''}${m[2]} ${m[3]} ${m[4]}` : p
+}
+
 function phoneLine(phone: string): string {
   const p = phone.trim()
   if (!p) return ''
-  return /^tel/i.test(p) ? p : `tel: ${p}`
+  return /^tel/i.test(p) ? p : `tel: ${formatPhone(p)}`
 }
 
 /** HTML stopki (tabela, style w linii – tak działa w Gmailu, Outlooku i na telefonach). */
@@ -103,6 +110,8 @@ export function signatureHtml(sig: EmailSignature, logoUrl: string | null): stri
   const fg = dark ? '#ffffff' : '#111111'
   const muted = dark ? '#e5e5e5' : '#333333'
   const link = dark ? '#d4af37' : '#0f766e'
+  // Ramka wizytówki: złota cienka linia na ciemnym tle, szara na jasnym
+  const frame = dark ? '#b8962e' : '#d4d4d4'
   const name = sig.full_name.trim()
   const phone = phoneLine(sig.phone)
   const lines = sig.company_lines
@@ -119,7 +128,7 @@ export function signatureHtml(sig: EmailSignature, logoUrl: string | null): stri
       ? `<td style="padding:16px 22px 16px 18px;vertical-align:middle"><img src="${esc(logoUrl)}" alt="${esc(lines[0] || 'Logo')}" width="240" style="display:block;width:240px;max-width:240px;height:auto;border:0"></td>`
       : ''
   return (
-    `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin-top:18px;background:${bg};border-collapse:collapse;font-family:Arial,Helvetica,sans-serif">` +
+    `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin-top:18px;background:${bg};border-collapse:separate;border:1px solid ${frame};border-radius:8px;font-family:Arial,Helvetica,sans-serif">` +
     `<tr>${logo}<td style="padding:16px 22px 16px ${logo ? '4px' : '18px'};vertical-align:middle">${right}</td></tr></table>`
   )
 }
