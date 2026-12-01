@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * POST /api/documents/email-inbox/reply { companyId, logId, text } – odpowiedź nadawcy maila odebranego na adres firmy
- * (Faktury → Zakupy → „Przekazywanie dokumentów z maila” → „Odpowiedz”). Adresat zawsze = nadawca tego maila.
+ * (Moje dokumenty → „Ostatnie maile” → „Odpowiedz”). Adresat zawsze = nadawca tego maila.
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; logId?: string; text?: string }
