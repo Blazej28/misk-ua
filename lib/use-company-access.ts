@@ -8,6 +8,8 @@ export interface MyCompanyAccess {
   role: string | null
   isSuperAdmin: boolean
   permissions: Permission[]
+  /** Rola „Pracownik”: widzi tylko „Moje dokumenty”, a w nich tylko to, co sam dodał. */
+  ownOnly?: boolean
   view: Record<ViewArea, boolean>
   /** Moduły dodatkowe włączone w firmie (brak = starszy serwer, wszystko włączone). */
   modules?: ModuleFlags

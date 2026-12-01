@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic'
  * Służy tylko do ukrywania menu i sekcji; prawdziwa kontrola jest w każdej trasie API.
  */
 export async function GET(request: NextRequest) {
-  const g = await requireCompanyAccess(request.nextUrl.searchParams.get('companyId'))
+  // ownOnly: Pracownik też musi dostać swoje obszary (widzi tylko „Moje dokumenty”)
+  const g = await requireCompanyAccess(request.nextUrl.searchParams.get('companyId'), { ownOnly: true })
   if (g.error) return g.error
   const { access } = g
   const role = access.isSuperAdmin ? 'company_owner' : access.role
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
       role: access.role,
       isSuperAdmin: access.isSuperAdmin,
       permissions: p,
+      ownOnly: access.ownOnly,
       view: {
         accounting: canView(role, p, 'accounting'),
         invoices: canView(role, p, 'invoices'),

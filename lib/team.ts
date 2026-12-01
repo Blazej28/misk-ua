@@ -3,11 +3,11 @@
  * Plik bez zależności serwerowych, używany i w API, i w UI.
  */
 
-export const TEAM_ROLES = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer'] as const
+export const TEAM_ROLES = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee'] as const
 export type TeamRole = (typeof TEAM_ROLES)[number]
 
 /** Role, które można nadać zaproszeniem lub przy akceptacji prośby. */
-export const ASSIGNABLE_ROLES = ['company_admin', 'accountant', 'hr', 'invoicer', 'viewer'] as const
+export const ASSIGNABLE_ROLES = ['company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee'] as const
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number]
 
 export const TEAM_ROLE_LABELS: Record<TeamRole, string> = {
@@ -17,6 +17,7 @@ export const TEAM_ROLE_LABELS: Record<TeamRole, string> = {
   hr: 'Kadry',
   invoicer: 'Fakturzysta',
   viewer: 'Tylko podgląd',
+  employee: 'Pracownik',
 }
 
 export const TEAM_ROLE_HINTS: Record<TeamRole, string> = {
@@ -26,6 +27,7 @@ export const TEAM_ROLE_HINTS: Record<TeamRole, string> = {
   hr: 'Dostęp do Kadr: pracownicy, umowy, nieobecności, płace',
   invoicer: 'Wystawia faktury',
   viewer: 'Tylko przegląda dane',
+  employee: 'Dodaje dokumenty i faktury kosztowe, widzi tylko to, co sam dodał',
 }
 
 export const PERMISSIONS = [
@@ -51,6 +53,19 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
   viewer: [],
+  employee: ['documents'],
+}
+
+/**
+ * Rola „Pracownik”: widzi tylko dokumenty i faktury, które sam dodał (documents.uploaded_by,
+ * ksef_imported_invoices.submitted_by). Ma najwyżej uprawnienie „documents”, niczego więcej nie da się zaznaczyć.
+ * Trasy API domyślnie odmawiają tej roli; wpuszczają ją tylko te, które filtrują dane do własnych (ownOnly).
+ */
+export const OWN_ONLY_ROLE = 'employee'
+const EMPLOYEE_PERMISSIONS: Permission[] = ['documents']
+
+export function isOwnOnlyRole(role: string | null | undefined): boolean {
+  return role === OWN_ONLY_ROLE
 }
 
 export function isTeamRole(v: unknown): v is TeamRole {
@@ -70,6 +85,9 @@ export function cleanPermissions(v: unknown): Permission[] {
 /** Uprawnienia członka: zapisane albo domyślne dla roli. Właściciel ma zawsze wszystko. */
 export function effectivePermissions(role: string, saved?: string[] | null): Permission[] {
   if (role === 'company_owner') return [...PERMISSION_KEYS]
+  if (role === OWN_ONLY_ROLE) {
+    return Array.isArray(saved) ? cleanPermissions(saved).filter(p => EMPLOYEE_PERMISSIONS.includes(p)) : [...EMPLOYEE_PERMISSIONS]
+  }
   if (Array.isArray(saved)) return cleanPermissions(saved)
   return isTeamRole(role) ? DEFAULT_PERMISSIONS[role] : []
 }
@@ -88,6 +106,7 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  *   inni (np. Księgowa) tylko po zaznaczeniu w Dostępach firmy
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
+ * „Pracownik” widzi tylko 'documents', a w nich wyłącznie to, co sam dodał.
  */
 export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers'
 
@@ -98,6 +117,8 @@ export function isTeamAdminRole(role: string | null | undefined): boolean {
 
 export function canView(role: string | null | undefined, permissions: readonly string[], area: ViewArea): boolean {
   const has = (p: Permission) => permissions.includes(p)
+  // Pracownik: tylko „Moje dokumenty” (i tam tylko własne)
+  if (role === OWN_ONLY_ROLE) return area === 'documents' && has('documents')
   if (area === 'hr') return has('hr')
   if (area === 'reports') return has('reports')
   if (area === 'team') return isTeamAdminRole(role) && has('team')

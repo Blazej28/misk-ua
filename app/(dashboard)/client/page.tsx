@@ -162,6 +162,8 @@ export default function ClientDashboard() {
   // Rola bez księgowości, ale z Kadrami (np. Kadry): pulpitem są Kadry
   useEffect(() => {
     if (access && !access.view.accounting && access.view.hr && moduleOn(access, 'hr')) router.replace('/hr')
+    // Pracownik widzi tylko swoje dokumenty: pulpitem jest „Moje dokumenty”
+    else if (access?.ownOnly) router.replace('/client/documents')
   }, [access, router])
 
   // If accountant view, show redirect

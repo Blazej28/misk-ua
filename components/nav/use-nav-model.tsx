@@ -278,14 +278,16 @@ export function useNavModel() {
   // Pokazujemy tylko to, do czego osoba ma dostęp w wybranej firmie; puste grupy znikają.
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
+  // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty”
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href) && !ownOnlyHidden(item.href)),
     }))
     .filter(group => group.items.length > 0)
   const visibleTopItems = clientTopItems.filter(item =>
-    !moduleVisible(item.href)
+    !moduleVisible(item.href) || ownOnlyHidden(item.href)
       ? false
       : item.siMsk
       ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)

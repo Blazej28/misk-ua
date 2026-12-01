@@ -75,6 +75,9 @@ interface JoinRequest {
   created_at: string
 }
 type Draft = { role: TeamRole; permissions: Permission[] }
+
+const EMPLOYEE_NOTE =
+  'Pracownik dodaje dokumenty i faktury kosztowe (zdjęcia, pliki) w „Moje dokumenty” i widzi tylko to, co sam dodał. Nie widzi faktur sprzedaży, wyciągów, podatków ani dokumentów innych osób.'
 interface TeamData {
   company: { id: string; name: string; nip: string | null }
   canManage: boolean
@@ -328,6 +331,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   </div>
                   {d.role === 'company_owner' ? (
                     <p className="text-xs text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
+                  ) : d.role === 'employee' ? (
+                    <p className="text-xs text-muted-foreground">{EMPLOYEE_NOTE}</p>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
                       {permissionChoices.map(p => {
@@ -564,6 +569,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
               </div>
               {editor.role === 'company_owner' ? (
                 <p className="text-sm text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
+              ) : editor.role === 'employee' ? (
+                <p className="text-sm text-muted-foreground">{EMPLOYEE_NOTE}</p>
               ) : (
                 <div className="space-y-2">
                   <Label>Co może robić</Label>

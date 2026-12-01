@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
-import { requireCompanyAccess, requireUser, companyIdsForUser, filterAccessibleCompanyIds } from '@/lib/auth/company-access'
+import { requireCompanyAccess, requireUser, companyIdsWithView } from '@/lib/auth/company-access'
 
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
@@ -32,12 +32,13 @@ export async function GET(request: NextRequest) {
     // Filtruj w zależności od parametrów
     // Bezpieczeństwo: zawsze tylko firmy, do których użytkownik ma dostęp
     // (wcześniej allCompanies=true i companyName pokazywały dokumenty wszystkich firm)
-    const myCompanyIds = await companyIdsForUser(__u.user) // null = superadmin
+    // Tylko firmy, w których osoba widzi dokumenty (np. rola Kadry i Pracownik – nie)
+    const myCompanyIds = await companyIdsWithView(__u.user, 'documents') // null = superadmin
     if (allCompanies) {
       if (myCompanyIds) query = query.in('company_id', myCompanyIds)
     } else if (companyIds) {
       const requested = companyIds.split(',').map(id => id.trim()).filter(Boolean)
-      const ids = await filterAccessibleCompanyIds(__u.user, requested)
+      const ids = myCompanyIds ? requested.filter(id => myCompanyIds.includes(id)) : requested
       query = query.in('company_id', ids)
     } else if (companyId) {
       const g = await requireCompanyAccess(companyId, { view: 'documents' })

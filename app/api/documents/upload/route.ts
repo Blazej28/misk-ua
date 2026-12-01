@@ -36,7 +36,7 @@ const ALLOWED_MIME_TYPES = [
 
 export async function POST(request: NextRequest) {
   const __fd = await request.clone().formData().catch(() => null)
-  const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, { permission: 'documents' })
+  const __g = await requireCompanyAccess((__fd?.get('companyId') as string | null) ?? null, { permission: 'documents', ownOnly: true })
   if (__g.error) return __g.error
   after(() => checkCompanyIfClosed((__fd?.get('companyId') as string | null) ?? null))
   const supabase = createServiceRoleClient()
@@ -141,6 +141,16 @@ export async function POST(request: NextRequest) {
       .order('created_at', { ascending: true })
       .limit(1)
       .maybeSingle()
+    if (dup && __g.access.ownOnly && dup.uploaded_by !== __g.access.user.id) {
+      // Pracownik nie widzi cudzych dokumentów: tylko informacja, że plik już jest w firmie
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        document: null,
+        taxInfo: null,
+        message: `${file.name}: ten plik już jest w dokumentach firmy. Nie dodano drugiej kopii.`,
+      })
+    }
     if (dup) {
       let taxInfo: { items: { period: string; tax_type: string; amount: number }[]; matched: number } | null = null
       // Informacja podatkowa, której wcześniej nie odczytano: odczytujemy ją teraz

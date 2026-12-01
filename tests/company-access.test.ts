@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { requireCompanyAccess, strongestMembership } from '@/lib/auth/company-access'
-import { canView } from '@/lib/team'
+import { canView, effectivePermissions } from '@/lib/team'
 
 beforeEach(() => {
   db.company_users = [
@@ -39,6 +39,7 @@ beforeEach(() => {
     { user_id: 'acc', company_id: 'A', role: 'accountant', permissions: null, deleted: false },
     { user_id: 'viewer', company_id: 'A', role: 'viewer', permissions: null, deleted: false },
     { user_id: 'kadry', company_id: 'A', role: 'hr', permissions: null, deleted: false },
+    { user_id: 'prac', company_id: 'A', role: 'employee', permissions: ['documents', 'bank', 'team'], deleted: false },
     { user_id: 'gone', company_id: 'X', role: 'company_owner', permissions: null, deleted: true },
   ]
   sessionUser = null
@@ -144,5 +145,36 @@ describe('canView', () => {
   it('rola Kadry widzi tylko Kadry', () => {
     for (const a of ['accounting', 'invoices', 'documents', 'finance', 'team'] as const) expect(canView('hr', ['hr'], a)).toBe(false)
     expect(canView('hr', ['hr'], 'hr')).toBe(true)
+  })
+})
+
+describe('rola Pracownik (tylko własne dokumenty)', () => {
+  it('trasy bez ownOnly odmawiają Pracownikowi (także samo członkostwo)', async () => {
+    as('prac')
+    expect((await requireCompanyAccess('A')).error?.status).toBe(403)
+    expect((await requireCompanyAccess('A', { view: 'documents' })).error?.status).toBe(403)
+    expect((await requireCompanyAccess('A', { permission: 'documents' })).error?.status).toBe(403)
+  })
+  it('trasa z ownOnly wpuszcza go z flagą ownOnly i tylko uprawnieniem „documents”', async () => {
+    as('prac')
+    const r = await requireCompanyAccess('A', { view: 'documents', ownOnly: true })
+    expect(r.error).toBeUndefined()
+    expect(r.error ? null : r.access.ownOnly).toBe(true)
+    expect(r.error ? null : r.access.permissions).toEqual(['documents'])
+    expect((await requireCompanyAccess('A', { permission: 'bank', ownOnly: true })).error?.status).toBe(403)
+    expect((await requireCompanyAccess('A', { view: 'invoices', ownOnly: true })).error?.status).toBe(403)
+  })
+  it('inne role mają ownOnly = false', async () => {
+    as('viewer')
+    const r = await requireCompanyAccess('A', { view: 'documents', ownOnly: true })
+    expect(r.error ? null : r.access.ownOnly).toBe(false)
+  })
+  it('widzi tylko obszar dokumentów i nie da się mu nadać innych uprawnień', () => {
+    expect(effectivePermissions('employee', ['documents', 'bank', 'team'])).toEqual(['documents'])
+    expect(effectivePermissions('employee', null)).toEqual(['documents'])
+    expect(canView('employee', ['documents'], 'documents')).toBe(true)
+    for (const a of ['accounting', 'invoices', 'finance', 'bank', 'reports', 'hr', 'team', 'site_workers'] as const) {
+      expect(canView('employee', ['documents'], a)).toBe(false)
+    }
   })
 })

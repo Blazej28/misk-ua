@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
-import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
+import { canView, effectivePermissions, isOwnOnlyRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 
@@ -12,7 +12,9 @@ import { moduleDisabledMessage } from '@/lib/modules/server'
  * - dostęp ma tylko osoba z wierszem w company_users tej firmy (firma nieusunięta)
  *   albo superadmin; inne role „globalne” NIE dają dostępu do cudzych firm,
  * - opcjonalnie wymagane uprawnienie (np. 'invoices', 'ksef'), liczone tak samo jak w panelu Zespół,
- * - opcjonalnie moduł dodatkowy (np. 'projects'): gdy firma go wyłączyła, 403 także dla superadmina.
+ * - opcjonalnie moduł dodatkowy (np. 'projects'): gdy firma go wyłączyła, 403 także dla superadmina,
+ * - rola „Pracownik” (employee) dostaje 403 wszędzie, chyba że trasa poda ownOnly: true – wtedy sama
+ *   musi zawęzić dane do rekordów dodanych przez tę osobę (access.ownOnly).
  */
 
 export interface CompanyAccess {
@@ -20,9 +22,11 @@ export interface CompanyAccess {
   isSuperAdmin: boolean
   role: string | null
   permissions: Permission[]
+  /** Rola „Pracownik”: trasa pokazuje i zmienia tylko rekordy dodane przez tę osobę. */
+  ownOnly: boolean
 }
 
-const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer']
+const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
 
 type Result<T> = ({ error?: undefined } & T) | { error: NextResponse }
 
@@ -47,7 +51,7 @@ function rank(role: string) {
 
 export async function requireCompanyAccess(
   companyId: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -60,7 +64,7 @@ export async function requireCompanyAccess(
       const off = await moduleDisabledMessage(companyId, opts.module)
       if (off) return { error: jsonError(403, off) }
     }
-    return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner') } }
+    return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner'), ownOnly: false } }
   }
 
   const supabase = createServiceRoleClient()
@@ -73,6 +77,9 @@ export async function requireCompanyAccess(
   const m = strongestMembership((rows ?? []) as { role: string; permissions: string[] | null }[])
   if (!m) return { error: jsonError(403, 'Nie masz dostępu do tej firmy') }
 
+  const ownOnly = isOwnOnlyRole(m.role)
+  // Pracownik tylko tam, gdzie trasa umie pokazać mu wyłącznie jego własne rekordy
+  if (ownOnly && !opts.ownOnly) return { error: jsonError(403, 'Pracownik ma dostęp tylko do swoich dokumentów') }
   const permissions = effectivePermissions(m.role, m.permissions)
   if (opts.permission && !permissions.includes(opts.permission)) {
     return { error: jsonError(403, 'Nie masz uprawnień do tej operacji') }
@@ -84,19 +91,22 @@ export async function requireCompanyAccess(
     const off = await moduleDisabledMessage(companyId, opts.module)
     if (off) return { error: jsonError(403, off) }
   }
-  return { access: { user, isSuperAdmin, role: m.role, permissions } }
+  return { access: { user, isSuperAdmin, role: m.role, permissions, ownOnly } }
 }
 
-/** Firmy (nieusunięte), do których użytkownik ma dostęp. null = wszystkie (tylko superadmin). */
+/**
+ * Firmy (nieusunięte), do których użytkownik ma dostęp. null = wszystkie (tylko superadmin).
+ * Bez firm, w których osoba jest tylko „Pracownikiem” (widzi tam wyłącznie własne dokumenty).
+ */
 export async function companyIdsForUser(user: SessionUser): Promise<string[] | null> {
   if (user.role === 'super_admin') return null
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
-    .select('company_id, companies!inner(deleted_at)')
+    .select('company_id, role, companies!inner(deleted_at)')
     .eq('user_id', user.id)
     .is('companies.deleted_at', null)
-  return [...new Set((data ?? []).map((r: { company_id: string }) => r.company_id))]
+  return [...new Set((data ?? []).filter((r: { role: string }) => !isOwnOnlyRole(r.role)).map((r: { company_id: string }) => r.company_id))]
 }
 
 /** Operacja na własnym koncie (userId z żądania musi być zalogowaną osobą) albo superadmin. */
@@ -159,7 +169,7 @@ export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUse
 export async function requireRowCompanyAccess(
   table: string,
   id: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; idColumn?: string; companyColumn?: string } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean; idColumn?: string; companyColumn?: string } = {},
 ): Promise<Result<{ access: CompanyAccess; companyId: string | null }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -175,11 +185,11 @@ export async function requireRowCompanyAccess(
   const companyId = (data as unknown as Record<string, string | null>)[col] ?? null
   if (!companyId) {
     if (u.user.role === 'super_admin') {
-      return { access: { user: u.user, isSuperAdmin: true, role: null, permissions: effectivePermissions('company_owner') }, companyId }
+      return { access: { user: u.user, isSuperAdmin: true, role: null, permissions: effectivePermissions('company_owner'), ownOnly: false }, companyId }
     }
     return { error: jsonError(403, 'Brak dostępu') }
   }
-  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view, module: opts.module })
+  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view, module: opts.module, ownOnly: opts.ownOnly })
   if (g.error) return g
   return { access: g.access, companyId }
 }
@@ -190,4 +200,28 @@ export async function filterAccessibleCompanyIds(user: SessionUser, ids: string[
   if (allowed === null) return ids
   const set = new Set(allowed)
   return ids.filter(id => set.has(id))
+}
+
+/**
+ * Firmy, w których użytkownik może oglądać dany obszar (np. 'documents'). null = wszystkie (superadmin).
+ * Pracownik (rola z dostępem tylko do własnych rekordów) nie dostaje tu żadnej firmy.
+ */
+export async function companyIdsWithView(user: SessionUser, view: ViewArea): Promise<string[] | null> {
+  if (user.role === 'super_admin') return null
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('company_id, role, permissions, companies!inner(deleted_at)')
+    .eq('user_id', user.id)
+    .is('companies.deleted_at', null)
+  const ok = new Set<string>()
+  for (const r of (data ?? []) as { company_id: string; role: string; permissions: string[] | null }[]) {
+    if (isOwnOnlyRole(r.role)) continue
+    if (canView(r.role, effectivePermissions(r.role, r.permissions), view)) ok.add(r.company_id)
+  }
+  return [...ok]
+}
+
+/** Czy rekord (dokument / faktura) może zobaczyć lub zmienić osoba z dostępem tylko do własnych rekordów. */
+export function ownsRecord(access: CompanyAccess, addedBy: string | null | undefined): boolean {
+  return !access.ownOnly || (!!addedBy && addedBy === access.user.id)
 }

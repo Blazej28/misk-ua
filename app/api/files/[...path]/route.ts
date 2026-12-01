@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
+import { ownsRecord, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInfo, personalOwnerFromPath } from '@/lib/storage/private-blob'
 import { requireThreadMember } from '@/lib/messages/access'
 import { hasAdvisorAccess } from '@/lib/personal/access'
@@ -70,11 +70,31 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   if (u.user.role !== 'super_admin') {
     if (!companyId) return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
-    const g = await requireCompanyAccess(companyId)
-    if (g.error) return g.error
+    // Plik z „Moje dokumenty” (wiersz w documents): wymaga podglądu dokumentów, a Pracownik
+    // otworzy tylko plik, który sam dodał. Pozostałe pliki firmy (polisy, budowy, pojazdy) jak dotąd.
+    const doc = pathname.startsWith('documents/') ? await documentForFile(pathname) : null
+    if (doc) {
+      if (doc.company_id !== companyId) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+      const g = await requireCompanyAccess(companyId, { view: 'documents', ownOnly: true })
+      if (g.error) return g.error
+      if (!ownsRecord(g.access, doc.uploaded_by)) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+    } else {
+      const g = await requireCompanyAccess(companyId)
+      if (g.error) return g.error
+    }
   }
 
   return streamFile(pathname)
+}
+
+/** Dokument z „Moje dokumenty”, do którego należy plik (po ścieżce w Blob albo adresie /api/files/…). */
+async function documentForFile(pathname: string): Promise<{ company_id: string | null; uploaded_by: string | null } | null> {
+  const { data } = await createServiceRoleClient()
+    .from('documents')
+    .select('company_id, uploaded_by')
+    .or(`file_path.eq."${pathname}",file_url.eq."${fileRouteUrl(pathname)}"`)
+    .limit(1)
+  return (data?.[0] as { company_id: string | null; uploaded_by: string | null } | undefined) ?? null
 }
 
 async function streamFile(pathname: string) {

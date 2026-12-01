@@ -112,6 +112,8 @@ export async function hasCompanyAccess(
   const rows = (data ?? []) as { role: string; permissions: string[] | null }[]
   if (rows.length === 0) return false
   return rows.some(r => {
+    // Pracownik widzi tylko własne dokumenty; trasy z hasCompanyAccess tego nie zawężają
+    if (r.role === 'employee') return false
     const perms = effectivePermissions(r.role, r.permissions)
     if (permission && !perms.includes(permission)) return false
     // Obszar do podglądu, np. rola Kadry nie widzi faktur z KSeF
@@ -126,10 +128,11 @@ export async function accessibleCompanyIds(userId: string, role?: string): Promi
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
-    .select('company_id, companies!inner(deleted_at)')
+    .select('company_id, role, companies!inner(deleted_at)')
     .eq('user_id', userId)
     .is('companies.deleted_at', null)
-  return (data ?? []).map((r: { company_id: string }) => r.company_id)
+  // Bez firm, w których osoba jest tylko „Pracownikiem” (widzi tam wyłącznie własne dokumenty)
+  return (data ?? []).filter((r: { role: string }) => r.role !== 'employee').map((r: { company_id: string }) => r.company_id)
 }
 
 export function isDemoMode(): boolean {

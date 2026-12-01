@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { jsonError, ownsRecord, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { parseAmount, parseDate, projectInCompany, syncTxCoverage } from '@/lib/documents/payment'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents' })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true })
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
@@ -20,8 +20,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
-  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id, ksef_invoice_id').eq('id', id).single()
-  if (!doc) return jsonError(404, 'Nie znaleziono')
+  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id, ksef_invoice_id, uploaded_by').eq('id', id).single()
+  if (!doc || !ownsRecord(g.access, doc.uploaded_by)) return jsonError(404, 'Nie znaleziono')
 
   const patch: Record<string, unknown> = {}
 
@@ -105,7 +105,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  */
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents' })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true })
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
@@ -113,10 +113,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase
     .from('documents')
-    .select('id, file_name, original_file_name, file_size, file_path, bank_transaction_id, verification_note')
+    .select('id, file_name, original_file_name, file_size, file_path, bank_transaction_id, verification_note, uploaded_by')
     .eq('id', id)
     .single()
-  if (!doc) return jsonError(404, 'Nie znaleziono')
+  if (!doc || !ownsRecord(g.access, doc.uploaded_by)) return jsonError(404, 'Nie znaleziono')
 
   // Zobowiązania z informacji podatkowej: tylko gdy nie zostaje inna kopia tego samego pliku
   let removedObligations = 0

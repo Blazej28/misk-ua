@@ -436,6 +436,16 @@ async function createAIResponse(
   scope: CompanyScope = { company: matchedCompany, defaulted: false, all: false },
 ): Promise<AIResponseResult> {
   const normalizedMessage = normalizeText(body)
+  // Pracownik (rola „employee”) widzi tylko własne dokumenty: odpowiedzi z danymi firmy (podatki, terminy,
+  // polisy) nie obejmują firm, w których ma tylko tę rolę. Wysyłanie dokumentów działa jak dotąd.
+  const mediaUser = user
+  const mediaCompany = matchedCompany
+  const ownOnlyIds = new Set((user?.companies ?? []).filter(c => c.role === 'employee').map(c => c.id))
+  if (ownOnlyIds.size) {
+    user = user ? { ...user, companies: user.companies.filter(c => !ownOnlyIds.has(c.id)) } : null
+    if (matchedCompany && ownOnlyIds.has(matchedCompany.id)) matchedCompany = null
+    if (scope.company && ownOnlyIds.has(scope.company.id)) scope = { ...scope, company: null }
+  }
   const userName = user?.name?.split(' ')[0] || ''
   const greeting = userName ? `${userName}, ` : ''
   
@@ -468,7 +478,7 @@ async function createAIResponse(
   
   // 2. Check for document upload
   if (hasMedia) {
-    return handleDocumentUpload(user, matchedCompany, greeting)
+    return handleDocumentUpload(mediaUser, mediaCompany, greeting)
   }
   
   // 3. Check for company selection response

@@ -4,7 +4,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 // GET /api/documents/list?companyId=xxx - pobierz dokumenty firmy z tabeli documents
 export async function GET(request: NextRequest) {
-  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'), { view: 'documents' })
+  const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'), { view: 'documents', ownOnly: true })
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
   
@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
         .eq('company_id', companyId)
         .order('created_at', { ascending: false })
       if (month && month !== 'all') query = query.eq('month', month)
+      // Pracownik: tylko dokumenty, które sam dodał
+      if (__g.access.ownOnly) query = query.eq('uploaded_by', __g.access.user.id)
       return query
     }
 

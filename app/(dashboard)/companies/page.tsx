@@ -124,6 +124,7 @@ const roleIcons: Record<CompanyUserRole, any> = {
   invoicer: FileText,
   document_uploader: FileText,
   viewer: Eye,
+  employee: FileText,
   notification_contact: Mail,
 }
 
@@ -135,6 +136,7 @@ const roleColors: Record<CompanyUserRole, string> = {
   invoicer: 'bg-purple-100 text-purple-700 border-purple-200',
   document_uploader: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   viewer: 'bg-gray-100 text-gray-700 border-gray-200',
+  employee: 'bg-amber-50 text-amber-800 border-amber-200',
   notification_contact: 'bg-pink-100 text-pink-700 border-pink-200',
 }
 

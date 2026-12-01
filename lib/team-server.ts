@@ -55,12 +55,16 @@ export async function getTeamAccess(
     .select('id, role, permissions')
     .eq('company_id', companyId)
     .eq('user_id', user.id)
-  const order = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer']
+  const order = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
   const membership =
     (rows ?? []).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0] ?? null
 
   if (!membership && !isSuperAdmin) {
     return { error: NextResponse.json({ success: false, error: 'Nie masz dostępu do tej firmy' }, { status: 403 }) }
+  }
+  // Pracownik widzi tylko swoje dokumenty, bez listy zespołu
+  if (!isSuperAdmin && membership?.role === 'employee') {
+    return { error: NextResponse.json({ success: false, error: 'Pracownik ma dostęp tylko do swoich dokumentów' }, { status: 403 }) }
   }
 
   // Tylko Właściciel i Administrator (albo superadmin); samo zaznaczone uprawnienie „team” nie wystarcza

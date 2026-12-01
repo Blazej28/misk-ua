@@ -20,6 +20,7 @@ export type CompanyUserRole =
   | 'invoicer'              // Fakturzysta
   | 'document_uploader'     // Dodający dokumenty
   | 'viewer'                // Tylko podgląd
+  | 'employee'              // Pracownik: tylko własne dokumenty
   | 'notification_contact'  // Kontakt do powiadomień (WhatsApp/email)
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
