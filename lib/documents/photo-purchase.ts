@@ -2,6 +2,7 @@ import { get } from '@vercel/blob'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { sameInvoice } from './invoice-match-core'
 import type { SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
@@ -267,6 +268,7 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
       suggestedProject: proposedProject ? ((projs ?? []).find(p => p.id === proposedProject)?.name as string | undefined) ?? null : null,
     })
   }
+  await startPendingPurchaseApprovalsQuietly(doc.company_id as string)
   return { ok: true, invoiceId: inv.id, reading, payment, refund: (after?.refund_status as string | null) ?? null, toDescribe: !trusted }
 }
 

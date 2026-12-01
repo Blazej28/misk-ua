@@ -1,5 +1,7 @@
 'use client'
 
+import { ApprovalBadge } from '@/components/approvals/approval-badge'
+import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -49,6 +51,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const router = useRouter()
   // Moduły wyłączone w firmie: bez kolumny „Projekt” i przycisku „Cykliczne”
   const projectsOn = useModuleEnabled(companyId, 'projects')
+  const { counts: saleComments } = useCommentCounts(companyId, 'sale')
+  const { counts: ksefComments } = useCommentCounts(companyId, 'ksef')
   const recurringOn = useModuleEnabled(companyId, 'recurring')
 
   useEffect(() => {
@@ -478,6 +482,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                               spoza MiSKA
                             </Badge>
                           )}
+                          <ApprovalBadge status={r.approval_status} step={r.approval_step} />
+                          <CommentCount counts={(r.source === 'ksef' ? ksefComments : saleComments)[r.id]} />
                           {KIND_BADGE[r.kind] && (
                             <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                               {KIND_BADGE[r.kind]}

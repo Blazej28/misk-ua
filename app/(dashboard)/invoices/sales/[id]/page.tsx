@@ -1,5 +1,7 @@
 'use client'
 
+import { ApprovalPanel } from '@/components/approvals/approval-panel'
+import { RecordComments } from '@/components/comments/record-comments'
 import { ModuleOnly } from '@/components/modules/module-only'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -53,6 +55,8 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const projectsOn = useModuleEnabled(data?.invoice.company_id, 'projects')
   const { mismatch } = useFollowCompany(data?.invoice.company_id)
 
+  // Próba wysyłki może rozpocząć akceptację: odświeżamy wtedy panel akceptacji
+  const [apprKey, setApprKey] = useState(0)
   const load = useCallback(async () => {
     try {
       setData(await api(`/api/invoicing/invoices/${id}`))
@@ -99,6 +103,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       toast.error((e as Error).message)
     } finally {
       setBusy(null)
+      setApprKey(k => k + 1)
       await load()
     }
   }
@@ -452,8 +457,16 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       )}
 
+      {inv.status !== 'cancelled' && inv.kind !== 'PRO' && (
+        <div className="print:hidden">
+          <ApprovalPanel key={`appr-${apprKey}`} type="sale" id={id} onChange={load} />
+        </div>
+      )}
       {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
       {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
+      <div className="print:hidden">
+        <RecordComments type="sale" id={id} />
+      </div>
 
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
         <div ref={docRef}>

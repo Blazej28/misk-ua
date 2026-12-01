@@ -109,6 +109,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       xml_hash: null,
       ksef_error: null,
       ksef_status: inv.ksef_status === 'rejected' || inv.ksef_status === 'error' ? 'not_sent' : inv.ksef_status,
+      // Zaakceptowana albo odrzucona faktura po zmianie danych wymaga nowej akceptacji przed KSeF
+      ...(inv.approval_status === 'approved' || inv.approval_status === 'rejected' ? { approval_status: null, approval_step: null, approval_path_id: null } : {}),
     })
     .eq('id', id)
   if (error) return dbError(error.message)

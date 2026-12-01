@@ -58,6 +58,9 @@ export interface SalesInvoiceListRow {
   /** Faktura z KSeF wystawiona poza MiSKA po włączeniu „Fakturuję tylko w MiSKA” */
   outside_app?: boolean
   project_id?: string | null
+  /** Ścieżka akceptacji przed KSeF: pending | approved | rejected (null = bez akceptacji) */
+  approval_status?: string | null
+  approval_step?: number | null
   /** Kto utworzył / wystawił (imię i nazwisko) i jakim kanałem powstał szkic */
   created_by_name?: string | null
   /** Numer telefonu autora (dla faktur z WhatsAppa: po nim rozpoznajemy osobę) */

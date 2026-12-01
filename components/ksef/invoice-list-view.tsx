@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
+import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
@@ -119,6 +120,7 @@ export function InvoiceListView({
   const withCategories = fixedSubjectType === 'Subject2'
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
   const projectsOn = useModuleEnabled(activeCompany?.id, 'projects')
+  const { counts: commentCounts } = useCommentCounts(activeCompany?.id, 'ksef')
   const withProjects = withCategories && projectsOn
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [scopes, setScopes] = useState<CategoryRow[]>([])
@@ -812,6 +814,7 @@ export function InvoiceListView({
         onCreateProject={withProjects ? createProject : undefined}
         onDueDateChange={withCategories ? changeDueDate : undefined}
         groupBySeller={groupBySeller}
+        commentCounts={commentCounts}
         hiddenColumns={fixedSubjectType ? hiddenCols : undefined}
         submitterNames={withCategories ? Object.fromEntries(submitters.map(p => [p.id, p.name])) : undefined}
         invoices={invoices}

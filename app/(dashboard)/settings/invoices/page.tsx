@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, ExternalLink, Recycle, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
+import { ArrowLeft, Banknote, ExternalLink, GitBranch, Recycle, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import { CompanyLogoCard } from '@/components/invoicing/company-logo-card'
 import { EmailSettingsTab } from '@/components/invoicing/email-settings-tab'
 import { CategoriesSettingsTab } from '@/components/invoicing/categories-settings-tab'
 import { OnlyAppSetting } from '@/components/invoicing/only-app-setting'
+import { ApprovalPathsSettings } from '@/components/approvals/approval-paths-settings'
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -104,7 +105,7 @@ export default function InvoiceSettingsPage() {
   // Link z innej strony: /settings/invoices?tab=categories
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['numbering', 'accounts', 'products', 'email', 'categories', 'import'].includes(t)) setTab(t)
+    if (t && ['numbering', 'accounts', 'products', 'email', 'categories', 'approvals', 'import'].includes(t)) setTab(t)
   }, [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -186,6 +187,9 @@ export default function InvoiceSettingsPage() {
             <TabsTrigger value="categories">
               <Tags className="mr-1.5 h-4 w-4" /> Kategorie kosztów
             </TabsTrigger>
+            <TabsTrigger value="approvals">
+              <GitBranch className="mr-1.5 h-4 w-4" /> Akceptacja
+            </TabsTrigger>
             <TabsTrigger value="import">
               <FileUp className="mr-1.5 h-4 w-4" /> Przeniesienie z innego programu
             </TabsTrigger>
@@ -219,6 +223,9 @@ export default function InvoiceSettingsPage() {
               . Tu widzisz aktualną listę.
             </p>
             <CategoriesSettingsTab companyId={activeCompany.id} readOnly />
+          </TabsContent>
+          <TabsContent value="approvals" className="mt-4">
+            <ApprovalPathsSettings companyId={activeCompany.id} />
           </TabsContent>
           <TabsContent value="import" className="mt-4 space-y-4">
             <Card>

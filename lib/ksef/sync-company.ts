@@ -1,3 +1,4 @@
+import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
 import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
@@ -336,6 +337,8 @@ export async function syncCompanyInvoices(
     .eq('company_id', companyId)
   // Faktury w walutach obcych: kurs NBP z dnia roboczego przed wystawieniem (kwoty w PLN liczy baza)
   if (created) await ensureKsefExchangeRatesQuietly(companyId, 3000)
+  // Nowe faktury zakupu: na pasującą ścieżkę akceptacji (Ustawienia faktur → Akceptacja)
+  if (created) await startPendingPurchaseApprovalsQuietly(companyId)
 
   return {
     companyId,

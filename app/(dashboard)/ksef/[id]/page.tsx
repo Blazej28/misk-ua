@@ -1,5 +1,7 @@
 'use client'
 
+import { ApprovalPanel } from '@/components/approvals/approval-panel'
+import { RecordComments } from '@/components/comments/record-comments'
 import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -189,6 +191,7 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
+          <ApprovalPanel key={`appr-${reload}`} type="ksef" id={id} />
           {meta.description_status === 'to_describe' && describeInfo && (
             <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
           )}
@@ -233,6 +236,7 @@ export default function KsefInvoicePreviewPage({
             />
           )}
           <PurchaseBankPanel id={id} />
+          <RecordComments type="ksef" id={id} />
         </div>
       )}
 
@@ -240,6 +244,7 @@ export default function KsefInvoicePreviewPage({
         <div className="mx-auto max-w-4xl space-y-4">
           <InvoicePaymentsPanel source="ksef" id={id} />
           <InvoiceAttachmentsPanel source="ksef" id={id} />
+          <RecordComments type="ksef" id={id} />
         </div>
       )}
 

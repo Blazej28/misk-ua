@@ -3,6 +3,7 @@ import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { startXmlFetch } from '@/lib/ksef/xml-runs'
+import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createClient } from '@/lib/supabase/server'
 import { KsefInvoiceImportRequest, KsefInvoiceImportResponse, KsefImportedInvoice } from '@/lib/types'
 
@@ -118,6 +119,10 @@ export async function POST(request: NextRequest) {
 
     // Pełna treść (pozycje) zaimportowanych faktur: pobieranie paczkowe w tle
     if (created > 0) after(() => startXmlFetch('import').then(() => undefined))
+    if (created > 0 && companyId) {
+      const cid = companyId
+      after(() => startPendingPurchaseApprovalsQuietly(cid))
+    }
 
     const response: KsefInvoiceImportResponse = {
       success: failed === 0,

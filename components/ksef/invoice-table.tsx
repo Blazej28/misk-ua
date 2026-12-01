@@ -1,5 +1,8 @@
 'use client'
 
+import { ApprovalBadge } from '@/components/approvals/approval-badge'
+import { CommentCount } from '@/components/comments/comment-count'
+import type { CommentCounts } from '@/lib/comments/core'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Table,
@@ -54,6 +57,8 @@ function dueWhen(iso: string, today: string) {
 
 interface InvoiceTableProps {
   invoices: KsefImportedInvoice[]
+  /** Liczniki komentarzy (dymek przy numerze faktury) */
+  commentCounts?: Record<string, CommentCounts>
   selectedIds: Set<string>
   onSelectionChange: (ids: Set<string>) => void
   onRowClick: (invoice: KsefImportedInvoice) => void
@@ -129,6 +134,7 @@ export function InvoiceTable({
   onCreateProject,
   onDueDateChange,
   groupBySeller = false,
+  commentCounts,
   hiddenColumns,
   submitterNames,
 }: InvoiceTableProps) {
@@ -262,6 +268,12 @@ export function InvoiceTable({
       </TableCell>
       <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
         <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
+        {(invoice.approval_status || commentCounts?.[invoice.id]) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            <ApprovalBadge status={invoice.approval_status} step={invoice.approval_step} />
+            <CommentCount counts={commentCounts?.[invoice.id]} />
+          </div>
+        )}
         {invoice.origin === 'photo' && (
           <Badge variant="outline" className="mt-0.5 gap-1 whitespace-nowrap px-1.5 py-0 text-[10px] font-normal" title="Dodana zdjęciem (poza KSeF) – pozycje i opis odczytało AI">
             <Camera className="h-3 w-3" /> ze zdjęcia

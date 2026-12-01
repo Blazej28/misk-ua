@@ -1627,6 +1627,8 @@ export interface KsefImportedInvoice {
   company_id: string
   ksef_number: string // Numer referencyjny KSeF - UNIQUE
   invoice_number: string // Numer faktury wystawcy
+  approval_status?: string | null // ścieżka akceptacji: pending | approved | rejected
+  approval_step?: number | null
   payment_status?: string | null // unpaid | partial | paid
   payment_method?: string | null // cash | card | mobile | user (ręcznie) — sposób zapłaty z faktury
   refund_status?: string | null // to_refund | no_statement | refunded — karta bez pokrycia na wyciągu

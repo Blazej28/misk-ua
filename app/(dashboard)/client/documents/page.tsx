@@ -1,8 +1,10 @@
 'use client'
 
+import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
+import { RecordComments } from '@/components/comments/record-comments'
 import { ModuleOnly } from '@/components/modules/module-only'
 import { REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -161,6 +163,9 @@ const DOC_KINDS: { value: string; label: string }[] = [
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
 ]
 
+/** Komentarze tylko przy dokumentach z tabeli documents (nie przy wyciągach). */
+const commentable = (d: { id: string; bank?: unknown }) => !d.bank && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.id)
+
 /** Dokument z tabeli documents jako wiersz listy. */
 function rowToDocument(r: DocumentRow): Document {
   const type = r.document_type || 'other'
@@ -295,6 +300,7 @@ export default function ClientDocumentsPage() {
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
   const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
   const [docKind, setDocKind] = useState<string>('invoice')
+  const { counts: docComments, reload: reloadDocComments } = useCommentCounts(activeCompany?.id, 'document')
   const [meta, setMeta] = useState(EMPTY_META)
   const setMetaField = <K extends keyof typeof EMPTY_META>(k: K, v: (typeof EMPTY_META)[K]) => setMeta(m => ({ ...m, [k]: v }))
 
@@ -469,6 +475,19 @@ export default function ClientDocumentsPage() {
     if (doc.bank) router.push(`/invoices/bank?import=${doc.bank.importId}&filter=all`)
   }
 
+
+  // Link z powiadomienia o komentarzu: /client/documents?doc=<id> otwiera podgląd dokumentu
+  const docParamDone = useRef(false)
+  useEffect(() => {
+    if (docParamDone.current || loading) return
+    const want = new URLSearchParams(window.location.search).get('doc')
+    if (!want) return
+    const found = [...documents, ...records].find(d => d.id === want)
+    if (found) {
+      docParamDone.current = true
+      setPreviewDoc(found)
+    }
+  }, [loading, documents, records])
 
   if (!activeCompany) {
     return (
@@ -1003,7 +1022,10 @@ export default function ClientDocumentsPage() {
                     </TableCell>
                     <TableCell className="font-medium">
                       <div className="flex flex-col">
-                        <span>{doc.file_name}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {doc.file_name}
+                          <CommentCount counts={docComments[doc.id]} />
+                        </span>
                         {doc.message_body && (
                           <span className="text-xs text-muted-foreground truncate max-w-[200px]">
                             {doc.message_body}
@@ -1404,6 +1426,7 @@ export default function ClientDocumentsPage() {
                   </div>
                 </div>
               )}
+              {commentable(previewDoc) && <RecordComments type="document" id={previewDoc.id} compact onChange={reloadDocComments} />}
             </div>
           )}
         </DialogContent>

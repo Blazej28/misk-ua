@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
   let q = supabase
     .from('ksef_imported_invoices')
     .select(
-      'id, company_id, ksef_number, invoice_number, issue_date, acquisition_date, seller_nip, seller_name, buyer_nip, buyer_identifier_value, buyer_name, net_amount, vat_amount, gross_amount, currency, subject_type, review_status, payment_status, paid_amount, booking_type, kpir_category, booking_date, notes, source, xml_downloaded_at, imported_at',
+      'id, company_id, ksef_number, invoice_number, issue_date, acquisition_date, seller_nip, seller_name, buyer_nip, buyer_identifier_value, buyer_name, net_amount, vat_amount, gross_amount, currency, subject_type, review_status, payment_status, paid_amount, booking_type, kpir_category, booking_date, notes, source, xml_downloaded_at, imported_at, approval_status, approval_step, approval_path_id',
     )
     .eq('company_id', companyId)
     .eq('subject_type', direction)
@@ -74,6 +75,8 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // Nowe faktury zakupu (pobrane po utworzeniu ścieżki) trafiają na pasującą ścieżkę akceptacji
+  if (direction === 'Subject2') after(() => startPendingPurchaseApprovalsQuietly(companyId))
   const invoices = (data ?? []).map(({ xml_downloaded_at, ...r }) => ({ ...r, has_xml: !!xml_downloaded_at }))
   return NextResponse.json({ invoices, company, integration, runs: runs ?? [] })
 }

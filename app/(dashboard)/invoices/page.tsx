@@ -13,6 +13,7 @@ import { PhotoInvoicesCard } from '@/components/invoicing/photo-invoices-card'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { PurchasesToDescribeCard } from '@/components/invoicing/purchase-describe'
 import { OtherSubjectInvoicesCard } from '@/components/invoicing/other-subject-invoices'
+import { MyApprovalsCard } from '@/components/approvals/my-approvals-card'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
@@ -60,6 +61,7 @@ function InvoicesTabs() {
           <TabsContent value="sales">
             {activeCompany ? (
               <>
+                <MyApprovalsCard key={`a-${activeCompany.id}`} companyId={activeCompany.id} kind="sale" />
                 <PhotoInvoicesCard key={`s-${activeCompany.id}`} companyId={activeCompany.id} kind="sales" />
                 <SalesInvoiceList companyId={activeCompany.id} />
               </>
@@ -82,6 +84,7 @@ function InvoicesTabs() {
             )}
           </TabsContent>
           <TabsContent value="purchases">
+            {activeCompany && <MyApprovalsCard key={`a-${activeCompany.id}`} companyId={activeCompany.id} kind="ksef" />}
             {activeCompany && <PurchasesToDescribeCard key={`d-${activeCompany.id}`} companyId={activeCompany.id} />}
             {activeCompany && <OtherSubjectInvoicesCard key={`o-${activeCompany.id}`} companyId={activeCompany.id} />}
             {activeCompany && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} />}

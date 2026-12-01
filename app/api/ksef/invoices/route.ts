@@ -1,5 +1,6 @@
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 
@@ -76,6 +77,9 @@ export async function GET(request: NextRequest) {
     if (sp.get('payment') === 'unpaid') q = q.neq('payment_status', 'paid')
     // Karta bez pokrycia na wyciągu: do zwrotu płacącemu
     if (sp.get('refund') === '1') q = q.eq('refund_status', 'to_refund')
+    // Akceptacja: pending | approved | rejected
+    const approval = sp.get('approval')
+    if (approval && ['pending', 'approved', 'rejected'].includes(approval)) q = q.eq('approval_status', approval)
     const category = sp.get('category')
     if (category === 'none') q = q.is('category_id', null).eq('cost_split', false)
     else if (category && category !== 'all') {
@@ -102,6 +106,8 @@ export async function GET(request: NextRequest) {
   const grouped = sp.get('group') === 'seller'
   const listQuery = applyFilters(supabase.from('ksef_imported_invoices').select('*', { count: 'exact' }))
   await ensureKsefExchangeRatesQuietly(companyId)
+  // Nowe faktury zakupu (pobrane po utworzeniu ścieżki) trafiają na pasującą ścieżkę akceptacji
+  if (sp.get('subjectType') !== 'Subject1') after(() => startPendingPurchaseApprovalsQuietly(companyId))
   const [list, sums] = await Promise.all([
     grouped
       ? listQuery

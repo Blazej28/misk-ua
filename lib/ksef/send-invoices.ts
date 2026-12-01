@@ -1,3 +1,4 @@
+import { saleKsefGate } from '@/lib/approvals/server'
 import { DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from '@/lib/demo/guard'
 import crypto from 'crypto'
 import axios, { type AxiosError } from 'axios'
@@ -180,6 +181,12 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
     }
     if (['accepted', 'processing', 'sending'].includes(r.ksef_status)) {
       results.push({ id: r.id, number: r.number, status: 'error', message: 'Faktura jest już w KSeF albo w trakcie' })
+      continue
+    }
+    // Ścieżka akceptacji sprzedaży: bez akceptacji faktura nie idzie do KSeF (pierwsza próba wysyła ją do akceptacji)
+    const gate = await saleKsefGate(companyId, r.id)
+    if (gate) {
+      results.push({ id: r.id, number: r.number, status: 'error', message: gate })
       continue
     }
     const x = await getInvoiceXml(r.id, { persist: true })
