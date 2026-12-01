@@ -881,7 +881,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
             </div>
             {!isCorrection && kind !== 'PRO' && !existing?.number && seriesList.length > 1 && (
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label>Numeracja</Label>
                 <Select
                   value={seriesList.find(x => x.pattern === f.number_pattern) ? f.number_pattern : seriesList.find(x => x.main)?.pattern ?? ''}
@@ -890,7 +890,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                     set('number_pattern', seriesList.find(x => x.pattern === v)?.main ? '' : v)
                   }}
                 >
-                  <SelectTrigger>
+                  {/* Długi tekst („… · ostatnia …”) przycinamy w polu, pełny widać na liście */}
+                  <SelectTrigger className="w-full min-w-0 *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
