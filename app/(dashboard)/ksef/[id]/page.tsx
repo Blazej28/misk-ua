@@ -5,7 +5,7 @@ import { RecordComments } from '@/components/comments/record-comments'
 import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Copy, Download, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Camera, Copy, Download, FileText, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
@@ -206,12 +206,36 @@ export default function KsefInvoicePreviewPage({
       {fa && meta && (
         <article className="ksef-print mx-auto max-w-4xl rounded-lg border bg-card p-6 text-card-foreground shadow-sm sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
           <header className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row">
-            <div>
-              <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
-              <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
-              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : `Numer KSeF: ${meta.ksef_number}`}
-              </p>
+            <div className="flex items-start gap-4">
+              {fromPhoto && photo?.file_url && (
+                // Podgląd zdjęcia przy numerze faktury – kliknięcie otwiera oryginał w nowej karcie
+                <a
+                  href={photo.file_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Otwórz zdjęcie faktury"
+                  className="group relative block h-20 w-16 shrink-0 overflow-hidden rounded-md border bg-muted shadow-sm transition hover:ring-2 hover:ring-primary print:hidden"
+                >
+                  {photo.mime_type?.startsWith('image/') ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={photo.file_url} alt="Zdjęcie faktury" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-muted-foreground">
+                      <FileText className="h-7 w-7" />
+                    </span>
+                  )}
+                  <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-black/60 py-0.5 text-[10px] font-medium text-white">
+                    <Camera className="h-3 w-3" /> Zdjęcie
+                  </span>
+                </a>
+              )}
+              <div>
+                <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
+                <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
+                <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                  {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : `Numer KSeF: ${meta.ksef_number}`}
+                </p>
+              </div>
             </div>
             <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-sm sm:text-right">
               <dt className="text-muted-foreground">Data wystawienia</dt>
