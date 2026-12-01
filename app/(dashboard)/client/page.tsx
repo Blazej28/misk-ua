@@ -81,6 +81,7 @@ type MonthSummary = {
     cash?: { reports: number; receipts: number; net: number; vat: number; gross: number; toVerify: number }
     list?: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; net: number; vat: number; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
   }
+  incomeTax?: { label: string; rate: number; base: 'income' | 'revenue' | 'none'; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } | null
   purchases: {
     count: number
     net: number
@@ -136,8 +137,8 @@ export default function ClientDashboard() {
   const [openPaymentModal, setOpenPaymentModal] = useState<TaxGroup | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
   // Rozwinięty kafelek liczb miesiąca (Sprzedaż / Zakupy / VAT): lista faktur pod kafelkami
-  const [openTile, setOpenTile] = useState<'sales' | 'purchases' | 'vat' | null>(null)
-  const toggleTile = (t: 'sales' | 'purchases' | 'vat') => setOpenTile(cur => (cur === t ? null : t))
+  const [openTile, setOpenTile] = useState<'sales' | 'purchases' | 'vat' | 'tax' | null>(null)
+  const toggleTile = (t: 'sales' | 'purchases' | 'vat' | 'tax') => setOpenTile(cur => (cur === t ? null : t))
 
   const companyId = activeCompany?.id
   const router = useRouter()
@@ -402,7 +403,7 @@ export default function ClientDashboard() {
 
             {/* Liczby miesiąca */}
             {(view.invoices || view.documents) && (
-            <div className={`mt-6 grid max-w-2xl gap-3 ${view.invoices && view.documents ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+            <div className="mt-6 grid max-w-2xl grid-cols-2 gap-3">
               {view.invoices && (
               <button type="button" aria-expanded={openTile === 'sales'} onClick={() => toggleTile('sales')} className={`${TILE} ${openTile === 'sales' ? TILE_ON : ''}`}>
                 <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'sales' ? 'rotate-180' : ''}`} /></p>
@@ -426,7 +427,7 @@ export default function ClientDashboard() {
                 const vatIn = data?.purchases.vat ?? 0
                 const diff = Math.round((vatOut - vatIn) * 100) / 100
                 return (
-                  <button type="button" aria-expanded={openTile === 'vat'} onClick={() => toggleTile('vat')} className={`${TILE} col-span-2 sm:col-span-1 ${openTile === 'vat' ? TILE_ON : ''}`}>
+                  <button type="button" aria-expanded={openTile === 'vat'} onClick={() => toggleTile('vat')} className={`${TILE} ${openTile === 'vat' ? TILE_ON : ''}`}>
                     <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT (szacunek) <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'vat' ? 'rotate-180' : ''}`} /></p>
                     <p className={`mt-1 text-lg font-bold tabular-nums ${diff > 0 ? 'text-[oklch(0.85_0.15_75)]' : 'text-[oklch(0.82_0.14_160)]'}`}>
                       {pln(Math.abs(diff))}
@@ -435,6 +436,21 @@ export default function ClientDashboard() {
                     <div className="mt-1.5 space-y-0.5 text-[11px] text-white/45 tabular-nums">
                       <p className="flex justify-between gap-2"><span>należny (sprzedaż)</span><span>{pln(vatOut)}</span></p>
                       <p className="flex justify-between gap-2"><span>naliczony (zakupy)</span><span>{pln(vatIn)}</span></p>
+                    </div>
+                  </button>
+                )
+              })()}
+              {view.invoices && view.documents && data?.incomeTax && (() => {
+                const t = data.incomeTax
+                return (
+                  <button type="button" aria-expanded={openTile === 'tax'} onClick={() => toggleTile('tax')} className={`${TILE} ${openTile === 'tax' ? TILE_ON : ''}`}>
+                    <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">{t.label} (szacunek) <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'tax' ? 'rotate-180' : ''}`} /></p>
+                    <p className="mt-1 text-lg font-bold tabular-nums text-[oklch(0.85_0.15_75)]">{pln(t.tax)}</p>
+                    <p className="text-xs text-white/55">
+                      {t.base === 'none' ? 'bez zaliczki miesięcznej' : `${(t.rate * 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })}% od ${t.base === 'revenue' ? 'przychodu' : 'dochodu'}`}
+                    </p>
+                    <div className="mt-1.5 space-y-0.5 text-[11px] text-white/45 tabular-nums">
+                      <p className="flex justify-between gap-2"><span>{t.base === 'revenue' ? 'przychód' : 'dochód'}</span><span>{pln(t.base === 'revenue' ? t.revenue : t.income)}</span></p>
                     </div>
                   </button>
                 )
@@ -868,12 +884,15 @@ export default function ClientDashboard() {
 }
 
 /** Lista faktur pod kafelkiem „Sprzedaż” / „Zakupy” / „VAT (szacunek)” na pulpicie. */
-function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases' | 'vat'; month: string; data: MonthSummary | null; onClose: () => void }) {
+function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases' | 'vat' | 'tax'; month: string; data: MonthSummary | null; onClose: () => void }) {
   const sales = data?.sales.list ?? []
   const purchases = data?.purchases.list ?? []
-  const title = kind === 'sales' ? 'Faktury sprzedaży' : kind === 'purchases' ? 'Faktury zakupowe' : 'Zestawienie VAT'
+  const t = data?.incomeTax
+  const title = kind === 'sales' ? 'Faktury sprzedaży' : kind === 'purchases' ? 'Faktury zakupowe' : kind === 'vat' ? 'Zestawienie VAT' : `${t?.label ?? 'Podatek'} (szacunek)`
   const more =
-    kind === 'sales'
+    kind === 'tax'
+      ? { href: '/rozliczenie', label: 'Rozliczenie miesiąca i zaliczki' }
+      : kind === 'sales'
       ? { href: '/invoices?tab=sales', label: 'Wszystkie w Faktury → Sprzedaż' }
       : kind === 'purchases'
         ? { href: `/invoices?tab=purchases&m=${month}`, label: 'Wszystkie w Faktury → Zakupy' }
@@ -926,6 +945,23 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
       <div className="max-h-80 overflow-y-auto">
         {kind === 'sales' && (sales.length ? <ul>{sales.map(i => saleRow(i, false))}</ul> : empty('Brak faktur sprzedaży w tym miesiącu'))}
         {kind === 'purchases' && (purchases.length ? <ul>{purchases.map(i => purchaseRow(i, false))}</ul> : empty('Brak faktur zakupowych w tym miesiącu'))}
+        {kind === 'tax' && t && (
+          <div className="space-y-1 px-2.5 py-1 text-sm text-white/80 tabular-nums">
+            <p className="flex justify-between gap-3"><span>Przychód (sprzedaż netto{data?.sales.cash?.reports ? ' z kasą' : ''})</span><span>{pln(t.revenue)}</span></p>
+            {t.base !== 'revenue' && (
+              <>
+                <p className="flex justify-between gap-3"><span>Koszty (zakupy {t.vatPayer ? 'netto' : 'brutto'})</span><span>− {pln(t.costs)}</span></p>
+                <p className="flex justify-between gap-3 border-t border-white/10 pt-1 font-medium text-white/90"><span>{t.income < 0 ? 'Strata' : 'Dochód'}</span><span>{pln(t.income)}</span></p>
+              </>
+            )}
+            <p className="flex justify-between gap-3"><span>Stawka</span><span>{t.base === 'none' ? '—' : `${(t.rate * 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%`}</span></p>
+            <p className="flex justify-between gap-3 border-t border-white/10 pt-1 font-semibold text-white"><span>{t.label} (szacunek)</span><span>{pln(t.tax)}</span></p>
+            <p className="pt-2 text-xs text-white/50">
+              Szacunek tylko z faktur tego miesiąca (bez wynagrodzeń, ZUS, amortyzacji i strat z lat ubiegłych). Zaliczkę liczy się narastająco od początku roku, więc kwota do zapłaty może być inna.
+              {t.note ? ` ${t.note}.` : ''}
+            </p>
+          </div>
+        )}
         {kind === 'vat' && (
           <>
             <p className="px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">VAT należny (sprzedaż)</p>

@@ -1,3 +1,4 @@
+import { incomeTaxRule, estimateIncomeTax } from '@/lib/closing/tax'
 import { loadCashReports } from '@/lib/cash-register/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { sumCashReports } from '@/lib/cash-register/core'
@@ -127,6 +128,19 @@ export async function GET(request: NextRequest) {
 
   const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [], list: [] }
   const issuedSales = sales.filter(s => s.status === 'issued')
+
+  // Podatek dochodowy (szacunek za miesiąc) wg formy opodatkowania z karty firmy: CIT 9% / 19%, PIT liniowy / skala, ryczałt
+  let incomeTax: null | { label: string; rate: number; base: string; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } = null
+  if (access.invoices && access.documents) {
+    const { data: co } = await supabase.from('companies').select('tax_form, ryczalt_rate, vat_payer').eq('id', companyId!).maybeSingle()
+    const rule = incomeTaxRule(co?.tax_form, co?.ryczalt_rate)
+    const vatPayer = co?.vat_payer !== false
+    const revenue = sum([...issuedSales.map(s => s.net_pln), cash.net])
+    // Czynny podatnik VAT: koszt = netto; zwolniony z VAT: koszt = brutto
+    const costs = sum(purchases.map(p => (vatPayer ? p.net_pln ?? p.net_amount : p.gross_pln ?? p.gross_amount)))
+    const income = Math.round((revenue - costs) * 100) / 100
+    incomeTax = { label: rule.label, rate: rule.rate, base: rule.base, note: rule.note, revenue, costs, income, tax: estimateIncomeTax(rule, revenue, income), vatPayer }
+  }
   return NextResponse.json({
     month,
     access,
@@ -146,6 +160,7 @@ export async function GET(request: NextRequest) {
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,
+    incomeTax,
     purchases: access.documents
       ? {
           count: purchases.length,
