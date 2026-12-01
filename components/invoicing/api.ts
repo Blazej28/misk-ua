@@ -51,6 +51,8 @@ export interface SalesInvoiceListRow {
   ksef_status: string
   ksef_number: string | null
   ksef_error: string | null
+  /** Procedura OSS: kraj konsumenta (faktura poza KSeF) */
+  oss_country?: string | null
   corrected_invoice_id: string | null
   converted_invoice_id?: string | null
   proforma_id?: string | null
@@ -173,6 +175,8 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   cash_method: boolean
   self_billing?: boolean
   margin_procedure?: string | null
+  /** Procedura OSS: 'services' albo 'goods' */
+  oss_supply?: string | null
   notes: string | null
   corrected_number: string | null
   corrected_issue_date: string | null
@@ -203,7 +207,12 @@ export const KSEF_STATUS: Record<string, { label: string; tone: 'muted' | 'info'
   accepted: { label: 'w KSeF', tone: 'ok' },
   rejected: { label: 'odrzucona', tone: 'bad' },
   error: { label: 'błąd wysyłki', tone: 'bad' },
+  oss: { label: 'poza KSeF (OSS)', tone: 'muted' },
 }
+
+/** Status KSeF do wyświetlenia: faktury OSS są poza KSeF. */
+export const ksefStatusOf = (r: { ksef_status: string; oss_country?: string | null }) =>
+  (r.oss_country ? KSEF_STATUS.oss : KSEF_STATUS[r.ksef_status]) ?? KSEF_STATUS.not_sent
 
 export const INVOICE_STATUS: Record<string, string> = {
   draft: 'szkic',

@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
-import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, type SalesInvoiceListRow } from './api'
+import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, ksefStatusOf, type SalesInvoiceListRow } from './api'
 import { CollapsibleStats } from './collapsible-stats'
 import { ListHeader, ListHero, StatCard, StatGrid } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
@@ -161,7 +161,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     return () => clearTimeout(t)
   }, [load])
 
-  const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
     setSelected(prev => {
       const n = new Set(prev)
@@ -433,7 +433,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             </TableHeader>
             <TableBody>
               {rows.map(r => {
-                const ks = KSEF_STATUS[r.ksef_status] ?? KSEF_STATUS.not_sent
+                const ks = ksefStatusOf(r)
                 const href =
                   r.source === 'ksef'
                     ? `/ksef/${r.id}`

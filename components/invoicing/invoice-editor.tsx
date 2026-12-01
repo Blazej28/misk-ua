@@ -15,7 +15,8 @@ import { ProjectSelect } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { Checkbox } from '@/components/ui/checkbox'
 import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountInWords, formatMoney, type CalcFrom, type VatBreakdownRow } from '@/lib/invoicing/calc'
-import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate } from '@/lib/invoicing/vat'
+import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate, isOssRate, ossRateCode } from '@/lib/invoicing/vat'
+import { OSS_COUNTRIES, OSS_RATES_AS_OF, ossCountry } from '@/lib/invoicing/oss'
 import { CURRENCIES } from '@/lib/invoicing/nbp'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import type { KsefCopy } from '@/lib/invoicing/ksef-copy'
@@ -94,6 +95,8 @@ type Form = {
   cash_method: boolean
   self_billing: boolean
   margin_procedure: string
+  /** Procedura OSS: 'services' (usługi) albo 'goods' (towary wysyłane do konsumenta) */
+  oss_supply: string
   notes: string
   correction_type: 'amount' | 'non_amount'
   correction_reason: string
@@ -228,6 +231,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     cash_method: false,
     self_billing: false,
     margin_procedure: '',
+    oss_supply: 'services',
     notes: '',
     correction_type: 'amount',
     correction_reason: '',
@@ -235,6 +239,28 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     doc_language: 'pl',
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
+  // Procedura OSS: sprzedaż konsumentowi z innego kraju UE ze stawką VAT jego kraju (kraj = „Kraj” nabywcy)
+  const [ossMode, setOssMode] = useState(false)
+  const ossC = ossMode ? ossCountry(f.buyer_country) : null
+  const newItem = (): SalesInvoiceItem => (ossC ? { ...emptyItem(), vat_rate: ossRateCode(ossC.rates[0]) } : emptyItem())
+  const setOssCountry = (code: string) => {
+    const c = ossCountry(code)
+    set('buyer_country', code)
+    if (c) {
+      const allowed = c.rates.map(r => ossRateCode(r))
+      setItems(prev => prev.map(it => (allowed.includes(it.vat_rate as never) ? it : { ...it, vat_rate: ossRateCode(c.rates[0]) })))
+    }
+  }
+  const toggleOss = (on: boolean) => {
+    setOssMode(on)
+    if (on) {
+      setF(p => ({ ...p, buyer_id_type: p.buyer_id_type === 'NIP' ? 'NONE' : p.buyer_id_type, buyer_country: ossCountry(p.buyer_country) ? p.buyer_country : '' }))
+      const c = ossCountry(f.buyer_country)
+      if (c) setItems(prev => prev.map(it => (isOssRate(it.vat_rate) ? it : { ...it, vat_rate: ossRateCode(c.rates[0]) })))
+    } else {
+      setItems(prev => prev.map(it => (isOssRate(it.vat_rate) ? { ...it, vat_rate: '23' } : it)))
+    }
+  }
   const isCorrection = !!correctId || existing?.kind === 'KOR'
   const [kind, setKind] = useState<'VAT' | 'ZAL' | 'ROZ' | 'PRO' | 'UPR'>(
     initialKind === 'ZAL' || initialKind === 'ROZ' || initialKind === 'PRO' || initialKind === 'UPR' ? initialKind : fromAdvanceId ? 'ROZ' : 'VAT',
@@ -331,6 +357,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           cash_method: !!inv.cash_method,
           self_billing: !!inv.self_billing,
           margin_procedure: s(inv.margin_procedure),
+          oss_supply: inv.oss_supply === 'goods' ? 'goods' : 'services',
           notes: s(inv.notes),
         })
 
@@ -550,7 +577,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const pickProduct = (i: number, productId: string) => {
     const p = products.find(x => x.id === productId)
     if (!p) return
-    const rate = getVatRate(p.vat_rate)
+    const ossRate = ossMode && isOssRate(items[i]?.vat_rate) ? items[i].vat_rate : null
+    const rate = getVatRate(ossRate ?? p.vat_rate)
     const price =
       f.calc_from === 'gross'
         ? Math.round(Number(p.net_price) * (1 + (rate.taxed ? rate.percent : 0) / 100) * 100) / 100
@@ -560,7 +588,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       name: p.name,
       unit: p.unit,
       unit_price: String(price),
-      vat_rate: p.vat_rate,
+      vat_rate: ossRate ?? p.vat_rate,
       pkwiu: p.pkwiu,
       gtu: p.gtu,
     })
@@ -700,6 +728,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       setSaving(null)
     }
   }
+
+  // Faktura OSS wczytana do edycji, korekty lub kopii: włącz tryb OSS
+  useEffect(() => {
+    if (!loading && items.some(i => isOssRate(i.vat_rate))) setOssMode(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading])
 
   if (loading) {
     return (
@@ -1017,6 +1051,46 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 </Select>
               </div>
             )}
+            {!isCorrection && kind !== 'UPR' && kind !== 'PRO' && (
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <Checkbox checked={ossMode} onCheckedChange={v => toggleOss(!!v)} />
+                Procedura OSS: sprzedaż konsumentowi z innego kraju UE, VAT jego kraju (poza KSeF, rozliczana w VIU-DO)
+              </label>
+            )}
+            {ossMode && (
+              <div className="grid gap-3 rounded-md border border-dashed p-3 sm:col-span-2 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Kraj konsumenta</Label>
+                  <Select value={ossC?.code || undefined} onValueChange={setOssCountry}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Wybierz kraj UE" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {OSS_COUNTRIES.map(c => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.name} ({c.code}) · {c.rates.map(r => `${String(r).replace('.', ',')}%`).join(', ')}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Rodzaj sprzedaży (do VIU-DO)</Label>
+                  <Select value={f.oss_supply} onValueChange={v => set('oss_supply', v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="services">usługi</SelectItem>
+                      <SelectItem value="goods">towary wysyłane z Polski (sprzedaż na odległość)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Pozycje dostają stawki kraju konsumenta (stan na {OSS_RATES_AS_OF}, sprawdź przed wystawieniem). Faktura nie trafia do KSeF ani do JPK_V7: VAT wpłacasz kwartalnie w deklaracji VIU-DO (Rejestry VAT i JPK → VAT-UE, VAT-27 → zakładka „VIU-DO (OSS)”).
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -1254,7 +1328,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(COMMON_VAT_RATES.some(r => r.code === it.vat_rate) ? COMMON_VAT_RATES : VAT_RATES).map(r => (
+                    {(ossMode && isOssRate(it.vat_rate)
+                      ? [...new Set([...(ossC?.rates ?? []).map(r => ossRateCode(r)), it.vat_rate])].map(c => getVatRate(c))
+                      : COMMON_VAT_RATES.some(r => r.code === it.vat_rate)
+                        ? COMMON_VAT_RATES
+                        : VAT_RATES
+                    ).map(r => (
                       <SelectItem key={r.code} value={r.code}>
                         {r.label}
                       </SelectItem>
@@ -1268,7 +1347,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setItems(prev => (prev.length > 1 ? prev.filter((_, k) => k !== i) : [emptyItem()]))}
+                  onClick={() => setItems(prev => (prev.length > 1 ? prev.filter((_, k) => k !== i) : [newItem()]))}
                   title="Usuń pozycję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1276,7 +1355,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               </div>
             </div>
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => setItems(prev => [...prev, emptyItem()])}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setItems(prev => [...prev, newItem()])}>
             <Plus className="mr-1.5 h-4 w-4" /> Dodaj pozycję
           </Button>
 

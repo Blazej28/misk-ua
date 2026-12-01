@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VAT_UE_PARTS, type BadDebtRow, type Vat27Row, type VatUeRow } from '@/lib/vat/informacje'
 import { InfoTip } from '@/components/personal/info-tip'
+import { ViuDoPanel } from '@/components/invoicing/viu-do-panel'
 
 interface Data {
   month: string
@@ -96,7 +97,7 @@ export default function VatInfoPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
           <Link href="/invoices/vat" className="mb-1 inline-flex items-center text-xs text-muted-foreground hover:underline"><ArrowLeft className="mr-1 h-3 w-3" /> Rejestry VAT i JPK</Link>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><FileSpreadsheet className="h-6 w-6" /> VAT-UE, VAT-27 i ulga na złe długi <InfoTip icon="help" label="Co tu widać?">Dane do informacji podsumowujących i korekt z art. 89a/89b — z ewidencji VAT i nierozliczonych faktur.</InfoTip></h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><FileSpreadsheet className="h-6 w-6" /> VAT-UE, VAT-27, złe długi i OSS <InfoTip icon="help" label="Co tu widać?">Dane do informacji podsumowujących i korekt z art. 89a/89b — z ewidencji VAT i nierozliczonych faktur.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div><Label className="text-xs">Miesiąc</Label><Input type="month" className="w-48" value={month} onChange={e => e.target.value && setMonth(e.target.value)} /></div>
@@ -111,6 +112,7 @@ export default function VatInfoPage() {
             <TabsTrigger value="ue">VAT-UE</TabsTrigger>
             <TabsTrigger value="27">VAT-27</TabsTrigger>
             <TabsTrigger value="zd">Ulga na złe długi (VAT-ZD)</TabsTrigger>
+            <TabsTrigger value="oss">VIU-DO (OSS)</TabsTrigger>
           </TabsList>
 
           <TabsContent value="ue" className="space-y-3">
@@ -170,6 +172,10 @@ export default function VatInfoPage() {
               <CardContent className="overflow-x-auto p-0">{badTable(data.badDebtsPurchases, 'purchase')}</CardContent>
             </Card>
             <p className="text-xs text-muted-foreground">Korekty wpisujesz w JPK_V7 jako wiersze ewidencji z ujemnymi kwotami i oznaczeniem korekty z art. 89a/89b. Ten ekran nie zmienia automatycznie pliku JPK — wygeneruj go w Rejestry VAT i JPK po wprowadzeniu korekt.</p>
+          </TabsContent>
+
+          <TabsContent value="oss">
+            <ViuDoPanel companyId={cid} month={month} />
           </TabsContent>
         </Tabs>
       )}

@@ -90,6 +90,7 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   Konto: 'Bankkonto',
   'Mechanizm podzielonej płatności': 'Split-Payment-Verfahren',
   'Odwrotne obciążenie': 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)',
+  'Procedura OSS': 'One-Stop-Shop (OSS)',
   'Podstawa zwolnienia z VAT': 'Grundlage der MwSt.-Befreiung',
   'Do zapłaty': 'Zu zahlen',
   'Do zwrotu': 'Zu erstatten',

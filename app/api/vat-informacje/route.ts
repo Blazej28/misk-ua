@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
         .eq('status', 'issued')
         .not('kind', 'in', '(PRO,ZAL,KOR_ZAL)')
         .neq('payment_status', 'paid')
+        .is('oss_country', null)
         .gte('issue_date', issuedFrom)
         .lte('due_date', dueTo)
         .limit(2000),

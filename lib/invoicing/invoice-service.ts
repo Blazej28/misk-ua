@@ -1,7 +1,8 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
 import { formatInvoiceNumber, issueDateConflict, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
-import { getVatRate, isVatRateCode } from './vat'
+import { getVatRate, isOssRate, isVatRateCode } from './vat'
+import { ossCountryCode } from './oss'
 import { lastInSequence, usedSeqFloor } from './ksef-numbering'
 
 const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
@@ -77,6 +78,8 @@ export interface InvoiceInput {
   cash_method?: boolean
   self_billing?: boolean
   margin_procedure?: string | null
+  /** Procedura OSS: 'services' (usługi) albo 'goods' (towary wysyłane do konsumenta); kraj = buyer_country */
+  oss_supply?: string | null
   notes?: string | null
   /** Seria numeracji (wzór), gdy firma ma kilka, np. „OBE/{NR}/{MM}/{RRRR}”; brak = główna */
   number_pattern?: string | null
@@ -192,6 +195,16 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
   const usesZw = after.some(i => getVatRate(String(i.vat_rate)).code === 'zw')
   if (forIssue && usesZw && !str(input.exemption_basis)) errors.push('Podaj podstawę zwolnienia z VAT (stawka zw)')
 
+  // Procedura OSS: stawka kraju konsumenta (UE poza Polską), bez mieszania ze stawkami krajowymi
+  const ossItems = after.filter(i => isOssRate(String(i.vat_rate)))
+  const isOss = ossItems.length > 0 || before.some(i => isOssRate(String(i.vat_rate)))
+  const ossCountry = isOss ? ossCountryCode(input.buyer_country) : null
+  if (isOss) {
+    if (!ossCountry) errors.push('Faktura OSS: kraj nabywcy musi być krajem UE innym niż Polska (pole „Kraj” nabywcy)')
+    if (ossItems.length !== after.length) errors.push('Faktura OSS może mieć tylko pozycje ze stawką OSS')
+    if (kind === 'UPR') errors.push('Faktura OSS nie może być fakturą uproszczoną')
+  }
+
   if (errors.length) return { errors }
 
   // Sumy: faktura zwykła = pozycje; korekta = różnica (po − przed);
@@ -284,6 +297,8 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     margin_procedure: ['travel', 'used', 'art', 'antiques'].includes(String(input.margin_procedure))
       ? String(input.margin_procedure)
       : null,
+    oss_country: ossCountry,
+    oss_supply: ossCountry ? (input.oss_supply === 'goods' ? 'goods' : 'services') : null,
     notes: str(input.notes),
     number_pattern: kind === 'KOR' || kind === 'PRO' ? null : str(input.number_pattern)?.slice(0, 60) ?? null,
     corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,

@@ -320,6 +320,7 @@ export function InvoicePreview({
           )}
           {inv.split_payment && <p className="font-semibold">{L('Mechanizm podzielonej płatności')}</p>}
           {inv.reverse_charge && <p className="font-semibold">{L('Odwrotne obciążenie')}</p>}
+          {inv.oss_country && <p className="font-semibold">{L('Procedura OSS')} ({inv.oss_country})</p>}
           {inv.exemption_basis && <p>{L('Podstawa zwolnienia z VAT')}: {inv.exemption_basis}</p>}
         </div>
         <div className="text-right">

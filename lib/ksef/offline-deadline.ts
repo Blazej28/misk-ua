@@ -18,6 +18,8 @@ export interface KsefDeadlineRow {
   kind: string
   ksef_status: string
   issue_date: string | null
+  /** Faktura w procedurze OSS — poza KSeF, bez terminu wysyłki */
+  oss_country?: string | null
 }
 
 export interface KsefDeadlineInfo {
@@ -28,7 +30,7 @@ export interface KsefDeadlineInfo {
 }
 
 export function ksefDeadlineInfo(row: KsefDeadlineRow, todayIso: string): KsefDeadlineInfo | null {
-  if ((row.source ?? 'app') !== 'app' || row.status !== 'issued' || row.kind === 'PRO' || !row.issue_date) return null
+  if ((row.source ?? 'app') !== 'app' || row.status !== 'issued' || row.kind === 'PRO' || !row.issue_date || row.oss_country) return null
   if (!WAITING.includes(row.ksef_status)) return null
   const deadline = ksefSendDeadline(row.issue_date)
   const daysLeft = Math.round((Date.parse(deadline + 'T12:00:00Z') - Date.parse(todayIso + 'T12:00:00Z')) / 86400000)

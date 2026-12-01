@@ -129,6 +129,9 @@ export async function buildVatRegister(
     if (r.ksef_number) ownKsef.add(r.ksef_number)
     const taxDate = basis === 'issue' ? r.issue_date : r.sale_date || r.issue_date
     if (!inMonth(taxDate)) continue
+    // Faktura w procedurze OSS: rozliczana w VIU-DO, nie w JPK_V7
+    const br = (r.vat_breakdown ?? []) as { rate: string }[]
+    if (br.length && br.every(b => getVatRate(b.rate).group === '5')) continue
     const rate = r.currency !== 'PLN' ? Number(r.exchange_rate) || 0 : 1
     const row: VatRow = {
       lp: 0,

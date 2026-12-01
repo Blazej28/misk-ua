@@ -1,4 +1,4 @@
-import { getVatRate } from './vat'
+import { getVatRate, ossPercent } from './vat'
 import { cleanNip, cleanAccount } from './validators'
 import { thirdPartyErrors, type ThirdParty } from './third-parties'
 
@@ -145,6 +145,9 @@ function summary(inv: Fa3Invoice): string {
     out += el(`P_13_${grp}`, amt(v.net)) + el(`P_14_${grp}`, amt(v.vat))
     if (foreign) out += el(`P_14_${grp}W`, amt(v.vatPln))
   }
+  // Procedura OSS (dział XII rozdz. 6a): P_13_5 + P_14_5 (bez wersji w PLN)
+  const oss = g.get('5')
+  if (oss) out += el('P_13_5', amt(oss.net)) + el('P_14_5', amt(oss.vat))
   for (const grp of ['6_1', '6_2', '6_3', '7', '8', '9', '10', '11']) {
     const v = g.get(grp)
     if (v) out += el(`P_13_${grp}`, amt(v.net))
@@ -173,6 +176,14 @@ function buyerIdentification(inv: Fa3Invoice): string {
     id = (cc && cc !== 'PL' ? el('KodKraju', cc) : '') + el('NrID', inv.buyer_tax_id)
   } else id = el('BrakID', '1')
   return `<DaneIdentyfikacyjne>${id}${el('Nazwa', inv.buyer_name)}</DaneIdentyfikacyjne>`
+}
+
+/** Stawka pozycji: P_12 (TStawkaPodatku) albo P_12_XII (procent stawki kraju konsumenta w procedurze OSS); marża bez stawki. */
+function rateTag(rate: string, tag: 'P_12' | 'P_12Z'): string {
+  const oss = ossPercent(rate)
+  if (oss !== null) return el(`${tag}_XII`, dec(oss, 6))
+  const code = getVatRate(rate).code
+  return code === 'marza' ? '' : el(tag, code)
 }
 
 /** Podmiot3 – kolejność elementów wg XSD: NrEORI?, DaneIdentyfikacyjne, Adres?, DaneKontaktowe?, Rola|RolaInna+OpisRoli, Udzial?, NrKlienta? */
@@ -213,7 +224,7 @@ function order(inv: Fa3Invoice, items: Fa3Item[]): string {
         el('P_9AZ', dec(netUnit, 8)) +
         el('P_11NettoZ', amt(it.net)) +
         el('P_11VatZ', amt(it.vat)) +
-        el('P_12Z', getVatRate(it.vat_rate).code) +
+        rateTag(it.vat_rate, 'P_12Z') +
         el('GTUZ', it.gtu) +
         '</ZamowienieWiersz>'
       )
@@ -247,7 +258,7 @@ function line(it: Fa3Item, no: number, gross: boolean): string {
     (gross ? el('P_9B', dec(price, 8)) : el('P_9A', dec(price, 8))) +
     (discountAmount ? el('P_10', dec(discountAmount, 2)) : '') +
     (gross ? el('P_11A', amt(it.gross)) : el('P_11', amt(it.net))) +
-    (getVatRate(it.vat_rate).code === 'marza' ? '' : el('P_12', getVatRate(it.vat_rate).code)) +
+    rateTag(it.vat_rate, 'P_12') +
     el('GTU', it.gtu) +
     (it.is_before ? el('StanPrzed', '1') : '') +
     '</FaWiersz>'
@@ -399,6 +410,9 @@ export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
   if (inv.kind === 'KOR' && (!inv.corrected_number || !inv.corrected_issue_date)) errors.push('Brak danych faktury korygowanej')
   if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw') && !inv.exemption_basis)
     errors.push('Brak podstawy zwolnienia z VAT')
+  const ossItems = items.filter(i => !i.is_before && ossPercent(i.vat_rate) !== null)
+  if (ossItems.length && ossItems.length !== items.filter(i => !i.is_before).length)
+    errors.push('Faktura OSS może mieć tylko pozycje ze stawką OSS (wystaw krajową sprzedaż osobną fakturą)')
   const acc = cleanAccount(inv.bank_account)
   if (acc && (acc.length < 10 || acc.length > 34)) errors.push('Nieprawidłowy numer rachunku')
   errors.push(...thirdPartyErrors(inv.third_parties))

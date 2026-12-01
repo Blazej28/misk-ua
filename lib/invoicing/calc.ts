@@ -111,7 +111,9 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
 
   // Kolejność jak na fakturze: od najwyższej stawki
   const order = ['23', '22', '8', '7', '5', '4', '3', '0 KR', '0 WDT', '0 EX', 'zw', 'np I', 'np II', 'oo']
-  breakdown.sort((a, b) => order.indexOf(a.rate) - order.indexOf(b.rate))
+  // Stawki OSS (np. 'OSS 19') na końcu, od najwyższej
+  const pos = (r: VatBreakdownRow) => (order.includes(r.rate) ? order.indexOf(r.rate) : order.length + 100 - getVatRate(r.rate).percent)
+  breakdown.sort((a, b) => pos(a) - pos(b))
 
   const net_total = round2(breakdown.reduce((s, r) => s + r.net, 0))
   const vat_total = round2(breakdown.reduce((s, r) => s + r.vat, 0))

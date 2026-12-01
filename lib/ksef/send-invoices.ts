@@ -164,7 +164,7 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   const supabase = createServiceRoleClient()
   const { data: rows } = await supabase
     .from('sales_invoices')
-    .select('id, company_id, number, status, ksef_status, kind')
+    .select('id, company_id, number, status, ksef_status, kind, oss_country')
     .in('id', invoiceIds)
     .eq('company_id', companyId)
   const results: SendResult[] = []
@@ -173,6 +173,10 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   for (const r of rows ?? []) {
     if (r.kind === 'PRO') {
       results.push({ id: r.id, number: r.number, status: 'error', message: 'Proforma nie jest fakturą VAT i nie trafia do KSeF' })
+      continue
+    }
+    if (r.oss_country) {
+      results.push({ id: r.id, number: r.number, status: 'error', message: 'Faktura w procedurze OSS jest wyłączona z KSeF — przekaż ją nabywcy (PDF, e-mail)' })
       continue
     }
     if (r.status !== 'issued') {

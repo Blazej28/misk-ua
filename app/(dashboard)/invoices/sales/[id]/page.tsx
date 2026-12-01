@@ -25,7 +25,7 @@ import {
   CREATED_VIA_LABEL,
   api,
   INVOICE_STATUS,
-  KSEF_STATUS,
+  ksefStatusOf,
   type SalesInvoice,
   type SalesInvoiceItem,
 } from '@/components/invoicing/api'
@@ -210,7 +210,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
     w => !(projectsOn && w.startsWith('Nie znalazłem projektu')),
   )
   const locked = LOCKED.includes(inv.ksef_status)
-  const ks = KSEF_STATUS[inv.ksef_status] ?? KSEF_STATUS.not_sent
+  const ks = ksefStatusOf(inv)
   // Faktura innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy jej
   if (mismatch) return <p className="px-4 py-8 text-sm text-muted-foreground">Przełączam firmę…</p>
 
@@ -285,7 +285,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               {inv.converted_invoice_id ? 'Przejdź do faktury' : 'Zamień na fakturę VAT'}
             </Button>
           )}
-          {inv.status === 'issued' && inv.kind !== 'PRO' && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
+          {inv.status === 'issued' && inv.kind !== 'PRO' && !inv.oss_country && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
             <Button onClick={sendToKsef} disabled={!!busy}>
               {busy === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
               {inv.ksef_status === 'not_sent' ? 'Wyślij do KSeF' : 'Wyślij ponownie'}

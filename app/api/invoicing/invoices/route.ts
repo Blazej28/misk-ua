@@ -9,7 +9,7 @@ import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInp
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS: string =
-  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via, approval_status, approval_step, approval_path_id'
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via, approval_status, approval_step, approval_path_id, oss_country'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -30,7 +30,8 @@ export async function GET(request: NextRequest) {
   const kind = sp.get('kind')
   if (kind) q = q.eq('kind', kind)
   const ksef = sp.get('ksef')
-  if (ksef && ksef !== 'all') q = q.eq('ksef_status', ksef)
+  if (ksef === 'oss') q = q.not('oss_country', 'is', null)
+  else if (ksef && ksef !== 'all') q = q.eq('ksef_status', ksef).is('oss_country', null)
   const from = sp.get('from')
   if (from) q = q.gte('issue_date', from)
   const to = sp.get('to')
