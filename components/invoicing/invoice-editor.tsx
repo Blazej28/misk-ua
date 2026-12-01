@@ -62,6 +62,11 @@ type Form = {
   sale_date: string
   due_date: string
   place_of_issue: string
+  contract_number: string
+  contract_date: string
+  order_number: string
+  order_date: string
+  buyer_eori: string
   payment_method: string
   payment_status: 'unpaid' | 'paid'
   bank_account_id: string
@@ -190,6 +195,11 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     sale_date: today(),
     due_date: addDays(today(), 14),
     place_of_issue: '',
+    contract_number: '',
+    contract_date: '',
+    order_number: '',
+    order_date: '',
+    buyer_eori: '',
     payment_method: 'transfer',
     payment_status: 'unpaid',
     bank_account_id: '',
@@ -288,6 +298,11 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           doc_language: inv.doc_language === 'pl-de' ? 'pl-de' : 'pl',
           sale_date: s(inv.sale_date),
           place_of_issue: s(inv.place_of_issue),
+          contract_number: s(inv.contract_number),
+          contract_date: s(inv.contract_date),
+          order_number: s(inv.order_number),
+          order_date: s(inv.order_date),
+          buyer_eori: s(inv.buyer_eori),
           payment_method: inv.payment_method,
           bank_account_id: s(inv.bank_account_id),
           currency: inv.currency,
@@ -1340,6 +1355,35 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             </div>
             )}
             <Textarea rows={4} value={f.notes} onChange={e => set('notes', e.target.value)} />
+            <details
+              className="rounded-md border px-3 py-2"
+              open={!!(f.contract_number || f.contract_date || f.order_number || f.order_date || f.buyer_eori)}
+            >
+              <summary className="cursor-pointer text-sm font-medium">Umowa, zamówienie, EORI nabywcy</summary>
+              <p className="mt-1 text-xs text-muted-foreground">Opcjonalnie. Trafia do KSeF (warunki transakcji) i na wydruk faktury.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Numer umowy</Label>
+                  <Input value={f.contract_number} onChange={e => set('contract_number', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Data umowy</Label>
+                  <Input type="date" value={f.contract_date} onChange={e => set('contract_date', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Numer zamówienia</Label>
+                  <Input value={f.order_number} onChange={e => set('order_number', e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Data zamówienia</Label>
+                  <Input type="date" value={f.order_date} onChange={e => set('order_date', e.target.value)} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Numer EORI nabywcy</Label>
+                  <Input value={f.buyer_eori} maxLength={17} placeholder="np. DE1234567890" onChange={e => set('buyer_eori', e.target.value.toUpperCase())} />
+                </div>
+              </div>
+            </details>
           </CardContent>
         </Card>
         <Card>

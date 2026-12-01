@@ -39,6 +39,12 @@ export interface InvoiceInput {
   issue_date: string
   sale_date?: string | null
   place_of_issue?: string | null
+  /** Warunki transakcji (FA(3)): numer/data umowy i zamówienia, EORI nabywcy */
+  contract_number?: string | null
+  contract_date?: string | null
+  order_number?: string | null
+  order_date?: string | null
+  buyer_eori?: string | null
   due_date?: string | null
   payment_method?: string
   payment_status?: 'unpaid' | 'partial' | 'paid'
@@ -231,6 +237,11 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     issue_date: issueDate,
     sale_date: saleDate,
     place_of_issue: str(input.place_of_issue),
+    contract_number: str(input.contract_number)?.slice(0, 256) ?? null,
+    contract_date: /^\d{4}-\d{2}-\d{2}$/.test(String(input.contract_date ?? '')) ? input.contract_date : null,
+    order_number: str(input.order_number)?.slice(0, 256) ?? null,
+    order_date: /^\d{4}-\d{2}-\d{2}$/.test(String(input.order_date ?? '')) ? input.order_date : null,
+    buyer_eori: str(input.buyer_eori)?.toUpperCase().replace(/\s+/g, '').slice(0, 256) ?? null,
     due_date: dueDate,
     payment_method: str(input.payment_method) ?? 'transfer',
     // Zaliczka jest z definicji otrzymana, więc faktura zaliczkowa jest zapłacona
@@ -300,6 +311,7 @@ export async function sellerSnapshot(companyId: string) {
     regon: co.regon ?? null,
     krs: co.krs ?? null,
     bdo: (s as Record<string, string> | null)?.bdo_number ?? null,
+    eori: (s as Record<string, string> | null)?.eori_number ?? null,
   }
 }
 

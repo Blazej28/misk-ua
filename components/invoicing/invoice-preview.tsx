@@ -179,6 +179,7 @@ export function InvoicePreview({
           )}
           {seller.nip && <p>{L('NIP')}: {seller.nip}</p>}
           {seller.bdo && <p>{L('Nr BDO')}: {seller.bdo}</p>}
+          {seller.eori && <p>{L('Nr EORI')}: {seller.eori}</p>}
           {seller.email && <p>{seller.email}</p>}
           {seller.phone && <p>{lang ? 'tel. / Tel.' : 'tel.'} {seller.phone}</p>}
         </div>
@@ -193,8 +194,26 @@ export function InvoicePreview({
             </p>
           )}
           {buyerId(inv, lang) && <p>{buyerId(inv, lang)}</p>}
+          {inv.buyer_eori && <p>{L('Nr EORI')}: {inv.buyer_eori}</p>}
         </div>
       </div>
+
+      {(inv.contract_number || inv.contract_date || inv.order_number || inv.order_date) && (
+        <div className="mt-3 text-xs">
+          {(inv.contract_number || inv.contract_date) && (
+            <p>
+              {L('Umowa nr')} <b>{inv.contract_number || '—'}</b>
+              {inv.contract_date ? ` ${L('z dnia')} ${inv.contract_date}` : ''}
+            </p>
+          )}
+          {(inv.order_number || inv.order_date) && (
+            <p>
+              {L('Zamówienie nr')} <b>{inv.order_number || '—'}</b>
+              {inv.order_date ? ` ${L('z dnia')} ${inv.order_date}` : ''}
+            </p>
+          )}
+        </div>
+      )}
 
       {isKor && before.length > 0 && <ItemsTable items={before} currency={inv.currency} title="Przed korektą" lang={lang} />}
       <ItemsTable

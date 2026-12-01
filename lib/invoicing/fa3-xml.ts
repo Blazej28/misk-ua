@@ -22,6 +22,8 @@ export interface Fa3Seller {
   phone?: string | null
   /** Numer rejestrowy BDO (9 cyfr) — trafia do Stopka/Rejestry/BDO */
   bdo?: string | null
+  /** Numer EORI sprzedawcy (Podmiot1/NrEORI) */
+  eori?: string | null
 }
 
 export interface Fa3Item {
@@ -81,6 +83,13 @@ export interface Fa3Invoice {
   order_total?: number | string | null
   /** ROZ: rozliczane faktury zaliczkowe */
   advance_invoices?: { number: string | null; ksef_number: string | null }[] | null
+  /** Warunki transakcji: umowa i zamówienie (Fa/WarunkiTransakcji) */
+  contract_number?: string | null
+  contract_date?: string | null
+  order_number?: string | null
+  order_date?: string | null
+  /** Numer EORI nabywcy (Podmiot2/NrEORI) */
+  buyer_eori?: string | null
 }
 
 const esc = (v: unknown) =>
@@ -273,6 +282,11 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     if (p) payment = `<Platnosc>${p}</Platnosc>`
   }
 
+  const trim = (v: string | null | undefined, n = 256) => (v ?? '').trim().slice(0, n)
+  const contract = inv.contract_number?.trim() || inv.contract_date ? `<Umowy>${el('DataUmowy', inv.contract_date)}${el('NrUmowy', trim(inv.contract_number))}</Umowy>` : ''
+  const orderRef = inv.order_number?.trim() || inv.order_date ? `<Zamowienia>${el('DataZamowienia', inv.order_date)}${el('NrZamowienia', trim(inv.order_number))}</Zamowienia>` : ''
+  const terms = contract || orderRef ? `<WarunkiTransakcji>${contract}${orderRef}</WarunkiTransakcji>` : ''
+
   const notes = (inv.notes ?? '').trim()
   const bdo = /^\d{9}$/.test(String(s.bdo ?? '')) ? String(s.bdo) : ''
   const footerInfo = notes ? `<Informacje>${el('StopkaFaktury', notes.slice(0, 3500))}</Informacje>` : ''
@@ -289,11 +303,13 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     el('SystemInfo', opts.systemInfo ?? 'SuperKsiegowa') +
     '</Naglowek>' +
     '<Podmiot1>' +
+    el('NrEORI', trim(s.eori)) +
     `<DaneIdentyfikacyjne>${el('NIP', cleanNip(s.nip))}${el('Nazwa', s.name)}</DaneIdentyfikacyjne>` +
     address(s.country, s.address, s.postal_code, s.city) +
     contacts(s.email, s.phone) +
     '</Podmiot1>' +
     '<Podmiot2>' +
+    el('NrEORI', trim(inv.buyer_eori)) +
     buyerIdentification(inv) +
     address(inv.buyer_country, inv.buyer_address, inv.buyer_postal_code, inv.buyer_city) +
     contacts(inv.buyer_email, null) +
@@ -322,6 +338,7 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
     (isRoz ? advances(inv) : '') +
     (isZal ? '' : ordered.map((it, i) => line(it, i + 1, inv.calc_from === 'gross')).join('')) +
     payment +
+    terms +
     (isZal ? order(inv, items) : '') +
     '</Fa>' +
     footer +

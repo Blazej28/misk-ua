@@ -49,6 +49,7 @@ interface Settings {
   seller_phone: string | null
   seller_country: string
   bdo_number: string | null
+  eori_number?: string | null
   invoice_language?: string | null
 }
 
@@ -431,6 +432,18 @@ function NumberingTab({
             </Button>
             <p className="text-xs text-muted-foreground">
               Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim NIP-em.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Numer EORI</Label>
+            <Input
+              maxLength={17}
+              placeholder="np. PL123456789000000"
+              value={s.eori_number ?? ''}
+              onChange={e => set('eori_number', e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Dla firm w handlu poza UE (cło). Trafia do KSeF przy sprzedawcy. Zostaw puste, jeśli firma nie ma EORI.
             </p>
           </div>
         </CardContent>

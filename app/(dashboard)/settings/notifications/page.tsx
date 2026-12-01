@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { enablePush, pushOptedOut, pushState, turnOffPush, type PushState } from '@/lib/push/client'
+import { playNotificationSound, setSoundEnabled, soundEnabled } from '@/lib/notification-sound'
 
 /**
  * Ustawienia › Powiadomienia: dymki o nowych wiadomościach i licznik na ikonie aplikacji.
@@ -17,6 +18,8 @@ export default function NotificationSettingsPage() {
   const [state, setState] = useState<PushState | null>(null)
   const [optedOut, setOptedOut] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [sound, setSound] = useState(true)
+  useEffect(() => setSound(soundEnabled()), [])
 
   useEffect(() => {
     setOptedOut(pushOptedOut())
@@ -113,6 +116,25 @@ export default function NotificationSettingsPage() {
                 Wyślij próbne powiadomienie
               </Button>
             )}
+
+            <div className="flex items-start justify-between gap-4 border-t pt-4">
+              <div>
+                <p className="font-medium">Dźwięk powiadomienia</p>
+                <p className="text-sm text-muted-foreground">Krótki sygnał, gdy w otwartej aplikacji pojawi się nowa wiadomość albo dokument do podpisu.</p>
+                <Button variant="link" size="sm" className="h-auto px-0" onClick={() => playNotificationSound(true)}>
+                  Odtwórz próbnie
+                </Button>
+              </div>
+              <Switch
+                checked={sound}
+                onCheckedChange={v => {
+                  setSound(v)
+                  setSoundEnabled(v)
+                  if (v) playNotificationSound(true)
+                }}
+                aria-label="Dźwięk powiadomienia"
+              />
+            </div>
           </CardContent>
         </Card>
       </section>

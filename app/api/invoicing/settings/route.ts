@@ -29,6 +29,7 @@ const DEFAULTS = {
   seller_phone: null as string | null,
   seller_country: 'PL',
   bdo_number: null as string | null,
+  eori_number: null as string | null,
   invoice_language: 'pl' as string,
 }
 
@@ -144,6 +145,7 @@ export async function PUT(request: NextRequest) {
     seller_phone: str(body.seller_phone),
     seller_country: (str(body.seller_country) ?? 'PL').toUpperCase().slice(0, 2),
     bdo_number: bdo.value,
+    eori_number: str(body.eori_number)?.toUpperCase().replace(/\s+/g, '').slice(0, 17) ?? null,
     invoice_language: cleanInvoiceLanguage(body.invoice_language),
     updated_at: new Date().toISOString(),
   }

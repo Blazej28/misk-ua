@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
 import { newSince, refreshUnreadMessages, titleWithCount, useUnreadMessages, type UnreadCounts } from '@/lib/messages/unread-store'
 import { autoEnablePush, setIconBadge, syncPush } from '@/lib/push/client'
+import { playNotificationSound } from '@/lib/notification-sound'
 
 /**
  * Ikona Wiadomości w nagłówku (widoczna też na telefonie): czerwona kropka z liczbą nieprzeczytanych
@@ -32,6 +33,7 @@ export function MessagesIndicator() {
     if (pathname?.startsWith('/messages')) return
     const added = newSince(before, counts)
     const open = { label: 'Otwórz', onClick: () => router.push('/messages') }
+    if (added.messages > 0 || added.toSign > 0) playNotificationSound()
     if (added.messages > 0) {
       toast.info(added.messages === 1 ? 'Nowa wiadomość' : `Nowe wiadomości: ${added.messages}`, {
         description: 'Masz nieprzeczytane wiadomości w komunikatorze.',

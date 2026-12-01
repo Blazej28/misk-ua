@@ -129,6 +129,11 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   company_id: string
   project_id?: string | null
   place_of_issue: string | null
+  contract_number?: string | null
+  contract_date?: string | null
+  order_number?: string | null
+  order_date?: string | null
+  buyer_eori?: string | null
   payment_method: string
   bank_account_id: string | null
   bank_account: string | null
@@ -146,6 +151,7 @@ export interface SalesInvoice extends SalesInvoiceListRow {
     email?: string | null
     phone?: string | null
     bdo?: string | null
+    eori?: string | null
   }
   buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
   buyer_eu_code: string | null

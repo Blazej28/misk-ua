@@ -52,6 +52,9 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   'VAT UE': 'USt-IdNr.',
   'Nr identyfikacyjny': 'Identifikationsnummer',
   'Nr BDO': 'BDO-Nr.',
+  'Nr EORI': 'EORI-Nr.',
+  'Umowa nr': 'Vertrag Nr.',
+  'Zamówienie nr': 'Bestellung Nr.',
   tel: 'Tel.',
   '(dane firmy pojawią się po wystawieniu)': '(Firmendaten erscheinen nach der Ausstellung)',
   // pozycje
