@@ -19,6 +19,7 @@ import {
   BookCheck,
   Settings2,
   Inbox,
+  CalendarClock,
 } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { BookDialog } from '@/components/ksef-inbox/book-dialog'
+import { MoveMonthDialog } from '@/components/ksef-inbox/move-month-dialog'
+import { PURCHASE_MONTH_RULES, type PurchaseMonthRule } from '@/lib/ksef/booking-month'
 import {
   BOOKING_LABELS,
   INVOICING_MODE_LABELS,
@@ -54,7 +57,7 @@ type Direction = 'purchase' | 'sale'
 
 interface InboxResponse {
   invoices: InboxInvoice[]
-  company: { id: string; name: string; nip: string; invoicing_mode: InvoicingMode } | null
+  company: { id: string; name: string; nip: string; invoicing_mode: InvoicingMode; purchase_month_rule?: PurchaseMonthRule | null } | null
   integration: {
     connection_status: string
     auto_sync_enabled: boolean
@@ -102,6 +105,7 @@ export default function KsefInboxPage() {
   const [syncing, setSyncing] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bookFor, setBookFor] = useState<string[] | null>(null)
+  const [moveFor, setMoveFor] = useState<InboxInvoice | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300)
@@ -158,6 +162,20 @@ export default function KsefInboxPage() {
     const failed = results.filter(ok => !ok).length
     if (failed) toast.error(`Nie udało się zapisać ${failed} z ${ids.length}`)
     else toast.success(okMsg)
+    load()
+  }
+
+  const monthRule: PurchaseMonthRule = data?.company?.purchase_month_rule ?? 'issue'
+  const saveMonthRule = async (rule: PurchaseMonthRule) => {
+    if (!companyId) return
+    const res = await fetch(`/api/companies/${companyId}/invoicing-mode`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ purchase_month_rule: rule }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) toast.error(json.error || 'Nie udało się zapisać reguły')
+    else toast.success('Zapisano regułę miesiąca dla nowych księgowań')
     load()
   }
 
@@ -259,6 +277,22 @@ export default function KsefInboxPage() {
             </Link>
           </span>
         )}
+        <span className="flex items-center gap-2 lg:ml-auto">
+          <CalendarClock className="h-4 w-4 text-muted-foreground" />
+          <span className="text-muted-foreground">Miesiąc kosztu:</span>
+          <Select value={monthRule} onValueChange={v => saveMonthRule(v as PurchaseMonthRule)}>
+            <SelectTrigger className="h-8 w-[220px]" aria-label="Reguła miesiąca księgowego">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PURCHASE_MONTH_RULES.map(r => (
+                <SelectItem key={r.value} value={r.value}>
+                  {r.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </span>
       </div>
 
       {/* Kafelki */}
@@ -449,6 +483,11 @@ export default function KsefInboxPage() {
                         <span title={cat?.label}>
                           {BOOKING_LABELS[inv.booking_type]}
                           {cat && <span className="text-muted-foreground"> · kol. {cat.column}</span>}
+                          {inv.booking_date && inv.issue_date && inv.booking_date.slice(0, 7) !== inv.issue_date.slice(0, 7) && (
+                            <span className="block text-xs text-amber-700 dark:text-amber-300" title={`Data księgowania ${inv.booking_date}`}>
+                              w miesiącu {inv.booking_date.slice(5, 7)}.{inv.booking_date.slice(0, 4)}
+                            </span>
+                          )}
                         </span>
                       )}
                     </TableCell>
@@ -505,6 +544,11 @@ export default function KsefInboxPage() {
                               <Download className="mr-2 h-4 w-4 rotate-180" /> Cofnij księgowanie
                             </DropdownMenuItem>
                           )}
+                          {inv.booking_type !== 'none' && (
+                            <DropdownMenuItem onClick={() => setMoveFor(inv)}>
+                              <CalendarClock className="mr-2 h-4 w-4" /> Przenieś do innego miesiąca
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -529,6 +573,14 @@ export default function KsefInboxPage() {
           </ul>
         </details>
       )}
+
+      <MoveMonthDialog
+        invoice={moveFor}
+        onOpenChange={v => !v && setMoveFor(null)}
+        onConfirm={async month => {
+          if (moveFor) await patch([moveFor.id], { move_to_month: month }, 'Przeniesiono do innego miesiąca')
+        }}
+      />
 
       <BookDialog
         open={!!bookFor}

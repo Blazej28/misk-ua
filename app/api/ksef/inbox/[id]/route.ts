@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
+import { bookingDateForMonth, defaultBookingDate, isMonth } from '@/lib/ksef/booking-month'
 
 const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
 const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
@@ -53,7 +54,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  *   project_id (tylko faktura zakupowa: projekt tej samej firmy, null = koszt ogólny),
  *   due_date (termin płatności YYYY-MM-DD, null = brak),
  *   cost_spread ('one_time'|'monthly'|'spread', null = jak w kategorii), spread_months, spread_start (YYYY-MM-DD, null = data faktury),
- *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date }
+ *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date } (bez daty: wg reguły miesiąca firmy)
+ *   move_to_month: 'YYYY-MM' (zaksięgowana faktura: przeniesienie do innego miesiąca księgowego)
  *   refund_status (karta bez pokrycia na wyciągu: 'to_refund' | 'refunded' | null)
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -200,7 +202,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         booking_type: type,
         kpir_category: cat.key,
         vat_deduction: cat.vatDeduction ?? null,
-        booking_date: booking_date || invoice.issue_date,
+        booking_date: booking_date || (await purchaseBookingDate(supabase, invoice)),
         booked_at: new Date().toISOString(),
         booked_by: user.id,
         status: 'processed',
@@ -209,7 +211,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
 
+  if (body.move_to_month !== undefined) {
+    if (!isMonth(body.move_to_month)) return NextResponse.json({ error: 'Zły miesiąc' }, { status: 400 })
+    const bookedType = (update.booking_type as string | undefined) ?? invoice.booking_type
+    if (!bookedType || bookedType === 'none') return NextResponse.json({ error: 'Najpierw zaksięguj fakturę' }, { status: 400 })
+    update.booking_date = bookingDateForMonth(body.move_to_month, invoice.issue_date, invoice.acquisition_date)
+  }
+
   const { data, error } = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ invoice: data })
+}
+
+/** Domyślna data księgowania wg reguły miesiąca firmy (sprzedaż zawsze wg daty wystawienia). */
+async function purchaseBookingDate(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  invoice: { company_id: string; subject_type: string | null; issue_date: string | null; acquisition_date: string | null },
+) {
+  if (invoice.subject_type === 'Subject1') return invoice.issue_date
+  const { data } = await supabase.from('companies').select('purchase_month_rule').eq('id', invoice.company_id).maybeSingle()
+  return defaultBookingDate((data as { purchase_month_rule?: string | null } | null)?.purchase_month_rule, invoice.issue_date, invoice.acquisition_date)
 }

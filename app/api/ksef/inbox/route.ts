@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
 
   const [{ data, error }, { data: company }, { data: integration }, { data: runs }] = await Promise.all([
     q,
-    supabase.from('companies').select('id, name, nip, invoicing_mode').eq('id', companyId).maybeSingle(),
+    supabase.from('companies').select('id, name, nip, invoicing_mode, purchase_month_rule').eq('id', companyId).maybeSingle(),
     supabase
       .from('ksef_integrations')
       .select('connection_status, auto_sync_enabled, auto_sync_days_back, last_auto_sync_at, last_auto_sync_status, last_auto_sync_message, last_sync_at')

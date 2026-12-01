@@ -86,7 +86,7 @@ export function BookDialog({
           <div className="space-y-2">
             <Label htmlFor="booking-date">Data księgowania</Label>
             <Input id="booking-date" type="date" value={date} onChange={e => setDate(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Puste pole = data wystawienia faktury.</p>
+            <p className="text-xs text-muted-foreground">Puste pole = wg reguły „Miesiąc kosztu” (data wystawienia albo otrzymania). Sprzedaż: data wystawienia.</p>
           </div>
         </div>
 

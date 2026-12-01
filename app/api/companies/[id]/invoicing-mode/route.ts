@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 /**
- * PATCH { invoicing_mode?, auto_sync_enabled?, auto_sync_days_back? }
+ * PATCH { invoicing_mode?, auto_sync_enabled?, auto_sync_days_back?, purchase_month_rule? ('issue'|'receipt') }
  * Zmieniać może biuro (accountant*, super_admin) albo właściciel/administrator firmy.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -55,6 +55,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .update({ invoicing_mode: body.invoicing_mode, invoicing_mode_changed_at: new Date().toISOString() })
       .eq('id', id)
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  }
+
+  if (body.purchase_month_rule !== undefined) {
+    if (!['issue', 'receipt'].includes(body.purchase_month_rule)) return NextResponse.json({ error: 'Zła reguła miesiąca' }, { status: 400 })
+    const { error } = await supabase.from('companies').update({ purchase_month_rule: body.purchase_month_rule }).eq('id', id)
+    if (error) return NextResponse.json({ error: error.message, hint: 'Uruchom scripts/108-miesiac-ksiegowy-zakupow.sql' }, { status: 400 })
   }
 
   const integ: Record<string, unknown> = {}

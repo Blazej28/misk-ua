@@ -9,7 +9,7 @@ Większość ekranów działa dla firmy wybranej u góry (przełącznik firmy). 
 - Moi klienci (/companies): lista firm, dane firmy, forma prawna, forma opodatkowania, VAT, moduły.
 - Kalendarz terminów (/kalendarz): terminy wszystkich klientów – JPK_V7M/K (25.), ZUS (20.), PIT-4 / PIT-4R, zaliczki PIT, ryczałt i CIT (20.), PIT-11, zeznania roczne (PIT-36/36L/28 do 30.04, CIT-8 do końca 3. miesiąca po roku), JPK_PKPIR/JPK_EWP, JPK_KR_PD, sprawozdania finansowe. Terminy przesunięte na najbliższy dzień roboczy, filtry, eksport do Google/Outlook (.ics).
 - Rozliczenie miesiąca (/rozliczenie): VAT i podatek dochodowy za miesiąc, zamknięcie miesiąca; zaliczka PIT liczona z KPiR.
-- Faktury z KSeF (/ksef): pobieranie i przegląd faktur zakupu i sprzedaży z KSeF, kategorie KPiR, akceptacja.
+- Faktury z KSeF (/ksef): pobieranie i przegląd faktur zakupu i sprzedaży z KSeF, kategorie KPiR, akceptacja. Na pasku nad listą „Miesiąc kosztu”: „wg daty wystawienia” albo „wg daty otrzymania (KSeF)” – decyduje, w którym miesiącu KPiR i rejestru VAT trafia nowo zaksięgowany zakup (gdy w „Zaksięguj” pole „Data księgowania” jest puste). Przy zaksięgowanej fakturze menu „⋯” → „Przenieś do innego miesiąca” (wybór miesiąca); w kolumnie księgowania widać wtedy „w miesiącu MM.RRRR”. Zmiana w zamkniętym miesiącu trafia do „Zmian po zamknięciu”.
 - Wiadomości (/messages): korespondencja z klientami.
 Grupa „Dokumenty”: Dokumenty firmy, Wszystkie dokumenty, Do zatwierdzenia (akceptacje), Checklisty JDG (miesięczne listy kontrolne).
 Grupa „Faktury i podatki”:
