@@ -113,7 +113,7 @@ export default function KsefInvoicePreviewPage({
   const [reload, setReload] = useState(0)
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
   const projectsOn = useModuleEnabled(meta?.company_id, 'projects')
-  useFollowCompany(meta?.company_id)
+  const { mismatch } = useFollowCompany(meta?.company_id, backHref)
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -154,6 +154,9 @@ export default function KsefInvoicePreviewPage({
 
   const fromPhoto = meta?.origin === 'photo'
   const verifyUrl = meta && !fromPhoto ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+
+  // Dokument innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy go
+  if (mismatch) return <p className="text-sm text-muted-foreground">Przełączam firmę…</p>
 
   return (
     <div className="space-y-4">

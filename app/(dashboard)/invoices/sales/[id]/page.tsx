@@ -51,7 +51,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const [busy, setBusy] = useState<string | null>(null)
   const showAppFooter = useModuleEnabled(data?.invoice.company_id, 'app_footer')
   const projectsOn = useModuleEnabled(data?.invoice.company_id, 'projects')
-  useFollowCompany(data?.invoice.company_id)
+  const { mismatch } = useFollowCompany(data?.invoice.company_id)
 
   const load = useCallback(async () => {
     try {
@@ -206,6 +206,8 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   )
   const locked = LOCKED.includes(inv.ksef_status)
   const ks = KSEF_STATUS[inv.ksef_status] ?? KSEF_STATUS.not_sent
+  // Faktura innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy jej
+  if (mismatch) return <p className="px-4 py-8 text-sm text-muted-foreground">Przełączam firmę…</p>
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
