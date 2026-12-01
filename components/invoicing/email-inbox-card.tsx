@@ -80,6 +80,9 @@ export function EmailInboxCard({
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
+  // Stopka odpowiedzi: zapisane stopki z Ustawień („Stopki maili pracowników”); 'none' = prosta stopka „imię, firma”
+  const [sigOptions, setSigOptions] = useState<{ id: string; label: string }[] | null>(null)
+  const [sigChoice, setSigChoice] = useState<string>('none')
   const [canChange, setCanChange] = useState(false)
   const [canBlock, setCanBlock] = useState(false)
   const [saveConfirm, setSaveConfirm] = useState(false)
@@ -259,13 +262,44 @@ export function EmailInboxCard({
     }
   }
 
+  const sigKey = `reply-signature-${companyId}`
+  useEffect(() => {
+    if (!replyTo || sigOptions) return
+    let off = false
+    fetch(`/api/email-signatures?companyId=${encodeURIComponent(companyId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: { members?: { user_id: string; name: string; email: string; is_me: boolean; signature: { enabled: boolean; full_name: string } | null }[] } | null) => {
+        if (off) return
+        const members = (j?.members ?? []).filter(m => m.signature?.enabled)
+        const opts = members.map(m => ({ id: m.user_id, label: `${m.signature!.full_name || m.name || m.email}${m.is_me ? ' (Twoja)' : ''}` }))
+        setSigOptions(opts)
+        let saved: string | null = null
+        try {
+          saved = localStorage.getItem(sigKey)
+        } catch {}
+        const mine = members.find(m => m.is_me)
+        setSigChoice(saved && (saved === 'none' || opts.some(o => o.id === saved)) ? saved : mine ? mine.user_id : opts[0]?.id ?? 'none')
+      })
+      .catch(() => !off && setSigOptions([]))
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replyTo, companyId])
+  const chooseSig = (v: string) => {
+    setSigChoice(v)
+    try {
+      localStorage.setItem(sigKey, v)
+    } catch {}
+  }
+
   const sendReply = async (row: InboxLog) => {
     setSending(true)
     try {
       const r = await fetch('/api/documents/email-inbox/reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, logId: row.id, text: replyText }),
+        body: JSON.stringify({ companyId, logId: row.id, text: replyText, signatureUserId: sigChoice }),
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Nie udało się wysłać odpowiedzi.')
@@ -453,8 +487,7 @@ export function EmailInboxCard({
               {replyTo === r.id && (
                 <div className="mt-2 space-y-2 rounded-md border bg-muted/30 p-2">
                   <div>
-                    Do: <span className="font-medium text-foreground">{r.from_email}</span> (odpowiedź na Twój adres e-mail). Stopkę dodamy sami
-                    (Ustawienia → „Adres e-mail firmy” → „Stopki maili pracowników”).
+                    Do: <span className="font-medium text-foreground">{r.from_email}</span> (odpowiedź na Twój adres e-mail)
                   </div>
                   <Textarea
                     value={replyText}
@@ -465,6 +498,23 @@ export function EmailInboxCard({
                     className="text-sm"
                     autoFocus
                   />
+                  <label className="flex flex-wrap items-center gap-2">
+                    Stopka:
+                    <select
+                      className="h-8 rounded-md border bg-background px-2 text-xs text-foreground"
+                      value={sigChoice}
+                      onChange={e => chooseSig(e.target.value)}
+                      disabled={sigOptions === null}
+                    >
+                      {(sigOptions ?? []).map(o => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                      <option value="none">Prosta (imię, firma)</option>
+                    </select>
+                    {sigOptions?.length === 0 && <span>Stopki ustawisz w Ustawienia → „Adres e-mail firmy” → „Stopki maili pracowników”.</span>}
+                  </label>
                   <div className="flex gap-2">
                     <Button size="sm" onClick={() => sendReply(r)} disabled={sending || replyText.trim().length < 2}>
                       <Send className="mr-1.5 h-4 w-4" /> {sending ? 'Wysyłam…' : 'Wyślij'}

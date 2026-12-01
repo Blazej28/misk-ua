@@ -50,7 +50,7 @@ export default function CompanyEmailSettingsPage() {
           </p>
           <p>
             <strong>3. Odpowiedź.</strong> Pod adresem widać ostatnie maile. „Odpowiedz” wysyła wiadomość do nadawcy z adresu firmy, a jego odpowiedź
-            wraca na Twój zwykły e-mail. Na końcu odpowiedzi jest Twoja stopka z karty „Stopki maili pracowników” wyżej.
+            wraca na Twój zwykły e-mail. Na końcu odpowiedzi jest stopka wybrana w polu „Stopka” (domyślnie Twoja z karty „Stopki maili pracowników” wyżej).
           </p>
           <p>
             <strong>4. Zmiana adresu.</strong> Adres zmienia tylko Właściciel firmy, tutaj: „Ustaw własny adres” albo „Nowy adres losowy”

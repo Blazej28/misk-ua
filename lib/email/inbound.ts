@@ -558,6 +558,8 @@ export async function replyToInboundEmail(o: {
   logId: string
   text: string
   user: { id: string; name: string; email: string }
+  /** Czyja stopka: id osoby (domyślnie ta, która odpisuje), 'none' = prosta stopka „imię, firma”. Trasa sprawdza uprawnienia. */
+  signatureUserId?: string | null
 }): Promise<{ ok: true } | { error: string; status: number }> {
   const text = o.text.trim()
   if (text.length < 2) return { error: 'Wpisz treść odpowiedzi.', status: 400 }
@@ -576,7 +578,7 @@ export async function replyToInboundEmail(o: {
   const { data: company } = await supabase.from('companies').select('name').eq('id', o.companyId).maybeSingle()
   const companyName = String(company?.name ?? '')
   // Stopka osoby z Ustawień („Stopki maili pracowników”), a bez niej prosta stopka „imię, firma”
-  const custom = await loadEmailSignature(o.companyId, o.user.id)
+  const custom = o.signatureUserId === 'none' ? null : await loadEmailSignature(o.companyId, o.signatureUserId || o.user.id)
   const quoted = row.subject ? `\n\nW odpowiedzi na: „${row.subject}”` : ''
   const signature = custom ? `\n\n${custom.text}` : `\n\n--\n${o.user.name}${companyName ? `, ${companyName}` : ''}`
   const body = text + signature + quoted
