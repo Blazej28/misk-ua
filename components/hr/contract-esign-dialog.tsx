@@ -123,7 +123,7 @@ export function ContractEsignDialog({
                 <div className="rounded-lg border p-3 space-y-2">
                   <p className="text-sm font-medium">2. Podpisz na gov.pl</p>
                   <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
-                    <li>Na gov.pl kliknij „Podpisz dokument” i „Wybierz dokument z dysku” (pobrany PDF).</li>
+                    <li>Na podpis.gov.pl dodaj pobrany PDF: przeciągnij go na stronę albo „Wybierz dokument z dysku”.</li>
                     <li>„Podpisz” → „Podpis zaufany” → zaloguj się Profilem Zaufanym i potwierdź kodem.</li>
                     <li>Kliknij „Pobierz” – zapisze się plik z podpisem (PDF albo XML).</li>
                   </ol>

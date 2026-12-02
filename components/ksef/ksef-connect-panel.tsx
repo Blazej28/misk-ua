@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, KeyRound, Loader2, ShieldCheck, Upload } from 'lucide-react'
 import { KSEF_GRANT_KIND, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 
-export const PODPIS_ZAUFANY_URL = 'https://www.gov.pl/web/gov/podpisz-dokument-elektronicznie-wykorzystaj-podpis-zaufany'
+export const PODPIS_ZAUFANY_URL = 'https://podpis.gov.pl/podpisz-dokument-elektronicznie/'
 
 type Phase = 'idle' | 'sending' | 'waiting' | 'done' | 'error'
 
@@ -208,7 +208,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
             <div className="rounded-lg border p-3 space-y-2">
               <p className="text-sm font-medium">2. Podpisz plik</p>
               <p className="text-sm text-muted-foreground">
-                Profil Zaufany: na gov.pl wybierz „Podpisz dokument”, dodaj pobrany plik, podpisz i pobierz podpisany plik.
+                Profil Zaufany: na podpis.gov.pl dodaj pobrany plik, podpisz i pobierz podpisany plik.
                 Podpis kwalifikowany: podpisz plik w swoim programie w formacie XAdES (podpis wewnątrz pliku).
               </p>
               <Button asChild variant="outline" className="w-full h-auto min-h-9 whitespace-normal py-2 text-center">

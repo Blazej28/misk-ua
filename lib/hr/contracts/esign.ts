@@ -7,7 +7,7 @@
  * dla pracownika, który robi to samo i odsyła plik z dwoma podpisami.
  */
 
-export const PODPIS_ZAUFANY_URL = 'https://www.gov.pl/web/gov/podpisz-dokument-elektronicznie-wykorzystaj-podpis-zaufany'
+export const PODPIS_ZAUFANY_URL = 'https://podpis.gov.pl/podpisz-dokument-elektronicznie/'
 export const WERYFIKACJA_PODPISU_URL = 'https://moj.gov.pl/nforms/signer/upload?xFormsAppName=SIGNER&xFormsOrigin=EXTERNAL'
 
 /** Ile dni ważny jest link dla pracownika. */

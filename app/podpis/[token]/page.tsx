@@ -120,8 +120,8 @@ export default function ContractSignLinkPage() {
               <div className="rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">2. Podpisz ją na gov.pl</p>
                 <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
-                  <li>Kliknij przycisk niżej i na gov.pl wybierz „Podpisz dokument”.</li>
-                  <li>„Wybierz dokument z dysku” i wskaż pobrany plik.</li>
+                  <li>Kliknij przycisk niżej – otworzy się podpis.gov.pl.</li>
+                  <li>Dodaj pobrany plik: przeciągnij go na stronę albo „Wybierz dokument z dysku”.</li>
                   <li>Kliknij „Podpisz”, wybierz „Podpis zaufany” i zaloguj się Profilem Zaufanym (bank, aplikacja mObywatel albo login i hasło).</li>
                   <li>Potwierdź podpis kodem z SMS-a albo w aplikacji.</li>
                   <li>Kliknij „Pobierz” – zapisze się plik z Twoim podpisem.</li>
