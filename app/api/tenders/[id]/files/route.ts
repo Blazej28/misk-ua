@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
-import { fetchBzp } from '@/lib/tenders/sync'
+import { fetchBzp, tedNoticeText } from '@/lib/tenders/sync'
 import { htmlToText } from '@/lib/tenders/parse'
 import { fetchTenderFiles, storeInquiryFile, type FetchedFile } from '@/lib/tenders/files'
 
@@ -51,7 +51,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   ]
   const fetched = await fetchTenderFiles(db, companyId!, sources, files.reduce((s, f) => s + f.size, 0))
   files.push(...fetched.files)
-  skipped.push(...fetched.skipped)
+  // PDF z serwisu TED bywa niedostępny z serwera (strona zamiast pliku) – wtedy treść ogłoszenia z oficjalnego API TED
+  const tedPdfMissing = t.source === 'ted' && !fetched.files.some(f => f.file_name.startsWith('ogloszenie-TED-'))
+  if (tedPdfMissing) {
+    const text = await tedNoticeText(String(t.source_id)).catch(() => null)
+    const stored = text ? await storeInquiryFile(db, companyId!, `ogloszenie-TED-${t.source_id}.txt`, new TextEncoder().encode(text), 'text/plain') : null
+    if (stored) files.push(stored)
+    else skipped.push(...fetched.skipped.filter(x => x.name.startsWith('ogloszenie-TED-')))
+  }
+  skipped.push(...fetched.skipped.filter(x => !(tedPdfMissing && x.name.startsWith('ogloszenie-TED-') && files.some(f => f.file_name.startsWith('ogloszenie-TED-')))))
 
   const deadline = t.deadline_at ? new Date(t.deadline_at as string).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' }) : null
   const text = [

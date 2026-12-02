@@ -187,7 +187,8 @@ async function tedSearch(body: Record<string, unknown>): Promise<{ notices: Reco
       signal: AbortSignal.timeout(45_000),
       cache: 'no-store',
     })
-  let res = await send(TED_FIELDS)
+  const wanted = (body.fields as string[] | undefined) ?? TED_FIELDS
+  let res = await send(body.query && String(body.query).startsWith('publication-number=') ? TED_TEXT_FIELDS : wanted)
   // Gdyby TED nie znał któregoś z dodatkowych pól – ponów z podstawowym zestawem
   if (res.status === 400) res = await send(TED_FIELDS_MIN)
   if (!res.ok) throw new Error(`TED: HTTP ${res.status}`)
@@ -248,4 +249,42 @@ export async function runTenderSync(db: SupabaseClient, deadline: number) {
   const purged = await purgeOldTenders(db).catch(() => 0)
   const done = 'done' in notices && notices.done === true && 'done' in results && results.done === true
   return { ted, notices, results, purged, done }
+}
+
+const TED_TEXT_FIELDS = [
+  'notice-title',
+  'title-proc',
+  'description-proc',
+  'title-lot',
+  'description-lot',
+  'buyer-name',
+  'buyer-city',
+  'deadline-receipt-tender-date-lot',
+  'classification-cpv',
+  'estimated-value-lot',
+  'estimated-value-cur-lot',
+  'document-url-lot',
+  'submission-url-lot',
+]
+
+/** Treść ogłoszenia TED z oficjalnego API (gdy PDF z serwisu TED nie da się pobrać z serwera). */
+export async function tedNoticeText(publicationNumber: string): Promise<string | null> {
+  const data = await tedSearch({ query: `publication-number=${publicationNumber}`, limit: 1, fields: undefined }).catch(() => null)
+  const n = data?.notices?.[0]
+  if (!n) return null
+  const pick = (v: unknown): string => {
+    if (v == null) return ''
+    if (typeof v === 'string' || typeof v === 'number') return String(v)
+    if (Array.isArray(v)) return [...new Set(v.map(pick).filter(Boolean))].join('\n')
+    if (typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      return pick(o.pol ?? o.POL ?? o.mul ?? o.eng ?? Object.values(o)[0])
+    }
+    return ''
+  }
+  const lines = Object.entries(n)
+    .filter(([k]) => k !== 'links')
+    .map(([k, v]) => `${k}: ${pick(v)}`)
+    .filter(l => !l.endsWith(': '))
+  return lines.length ? lines.join('\n') : null
 }

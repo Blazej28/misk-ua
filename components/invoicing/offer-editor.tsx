@@ -709,9 +709,17 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                     />
                   )}
                 </div>
-                <Input value={it.name} onChange={e => updateItem(i, { name: e.target.value })} />
-                <Input
-                  className="h-8 text-xs"
+                {/* Długie nazwy i opisy (np. z przedmiaru przetargu) zawijają się i pole rośnie z treścią */}
+                <Textarea
+                  rows={1}
+                  aria-label={`${i + 1}. Nazwa`}
+                  className="min-h-10 resize-none py-2"
+                  value={it.name}
+                  onChange={e => updateItem(i, { name: e.target.value.replace(/\r?\n/g, ' ') })}
+                />
+                <Textarea
+                  rows={1}
+                  className="min-h-8 resize-y py-1.5 text-xs"
                   placeholder="opis (opcjonalnie)"
                   value={it.description ?? ''}
                   onChange={e => updateItem(i, { description: e.target.value })}
