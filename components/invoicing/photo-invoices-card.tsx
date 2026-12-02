@@ -307,7 +307,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                     </div>
                     <div className="text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</div>
                   </TableCell>
-                  <TableCell className="max-w-[300px]">
+                  <TableCell className="min-w-[260px] max-w-[360px] whitespace-normal align-top">
                     <Badge variant="outline" className={`whitespace-nowrap font-normal ${STATUS[r.status].cls}`}>
                       {STATUS[r.status].label}
                     </Badge>
@@ -317,10 +317,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                         {r.reviewed_at ? `, ${fmtDateTime(r.reviewed_at)}` : ''}
                       </div>
                     )}
-                    {r.status === 'error' && r.error && <div className="mt-1 text-xs text-destructive">{r.error}</div>}
+                    {r.status === 'error' && r.error && <div className="mt-1 whitespace-normal break-words text-xs text-destructive">{r.error}</div>}
                     {r.status === 'to_review' && r.doubts && r.doubts.length > 0 && (
-                      <ul className="mt-1 list-disc pl-4 text-xs text-amber-800 dark:text-amber-200">
-                        {r.doubts.slice(0, 4).map(d => (
+                      <ul className="mt-1 list-disc space-y-0.5 whitespace-normal break-words pl-4 text-xs text-amber-800 dark:text-amber-200">
+                        {r.doubts.map(d => (
                           <li key={d}>{d}</li>
                         ))}
                       </ul>
