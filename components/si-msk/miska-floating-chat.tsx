@@ -16,6 +16,7 @@ import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { MicButton, SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { cn } from '@/lib/utils'
+import { displayCompanyName } from '@/lib/company/display-name'
 
 /**
  * MiSKA jako pływające okienko w aplikacji (ikonka w prawym dolnym rogu, jak na stronie dla gości).
@@ -218,7 +219,7 @@ export function MiskaFloatingChat() {
               <p className="text-sm font-semibold leading-tight tracking-wide">MiSKA</p>
               <p className="flex items-center gap-1.5 truncate text-[11px] leading-tight text-white/80">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime-300" />
-                <span className="truncate">{activeCompany?.name ?? 'Twoja firma'}</span>
+                <span className="truncate" title={activeCompany?.name}>{activeCompany?.name ? displayCompanyName(activeCompany.name) : 'Twoja firma'}</span>
               </p>
             </div>
             {messages.length > 0 && (

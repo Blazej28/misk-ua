@@ -9,6 +9,7 @@ import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
 import { EmailAddressText } from '@/components/ui/email-address-text'
+import { displayCompanyName } from '@/lib/company/display-name'
 
 export default function SettingsPage() {
   const { viewMode, activeCompany } = useApp()
@@ -156,8 +157,8 @@ export default function SettingsPage() {
                 </CardHeader>
                 {card.badge && (
                   <CardContent>
-                    <div className="inline-block px-2 py-1 text-xs font-semibold rounded-full bg-primary/10 text-primary">
-                      {card.badge}
+                    <div className="inline-block max-w-full truncate px-2 py-1 text-xs font-semibold rounded-full bg-primary/10 text-primary" title={card.badge}>
+                      {displayCompanyName(card.badge)}
                     </div>
                   </CardContent>
                 )}

@@ -43,6 +43,7 @@ import { SettlementsHistory } from '@/components/client/settlements-history'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 import { PurchasesDueTile } from '@/components/client/purchases-due-tile'
+import { displayCompanyName } from '@/lib/company/display-name'
 import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 
 type TaxRow = {
@@ -96,6 +97,13 @@ const TAX_GROUPS: { key: TaxGroup; label: string; types: string[] }[] = [
   { key: 'vat', label: 'VAT', types: ['VAT'] },
   { key: 'pit', label: 'PIT / CIT', types: ['PIT', 'PIT4', 'CIT'] },
 ]
+
+/** Czcionka nazwy firmy w nagłówku: im dłuższa nazwa, tym mniejsza, żeby zmieściła się w jednej linii. */
+function companyTitleSize(name: string): string {
+  if (name.length <= 26) return 'text-xl sm:text-2xl'
+  if (name.length <= 40) return 'text-lg sm:text-xl'
+  return 'text-base sm:text-lg'
+}
 
 const DONE_ITEM = new Set(['added', 'approved', 'not_applicable'])
 
@@ -217,7 +225,7 @@ export default function ClientDashboard() {
       <div className="space-y-6">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Panel klienta</p>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{activeCompany.name}</h1>
+          <h1 className="truncate text-xl font-bold tracking-tight text-foreground" title={activeCompany.name}>{displayCompanyName(activeCompany.name)}</h1>
         </div>
         {view.hr && hrOn ? (
           <Link
@@ -311,31 +319,37 @@ export default function ClientDashboard() {
     setTimeout(() => setCopiedField(null), 2000)
   }
 
+  const shortName = displayCompanyName(activeCompany.name)
+
   return (
     <div className="space-y-6">
       {/* Hero: firma + status miesiąca */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[linear-gradient(135deg,oklch(0.27_0.09_262)_0%,oklch(0.21_0.07_262)_55%,oklch(0.24_0.07_215)_100%)] p-6 text-white shadow-lift sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[linear-gradient(135deg,oklch(0.27_0.09_262)_0%,oklch(0.21_0.07_262)_55%,oklch(0.24_0.07_215)_100%)] p-5 text-white shadow-lift sm:p-6">
         <div className="pointer-events-none absolute -top-24 -left-20 h-72 w-72 rounded-full bg-[oklch(0.70_0.14_166/0.28)] blur-3xl" />
         <div className="pointer-events-none absolute -right-16 -bottom-28 h-80 w-80 rounded-full bg-[oklch(0.82_0.11_85/0.16)] blur-3xl" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(1_0_0/0.06)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(180deg,black,transparent_70%)]" />
 
         {/* Kolumna „Co trzeba zrobić” obok dopiero od 1280 px; min-w-0, żeby długa nazwa firmy nie rozpychała panelu w bok */}
-        <div className="relative flex flex-col gap-8 xl:flex-row xl:items-stretch">
+        <div className="relative flex flex-col gap-6 xl:flex-row xl:items-stretch">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-                <Building2 className="h-5 w-5 text-[oklch(0.85_0.12_166)]" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+                <Building2 className="h-4 w-4 text-[oklch(0.85_0.12_166)]" />
               </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Panel klienta</p>
-                <h1 className="line-clamp-2 break-words text-xl font-bold tracking-tight text-white sm:text-2xl 2xl:text-3xl" title={activeCompany.name}>
-                  {activeCompany.name}
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">Panel klienta</p>
+                {/* Nazwa w jednej linii: forma prawna skrócona, mniejsza czcionka dla długich nazw, reszta ucięta wielokropkiem */}
+                <h1
+                  className={`truncate font-bold tracking-tight text-white ${companyTitleSize(shortName)}`}
+                  title={activeCompany.name}
+                >
+                  {shortName}
                 </h1>
               </div>
             </div>
 
             {/* Wybór miesiąca */}
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center rounded-xl bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur">
                 <button
                   type="button"

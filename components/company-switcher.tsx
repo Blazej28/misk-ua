@@ -17,6 +17,7 @@ import { useApp } from '@/lib/context'
 import { roleLabels } from '@/lib/mock-data'
 import { useAuth } from '@/lib/auth'
 import { openPreviewAsDialog } from '@/components/nimda/preview-as'
+import { displayCompanyName } from '@/lib/company/display-name'
 
 export function CompanySwitcher() {
   const { activeCompany, setActiveCompany, userCompanies, activeRole, viewMode } = useApp()
@@ -52,8 +53,8 @@ export function CompanySwitcher() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="h-10 min-w-0 gap-2 rounded-xl px-2 hover:bg-muted max-md:flex-1 max-md:shrink max-md:justify-start max-md:bg-muted/60 md:h-9 md:px-2.5">
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary dark:bg-primary/20"><Building2 className="h-3.5 w-3.5" /></span>
-          <span className="min-w-0 truncate font-medium max-md:flex-1 max-md:text-left md:max-w-[120px]">
-            {activeCompany ? activeCompany.name : 'Wybierz firmę'}
+          <span className="min-w-0 truncate font-medium max-md:flex-1 max-md:text-left md:max-w-[140px] xl:max-w-[220px]" title={activeCompany?.name}>
+            {activeCompany ? displayCompanyName(activeCompany.name) : 'Wybierz firmę'}
           </span>
           {activeCompany?.superadmin_access && (
             <span
@@ -67,7 +68,7 @@ export function CompanySwitcher() {
           <ChevronDown className="h-3 w-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel>Zmień firmę</DropdownMenuLabel>
         <DropdownMenuSeparator />
         
@@ -100,7 +101,7 @@ export function CompanySwitcher() {
                 className="flex items-center justify-between cursor-pointer"
               >
                 <div className="flex flex-col min-w-0">
-                  <span className="font-medium truncate">{company.name}</span>
+                  <span className="font-medium truncate" title={company.name}>{displayCompanyName(company.name)}</span>
                   <span className="text-xs text-muted-foreground">
                     NIP: {company.nip}
                     {company.superadmin_access && <span className="ml-1.5 text-amber-600 dark:text-amber-400">· superadmin</span>}
