@@ -18,6 +18,7 @@ import { RYCZALT_RATES } from '@/lib/pit/params'
 import type { KpirRow, KpirMonthSum, PitSettingsRow, KpirSource } from '@/lib/kpir/book'
 import type { PitYearView } from '@/lib/kpir/settlement'
 import { InfoTip } from '@/components/personal/info-tip'
+import { bookPrintName, periodLabel } from '@/lib/kpir/print-name'
 
 interface BookData {
   year: number
@@ -60,7 +61,11 @@ const EMPTY_ENTRY = {
 export default function BooksPage() {
   const { activeCompany } = useApp()
   const [year, setYear] = useState(() => new Date().getFullYear())
-  const [month, setMonth] = useState<number | 0>(0)
+  // Okres: od–do miesiąca (np. styczeń–październik); jeden miesiąc = od i do takie same
+  const [fromM, setFromM] = useState(1)
+  const [toM, setToM] = useState(12)
+  // Widok: same sumy miesięcy albo wszystkie zapisy (null = domyślny: ryczałt – sumy, KPiR – zapisy)
+  const [viewPick, setViewPick] = useState<'sums' | 'rows' | null>(null)
   const [data, setData] = useState<BookData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,9 +106,26 @@ export default function BooksPage() {
     let r = data?.rows ?? []
     if (!showExcluded) r = r.filter(x => !x.excluded)
     if (ryczalt) r = r.filter(x => x.k7 || x.k8)
-    if (month) r = r.filter(x => Number(x.date.slice(5, 7)) === month)
+    r = r.filter(x => {
+      const m = Number(x.date.slice(5, 7))
+      return m >= fromM && m <= toM
+    })
     return r
-  }, [data, showExcluded, ryczalt, month])
+  }, [data, showExcluded, ryczalt, fromM, toM])
+  const view = viewPick ?? (ryczalt ? 'sums' : 'rows')
+  const periodMonths = useMemo(() => (data?.months ?? []).filter(m => m.month >= fromM && m.month <= toM), [data, fromM, toM])
+  const printName = data ? bookPrintName(ryczalt ? 'ewidencja' : 'kpir', data.company.name, year, fromM, toM) : ''
+  // „Drukuj / PDF”: przeglądarka bierze tytuł strony jako nazwę pliku PDF
+  const printBook = () => {
+    const old = document.title
+    document.title = printName
+    const restore = () => {
+      document.title = old
+      window.removeEventListener('afterprint', restore)
+    }
+    window.addEventListener('afterprint', restore)
+    window.print()
+  }
 
   const sums = useMemo(() => {
     const t = { k7: 0, k8: 0, k10: 0, k11: 0, k12: 0, k13: 0, k15: 0, k16: 0 }
@@ -143,7 +165,9 @@ export default function BooksPage() {
         return
       }
       const blob = await res.blob()
-      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || `ksiega-${year}.${format === 'csv' ? 'csv' : 'xml'}`
+      const serverName = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1]
+      // CSV: nazwa wg tego, czym jest (firma i rok); JPK: nazwa z serwera
+      const name = format === 'csv' && data ? `${bookPrintName(ryczalt ? 'ewidencja' : 'kpir', data.company.name, year, 1, 12)}.csv` : serverName || `ksiega-${year}.${format === 'csv' ? 'csv' : 'xml'}`
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
       a.download = name
@@ -174,12 +198,18 @@ export default function BooksPage() {
             <Input type="number" value={year} min={2020} max={2100} onChange={e => setYear(Number(e.target.value) || new Date().getFullYear())} className="w-24" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Miesiąc</Label>
-            <select className={selectCls + ' w-36'} value={month} onChange={e => setMonth(Number(e.target.value))}>
-              <option value={0}>Cały rok</option>
+            <Label className="text-xs">Od miesiąca</Label>
+            <select className={selectCls + ' w-36'} value={fromM} onChange={e => { const v = Number(e.target.value); setFromM(v); if (v > toM) setToM(v) }}>
               {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
           </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Do miesiąca</Label>
+            <select className={selectCls + ' w-36'} value={toM} onChange={e => { const v = Number(e.target.value); setToM(v); if (v < fromM) setFromM(v) }}>
+              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+          </div>
+          <Button variant="outline" size="sm" className="h-9" onClick={() => { setFromM(1); setToM(12) }} disabled={fromM === 1 && toM === 12}>Cały rok</Button>
           <Button variant="outline" size="icon" onClick={load} disabled={loading} title="Przelicz">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
@@ -221,22 +251,27 @@ export default function BooksPage() {
             <TabsContent value="book" className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 print:hidden">
                 {data.canEdit && (
-                  <Button size="sm" onClick={() => { setEntry({ ...EMPTY_ENTRY, entry_date: `${year}-${String(month || new Date().getMonth() + 1).padStart(2, '0')}-01` }); setEntryOpen(true) }}>
+                  <Button size="sm" onClick={() => { setEntry({ ...EMPTY_ENTRY, entry_date: `${year}-${String(fromM === toM ? fromM : new Date().getMonth() + 1).padStart(2, '0')}-01` }); setEntryOpen(true) }}>
                     <Plus className="mr-2 h-4 w-4" /> Zapis ręczny
                   </Button>
                 )}
                 <Button size="sm" variant="outline" onClick={() => download('csv')}><Download className="mr-2 h-4 w-4" /> CSV (Excel)</Button>
-                <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" /> Drukuj / PDF</Button>
+                <Button size="sm" variant="outline" onClick={printBook} title={`Plik: ${printName}`}><Printer className="mr-2 h-4 w-4" /> Drukuj / PDF</Button>
+                <div className="flex rounded-md border p-0.5 text-xs">
+                  <button type="button" onClick={() => setViewPick('sums')} className={`rounded px-2.5 py-1 font-medium ${view === 'sums' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Sumy miesięcy</button>
+                  <button type="button" onClick={() => setViewPick('rows')} className={`rounded px-2.5 py-1 font-medium ${view === 'rows' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Wszystkie zapisy</button>
+                </div>
                 <Button size="sm" variant="outline" onClick={() => download('jpk')}><FileCode2 className="mr-2 h-4 w-4" /> {ryczalt ? 'JPK_EWP' : 'JPK_PKPIR'}</Button>
                 <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
                   <Switch checked={showExcluded} onCheckedChange={setShowExcluded} /> Pokaż wyłączone
                 </label>
               </div>
               <div className="hidden print:block">
-                <h2 className="text-lg font-semibold">{ryczalt ? 'Ewidencja przychodów' : 'Podatkowa księga przychodów i rozchodów'} {month ? `${MONTHS[month - 1]} ` : ''}{year}</h2>
+                <h2 className="text-lg font-semibold">{ryczalt ? 'Ewidencja przychodów' : 'Podatkowa księga przychodów i rozchodów'} – {periodLabel(year, fromM, toM)}</h2>
                 <p className="text-sm">{data.company.name}, NIP {data.company.nip}</p>
               </div>
-              <Card>
+              {view === 'sums' && <MonthSums ryczalt={ryczalt} months={periodMonths} label={periodLabel(year, fromM, toM)} />}
+              {view === 'rows' && (<Card>
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
                     <Table className="text-xs">
@@ -333,7 +368,7 @@ export default function BooksPage() {
                       </TableBody>
                       <TableFooter>
                         <TableRow className="font-semibold">
-                          <TableCell colSpan={ryczalt ? 4 : 5}>Razem {month ? MONTHS[month - 1].toLowerCase() : `rok ${year}`}</TableCell>
+                          <TableCell colSpan={ryczalt ? 4 : 5}>Razem {periodLabel(year, fromM, toM)}</TableCell>
                           {ryczalt ? (
                             <>
                               <TableCell className="text-right tabular-nums">{pln(sums.k7 + sums.k8)}</TableCell>
@@ -356,10 +391,10 @@ export default function BooksPage() {
                     </Table>
                   </div>
                 </CardContent>
-              </Card>
+              </Card>)}
 
-              {!ryczalt && (
-                <Card>
+              {!ryczalt && view === 'rows' && (
+                <Card className="print:hidden">
                   <CardHeader><CardTitle className="text-base">Podsumowanie miesięcy</CardTitle></CardHeader>
                   <CardContent className="overflow-x-auto p-0">
                     <Table className="text-xs">
@@ -653,5 +688,88 @@ export default function BooksPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/** Ewidencja / KPiR jako same sumy miesięcy w wybranym okresie (do druku i podglądu). */
+function MonthSums({ ryczalt, months, label }: { ryczalt: boolean; months: KpirMonthSum[]; label: string }) {
+  const rates = [...new Set(months.flatMap(m => Object.keys(m.byRate)))].sort((a, b) => Number(b) - Number(a))
+  const total = (f: (m: KpirMonthSum) => number) => months.reduce((t, m) => t + f(m), 0)
+  const rate = (r: string) => `${r.replace('.', ',')}%`
+  return (
+    <Card>
+      <CardContent className="overflow-x-auto p-0">
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Miesiąc</TableHead>
+              {ryczalt ? (
+                <>
+                  {rates.map(r => <TableHead key={r} className="text-right">Przychód {rate(r)}</TableHead>)}
+                  <TableHead className="text-right">Przychód razem</TableHead>
+                </>
+              ) : (
+                <>
+                  <TableHead className="text-right">7 Sprzedaż</TableHead>
+                  <TableHead className="text-right">8 Pozost.</TableHead>
+                  <TableHead className="text-right">9 Przychód</TableHead>
+                  <TableHead className="text-right">10+11 Towary</TableHead>
+                  <TableHead className="text-right">12 Wynagr.</TableHead>
+                  <TableHead className="text-right">13 Pozost.</TableHead>
+                  <TableHead className="text-right">14 Wydatki</TableHead>
+                  <TableHead className="text-right">Dochód</TableHead>
+                </>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {months.map(m => (
+              <TableRow key={m.month}>
+                <TableCell>{MONTHS[m.month - 1]}</TableCell>
+                {ryczalt ? (
+                  <>
+                    {rates.map(r => <TableCell key={r} className="text-right tabular-nums">{pln(m.byRate[r])}</TableCell>)}
+                    <TableCell className="text-right font-medium tabular-nums">{pln(m.k7 + m.k8)}</TableCell>
+                  </>
+                ) : (
+                  <>
+                    <TableCell className="text-right tabular-nums">{pln(m.k7)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k8)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k9)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k10 + m.k11)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k12)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k13)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.k14)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{pln(m.revenue - m.costs)}</TableCell>
+                  </>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            <TableRow className="font-semibold">
+              <TableCell>Razem {label}</TableCell>
+              {ryczalt ? (
+                <>
+                  {rates.map(r => <TableCell key={r} className="text-right tabular-nums">{pln(total(m => m.byRate[r] ?? 0))}</TableCell>)}
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k7 + m.k8))}</TableCell>
+                </>
+              ) : (
+                <>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k7))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k8))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k9))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k10 + m.k11))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k12))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k13))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.k14))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pln(total(m => m.revenue - m.costs))}</TableCell>
+                </>
+              )}
+            </TableRow>
+          </TableFooter>
+        </Table>
+      </CardContent>
+    </Card>
   )
 }

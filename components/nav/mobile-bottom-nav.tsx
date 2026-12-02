@@ -29,6 +29,7 @@ import { useApp } from '@/lib/context'
 import { cn } from '@/lib/utils'
 import { useNavModel } from './use-nav-model'
 import { PanelVersionSwitch, usePanelV2Active } from './panel-v2-nav'
+import { PANEL_V1_AVAILABLE } from './use-panel-version'
 import type { V2Item, V2Section } from './panel-v2'
 
 /**
@@ -215,7 +216,7 @@ export function MobileBottomNav() {
           modeSwitcher={
             <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
           }
-          versionSwitch={accountant ? <PanelVersionSwitch version={nav.panelVersion} onChange={nav.setPanelVersion} /> : null}
+          versionSwitch={PANEL_V1_AVAILABLE && accountant ? <PanelVersionSwitch version={nav.panelVersion} onChange={nav.setPanelVersion} /> : null}
         />
       )}
 

@@ -81,6 +81,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { useNavModel } from '@/components/nav/use-nav-model'
 import { PanelV2SidebarNav, PanelVersionSwitch } from '@/components/nav/panel-v2-nav'
+import { PANEL_V1_AVAILABLE } from '@/components/nav/use-panel-version'
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -151,7 +152,7 @@ export function AppSidebar() {
         </SidebarGroup>}
         {isPersonalPath(pathname) && <Suspense fallback={null}><PersonalNav /></Suspense>}
 
-        {viewMode === 'accountant' && !isPersonalPath(pathname) && (
+        {PANEL_V1_AVAILABLE && viewMode === 'accountant' && !isPersonalPath(pathname) && (
           <SidebarGroup className="pb-0">
             <PanelVersionSwitch version={panelVersion} onChange={setPanelVersion} />
           </SidebarGroup>

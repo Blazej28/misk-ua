@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from 'react'
  * Wybór zapamiętany w przeglądarce; domyślnie 2.0. Panel 1.0 zostaje dostępny jednym kliknięciem.
  */
 export type PanelVersion = '1' | '2'
+/** Panel 1.0 tymczasowo schowany (decyzja z 2.12.2026): bez przycisku powrotu, każdy ma 2.0. Kod 1.0 zostaje – true przywraca wybór. */
+export const PANEL_V1_AVAILABLE = false
 const KEY = 'accountant_panel_version'
 const EVENT = 'panel-version-change'
 
@@ -14,6 +16,7 @@ const EVENT = 'panel-version-change'
 let memory: PanelVersion | null = null
 
 function read(): PanelVersion {
+  if (!PANEL_V1_AVAILABLE) return '2'
   if (memory) return memory
   try {
     return window.localStorage.getItem(KEY) === '1' ? '1' : '2'
