@@ -74,7 +74,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
-import { mockCompanyUsers, mockUsers } from '@/lib/mock-data'
 import { toast } from 'sonner'
 import type { Company, CompanyUserRole } from '@/lib/types'
 import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
@@ -168,26 +167,14 @@ export default function CompaniesPage() {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}`)
   }, [])
   const [isEditCompanyDialogOpen, setIsEditCompanyDialogOpen] = useState(false)
-  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
-  const [teamCompanyId, setTeamCompanyId] = useState<string | null>(null)
   const [serviceFeeCompany, setServiceFeeCompany] = useState<CompanyWithRole | null>(null)
-  const [isEditRoleDialogOpen, setIsEditRoleDialogOpen] = useState(false)
   const [isLoadingNip, setIsLoadingNip] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingCompanies, setIsLoadingCompanies] = useState(true)
   const [nipError, setNipError] = useState<string | null>(null)
   const [nipSuccess, setNipSuccess] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [selectedCompanyUser, setSelectedCompanyUser] = useState<string | null>(null)
-  const [newRole, setNewRole] = useState<string>('')
   const [userCompanies, setUserCompanies] = useState<CompanyWithRole[]>([])
-  
-  // Invite form
-  const [inviteForm, setInviteForm] = useState({
-    email: '',
-    name: '',
-    role: 'viewer' as CompanyUserRole,
-  })
   
   // NIP ostatnio pobranej firmy w „Dodaj firmę”: inna firma = czyścimy formę opodatkowania
   const lastNewLookupNip = useRef<string | null>(null)
@@ -229,12 +216,6 @@ export default function CompaniesPage() {
     ip_box: false,
     vat_payer: true,
   })
-
-  // Helper function to get company users
-  const getCompanyUsers = (companyId: string): CompanyUser[] => {
-    if (!selectedCompany || selectedCompany.id !== companyId) return []
-    return selectedCompany.users ?? []
-  }
 
   // Pobierz firmy użytkownika z bazy danych przy ładowaniu
   useEffect(() => {
@@ -283,12 +264,25 @@ export default function CompaniesPage() {
 
   const hasOneCompany = userCompanies.length === 1
   
-  // Jeśli jest tylko jedna firma, automatycznie ją wybierz
+  // Widok szczegółów pokazuje firmę wybraną w przełączniku w nagłówku. Wcześniej przy jednej „własnej”
+  // firmie strona brała zawsze ją (np. superadmin w firmie klienta widział swoją firmę testową).
+  // Synchronizujemy tylko przy zmianie firmy w nagłówku, żeby „Powrót do listy firm” działał.
+  const syncedActiveId = useRef<string | null>(null)
   useEffect(() => {
-    if (hasOneCompany && !selectedCompany) {
+    if (isLoadingCompanies || !activeCompany) return
+    if (syncedActiveId.current === activeCompany.id) return
+    syncedActiveId.current = activeCompany.id
+    const own = userCompanies.find(c => c.id === activeCompany.id)
+    // Lista „Moi klienci” zostaje listą; poza nią (szczegóły, jedna firma, firma spoza listy) – wybrana firma
+    if (selectedCompany || hasOneCompany || !own) setSelectedCompany(own ?? activeCompany)
+  }, [isLoadingCompanies, activeCompany, userCompanies, selectedCompany, hasOneCompany])
+
+  // Brak firmy w nagłówku, a użytkownik ma jedną firmę: pokaż ją
+  useEffect(() => {
+    if (hasOneCompany && !selectedCompany && !activeCompany) {
       setSelectedCompany(userCompanies[0])
     }
-  }, [hasOneCompany, userCompanies, selectedCompany])
+  }, [hasOneCompany, userCompanies, selectedCompany, activeCompany])
 
   // Sprawdź uprawnienia - na podstawie globalnej roli użytkownika
   const canManageCompanies = currentUser?.role === 'accountant' || 
@@ -298,73 +292,11 @@ export default function CompaniesPage() {
     currentUser?.role === 'company_admin' ||
     currentUser?.role === 'client'
 
-  // Pobierz użytkowników wybranej firmy
-  const companyUsers = selectedCompany ? getCompanyUsers(selectedCompany.id) : []
-  
-  // Sprawdź rolę aktualnego użytkownika w wybranej firmie
-  const currentUserCompanyRole = selectedCompany 
-    ? companyUsers.find(cu => cu.user_id === currentUser?.id)?.role 
-    : null
-  
-  // Czy aktualny użytkownik może zarządzać rolami (tylko właściciel lub admin)
-  const canManageRoles = currentUserCompanyRole === 'company_owner' || currentUserCompanyRole === 'company_admin'
-  
-  // Policz właścicieli i adminów w firmie
-  const ownersAndAdmins = companyUsers.filter(cu => 
-    cu.role === 'company_owner' || cu.role === 'company_admin'
-  )
-  const ownersAndAdminsCount = ownersAndAdmins.length
-  
-  // Funkcja sprawdzająca czy można zmienić rolę użytkownika
-  const canChangeUserRole = (userId: string, currentRole: CompanyUserRole, newRole: CompanyUserRole): { allowed: boolean; reason?: string } => {
-    // Sprawdź czy aktualny użytkownik ma uprawnienia
-    if (!canManageRoles) {
-      return { allowed: false, reason: 'Tylko właściciel lub administrator może zmieniać role' }
-    }
-    
-    // Jeśli zmieniamy z właściciela/admina na niższą rolę
-    const wasOwnerOrAdmin = currentRole === 'company_owner' || currentRole === 'company_admin'
-    const willBeOwnerOrAdmin = newRole === 'company_owner' || newRole === 'company_admin'
-    
-    // Jeśli degradujemy właściciela/admina i zostałby tylko 1 lub mniej
-    // ALE: pozwól ostatniemu adminowi zmienić się na właściciela (to awans, nie degradacja)
-    if (wasOwnerOrAdmin && !willBeOwnerOrAdmin && ownersAndAdminsCount <= 1) {
-      return { 
-        allowed: false, 
-        reason: 'Musi pozostać co najmniej jeden właściciel lub administrator w firmie' 
-      }
-    }
-    
-    // Specjalny przypadek: ostatni admin może awansować się na właściciela
-    // (bo właściciel to wyższa rola, więc firma nadal ma osobę z uprawnieniami)
-    
-    return { allowed: true }
-  }
-  
-  // Funkcja sprawdzająca czy można usunąć użytkownika z firmy
-  const canRemoveUser = (userId: string, userRole: CompanyUserRole): { allowed: boolean; reason?: string } => {
-    // Sprawdź czy aktualny użytkownik ma uprawnienia
-    if (!canManageRoles) {
-      return { allowed: false, reason: 'Tylko właściciel lub administrator może usuwać użytkowników' }
-    }
-    
-    // Nie można usunąć siebie
-    if (userId === currentUser?.id) {
-      return { allowed: false, reason: 'Nie możesz usunąć siebie z firmy' }
-    }
-    
-    // Jeśli usuwamy właściciela/admina i zostałby tylko 1 lub mniej
-    const isOwnerOrAdmin = userRole === 'company_owner' || userRole === 'company_admin'
-    if (isOwnerOrAdmin && ownersAndAdminsCount <= 1) {
-      return { 
-        allowed: false, 
-        reason: 'Musi pozostać co najmniej jeden właściciel lub administrator w firmie' 
-      }
-    }
-    
-    return { allowed: true }
-  }
-  
+  // Rola w wybranej firmie (z bazy). Superadmin zarządza każdą firmą.
+  const currentUserCompanyRole = (selectedCompany as { user_role?: string } | null)?.user_role ?? null
+  const canManageRoles = currentUserCompanyRole === 'company_owner' || currentUserCompanyRole === 'company_admin' ||
+    currentUser?.role === 'super_admin'
+
   // Filtruj firmy
   const filteredCompanies = userCompanies.filter(company =>
     company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -586,98 +518,6 @@ export default function CompaniesPage() {
     } finally {
       setIsSaving(false)
     }
-  }
-
-  // Zaproś użytkownika
-  const handleInviteUser = () => {
-    if (!inviteForm.email || !selectedCompany || !currentUser) return
-    
-    // Sprawdź czy użytkownik już istnieje
-    let existingUser = mockUsers.find(u => u.email === inviteForm.email)
-    
-    if (!existingUser) {
-      // Utwórz nowego użytkownika
-      existingUser = {
-        id: `user-${Date.now()}`,
-        email: inviteForm.email,
-        name: inviteForm.name || inviteForm.email.split('@')[0],
-        phone: '',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }
-    }
-    
-    // Dodaj powiązanie użytkownik-firma
-    addCompanyUser({
-      user_id: existingUser.id,
-      company_id: selectedCompany.id,
-      role: inviteForm.role,
-      user: existingUser,
-    })
-    
-    addActivityLog({
-      company_id: selectedCompany.id,
-      user_id: currentUser.id,
-      action: 'user_invited',
-      description: `Zaproszono użytkownika ${existingUser.name} do firmy`,
-    })
-    
-    toast.success(`Zaproszono użytkownika ${existingUser.name}`)
-    setInviteForm({ email: '', name: '', role: 'viewer' })
-    setIsInviteDialogOpen(false)
-  }
-
-  // Usuń użytkownika z firmy
-  const handleRemoveUser = (companyUserId: string) => {
-    const cu = companyUsers.find(u => u.id === companyUserId)
-    if (!cu || !currentUser || !selectedCompany) return
-    
-    // Walidacja
-    const validation = canRemoveUser(cu.user_id, cu.role)
-    if (!validation.allowed) {
-      toast.error(validation.reason)
-      return
-    }
-    
-    deleteCompanyUser(companyUserId)
-    
-    addActivityLog({
-      company_id: selectedCompany.id,
-      user_id: currentUser.id,
-      action: 'user_removed',
-      description: `Usunięto użytkownika ${cu.user.name} z firmy`,
-    })
-    
-    toast.success('Usunięto użytkownika z firmy')
-  }
-
-  // Edytuj rolę
-  const handleEditRole = () => {
-    if (!selectedCompanyUser || !newRole || !currentUser || !selectedCompany) return
-    
-    const cu = companyUsers.find(u => u.id === selectedCompanyUser)
-    if (!cu) return
-    
-    // Walidacja
-    const validation = canChangeUserRole(cu.user_id, cu.role, newRole as CompanyUserRole)
-    if (!validation.allowed) {
-      toast.error(validation.reason)
-      return
-    }
-    
-    updateCompanyUser(selectedCompanyUser, { role: newRole as CompanyUserRole })
-    
-    addActivityLog({
-      company_id: selectedCompany.id,
-      user_id: currentUser.id,
-      action: 'permission_changed',
-      description: `Zmieniono rolę użytkownika ${cu.user.name} na ${roleLabels[newRole as CompanyUserRole]}`,
-    })
-    
-    toast.success('Zmieniono uprawnienia')
-    setIsEditRoleDialogOpen(false)
-    setSelectedCompanyUser(null)
-    setNewRole('')
   }
 
   const openEditCompanyDialog = (company?: typeof selectedCompany) => {
@@ -949,15 +789,6 @@ export default function CompaniesPage() {
   if (selectedCompany) {
     return (
       <div className="space-y-6">
-        <Dialog open={!!teamCompanyId} onOpenChange={o => !o && setTeamCompanyId(null)}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Użytkownicy i zaproszenia</DialogTitle>
-              <DialogDescription>Zaproś osobę, zaakceptuj prośbę o dostęp lub zmień uprawnienia.</DialogDescription>
-            </DialogHeader>
-            {teamCompanyId && <TeamManager companyId={teamCompanyId} />}
-          </DialogContent>
-        </Dialog>
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -972,11 +803,16 @@ export default function CompaniesPage() {
                 <Building2 className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {hasOneCompany ? 'Moja firma' : selectedCompany.name}
-                </h1>
+                {hasOneCompany && userCompanies[0]?.id === selectedCompany.id && (
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Moja firma</p>
+                )}
+                <h1 className="text-2xl font-bold tracking-tight">{selectedCompany.name}</h1>
                 <p className="text-muted-foreground">
-                  NIP: {selectedCompany.nip} • {selectedCompany.city}
+                  {[
+                    selectedCompany.nip ? `NIP: ${selectedCompany.nip}` : null,
+                    [selectedCompany.street || selectedCompany.address, [selectedCompany.postal_code, selectedCompany.city].filter(Boolean).join(' ')]
+                      .filter(Boolean).join(', ') || null,
+                  ].filter(Boolean).join(' • ')}
                 </p>
               </div>
             </div>
@@ -1035,15 +871,12 @@ export default function CompaniesPage() {
                   onDeleted={() => handleCompanyDeleted(selectedCompany.id)}
                 />
               )}
-              <Button onClick={() => setTeamCompanyId(selectedCompany.id)}>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Zaproś użytkownika
-              </Button>
             </div>
           )}
         </div>
 
         <PkdPanel
+          key={selectedCompany.id}
           companyId={selectedCompany.id}
           onMainChange={(pkd) => {
             if (!pkd) return
@@ -1053,244 +886,8 @@ export default function CompaniesPage() {
           }}
         />
 
-        {/* Users Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Użytkownicy firmy
-            </CardTitle>
-            <CardDescription>
-              Lista osób z dostępem do {selectedCompany.name}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Użytkownik</TableHead>
-                  <TableHead>E-mail</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead>Rola</TableHead>
-                  <TableHead>Data dodania</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {companyUsers.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      Brak użytkowników w tej firmie
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  companyUsers.map((cu) => {
-                    const RoleIcon = roleIcons[cu.role] || Users
-                    return (
-                      <TableRow key={cu.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <Avatar className="h-8 w-8">
-                              <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                                {getInitials(cu.user.name)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="font-medium">{cu.user.name}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2 text-muted-foreground">
-                            <Mail className="h-4 w-4" />
-                            {cu.user.email}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {cu.user.phone ? (
-                            <div className="flex items-center gap-2 text-muted-foreground">
-                              <Phone className="h-4 w-4" />
-                              {cu.user.phone}
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={roleColors[cu.role]}>
-                            <RoleIcon className="h-3 w-3 mr-1" />
-                            {roleLabels[cu.role]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(cu.created_at).toLocaleDateString('pl-PL')}
-                        </TableCell>
-                        <TableCell>
-                          {canManageRoles ? (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Akcje</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                {/* Zmień rolę - zawsze dostępne (walidacja w handleEditRole) */}
-                                <DropdownMenuItem onClick={() => openEditRoleDialog(cu.id, cu.role)}>
-                                  <Pencil className="h-4 w-4 mr-2" />
-                                  Zmień rolę
-                                </DropdownMenuItem>
-                                {/* Usuń z firmy - tylko jeśli można */}
-                                {(() => {
-                                  const validation = canRemoveUser(cu.user_id, cu.role)
-                                  return (
-                                    <DropdownMenuItem 
-                                      onClick={() => handleRemoveUser(cu.id)}
-                                      className={validation.allowed ? 'text-red-600' : 'text-red-600 opacity-50'}
-                                      disabled={!validation.allowed}
-                                    >
-                                      <Trash2 className="h-4 w-4 mr-2" />
-                                      Usuń z firmy
-                                      {!validation.allowed && cu.user_id === currentUser?.id && <span className="ml-2 text-xs">(to Ty)</span>}
-                                      {!validation.allowed && cu.user_id !== currentUser?.id && <span className="ml-2 text-xs">(ostatni admin)</span>}
-                                    </DropdownMenuItem>
-                                  )
-                                })()}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          ) : (
-                            <span className="text-muted-foreground text-sm">-</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        {/* Invite User Dialog */}
-        <Dialog open={isInviteDialogOpen} onOpenChange={setIsInviteDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Zaproś użytkownika</DialogTitle>
-              <DialogDescription>
-                Wyślij zaproszenie do {selectedCompany.name}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="invite_email">E-mail *</Label>
-                <Input
-                  id="invite_email"
-                  type="email"
-                  placeholder="jan@przykład.pl"
-                  value={inviteForm.email}
-                  onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="invite_name">Imię i nazwisko</Label>
-                <Input
-                  id="invite_name"
-                  placeholder="Jan Kowalski"
-                  value={inviteForm.name}
-                  onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="invite_role">Rola</Label>
-                <Select
-                  value={inviteForm.role}
-                  onValueChange={(value) => setInviteForm({ ...inviteForm, role: value as CompanyUserRole })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ASSIGNABLE_ROLES.map(value => (
-                      <SelectItem key={value} value={value}>{roleLabels[value]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsInviteDialogOpen(false)}>
-                Anuluj
-              </Button>
-              <Button onClick={handleInviteUser} disabled={!inviteForm.email}>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Zaproś
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Edit Role Dialog */}
-        <Dialog open={isEditRoleDialogOpen} onOpenChange={setIsEditRoleDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Zmień rolę użytkownika</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              {(() => {
-                const cu = companyUsers.find(u => u.id === selectedCompanyUser)
-                const isLastAdmin = cu && (cu.role === 'company_owner' || cu.role === 'company_admin') && ownersAndAdminsCount <= 1
-                
-                return (
-                  <>
-                    {isLastAdmin && (
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
-                        <p className="text-sm text-amber-800">
-                          <strong>Uwaga:</strong> To ostatni administrator/właściciel w firmie. 
-                          Możesz tylko awansować tę osobę na wyższą rolę (np. Właściciel).
-                        </p>
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      <Label>Nowa rola</Label>
-                      <Select value={newRole} onValueChange={setNewRole}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TEAM_ROLES.map(value => [value, roleLabels[value]] as const).map(([value, label]) => {
-                            // Jeśli ostatni admin - pozwól tylko na właściciela
-                            const isDisabled = isLastAdmin && 
-                              value !== 'company_owner' &&
-                              (cu?.role === 'company_admin' || cu?.role === 'company_owner')
-                            
-                            return (
-                              <SelectItem 
-                                key={value} 
-                                value={value}
-                                disabled={isDisabled}
-                                className={isDisabled ? 'opacity-50' : ''}
-                              >
-                                {label}
-                                {isDisabled && ' (niedostępne - ostatni admin)'}
-                              </SelectItem>
-                            )
-                          })}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </>
-                )
-              })()}
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsEditRoleDialogOpen(false)}>
-                Anuluj
-              </Button>
-              <Button onClick={handleEditRole}>
-                Zapisz zmiany
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {/* Użytkownicy wybranej firmy z bazy (zapraszanie, role, usuwanie) */}
+        <TeamManager key={selectedCompany.id} companyId={selectedCompany.id} />
 
         {/* Edit Company Dialog */}
         <Dialog open={isEditCompanyDialogOpen} onOpenChange={setIsEditCompanyDialogOpen}>
