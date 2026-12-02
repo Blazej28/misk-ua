@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ClipboardPaste, FileSignature, Layers, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ClipboardPaste, FileSignature, Layers, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -84,6 +84,20 @@ export default function PriceListPage() {
   const [costingDraft, setCostingDraft] = useState<OfferCosting | null>(null)
   const [costingSaving, setCostingSaving] = useState(false)
   useEffect(() => setCostingDraft(costing), [costing])
+  // Panel kalkulacji domyślnie zwinięty do jednej linii; stan pamiętany w przeglądarce
+  const [costingOpen, setCostingOpen] = useState(false)
+  useEffect(() => {
+    try {
+      setCostingOpen(localStorage.getItem('price-list-costing-open') === '1')
+    } catch {}
+  }, [])
+  const toggleCostingOpen = () =>
+    setCostingOpen(o => {
+      try {
+        localStorage.setItem('price-list-costing-open', o ? '0' : '1')
+      } catch {}
+      return !o
+    })
   const costingChanged =
     !!costing && !!costingDraft && (costing.waste_pct !== costingDraft.waste_pct || costing.overhead_pct !== costingDraft.overhead_pct || costing.profit_pct !== costingDraft.profit_pct)
   const saveCosting = async (reprice: boolean) => {
@@ -413,42 +427,59 @@ export default function PriceListPage() {
 
       {costing && costingDraft && (
         <Card className="border-primary/30">
-          <CardContent className="space-y-3 p-4">
-            <div>
-              <h2 className="font-semibold">Kalkulacja cen z kosztów</h2>
-              <p className="text-sm text-muted-foreground">
-                Cena netto pozycji z rozpisanymi kosztami = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe firmy i zysk. Te
-                procenty są domyślne dla nowych ofert; w ofercie zmienisz je dla całej oferty albo pozycji.
-              </p>
-            </div>
-            <CostingPercentFields companyId={companyId} value={costingDraft} onChange={setCostingDraft} />
-            {manualAuxCount > 0 && (
-              <p className="text-sm text-amber-700 dark:text-amber-300">
-                Materiał pomocniczy wpisany ręcznie (bez zestawu): {manualAuxCount} poz., oznaczone gwiazdką. Przypisz im zestaw w „Zużyciu materiałów”, żeby liczyły się ze zużycia i cen z faktur.
-              </p>
-            )}
-            {(noLabor > 0 || laborProposals > 0) && (
-              <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/20">
-                {laborProposals > 0 && <span className="text-red-700 dark:text-red-300">Do sprawdzenia: {laborProposals} poz.</span>}
-                {noLabor > 0 && <span className="text-muted-foreground">Bez robocizny: {noLabor} poz.</span>}
-                {noLabor > 0 && (
-                  <Button size="sm" variant="outline" className="ml-auto" disabled={aiBusy} onClick={proposeLabor}>
-                    {aiBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1.5 h-4 w-4" />} AI: zaproponuj robociznę
+          <button
+            type="button"
+            onClick={toggleCostingOpen}
+            aria-expanded={costingOpen || costingChanged}
+            className="flex w-full items-center gap-2 rounded-lg px-4 py-2 text-left text-sm hover:bg-muted/40"
+          >
+            {costingOpen || costingChanged ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+            <span className="font-medium">Kalkulacja:</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              narzut {costingDraft.waste_pct}% · koszty stałe {costingDraft.overhead_pct}% · zysk {costingDraft.profit_pct}%
+              {laborProposals > 0 && <span className="text-red-700 dark:text-red-300"> · do sprawdzenia {laborProposals} poz.</span>}
+              {noLabor > 0 && <> · bez robocizny {noLabor} poz.</>}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">{costingOpen || costingChanged ? 'zwiń' : 'rozwiń'}</span>
+          </button>
+          {(costingOpen || costingChanged) && (
+            <CardContent className="space-y-3 border-t p-4">
+              <div>
+                <h2 className="font-semibold">Kalkulacja cen z kosztów</h2>
+                <p className="text-sm text-muted-foreground">
+                  Cena netto pozycji z rozpisanymi kosztami = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe firmy i zysk. Te
+                  procenty są domyślne dla nowych ofert; w ofercie zmienisz je dla całej oferty albo pozycji.
+                </p>
+              </div>
+              <CostingPercentFields companyId={companyId} value={costingDraft} onChange={setCostingDraft} />
+              {manualAuxCount > 0 && (
+                <p className="text-sm text-amber-700 dark:text-amber-300">
+                  Materiał pomocniczy wpisany ręcznie (bez zestawu): {manualAuxCount} poz., oznaczone gwiazdką. Przypisz im zestaw w „Zużyciu materiałów”, żeby liczyły się ze zużycia i cen z faktur.
+                </p>
+              )}
+              {(noLabor > 0 || laborProposals > 0) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/20">
+                  {laborProposals > 0 && <span className="text-red-700 dark:text-red-300">Do sprawdzenia: {laborProposals} poz.</span>}
+                  {noLabor > 0 && <span className="text-muted-foreground">Bez robocizny: {noLabor} poz.</span>}
+                  {noLabor > 0 && (
+                    <Button size="sm" variant="outline" className="ml-auto" disabled={aiBusy} onClick={proposeLabor}>
+                      {aiBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1.5 h-4 w-4" />} AI: zaproponuj robociznę
+                    </Button>
+                  )}
+                </div>
+              )}
+              {costingChanged && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={costingSaving} onClick={() => saveCosting(false)}>
+                    Zapisz procenty
                   </Button>
-                )}
-              </div>
-            )}
-            {costingChanged && (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" disabled={costingSaving} onClick={() => saveCosting(false)}>
-                  Zapisz procenty
-                </Button>
-                <Button size="sm" disabled={costingSaving} onClick={() => saveCosting(true)}>
-                  {costingSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz i przelicz ceny w cenniku
-                </Button>
-              </div>
-            )}
-          </CardContent>
+                  <Button size="sm" disabled={costingSaving} onClick={() => saveCosting(true)}>
+                    {costingSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz i przelicz ceny w cenniku
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          )}
         </Card>
       )}
 
