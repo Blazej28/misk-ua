@@ -878,41 +878,6 @@ export default function ClientDocumentsPage() {
 
       {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} hideAddress />}
 
-      {/* Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Wszystkie dokumenty</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{allDocuments.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Przetworzone</CardTitle>
-            <FileText className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {allDocuments.filter(d => d.status === 'processed').length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Oczekujące</CardTitle>
-            <FileText className="h-4 w-4 text-yellow-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {documents.filter(d => d.status === 'pending' || d.status === 'identified').length}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
       {(toVerifyCount > 0 || taxRecords.length > 0) && (
         <div className="flex flex-col gap-2">
           {toVerifyCount > 0 && (
