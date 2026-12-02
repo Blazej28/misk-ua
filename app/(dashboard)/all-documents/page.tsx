@@ -56,7 +56,6 @@ import {
   FileQuestion,
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
-import { useDataStore } from '@/lib/store'
 
 interface Document {
   id: string
@@ -78,8 +77,7 @@ interface Document {
 }
 
 export default function AllDocumentsPage() {
-  const { viewMode } = useApp()
-  const { companies } = useDataStore()
+  const { viewMode, activeCompany } = useApp()
   const [documents, setDocuments] = useState<Document[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -89,16 +87,34 @@ export default function AllDocumentsPage() {
   const [imageError, setImageError] = useState(false)
   const [selectedCompany, setSelectedCompany] = useState<string>('all')
   const [selectedType, setSelectedType] = useState<string>('all')
+  // Zakres: domyślnie tylko wybrana firma; „Wszystkie moje firmy” to firmy, w których jesteś członkiem
+  const [scope, setScope] = useState<'company' | 'mine'>('company')
+  const activeCompanyId = activeCompany?.id ?? null
 
-  // Pobierz wszystkie dokumenty dla księgowej
+  // Przy zmianie firmy wracamy do widoku tej firmy
   useEffect(() => {
+    setScope('company')
+    setSelectedCompany('all')
+  }, [activeCompanyId])
+
+  useEffect(() => {
+    let cancelled = false
     async function fetchDocuments() {
+      if (scope === 'company' && !activeCompanyId) {
+        setDocuments([])
+        setLoading(false)
+        return
+      }
       setLoading(true)
+      setDocuments([])
       try {
-        // Księgowa widzi wszystkie dokumenty
-        const response = await fetch('/api/documents?allCompanies=true')
+        const url = scope === 'mine'
+          ? '/api/documents?allCompanies=true'
+          : `/api/documents?companyId=${encodeURIComponent(activeCompanyId!)}`
+        const response = await fetch(url)
         const data = await response.json()
 
+        if (cancelled) return
         if (data.success) {
           setDocuments(data.documents)
         } else {
@@ -107,12 +123,15 @@ export default function AllDocumentsPage() {
       } catch (error) {
         console.error('[v0] Error fetching documents:', error)
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
 
     fetchDocuments()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [scope, activeCompanyId])
 
   // Filtruj dokumenty
   const filteredDocuments = documents.filter(doc => {
@@ -185,7 +204,9 @@ export default function AllDocumentsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Wszystkie dokumenty</h1>
           <p className="text-muted-foreground">
-            Dokumenty przysłane przez WhatsApp ze wszystkich firm
+            {scope === 'mine'
+              ? 'Dokumenty przysłane przez WhatsApp do wszystkich Twoich firm'
+              : `Dokumenty przysłane przez WhatsApp do firmy ${activeCompany?.name ?? ''}`}
           </p>
         </div>
         <Button asChild>
@@ -194,7 +215,7 @@ export default function AllDocumentsPage() {
       </div>
 
       {/* Statystyki */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className={`grid gap-4 ${scope === 'mine' ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Łącznie dokumentów</CardTitle>
@@ -222,6 +243,7 @@ export default function AllDocumentsPage() {
             <div className="text-2xl font-bold">{stats.textOnly}</div>
           </CardContent>
         </Card>
+        {scope === 'mine' && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Firm</CardTitle>
@@ -231,6 +253,7 @@ export default function AllDocumentsPage() {
             <div className="text-2xl font-bold">{stats.companies}</div>
           </CardContent>
         </Card>
+        )}
       </div>
 
       {/* Filtry */}
@@ -248,18 +271,36 @@ export default function AllDocumentsPage() {
                 />
               </div>
             </div>
-            <Select value={selectedCompany} onValueChange={setSelectedCompany}>
-              <SelectTrigger className="w-[200px]">
-                <Building2 className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Firma" />
+            <Select
+              value={scope}
+              onValueChange={v => {
+                setScope(v as 'company' | 'mine')
+                setSelectedCompany('all')
+              }}
+            >
+              <SelectTrigger className="w-[220px]">
+                <Building2 className="h-4 w-4 mr-2 shrink-0" />
+                <SelectValue placeholder="Zakres" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Wszystkie firmy</SelectItem>
-                {uniqueCompanies.map(company => (
-                  <SelectItem key={company} value={company!}>{company}</SelectItem>
-                ))}
+                <SelectItem value="company">Tylko ta firma</SelectItem>
+                <SelectItem value="mine">Wszystkie moje firmy</SelectItem>
               </SelectContent>
             </Select>
+            {scope === 'mine' && uniqueCompanies.length > 1 && (
+              <Select value={selectedCompany} onValueChange={setSelectedCompany}>
+                <SelectTrigger className="w-[200px]">
+                  <Building2 className="h-4 w-4 mr-2 shrink-0" />
+                  <SelectValue placeholder="Firma" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Każda z moich firm</SelectItem>
+                  {uniqueCompanies.map(company => (
+                    <SelectItem key={company} value={company!}>{company}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <Select value={selectedType} onValueChange={setSelectedType}>
               <SelectTrigger className="w-[150px]">
                 <Filter className="h-4 w-4 mr-2" />
@@ -290,7 +331,9 @@ export default function AllDocumentsPage() {
               <p className="text-sm text-muted-foreground mt-1">
                 {searchQuery || selectedCompany !== 'all' || selectedType !== 'all'
                   ? 'Nie znaleziono dokumentów pasujących do filtrów'
-                  : 'Klienci nie przysłali jeszcze żadnych dokumentów przez WhatsApp'}
+                  : scope === 'company'
+                    ? 'Ta firma nie przysłała jeszcze żadnych dokumentów przez WhatsApp'
+                    : 'Klienci nie przysłali jeszcze żadnych dokumentów przez WhatsApp'}
               </p>
             </div>
           ) : (
@@ -298,7 +341,7 @@ export default function AllDocumentsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Dokument</TableHead>
-                  <TableHead>Firma</TableHead>
+                  {scope === 'mine' && <TableHead>Firma</TableHead>}
                   <TableHead>Nadawca</TableHead>
                   <TableHead>Data</TableHead>
                   <TableHead className="text-right">Akcje</TableHead>
@@ -322,12 +365,14 @@ export default function AllDocumentsPage() {
                         </div>
                       </div>
                     </TableCell>
+                    {scope === 'mine' && (
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Building2 className="h-4 w-4 text-muted-foreground" />
                         <span>{doc.company_name || 'Nieprzypisane'}</span>
                       </div>
                     </TableCell>
+                    )}
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Phone className="h-4 w-4 text-muted-foreground" />

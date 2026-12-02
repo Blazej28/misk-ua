@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
 import { requireCompanyAccess, requireUser, companyIdsWithView } from '@/lib/auth/company-access'
+import { whatsappDisplayFileName } from '@/lib/whatsapp/display-name'
 
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
-// GET /api/documents?allCompanies=true - pobierz wszystkie dokumenty (dla księgowej)
+// GET /api/documents?allCompanies=true - dokumenty wszystkich firm, w których użytkownik jest członkiem
+//   (także superadmin dostaje tylko swoje firmy; cudza firma tylko przez companyId po wejściu w nią)
 export async function GET(request: NextRequest) {
   const __u = await requireUser()
   if (__u.error) return __u.error
@@ -35,7 +37,9 @@ export async function GET(request: NextRequest) {
     // Tylko firmy, w których osoba widzi dokumenty (np. rola Kadry i Pracownik – nie)
     const myCompanyIds = await companyIdsWithView(__u.user, 'documents') // null = superadmin
     if (allCompanies) {
-      if (myCompanyIds) query = query.in('company_id', myCompanyIds)
+      // Widok „wszystkie moje firmy”: tylko firmy z członkostwem, również dla superadmina
+      const memberIds = myCompanyIds ?? (await companyIdsWithView(__u.user, 'documents', { membersOnly: true })) ?? []
+      query = query.in('company_id', memberIds)
     } else if (companyIds) {
       const requested = companyIds.split(',').map(id => id.trim()).filter(Boolean)
       const ids = myCompanyIds ? requested.filter(id => myCompanyIds.includes(id)) : requested
@@ -79,7 +83,7 @@ export async function GET(request: NextRequest) {
       return {
         id: msg.id,
         company_id: msg.company_id || companyId,
-        file_name: msg.file_name || (msg.media_url ? `Dokument z WhatsApp - ${new Date(msg.created_at).toLocaleDateString('pl-PL')}` : msg.body?.substring(0, 50) || 'Wiadomość WhatsApp'),
+        file_name: whatsappDisplayFileName(msg) || msg.body?.substring(0, 50) || 'Wiadomość WhatsApp',
         file_url: fileUrl,
         file_type: isImage ? 'image' : (isPdf ? 'pdf' : 'other'),
         media_content_type: msg.media_content_type,

@@ -228,8 +228,14 @@ export async function filterAccessibleCompanyIds(user: SessionUser, ids: string[
  * Firmy, w których użytkownik może oglądać dany obszar (np. 'documents'). null = wszystkie (superadmin).
  * Pracownik (rola z dostępem tylko do własnych rekordów) nie dostaje tu żadnej firmy.
  */
-export async function companyIdsWithView(user: SessionUser, view: ViewArea): Promise<string[] | null> {
-  if (user.role === 'super_admin') return null
+export async function companyIdsWithView(
+  user: SessionUser,
+  view: ViewArea,
+  opts: { membersOnly?: boolean } = {},
+): Promise<string[] | null> {
+  // membersOnly: także superadmin dostaje tylko firmy, w których ma wiersz w company_users
+  // (widoki „moje firmy” nie mogą mieszać dokumentów cudzych firm)
+  if (user.role === 'super_admin' && !opts.membersOnly) return null
   const { data } = await createServiceRoleClient()
     .from('company_users')
     .select('company_id, role, permissions, companies!inner(deleted_at)')
