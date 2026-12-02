@@ -159,6 +159,12 @@ export default function TendersPage() {
     }
   }
 
+  // Szkic oferty z przetargu: przypięcie do przetargu i „Obserwuj” (przed przejściem do szkicu)
+  const linkOffer = (row: TenderListRow, offerId: string) => {
+    if (!companyId) return
+    api('/api/tenders/marks', { method: 'POST', body: JSON.stringify({ company_id: companyId, tender_id: row.id, offer_id: offerId }), keepalive: true }).catch(() => undefined)
+  }
+
   if (!companyId) return <p className="p-6 text-muted-foreground">Wybierz firmę.</p>
 
   const rows = data?.rows ?? []
@@ -286,7 +292,7 @@ export default function TendersPage() {
       ) : (
         <div className="space-y-3">
           {rows.map(r => (
-            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} />
+            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} onOffer={linkOffer} />
           ))}
         </div>
       )}
@@ -308,7 +314,17 @@ export default function TendersPage() {
   )
 }
 
-function TenderCard({ r, companyId, onMark }: { r: TenderListRow; companyId: string; onMark: (r: TenderListRow, s: 'watch' | 'bid' | 'hidden' | null) => void }) {
+function TenderCard({
+  r,
+  companyId,
+  onMark,
+  onOffer,
+}: {
+  r: TenderListRow
+  companyId: string
+  onMark: (r: TenderListRow, s: 'watch' | 'bid' | 'hidden' | null) => void
+  onOffer: (r: TenderListRow, offerId: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const kind = worksKind(r.cpv_main)
   const value = money(r.value_amount, r.value_currency)
@@ -403,12 +419,19 @@ function TenderCard({ r, companyId, onMark }: { r: TenderListRow; companyId: str
               </a>
             </Button>
           )}
+          {r.offer && (
+            <Button size="sm" variant="outline" className="border-emerald-500/60" asChild>
+              <Link href={`/invoices/offers/${r.offer.id}`}>
+                <FileText className="mr-1.5 h-4 w-4" /> Twoja oferta {r.offer.number}
+              </Link>
+            </Button>
+          )}
           {r.kind === 'notice' && (
             <OfferInquiryButton
               companyId={companyId}
               size="sm"
               variant="secondary"
-              label="Przygotuj ofertę (AI)"
+              label={r.offer ? 'Nowy szkic (AI)' : 'Przygotuj ofertę (AI)'}
               title="Oferta na przetarg (AI)"
               description="Wpisałem dane przetargu i dołączyłem pliki, które dało się pobrać automatycznie. Dodaj SWZ, przedmiar i formularz ze strony postępowania (przycisk „Dokumenty (SWZ) i złożenie oferty”) – przeciągnij je tutaj. AI dobierze pozycje z Twojego cennika i policzy ilości. Powstanie szkic oferty do sprawdzenia."
               prefill={async () => {
@@ -419,7 +442,7 @@ function TenderCard({ r, companyId, onMark }: { r: TenderListRow; companyId: str
                 const note = res.skipped.length ? `Nie pobrałem: ${res.skipped.map(x => `${x.name} (${x.reason})`).join('; ')}.` : null
                 return { text: res.text, files: res.files, note }
               }}
-              onCreated={() => onMark(r, 'bid')}
+              onCreated={offerId => onOffer(r, offerId)}
             />
           )}
           <Button size="sm" variant="outline" asChild>
@@ -450,7 +473,7 @@ function TenderCard({ r, companyId, onMark }: { r: TenderListRow; companyId: str
           ))}
           <div className="ml-auto flex items-center gap-1">
             <Button size="sm" variant={r.mark === 'watch' ? 'secondary' : 'ghost'} title="Obserwuj" onClick={() => onMark(r, r.mark === 'watch' ? null : 'watch')}>
-              <Star className={`h-4 w-4 ${r.mark === 'watch' ? 'fill-amber-400 text-amber-500' : ''}`} />
+              <Star className={`h-4 w-4 ${r.mark === 'watch' || r.mark === 'bid' ? 'fill-amber-400 text-amber-500' : ''}`} />
               <span className="ml-1 hidden sm:inline">Obserwuj</span>
             </Button>
             <Button size="sm" variant={r.mark === 'bid' ? 'secondary' : 'ghost'} title="Składamy ofertę" onClick={() => onMark(r, r.mark === 'bid' ? null : 'bid')}>

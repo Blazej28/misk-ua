@@ -20,8 +20,10 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const db = createServiceRoleClient()
 
-  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status').eq('company_id', companyId!)
-  const marks = new Map(((markRows ?? []) as { tender_id: string; status: 'watch' | 'bid' | 'hidden' }[]).map(m => [m.tender_id, m.status]))
+  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status, offer_id').eq('company_id', companyId!)
+  const markList = (markRows ?? []) as { tender_id: string; status: 'watch' | 'bid' | 'hidden'; offer_id: string | null }[]
+  const marks = new Map(markList.map(m => [m.tender_id, m.status]))
+  const offerOf = new Map(markList.filter(m => m.offer_id).map(m => [m.tender_id, m.offer_id as string]))
   const tab = sp.get('tab') === 'watch' ? 'watch' : sp.get('tab') === 'results' ? 'results' : 'active'
 
   let q = db.from('public_tenders').select(TENDER_LIST_COLUMNS, { count: 'exact' })
@@ -65,7 +67,17 @@ export async function GET(request: NextRequest) {
   const page = Math.max(0, Math.floor(Number(sp.get('page')) || 0))
   const { data, error, count } = await q.range(page * PAGE, page * PAGE + PAGE - 1)
   if (error) return dbError(error.message)
-  const rows = ((data ?? []) as unknown as TenderListRow[]).map(r => ({ ...r, mark: marks.get(r.id) ?? null }))
+  // Szkice ofert przygotowane z przetargu (link „Twoja oferta”)
+  const offerIds = [...new Set(((data ?? []) as unknown as TenderListRow[]).map(r => offerOf.get(r.id)).filter(Boolean) as string[])]
+  const offers = new Map<string, { id: string; number: string; status: string }>()
+  if (offerIds.length) {
+    const { data: o } = await db.from('sales_offers').select('id, number, status').eq('company_id', companyId!).in('id', offerIds)
+    for (const x of (o ?? []) as { id: string; number: string; status: string }[]) offers.set(x.id, x)
+  }
+  const rows = ((data ?? []) as unknown as TenderListRow[]).map(r => {
+    const oid = offerOf.get(r.id)
+    return { ...r, mark: marks.get(r.id) ?? null, offer: oid ? (offers.get(oid) ?? null) : null }
+  })
   return NextResponse.json({ rows, total: count ?? rows.length, page, pageSize: PAGE, ...(await syncInfo(db)) })
 }
 
