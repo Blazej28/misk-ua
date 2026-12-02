@@ -185,7 +185,7 @@ export function AppSidebar() {
                         <CollapsibleTrigger asChild>
                           <SidebarMenuButton
                             className="nav-item nav-group"
-                            data-has-active={hasActive && !isOpen ? 'true' : undefined}
+                            data-has-active={hasActive || isOpen ? 'true' : undefined}
                           >
                             <group.icon className="h-4 w-4" />
                             <span className="flex-1 truncate">{group.title}</span>
@@ -257,7 +257,7 @@ export function AppSidebar() {
                         <CollapsibleTrigger asChild>
                           <SidebarMenuButton
                             className="nav-item nav-group"
-                            data-has-active={hasActive && !isOpen ? 'true' : undefined}
+                            data-has-active={hasActive || isOpen ? 'true' : undefined}
                           >
                             <group.icon className="h-4 w-4" />
                             <span className="flex-1 truncate">{group.title}</span>

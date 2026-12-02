@@ -303,9 +303,14 @@
   box-shadow: 0 0 12px oklch(0.70 0.14 166 / 0.7);
 }
 
-/* Rozwijane grupy w menu klienta */
+/* Rozwijane grupy w menu klienta i księgowej: nagłówek świeci się, gdy grupa jest rozwinięta
+   albo otwarta jest jedna z jej podstron (biały tekst, zielona ikona, lekkie tło). */
 .dashboard-sidebar .nav-group[data-has-active='true'] {
   color: oklch(1 0 0);
+  background: oklch(1 0 0 / 0.07);
+}
+.dashboard-sidebar .nav-group[data-has-active='true']:hover {
+  background: oklch(1 0 0 / 0.1);
 }
 .dashboard-sidebar .nav-group[data-has-active='true'] > svg:first-child {
   opacity: 1;
