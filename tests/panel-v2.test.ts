@@ -60,3 +60,14 @@ describe('Panel księgowej 2.0', () => {
     expect(hrefScore('/', '/companies', '')).toBe(-1)
   })
 })
+
+describe('Panel 2.0 – firma na KPiR', () => {
+  it('KPiR w Podatkach, rozliczenie jako PIT (KPiR)', async () => {
+    const { buildPanelV2 } = await import('@/components/nav/panel-v2')
+    const v2 = buildPanelV2({ known: true, kpir: true, ryczalt: false, pelna: false, cit: false, pit: true })
+    const pod = v2.main.find(s => s.id === 'podatki')!
+    expect(pod.items[0].title).toBe('PIT (KPiR) i VAT za miesiąc')
+    expect(pod.items.some(i => i.href === '/ksiegi' && i.title === 'KPiR i zaliczki PIT')).toBe(true)
+    expect(v2.main.find(s => s.id === 'sprzedaz')!.items.some(i => i.href === '/ksiegi')).toBe(false)
+  })
+})

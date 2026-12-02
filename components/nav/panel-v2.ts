@@ -74,7 +74,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     {
       id: 'podatki', title: 'Podatki', short: 'Podatki', icon: Calculator,
       items: [
-        { title: scope.known && scope.cit ? 'CIT i VAT za miesiąc' : scope.known && scope.ryczalt ? 'Ryczałt i VAT za miesiąc' : 'Podatek i VAT za miesiąc', icon: Calculator, href: '/rozliczenie' },
+        { title: scope.known && scope.cit ? 'CIT i VAT za miesiąc' : scope.known && scope.ryczalt ? 'Ryczałt i VAT za miesiąc' : scope.known && scope.kpir ? 'PIT (KPiR) i VAT za miesiąc' : 'Podatek i VAT za miesiąc', icon: Calculator, href: '/rozliczenie' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
         ...(!ewidencjaInSales ? [{ title: kpirTitle, icon: BookOpen, href: '/ksiegi' }] : []),
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
