@@ -75,7 +75,7 @@ export interface InvoiceInput {
   split_payment?: boolean
   /** Link „Zapłać” i kod QR do przelewu na fakturze */
   payment_link?: boolean
-  /** 'pl' albo 'pl-de' (faktura dwujęzyczna polsko-niemiecka) */
+  /** 'pl' albo dwujęzyczna: 'pl-de', 'pl-en', 'pl-cs' */
   doc_language?: string | null
   reverse_charge?: boolean
   cash_method?: boolean

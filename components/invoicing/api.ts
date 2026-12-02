@@ -175,7 +175,7 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   share_token?: string | null
   /** Pełny adres strony płatności (podgląd publiczny i protokolanta) */
   payment_url?: string | null
-  /** 'pl' albo 'pl-de' (faktura dwujęzyczna) */
+  /** 'pl' albo dwujęzyczna: 'pl-de', 'pl-en', 'pl-cs' */
   doc_language?: string | null
   reverse_charge: boolean
   cash_method: boolean

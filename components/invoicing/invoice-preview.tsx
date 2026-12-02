@@ -6,20 +6,20 @@ import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
-import { amountInWordsDe, biLabel, labelDe, secondLanguage } from '@/lib/invoicing/bilingual'
+import { amountInWordsIn, biLabel, labelIn, secondLanguage, type SecondLanguage } from '@/lib/invoicing/bilingual'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 import { zbpQrPayload } from '@/lib/invoicing/payment-link'
 
-type Lang = 'de' | null
+type Lang = SecondLanguage | null
 
 /** Nagłówek kolumny: polski, a pod nim (mniejszy) drugi język. */
 function Th({ pl, lang, className }: { pl: string; lang: Lang; className: string }) {
-  const de = lang ? labelDe(pl) : null
+  const second = labelIn(pl, lang)
   return (
     <th className={className}>
       {pl}
-      {de && <span className="block text-[9px] font-normal italic">{de}</span>}
+      {second && <span className="block text-[9px] font-normal italic">{second}</span>}
     </th>
   )
 }
@@ -52,7 +52,7 @@ function ItemsTable({ items, currency, title, lang }: { items: SalesInvoiceItem[
             <Th lang={lang} pl="VAT" className="py-1.5 pr-2 text-right align-top" />
             <th className="py-1.5 text-right align-top">
               Brutto ({currency})
-              {lang && <span className="block text-[9px] font-normal italic">{labelDe('Brutto')}</span>}
+              {labelIn('Brutto', lang) && <span className="block text-[9px] font-normal italic">{labelIn('Brutto', lang)}</span>}
             </th>
           </tr>
         </thead>
@@ -115,7 +115,7 @@ function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="Kod QR do zapłaty" width={116} height={116} className="shrink-0" />}
       <div className="min-w-0 space-y-1">
-        <p className="text-sm font-bold">{lang ? `Zapłać szybko / ${labelDe('Zapłać szybko')}` : 'Zapłać szybko'}</p>
+        <p className="text-sm font-bold">{biLabel('Zapłać szybko', lang)}</p>
         <p className="text-neutral-700">
           {bankQr
             ? 'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:'
@@ -214,7 +214,7 @@ export function InvoicePreview({
           {seller.bdo && <p>{L('Nr BDO')}: {seller.bdo}</p>}
           {seller.eori && <p>{L('Nr EORI')}: {seller.eori}</p>}
           {seller.email && <p>{seller.email}</p>}
-          {seller.phone && <p>{lang ? 'tel. / Tel.' : 'tel.'} {seller.phone}</p>}
+          {seller.phone && <p>{lang ? `tel. / ${labelIn('tel', lang) ?? 'tel.'}` : 'tel.'} {seller.phone}</p>}
         </div>
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">{L('Nabywca')}</p>
@@ -361,7 +361,7 @@ export function InvoicePreview({
             {formatMoney(Math.abs(inv.payment_status === 'paid' || isKor ? gross : due), inv.currency)}
           </p>
           <p className="text-neutral-600">Słownie: {amountInWords(Math.abs(gross), inv.currency)}</p>
-          {lang && <p className="text-neutral-600">{labelDe('Słownie')}: {amountInWordsDe(Math.abs(gross), inv.currency)}</p>}
+          {lang && <p className="text-neutral-600">{labelIn('Słownie', lang)}: {amountInWordsIn(Math.abs(gross), inv.currency, lang)}</p>}
         </div>
       </div>
 
@@ -374,7 +374,7 @@ export function InvoicePreview({
           <KsefQr url={inv.ksef_qr_url} ksefNumber={inv.ksef_number} />
           <p>
             Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.
-            {lang && <span className="block italic">{labelDe('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.')}</span>}
+            {lang && <span className="block italic">{labelIn('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}</span>}
           </p>
         </div>
       )}

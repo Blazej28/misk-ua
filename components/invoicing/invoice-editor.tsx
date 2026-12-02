@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { INVOICE_LANGUAGES, cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
 import { ProjectSelect } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -105,7 +106,7 @@ type Form = {
   correction_reason: string
   /** Seria numeracji (wzór); pusty = główna */
   number_pattern: string
-  /** Język faktury: 'pl' albo dwujęzyczna 'pl-de' */
+  /** Język faktury: 'pl' albo dwujęzyczna 'pl-de' / 'pl-en' / 'pl-cs' */
   doc_language: string
 }
 
@@ -342,7 +343,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
 
         const fromInvoice = (inv: SalesInvoice): Partial<Form> => ({
           number_pattern: s((inv as { number_pattern?: string | null }).number_pattern),
-          doc_language: inv.doc_language === 'pl-de' ? 'pl-de' : 'pl',
+          doc_language: cleanInvoiceLanguage(inv.doc_language),
           sale_date: s(inv.sale_date),
           place_of_issue: s(inv.place_of_issue),
           contract_number: s(inv.contract_number),
@@ -525,7 +526,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
             calc_from: fromAdvanceId || offerNote ? p.calc_from : st.settings.default_calc_from,
             notes: fromAdvanceId ? p.notes : [st.settings.default_notes ?? '', offerNote].filter(Boolean).join('\n'),
-            doc_language: fromAdvanceId ? p.doc_language : st.settings.invoice_language === 'pl-de' ? 'pl-de' : 'pl',
+            doc_language: fromAdvanceId ? p.doc_language : cleanInvoiceLanguage(st.settings.invoice_language),
             bank_account_id: fromAdvanceId && p.bank_account_id ? p.bank_account_id : def?.id ?? '',
           }))
         }
@@ -1058,10 +1059,24 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Checkbox checked={f.self_billing} onCheckedChange={v => set('self_billing', !!v)} />
               Samofakturowanie (fakturę wystawia nabywca)
             </label>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <Checkbox checked={f.doc_language === 'pl-de'} onCheckedChange={v => set('doc_language', v ? 'pl-de' : 'pl')} />
-              Faktura dwujęzyczna: polski i niemiecki (etykiety pól w obu językach, np. „Sprzedawca / Verkäufer”)
-            </label>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Język faktury</Label>
+              <Select value={cleanInvoiceLanguage(f.doc_language)} onValueChange={v => set('doc_language', v)}>
+                <SelectTrigger className="max-w-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {INVOICE_LANGUAGES.map(l => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Faktura dwujęzyczna ma etykiety pól po polsku i w drugim języku (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”).
+              </p>
+            </div>
             {items.some(i => i.vat_rate === 'marza') && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Procedura marży</Label>
