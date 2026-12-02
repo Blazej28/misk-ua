@@ -5,6 +5,7 @@
  *  - tryb „even”: godziny rozłożone równo na wszystkie dostępne dni robocze (co 15 minut).
  *  - tryb „random”: nieregularnie, losowo od 2 do 10 h dziennie (pełne godziny), suma zgodna z limitem;
  *    losowanie jest powtarzalne (ziarno: osoba + miesiąc), więc ponowny wydruk daje ten sam układ.
+ *  - tryb „exact”: godziny dzień po dniu z wgranej listy obecności (zdjęcie / PDF); dni bez godzin są wolne.
  * Weekendy, święta, urlopy/dni wolne i dni poza okresem umowy ustawiają się same.
  */
 import { WEEKDAYS_PL, daysInMonth, iso, parsePeriod, polishHolidays, weekday } from './calendar'
@@ -31,7 +32,7 @@ export interface DayRow {
 export interface ScheduleInput {
   period: string
   hours: number
-  mode?: 'full' | 'even' | 'random'
+  mode?: 'full' | 'even' | 'random' | 'exact'
   /** Ziarno losowania dla trybu „random” – ta sama osoba i miesiąc dają zawsze ten sam układ. */
   seed?: string
   minDaily?: number
@@ -40,6 +41,8 @@ export interface ScheduleInput {
   absences?: Absence[]
   contractStart?: string | null
   contractEnd?: string | null
+  /** Tryb „exact”: dokładne godziny dzień po dniu (dzień miesiąca → godziny i ewentualnie od–do). */
+  exactDays?: { day: number; hours: number; from?: string | null; to?: string | null }[]
 }
 
 export interface ScheduleResult {
@@ -127,6 +130,8 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
     days.push(row)
   }
 
+  if (input.mode === 'exact') return exactSchedule(days, available, input.exactDays ?? [], start)
+
   const cap = maxDaily * 4
   const quarters = new Array<number>(available.length).fill(0)
   if (input.mode === 'random' && available.length > 0) {
@@ -165,6 +170,52 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
     availableDays: available.length,
     capacity: available.length * maxDaily,
     missing: Math.max(0, (target - placed) / 4),
+  }
+}
+
+/**
+ * Lista „dzień po dniu” z wgranego dokumentu: godziny trafiają dokładnie w te dni, które są na liście
+ * (także w sobotę, gdy ktoś wtedy pracował). Dni poza okresem umowy zostają puste.
+ */
+function exactSchedule(
+  days: DayRow[],
+  available: number[],
+  exact: NonNullable<ScheduleInput['exactDays']>,
+  start: number,
+): ScheduleResult {
+  const byDay = new Map<number, (typeof exact)[number]>()
+  for (const e of exact) if ((Number(e.hours) || 0) > 0) byDay.set(Number(e.day), e)
+  let placed = 0
+  let missing = 0
+  for (const row of days) {
+    const e = byDay.get(row.day)
+    if (!e) continue
+    const q = Math.round(Math.min(24, Number(e.hours)) * 4)
+    if (row.kind === 'outside_contract') {
+      missing += q
+      continue
+    }
+    row.kind = 'work'
+    row.label = 'Praca'
+    row.hours = q / 4
+    const valid = (t?: string | null) => !!t && /^\d{1,2}:\d{2}$/.test(t)
+    row.from = valid(e.from) ? hhmm(toMinutes(e.from!)) : hhmm(start)
+    row.to = valid(e.to) ? hhmm(toMinutes(e.to!)) : hhmm(toMinutes(row.from) + q * 15)
+    placed += q
+  }
+  for (const idx of available) {
+    const row = days[idx]
+    if (row.kind === 'work' && row.hours === 0) {
+      row.kind = 'off_schedule'
+      row.label = 'Dzień wolny'
+    }
+  }
+  return {
+    days,
+    total: placed / 4,
+    availableDays: available.length,
+    capacity: days.length * 24,
+    missing: missing / 4,
   }
 }
 

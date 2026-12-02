@@ -7,7 +7,12 @@ export const RANDOM_MIN_DAILY = 2
 export const RANDOM_MAX_DAILY = 10
 
 /** Limit dzienny wiersza: w układzie losowym 10 h, w pozostałych to, co zapisano (domyślnie 8 h). */
-export const dailyLimit = (r: Pick<MonthRow, 'mode' | 'max_daily'>) => (r.mode === 'random' ? RANDOM_MAX_DAILY : r.max_daily)
+export const dailyLimit = (r: Pick<MonthRow, 'mode' | 'max_daily' | 'days'>) =>
+  r.mode === 'random'
+    ? RANDOM_MAX_DAILY
+    : r.mode === 'exact'
+      ? Math.max(r.max_daily, Math.ceil(Math.max(0, ...(r.days ?? []).map(d => Number(d.hours) || 0))))
+      : r.max_daily
 
 /** Lista obecności i rachunek jednej osoby za miesiąc (wspólne dla ekranu i wydruku). */
 export function computeRow(period: string, r: MonthRow, w: Worker, payDate: string) {
@@ -27,6 +32,7 @@ export function computeRow(period: string, r: MonthRow, w: Worker, payDate: stri
     absences: parseAbsences(r.absences),
     contractStart: w.contract_start,
     contractEnd: w.contract_end,
+    exactDays: r.mode === 'exact' ? (r.days ?? []) : undefined,
   })
   const bill = computeBill({
     hours: schedule.total,

@@ -24,6 +24,7 @@ import {
   Stethoscope,
   CalendarRange,
   Trash2,
+  Camera,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -69,7 +70,7 @@ import {
   isUnder26,
   MIN_HOURLY_RATE_2026,
 } from "@/lib/hr/attendance/bill";
-import type { MonthRow } from "@/lib/hr/attendance/rows";
+import { exactTotal, type MonthRow } from "@/lib/hr/attendance/rows";
 import { computeRow } from "@/lib/hr/attendance/compute";
 import { WorkerDocuments } from "@/components/hr/worker-documents";
 import { endingContracts } from "@/lib/hr/attendance/contracts";
@@ -132,6 +133,10 @@ export default function AttendancePage() {
   const [text, setText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [unmatched, setUnmatched] = useState<string[]>([]);
+  const [mismatched, setMismatched] = useState<string[]>([]);
+  const [reading, setReading] = useState(false);
+  const [openDays, setOpenDays] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState<Partial<Worker> | null>(null);
@@ -318,6 +323,76 @@ export default function AttendancePage() {
     }
   };
 
+  /** Zdjęcie / PDF listy obecności → AI czyta dni i godziny → wiersze „dzień po dniu” do sprawdzenia. */
+  const readFile = async (file: File) => {
+    if (!companyId) return;
+    setReading(true);
+    try {
+      const upload = file.type.startsWith("image/")
+        ? await shrinkImage(file)
+        : file;
+      if (upload.size > 4 * 1024 * 1024)
+        throw new Error("Plik może mieć najwyżej 4 MB");
+      const fd = new FormData();
+      fd.append("company_id", companyId);
+      fd.append("period", period);
+      fd.append("file", upload, file.name);
+      const res = await fetch("/api/hr/attendance/parse-file", {
+        method: "POST",
+        body: fd,
+      });
+      const r = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        rows?: MonthRow[];
+        unmatched?: string[];
+        mismatched?: string[];
+        docPeriod?: string | null;
+      };
+      if (!res.ok) throw new Error(r.error || `Błąd ${res.status}`);
+      const got = r.rows ?? [];
+      setRows((prev) => {
+        const map = new Map(prev.map((x) => [x.worker_id, x]));
+        for (const x of got)
+          map.set(x.worker_id, {
+            ...(map.get(x.worker_id) ?? x),
+            ...x,
+            absences: "",
+          });
+        return [...map.values()];
+      });
+      setUnmatched(r.unmatched ?? []);
+      setMismatched(r.mismatched ?? []);
+      setDirty(true);
+      if (got.length === 1) setOpenDays(got[0].worker_id);
+      if (r.docPeriod && r.docPeriod !== period)
+        toast.warning(
+          `Na liście jest miesiąc ${periodLabel(r.docPeriod)}, a wybrany jest ${periodLabel(period)}. Sprawdź miesiąc.`,
+        );
+      toast.success(
+        got.length
+          ? `AI odczytała godzin z listy: ${got.length} ${got.length === 1 ? "osoba" : "os."}. Sprawdź dni przed wydrukiem.`
+          : "Nie znalazłam na liście osób z kartoteki",
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setReading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const setDayHours = (r: MonthRow, day: number, value: string) => {
+    const hours = Math.max(0, Math.min(24, Number(value.replace(",", ".")) || 0));
+    const days = (r.days ?? []).filter((d) => d.day !== day);
+    if (hours > 0) {
+      const old = r.days?.find((d) => d.day === day);
+      // zmieniona liczba godzin: godzina końca liczy się od nowa
+      days.push({ day, hours, from: old?.from ?? null, to: old && old.hours === hours ? old.to : null });
+    }
+    days.sort((a, b) => a.day - b.day);
+    update(r.worker_id, { days, hours: exactTotal(days) });
+  };
+
   const save = async () => {
     if (!companyId) return false;
     setSaving(true);
@@ -356,7 +431,8 @@ export default function AttendancePage() {
   const medical = medicalAlerts(workers);
   const legal = legalOn ? legalAlerts(workers, todayPl()) : [];
   const warnings = sortedRows.filter(
-    (r) => (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0,
+    (r) =>
+      r.mode !== "exact" && (calc.get(r.worker_id)?.schedule.missing ?? 0) > 0,
   );
   const workDays = workingDaysInMonth(period);
 
@@ -472,14 +548,16 @@ export default function AttendancePage() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-lg">
-                    <Sparkles className="h-5 w-5 text-primary" /> Wpisz lub
-                    podyktuj
+                    <Sparkles className="h-5 w-5 text-primary" /> Wpisz,
+                    podyktuj albo wgraj listę
                   </CardTitle>
                   <CardDescription>
                     Np. „Herus 80, Popov 48 od 15-go po 4 godziny, Linova 160
                     urlop 5–9, reszta 160”. Weekendy, święta ({workDays} dni
                     roboczych w tym miesiącu), urlopy i dni wolne ustawią się
-                    same.
+                    same. Masz listę obecności z godzinami? Wgraj zdjęcie albo
+                    PDF – AI przepisze dni i godziny, a rachunek policzy się
+                    wg stawki z umowy.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -514,6 +592,28 @@ export default function AttendancePage() {
                       )}
                       Odczytaj przez AI
                     </Button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void readFile(f);
+                      }}
+                    />
+                    <Button
+                      variant="outline"
+                      onClick={() => fileRef.current?.click()}
+                      disabled={reading || workers.length === 0}
+                    >
+                      {reading ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Camera className="mr-2 h-4 w-4" />
+                      )}
+                      {reading ? "Czytam listę…" : "Wgraj listę obecności (zdjęcie/PDF)"}
+                    </Button>
                     <Button
                       variant="outline"
                       onClick={addAllActive}
@@ -533,6 +633,13 @@ export default function AttendancePage() {
                     <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
                       Nie znalazłem w kartotece: {unmatched.join("; ")}. Dodaj
                       te osoby w zakładce Kartoteka i odczytaj ponownie.
+                    </div>
+                  )}
+                  {mismatched.length > 0 && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                      Suma godzin na liście różni się od odczytanych dni:{" "}
+                      {mismatched.join("; ")}. Kliknij „Dni” przy osobie i
+                      popraw godziny.
                     </div>
                   )}
                 </CardContent>
@@ -637,7 +744,9 @@ export default function AttendancePage() {
                             <Label className="text-xs">Godziny</Label>
                             <Input
                               inputMode="decimal"
-                              value={String(r.hours)}
+                              value={String(r.mode === "exact" ? exactTotal(r.days) : r.hours)}
+                              readOnly={r.mode === "exact"}
+                              title={r.mode === "exact" ? "Suma dni z listy – zmień godziny w „Dni”" : undefined}
                               onChange={(e) =>
                                 update(r.worker_id, {
                                   hours:
@@ -670,9 +779,29 @@ export default function AttendancePage() {
                                 <SelectItem value="even">
                                   Równo na wszystkie dni
                                 </SelectItem>
+                                {(r.days?.length ?? 0) > 0 && (
+                                  <SelectItem value="exact">
+                                    Dzień po dniu z listy
+                                  </SelectItem>
+                                )}
                               </SelectContent>
                             </Select>
                           </div>
+                          {r.mode === "exact" ? (
+                          <div className="space-y-1">
+                            <Label className="text-xs">Dni z listy obecności</Label>
+                            <Button
+                              variant="outline"
+                              className="w-full justify-start"
+                              onClick={() =>
+                                setOpenDays((o) => (o === r.worker_id ? null : r.worker_id))
+                              }
+                            >
+                              <CalendarRange className="mr-2 h-4 w-4" />
+                              Dni ({r.days?.length ?? 0}) – sprawdź i popraw
+                            </Button>
+                          </div>
+                          ) : (
                           <div className="space-y-1">
                             <Label className="text-xs">
                               Urlop / wolne (dni miesiąca)
@@ -687,6 +816,7 @@ export default function AttendancePage() {
                               }
                             />
                           </div>
+                          )}
                           <div className="space-y-1">
                             <Label className="text-xs">Od godz.</Label>
                             <Input
@@ -718,8 +848,9 @@ export default function AttendancePage() {
                             {c.schedule.missing > 0 && (
                               <div className="flex items-center gap-1 text-amber-600">
                                 <AlertTriangle className="h-3.5 w-3.5" />{" "}
-                                brakuje miejsca na{" "}
-                                {fmtHours(c.schedule.missing)} h
+                                {r.mode === "exact"
+                                  ? `${fmtHours(c.schedule.missing)} h poza okresem umowy (nie liczone)`
+                                  : `brakuje miejsca na ${fmtHours(c.schedule.missing)} h`}
                               </div>
                             )}
                           </div>
@@ -736,6 +867,41 @@ export default function AttendancePage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          {r.mode === "exact" && openDays === r.worker_id && (
+                            <div className="col-span-full space-y-2 rounded-md bg-muted/40 p-3">
+                              <p className="text-xs text-muted-foreground">
+                                Godziny odczytane z listy. Popraw liczby, które
+                                się nie zgadzają (puste lub 0 = dzień bez
+                                pracy). Stawka z umowy:{" "}
+                                {fmtMoney(Number(w.hourly_rate))} zł/h.
+                              </p>
+                              <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-[repeat(16,minmax(0,1fr))]">
+                                {c.schedule.days.map((d) => {
+                                  const v = r.days?.find((x) => x.day === d.day);
+                                  const off = d.kind === "weekend" || d.kind === "holiday";
+                                  return (
+                                    <label
+                                      key={d.day}
+                                      className={`flex flex-col gap-0.5 text-[11px] ${off ? "text-rose-600" : "text-muted-foreground"}`}
+                                    >
+                                      {d.day} {d.weekday.slice(0, 2)}
+                                      <Input
+                                        inputMode="decimal"
+                                        className="h-8 px-1 text-center"
+                                        disabled={d.kind === "outside_contract"}
+                                        defaultValue={v ? String(v.hours) : ""}
+                                        key={`${d.day}-${v?.hours ?? 0}`}
+                                        onBlur={(e) => {
+                                          if (e.target.value !== (v ? String(v.hours) : ""))
+                                            setDayHours(r, d.day, e.target.value);
+                                        }}
+                                      />
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })
@@ -1308,4 +1474,23 @@ function Dictation({ onText }: { onText: (t: string) => void }) {
       {on ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
     </Button>
   );
+}
+
+/** Zmniejsza zdjęcie z telefonu (do 2000 px, JPEG), żeby zmieściło się w limicie wysyłki i szybciej się czytało. */
+async function shrinkImage(file: File): Promise<Blob> {
+  if (file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((res) =>
+      canvas.toBlob(res, "image/jpeg", 0.85),
+    );
+    return blob ?? file;
+  } catch {
+    return file;
+  }
 }
