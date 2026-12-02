@@ -21,6 +21,14 @@ export const dynamic = 'force-dynamic'
  */
 const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at', 'due_date'])
 
+/** Rozstrzygnięcie remisów, żeby kolejność nie zmieniała się przy każdym wejściu (i stronicowanie nie gubiło faktur). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withTiebreak(q: any, sortBy: string, ascending: boolean) {
+  if (sortBy !== 'issue_date') q = q.order('issue_date', { ascending, nullsFirst: false })
+  if (sortBy !== 'invoice_number') q = q.order('invoice_number', { ascending, nullsFirst: false })
+  return q.order('id', { ascending })
+}
+
 export async function GET(request: NextRequest) {
   const user = await getRequestUser()
   if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
@@ -115,8 +123,11 @@ export async function GET(request: NextRequest) {
           .order('seller_name', { ascending: true, nullsFirst: false })
           .order('due_date', { ascending: true, nullsFirst: false })
           .order('issue_date', { ascending: true })
+          .order('invoice_number', { ascending: true })
+          .order('id', { ascending: true })
           .limit(1000)
-      : listQuery.order(sortBy, { ascending, nullsFirst: false }).range(from, from + pageSize - 1),
+      : // Stała kolejność: przy tej samej dacie (kwocie…) rozstrzyga numer faktury, potem id
+        withTiebreak(listQuery.order(sortBy, { ascending, nullsFirst: false }), sortBy, ascending).range(from, from + pageSize - 1),
     applyFilters(supabase.from('ksef_imported_invoices').select('subject_type, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, payment_status, paid_amount')).limit(10000),
   ])
 

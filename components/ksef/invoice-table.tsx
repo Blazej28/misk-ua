@@ -25,13 +25,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
 import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import { InvoiceLinesSplit } from './invoice-lines-split'
+
+/** Klucz localStorage: faktury „KILKA” z rozwiniętą listą pozycji */
+const EXPANDED_KEY = 'tsk:invoice-lines-open'
 
 /** Dzisiejsza data lokalnie (YYYY-MM-DD). */
 const localToday = () => {
@@ -176,15 +179,26 @@ export function InvoiceTable({
   // „Zapłać”: faktury zakupu (dane do przelewu; później zlecenie przelewu z banku)
   const canPay = fixedSubjectType === 'Subject2' && !!onTogglePaid
   const [payInvoice, setPayInvoice] = useState<KsefImportedInvoice | null>(null)
-  // Faktury „KILKA” z zwiniętą listą pozycji
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-  const toggleLines = (id: string) =>
-    setCollapsed(prev => {
+  // Faktury „KILKA”: lista pozycji domyślnie zwinięta; rozwinięte zapamiętane w przeglądarce
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(EXPANDED_KEY)
+      if (raw) setExpanded(new Set(JSON.parse(raw) as string[]))
+    } catch {}
+  }, [])
+  const setLinesOpen = (id: string, value: boolean) =>
+    setExpanded(prev => {
+      if (prev.has(id) === value) return prev
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (value) next.add(id)
+      else next.delete(id)
+      try {
+        localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next].slice(-200)))
+      } catch {}
       return next
     })
+  const toggleLines = (id: string) => setLinesOpen(id, !expanded.has(id))
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -251,7 +265,7 @@ export function InvoiceTable({
 
   const renderRow = (invoice: KsefImportedInvoice) => {
     const split = canSplit && !!invoice.cost_split
-    const open = split && !collapsed.has(invoice.id)
+    const open = split && expanded.has(invoice.id)
     return (
     <Fragment key={invoice.id}>
     <TableRow
@@ -366,10 +380,11 @@ export function InvoiceTable({
               type="button"
               onClick={() => toggleLines(invoice.id)}
               className="flex h-8 w-[10rem] items-center gap-1 rounded-md border border-dashed px-2 text-left text-xs text-muted-foreground hover:bg-muted"
-              title={open ? 'Zwiń pozycje' : 'Pokaż pozycje'}
+              title={open ? 'Zwiń listę pozycji' : 'Rozwiń listę pozycji z projektami i kategoriami'}
+              aria-expanded={open}
             >
               {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
-              Kategorie wg pozycji
+              {open ? 'Zwiń pozycje' : 'Pokaż pozycje'}
             </button>
           ) : (
           <div className="relative">
@@ -403,7 +418,7 @@ export function InvoiceTable({
                 onChange={pid => onProjectChange!(invoice, pid)}
                 onCreate={name => onProjectCreate!(invoice, name)}
                 split={split}
-                onSplit={canSplit ? () => onSplit!(invoice) : undefined}
+                onSplit={canSplit ? () => { setLinesOpen(invoice.id, true); return onSplit!(invoice) } : undefined}
               />
             </div>
           )}
