@@ -199,8 +199,13 @@ export function ContractGenerator({
   const female = isFemale(w?.pesel)
   // gotowa umowa: szablon + oświadczenie ZUS (przy zleceniu) z wstawionymi danymi – to samo trafia do PDF
   const fullTemplate = useMemo(() => withStatement(text, kind, kind === 'civil_law' ? statement : null), [text, kind, statement])
-  const filledAuto = useMemo(() => fillTemplate(fullTemplate, values, female), [fullTemplate, values, female])
-  const finalText = filledEdit ?? filledAuto
+  // treść samej umowy (bez oświadczenia) – tę część można zmienić ręcznie w „Zmień treść tej umowy”
+  const contractText = useMemo(() => filledEdit ?? fillTemplate(text, values, female), [filledEdit, text, values, female])
+  // oświadczenie ZUS dokleja się zawsze na bieżąco, także po ręcznej zmianie treści umowy
+  const finalText = useMemo(
+    () => fillTemplate(withStatement(contractText, kind, kind === 'civil_law' ? statement : null), values, female),
+    [contractText, kind, statement, values, female],
+  )
   const missingData = useMemo(() => missingFields(fullTemplate, values), [fullTemplate, values])
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
@@ -359,7 +364,7 @@ export function ContractGenerator({
         {!hints ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Rodzaj umowy</Label>
@@ -587,7 +592,7 @@ export function ContractGenerator({
               )}
               {filledEdit !== null && (
                 <p className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Treść tej umowy zmieniona ręcznie – zmiany w polach powyżej już się do niej nie wstawiają.
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Treść tej umowy zmieniona ręcznie – zmiany w polach powyżej już się do niej nie wstawiają (oświadczenie zleceniobiorcy zmienia się dalej).
                   <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setFilledEdit(null)}>
                     <RotateCcw className="mr-1 h-3.5 w-3.5" /> Wstaw dane od nowa
                   </Button>
@@ -600,12 +605,12 @@ export function ContractGenerator({
                     aria-label="Treść tej umowy"
                     rows={18}
                     className="font-mono text-xs leading-relaxed"
-                    value={finalText}
+                    value={contractText}
                     onChange={e => setFilledEdit(e.target.value)}
                     spellCheck
                   />
                   <p className="text-xs text-muted-foreground">
-                    Zmiana dotyczy tylko tej umowy. Miejsca „……” to brakujące dane. Żeby zmienić wzór na kolejne umowy, przejdź do „Szablon (pola {'{{…}}'})”.
+                    Zmiana dotyczy tylko tej umowy. Miejsca „……” to brakujące dane.{kind === 'civil_law' && statement.mode !== 'none' ? ' Oświadczenie zleceniobiorcy zmieniasz w ramce „Oświadczenie zleceniobiorcy (ZUS)” – w podglądzie jest za umową.' : ''} Żeby zmienić wzór na kolejne umowy, przejdź do „Szablon (pola {'{{…}}'})”.
                   </p>
                 </>
               )}
@@ -760,9 +765,9 @@ function ContractPreview({ text }: { text: string }) {
             )
           case 'signatures':
             return (
-              <div key={i} className="mt-8 mb-2 flex justify-between gap-6 text-[10px] text-neutral-500">
-                <div className="w-48 border-t border-neutral-700 pt-1 text-center">{b.left}</div>
-                {b.right !== undefined && <div className="w-48 border-t border-neutral-700 pt-1 text-center">{b.right}</div>}
+              <div key={i} className="mt-8 mb-2 flex justify-between gap-4 text-[10px] text-neutral-500">
+                <div className="w-48 min-w-0 max-w-[45%] border-t border-neutral-700 pt-1 text-center">{b.left}</div>
+                {b.right !== undefined && <div className="w-48 min-w-0 max-w-[45%] border-t border-neutral-700 pt-1 text-center">{b.right}</div>}
               </div>
             )
         }

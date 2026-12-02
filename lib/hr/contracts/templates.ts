@@ -399,8 +399,8 @@ export interface ZusStatement {
 
 export const STATEMENT_MODE_LABELS: Record<StatementMode, string> = {
   new: 'Nowe oświadczenie (pełne)',
-  unchanged: 'Bez zmian – poprzednie oświadczenie pozostaje w mocy',
-  none: 'Nie dołączaj oświadczenia',
+  unchanged: 'Bez zmian (poprzednie w mocy)',
+  none: 'Bez oświadczenia',
 }
 export const BUSINESS_BASE_LABELS: Record<BusinessBase, string> = {
   full: 'od pełnej podstawy (co najmniej 60% prognozowanego przeciętnego wynagrodzenia)',

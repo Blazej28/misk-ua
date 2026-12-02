@@ -44,23 +44,23 @@ export function initialStatement(w: Worker | undefined): ZusStatement {
 }
 
 function YN({ label, value, onChange }: { label: string; value: YesNo | undefined; onChange: (v: YesNo) => void }) {
-  const btn = (v: 'yes' | 'no', t: string) => (
+  const btn = (v: YesNo, t: string) => (
     <button
       type="button"
-      aria-pressed={value === v}
-      onClick={() => onChange(value === v ? null : v)}
-      className={`rounded-md border px-2.5 py-1 text-xs ${value === v ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+      aria-pressed={(value ?? null) === v}
+      onClick={() => onChange(v)}
+      className={`rounded-md border px-2.5 py-1 text-xs ${(value ?? null) === v ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
     >
       {t}
     </button>
   )
   return (
-    <div className="flex items-start justify-between gap-3 py-1">
-      <span className="text-sm">{label}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
+      <span className="min-w-0 text-sm">{label}</span>
       <div className="flex shrink-0 items-center gap-1" role="group" aria-label={label}>
         {btn('yes', 'Tak')}
         {btn('no', 'Nie')}
-        {!value && <span className="w-16 text-[11px] leading-tight text-muted-foreground">do skreślenia ręcznie</span>}
+        {btn(null, 'Ręcznie')}
       </div>
     </div>
   )
@@ -69,13 +69,13 @@ function YN({ label, value, onChange }: { label: string; value: YesNo | undefine
 function Choice<K extends string>({ label, value, labels, onChange }: { label: string; value: K | null | undefined; labels: Record<K, string>; onChange: (v: K | null) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-      <span className="text-sm">{label}</span>
+      <span className="min-w-0 text-sm">{label}</span>
       <Select value={value ?? 'blank'} onValueChange={v => onChange(v === 'blank' ? null : (v as K))}>
-        <SelectTrigger className="h-8 w-full text-xs sm:w-72" aria-label={label}>
+        <SelectTrigger className="h-8 w-full min-w-0 text-xs sm:w-72 [&>span]:truncate" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="blank">Do skreślenia ręcznie</SelectItem>
+          <SelectItem value="blank">Ręcznie (do skreślenia na wydruku)</SelectItem>
           {(Object.keys(labels) as K[]).map(k => (
             <SelectItem key={k} value={k}>
               {labels[k]}
@@ -94,9 +94,9 @@ export function ZusStatementFields({ value, onChange }: { value: ZusStatement; o
     <div className="space-y-2 rounded-lg border p-3">
       <div className="space-y-1.5">
         <Label className="text-base">Oświadczenie zleceniobiorcy (ZUS)</Label>
-        <p className="text-xs text-muted-foreground">Drukuje się na osobnej stronie za umową. Odpowiedzi bez zaznaczenia drukują się jako „TAK / NIE” do skreślenia przez zleceniobiorcę.</p>
+        <p className="text-xs text-muted-foreground">Drukuje się na osobnej stronie za umową. Zaznacz „Tak” albo „Nie”. „Ręcznie” drukuje „TAK / NIE” do skreślenia przez zleceniobiorcę przy podpisie.</p>
         <Select value={value.mode} onValueChange={v => set('mode')(v as StatementMode)}>
-          <SelectTrigger aria-label="Oświadczenie zleceniobiorcy">
+          <SelectTrigger className="w-full min-w-0 sm:w-auto [&>span]:truncate" aria-label="Oświadczenie zleceniobiorcy">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
