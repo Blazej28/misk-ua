@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
+import { checkContractPeriod } from '@/lib/hr/contract-period'
 import { WORKER_COLUMNS, birthDateFromPesel, workerSchema } from '@/lib/hr/attendance/server'
 
 export const dynamic = 'force-dynamic'
@@ -29,6 +30,8 @@ export async function POST(request: NextRequest) {
   const parsed = workerSchema.safeParse(body)
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
   const w = parsed.data
+  const period = checkContractPeriod(w)
+  if (period.error) return jsonError(400, period.error)
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from('attendance_workers')
@@ -68,6 +71,8 @@ export async function PATCH(request: NextRequest) {
   const parsed = workerSchema.safeParse(body)
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
   const w = parsed.data
+  const period = checkContractPeriod(w)
+  if (period.error) return jsonError(400, period.error)
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from('attendance_workers')

@@ -1,6 +1,7 @@
 "use client";
 import { PeselHint } from "@/components/hr/pesel-hint";
 import { birthDateAfterPeselChange } from "@/lib/hr/pesel";
+import { checkContractPeriod, plDate } from "@/lib/hr/contract-period";
 import { InfoTip } from '@/components/personal/info-tip'
 
 import { SiteHoursHints } from "@/components/site-workers/payroll-hints";
@@ -21,6 +22,7 @@ import {
   Save,
   Sparkles,
   Stethoscope,
+  CalendarRange,
   Trash2,
   UserPlus,
   Users,
@@ -1010,6 +1012,11 @@ function WorkerDialog({
   const set = (k: keyof Worker, v: unknown) => setW((x) => ({ ...x, [k]: v }));
   const legalOn = useModuleEnabled(companyId, "legalization");
   const type = w.contract_type ?? "civil_law";
+  const periodCheck = checkContractPeriod(w);
+  const period = {
+    start: (w.contract_start || w.contract_date || "").slice(0, 10),
+    end: (w.contract_end || "").slice(0, 10),
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -1099,7 +1106,7 @@ function WorkerDialog({
             </p>
           </div>
           {field("contract_number", "Numer umowy (np. UZ/2026/15)")}
-          {field("contract_end", "Umowa ważna do (puste = bezterminowo)", { type: "date" })}
+          <div className="hidden sm:block" />
           <div className="space-y-1">
             {field("pesel", "PESEL", {
               inputMode: "numeric",
@@ -1126,10 +1133,37 @@ function WorkerDialog({
           {field("father_name", "Imię ojca")}
           {field("mother_name", "Imię matki")}
           {field("position", "Stanowisko (na liście obecności)")}
-          {field("contract_date", "Data umowy", { type: "date" })}
-          {field("contract_start", "Początek pracy (gdy inny niż data umowy)", {
-            type: "date",
-          })}
+          <div className="space-y-3 rounded-lg border p-3 sm:col-span-2">
+            <div className="flex items-center gap-2 font-medium">
+              <CalendarRange className="h-4 w-4" /> Okres umowy
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {field("contract_date", "1. Data zawarcia umowy", { type: "date" })}
+              {field("contract_start", "2. Początek pracy (puste = data zawarcia)", {
+                type: "date",
+              })}
+              {field("contract_end", "3. Umowa ważna do (puste = bezterminowo)", {
+                type: "date",
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {period.start
+                ? `Umowa trwa od ${plDate(period.start)} ${
+                    period.end ? `do ${plDate(period.end)}` : "bezterminowo"
+                  }.`
+                : "Wpisz datę zawarcia umowy. Gdy praca zaczyna się później, wpisz też początek pracy."}
+            </p>
+            {periodCheck.error && (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {periodCheck.error}
+              </p>
+            )}
+            {periodCheck.warnings.map((m) => (
+              <p key={m} className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                ⚠ {m}
+              </p>
+            ))}
+          </div>
           {type === "civil_law" &&
             field("hourly_rate", "Stawka za godzinę (zł)", {
               inputMode: "decimal",
@@ -1214,7 +1248,7 @@ function WorkerDialog({
           )}
           <Button
             onClick={submit}
-            disabled={busy || !w.first_name || !w.last_name}
+            disabled={busy || !w.first_name || !w.last_name || !!periodCheck.error}
           >
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
           </Button>
