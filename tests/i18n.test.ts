@@ -4,11 +4,13 @@ import { groupPrompt, looksUntranslated, parseGroupTranslations, parseTranslatio
 import EN from '@/lib/i18n/dict/en'
 import DE from '@/lib/i18n/dict/de'
 import RU from '@/lib/i18n/dict/ru'
+import UK from '@/lib/i18n/dict/uk'
 import catalog from '@/lib/i18n/catalog.json'
 
 describe('języki interfejsu', () => {
   it('rozpoznaje tylko obsługiwane języki', () => {
     expect(cleanUiLanguage('de')).toBe('de')
+    expect(cleanUiLanguage('uk')).toBe('uk')
     expect(cleanUiLanguage('fr')).toBe('pl')
     expect(cleanUiLanguage(null)).toBe('pl')
   })
@@ -35,6 +37,9 @@ describe('języki interfejsu', () => {
     expect(EN['Ustawienia']).toBe('Settings')
     expect(DE['Wyloguj się']).toBe('Abmelden')
     expect(RU['Faktury']).toBe('Счета-фактуры')
+    expect(Object.keys(UK).sort()).toEqual(Object.keys(EN).sort())
+    expect(UK['Faktury']).toBe('Рахунки-фактури')
+    expect(UK['Wyloguj się']).toBe('Вийти')
   })
 
   it('katalog zawiera napisy z menu, ale nie klasy CSS', () => {
@@ -67,6 +72,9 @@ describe('języki interfejsu', () => {
     expect(looksUntranslated('Integracja z KSeF', 'KSeF integration', 'de')).toBe(false)
     expect(looksUntranslated('Zapisz zmiany w fakturze', 'Zapisz zmiany w fakturze', 'ru')).toBe(true)
     expect(looksUntranslated('Zapisz', 'Сохранить', 'ru')).toBe(false)
+    expect(looksUntranslated('Zapisz zmiany', 'Зберегти зміни', 'uk')).toBe(false)
+    expect(looksUntranslated('Wyloguj się', 'Выйти', 'uk')).toBe(true)
+    expect(looksUntranslated('Zapisz zmiany w fakturze', 'Zapisz zmiany w fakturze', 'uk')).toBe(true)
   })
 
   it('odczytuje odpowiedź SI dla zdań w kawałkach', () => {

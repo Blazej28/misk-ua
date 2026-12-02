@@ -11,6 +11,7 @@ export const UI_LANGUAGES = [
   { code: 'en', label: 'English', short: 'EN' },
   { code: 'de', label: 'Deutsch', short: 'DE' },
   { code: 'ru', label: 'Русский', short: 'RU' },
+  { code: 'uk', label: 'Українська', short: 'UA' },
 ] as const
 
 export type UiLanguage = (typeof UI_LANGUAGES)[number]['code']
@@ -20,11 +21,11 @@ export const LANG_COOKIE = 'msk_lang'
 export const LANG_STORAGE = 'msk-lang'
 
 export function cleanUiLanguage(v: unknown): UiLanguage {
-  return v === 'en' || v === 'de' || v === 'ru' ? v : 'pl'
+  return v === 'en' || v === 'de' || v === 'ru' || v === 'uk' ? v : 'pl'
 }
 
 export function isTargetLanguage(v: unknown): v is TargetLanguage {
-  return v === 'en' || v === 'de' || v === 'ru'
+  return v === 'en' || v === 'de' || v === 'ru' || v === 'uk'
 }
 
 /**

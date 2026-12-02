@@ -1,217 +1,219 @@
-# Polski	English	Deutsch	Русский
-Archiwum	Archive	Archiv	Архив
-Ciemny	Dark	Dunkel	Тёмная
-Jasny	Light	Hell	Светлая
-Systemowy	System	System	Системная
-Dokumenty	Documents	Dokumente	Документы
-Faktury	Invoices	Rechnungen	Счета-фактуры
-Firma	Company	Firma	Компания
-Firmy	Companies	Firmen	Компании
-Hasło	Password	Passwort	Пароль
-Integracje	Integrations	Integrationen	Интеграции
-Kadry	HR	Personal	Кадры
-Klienci	Clients	Mandanten	Клиенты
-Komunikacja	Communication	Kommunikation	Коммуникация
-Księgowość	Accounting	Buchhaltung	Бухгалтерия
-Logowanie	Sign in	Anmeldung	Вход
-Magazyn	Warehouse	Lager	Склад
-Nieobecności	Absences	Abwesenheiten	Отсутствия
-Otwórz	Open	Öffnen	Открыть
-Pojazdy	Vehicles	Fahrzeuge	Транспорт
-Powiadomienia	Notifications	Benachrichtigungen	Уведомления
-Pracownicy	Employees	Mitarbeiter	Сотрудники
-Projekty	Projects	Projekte	Проекты
-Płace	Payroll	Lohnabrechnung	Зарплата
-Szukaj	Search	Suchen	Поиск
-Tryb	Mode	Modus	Режим
-Umowy	Contracts	Verträge	Договоры
-Ustawienia	Settings	Einstellungen	Настройки
-Wiadomości	Messages	Nachrichten	Сообщения
-Wybierz	Select	Auswählen	Выбрать
-Zestawienia	Reports	Auswertungen	Отчёты
-Ładowanie	Loading	Wird geladen	Загрузка
-Biuro rachunkowe	Accounting office	Steuerbüro	Бухгалтерское бюро
-Brak powiadomień	No notifications	Keine Benachrichtigungen	Нет уведомлений
-Centrum AI	AI Center	KI-Zentrum	Центр ИИ
-Checklisty JDG	Sole trader checklists	Checklisten für Einzelunternehmer	Чек-листы ИП
-Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy	For accounting offices and their clients. Everyone sees what belongs to them	Für Steuerbüros und ihre Mandanten. Jeder sieht, was ihn betrifft	Для бухгалтерских бюро и их клиентов. Каждый видит то, что относится к нему
-Do zatwierdzenia	To approve	Zur Freigabe	На утверждение
-Dokumenty firmy	Company documents	Firmendokumente	Документы компании
-Dokumenty i księgowość	Documents and accounting	Dokumente und Buchhaltung	Документы и бухгалтерия
-Dokumenty i rozliczenia w jednym miejscu	Documents and settlements in one place	Dokumente und Abrechnungen an einem Ort	Документы и расчёты в одном месте
-Dokumenty kadrowe	HR documents	Personaldokumente	Кадровые документы
-Dostępy firmy	Company access	Firmenzugänge	Доступы компании
-Ewidencja przychodów (ryczałt	Revenue register (flat-rate tax	Einnahmenverzeichnis (Pauschalsteuer	Учёт доходов (единый налог
-Faktury cykliczne	Recurring invoices	Wiederkehrende Rechnungen	Регулярные счета
-Faktury i podatki	Invoices and taxes	Rechnungen und Steuern	Счета и налоги
-Faktury i sprzedaż	Invoices and sales	Rechnungen und Verkauf	Счета и продажи
-Faktury z KSeF	Invoices from KSeF	Rechnungen aus KSeF	Счета из KSeF
-Faktury z KSeF same trafiają do biura	KSeF invoices reach the office automatically	KSeF-Rechnungen gelangen automatisch ins Büro	Счета из KSeF автоматически попадают в бюро
-HR i Kadry	HR and staff	Personal	Кадры и HR
-Hasło do kont testowych	Password for test accounts	Passwort für Testkonten	Пароль для тестовых аккаунтов
-Hasło ustawia Twoje biuro rachunkowe albo administrator firmy. Napisz do swojej księgowej z adresu	Your password is set by your accounting office or company administrator. Write to your accountant from the address	Das Passwort legt Ihr Steuerbüro oder der Firmenadministrator fest. Schreiben Sie Ihrer Buchhalterin von der Adresse	Пароль задаёт ваше бухгалтерское бюро или администратор компании. Напишите своему бухгалтеру с адреса
-Historia działań	Activity history	Aktivitätsverlauf	История действий
-Integracja WhatsApp	WhatsApp integration	WhatsApp-Integration	Интеграция с WhatsApp
-Integracja z KSeF	KSeF integration	KSeF-Integration	Интеграция с KSeF
-Jak bezpiecznie się logować	How to sign in safely	Sicher anmelden	Как безопасно входить
-Język programu	App language	Sprache der Anwendung	Язык программы
-KPiR i ewidencja ryczałtu	KPiR and flat-rate register	KPiR und Pauschalsteuerverzeichnis	KPiR и учёт единого налога
-Kadry i płace	HR and payroll	Personal und Lohn	Кадры и зарплата
-Kalendarz terminów	Deadline calendar	Fristenkalender	Календарь сроков
-Klienci, zatwierdzenia, podatki	Clients, approvals, taxes	Mandanten, Freigaben, Steuern	Клиенты, утверждения, налоги
-Konta testowe (tryb demo	Test accounts (demo mode	Testkonten (Demomodus	Тестовые аккаунты (демо-режим
-Kontakt z księgową bez maili	Contact your accountant without e-mails	Kontakt zur Buchhalterin ohne E-Mails	Связь с бухгалтером без писем
-Księgowość Twojej firmy	Your company's accounting	Buchhaltung Ihrer Firma	Бухгалтерия вашей компании
-Ktoś poprosił Cię o podpis w Wiadomościach	Someone asked for your signature in Messages	Jemand bittet Sie in Nachrichten um Ihre Unterschrift	Кто-то попросил вашу подпись в Сообщениях
-Listy obecności i rachunki	Timesheets and bills	Anwesenheitslisten und Abrechnungen	Табели и счета
-Masz nieprzeczytane wiadomości w komunikatorze	You have unread messages in the messenger	Sie haben ungelesene Nachrichten im Messenger	У вас есть непрочитанные сообщения
-Moi klienci	My clients	Meine Mandanten	Мои клиенты
-Moje dokumenty	My documents	Meine Dokumente	Мои документы
-Moje polisy	My policies	Meine Policen	Мои полисы
-Motyw testowy	Test theme	Testdesign	Тестовая тема
-Na wspólnym komputerze wybierz „Tylko teraz” i wyloguj się po pracy	On a shared computer choose “Only now” and sign out after work	Wählen Sie an einem gemeinsamen Computer „Nur jetzt“ und melden Sie sich nach der Arbeit ab	На общем компьютере выберите «Только сейчас» и выйдите после работы
-Nic nie znaleziono	Nothing found	Nichts gefunden	Ничего не найдено
-Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku	You are not a member of this company. You see and edit it as a superadmin, and the access is logged	Sie sind kein Mitglied dieser Firma. Sie sehen und bearbeiten sie als Superadmin, der Zugriff wird protokolliert	Вы не участник этой компании. Вы видите и редактируете её как суперадмин, вход записан в журнал
-Nie masz konta	Don't have an account	Noch kein Konto	Нет аккаунта
-Nie pamiętasz hasła	Forgot your password	Passwort vergessen	Забыли пароль
-Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi	Never give your password in reply to an e-mail or text message. The office never asks for it	Geben Sie Ihr Passwort nie als Antwort auf eine E-Mail oder SMS an. Das Büro fragt nie danach	Не сообщайте пароль в ответ на e-mail или SMS. Бюро никогда его не запрашивает
-Nie udało się zalogować	Sign-in failed	Anmeldung fehlgeschlagen	Не удалось войти
-Nie znaleziono firmy	Company not found	Firma nicht gefunden	Компания не найдена
-Nowa wiadomość	New message	Neue Nachricht	Новое сообщение
-Nowe wiadomości	New messages	Neue Nachrichten	Новые сообщения
-Nowy dokument do podpisu	New document to sign	Neues Dokument zur Unterschrift	Новый документ на подпись
-Numery telefonów	Phone numbers	Telefonnummern	Номера телефонов
-Otwieram panel	Opening the panel	Bereich wird geöffnet	Открываю панель
-Panel klienta	Client panel	Mandantenbereich	Панель клиента
-Panel klienta firmy	Company client panel	Mandantenbereich der Firma	Панель клиента компании
-Panel księgowej	Accountant panel	Bereich der Buchhalterin	Панель бухгалтера
-Panel superadmina	Superadmin panel	Superadmin-Bereich	Панель суперадмина
-Pełna księgowość: plan kont, dziennik	Full accounting: chart of accounts, journal	Doppelte Buchführung: Kontenplan, Journal	Полная бухгалтерия: план счетов, журнал
-Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików	We download sales and purchases daily, no file uploads	Wir holen Verkäufe und Einkäufe täglich ab, ohne Dateiversand	Мы ежедневно загружаем продажи и покупки без отправки файлов
-Podatki i ZUS	Taxes and ZUS	Steuern und ZUS	Налоги и ZUS
-Pokaż hasło	Show password	Passwort anzeigen	Показать пароль
-Pomoc i wsparcie	Help and support	Hilfe und Support	Помощь и поддержка
-Produkty i usługi	Products and services	Produkte und Leistungen	Товары и услуги
-Przełącz motyw	Toggle theme	Design wechseln	Сменить тему
-Przełącz tryb	Switch mode	Modus wechseln	Сменить режим
-Rachunki firmy	Company bank accounts	Firmenkonten	Счета компании
-Rejestry VAT i JPK	VAT registers and JPK	USt-Register und JPK	Реестры НДС и JPK
-Roczne PIT	Annual PIT	Jährliche PIT	Годовые PIT
-Rozliczenie miesiąca	Monthly closing	Monatsabschluss	Закрытие месяца
-Rozrachunki i windykacja	Settlements and debt collection	Offene Posten und Inkasso	Расчёты и взыскание
-Samodzielny reset przez e-mail pojawi się, gdy podłączymy wysyłkę wiadomości	Self-service reset by e-mail will appear once e-mail sending is connected	Das Zurücksetzen per E-Mail kommt, sobald der E-Mail-Versand angebunden ist	Самостоятельный сброс по e-mail появится после подключения рассылки
-Sprawdź, czy adres w przeglądarce to adres Twojego biura i zaczyna się od https	Check that the browser address is your office's address and starts with https	Prüfen Sie, ob die Adresse im Browser die Ihres Büros ist und mit https beginnt	Проверьте, что адрес в браузере — адрес вашего бюро и начинается с https
-Sprawozdania i zamknięcie roku	Financial statements and year-end closing	Jahresabschluss	Отчётность и закрытие года
-Sprawozdania, CIT, zamknięcie roku	Statements, CIT, year-end closing	Abschlüsse, CIT, Jahresabschluss	Отчётность, CIT, закрытие года
-Superadmin (pełny dostęp	Superadmin (full access	Superadmin (voller Zugriff	Суперадмин (полный доступ
-Szukaj po nazwie lub NIP	Search by name or NIP	Nach Name oder NIP suchen	Поиск по названию или NIP
-Szyfrowane połączenie	Encrypted connection	Verschlüsselte Verbindung	Зашифрованное соединение
-Tryb księgowej	Accountant mode	Buchhalterinnen-Modus	Режим бухгалтера
-Tryb superadmina	Superadmin mode	Superadmin-Modus	Режим суперадмина
-Tryb użytkownika	User mode	Benutzermodus	Режим пользователя
-Twoje hasło	Your password	Ihr Passwort	Ваш пароль
-Tylko teraz	Only now	Nur jetzt	Только сейчас
-Ukryj hasło	Hide password	Passwort verbergen	Скрыть пароль
-Umowy pracowników	Employee contracts	Arbeitsverträge	Договоры сотрудников
-Ustawienia faktur	Invoice settings	Rechnungseinstellungen	Настройки счетов
-Ustawienia firmy	Company settings	Firmeneinstellungen	Настройки компании
-Użytk. i uprawnienia	Users and permissions	Benutzer und Rechte	Пользователи и права
-Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane	You see what is missing in a given month and what is already booked	Sie sehen, was im Monat fehlt und was bereits gebucht ist	Вы видите, чего не хватает в месяце и что уже проведено
-Witaj ponownie	Welcome back	Willkommen zurück	С возвращением
-Wróć do logowania	Back to sign in	Zurück zur Anmeldung	Вернуться ко входу
-Wszystkie dokumenty	All documents	Alle Dokumente	Все документы
-Wybierz firmę	Select company	Firma auswählen	Выберите компанию
-Wyciągi bankowe	Bank statements	Kontoauszüge	Банковские выписки
-Wyloguj się	Sign out	Abmelden	Выйти
-Włączony Caps Lock	Caps Lock is on	Feststelltaste ist aktiv	Включён Caps Lock
-Zaloguj się	Sign in	Anmelden	Войти
-Zaloguj się adresem e-mail podanym w biurze	Sign in with the e-mail address you gave the office	Melden Sie sich mit der beim Büro angegebenen E-Mail-Adresse an	Войдите с адресом e-mail, указанным в бюро
-Zapamiętaj mnie	Remember me	Angemeldet bleiben	Запомнить меня
-Zarejestruj firmę	Register a company	Firma registrieren	Зарегистрировать компанию
-Zarządzanie platformą	Platform management	Plattformverwaltung	Управление платформой
-Załóż konto	Create account	Konto erstellen	Создать аккаунт
-Zdjęcia paragonów, polisy, dokumenty kadrowe, sprawy pracowników i protokoły wysłane na WhatsApp lądują od razu w systemie	Receipt photos, policies, HR documents, employee matters and reports sent via WhatsApp land in the system right away	Belegfotos, Policen, Personaldokumente, Mitarbeiteranliegen und Protokolle per WhatsApp landen sofort im System	Фото чеков, полисы, кадровые документы, вопросы сотрудников и протоколы, отправленные в WhatsApp, сразу попадают в систему
-Zmień firmę	Change company	Firma wechseln	Сменить компанию
-Zmień tryb	Change mode	Modus ändern	Сменить режим
-Zobacz wszystkie	See all	Alle anzeigen	Показать все
-Zobowiązania podatkowe	Tax liabilities	Steuerverbindlichkeiten	Налоговые обязательства
-a nada Ci nowe hasło	and they will set a new password for you	und sie vergibt Ihnen ein neues Passwort	и вам назначат новый пароль
-albo poproś biuro o kod zaproszenia	or ask the office for an invitation code	oder bitten Sie das Büro um einen Einladungscode	или попросите у бюро код приглашения
-na tym urządzeniu	on this device	auf diesem Gerät	на этом устройстве
-przypisanego do konta	assigned to the account	das dem Konto zugeordnet ist	привязанного к аккаунту
-tylko na prywatnym komputerze	only on a private computer	nur auf einem privaten Computer	только на личном компьютере
-wylogujemy Cię po zamknięciu przeglądarki	we will sign you out when you close the browser	wir melden Sie ab, wenn Sie den Browser schließen	мы выйдем из аккаунта при закрытии браузера
-Środki trwałe i WNiP	Fixed and intangible assets	Anlagevermögen und immaterielle Werte	Основные средства и НМА
-Adres e-mail	E-mail address	E-Mail-Adresse	Адрес e-mail
-dni	days	Tage	дн.
-dzień	day	Tag	день
+# Polski	English	Deutsch	Русский	Українська
+Archiwum	Archive	Archiv	Архив	Архів
+Ciemny	Dark	Dunkel	Тёмная	Темна
+Jasny	Light	Hell	Светлая	Світла
+Systemowy	System	System	Системная	Системна
+Dokumenty	Documents	Dokumente	Документы	Документи
+Faktury	Invoices	Rechnungen	Счета-фактуры	Рахунки-фактури
+Firma	Company	Firma	Компания	Компанія
+Firmy	Companies	Firmen	Компании	Компанії
+Hasło	Password	Passwort	Пароль	Пароль
+Integracje	Integrations	Integrationen	Интеграции	Інтеграції
+Kadry	HR	Personal	Кадры	Кадри
+Klienci	Clients	Mandanten	Клиенты	Клієнти
+Komunikacja	Communication	Kommunikation	Коммуникация	Комунікація
+Księgowość	Accounting	Buchhaltung	Бухгалтерия	Бухгалтерія
+Logowanie	Sign in	Anmeldung	Вход	Вхід
+Magazyn	Warehouse	Lager	Склад	Склад
+Nieobecności	Absences	Abwesenheiten	Отсутствия	Відсутності
+Otwórz	Open	Öffnen	Открыть	Відкрити
+Pojazdy	Vehicles	Fahrzeuge	Транспорт	Транспорт
+Powiadomienia	Notifications	Benachrichtigungen	Уведомления	Сповіщення
+Pracownicy	Employees	Mitarbeiter	Сотрудники	Працівники
+Projekty	Projects	Projekte	Проекты	Проєкти
+Płace	Payroll	Lohnabrechnung	Зарплата	Зарплата
+Szukaj	Search	Suchen	Поиск	Пошук
+Tryb	Mode	Modus	Режим	Режим
+Umowy	Contracts	Verträge	Договоры	Договори
+Ustawienia	Settings	Einstellungen	Настройки	Налаштування
+Wiadomości	Messages	Nachrichten	Сообщения	Повідомлення
+Wybierz	Select	Auswählen	Выбрать	Вибрати
+Zestawienia	Reports	Auswertungen	Отчёты	Звіти
+Ładowanie	Loading	Wird geladen	Загрузка	Завантаження
+Biuro rachunkowe	Accounting office	Steuerbüro	Бухгалтерское бюро	Бухгалтерське бюро
+Brak powiadomień	No notifications	Keine Benachrichtigungen	Нет уведомлений	Немає сповіщень
+Centrum AI	AI Center	KI-Zentrum	Центр ИИ	Центр ШІ
+Checklisty JDG	Sole trader checklists	Checklisten für Einzelunternehmer	Чек-листы ИП	Чек-листи ФОП
+Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy	For accounting offices and their clients. Everyone sees what belongs to them	Für Steuerbüros und ihre Mandanten. Jeder sieht, was ihn betrifft	Для бухгалтерских бюро и их клиентов. Каждый видит то, что относится к нему	Для бухгалтерських бюро та їхніх клієнтів. Кожен бачить те, що стосується саме його
+Do zatwierdzenia	To approve	Zur Freigabe	На утверждение	На затвердження
+Dokumenty firmy	Company documents	Firmendokumente	Документы компании	Документи компанії
+Dokumenty i księgowość	Documents and accounting	Dokumente und Buchhaltung	Документы и бухгалтерия	Документи і бухгалтерія
+Dokumenty i rozliczenia w jednym miejscu	Documents and settlements in one place	Dokumente und Abrechnungen an einem Ort	Документы и расчёты в одном месте	Документи й розрахунки в одному місці
+Dokumenty kadrowe	HR documents	Personaldokumente	Кадровые документы	Кадрові документи
+Dostępy firmy	Company access	Firmenzugänge	Доступы компании	Доступи компанії
+Ewidencja przychodów (ryczałt	Revenue register (flat-rate tax	Einnahmenverzeichnis (Pauschalsteuer	Учёт доходов (единый налог	Облік доходів (єдиний податок
+Faktury cykliczne	Recurring invoices	Wiederkehrende Rechnungen	Регулярные счета	Регулярні рахунки
+Faktury i podatki	Invoices and taxes	Rechnungen und Steuern	Счета и налоги	Рахунки і податки
+Faktury i sprzedaż	Invoices and sales	Rechnungen und Verkauf	Счета и продажи	Рахунки і продажі
+Faktury z KSeF	Invoices from KSeF	Rechnungen aus KSeF	Счета из KSeF	Рахунки з KSeF
+Faktury z KSeF same trafiają do biura	KSeF invoices reach the office automatically	KSeF-Rechnungen gelangen automatisch ins Büro	Счета из KSeF автоматически попадают в бюро	Рахунки з KSeF автоматично надходять до бюро
+HR i Kadry	HR and staff	Personal	Кадры и HR	Кадри і HR
+Hasło do kont testowych	Password for test accounts	Passwort für Testkonten	Пароль для тестовых аккаунтов	Пароль для тестових акаунтів
+Hasło ustawia Twoje biuro rachunkowe albo administrator firmy. Napisz do swojej księgowej z adresu	Your password is set by your accounting office or company administrator. Write to your accountant from the address	Das Passwort legt Ihr Steuerbüro oder der Firmenadministrator fest. Schreiben Sie Ihrer Buchhalterin von der Adresse	Пароль задаёт ваше бухгалтерское бюро или администратор компании. Напишите своему бухгалтеру с адреса	Пароль встановлює ваше бухгалтерське бюро або адміністратор компанії. Напишіть своєму бухгалтеру з адреси
+Historia działań	Activity history	Aktivitätsverlauf	История действий	Історія дій
+Integracja WhatsApp	WhatsApp integration	WhatsApp-Integration	Интеграция с WhatsApp	Інтеграція з WhatsApp
+Integracja z KSeF	KSeF integration	KSeF-Integration	Интеграция с KSeF	Інтеграція з KSeF
+Jak bezpiecznie się logować	How to sign in safely	Sicher anmelden	Как безопасно входить	Як безпечно входити
+Język programu	App language	Sprache der Anwendung	Язык программы	Мова програми
+KPiR i ewidencja ryczałtu	KPiR and flat-rate register	KPiR und Pauschalsteuerverzeichnis	KPiR и учёт единого налога	KPiR і облік єдиного податку
+Kadry i płace	HR and payroll	Personal und Lohn	Кадры и зарплата	Кадри та зарплата
+Kalendarz terminów	Deadline calendar	Fristenkalender	Календарь сроков	Календар термінів
+Klienci, zatwierdzenia, podatki	Clients, approvals, taxes	Mandanten, Freigaben, Steuern	Клиенты, утверждения, налоги	Клієнти, затвердження, податки
+Konta testowe (tryb demo	Test accounts (demo mode	Testkonten (Demomodus	Тестовые аккаунты (демо-режим	Тестові акаунти (демо-режим
+Kontakt z księgową bez maili	Contact your accountant without e-mails	Kontakt zur Buchhalterin ohne E-Mails	Связь с бухгалтером без писем	Зв’язок із бухгалтером без листів
+Księgowość Twojej firmy	Your company's accounting	Buchhaltung Ihrer Firma	Бухгалтерия вашей компании	Бухгалтерія вашої компанії
+Ktoś poprosił Cię o podpis w Wiadomościach	Someone asked for your signature in Messages	Jemand bittet Sie in Nachrichten um Ihre Unterschrift	Кто-то попросил вашу подпись в Сообщениях	Хтось попросив ваш підпис у Повідомленнях
+Listy obecności i rachunki	Timesheets and bills	Anwesenheitslisten und Abrechnungen	Табели и счета	Табелі та рахунки
+Masz nieprzeczytane wiadomości w komunikatorze	You have unread messages in the messenger	Sie haben ungelesene Nachrichten im Messenger	У вас есть непрочитанные сообщения	У вас є непрочитані повідомлення
+Moi klienci	My clients	Meine Mandanten	Мои клиенты	Мої клієнти
+Moje dokumenty	My documents	Meine Dokumente	Мои документы	Мої документи
+Moje polisy	My policies	Meine Policen	Мои полисы	Мої поліси
+Motyw testowy	Test theme	Testdesign	Тестовая тема	Тестова тема
+Na wspólnym komputerze wybierz „Tylko teraz” i wyloguj się po pracy	On a shared computer choose “Only now” and sign out after work	Wählen Sie an einem gemeinsamen Computer „Nur jetzt“ und melden Sie sich nach der Arbeit ab	На общем компьютере выберите «Только сейчас» и выйдите после работы	На спільному комп’ютері виберіть «Лише зараз» і вийдіть після роботи
+Nic nie znaleziono	Nothing found	Nichts gefunden	Ничего не найдено	Нічого не знайдено
+Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku	You are not a member of this company. You see and edit it as a superadmin, and the access is logged	Sie sind kein Mitglied dieser Firma. Sie sehen und bearbeiten sie als Superadmin, der Zugriff wird protokolliert	Вы не участник этой компании. Вы видите и редактируете её как суперадмин, вход записан в журнал	Ви не є учасником цієї компанії. Ви бачите й редагуєте її як суперадмін, а вхід записано в журнал
+Nie masz konta	Don't have an account	Noch kein Konto	Нет аккаунта	Немає акаунта
+Nie pamiętasz hasła	Forgot your password	Passwort vergessen	Забыли пароль	Забули пароль
+Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi	Never give your password in reply to an e-mail or text message. The office never asks for it	Geben Sie Ihr Passwort nie als Antwort auf eine E-Mail oder SMS an. Das Büro fragt nie danach	Не сообщайте пароль в ответ на e-mail или SMS. Бюро никогда его не запрашивает	Не повідомляйте пароль у відповідь на e-mail чи SMS. Бюро ніколи його не запитує
+Nie udało się zalogować	Sign-in failed	Anmeldung fehlgeschlagen	Не удалось войти	Не вдалося увійти
+Nie znaleziono firmy	Company not found	Firma nicht gefunden	Компания не найдена	Компанію не знайдено
+Nowa wiadomość	New message	Neue Nachricht	Новое сообщение	Нове повідомлення
+Nowe wiadomości	New messages	Neue Nachrichten	Новые сообщения	Нові повідомлення
+Nowy dokument do podpisu	New document to sign	Neues Dokument zur Unterschrift	Новый документ на подпись	Новий документ на підпис
+Numery telefonów	Phone numbers	Telefonnummern	Номера телефонов	Номери телефонів
+Otwieram panel	Opening the panel	Bereich wird geöffnet	Открываю панель	Відкриваю панель
+Panel klienta	Client panel	Mandantenbereich	Панель клиента	Панель клієнта
+Panel klienta firmy	Company client panel	Mandantenbereich der Firma	Панель клиента компании	Панель клієнта компанії
+Panel księgowej	Accountant panel	Bereich der Buchhalterin	Панель бухгалтера	Панель бухгалтера
+Panel superadmina	Superadmin panel	Superadmin-Bereich	Панель суперадмина	Панель суперадміна
+Pełna księgowość: plan kont, dziennik	Full accounting: chart of accounts, journal	Doppelte Buchführung: Kontenplan, Journal	Полная бухгалтерия: план счетов, журнал	Повна бухгалтерія: план рахунків, журнал
+Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików	We download sales and purchases daily, no file uploads	Wir holen Verkäufe und Einkäufe täglich ab, ohne Dateiversand	Мы ежедневно загружаем продажи и покупки без отправки файлов	Щодня завантажуємо продажі та покупки без надсилання файлів
+Podatki i ZUS	Taxes and ZUS	Steuern und ZUS	Налоги и ZUS	Податки і ZUS
+Pokaż hasło	Show password	Passwort anzeigen	Показать пароль	Показати пароль
+Pomoc i wsparcie	Help and support	Hilfe und Support	Помощь и поддержка	Допомога і підтримка
+Produkty i usługi	Products and services	Produkte und Leistungen	Товары и услуги	Товари та послуги
+Przełącz motyw	Toggle theme	Design wechseln	Сменить тему	Змінити тему
+Przełącz tryb	Switch mode	Modus wechseln	Сменить режим	Змінити режим
+Rachunki firmy	Company bank accounts	Firmenkonten	Счета компании	Рахунки компанії
+Rejestry VAT i JPK	VAT registers and JPK	USt-Register und JPK	Реестры НДС и JPK	Реєстри ПДВ і JPK
+Roczne PIT	Annual PIT	Jährliche PIT	Годовые PIT	Річні PIT
+Rozliczenie miesiąca	Monthly closing	Monatsabschluss	Закрытие месяца	Закриття місяця
+Rozrachunki i windykacja	Settlements and debt collection	Offene Posten und Inkasso	Расчёты и взыскание	Розрахунки і стягнення
+Samodzielny reset przez e-mail pojawi się, gdy podłączymy wysyłkę wiadomości	Self-service reset by e-mail will appear once e-mail sending is connected	Das Zurücksetzen per E-Mail kommt, sobald der E-Mail-Versand angebunden ist	Самостоятельный сброс по e-mail появится после подключения рассылки	Самостійне скидання через e-mail з’явиться після підключення розсилки
+Sprawdź, czy adres w przeglądarce to adres Twojego biura i zaczyna się od https	Check that the browser address is your office's address and starts with https	Prüfen Sie, ob die Adresse im Browser die Ihres Büros ist und mit https beginnt	Проверьте, что адрес в браузере — адрес вашего бюро и начинается с https	Перевірте, що адреса в браузері — це адреса вашого бюро і починається з https
+Sprawozdania i zamknięcie roku	Financial statements and year-end closing	Jahresabschluss	Отчётность и закрытие года	Звітність і закриття року
+Sprawozdania, CIT, zamknięcie roku	Statements, CIT, year-end closing	Abschlüsse, CIT, Jahresabschluss	Отчётность, CIT, закрытие года	Звітність, CIT, закриття року
+Superadmin (pełny dostęp	Superadmin (full access	Superadmin (voller Zugriff	Суперадмин (полный доступ	Суперадмін (повний доступ
+Szukaj po nazwie lub NIP	Search by name or NIP	Nach Name oder NIP suchen	Поиск по названию или NIP	Пошук за назвою або NIP
+Szyfrowane połączenie	Encrypted connection	Verschlüsselte Verbindung	Зашифрованное соединение	Зашифроване з’єднання
+Tryb księgowej	Accountant mode	Buchhalterinnen-Modus	Режим бухгалтера	Режим бухгалтера
+Tryb superadmina	Superadmin mode	Superadmin-Modus	Режим суперадмина	Режим суперадміна
+Tryb użytkownika	User mode	Benutzermodus	Режим пользователя	Режим користувача
+Twoje hasło	Your password	Ihr Passwort	Ваш пароль	Ваш пароль
+Tylko teraz	Only now	Nur jetzt	Только сейчас	Лише зараз
+Ukryj hasło	Hide password	Passwort verbergen	Скрыть пароль	Приховати пароль
+Umowy pracowników	Employee contracts	Arbeitsverträge	Договоры сотрудников	Договори працівників
+Ustawienia faktur	Invoice settings	Rechnungseinstellungen	Настройки счетов	Налаштування рахунків
+Ustawienia firmy	Company settings	Firmeneinstellungen	Настройки компании	Налаштування компанії
+Użytk. i uprawnienia	Users and permissions	Benutzer und Rechte	Пользователи и права	Користувачі та права
+Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane	You see what is missing in a given month and what is already booked	Sie sehen, was im Monat fehlt und was bereits gebucht ist	Вы видите, чего не хватает в месяце и что уже проведено	Ви бачите, чого бракує в місяці і що вже проведено
+Witaj ponownie	Welcome back	Willkommen zurück	С возвращением	З поверненням
+Wróć do logowania	Back to sign in	Zurück zur Anmeldung	Вернуться ко входу	Повернутися до входу
+Wszystkie dokumenty	All documents	Alle Dokumente	Все документы	Усі документи
+Wybierz firmę	Select company	Firma auswählen	Выберите компанию	Виберіть компанію
+Wyciągi bankowe	Bank statements	Kontoauszüge	Банковские выписки	Банківські виписки
+Wyloguj się	Sign out	Abmelden	Выйти	Вийти
+Włączony Caps Lock	Caps Lock is on	Feststelltaste ist aktiv	Включён Caps Lock	Увімкнено Caps Lock
+Zaloguj się	Sign in	Anmelden	Войти	Увійти
+Zaloguj się adresem e-mail podanym w biurze	Sign in with the e-mail address you gave the office	Melden Sie sich mit der beim Büro angegebenen E-Mail-Adresse an	Войдите с адресом e-mail, указанным в бюро	Увійдіть з адресою e-mail, вказаною в бюро
+Zapamiętaj mnie	Remember me	Angemeldet bleiben	Запомнить меня	Запам’ятати мене
+Zarejestruj firmę	Register a company	Firma registrieren	Зарегистрировать компанию	Зареєструвати компанію
+Zarządzanie platformą	Platform management	Plattformverwaltung	Управление платформой	Керування платформою
+Załóż konto	Create account	Konto erstellen	Создать аккаунт	Створити акаунт
+Zdjęcia paragonów, polisy, dokumenty kadrowe, sprawy pracowników i protokoły wysłane na WhatsApp lądują od razu w systemie	Receipt photos, policies, HR documents, employee matters and reports sent via WhatsApp land in the system right away	Belegfotos, Policen, Personaldokumente, Mitarbeiteranliegen und Protokolle per WhatsApp landen sofort im System	Фото чеков, полисы, кадровые документы, вопросы сотрудников и протоколы, отправленные в WhatsApp, сразу попадают в систему	Фото чеків, поліси, кадрові документи, питання працівників і протоколи, надіслані в WhatsApp, одразу потрапляють у систему
+Zmień firmę	Change company	Firma wechseln	Сменить компанию	Змінити компанію
+Zmień tryb	Change mode	Modus ändern	Сменить режим	Змінити режим
+Zobacz wszystkie	See all	Alle anzeigen	Показать все	Показати всі
+Zobowiązania podatkowe	Tax liabilities	Steuerverbindlichkeiten	Налоговые обязательства	Податкові зобов’язання
+a nada Ci nowe hasło	and they will set a new password for you	und sie vergibt Ihnen ein neues Passwort	и вам назначат новый пароль	і вам призначать новий пароль
+albo poproś biuro o kod zaproszenia	or ask the office for an invitation code	oder bitten Sie das Büro um einen Einladungscode	или попросите у бюро код приглашения	або попросіть у бюро код запрошення
+na tym urządzeniu	on this device	auf diesem Gerät	на этом устройстве	на цьому пристрої
+przypisanego do konta	assigned to the account	das dem Konto zugeordnet ist	привязанного к аккаунту	прив’язаного до акаунта
+tylko na prywatnym komputerze	only on a private computer	nur auf einem privaten Computer	только на личном компьютере	лише на особистому комп’ютері
+wylogujemy Cię po zamknięciu przeglądarki	we will sign you out when you close the browser	wir melden Sie ab, wenn Sie den Browser schließen	мы выйдем из аккаунта при закрытии браузера	ми вийдемо з акаунта після закриття браузера
+Środki trwałe i WNiP	Fixed and intangible assets	Anlagevermögen und immaterielle Werte	Основные средства и НМА	Основні засоби і НМА
+Adres e-mail	E-mail address	E-Mail-Adresse	Адрес e-mail	Адреса e-mail
+dni	days	Tage	дн.	дн.
+dzień	day	Tag	день	день
 # Wspólne przyciski i komunikaty
-Zapisz	Save	Speichern	Сохранить
-Zapisz zmiany	Save changes	Änderungen speichern	Сохранить изменения
-Zapisz ustawienia	Save settings	Einstellungen speichern	Сохранить настройки
-Anuluj	Cancel	Abbrechen	Отмена
-Usuń	Delete	Löschen	Удалить
-Edytuj	Edit	Bearbeiten	Изменить
-Dodaj	Add	Hinzufügen	Добавить
-Zamknij	Close	Schließen	Закрыть
-Pobierz	Download	Herunterladen	Скачать
-Drukuj	Print	Drucken	Печать
-Wyślij	Send	Senden	Отправить
-Dalej	Next	Weiter	Далее
-Wstecz	Back	Zurück	Назад
-Wróć	Back	Zurück	Назад
-Tak	Yes	Ja	Да
-Nie	No	Nein	Нет
-Potwierdź	Confirm	Bestätigen	Подтвердить
-Odśwież	Refresh	Aktualisieren	Обновить
-Filtruj	Filter	Filtern	Фильтр
-Wszystkie	All	Alle	Все
-Brak danych	No data	Keine Daten	Нет данных
-Wczytywanie…	Loading…	Wird geladen…	Загрузка…
-Wczytywanie	Loading	Wird geladen	Загрузка
-Zapisano	Saved	Gespeichert	Сохранено
-Błąd	Error	Fehler	Ошибка
-Akcje	Actions	Aktionen	Действия
-Status	Status	Status	Статус
-Data	Date	Datum	Дата
-Kwota	Amount	Betrag	Сумма
-Nazwa	Name	Name	Название
-Opis	Description	Beschreibung	Описание
-Typ	Type	Typ	Тип
-Miesiąc	Month	Monat	Месяц
-Rok	Year	Jahr	Год
-Szczegóły	Details	Details	Подробности
-Podgląd	Preview	Vorschau	Просмотр
-Więcej	More	Mehr	Ещё
-Pokaż więcej	Show more	Mehr anzeigen	Показать больше
-Pokaż mniej	Show less	Weniger anzeigen	Показать меньше
-Kopiuj	Copy	Kopieren	Копировать
-Skopiowano	Copied	Kopiert	Скопировано
-Importuj	Import	Importieren	Импорт
-Eksportuj	Export	Exportieren	Экспорт
-Wyczyść	Clear	Leeren	Очистить
-Pulpit	Dashboard	Übersicht	Рабочий стол
-Kontrahenci	Contractors	Geschäftspartner	Контрагенты
-Sprzedaż	Sales	Verkauf	Продажи
-Zakupy	Purchases	Einkauf	Покупки
-Koszty	Costs	Kosten	Расходы
-Nowa faktura	New invoice	Neue Rechnung	Новый счёт
-Wystaw fakturę	Issue invoice	Rechnung ausstellen	Выставить счёт
-Faktury sprzedaży	Sales invoices	Ausgangsrechnungen	Счета на продажу
-Faktury zakupu	Purchase invoices	Eingangsrechnungen	Счета на покупку
-Kategorie kosztów	Cost categories	Kostenkategorien	Категории расходов
-Numeracja i domyślne	Numbering and defaults	Nummerierung und Standardwerte	Нумерация и значения по умолчанию
-E-mail i przypomnienia	E-mail and reminders	E-Mail und Erinnerungen	E-mail и напоминания
-Katalog	Catalogue	Katalog	Каталог
-Konta bankowe	Bank accounts	Bankkonten	Банковские счета
-Przeniesienie z innego programu	Transfer from another program	Übernahme aus einem anderen Programm	Перенос из другой программы
-Język faktury	Invoice language	Rechnungssprache	Язык счёта
-Tylko po polsku	Polish only	Nur Polnisch	Только на польском
-Dwujęzyczna: polski i niemiecki	Bilingual: Polish and German	Zweisprachig: Polnisch und Deutsch	Двуязычный: польский и немецкий
-Faktura dwujęzyczna: polski i niemiecki (etykiety pól w obu językach, np. „Sprzedawca / Verkäufer”)	Bilingual invoice: Polish and German (field labels in both languages, e.g. “Sprzedawca / Verkäufer”)	Zweisprachige Rechnung: Polnisch und Deutsch (Feldbezeichnungen in beiden Sprachen, z. B. „Sprzedawca / Verkäufer“)	Двуязычный счёт: польский и немецкий (названия полей на двух языках, напр. «Sprzedawca / Verkäufer»)
-Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i po niemiecku (np. „Sprzedawca / Verkäufer”, „Termin płatności / Zahlungsfrist”), a kwotę słownie w obu językach. Treść pozycji zostaje taka, jak ją wpiszesz. To ustawienie domyślne dla nowych faktur; na każdej fakturze możesz je zmienić w opcjach płatności	A bilingual invoice has all field labels in Polish and German (e.g. “Sprzedawca / Verkäufer”, “Termin płatności / Zahlungsfrist”) and the amount in words in both languages. Line items stay as you type them. This is the default for new invoices; you can change it on each invoice in the payment options	Eine zweisprachige Rechnung hat alle Feldbezeichnungen auf Polnisch und Deutsch (z. B. „Sprzedawca / Verkäufer“, „Termin płatności / Zahlungsfrist“) und den Betrag in Worten in beiden Sprachen. Die Positionen bleiben so, wie Sie sie eingeben. Das ist die Vorgabe für neue Rechnungen; auf jeder Rechnung können Sie sie in den Zahlungsoptionen ändern	В двуязычном счёте все названия полей на польском и немецком (напр. «Sprzedawca / Verkäufer», «Termin płatności / Zahlungsfrist»), а сумма прописью — на обоих языках. Позиции остаются такими, как вы их ввели. Это значение по умолчанию для новых счетов; на каждом счёте его можно изменить в параметрах оплаты
-ułożona w jednym panelu	organised in one panel	übersichtlich in einem Panel	собранная в одной панели
-nazwa@firma.pl	name@company.com	name@firma.de	имя@компания.ru
-Pobierz dane	Fetch data	Daten abrufen	Получить данные
-Środki trwałe i wyposażenie	Fixed assets and equipment	Anlagevermögen und Ausstattung	Основные средства и оборудование
-Wyposażenie	Equipment	Ausstattung	Оборудование
+Zapisz	Save	Speichern	Сохранить	Зберегти
+Zapisz zmiany	Save changes	Änderungen speichern	Сохранить изменения	Зберегти зміни
+Zapisz ustawienia	Save settings	Einstellungen speichern	Сохранить настройки	Зберегти налаштування
+Anuluj	Cancel	Abbrechen	Отмена	Скасувати
+Usuń	Delete	Löschen	Удалить	Видалити
+Edytuj	Edit	Bearbeiten	Изменить	Редагувати
+Dodaj	Add	Hinzufügen	Добавить	Додати
+Zamknij	Close	Schließen	Закрыть	Закрити
+Pobierz	Download	Herunterladen	Скачать	Завантажити
+Drukuj	Print	Drucken	Печать	Друк
+Wyślij	Send	Senden	Отправить	Надіслати
+Dalej	Next	Weiter	Далее	Далі
+Wstecz	Back	Zurück	Назад	Назад
+Wróć	Back	Zurück	Назад	Назад
+Tak	Yes	Ja	Да	Так
+Nie	No	Nein	Нет	Ні
+Potwierdź	Confirm	Bestätigen	Подтвердить	Підтвердити
+Odśwież	Refresh	Aktualisieren	Обновить	Оновити
+Filtruj	Filter	Filtern	Фильтр	Фільтр
+Wszystkie	All	Alle	Все	Усі
+Brak danych	No data	Keine Daten	Нет данных	Немає даних
+Wczytywanie…	Loading…	Wird geladen…	Загрузка…	Завантаження…
+Wczytywanie	Loading	Wird geladen	Загрузка	Завантаження
+Zapisano	Saved	Gespeichert	Сохранено	Збережено
+Błąd	Error	Fehler	Ошибка	Помилка
+Akcje	Actions	Aktionen	Действия	Дії
+Status	Status	Status	Статус	Статус
+Data	Date	Datum	Дата	Дата
+Kwota	Amount	Betrag	Сумма	Сума
+Nazwa	Name	Name	Название	Назва
+Opis	Description	Beschreibung	Описание	Опис
+Typ	Type	Typ	Тип	Тип
+Miesiąc	Month	Monat	Месяц	Місяць
+Rok	Year	Jahr	Год	Рік
+Szczegóły	Details	Details	Подробности	Подробиці
+Podgląd	Preview	Vorschau	Просмотр	Перегляд
+Więcej	More	Mehr	Ещё	Ще
+Pokaż więcej	Show more	Mehr anzeigen	Показать больше	Показати більше
+Pokaż mniej	Show less	Weniger anzeigen	Показать меньше	Показати менше
+Kopiuj	Copy	Kopieren	Копировать	Копіювати
+Skopiowano	Copied	Kopiert	Скопировано	Скопійовано
+Importuj	Import	Importieren	Импорт	Імпорт
+Eksportuj	Export	Exportieren	Экспорт	Експорт
+Wyczyść	Clear	Leeren	Очистить	Очистити
+Pulpit	Dashboard	Übersicht	Рабочий стол	Робочий стіл
+Kontrahenci	Contractors	Geschäftspartner	Контрагенты	Контрагенти
+Sprzedaż	Sales	Verkauf	Продажи	Продажі
+Zakupy	Purchases	Einkauf	Покупки	Покупки
+Koszty	Costs	Kosten	Расходы	Витрати
+Nowa faktura	New invoice	Neue Rechnung	Новый счёт	Новий рахунок
+Wystaw fakturę	Issue invoice	Rechnung ausstellen	Выставить счёт	Виставити рахунок
+Faktury sprzedaży	Sales invoices	Ausgangsrechnungen	Счета на продажу	Рахунки на продаж
+Faktury zakupu	Purchase invoices	Eingangsrechnungen	Счета на покупку	Рахунки на покупку
+Kategorie kosztów	Cost categories	Kostenkategorien	Категории расходов	Категорії витрат
+Numeracja i domyślne	Numbering and defaults	Nummerierung und Standardwerte	Нумерация и значения по умолчанию	Нумерація і значення за замовчуванням
+E-mail i przypomnienia	E-mail and reminders	E-Mail und Erinnerungen	E-mail и напоминания	E-mail і нагадування
+Katalog	Catalogue	Katalog	Каталог	Каталог
+Konta bankowe	Bank accounts	Bankkonten	Банковские счета	Банківські рахунки
+Przeniesienie z innego programu	Transfer from another program	Übernahme aus einem anderen Programm	Перенос из другой программы	Перенесення з іншої програми
+Język faktury	Invoice language	Rechnungssprache	Язык счёта	Мова рахунку
+Tylko po polsku	Polish only	Nur Polnisch	Только на польском	Лише польською
+Dwujęzyczna: polski i niemiecki	Bilingual: Polish and German	Zweisprachig: Polnisch und Deutsch	Двуязычный: польский и немецкий	Двомовний: польська і німецька
+Dwujęzyczna: polski i angielski	Bilingual: Polish and English	Zweisprachig: Polnisch und Englisch	Двуязычный: польский и английский	Двомовний: польська і англійська
+Dwujęzyczna: polski i czeski	Bilingual: Polish and Czech	Zweisprachig: Polnisch und Tschechisch	Двуязычный: польский и чешский	Двомовний: польська і чеська
+Faktura dwujęzyczna ma etykiety pól po polsku i w drugim języku (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající	A bilingual invoice has field labels in Polish and a second language (e.g. “Sprzedawca / Verkäufer”, “Sprzedawca / Seller”, “Sprzedawca / Prodávající	Eine zweisprachige Rechnung hat Feldbezeichnungen auf Polnisch und in einer zweiten Sprache (z. B. „Sprzedawca / Verkäufer“, „Sprzedawca / Seller“, „Sprzedawca / Prodávající	В двуязычном счёте названия полей на польском и на втором языке (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající	У двомовному рахунку назви полів польською і другою мовою (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající
+Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i w drugim języku: niemieckim, angielskim albo czeskim (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”), a kwotę słownie w obu językach. Treść pozycji i waluta zostają takie, jak je wpiszesz. To ustawienie domyślne dla nowych faktur; na każdej fakturze możesz je zmienić w opcjach płatności	A bilingual invoice has all field labels in Polish and a second language: German, English or Czech (e.g. “Sprzedawca / Verkäufer”, “Sprzedawca / Seller”, “Sprzedawca / Prodávající”) and the amount in words in both languages. Line items and currency stay as you enter them. This is the default for new invoices; you can change it on each invoice in the payment options	Eine zweisprachige Rechnung hat alle Feldbezeichnungen auf Polnisch und in einer zweiten Sprache: Deutsch, Englisch oder Tschechisch (z. B. „Sprzedawca / Verkäufer“, „Sprzedawca / Seller“, „Sprzedawca / Prodávající“) und den Betrag in Worten in beiden Sprachen. Positionen und Währung bleiben so, wie Sie sie eingeben. Das ist die Vorgabe für neue Rechnungen; auf jeder Rechnung können Sie sie in den Zahlungsoptionen ändern	В двуязычном счёте все названия полей на польском и на втором языке: немецком, английском или чешском (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající»), а сумма прописью — на обоих языках. Позиции и валюта остаются такими, как вы их ввели. Это значение по умолчанию для новых счетов; на каждом счёте его можно изменить в параметрах оплаты	У двомовному рахунку всі назви полів польською і другою мовою: німецькою, англійською або чеською (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající»), а сума прописом — обома мовами. Позиції та валюта залишаються такими, як ви їх ввели. Це значення за замовчуванням для нових рахунків; у кожному рахунку його можна змінити в параметрах оплати
+ułożona w jednym panelu	organised in one panel	übersichtlich in einem Panel	собранная в одной панели	зібрана в одній панелі
+nazwa@firma.pl	name@company.com	name@firma.de	имя@компания.ru	ім’я@компанія.ua
+Pobierz dane	Fetch data	Daten abrufen	Получить данные	Отримати дані
+Środki trwałe i wyposażenie	Fixed assets and equipment	Anlagevermögen und Ausstattung	Основные средства и оборудование	Основні засоби та обладнання
+Wyposażenie	Equipment	Ausstattung	Оборудование	Обладнання

@@ -6,6 +6,7 @@ import { groupPrompt, parseGroupTranslations, parseTranslations, translationProm
 import EN from './dict/en'
 import DE from './dict/de'
 import RU from './dict/ru'
+import UK from './dict/uk'
 
 /**
  * Tłumaczenia napisów spoza ręcznych słowników: tabela ui_translations (wspólna dla
@@ -22,7 +23,7 @@ const CATALOG = new Set(catalog.keys)
 const GROUP_OF = new Map<string, number>()
 catalog.groups.forEach((g, i) => g.keys.forEach(k => GROUP_OF.has(k) || GROUP_OF.set(k, i)))
 
-const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU }
+const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: UK }
 const MODELS = [process.env.I18N_MODEL || 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5']
 
 export function inCatalog(text: string): boolean {

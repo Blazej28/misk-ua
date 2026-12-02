@@ -41,6 +41,7 @@ async function loadStatic(lang: UiLanguage): Promise<Dict> {
   if (lang === 'en') return (await import('@/lib/i18n/dict/en')).default
   if (lang === 'de') return (await import('@/lib/i18n/dict/de')).default
   if (lang === 'ru') return (await import('@/lib/i18n/dict/ru')).default
+  if (lang === 'uk') return (await import('@/lib/i18n/dict/uk')).default
   return {}
 }
 

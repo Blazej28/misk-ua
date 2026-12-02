@@ -1,6 +1,6 @@
 import type { TargetLanguage } from './core'
 
-const LANG_NAME: Record<TargetLanguage, string> = { en: 'English', de: 'German (Deutsch)', ru: 'Russian (русский)' }
+const LANG_NAME: Record<TargetLanguage, string> = { en: 'English', de: 'German (Deutsch)', ru: 'Russian (русский)', uk: 'Ukrainian (українська)' }
 
 const RULES = (lang: TargetLanguage) => [
   `You translate the user interface of MiSKA, a Polish web app for accounting offices and their business clients (invoices, KSeF e-invoicing, taxes, HR and payroll), from Polish to ${LANG_NAME[lang]}.`,
@@ -8,8 +8,9 @@ const RULES = (lang: TargetLanguage) => [
   '- Natural, professional UI language: buttons and menu items short and imperative, messages friendly and clear. Translate EVERY Polish word; no Polish may remain except the names below.',
   '- Keep these Polish names and acronyms unchanged: KSeF, JPK, JPK_V7, NIP, REGON, KRS, PESEL, ZUS, PIT, CIT, VAT, BDO, PKD, KPiR, MPP, GTU, PKWiU, CEIDG, NBP, PFRON, MiSKA, Super Księgowa, Fachowcy. The product name „Moja Interaktywna Super Księgowa” (also with „AI”) is a brand: never translate any word of it. Tax form codes (PIT-36, PIT-11, VAT-7, ZUS DRA, IFT-2R…) stay unchanged.',
   '- Keep {n} placeholders, numbers, e-mail addresses, URLs, quotes and the end punctuation exactly as in the source.',
-  '- Use the formal form of address (EN: you; DE: Sie; RU: вы).',
+  '- Use the formal form of address (EN: you; DE: Sie; RU: вы; UK: ви).',
   '- Accounting terms: faktura = invoice / Rechnung / счёт-фактура (short: счёт); korekta = correction / Korrektur / корректировка; kontrahent = contractor (EN), Geschäftspartner (DE), контрагент (RU); biuro rachunkowe = accounting office / Steuerbüro / бухгалтерское бюро; księgowa = accountant / Buchhalterin / бухгалтер; zaliczka = advance payment / Anzahlung / аванс; termin płatności = payment due date / Zahlungsfrist / срок оплаты; wyciąg bankowy = bank statement / Kontoauszug / банковская выписка; kadry i płace = HR and payroll / Personal und Lohn / кадры и зарплата.',
+  '- Ukrainian (UK) terms: faktura = рахунок-фактура (short: рахунок); korekta = коригування; kontrahent = контрагент; biuro rachunkowe = бухгалтерське бюро; księgowa = бухгалтер; zaliczka = аванс; termin płatności = термін оплати; wyciąg bankowy = банківська виписка; kadry i płace = кадри та зарплата. Write real Ukrainian (і, ї, є, ґ), never Russian.',
 ]
 
 /** Prompt dla SI: pojedyncze napisy interfejsu. */
@@ -66,7 +67,9 @@ const KEEP = /KSeF|Super Księgowa|Księgowa|MiSKA|Fachowcy|PKWiU|KPiR/g
 export function looksUntranslated(source: string, text: string, lang: TargetLanguage): boolean {
   const t = text.replace(KEEP, '')
   if (/[ąćęłńśźżĄĆĘŁŃŚŹŻ]/.test(t)) return true
-  if (lang === 'ru' && /\p{L}{4,}/u.test(source.replace(KEEP, '')) && !/[а-яё]/i.test(t) && /[a-ząćęłńóśźż]{4,}/i.test(t)) return true
+  if ((lang === 'ru' || lang === 'uk') && /\p{L}{4,}/u.test(source.replace(KEEP, '')) && !/[а-яёіїєґ]/i.test(t) && /[a-ząćęłńóśźż]{4,}/i.test(t)) return true
+  // Ukraiński nie może wyjść po rosyjsku (litery ы, э, ъ, ё są tylko w rosyjskim)
+  if (lang === 'uk' && /[ыэъё]/i.test(t)) return true
   // Dłuższe zdanie zostawione bez zmian
   if (source.length > 25 && text === source) return true
   return false
