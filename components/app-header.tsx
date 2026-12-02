@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check } from 'lucide-react'
+import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -19,6 +19,7 @@ import { useTheme } from '@/lib/theme-provider'
 import { useLanguage } from '@/components/language-provider'
 import { UI_LANGUAGES } from '@/lib/i18n/core'
 import { OPEN_MORE_EVENT } from '@/components/nav/mobile-bottom-nav'
+import { HeaderShortcuts, OPEN_SHORTCUTS_EVENT } from '@/components/nav/header-shortcuts'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { HeaderBackButton } from '@/components/pwa/back-button'
 import { Separator } from '@/components/ui/separator'
@@ -77,7 +78,8 @@ export function AppHeader() {
     .toUpperCase()
   
   return (
-    <header className="sticky top-0 z-40 flex h-14 min-w-0 items-center gap-1 border-b border-border/70 bg-background/75 px-2.5 md:h-16 md:gap-2 md:px-4 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65 lg:px-8">
+    <header className="sticky top-0 z-40 min-w-0 border-b border-border/70 bg-background/75 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65">
+    <div className="flex h-14 min-w-0 items-center gap-1 px-2.5 md:h-16 md:gap-2 md:px-4 lg:px-8">
       {/* Na telefonie menu jest w dolnym pasku („Więcej”); konto prywatne ma własne menu boczne */}
       <SidebarTrigger className={cn('-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground', !personal && 'max-md:hidden')} />
       {/* W zainstalowanej aplikacji nie ma paska przeglądarki, więc własne „Wstecz” */}
@@ -93,6 +95,9 @@ export function AppHeader() {
       ) : (
         <CompanySwitcher />
       )}
+
+      {/* 4 skróty do ulubionych kart („+ Dodaj skrót do karty”); na telefonie pasek pod nagłówkiem */}
+      {!personal && <HeaderShortcuts variant="bar" className="ml-1 max-md:hidden" />}
       
       <div className="flex-1 max-md:hidden" />
       
@@ -165,6 +170,12 @@ export function AppHeader() {
               Ustawienia
             </Link>
           </DropdownMenuItem>
+          {!personal && (
+          <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT))} className="cursor-pointer">
+            <Star className="h-4 w-4 mr-2" />
+            Skróty do kart
+          </DropdownMenuItem>
+          )}
           {/* Telefon: język i motyw tutaj, żeby górny pasek się mieścił */}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="lg:hidden">
@@ -209,6 +220,8 @@ export function AppHeader() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+    </div>
+    {!personal && <HeaderShortcuts variant="strip" className="px-2.5 pb-2 md:hidden" />}
     </header>
   )
 }
