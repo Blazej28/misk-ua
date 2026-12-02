@@ -19,7 +19,6 @@ export async function POST(request: NextRequest) {
       name, email, phone, password, 
       companyName, nip, regon, krs, 
       address, city, postalCode,
-      role, // 'administrator' lub 'owner'
       referralCode,
       inviteToken,
       existingNipAction, // 'request' = świadomie wysyła prośbę do właściciela firmy o tym NIP
@@ -30,7 +29,7 @@ export async function POST(request: NextRequest) {
     // Konto biura: tylko zwykła rejestracja (bez linku polecającego i zaproszenia do cudzej firmy)
     const isOffice = accountType === 'office' && !referralCode && !inviteToken
 
-    console.log('[v0] Register API - received data:', { name, email, companyName, nip, role, referralCode })
+    console.log('[v0] Register API - received data:', { name, email, companyName, nip, referralCode })
 
     // Validation
     if (!name || !email || !password) {
@@ -184,7 +183,8 @@ export async function POST(request: NextRequest) {
     const createsCompany = !existingCompany && !!(companyName || nip)
     // Biuro: konto „Administrator biura” (panel biura), a we własnej firmie biura – Właściciel.
     // Bez własnej firmy (np. NIP biura już w systemie) konto biura nie powstaje jako biuro – zwykłe „client”.
-    const userRole = !createsCompany ? 'client' : isOffice ? 'accountant_admin' : role === 'owner' ? 'company_owner' : 'company_admin'
+    // Kto zakłada firmę, jest jej Właścicielem z pełnym dostępem (dawny wybór „Administrator” dawał niepełne uprawnienia)
+    const userRole = !createsCompany ? 'client' : isOffice ? 'accountant_admin' : 'company_owner'
     const membershipRole = isOffice ? 'company_owner' : userRole
     const { data: newUser, error: userError } = await supabase
       .from('users')
@@ -245,7 +245,7 @@ export async function POST(request: NextRequest) {
         // PKD z rejestru, potem kategorie kosztów dopasowane do branży
         after(() => refreshCompanyPkd(createdId).catch(() => undefined).then(() => ensureIndustryCategories(createdId)).catch(() => undefined))
 
-        // Link user to company with selected role (owner/admin)
+        // Link user to company as Właściciel
         const cuId = uniqueId('cu')
         const { error: cuError } = await supabase
           .from('company_users')

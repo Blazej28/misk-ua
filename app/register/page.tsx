@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ArrowLeft, CheckCircle2, User, Mail, Lock, Phone, Building2, Search, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
@@ -82,7 +81,7 @@ function RegisterForm() {
     address: '',
     city: '',
     postalCode: '',
-    role: 'administrator' as 'administrator' | 'owner',
+    role: 'owner' as 'administrator' | 'owner',
   })
 
   // Rejestracja z zaproszenia: e-mail musi być ten z zaproszenia (blokujemy pole; serwer też to sprawdza)
@@ -672,28 +671,11 @@ function RegisterForm() {
                 <TaxFormFields idPrefix="reg-tax" value={taxForm} onChange={setTaxForm} />
               </div>
 
-              {/* Rola w firmie (biuro: zakładająca osoba jest administratorem biura) */}
+              {/* Osoba zakładająca firmę jest jej Właścicielem (pełny dostęp); innym nadaje role w Dostępach firmy */}
               {!isOffice && (
-              <div className="grid gap-2">
-                <Label htmlFor="role">Twoja rola w firmie</Label>
-                <Select 
-                  value={formData.role} 
-                  onValueChange={(value: 'administrator' | 'owner') => 
-                    setFormData(prev => ({ ...prev, role: value }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wybierz rolę" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="administrator">Administrator</SelectItem>
-                    <SelectItem value="owner">Właściciel</SelectItem>
-                  </SelectContent>
-                </Select>
                 <p className="text-xs text-muted-foreground">
-                  Administrator zarządza dokumentami, Właściciel ma pełny dostęp do firmy
+                  Zakładając firmę, zostajesz jej Właścicielem z pełnym dostępem. Inne osoby zaprosisz później w Firma → Dostępy firmy.
                 </p>
-              </div>
               )}
 
               </>

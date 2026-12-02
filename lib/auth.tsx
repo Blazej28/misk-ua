@@ -34,6 +34,8 @@ interface AuthContextType {
   login: (email: string, password: string, remember?: RememberOption) => Promise<{ success: boolean; error?: string; code?: string }>
   logout: () => void
   clearSession: () => void
+  /** Ponownie czyta sesję z serwera (np. po „Zostań księgową tej firmy”), żeby przełącznik trybów od razu się zmienił. */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -198,6 +200,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  // Nowa rola (np. Księgowa obok Właściciela/Administratora) zmienia tryby dostępne w przełączniku.
+  // Podmieniamy tylko flagi z sesji, i tylko gdy się zmieniły, żeby nie przeładowywać panelu bez potrzeby.
+  const refreshUser = useCallback(async () => {
+    if (readStored(LS_SOURCE) === 'mock') return
+    try {
+      const res = await fetch('/api/auth/session', { cache: 'no-store' })
+      if (!res.ok) return
+      const { user } = await res.json()
+      if (!user) return
+      const fresh = toUser(user)
+      setCurrentUser(prev =>
+        prev &&
+        prev.id === fresh.id &&
+        prev.company_accountant === fresh.company_accountant &&
+        prev.has_companies === fresh.has_companies &&
+        prev.protocol_writer === fresh.protocol_writer &&
+        prev.role === fresh.role
+          ? prev
+          : fresh,
+      )
+    } catch {
+      /* offline: przełącznik zmieni się po odświeżeniu strony */
+    }
+  }, [])
+
   const clearSession = useCallback(() => {
     setCurrentUser(null)
     clearStored()
@@ -223,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         clearSession,
+        refreshUser,
       }}
     >
       {children}

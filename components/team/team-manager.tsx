@@ -45,7 +45,8 @@ import {
   type Permission,
   type TeamRole,
 } from '@/lib/team'
-import { writeViewMode } from '@/lib/view-mode'
+import { readViewMode, writeViewMode } from '@/lib/view-mode'
+import { useAuth } from '@/lib/auth'
 
 interface Member {
   id: string
@@ -126,6 +127,7 @@ function copy(text: string) {
  * Używane na stronach „Użytkownicy i uprawnienia”, „Dostępy firmy” oraz w panelu superadmina.
  */
 export function TeamManager({ companyId }: { companyId: string }) {
+  const { currentUser, refreshUser } = useAuth()
   const [data, setData] = useState<TeamData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -169,6 +171,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
     setData(null)
     load()
   }, [load])
+
+  // Ta osoba ma tu rolę Księgowa (dodaną teraz albo wcześniej, np. najpierw była klientem), a przełącznik
+  // trybów jeszcze o tym nie wie: odświeżamy sesję, żeby od razu pokazał „Tryb księgowej”. Bieżący tryb zostaje.
+  const meAccountant = !!data?.meAccountant
+  useEffect(() => {
+    if (!meAccountant || !currentUser || currentUser.company_accountant) return
+    if (!readViewMode()) writeViewMode('client')
+    refreshUser()
+  }, [meAccountant, currentUser, refreshUser])
 
   const strong = !!data && (data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin')
   const isOwnerActor = !!data && (data.isSuperAdmin || data.myRole === 'company_owner')
@@ -221,7 +232,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
     try {
       const res = await call('/api/team/self-accountant', { method: 'POST', body: JSON.stringify({ companyId }) })
       selfAccountantToast(res.already)
-      await load()
+      await load() // meAccountant → odświeżenie sesji i przełącznik trybów (efekt wyżej)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Nie udało się')
     } finally {
@@ -498,7 +509,10 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       className="text-destructive"
                       onClick={() =>
                         act(
-                          () => call('/api/team/self-accountant', { method: 'DELETE', body: JSON.stringify({ companyId }) }),
+                          () =>
+                            call('/api/team/self-accountant', { method: 'DELETE', body: JSON.stringify({ companyId }) }).then(
+                              () => refreshUser(),
+                            ),
                           'Nie jesteś już księgową tej firmy (rola właściciela zostaje)',
                         )
                       }
