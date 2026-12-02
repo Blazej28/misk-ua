@@ -473,7 +473,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                             <Badge
                               variant="outline"
                               className="border-violet-500/50 px-1.5 py-0 text-[10px] text-violet-700 dark:text-violet-400"
-                              title="Przeniesiona z poprzedniego programu (Archiwum)"
+                              title="Przeniesiona z poprzedniego programu (import)"
                             >
                               import
                             </Badge>

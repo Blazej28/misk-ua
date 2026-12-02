@@ -470,7 +470,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
                   />
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Faktury trafią do zakładki <b>Archiwum</b> w Fakturach, razem z wpłatami i kaucjami. Nie są wysyłane do KSeF.
+                  Faktury trafią na listę <b>Sprzedaż</b> w Fakturach (ze znacznikiem „import”), razem z wpłatami i kaucjami. Nie są wysyłane do KSeF.
                   Faktur wystawionych w MiSKA pomijamy. Faktur już pobranych z KSeF nie dublujemy: uzupełnimy im tylko zapłatę
                   i kaucję, jeśli ich jeszcze nie mają.
                 </p>
@@ -533,7 +533,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
               <Button onClick={reset}>Wgraj kolejny plik</Button>
               {done.invoices && done.invoices.added > 0 && (
                 <Button variant="outline" asChild>
-                  <Link href="/invoices?tab=archive">Zobacz archiwum faktur</Link>
+                  <Link href="/invoices?tab=sales">Zobacz faktury sprzedaży</Link>
                 </Button>
               )}
               {!!(done.invoices?.added || done.contractors?.added) && (

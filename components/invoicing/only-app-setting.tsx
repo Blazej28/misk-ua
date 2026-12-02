@@ -79,7 +79,7 @@ export function OnlyAppSetting({ companyId, compact, onChange }: { companyId: st
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             <li>Numeracja faktur idzie dalej od ostatniej faktury z poprzedniego programu, także tej sprzed KSeF.</li>
             <li>Faktura sprzedaży, która pojawi się w KSeF, a nie została wystawiona w MiSKA, dostaje znacznik „spoza MiSKA”.</li>
-            <li>Historia z poprzedniego programu zostaje w zakładce Archiwum, razem z wpłatami i kaucjami.</li>
+            <li>Historia z poprzedniego programu zostaje na liście Sprzedaż (znacznik „import”), razem z wpłatami i kaucjami.</li>
             <li>Możesz to wyłączyć w każdej chwili, np. gdy wrócisz do innego programu.</li>
           </ul>
         )}

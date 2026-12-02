@@ -241,7 +241,7 @@ export default function InvoiceSettingsPage() {
                 <CardDescription>
                   Fakturownia, fakturowo.pl, inFakt, wFirma i inne: historia faktur (ZIP lub PDF z fakturami, także z wpłatami i
                   kaucjami, albo plik JPK), kontrahenci i produkty (CSV lub Excel). Duplikaty pomijamy, a import można cofnąć.
-                  Faktury trafiają do zakładki Archiwum w Fakturach.
+                  Faktury trafiają na listę Sprzedaż w Fakturach (ze znacznikiem „import”).
                 </CardDescription>
               </CardHeader>
               <CardContent>

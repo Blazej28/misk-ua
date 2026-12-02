@@ -53,7 +53,9 @@ function InvoicesTabs() {
     { value: 'sales', label: 'Sprzedaż (wystawione)', short: 'Sprzedaż', icon: FileText },
     { value: 'purchases', label: 'Zakupy', short: 'Zakupy', icon: ShoppingCart },
     ...(projectsOn ? [{ value: 'projects', label: 'Projekty', short: 'Projekty', icon: FolderKanban }] : []),
-    { value: 'archive', label: 'Archiwum', short: 'Archiwum', icon: Archive },
+    // Archiwum ukryte: faktury z poprzedniego programu są na liście Sprzedaż (znacznik „import”).
+    // Zakładka pokazuje się tylko po kliknięciu takiej faktury (szczegóły z wpłatami i kaucjami).
+    ...(tab === 'archive' ? [{ value: 'archive', label: 'Archiwum', short: 'Archiwum', icon: Archive }] : []),
   ]
   const tabsRow = <FolderTabsRow tabs={tabs} />
   const pick = (
