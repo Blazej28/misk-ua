@@ -169,6 +169,12 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   exemption_type: string | null
   exemption_basis: string | null
   split_payment: boolean
+  /** Na fakturze link „Zapłać” i kod QR do przelewu (strona /f/[token]/zaplac) */
+  payment_link?: boolean
+  /** Token publicznego linku (tylko w aplikacji; w podglądzie publicznym usunięty) */
+  share_token?: string | null
+  /** Pełny adres strony płatności (podgląd publiczny i protokolanta) */
+  payment_url?: string | null
   /** 'pl' albo 'pl-de' (faktura dwujęzyczna) */
   doc_language?: string | null
   reverse_charge: boolean

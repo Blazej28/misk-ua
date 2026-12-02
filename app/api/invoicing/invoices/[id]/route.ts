@@ -15,11 +15,13 @@ import { loadInvoice } from './shared'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
 import { sha256b64 } from '@/lib/invoicing/invoice-xml'
+import { appBaseUrl, ensureShareToken } from '@/lib/invoicing/invoice-email'
+import { paymentPageUrl, showPaymentLink, type PaymentInvoice } from '@/lib/invoicing/payment-link'
 
 export const dynamic = 'force-dynamic'
 
 /** GET /api/invoicing/invoices/[id] — faktura z pozycjami, korektami i fakturą korygowaną. */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const inv = await loadInvoice(id)
   if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
@@ -42,6 +44,12 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     inv.ksef_status === 'accepted' && inv.ksef_number && xml_content && seller.nip
       ? ksefVerificationUrl(seller.nip, String(inv.issue_date), (inv.xml_hash as string) || sha256b64(String(xml_content)))
       : null
+  // Link „Zapłać” na fakturze (zaznaczony przy wystawianiu): strona płatności z danymi do przelewu i kodem QR
+  let paymentUrl: string | null = null
+  if (showPaymentLink(inv as PaymentInvoice)) {
+    const token = (inv.share_token as string | null) || (await ensureShareToken(id))
+    if (token) paymentUrl = paymentPageUrl(appBaseUrl(request.nextUrl.origin), token)
+  }
   return NextResponse.json({
     invoice: {
       ...rest,
@@ -51,6 +59,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       has_xml: !!xml_content,
       has_upo: !!ksef_upo,
       ksef_qr_url: qr,
+      payment_url: paymentUrl,
       seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null,
     },
     items: items.data ?? [],

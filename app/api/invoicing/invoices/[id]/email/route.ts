@@ -7,6 +7,7 @@ import {
   companyTemplates,
   ensureShareToken,
   renderTemplate,
+  withPaymentLine,
   sendInvoiceMessage,
   templateVars,
   type EmailKind,
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     to: inv.buyer_email ?? '',
     cc: tpl.copyToSelf && tpl.sellerEmail ? tpl.sellerEmail : '',
     subject: renderTemplate(tpl[kind].subject, vars),
-    body: renderTemplate(tpl[kind].body, vars),
+    body: withPaymentLine(renderTemplate(tpl[kind].body, vars), vars),
     link,
     history: history ?? [],
   })

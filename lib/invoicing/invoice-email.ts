@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { sendEmail, textToHtml, type EmailAttachment } from '@/lib/email/send'
 import { formatMoney } from './calc'
 import { formatAccount } from './validators'
+import { showPaymentLink, type PaymentInvoice } from './payment-link'
 
 /**
  * E-maile z fakturą i przypomnienia o płatności: szablony ze zmiennymi,
@@ -46,6 +47,7 @@ export const TEMPLATE_VARIABLES = [
   ['{sprzedawca}', 'nazwa sprzedawcy'],
   ['{konto}', 'numer konta'],
   ['{link}', 'link do podglądu faktury'],
+  ['{link_platnosci}', 'link „Zapłać” (gdy na fakturze zaznaczono „Dodaj link do płatności”)'],
 ] as const
 
 export function renderTemplate(tpl: string, vars: Record<string, string>): string {
@@ -92,6 +94,8 @@ export async function templateVars(inv: Inv, link: string, today = new Date().to
   const due = Math.max(0, Math.round((gross - Number(inv.paid_amount ?? 0)) * 100) / 100)
   const overdue = inv.due_date ? Math.max(0, daysBetween(inv.due_date, today)) : 0
   const account = inv.bank_account ? formatAccount(inv.bank_account) : ''
+  // Link „Zapłać”: strona z danymi do przelewu i kodem QR (/f/[token]/zaplac)
+  const payUrl = link && showPaymentLink(inv as unknown as PaymentInvoice) ? `${link}/zaplac` : ''
   return {
     numer: inv.number ?? '',
     data: inv.issue_date,
@@ -103,9 +107,17 @@ export async function templateVars(inv: Inv, link: string, today = new Date().to
     nabywca: inv.buyer_name ?? '',
     sprzedawca: inv.seller?.name ?? '',
     konto: account,
-    konto_linia: account ? `\nNumer konta: ${account}` : '',
+    konto_linia: (account ? `\nNumer konta: ${account}` : '') + (payUrl ? `\nZapłać szybko (kod QR do przelewu): ${payUrl}` : ''),
     link,
+    link_platnosci: payUrl,
   }
+}
+
+/** Własny szablon bez {konto_linia} / {link_platnosci}: link „Zapłać” dopisujemy na końcu treści. */
+export function withPaymentLine(body: string, vars: { link_platnosci?: string }): string {
+  const url = vars.link_platnosci
+  if (!url || body.includes(url)) return body
+  return `${body.trimEnd()}\n\nZapłać szybko (kod QR do przelewu): ${url}`
 }
 
 /** Szablony firmy (z invoice_settings) z domyślnymi na brakujące pola. */

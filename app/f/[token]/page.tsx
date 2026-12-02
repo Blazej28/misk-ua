@@ -1,7 +1,7 @@
 'use client'
 
 import { use, useEffect, useRef, useState } from 'react'
-import { ClipboardCheck, Download, ExternalLink, FileCode2, FileText, Loader2, Printer } from 'lucide-react'
+import { ClipboardCheck, CreditCard, Download, ExternalLink, FileCode2, FileText, Loader2, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { invoiceFileName, printWithFileName, safeFilePart } from '@/lib/invoicing/print-name'
@@ -150,6 +150,13 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               <Button size="sm" disabled={busy === 'invoice'} onClick={() => pdf('invoice', invoiceRef.current, invoiceName)}>
                 {busy === 'invoice' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Pobierz PDF
               </Button>
+              {inv.payment_url && (
+                <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" asChild>
+                  <a href={`/f/${encodeURIComponent(token)}/zaplac`}>
+                    <CreditCard className="mr-1.5 h-4 w-4" /> Zapłać
+                  </a>
+                </Button>
+              )}
               {inv.ksef_status === 'accepted' && inv.has_xml && (
                 <Button variant="ghost" size="sm" asChild title="E-faktura z KSeF">
                   <a href={`/api/public/invoices/${encodeURIComponent(token)}/xml`}>

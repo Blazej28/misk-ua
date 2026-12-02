@@ -3,6 +3,8 @@ import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
 import { sha256b64 } from './invoice-xml'
 import { getCompanyModules } from '@/lib/modules/server'
 import type { SiteProtocol } from './site-protocols'
+import { appBaseUrl } from './invoice-email'
+import { paymentPageUrl, showPaymentLink, type PaymentInvoice } from './payment-link'
 
 /**
  * Dane faktury do podglądu poza firmą: publiczny link dla odbiorcy (/f/[token]) i widok protokolanta.
@@ -28,7 +30,7 @@ export interface PublicAttachment {
   mime_type: string | null
 }
 
-export async function publicInvoicePayload(inv: Record<string, unknown> & { id: string; company_id: string }) {
+export async function publicInvoicePayload(inv: Record<string, unknown> & { id: string; company_id: string }, origin?: string) {
   const supabase = createServiceRoleClient()
   const [{ data: items }, modules, logo, { data: protocols }, { data: attachments }] = await Promise.all([
     supabase
@@ -50,6 +52,9 @@ export async function publicInvoicePayload(inv: Record<string, unknown> & { id: 
     inv.ksef_status === 'accepted' && inv.ksef_number && inv.xml_content && seller.nip
       ? ksefVerificationUrl(seller.nip, String(inv.issue_date), (inv.xml_hash as string) || sha256b64(String(inv.xml_content)))
       : null
+  // Link „Zapłać” (zaznaczony przy wystawianiu): strona płatności z danymi do przelewu i kodem QR
+  const payment_url =
+    showPaymentLink(inv as PaymentInvoice) && inv.share_token ? paymentPageUrl(appBaseUrl(origin), String(inv.share_token)) : null
   // Tylko dane widoczne na fakturze
   const {
     xml_content: _x,
@@ -63,7 +68,7 @@ export async function publicInvoicePayload(inv: Record<string, unknown> & { id: 
     ...pub
   } = inv
   return {
-    invoice: { ...pub, ksef_qr_url: qr, has_xml: !!inv.xml_content, seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null },
+    invoice: { ...pub, ksef_qr_url: qr, payment_url, has_xml: !!inv.xml_content, seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null },
     items: items ?? [],
     app_footer: modules.app_footer,
     protocols: ((protocols ?? []) as SiteProtocol[]).map(p => publicSiteProtocol({ ...p, net_total: Number(p.net_total ?? 0) })),

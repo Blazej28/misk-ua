@@ -9,6 +9,7 @@ import { formatAccount } from '@/lib/invoicing/validators'
 import { amountInWordsDe, biLabel, labelDe, secondLanguage } from '@/lib/invoicing/bilingual'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
+import { zbpQrPayload } from '@/lib/invoicing/payment-link'
 
 type Lang = 'de' | null
 
@@ -94,6 +95,37 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
       <img src={src} alt="Kod QR KSeF" width={132} height={132} />
       <span className="mt-1 break-all text-[9px] leading-tight text-neutral-700">{ksefNumber}</span>
     </a>
+  )
+}
+
+/**
+ * Link „Zapłać” na fakturze: kod QR do przelewu (standard ZBP – aplikacja banku wypełnia przelew sama)
+ * albo, gdy go nie da się zrobić (waluta, zagraniczne konto), kod QR z adresem strony płatności.
+ */
+function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: Lang }) {
+  const [src, setSrc] = useState<string | null>(null)
+  const bankQr = zbpQrPayload(inv)
+  useEffect(() => {
+    QRCode.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M' })
+      .then(setSrc)
+      .catch(() => setSrc(null))
+  }, [bankQr, url])
+  return (
+    <div className="mt-6 flex items-center gap-4 rounded-md border border-neutral-300 p-3 text-xs" data-payment-link>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src && <img src={src} alt="Kod QR do zapłaty" width={116} height={116} className="shrink-0" />}
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-bold">{lang ? `Zapłać szybko / ${labelDe('Zapłać szybko')}` : 'Zapłać szybko'}</p>
+        <p className="text-neutral-700">
+          {bankQr
+            ? 'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:'
+            : 'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:'}
+        </p>
+        <a href={url} target="_blank" rel="noreferrer" className="block break-all font-medium text-blue-700 underline">
+          {url}
+        </a>
+      </div>
+    </div>
   )
 }
 
@@ -332,6 +364,8 @@ export function InvoicePreview({
           {lang && <p className="text-neutral-600">{labelDe('Słownie')}: {amountInWordsDe(Math.abs(gross), inv.currency)}</p>}
         </div>
       </div>
+
+      {inv.payment_url && <PaymentBox inv={inv} url={inv.payment_url} lang={lang} />}
 
       {inv.notes && <p className="mt-6 whitespace-pre-wrap border-t border-neutral-200 pt-3 text-xs">{inv.notes}</p>}
 

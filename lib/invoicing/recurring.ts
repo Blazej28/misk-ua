@@ -11,6 +11,7 @@ import {
   companyTemplates,
   ensureShareToken,
   renderTemplate,
+  withPaymentLine,
   sendInvoiceMessage,
   templateVars,
 } from './invoice-email'
@@ -266,7 +267,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
       to: String(tpl.buyer_email).split(/[\s,;]+/).filter(Boolean),
       cc: t.copyToSelf && t.sellerEmail ? [t.sellerEmail] : [],
       subject: renderTemplate(t.invoice.subject, vars),
-      body: renderTemplate(t.invoice.body, vars),
+      body: withPaymentLine(renderTemplate(t.invoice.body, vars), vars),
       link,
       replyTo: t.replyTo,
       userId: 'recurring',

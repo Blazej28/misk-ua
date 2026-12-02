@@ -114,6 +114,7 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   '22% (dawna)': '22%',
   '7% (dawna)': '7%',
   // stopka
+  'Zapłać szybko': 'Schnell bezahlen',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Scannen Sie den Code, um die Rechnung im polnischen KSeF-System zu prüfen.',
 }

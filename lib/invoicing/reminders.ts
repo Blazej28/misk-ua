@@ -7,6 +7,7 @@ import {
   daysBetween,
   ensureShareToken,
   renderTemplate,
+  withPaymentLine,
   sendInvoiceMessage,
   templateVars,
 } from './invoice-email'
@@ -70,7 +71,7 @@ export async function runPaymentReminders(deadline: number, today = new Date().t
         to: String(inv.buyer_email).split(/[\s,;]+/).filter(Boolean),
         cc: tpl.copyToSelf && tpl.sellerEmail ? [tpl.sellerEmail] : [],
         subject: renderTemplate(tpl.reminder.subject, vars),
-        body: renderTemplate(tpl.reminder.body, vars),
+        body: withPaymentLine(renderTemplate(tpl.reminder.body, vars), vars),
         link,
         replyTo: tpl.replyTo,
         userId: 'cron',

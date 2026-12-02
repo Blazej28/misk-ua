@@ -29,6 +29,7 @@ import { CatalogPicker } from './catalog-picker'
 import { useProductDepartments } from './product-departments'
 import type { Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
 
 interface Settings {
   default_payment_days: number
@@ -92,6 +93,8 @@ type Form = {
   exemption_type: string
   exemption_basis: string
   split_payment: boolean
+  /** Link „Zapłać” i kod QR do przelewu na fakturze */
+  payment_link: boolean
   cash_method: boolean
   self_billing: boolean
   margin_procedure: string
@@ -228,6 +231,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     exemption_type: 'ustawa',
     exemption_basis: '',
     split_payment: false,
+    payment_link: false,
     cash_method: false,
     self_billing: false,
     margin_procedure: '',
@@ -239,6 +243,19 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     doc_language: 'pl',
   })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
+  // „Dodaj link do płatności”: zapamiętany ostatni wybór (osobno dla firmy) dla nowych faktur
+  const setPaymentLink = (on: boolean) => {
+    set('payment_link', on)
+    try {
+      localStorage.setItem(paymentLinkPrefKey(companyId), on ? '1' : '0')
+    } catch {}
+  }
+  useEffect(() => {
+    if (invoiceId) return
+    try {
+      if (localStorage.getItem(paymentLinkPrefKey(companyId)) === '1') setF(p => ({ ...p, payment_link: true }))
+    } catch {}
+  }, [companyId, invoiceId])
   // Procedura OSS: sprzedaż konsumentowi z innego kraju UE ze stawką VAT jego kraju (kraj = „Kraj” nabywcy)
   const [ossMode, setOssMode] = useState(false)
   const ossC = ossMode ? ossCountry(f.buyer_country) : null
@@ -377,6 +394,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             payment_status: r.invoice.payment_status === 'paid' ? 'paid' : 'unpaid',
             correction_type: r.invoice.correction_type ?? 'amount',
             correction_reason: s(r.invoice.correction_reason),
+            payment_link: !!r.invoice.payment_link,
           }))
           const after = r.items.filter(i => !i.is_before).map(i => ({ ...i, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) }))
           setItems(after.length ? after : [emptyItem()])
@@ -1019,6 +1037,15 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 )}
               </div>
             )}
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <Checkbox className="mt-0.5" checked={f.payment_link} onCheckedChange={v => setPaymentLink(!!v)} />
+              <span>
+                Dodaj link do płatności
+                <span className="block text-xs text-muted-foreground">
+                  Na fakturze, w PDF i w e-mailu do klienta pojawi się link „Zapłać” i kod QR do przelewu (wymaga numeru konta). Program zapamięta wybór dla kolejnych faktur.
+                </span>
+              </span>
+            </label>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox checked={f.split_payment} onCheckedChange={v => set('split_payment', !!v)} />
               Mechanizm podzielonej płatności

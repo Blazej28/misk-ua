@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
 import { formatInvoiceNumber, issueDateConflict, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
@@ -72,6 +73,8 @@ export interface InvoiceInput {
   exemption_type?: string | null
   exemption_basis?: string | null
   split_payment?: boolean
+  /** Link „Zapłać” i kod QR do przelewu na fakturze */
+  payment_link?: boolean
   /** 'pl' albo 'pl-de' (faktura dwujęzyczna polsko-niemiecka) */
   doc_language?: string | null
   reverse_charge?: boolean
@@ -290,6 +293,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     exemption_type: usesZw ? str(input.exemption_type) ?? 'ustawa' : null,
     exemption_basis: usesZw ? str(input.exemption_basis) : null,
     split_payment: !!input.split_payment,
+    payment_link: !!input.payment_link,
     doc_language: cleanInvoiceLanguage(input.doc_language),
     reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo'),
     cash_method: !!input.cash_method,
@@ -484,6 +488,8 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       number_series: numberSeries,
       seller,
       bank_account: account,
+      // Link do płatności: publiczny link (/f/[token]/zaplac) potrzebny od razu, żeby był na fakturze
+      ...(inv.payment_link && !inv.share_token ? { share_token: crypto.randomBytes(18).toString('base64url') } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', invoiceId)
