@@ -376,35 +376,38 @@ export default function ClientDashboard() {
               {loading && <Loader2 className="h-4 w-4 animate-spin text-white/60" />}
             </div>
 
-            <div className="mt-5 max-w-2xl">
-              <div className="mb-2 flex items-end justify-between">
-                <span className="text-sm text-white/65">Kompletność dokumentów</span>
-                <span className="text-3xl font-bold tracking-tight tabular-nums">
-                  {progress}<span className="text-lg text-white/60">%</span>
-                </span>
+            {/* Pasek kompletności i kafel „VAT od księgowej” w jednym rzędzie, w siatce kafelków miesiąca */}
+            {(() => {
+              const wide = view.invoices && view.documents
+              return (
+            <div className={`mt-5 grid items-center gap-3 ${!view.finance ? '' : wide ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
+              <div className={`min-w-0 max-w-2xl ${!view.finance ? '' : wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-3' : 'col-span-2') : 'col-span-2 sm:col-span-1'}`}>
+                <div className="mb-2 flex items-end justify-between">
+                  <span className="text-sm text-white/65">Kompletność dokumentów</span>
+                  <span className="text-3xl font-bold tracking-tight tabular-nums">
+                    {progress}<span className="text-lg text-white/60">%</span>
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
+                  <div
+                    className="h-full rounded-full bg-[linear-gradient(90deg,oklch(0.70_0.14_166),oklch(0.84_0.13_150))] shadow-[0_0_16px_oklch(0.75_0.14_166/0.6)] transition-[width] duration-700"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-white/55">
+                  {items.length > 0
+                    ? `${doneCount} z ${items.length} pozycji listy dokumentów`
+                    : 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc'}
+                </p>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
-                <div
-                  className="h-full rounded-full bg-[linear-gradient(90deg,oklch(0.70_0.14_166),oklch(0.84_0.13_150))] shadow-[0_0_16px_oklch(0.75_0.14_166/0.6)] transition-[width] duration-700"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <p className="mt-2 text-xs text-white/55">
-                {items.length > 0
-                  ? `${doneCount} z ${items.length} pozycji listy dokumentów`
-                  : 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc'}
-              </p>
-            </div>
 
             {/* VAT od księgowej: kwota z „Informacji o zobowiązaniach” (PDF) albo status oczekiwania */}
             {view.finance && (() => {
               const v = taxes.find(t => t.key === 'vat')!
               const rest = Math.max(0, Math.round((v.amount - v.paidAmount) * 100) / 100)
-              // Kafel w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma), tej samej szerokości
-              const full = view.invoices && view.documents
-              const col = full ? (data?.incomeTax ? 'col-start-2 xl:col-start-4' : 'col-start-2 xl:col-start-3') : 'col-start-2'
+              // Kafel obok paska kompletności, w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma)
+              const col = wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-1 xl:col-start-4' : 'col-span-2 xl:col-span-1 xl:col-start-3') : 'col-span-2 sm:col-span-1'
               return (
-                <div className={`mt-6 grid gap-3 ${full ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
                   <div className={`${col} flex flex-col gap-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10`}>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT od księgowej</p>
                     {v.set ? (
@@ -436,13 +439,15 @@ export default function ClientDashboard() {
                       )}
                     </div>
                   </div>
-                </div>
+              )
+            })()}
+            </div>
               )
             })()}
 
             {/* Liczby miesiąca */}
             {(view.invoices || view.documents) && (
-            <div className={`mt-6 grid gap-3 ${view.invoices && view.documents ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
+            <div className={`mt-4 grid gap-3 ${view.invoices && view.documents ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
               {view.invoices && (
               <button type="button" aria-expanded={openTile === 'sales'} onClick={() => toggleTile('sales')} className={`${TILE} ${openTile === 'sales' ? TILE_ON : ''}`}>
                 <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'sales' ? 'rotate-180' : ''}`} /></p>
