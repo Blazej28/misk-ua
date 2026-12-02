@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ClipboardCheck, ListChecks, Loader2, Plus, Search } from 'lucide-react'
+import { ClipboardCheck, Gavel, ListChecks, Loader2, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -66,6 +66,11 @@ export default function OffersPage() {
             <Button variant="outline" asChild>
               <Link href="/invoices/price-list">
                 <ListChecks className="mr-1.5 h-4 w-4" /> Cennik usług
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/invoices/offers/przetargi">
+                <Gavel className="mr-1.5 h-4 w-4" /> Przetargi
               </Link>
             </Button>
             <Button variant="outline" asChild>

@@ -46,6 +46,7 @@ const DEFAULT_PINS = ['/messages', '/whatsapp', '/hr', '/invoices/offers', '/com
 const SHORT: Record<string, string> = {
   '/invoices/recurring': 'Cykliczne',
   '/invoices/protokoly-robot': 'Protokoły robót',
+  '/invoices/offers/przetargi': 'Przetargi',
   '/invoices/price-list': 'Cennik',
   '/invoices/bank': 'Wyciągi',
   '/invoices/bank/accounts': 'Rachunki',

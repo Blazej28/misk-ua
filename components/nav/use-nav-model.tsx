@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, FileStack, FolderKanban, HardHat,
+import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
   LayoutGrid,
@@ -236,6 +236,8 @@ export function useNavModel() {
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
+        // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
+        { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
         ...(activeCompany?.demo_kind === 'auto'
           ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
