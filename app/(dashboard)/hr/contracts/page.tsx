@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, FileSignature, FileText, Files, Loader2, MoreHorizontal, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, MoreHorizontal, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { EmploymentContract, Employee } from '@/lib/types'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { api } from '@/components/invoicing/api'
 import { ContractEnd } from '@/components/hr/contract-end'
-import { openWorkerFile, uploadWorkerFile } from '@/components/hr/worker-documents'
+import { downloadWorkerFile, openWorkerFile, uploadWorkerFile } from '@/components/hr/worker-documents'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -299,6 +299,9 @@ export default function ContractsPage() {
                                     <DropdownMenuContent align="end">
                                       <DropdownMenuItem onClick={() => open(f.id)}>
                                         <FileText className="mr-2 h-4 w-4" /> Otwórz
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => downloadWorkerFile(f.id).catch(e => toast.error((e as Error).message))}>
+                                        <Download className="mr-2 h-4 w-4" /> Pobierz
                                       </DropdownMenuItem>
                                       {!f.e_signatures && !f.signed && (
                                         <DropdownMenuItem onClick={() => setEsign({ file: f, mode: 'sign' })}>

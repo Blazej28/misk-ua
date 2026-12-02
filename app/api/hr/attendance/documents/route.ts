@@ -8,6 +8,8 @@ import { billNumber } from '@/lib/hr/attendance/types'
 import { KINDS } from '@/lib/hr/documents/kinds'
 import { readHrDocument } from '@/lib/hr/contracts/ai'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
+import { countSignatures, safeStorageName } from '@/lib/hr/contracts/esign'
+import { rewriteCompatible } from '@/lib/hr/contracts/generator'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -52,7 +54,14 @@ export async function GET(request: NextRequest) {
   if (sp.get('download')) {
     const g = await docAccess(sp.get('id'))
     if (g.error) return g.error
-    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(g.doc.storage_path as string, 300)
+    // ?sign=1 → plik do podpisu na podpis.gov.pl: starszy PDF z programu (strumienie obiektów) przepisujemy raz
+    // do zapisu zgodnego, bo gov.pl odrzucał go jako „zabezpieczony hasłem”. Pliki z podpisem zostają nietknięte.
+    if (sp.get('sign') === '1') await makeSignable(g.doc as { id: string; storage_path: string; mime_type: string | null; e_signatures: number | null })
+    // ?attachment=1 → plik od razu się pobiera, pod czytelną nazwą (bez identyfikatora z magazynu)
+    const attachment = sp.get('attachment') === '1'
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(g.doc.storage_path as string, 300, attachment ? { download: safeStorageName(g.doc.name as string) } : undefined)
     if (error || !data) return jsonError(500, 'Nie udało się pobrać pliku')
     return NextResponse.json({ url: data.signedUrl })
   }
@@ -127,7 +136,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   if (body.action === 'prepare') {
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '-' + safeName(String(body.file_name ?? 'dokument.pdf'))
+    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'dokument.pdf'))
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path)
     if (error || !data) return jsonError(500, 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })
@@ -243,4 +252,24 @@ export async function DELETE(request: NextRequest) {
   if (error) return jsonError(500, 'Nie udało się usunąć dokumentu')
   await supabase.storage.from(BUCKET).remove([g.doc.storage_path as string])
   return NextResponse.json({ success: true })
+}
+
+async function makeSignable(doc: { id: string; storage_path: string; mime_type: string | null; e_signatures: number | null }) {
+  if (doc.e_signatures || (doc.mime_type && doc.mime_type !== 'application/pdf')) return
+  const supabase = createServiceRoleClient()
+  const { data: blob } = await supabase.storage.from(BUCKET).download(doc.storage_path)
+  if (!blob) return
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const sig = countSignatures(bytes)
+  if (sig.format !== 'pdf' || sig.count > 0) return
+  const head = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 4_000_000))).toString('latin1')
+  if (!head.includes('/ObjStm') && /\/ID\s*\[/.test(head)) return
+  try {
+    const fixed = await rewriteCompatible(bytes)
+    if (!fixed) return
+    const { error } = await supabase.storage.from(BUCKET).update(doc.storage_path, fixed, { contentType: 'application/pdf', upsert: true })
+    if (!error) await supabase.from('attendance_worker_documents').update({ size_bytes: fixed.length }).eq('id', doc.id)
+  } catch (e) {
+    console.error('[hr-documents] przepisanie PDF do podpisu:', (e as Error).message)
+  }
 }

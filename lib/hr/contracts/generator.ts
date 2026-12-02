@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, PDFHexString, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { parseContract, type Block, type Seg } from './templates'
 
 export {
@@ -208,5 +208,22 @@ export async function buildContractPdf(
       p.drawText(t, { x: (A4[0] - f.regular.widthOfTextAtSize(t, 7.5)) / 2, y: 20, size: 7.5, font: f.regular, color: MUTED })
     })
   }
-  return { bytes: await doc.save(), fontSize: size, pages: pages.length }
+  return { bytes: await saveCompatible(doc), fontSize: size, pages: pages.length }
+}
+
+/**
+ * Zapis zgodny ze starszymi czytnikami PDF: klasyczna tablica xref (bez strumieni obiektów) i identyfikator
+ * pliku w trailerze. Podpis.gov.pl odrzucał PDF zapisany domyślnie przez pdf-lib (strumienie obiektów)
+ * komunikatem „Plik jest zabezpieczony hasłem – nie możesz go podpisać”.
+ */
+export async function saveCompatible(doc: PDFDocument): Promise<Uint8Array> {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+  doc.context.trailerInfo.ID = doc.context.obj([PDFHexString.of(id), PDFHexString.of(id)])
+  return doc.save({ useObjectStreams: false })
+}
+
+/** Przepisuje gotowy PDF (np. starszą umowę z programu) do zapisu zgodnego z podpis.gov.pl. Pliki z podpisem zostają bez zmian. */
+export async function rewriteCompatible(bytes: Uint8Array): Promise<Uint8Array | null> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  return saveCompatible(doc)
 }

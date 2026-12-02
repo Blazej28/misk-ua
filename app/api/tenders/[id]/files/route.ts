@@ -44,7 +44,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       skipped.push({ name: f.name, reason: /\.(zip|7z|rar)$/i.test(f.name) ? 'archiwum ZIP – rozpakuj i dodaj pliki ze środka' : 'format, którego AI nie czyta (PDF, .docx, .xlsx)' })
       continue
     }
-    const to = `${companyId}/inquiry-uploads/${crypto.randomUUID().slice(0, 8)}-${safeFileName(f.name)}`
+    const to = `${companyId}/inquiry-uploads/${crypto.randomUUID().slice(0, 8)}/${safeFileName(f.name)}`
     const { error } = await db.storage.from(TENDER_FILES_BUCKET).copy(f.path, to)
     if (error) skipped.push({ name: f.name, reason: 'nie udało się skopiować' })
     else files.push({ path: to, file_name: f.name, mime_type: mime, size: f.size })

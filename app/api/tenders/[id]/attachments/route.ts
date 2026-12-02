@@ -55,7 +55,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (body.action === 'prepare') {
     if (Number(body.size ?? 0) > TENDER_FILE_MAX_BYTES) return NextResponse.json({ error: 'Plik może mieć najwyżej 30 MB' }, { status: 400 })
     if (files.length >= TENDER_FILES_MAX) return NextResponse.json({ error: `Przy przetargu może być najwyżej ${TENDER_FILES_MAX} plików` }, { status: 400 })
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '-' + safeFileName(String(body.file_name ?? 'dokument'))
+    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeFileName(String(body.file_name ?? 'dokument'))
     const { data, error } = await db.storage.from(TENDER_FILES_BUCKET).createSignedUploadUrl(path)
     if (error || !data) return dbError(error?.message ?? 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })

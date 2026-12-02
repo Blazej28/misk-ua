@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   if (body.action === 'prepare') {
     const size = Number(body.size ?? 0)
     if (size > MAX_BYTES) return NextResponse.json({ error: 'Plik może mieć najwyżej 20 MB' }, { status: 400 })
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '-' + safeName(String(body.file_name ?? 'protokol'))
+    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'protokol'))
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path)
     if (error || !data) return dbError(error?.message ?? 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })

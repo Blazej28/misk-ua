@@ -48,11 +48,20 @@ function latin1(bytes: Uint8Array) {
 export const signaturesLabel = (n: number | null | undefined) =>
   !n ? '' : n === 1 ? '1 podpis (Profil Zaufany)' : `${n} podpisy (Profil Zaufany)`
 
-/** Nazwa pliku wersji podpisanej: „umowa.pdf” → „umowa – podpis 1.pdf” (rozszerzenie z wgranego pliku). */
+/** Nazwa pliku wersji podpisanej: „Umowa_UZ_7_2026.pdf” → „Umowa_UZ_7_2026_podpis1.pdf” (rozszerzenie z wgranego pliku). */
 export function signedFileName(original: string, uploaded: string, count: number) {
-  const base = original.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/ – podpis \d+$/, '')
+  const base = original
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/(_podpis\d+| – podpis \d+)$/, '')
+    .slice(0, 180)
   const ext = uploaded.match(/\.[a-z0-9]{2,5}$/i)?.[0]?.toLowerCase() ?? '.pdf'
-  return `${base} – podpis ${count}${ext}`.slice(0, 200)
+  return `${base}_podpis${count}${ext === '.xml' ? '.xml' : '.pdf'}`
+}
+
+/** Nazwa pliku bezpieczna dla magazynu i nagłówka pobierania: bez polskich znaków i spacji. */
+export function safeStorageName(name: string, fallback = 'dokument.pdf') {
+  const base = name.replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_')
+  return base.slice(-120) || fallback
 }
 
 /** Tekst do WhatsAppa / e-maila dla pracownika. */

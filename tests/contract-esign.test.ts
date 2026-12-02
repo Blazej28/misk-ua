@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countSignatures, signedFileName, waPhone, shareMessage } from '@/lib/hr/contracts/esign'
+import { countSignatures, safeStorageName, signedFileName, waPhone, shareMessage } from '@/lib/hr/contracts/esign'
 import { isPublicApi } from '@/lib/auth/api-access'
 
 const bytes = (s: string) => new TextEncoder().encode(s)
@@ -23,8 +23,10 @@ describe('podpis umowy Profilem Zaufanym', () => {
   })
 
   it('nazwy wersji', () => {
-    expect(signedFileName('Umowa UZ 3-2026.pdf', 'Umowa UZ 3-2026.pdf', 1)).toBe('Umowa UZ 3-2026 – podpis 1.pdf')
-    expect(signedFileName('Umowa UZ 3-2026 – podpis 1.pdf', 'x.XML', 2)).toBe('Umowa UZ 3-2026 – podpis 2.xml')
+    expect(signedFileName('Umowa_UZ_7_2026_Yurii_Bilash.pdf', 'pobrany (1).pdf', 1)).toBe('Umowa_UZ_7_2026_Yurii_Bilash_podpis1.pdf')
+    expect(signedFileName('Umowa_UZ_7_2026_Yurii_Bilash_podpis1.pdf', 'x.XML', 2)).toBe('Umowa_UZ_7_2026_Yurii_Bilash_podpis2.xml')
+    expect(signedFileName('Umowa UZ 3-2026 – podpis 1.pdf', 'x.pdf', 2)).toBe('Umowa UZ 3-2026_podpis2.pdf')
+    expect(safeStorageName('Umowa Łukasz Żółć.pdf')).toBe('Umowa_Lukasz_Zolc.pdf')
   })
 
   it('numer do WhatsAppa i treść wiadomości', () => {

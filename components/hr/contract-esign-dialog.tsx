@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/components/invoicing/api'
 import { createClient } from '@/lib/supabase/client'
-import { openWorkerFile } from '@/components/hr/worker-documents'
+import { downloadWorkerFile } from '@/components/hr/worker-documents'
 import { PODPIS_ZAUFANY_URL, waPhone } from '@/lib/hr/contracts/esign'
 
 export interface EsignFile {
@@ -116,7 +116,7 @@ export function ContractEsignDialog({
               <>
                 <div className="rounded-lg border p-3 space-y-2">
                   <p className="text-sm font-medium">1. Pobierz umowę</p>
-                  <Button variant="outline" className="w-full" onClick={() => openWorkerFile(file.id).catch(e => toast.error((e as Error).message))}>
+                  <Button variant="outline" className="w-full" onClick={() => downloadWorkerFile(file.id, true).catch(e => toast.error((e as Error).message))}>
                     <Download className="h-4 w-4 mr-2" /> Pobierz PDF umowy
                   </Button>
                 </div>

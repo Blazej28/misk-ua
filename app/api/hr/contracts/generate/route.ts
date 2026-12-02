@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
     })
   }
 
-  const storagePath = `hr/${b.company_id}/${w.id}/${crypto.randomUUID().slice(0, 8)}-${fileName}`
+  const storagePath = `hr/${b.company_id}/${w.id}/${crypto.randomUUID().slice(0, 8)}/${fileName}`
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, { contentType: 'application/pdf' })
   if (upErr) return jsonError(500, 'Nie udało się zapisać pliku umowy')
   const { data: doc, error: docErr } = await supabase

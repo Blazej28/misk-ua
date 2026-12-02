@@ -45,6 +45,20 @@ export async function uploadWorkerFile(workerId: string, file: File, kind: strin
   return res.file
 }
 
+/**
+ * Pobiera plik od razu na dysk, pod czytelną nazwą (bez podglądu w przeglądarce).
+ * `forSign` = plik do podpisu na podpis.gov.pl (starszy PDF z programu zostaje przepisany do zgodnego zapisu).
+ */
+export async function downloadWorkerFile(id: string, forSign = false) {
+  const { url } = await api<{ url: string }>(`/api/hr/attendance/documents?id=${id}&download=1&attachment=1${forSign ? '&sign=1' : ''}`)
+  const a = document.createElement('a')
+  a.href = url
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
 /** Otwiera plik w nowej karcie (podpisany link na 5 minut). */
 export async function openWorkerFile(id: string) {
   const { url } = await api<{ url: string }>(`/api/hr/attendance/documents?id=${id}&download=1`)

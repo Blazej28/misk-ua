@@ -80,7 +80,7 @@ async function saveFile(ctx: WaContext, m: WaMedia, person: Person, fileName: st
   const bytes = m.bytes!
   const companyPerms = person.companyId === ctx.company?.id ? ctx.permissions : ctx.companies.find(c => c.id === person.companyId)?.permissions ?? []
   const folder = person.workerId ? `hr/${person.companyId}/${person.workerId}` : `whatsapp-forward/${person.companyId}`
-  const storagePath = `${folder}/${crypto.randomUUID().slice(0, 8)}-${safeName(fileName)}`
+  const storagePath = `${folder}/${crypto.randomUUID().slice(0, 8)}/${safeName(fileName)}`
   const up = await supabase.storage.from(BUCKET).upload(storagePath, Buffer.from(bytes), { contentType: m.contentType })
   if (up.error) return { error: up.error.message }
 

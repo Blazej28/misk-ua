@@ -4,7 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { emailConfigured, sendEmail, textToHtml, EMAIL_NOT_CONFIGURED } from '@/lib/email/send'
-import { EMAIL_ATTACHMENT_MAX, SHARE_DAYS, shareMessage } from '@/lib/hr/contracts/esign'
+import { EMAIL_ATTACHMENT_MAX, SHARE_DAYS, safeStorageName, shareMessage, signedFileName } from '@/lib/hr/contracts/esign'
 import { ESIGN_BUCKET, ESIGN_DOC_COLUMNS, newShareToken, saveSignedVersion, type SourceDoc } from '@/lib/hr/contracts/esign-server'
 
 export const dynamic = 'force-dynamic'
@@ -12,10 +12,6 @@ export const maxDuration = 60
 
 const MAX_BYTES = 20 * 1024 * 1024
 
-function safeName(name: string) {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
-  return base.slice(-120) || 'umowa.pdf'
-}
 
 const baseUrl = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
@@ -45,7 +41,8 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'prepare') {
     if (Number(body.size ?? 0) > MAX_BYTES) return jsonError(400, 'Plik może mieć najwyżej 20 MB')
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '-' + safeName(String(body.file_name ?? 'umowa.pdf'))
+    const name = signedFileName(source.name, String(body.file_name ?? 'umowa.pdf'), (source.e_signatures ?? 0) + 1)
+    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeStorageName(name, 'umowa.pdf')
     const { data, error } = await supabase.storage.from(ESIGN_BUCKET).createSignedUploadUrl(path)
     if (error || !data) return jsonError(500, 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })

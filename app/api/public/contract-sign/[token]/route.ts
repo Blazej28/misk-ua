@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { ESIGN_BUCKET, saveSignedVersion, type SourceDoc } from '@/lib/hr/contracts/esign-server'
+import { safeStorageName, signedFileName } from '@/lib/hr/contracts/esign'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -42,7 +43,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const [{ data: company }, { data: worker }, { data: link }, done] = await Promise.all([
     supabase.from('companies').select('name').eq('id', g.doc.company_id).maybeSingle(),
     supabase.from('attendance_workers').select('first_name, last_name').eq('id', g.doc.worker_id).maybeSingle(),
-    supabase.storage.from(ESIGN_BUCKET).createSignedUrl(g.doc.storage_path, 3600, { download: g.doc.name }),
+    supabase.storage.from(ESIGN_BUCKET).createSignedUrl(g.doc.storage_path, 3600, { download: safeStorageName(g.doc.name) }),
     returned(g.doc.id),
   ])
   return NextResponse.json(
@@ -74,8 +75,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const supabase = createServiceRoleClient()
 
   if (body.action === 'prepare') {
-    const ext = String(body.file_name ?? '').toLowerCase().endsWith('.xml') ? 'xml' : 'pdf'
-    const path = `${prefix}${crypto.randomUUID().slice(0, 8)}-podpis-pracownika.${ext}`
+    const name = signedFileName(g.doc.name, String(body.file_name ?? 'umowa.pdf'), Math.max(2, (g.doc.e_signatures ?? 0) + 1))
+    const path = `${prefix}${crypto.randomUUID().slice(0, 8)}/${safeStorageName(name, 'umowa_podpis2.pdf')}`
     const { data, error } = await supabase.storage.from(ESIGN_BUCKET).createSignedUploadUrl(path)
     if (error || !data) return err(500, 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   if (body.action === 'confirm') {
     const path = String(body.path ?? '')
-    if (!path.startsWith(prefix) || path.includes('..') || !/-podpis-pracownika\.(pdf|xml)$/.test(path)) return err(400, 'Nieprawidłowa ścieżka pliku')
+    if (!path.startsWith(prefix) || path.includes('..') || !/^[0-9a-f]{8}\/[\w.-]+_podpis\d\.(pdf|xml)$/.test(path.slice(prefix.length))) return err(400, 'Nieprawidłowa ścieżka pliku')
     const r = await saveSignedVersion({
       source: g.doc,
       path,

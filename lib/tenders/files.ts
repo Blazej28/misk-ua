@@ -65,7 +65,7 @@ export async function downloadPublic(url: string): Promise<{ bytes: Uint8Array; 
 }
 
 export async function storeInquiryFile(db: SupabaseClient, companyId: string, name: string, bytes: Uint8Array, mime: string): Promise<FetchedFile | null> {
-  const path = `${companyId}/inquiry-uploads/${crypto.randomUUID().slice(0, 8)}-${safeFileName(name)}`
+  const path = `${companyId}/inquiry-uploads/${crypto.randomUUID().slice(0, 8)}/${safeFileName(name)}`
   const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: mime, upsert: false })
   return error ? null : { path, file_name: name, mime_type: mime, size: bytes.byteLength }
 }
