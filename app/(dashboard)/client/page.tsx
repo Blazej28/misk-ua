@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import {
   FileText,
   Upload,
@@ -135,6 +135,12 @@ export default function ClientDashboard() {
   // Rozwinięty kafelek liczb miesiąca (Sprzedaż / Zakupy / VAT): lista faktur pod kafelkami
   const [openTile, setOpenTile] = useState<'sales' | 'purchases' | 'vat' | 'tax' | null>(null)
   const toggleTile = (t: 'sales' | 'purchases' | 'vat' | 'tax') => setOpenTile(cur => (cur === t ? null : t))
+  // Lista sprzedaży / zakupów jest pod ciemnym nagłówkiem: po otwarciu przewiń do niej
+  useEffect(() => {
+    if (openTile !== 'sales' && openTile !== 'purchases') return
+    const id = window.setTimeout(() => document.getElementById('lista-faktur-miesiaca')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50)
+    return () => window.clearTimeout(id)
+  }, [openTile])
 
   const companyId = activeCompany?.id
   const router = useRouter()
@@ -503,7 +509,7 @@ export default function ClientDashboard() {
             </div>
             )}
 
-            {openTile && (
+            {(openTile === 'vat' || openTile === 'tax') && (
               <MonthTilePanel
                 kind={openTile}
                 month={month}
@@ -630,95 +636,9 @@ export default function ClientDashboard() {
       </>
       )}
 
-      {/* Faktury miesiąca */}
-      {(view.invoices || view.documents) && (
-      <div className="grid gap-6 lg:grid-cols-2">
-        {view.invoices && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-lg">Sprzedaż</CardTitle>
-                <CardDescription>Faktury sprzedaży (aplikacja i KSeF): {monthLabelLower(month)}</CardDescription>
-              </div>
-              <Button variant="outline" size="sm" asChild>
-                <Link href="/invoices">
-                  Wszystkie
-                  <ArrowRight className="ml-1 h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {(data?.sales.recent ?? []).map(inv => (
-              <Link
-                key={`${inv.source}-${inv.id}`}
-                href={inv.source === 'ksef' ? `/ksef/${inv.id}` : `/invoices/sales/${inv.id}`}
-                className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="rounded-lg bg-sky-50 p-2 dark:bg-sky-500/10">
-                    <FileText className="h-4 w-4 text-sky-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{inv.number ?? 'Szkic'}</p>
-                    <p className="truncate text-xs text-muted-foreground">{inv.buyer_name ?? '-'} · {plDate(inv.issue_date)}</p>
-                  </div>
-                </div>
-                <p className="shrink-0 text-sm font-semibold tabular-nums">{pln(inv.gross_total, inv.currency || 'PLN')}</p>
-              </Link>
-            ))}
-            {(data?.sales.recent ?? []).length === 0 && (
-              <div className="py-6 text-center text-muted-foreground">
-                <FileText className="mx-auto mb-2 h-8 w-8 opacity-50" />
-                <p className="text-sm">Brak faktur sprzedaży w tym miesiącu</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        )}
-
-        {view.documents && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-lg">Zakupy</CardTitle>
-                <CardDescription>Faktury kosztowe (KSeF, zdjęcia, e-mail): {monthLabelLower(month)}</CardDescription>
-              </div>
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`/invoices?tab=purchases&m=${month}`}>
-                  Wszystkie
-                  <ArrowRight className="ml-1 h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {(data?.purchases.recent ?? []).map(inv => (
-              <Link key={inv.id} href={`/ksef/${inv.id}?from=invoices`} className="flex items-center justify-between rounded-xl border bg-card p-3 transition-colors hover:bg-muted/50">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-500/10">
-                    <FileDown className="h-4 w-4 text-emerald-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{inv.seller_name ?? '-'}</p>
-                    <p className="truncate text-xs text-muted-foreground">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)}</p>
-                  </div>
-                </div>
-                <p className="shrink-0 text-sm font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'PLN')}</p>
-              </Link>
-            ))}
-            {(data?.purchases.recent ?? []).length === 0 && (
-              <div className="py-6 text-center text-muted-foreground">
-                <FileDown className="mx-auto mb-2 h-8 w-8 opacity-50" />
-                <p className="text-sm">Brak faktur zakupowych w tym miesiącu</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        )}
-      </div>
+      {/* Lista faktur po kliknięciu kafla „Sprzedaż” / „Zakupy” */}
+      {((openTile === 'sales' && view.invoices) || (openTile === 'purchases' && view.documents)) && (
+        <MonthInvoicesPanel kind={openTile} month={month} data={data} onClose={() => setOpenTile(null)} />
       )}
 
       {/* Potwierdzenie kompletu dokumentów */}
@@ -830,6 +750,101 @@ export default function ClientDashboard() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/** Biała lista faktur miesiąca na całą szerokość, pod ciemnym nagłówkiem pulpitu (klik w kafel „Sprzedaż” / „Zakupy”). */
+function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases'; month: string; data: MonthSummary | null; onClose: () => void }) {
+  const router = useRouter()
+  const sales = data?.sales.list ?? []
+  const purchases = data?.purchases.list ?? []
+  const isSales = kind === 'sales'
+  const count = isSales ? data?.sales.count ?? 0 : data?.purchases.count ?? 0
+  const shown = isSales ? sales.length : purchases.length
+  const more = isSales ? '/invoices?tab=sales' : `/invoices?tab=purchases&m=${month}`
+  const ROW = 'cursor-pointer border-t transition-colors hover:bg-row-hover focus-visible:bg-row-hover focus-visible:outline-none [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)] [&:focus-visible>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]'
+  const go = (href: string) => router.push(href)
+  const keyGo = (href: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(href) } }
+
+  return (
+    <Card id="lista-faktur-miesiaca" className="scroll-mt-4">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <CardTitle className="text-lg">{isSales ? 'Sprzedaż' : 'Zakupy'}</CardTitle>
+            <CardDescription>
+              {isSales ? 'Faktury sprzedaży (aplikacja i KSeF)' : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
+            </CardDescription>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="outline" size="sm" asChild>
+              <Link href={more}>
+                Wszystkie
+                <ArrowRight className="ml-1 h-4 w-4" />
+              </Link>
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose} aria-label="Zamknij listę">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="px-0 pb-2 sm:px-0">
+        {shown === 0 ? (
+          <div className="py-8 text-center text-muted-foreground">
+            {isSales ? <FileText className="mx-auto mb-2 h-8 w-8 opacity-50" /> : <FileDown className="mx-auto mb-2 h-8 w-8 opacity-50" />}
+            <p className="text-sm">{isSales ? 'Brak faktur sprzedaży w tym miesiącu' : 'Brak faktur zakupowych w tym miesiącu'}</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground">
+                  <th className="px-6 py-2 font-medium">{isSales ? 'Nabywca' : 'Dostawca'}</th>
+                  <th className="px-3 py-2 font-medium">Numer</th>
+                  <th className="px-3 py-2 font-medium">Data</th>
+                  <th className="hidden px-3 py-2 font-medium md:table-cell">Źródło</th>
+                  <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Netto</th>
+                  <th className="px-6 py-2 text-right font-medium">Brutto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isSales
+                  ? sales.map(inv => {
+                      const href = inv.source === 'ksef' ? `/ksef/${inv.id}` : `/invoices/sales/${inv.id}`
+                      return (
+                        <tr key={`${inv.source}-${inv.id}`} tabIndex={0} className={ROW} onClick={() => go(href)} onKeyDown={keyGo(href)}>
+                          <td className="max-w-[18rem] truncate px-6 py-2.5 font-medium">{inv.buyer_name ?? '-'}</td>
+                          <td className="whitespace-nowrap px-3 py-2.5">{inv.number ?? 'Szkic'}</td>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{plDate(inv.issue_date)}</td>
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.source === 'ksef' ? 'KSeF' : 'aplikacja'}</td>
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
+                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_total, inv.currency || 'PLN')}</td>
+                        </tr>
+                      )
+                    })
+                  : purchases.map(inv => {
+                      const href = `/ksef/${inv.id}?from=invoices`
+                      return (
+                        <tr key={inv.id} tabIndex={0} className={ROW} onClick={() => go(href)} onKeyDown={keyGo(href)}>
+                          <td className="max-w-[18rem] truncate px-6 py-2.5 font-medium">{inv.seller_name ?? '-'}</td>
+                          <td className="whitespace-nowrap px-3 py-2.5">{inv.invoice_number ?? '-'}</td>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{plDate(inv.issue_date)}</td>
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</td>
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
+                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'PLN')}</td>
+                        </tr>
+                      )
+                    })}
+              </tbody>
+            </table>
+            {count > shown && (
+              <p className="border-t px-6 pt-2 text-xs text-muted-foreground">Pokazano {shown} z {count}. Resztę zobaczysz po kliknięciu „Wszystkie”.</p>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
