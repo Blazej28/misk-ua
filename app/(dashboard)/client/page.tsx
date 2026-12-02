@@ -400,40 +400,41 @@ export default function ClientDashboard() {
             {view.finance && (() => {
               const v = taxes.find(t => t.key === 'vat')!
               const rest = Math.max(0, Math.round((v.amount - v.paidAmount) * 100) / 100)
+              // Kafel w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma), tej samej szerokości
+              const full = view.invoices && view.documents
+              const col = full ? (data?.incomeTax ? 'col-start-2 xl:col-start-4' : 'col-start-2 xl:col-start-3') : 'col-start-2'
               return (
-                <div className="mt-6 flex flex-col gap-3 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT od księgowej · {monthLabelLower(month)}</p>
+                <div className={`mt-6 grid gap-3 ${full ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
+                  <div className={`${col} flex flex-col gap-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10`}>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT od księgowej</p>
                     {v.set ? (
-                      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <span className="text-lg font-bold tabular-nums">{pln(v.paid ? v.amount : rest)}</span>
-                        <span className={`text-xs ${v.overdue ? 'font-semibold text-[oklch(0.80_0.17_25)]' : 'text-white/60'}`}>
+                      <div>
+                        <p className="text-lg font-bold tabular-nums">{pln(v.paid ? v.amount : rest)}</p>
+                        <p className={`text-xs ${v.overdue ? 'font-semibold text-[oklch(0.80_0.17_25)]' : 'text-white/60'}`}>
                           {v.paid ? 'opłacone' : v.overdue ? `po terminie (${plDate(v.due)})` : `do zapłaty do ${plDate(v.due)}`}
                           {v.partial ? ` · zapłacono ${pln(v.paidAmount)}` : ''}
-                        </span>
-                      </p>
+                        </p>
+                      </div>
                     ) : (
-                      <p className="mt-1 text-sm text-white/80">
-                        Czeka na informację od księgowej <span className="text-xs text-white/50">(do tego czasu „VAT (szacunek)” niżej liczy się z faktur)</span>
-                      </p>
+                      <p className="text-sm text-white/80">Czeka na informację od księgowej</p>
                     )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {v.set && !v.paid && (
-                      <Button size="sm" className="bg-white text-[oklch(0.25_0.08_262)] hover:bg-white/90" onClick={() => setOpenPaymentModal('vat')}>
-                        <BanknoteIcon className="mr-2 h-4 w-4" />
-                        Jak zapłacić
-                      </Button>
-                    )}
-                    {companyId && (
-                      <TaxInfoUpload
-                        companyId={companyId}
-                        onDone={load}
-                        size="sm"
-                        label="Wgraj informację od księgowej (PDF)"
-                        className="border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                      />
-                    )}
+                    <div className="flex flex-col gap-1.5">
+                      {v.set && !v.paid && (
+                        <Button size="sm" className="h-8 w-full bg-white text-[oklch(0.25_0.08_262)] hover:bg-white/90" onClick={() => setOpenPaymentModal('vat')}>
+                          <BanknoteIcon className="mr-2 h-4 w-4" />
+                          Jak zapłacić
+                        </Button>
+                      )}
+                      {companyId && (
+                        <TaxInfoUpload
+                          companyId={companyId}
+                          onDone={load}
+                          size="sm"
+                          label="Wgraj PDF od księgowej"
+                          className="h-8 w-full border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
               )
