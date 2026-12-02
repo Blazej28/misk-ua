@@ -202,7 +202,7 @@ export function RefundSummaryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto overflow-x-hidden p-4 sm:max-w-3xl sm:p-6">
         <DialogHeader>
           <DialogTitle>Zestawienie zwrotów dla pracowników</DialogTitle>
           <DialogDescription>
@@ -228,7 +228,7 @@ export function RefundSummaryDialog({
             <span className="block text-xs text-muted-foreground">Data przelewu</span>
             <Input type="date" className="h-9 w-40" value={payDate} onChange={e => setPayDate(e.target.value)} />
           </label>
-          <label className="min-w-[14rem] flex-1 space-y-1">
+          <label className="min-w-0 flex-1 basis-56 space-y-1">
             <span className="block text-xs text-muted-foreground">Z rachunku firmy</span>
             {data?.ownAccounts.length ? (
               <select className={`${selectCls} w-full`} value={fromAcc} onChange={e => setFromAcc(e.target.value)}>
@@ -252,7 +252,7 @@ export function RefundSummaryDialog({
         ) : !groups.length ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Brak zakupów do zwrotu w tym okresie.</p>
         ) : (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
               <span>
                 Do zwrotu razem: <b>{pln(totalDue)} zł</b>
@@ -268,7 +268,7 @@ export function RefundSummaryDialog({
               const chosen = chosenOf(g)
               const f = g.key ? forms[g.key] : null
               return (
-                <div key={gk} className="rounded-lg border p-3">
+                <div key={gk} className="min-w-0 rounded-lg border p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">{g.name}</h3>
                     <div className="text-sm">
@@ -280,14 +280,14 @@ export function RefundSummaryDialog({
 
                   <ul className="mt-2 divide-y rounded-md border text-sm">
                     {g.invoices.map(i => (
-                      <li key={i.id} className="flex items-center gap-2 px-2 py-1.5">
+                      <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1.5 sm:flex-nowrap">
                         {i.refund_status === 'refunded' ? (
                           <Check className="h-4 w-4 shrink-0 text-emerald-600" />
                         ) : (
                           <Checkbox checked={!!sel[i.id]} onCheckedChange={v => setSel(s => ({ ...s, [i.id]: !!v }))} aria-label={`Zaznacz ${i.invoice_number}`} />
                         )}
                         <span className="w-20 shrink-0 text-xs text-muted-foreground">{dpl(i.issue_date)}</span>
-                        <a href={`/ksef/${i.id}?from=invoices`} className="min-w-0 flex-1 truncate hover:underline" title={`${i.invoice_number} · ${i.seller_name ?? ''}`}>
+                        <a href={`/ksef/${i.id}?from=invoices`} className="min-w-0 flex-1 basis-40 truncate hover:underline" title={`${i.invoice_number} · ${i.seller_name ?? ''}`}>
                           {i.seller_name ?? 'Zakup'} <span className="text-xs text-muted-foreground">{i.invoice_number}</span>
                         </a>
                         <span className="shrink-0 text-xs text-muted-foreground">
@@ -299,7 +299,7 @@ export function RefundSummaryDialog({
                                 ? 'przesłał(a)'
                                 : ''}
                         </span>
-                        <span className="w-24 shrink-0 text-right tabular-nums">{pln(i.gross_amount)} zł</span>
+                        <span className="ml-auto w-24 shrink-0 text-right tabular-nums">{pln(i.gross_amount)} zł</span>
                         {i.refund_status === 'refunded' && (
                           <button
                             type="button"
