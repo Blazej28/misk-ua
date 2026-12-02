@@ -1,5 +1,6 @@
 'use client'
 
+import { UiScaleControl } from '@/components/ui-scale-control'
 import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -81,7 +82,15 @@ export function AppHeader() {
     <header className="sticky top-0 z-40 min-w-0 border-b border-border/70 bg-background/75 backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-background/65">
     <div className="flex h-14 min-w-0 items-center gap-1 px-2.5 md:h-16 md:gap-2 md:px-4 lg:px-8">
       {/* Na telefonie menu jest w dolnym pasku („Więcej”); konto prywatne ma własne menu boczne */}
-      <SidebarTrigger className={cn('-ml-1 h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground', !personal && 'max-md:hidden')} />
+      {/* Zwiń / pokaż menu boczne: wyraźny, w kolorze marki (zgłoszenie klientki – szara ikona była niewidoczna) */}
+      <SidebarTrigger
+        title="Zwiń / pokaż menu (Ctrl+B)"
+        aria-label="Zwiń lub pokaż menu boczne"
+        className={cn(
+          '-ml-1 h-9 w-9 shrink-0 rounded-lg bg-[oklch(0.62_0.14_166)] text-white shadow-[0_4px_12px_-4px_oklch(0.55_0.13_166/0.7)] ring-1 ring-[oklch(0.55_0.13_166)] hover:bg-[oklch(0.56_0.14_166)] hover:text-white [&_svg]:!size-5',
+          !personal && 'max-md:hidden',
+        )}
+      />
       {/* W zainstalowanej aplikacji nie ma paska przeglądarki, więc własne „Wstecz” */}
       <HeaderBackButton />
       
@@ -170,6 +179,8 @@ export function AppHeader() {
               Ustawienia
             </Link>
           </DropdownMenuItem>
+          {/* A- / A+: zmniejsza albo powiększa cały program (zapamiętane w tej przeglądarce) */}
+          <UiScaleControl />
           {!personal && (
           <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT))} className="cursor-pointer">
             <Star className="h-4 w-4 mr-2" />

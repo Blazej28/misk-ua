@@ -1,5 +1,6 @@
 'use client'
 
+import { SidebarAutoCollapse } from '@/components/nav/sidebar-auto-collapse'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -80,6 +81,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       <PrivacyConsentGate />
       <PersonalIntroDialog />
       <SidebarProvider>
+        <SidebarAutoCollapse />
         <div className="contents print:hidden">
           <AppSidebar />
         </div>

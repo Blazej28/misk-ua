@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { LanguageProvider } from '@/components/language-provider'
 import { PublicBackButton } from '@/components/pwa/back-button'
 import { InstallPromptCatcher } from '@/components/pwa/install-prompt-catcher'
+import { UI_SCALE_INIT_SCRIPT } from '@/lib/ui-scale'
 import './globals.css'
 
 const inter = Inter({ 
@@ -39,6 +40,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pl" className="bg-background" suppressHydrationWarning>
+      <head>
+        {/* Rozmiar widoku (A-/A+ w menu konta) przed pierwszym malowaniem */}
+        <script dangerouslySetInnerHTML={{ __html: UI_SCALE_INIT_SCRIPT }} />
+      </head>
       <body className={`${inter.variable} font-sans antialiased`}>
         <ThemeVariantProvider>
           <AuthProvider>

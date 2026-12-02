@@ -319,15 +319,16 @@ export default function ClientDashboard() {
         <div className="pointer-events-none absolute -right-16 -bottom-28 h-80 w-80 rounded-full bg-[oklch(0.82_0.11_85/0.16)] blur-3xl" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(1_0_0/0.06)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(180deg,black,transparent_70%)]" />
 
-        <div className="relative flex flex-col gap-8 lg:flex-row lg:items-stretch">
-          <div className="flex-1">
+        {/* Kolumna „Co trzeba zrobić” obok dopiero od 1280 px; min-w-0, żeby długa nazwa firmy nie rozpychała panelu w bok */}
+        <div className="relative flex flex-col gap-8 xl:flex-row xl:items-stretch">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
                 <Building2 className="h-5 w-5 text-[oklch(0.85_0.12_166)]" />
               </span>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Panel klienta</p>
-                <h1 className="truncate text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                <h1 className="line-clamp-2 break-words text-xl font-bold tracking-tight text-white sm:text-2xl 2xl:text-3xl" title={activeCompany.name}>
                   {activeCompany.name}
                 </h1>
               </div>
@@ -382,6 +383,14 @@ export default function ClientDashboard() {
                 )
               )}
               {loading && <Loader2 className="h-4 w-4 animate-spin text-white/60" />}
+              {/* Węższy ekran: kolumna z „Dodaj dokument” jest niżej, więc przycisk także tutaj */}
+              <Link
+                href="/client/documents?upload=1"
+                className="ml-auto inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-[oklch(0.25_0.08_262)] shadow-[0_8px_20px_-8px_oklch(0_0_0/0.5)] transition-all hover:-translate-y-px hover:bg-white/95 xl:hidden"
+              >
+                <Upload className="h-4 w-4" />
+                Dodaj dokument
+              </Link>
             </div>
 
             {/* Pasek kompletności i kafel „VAT od księgowej” w jednym rzędzie, w siatce kafelków miesiąca */}
@@ -520,7 +529,7 @@ export default function ClientDashboard() {
             )}
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md lg:w-[380px]">
+          <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md xl:w-[340px] xl:shrink-0 2xl:w-[380px]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">Co trzeba zrobić</p>
             {error ? (
               <p className="text-sm text-white/75">{error}</p>
