@@ -10,6 +10,7 @@ import { amountInWordsIn, biLabel, labelIn, secondLanguage, type SecondLanguage 
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 import { zbpQrPayload } from '@/lib/invoicing/payment-link'
+import { customerNotes } from '@/lib/invoicing/internal-notes'
 
 type Lang = SecondLanguage | null
 
@@ -367,7 +368,7 @@ export function InvoicePreview({
 
       {inv.payment_url && <PaymentBox inv={inv} url={inv.payment_url} lang={lang} />}
 
-      {inv.notes && <p className="mt-6 whitespace-pre-wrap border-t border-neutral-200 pt-3 text-xs">{inv.notes}</p>}
+      {customerNotes(inv.notes) && <p className="mt-6 whitespace-pre-wrap border-t border-neutral-200 pt-3 text-xs">{customerNotes(inv.notes)}</p>}
 
       {inv.ksef_qr_url && inv.ksef_number && (
         <div className="mt-6 flex items-end gap-4 border-t border-neutral-200 pt-4 text-xs text-neutral-600">

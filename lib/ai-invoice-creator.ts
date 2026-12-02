@@ -233,7 +233,7 @@ export function createDraftInvoiceFromExtraction(
     ksef_status: 'not_sent',
     payment_method: extraction.paymentMethod || 'transfer',
     items,
-    notes: `Created from WhatsApp message\nConfidence: ${extraction.confidence.toFixed(0)}%`,
+    // Bez „Uwag”: pole idzie do stopki w KSeF i na PDF dla nabywcy (pewność odczytu jest w odpowiedzi API)
     source: 'whatsapp',
     related_whatsapp_message_id: '', // Will be set by caller
   }

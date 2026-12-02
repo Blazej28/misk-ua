@@ -209,6 +209,8 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const protocolWarnings = ((inv as { source_protocol?: { warnings?: string[] } | null }).source_protocol?.warnings ?? []).filter(
     w => !(projectsOn && w.startsWith('Nie znalazłem projektu')),
   )
+  // Faktura wystawiona poza aplikacją i przepisana ze zdjęcia – tylko wewnętrzna informacja (bez „Uwag” na fakturze)
+  const fromPhoto = (inv as { source_protocol?: { kind?: string } | null }).source_protocol?.kind === 'photo'
   const locked = LOCKED.includes(inv.ksef_status)
   const ks = ksefStatusOf(inv)
   // Faktura innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy jej
@@ -234,6 +236,11 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               {inv.kind === 'ZAL' && <Badge variant="secondary">zaliczkowa</Badge>}
               {inv.kind === 'ROZ' && <Badge variant="secondary">końcowa</Badge>}
               {inv.kind === 'PRO' && <Badge variant="secondary">proforma</Badge>}
+              {fromPhoto && (
+                <Badge variant="outline" title="Informacja tylko w aplikacji – nie trafia do KSeF ani na PDF dla nabywcy">
+                  przepisana ze zdjęcia
+                </Badge>
+              )}
             </div>
             <InvoiceAuthorship inv={inv} />
           </div>
@@ -426,7 +433,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
 
       {inv.status === 'draft' && (inv as { source_protocol?: { warnings?: string[] } | null }).source_protocol && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm print:hidden">
-          <p className="font-medium">Szkic z protokołu odbioru (odczyt AI)</p>
+          <p className="font-medium">{fromPhoto ? 'Szkic ze zdjęcia faktury (odczyt AI)' : 'Szkic z protokołu odbioru (odczyt AI)'}</p>
           <p className="mt-1 text-muted-foreground">
             Sprawdź nabywcę, kwoty i stawkę VAT. Faktura zostanie wystawiona dopiero po kliknięciu „Wystaw”.
           </p>

@@ -101,7 +101,8 @@ export async function createPhotoSalesDraft(opts: {
     buyer_postal_code: addr.postal_code,
     buyer_city: addr.city,
     buyer_country: 'PL',
-    notes: 'Faktura wystawiona poza aplikacją, przepisana ze zdjęcia.',
+    // Bez „Uwag”: trafiłyby do stopki w KSeF i na PDF. Pochodzenie ze zdjęcia jest w source_protocol.kind = 'photo'.
+    notes: null,
     items: p.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: i.vat_rate })),
   }
   const built = buildInvoice(input, false)

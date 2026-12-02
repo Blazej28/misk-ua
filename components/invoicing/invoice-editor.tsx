@@ -32,6 +32,7 @@ import { useProductDepartments } from './product-departments'
 import type { Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
+import { customerNotes } from '@/lib/invoicing/internal-notes'
 
 interface Settings {
   default_payment_days: number
@@ -377,7 +378,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           self_billing: !!inv.self_billing,
           margin_procedure: s(inv.margin_procedure),
           oss_supply: inv.oss_supply === 'goods' ? 'goods' : 'services',
-          notes: s(inv.notes),
+          notes: customerNotes(inv.notes),
         })
 
         if (invoiceId) {

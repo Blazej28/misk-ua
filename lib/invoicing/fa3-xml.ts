@@ -1,6 +1,7 @@
 import { getVatRate, ossPercent } from './vat'
 import { cleanNip, cleanAccount } from './validators'
 import { thirdPartyErrors, type ThirdParty } from './third-parties'
+import { customerNotes } from './internal-notes'
 
 /**
  * Generowanie e-faktury w strukturze FA(3) (schemat 1-0E, przestrzeń nazw
@@ -322,7 +323,7 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   const orderRef = inv.order_number?.trim() || inv.order_date ? `<Zamowienia>${el('DataZamowienia', inv.order_date)}${el('NrZamowienia', trim(inv.order_number))}</Zamowienia>` : ''
   const terms = contract || orderRef ? `<WarunkiTransakcji>${contract}${orderRef}</WarunkiTransakcji>` : ''
 
-  const notes = (inv.notes ?? '').trim()
+  const notes = customerNotes(inv.notes)
   const bdo = /^\d{9}$/.test(String(s.bdo ?? '')) ? String(s.bdo) : ''
   const footerInfo = notes ? `<Informacje>${el('StopkaFaktury', notes.slice(0, 3500))}</Informacje>` : ''
   const footerRegistries = bdo ? `<Rejestry>${el('BDO', bdo)}</Rejestry>` : ''
