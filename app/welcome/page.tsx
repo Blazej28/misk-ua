@@ -232,6 +232,7 @@ export default function Home() {
               <p className={s.label}>Na skróty</p>
               <ul>
                 <li><Link href="/o-nas">O nas</Link></li>
+                <li><a href="https://fikumiku.studio" target="_blank" rel="noopener">Fikumiku – kolorowanki dla dzieci</a></li>
                 <li><a href="#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</a></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
                 <li><Link href="/register">Zarejestruj firmę</Link></li>

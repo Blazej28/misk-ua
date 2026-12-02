@@ -72,7 +72,7 @@ export default function AboutPage() {
               </h1>
               <p className={s.lead}>
                 {COMPANY.name} tworzy aplikacje webowe i mobilne, sklepy internetowe, systemy CRM i rozwiązania oparte na AI.
-                Jesteśmy twórcami programu księgowego MiSKA i aplikacji vtask.
+                Jesteśmy twórcami programu księgowego MiSKA, aplikacji vtask i serwisu z kolorowankami dla dzieci Fikumiku.
               </p>
               <div className={s.actions}>
                 <a href={COMPANY.phoneHref} className={s.btn}>Zadzwoń: 731 282 923 →</a>
@@ -104,7 +104,7 @@ export default function AboutPage() {
         <section className={s.strip} aria-label="Najważniejsze informacje">
           <div className={`${s.wrap} ${s.stripGrid}`}>
             <div className={s.fact}><strong>Katowice</strong><span>siedziba spółki, projekty w całej Europie</span></div>
-            <div className={s.fact}><strong>2 produkty</strong><span>MiSKA (księgowość z AI) i vtask (praca tymczasowa)</span></div>
+            <div className={s.fact}><strong>3 produkty</strong><span>MiSKA (księgowość z AI), vtask (praca tymczasowa) i Fikumiku (kolorowanki dla dzieci)</span></div>
             <div className={s.fact}><strong>PL · EN</strong><span>pracujemy po polsku i angielsku</span></div>
             <div className={s.fact}><strong><a href={COMPANY.phoneHref} className={s.plainLink}>731 282 923</a></strong><span>pytania i wdrożenia · <a href={COMPANY.phoneHref}>zadzwoń</a> · <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a></span></div>
           </div>
@@ -199,6 +199,17 @@ export default function AboutPage() {
                 <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link>
               </div>
             </article>
+
+            <article className={s.miska} aria-labelledby="fikumiku-heading">
+              <div>
+                <p className={s.label}>Dla rodzin</p>
+                <h3 id="fikumiku-heading">Fikumiku: kolorowanki, które rysuje Twoje dziecko</h3>
+                <p>Dziecko mówi, co chce pokolorować, a Fiku rysuje to w chwilę. Książeczki i bajki do druku, kolorowanki ze zdjęć i activity booki z łamigłówkami.</p>
+              </div>
+              <div className={s.actions} style={{ marginTop: 0 }}>
+                <a href="https://fikumiku.studio" target="_blank" rel="noopener" className={s.btn}>Poznaj Fikumiku →</a>
+              </div>
+            </article>
           </div>
         </section>
 
@@ -269,6 +280,7 @@ export default function AboutPage() {
               <ul>
                 <li><Link href="/welcome">MiSKA – strona główna</Link></li>
                 <li><Link href="/welcome#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link></li>
+                <li><a href="https://fikumiku.studio" target="_blank" rel="noopener">Fikumiku – kolorowanki dla dzieci</a></li>
                 <li><Link href="/login">Zaloguj się</Link></li>
                 <li><Link href="/regulamin">Regulamin</Link></li>
                 <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>

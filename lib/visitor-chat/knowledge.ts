@@ -41,6 +41,7 @@ function companyText(): string {
     `Program MiSKA tworzy i rozwija ${COMPANY.name}, polski software house realizujący projekty w całej Europie: aplikacje webowe i mobilne, sklepy eCommerce, strony internetowe, systemy CRM, rozwiązania AI (odczyt faktur i umów, chatboty na danych firmy, klasyfikacja zgłoszeń, automatyczne raporty) oraz utrzymanie i modernizację istniejących systemów.`,
     `Telefon w sprawie pytań o program i wdrożenia: ${COMPANY.phone} (można zadzwonić albo napisać na WhatsApp).`,
     `Własny produkt firmy: aplikacja vtask (${COMPANY.appUrl}), marketplace pracy tymczasowej łączący firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć.`,
+    `Drugi własny produkt: Fikumiku (https://fikumiku.studio), serwis dla rodziców, w którym AI rysuje kolorowanki z pomysłów dziecka, książeczki i bajki do druku, kolorowanki ze zdjęć i activity booki.`,
     `Zarząd: ${COMPANY.board.map(m => `${m.name} (${m.role})`).join('; ')}.`,
     registry.length
       ? `Dane rejestrowe: ${registry.join('; ')}.`
