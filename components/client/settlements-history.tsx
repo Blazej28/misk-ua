@@ -13,6 +13,7 @@ type Row = {
   confirmed: boolean
   vat: number
   pit: number
+  cit: number
   zus: number
   taxes_count: number
   taxes_paid: boolean
@@ -115,15 +116,23 @@ export function SettlementsHistory({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-5">
-                {(['vat', 'pit', 'zus'] as const).map(k => (
-                  <div key={k} className="text-right">
-                    <p className="text-xs uppercase text-muted-foreground">{k}</p>
-                    <p className="font-medium tabular-nums">{r[k] ? pln(r[k]) : '—'}</p>
-                  </div>
-                ))}
+              {/* Kolumny o stałej szerokości: kwoty stoją równo pod nagłówkami we wszystkich wierszach */}
+              <div className="flex items-center gap-3 md:gap-4">
+                <div className="grid flex-1 grid-cols-4 gap-2 md:w-[30rem] md:flex-none md:gap-4">
+                  {(['vat', 'pit', 'cit', 'zus'] as const).map(k => (
+                    <div key={k} className="min-w-0 text-right">
+                      <p className="text-xs uppercase text-muted-foreground">{k}</p>
+                      <p className="truncate text-sm font-medium tabular-nums md:text-base">{r[k] ? pln(r[k]) : '—'}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden w-40 justify-end md:flex">
+                  <StatusBadge row={r} />
+                </div>
+                <ChevronRight className="hidden h-4 w-4 shrink-0 text-muted-foreground md:block" />
+              </div>
+              <div className="md:hidden">
                 <StatusBadge row={r} />
-                <ChevronRight className="hidden h-4 w-4 text-muted-foreground md:block" />
               </div>
             </button>
           )
