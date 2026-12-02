@@ -2,10 +2,11 @@
 
 import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Settings } from 'lucide-react'
+import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
+import { usePageSearch } from '@/lib/page-search'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -36,7 +37,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [rows, setRows] = useState<SalesInvoiceListRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [q, setQ] = useState('')
+  // Pole „Szukaj” połączone z lupą w górnym pasku; zapytanie idzie po 300 ms bez pisania
+  const searchInput = useRef<HTMLInputElement>(null)
+  const [qText, setQ, q] = usePageSearch('Szukaj: nabywca, NIP, numer', () => {
+    searchInput.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    searchInput.current?.focus({ preventScroll: true })
+  })
+  const loadSeq = useRef(0)
   const [status, setStatus] = useState('all')
   const [ksef, setKsef] = useState('all')
   const [month, setMonth] = useState(currentMonth())
@@ -133,11 +140,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   }, [rows])
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
     try {
       const p = new URLSearchParams({ company_id: companyId, status, ksef, include_ksef: '1' })
-      if (q.trim()) p.set('q', q.trim())
+      if (q) p.set('q', q)
       const range = monthRange(month)
       if (range) {
         p.set('from', range.from)
@@ -145,12 +153,14 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       }
       if (unpaid) p.set('payment', 'unpaid')
       const r = await api<{ invoices: SalesInvoiceListRow[] }>(`/api/invoicing/invoices?${p}`)
+      // Odpowiedź starszego zapytania nie nadpisuje nowszej
+      if (seq !== loadSeq.current) return
       // Filtr przy wczytaniu: przypisana faktura zostaje na liście do odświeżenia
       setRows(noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
     } catch (e) {
-      setError((e as Error).message)
+      if (seq === loadSeq.current) setError((e as Error).message)
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [companyId, status, ksef, q, month, unpaid, noProject, projectsOn])
 
@@ -368,7 +378,10 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input placeholder="Szukaj: numer, nabywca, NIP, nr KSeF" value={q} onChange={e => setQ(e.target.value)} />
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input ref={searchInput} type="search" className="pl-9" placeholder="Szukaj: nabywca, NIP, numer, nr KSeF" value={qText} onChange={e => setQ(e.target.value)} />
+        </div>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="sm:w-[160px]">
             <SelectValue />

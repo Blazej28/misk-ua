@@ -5,9 +5,10 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { usePageSearch } from '@/lib/page-search'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Trash2 } from 'lucide-react'
+import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -108,7 +109,15 @@ export function InvoiceListView({
   const [detailPanelOpen, setDetailPanelOpen] = useState(false)
 
   // Filters
-  const [search, setSearch] = useState('')
+  // Pole „Szukaj” połączone z lupą w górnym pasku; zapytanie idzie po 300 ms bez pisania
+  const searchInput = useRef<HTMLInputElement>(null)
+  const [searchText, setSearch, search] = usePageSearch(
+    fixedSubjectType === 'Subject2' ? 'Szukaj: dostawca, NIP, numer' : 'Szukaj: kontrahent, NIP, numer',
+    () => {
+      searchInput.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      searchInput.current?.focus({ preventScroll: true })
+    },
+  )
   const [subjectType, setSubjectType] = useState<string>(fixedSubjectType ?? '')
   const [status, setStatus] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -133,6 +142,9 @@ export function InvoiceListView({
   const [addedBy, setAddedBy] = useState('all')
   const [rejectedOnly, setRejectedOnly] = useState(false)
   const [rejectedCount, setRejectedCount] = useState(0)
+  // Szybki filtr „Dostawca” (lista zakupów): NIP sprzedawcy albo „n:nazwa”, gdy faktura nie ma NIP
+  const [seller, setSeller] = useState(searchParams.get('dost') || 'all')
+  const [sellers, setSellers] = useState<{ value: string; name: string; nip: string | null; count: number }[]>([])
   const [submitters, setSubmitters] = useState<{ id: string; name: string }[]>([])
   // Wybór kolumn (zapamiętany w przeglądarce)
   const colsKey = `ksef-list-columns:${fixedSubjectType ?? 'all'}`
@@ -160,9 +172,12 @@ export function InvoiceListView({
   const effTo = range ? range.to : dateTo
 
   // Fetch invoices
+  // Odpowiedź starszego zapytania (np. sprzed ostatniej litery) nie nadpisuje nowszej
+  const fetchSeq = useRef(0)
   const fetchInvoices = async (page: number = 1) => {
     // Bez wybranej firmy API odpowiada 400 – czekamy, aż firma się wczyta (inaczej fałszywy „Błąd pobierania faktur”)
     if (!activeCompany?.id) return
+    const seq = ++fetchSeq.current
     setLoading(true)
     try {
       const params = new URLSearchParams({
@@ -181,6 +196,8 @@ export function InvoiceListView({
         ...(withCategories && origin !== 'all' && { origin }),
         ...(withCategories && addedBy !== 'all' && { addedBy }),
         ...(withCategories && rejectedOnly && { rejected: '1' }),
+        ...(withCategories && seller !== 'all' && { seller }),
+        ...(withCategories && { sellers: '1' }),
       })
 
       const response = await fetch(`/api/ksef/invoices?${params}`)
@@ -189,7 +206,9 @@ export function InvoiceListView({
       }
 
       const data = await response.json()
+      if (seq !== fetchSeq.current) return
       setInvoices(data.invoices || [])
+      if (data.sellers) setSellers(data.sellers)
       setRejectedCount(data.rejectedCount ?? 0)
       setSubmitters(data.submitters ?? [])
       setPagination(data.pagination || {
@@ -209,9 +228,9 @@ export function InvoiceListView({
     } catch (error) {
       console.error('[v0] Fetch invoices error:', error)
       // Przerwane żądanie (zmiana strony, wygaszony ekran telefonu) to nie błąd
-      if ((error as Error)?.name !== 'AbortError') toast.error('Błąd pobierania faktur')
+      if ((error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
     } finally {
-      setLoading(false)
+      if (seq === fetchSeq.current) setLoading(false)
     }
   }
 
@@ -221,7 +240,7 @@ export function InvoiceListView({
     if (!activeCompany?.id) return
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, origin, addedBy, rejectedOnly, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
 
   // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
   const refetchRef = useRef<() => void>(() => {})
@@ -385,11 +404,13 @@ export function InvoiceListView({
     else sp.delete('unpaid')
     if (withCategories && category !== 'all') sp.set('kat', category)
     else sp.delete('kat')
+    if (withCategories && seller !== 'all') sp.set('dost', seller)
+    else sp.delete('dost')
     if (pagination.page > 1) sp.set('p', String(pagination.page))
     else sp.delete('p')
     const next = `${pathname}?${sp.toString()}`
     if (next !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', next)
-  }, [fixedSubjectType, month, unpaid, category, withCategories, pagination.page, pathname])
+  }, [fixedSubjectType, month, unpaid, category, seller, withCategories, pagination.page, pathname])
 
   // Po powrocie z podglądu: przewiń do miejsca, z którego otwarto fakturę
   const scrollKey = `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
@@ -741,15 +762,35 @@ export function InvoiceListView({
       {/* Filters */}
       {fixedSubjectType ? (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:flex-nowrap">
-          <Input
-            className="sm:min-w-[16rem] sm:flex-1"
-            placeholder="Szukaj: numer, sprzedawca, NIP, nr KSeF"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+          <div className="relative sm:min-w-[16rem] sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchInput}
+              type="search"
+              className="pl-9"
+              placeholder={withCategories ? 'Szukaj: dostawca, NIP, numer, nr KSeF' : 'Szukaj: numer, kontrahent, NIP, nr KSeF'}
+              value={searchText}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
           {/* Filtry listy zakupów w jednej linii z wyszukiwaniem, po prawej stronie */}
           {withCategories && (
             <>
+            {/* Szybki filtr: faktury jednego dostawcy w wybranym miesiącu */}
+            <SearchableSelect
+              options={[
+                { value: 'all', label: 'Wszyscy dostawcy' },
+                ...(seller !== 'all' && !sellers.some(x => x.value === seller)
+                  ? [{ value: seller, label: seller.startsWith('n:') ? seller.slice(2) : `NIP ${seller}` }]
+                  : []),
+                ...sellers.map(x => ({ value: x.value, label: `${x.name} (${x.count})`, keywords: x.nip ?? undefined })),
+              ]}
+              value={seller}
+              onChange={v => setSeller(v)}
+              searchPlaceholder="Szukaj dostawcy lub NIP…"
+              className="sm:w-[14rem]"
+              aria-label="Filtr dostawcy"
+            />
             <SearchableSelect
               options={[
                 { value: 'all', label: 'Wszystkie kategorie' },

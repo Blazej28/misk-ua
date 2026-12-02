@@ -5,6 +5,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
+import { invoiceSearchOr } from '@/lib/invoicing/search-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,8 +41,8 @@ export async function GET(request: NextRequest) {
   if (unpaid) q = q.neq('payment_status', 'paid').eq('status', 'issued')
   const text = sp.get('q')?.trim()
   if (text) {
-    const safe = text.replace(/[%,()]/g, ' ')
-    q = q.or(`number.ilike.%${safe}%,buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
+    const f = invoiceSearchOr(text, ['number', 'buyer_name', 'ksef_number'], ['buyer_nip'])
+    if (f) q = q.or(f)
   }
   const { data, error } = await q
   if (error) return dbError(error.message)
@@ -82,8 +83,8 @@ export async function GET(request: NextRequest) {
   if (from) kq = kq.gte('issue_date', from)
   if (to) kq = kq.lte('issue_date', to)
   if (text) {
-    const safe = text.replace(/[%,()]/g, ' ')
-    kq = kq.or(`invoice_number.ilike.%${safe}%,buyer_name.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
+    const f = invoiceSearchOr(text, ['invoice_number', 'buyer_name', 'ksef_number'], ['buyer_nip', 'buyer_identifier_value'])
+    if (f) kq = kq.or(f)
   }
   // Faktury przeniesione z poprzedniego programu (Archiwum): też na liście, z oznaczeniem „import”
   let aq = supabase
@@ -97,8 +98,8 @@ export async function GET(request: NextRequest) {
   if (from) aq = aq.gte('issue_date', from)
   if (to) aq = aq.lte('issue_date', to)
   if (text) {
-    const safe = text.replace(/[%,()]/g, ' ')
-    aq = aq.or(`number.ilike.%${safe}%,counterparty_name.ilike.%${safe}%,counterparty_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`)
+    const f = invoiceSearchOr(text, ['number', 'counterparty_name', 'ksef_number'], ['counterparty_nip'])
+    if (f) aq = aq.or(f)
   }
   const [{ data: kData, error: kErr }, { data: aData, error: aErr }, { data: onlyApp }] = await Promise.all([
     kq,

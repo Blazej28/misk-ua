@@ -3,6 +3,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { invoiceSearchOr } from '@/lib/invoicing/search-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +15,9 @@ export const dynamic = 'force-dynamic'
  * (widok „do zapłaty” na liście zakupów).
  * origin=ksef|photo|email (źródło), addedBy=<id osoby>|none (kto dodał; none = pobrane z KSeF),
  * rejected=1: tylko odrzucone (kosz „Odrzucone”); domyślnie odrzucone i ukryte są pominięte.
+ * seller=<NIP>|n:<nazwa>: tylko faktury tego sprzedawcy (szybki filtr „Dostawca” na liście zakupów).
+ * sellers=1: w odpowiedzi lista sprzedawców z wybranego okresu (do tego filtra).
+ * search: każde słowo w numerze, nazwie, NIP lub nr KSeF; NIP także z kreskami / „PL”.
  */
 const SORTABLE = new Set(['issue_date', 'invoice_number', 'gross_amount', 'net_amount', 'seller_name', 'buyer_name', 'imported_at', 'due_date'])
 
@@ -92,13 +96,10 @@ export async function GET(request: NextRequest) {
     if (dateFrom) q = q.gte('issue_date', dateFrom)
     const dateTo = sp.get('dateTo')
     if (dateTo) q = q.lte('issue_date', dateTo)
-    const text = sp.get('search')?.trim()
-    if (text) {
-      const safe = text.replace(/[%,()]/g, ' ')
-      q = q.or(
-        `invoice_number.ilike.%${safe}%,seller_name.ilike.%${safe}%,buyer_name.ilike.%${safe}%,seller_nip.ilike.%${safe}%,buyer_nip.ilike.%${safe}%,ksef_number.ilike.%${safe}%`,
-      )
-    }
+    const searchOr = invoiceSearchOr(sp.get('search'), ['invoice_number', 'seller_name', 'buyer_name', 'ksef_number'], ['seller_nip', 'buyer_nip'])
+    if (searchOr) q = q.or(searchOr)
+    const seller = sp.get('seller')?.trim()
+    if (seller) q = seller.startsWith('n:') ? q.eq('seller_name', seller.slice(2)).is('seller_nip', null) : q.eq('seller_nip', seller)
     return q
   }
 
@@ -185,7 +186,23 @@ export async function GET(request: NextRequest) {
   if (sp.get('dateTo')) rq = rq.lte('issue_date', sp.get('dateTo'))
   let subq = supabase.from('ksef_imported_invoices').select('submitted_by').eq('company_id', companyId).not('submitted_by', 'is', null)
   if (subjectType && subjectType !== 'all') subq = subq.eq('subject_type', subjectType)
-  const [rejected, subs] = await Promise.all([rq, subq.limit(5000)])
+  // Sprzedawcy z tego okresu (filtr „Dostawca”): bez filtrów wyszukiwania i kategorii, żeby lista się nie zawężała
+  let sq = supabase.from('ksef_imported_invoices').select('seller_name, seller_nip').eq('company_id', companyId).not('review_status', 'in', '(hidden,rejected)')
+  if (subjectType && subjectType !== 'all') sq = sq.eq('subject_type', subjectType)
+  if (sp.get('dateFrom') && sp.get('refund') !== '1') sq = sq.gte('issue_date', sp.get('dateFrom'))
+  if (sp.get('dateTo') && sp.get('refund') !== '1') sq = sq.lte('issue_date', sp.get('dateTo'))
+  const [rejected, subs, sellerRows] = await Promise.all([rq, subq.limit(5000), sp.get('sellers') === '1' ? sq.limit(5000) : Promise.resolve({ data: null })])
+  const sellerMap = new Map<string, { value: string; name: string; nip: string | null; count: number }>()
+  for (const r of (sellerRows.data ?? []) as { seller_name: string | null; seller_nip: string | null }[]) {
+    const nip = r.seller_nip?.trim() || null
+    const name = r.seller_name?.trim() || ''
+    if (!nip && !name) continue
+    const value = nip ?? `n:${r.seller_name}`
+    const cur = sellerMap.get(value)
+    if (cur) cur.count++
+    else sellerMap.set(value, { value, name: name || nip || '', nip, count: 1 })
+  }
+  const sellers = [...sellerMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'pl'))
   const subIds = [...new Set((subs.data ?? []).map(r => r.submitted_by as string))]
   const { data: people } = subIds.length ? await supabase.from('users').select('id, name, email').in('id', subIds) : { data: [] }
   const submitters = (people ?? [])
@@ -204,6 +221,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     rejectedCount: rejected.count ?? 0,
     submitters,
+    ...(sp.get('sellers') === '1' && { sellers }),
     invoices,
     pagination: grouped
       ? { page: 1, pageSize: totalCount, totalCount, pageCount: 1 }

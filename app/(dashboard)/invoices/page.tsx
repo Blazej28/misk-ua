@@ -46,6 +46,7 @@ function InvoicesTabs() {
       sp.delete('unpaid')
       sp.delete('p')
       sp.delete('kat')
+      sp.delete('dost')
     }
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${sp.toString()}`)
   }

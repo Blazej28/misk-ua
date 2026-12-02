@@ -33,6 +33,8 @@ import { NotificationsBell } from '@/components/notifications-bell'
 import { MessagesIndicator } from '@/components/messages-indicator'
 import Link from 'next/link'
 import { useCompanyAccess } from '@/lib/use-company-access'
+import { focusPageSearch, setPageSearchQuery, usePageSearchState } from '@/lib/page-search'
+import { useEffect, useRef } from 'react'
 
 // App Header component for the dashboard
 export function AppHeader() {
@@ -42,6 +44,29 @@ export function AppHeader() {
   const { logout } = useAuth()
   const personal = isPersonalPath(usePathname())
   const { theme, setTheme } = useTheme()
+  // Lupa w pasku szuka na liście bieżącego ekranu (np. faktury: kontrahent, NIP, numer)
+  const pageSearch = usePageSearchState()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const searchOn = !personal && !!pageSearch.placeholder
+  useEffect(() => {
+    if (!searchOn) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        const el = searchRef.current
+        // Pole w pasku widać od szerokiego ekranu; węższy ekran: pole nad listą
+        if (el && el.offsetParent) {
+          e.preventDefault()
+          el.focus()
+          el.select()
+        } else {
+          e.preventDefault()
+          focusPageSearch()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [searchOn])
   const { lang, setLang } = useLanguage()
   const initials = (currentUser?.name ?? '')
     .split(' ')
@@ -71,21 +96,29 @@ export function AppHeader() {
       
       <div className="flex-1 max-md:hidden" />
       
-      {/* Search (na koncie prywatnym nie ma czego szukać w danych firmy) */}
-      <div className={`relative mr-2 hidden min-w-0 max-w-72 flex-1 ${personal ? '' : 'lg:block'}`}>
+      {/* Szukaj na liście bieżącego ekranu (tylko tam, gdzie lista się podłączyła, np. Faktury) */}
+      <div className={`relative mr-2 hidden min-w-0 max-w-72 flex-1 ${searchOn ? 'lg:block' : ''}`}>
         <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Szukaj..."
+          ref={searchRef}
+          type="search"
+          aria-label="Szukaj na liście"
+          placeholder={pageSearch.placeholder ?? 'Szukaj...'}
+          value={pageSearch.query}
+          onChange={e => setPageSearchQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Escape') setPageSearchQuery('')
+          }}
           className="h-10 w-full rounded-xl border-border/80 bg-muted/60 pl-10 pr-14 shadow-none transition-all focus-visible:bg-card"
         />
-        <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-muted-foreground shadow-[0_1px_0_oklch(0.25_0.05_262/0.08)]">
+        {!pageSearch.query && <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 font-sans text-[10px] font-semibold text-muted-foreground shadow-[0_1px_0_oklch(0.25_0.05_262/0.08)]">
           Ctrl K
-        </kbd>
+        </kbd>}
       </div>
       
-      {/* Telefon: lupa otwiera „Więcej” z wyszukiwarką menu */}
+      {/* Telefon: na liście (np. faktury) lupa przechodzi do pola wyszukiwania listy, gdzie indziej otwiera „Więcej” z wyszukiwarką menu */}
       {!personal && (
-        <Button variant="ghost" size="icon" title="Szukaj" onClick={() => window.dispatchEvent(new Event(OPEN_MORE_EVENT))} className="h-10 w-10 rounded-xl text-muted-foreground md:hidden">
+        <Button variant="ghost" size="icon" title="Szukaj" onClick={() => (searchOn ? focusPageSearch() : window.dispatchEvent(new Event(OPEN_MORE_EVENT)))} className="h-10 w-10 rounded-xl text-muted-foreground md:hidden">
           <Search className="h-5 w-5" />
         </Button>
       )}
