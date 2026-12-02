@@ -177,7 +177,7 @@ export default function ApprovalsPage() {
     const Icon = approvalTypeIcons[approval.approval_type] || FileCheck
     
     return (
-      <TableRow key={approval.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openDetail(approval)}>
+      <TableRow key={approval.id} className="cursor-pointer" onClick={() => openDetail(approval)}>
         <TableCell>
           <div className="flex items-center gap-3">
             <div className={`p-2 rounded-lg ${priorityColors[approval.priority]}`}>

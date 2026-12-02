@@ -1074,7 +1074,7 @@ export default function ClientDocumentsPage() {
                 {filteredDocuments.map((doc) => (
                   <TableRow 
                     key={doc.id} 
-                    className={`cursor-pointer ${doc.record?.verification === 'to_verify' ? 'bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50' : 'hover:bg-muted/50'}`}
+                    className={`cursor-pointer ${doc.record?.verification === 'to_verify' ? 'bg-red-50 hover:bg-red-100/70 dark:bg-red-950/30 dark:hover:bg-red-950/50' : ''}`}
                     onClick={() => openPreview(doc)}
                   >
                     <TableCell>

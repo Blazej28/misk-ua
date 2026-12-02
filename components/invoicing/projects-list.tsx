@@ -140,7 +140,7 @@ export function ProjectsList({ companyId }: { companyId: string }) {
             </thead>
             <tbody>
               {rows.map(p => (
-                <tr key={p.id} className="cursor-pointer border-t hover:bg-muted/30" onClick={() => router.push(`/invoices/projects/${p.id}`)}>
+                <tr key={p.id} className="cursor-pointer border-t hover:bg-row-hover [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]" onClick={() => router.push(`/invoices/projects/${p.id}`)}>
                   <td className="px-3 py-2">
                     <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline" onClick={e => e.stopPropagation()}>
                       {p.name}

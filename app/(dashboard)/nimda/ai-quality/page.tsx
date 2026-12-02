@@ -243,7 +243,7 @@ export default function AIQualityDashboard() {
               </thead>
               <tbody>
                 {intents.slice(0, 10).map((intent) => (
-                  <tr key={intent.intent_key} className="border-b hover:bg-muted/50">
+                  <tr key={intent.intent_key} className="border-b hover:bg-row-hover [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]">
                     <td className="py-3 px-2">{intent.name}</td>
                     <td className="text-right py-3 px-2">{intent.usage_count}</td>
                     <td className="text-right py-3 px-2">{Math.round(intent.avg_confidence * 10) / 10}%</td>

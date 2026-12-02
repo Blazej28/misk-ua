@@ -256,7 +256,7 @@ export function InvoiceTable({
     <Fragment key={invoice.id}>
     <TableRow
       className={`cursor-pointer transition-colors ${
-        invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : 'hover:bg-muted/50'
+        invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : ''
       }`}
       onClick={() => onRowClick(invoice)}
       title={invoice.refund_status === 'to_refund' ? REFUND_NOTE : undefined}

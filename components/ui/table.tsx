@@ -44,7 +44,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        'bg-muted/50 border-t font-medium [&>tr]:last:border-b-0',
+        'bg-muted/50 border-t font-medium [&>tr]:last:border-b-0 [&>tr]:hover:bg-transparent [&>tr>td]:shadow-none!',
         className,
       )}
       {...props}
@@ -52,12 +52,18 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   )
 }
 
+// Wiersz pod kursorem: niebieskie tło + pasek po lewej (w nagłówku bez paska – tam są <th>).
+// Wiersz z własnym kolorem hover (np. do zwrotu, rozwinięte szczegóły) zachowuje swój kolor, bez paska.
+const ROW_HOVER_BAR = '[&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]'
+
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
+  const customHover = typeof className === 'string' && /(^|\s)hover:bg-/.test(className)
   return (
     <tr
       data-slot="table-row"
       className={cn(
-        'hover:bg-muted/60 data-[state=selected]:bg-muted border-b border-border/70 transition-colors',
+        'hover:bg-row-hover data-[state=selected]:bg-muted border-b border-border/70 transition-colors',
+        !customHover && ROW_HOVER_BAR,
         className,
       )}
       {...props}

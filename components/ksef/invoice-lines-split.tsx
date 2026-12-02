@@ -96,7 +96,7 @@ export function InvoiceLinesSplit({
       </div>
       <div className="divide-y rounded-md border bg-background">
         {lines.map(l => (
-          <div key={l.line_no} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5">
+          <div key={l.line_no} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 transition-colors hover:bg-row-hover hover:shadow-[inset_3px_0_0_0_var(--row-hover-bar)] focus-within:bg-row-hover focus-within:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]">
             <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">{l.line_no > 9999 ? '•' : l.line_no}.</span>
             <div className="min-w-[12rem] flex-1">
               <div className="line-clamp-2 text-sm" title={l.name}>
