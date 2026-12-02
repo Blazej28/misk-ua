@@ -130,6 +130,8 @@ export function InvoiceListView({
   // „Do zwrotu”: zapłacone kartą, a na wyciągu firmy nie ma tej kwoty (wszystkie miesiące)
   const [refundOnly, setRefundOnly] = useState(false)
   const [refundSummaryOpen, setRefundSummaryOpen] = useState(false)
+  // „Zwrócone”: zakupy oznaczone „Zwrócono” (wszystkie miesiące) – tu można cofnąć zwrot
+  const [refundedOnly, setRefundedOnly] = useState(false)
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
@@ -191,9 +193,10 @@ export function InvoiceListView({
         ...(search && { search }),
         ...(subjectType && { subjectType }),
         ...(status && { status }),
-        ...(effFrom && !refundOnly && { dateFrom: effFrom }),
-        ...(effTo && !refundOnly && { dateTo: effTo }),
+        ...(effFrom && !refundOnly && !refundedOnly && { dateFrom: effFrom }),
+        ...(effTo && !refundOnly && !refundedOnly && { dateTo: effTo }),
         ...(refundOnly && { refund: '1' }),
+        ...(refundedOnly && !refundOnly && { refund: '2' }),
         ...(unpaid && { payment: 'unpaid' }),
         ...(withCategories && category !== 'all' && { category }),
         ...(groupBySeller && { group: 'seller' }),
@@ -244,7 +247,7 @@ export function InvoiceListView({
     if (!activeCompany?.id) return
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, refundedOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
 
   // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
   const refetchRef = useRef<() => void>(() => {})
@@ -487,14 +490,23 @@ export function InvoiceListView({
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
       const refundedAt = refund === 'refunded' ? new Date().toISOString().slice(0, 10) : null
       setInvoices(prev =>
-        refundOnly && refund !== 'to_refund'
+        (refundOnly && refund !== 'to_refund') || (refundedOnly && refund !== 'refunded')
           ? prev.filter(i => i.id !== invoice.id)
           : prev.map(i => (i.id === invoice.id ? { ...i, refund_status: refund, refunded_at: refundedAt } : i)),
       )
+      if (refund === 'refunded') {
+        // Przypadkowe kliknięcie: „Cofnij” w komunikacie przywraca „do zwrotu”
+        toast.success(`Oznaczono „Zwrócono”: ${invoice.invoice_number}`, {
+          duration: 10000,
+          action: {
+            label: 'Cofnij',
+            onClick: () => void changeRefund({ ...invoice, refund_status: 'refunded' }, 'to_refund').then(() => fetchInvoices(pagination.page)),
+          },
+        })
+        return
+      }
       toast.success(
-        refund === 'refunded'
-          ? 'Oznaczono: zwrócono płacącemu'
-          : refund === null
+        refund === null
             ? 'Oznaczono: zapłacono z konta firmy, nie do zwrotu'
             : invoice.refund_status
               ? 'Przywrócono: do zwrotu'
@@ -715,11 +727,27 @@ export function InvoiceListView({
             {withCategories && (
               <FilterToggle
                 value={refundOnly}
-                onChange={setRefundOnly}
+                onChange={v => {
+                  setRefundOnly(v)
+                  if (v) setRefundedOnly(false)
+                }}
                 tone="rose"
                 title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
               >
                 Do zwrotu (karta)
+              </FilterToggle>
+            )}
+            {withCategories && (
+              <FilterToggle
+                value={refundedOnly}
+                onChange={v => {
+                  setRefundedOnly(v)
+                  if (v) setRefundOnly(false)
+                }}
+                tone="rose"
+                title="Zakupy oznaczone „Zwrócono” (wszystkie miesiące). Przy każdym „cofnij” przywraca „do zwrotu”."
+              >
+                Zwrócone
               </FilterToggle>
             )}
             {withCategories && refundOnly && (

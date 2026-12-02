@@ -89,6 +89,7 @@ export async function GET(request: NextRequest) {
     if (sp.get('payment') === 'unpaid') q = q.neq('payment_status', 'paid')
     // Karta bez pokrycia na wyciągu: do zwrotu płacącemu
     if (sp.get('refund') === '1') q = q.eq('refund_status', 'to_refund')
+    if (sp.get('refund') === '2') q = q.eq('refund_status', 'refunded')
     // Akceptacja: pending | approved | rejected
     const approval = sp.get('approval')
     if (approval && ['pending', 'approved', 'rejected'].includes(approval)) q = q.eq('approval_status', approval)
@@ -200,8 +201,8 @@ export async function GET(request: NextRequest) {
   // Sprzedawcy z tego okresu (filtr „Dostawca”): bez filtrów wyszukiwania i kategorii, żeby lista się nie zawężała
   let sq = supabase.from('ksef_imported_invoices').select('seller_name, seller_nip').eq('company_id', companyId).not('review_status', 'in', '(hidden,rejected)')
   if (subjectType && subjectType !== 'all') sq = sq.eq('subject_type', subjectType)
-  if (sp.get('dateFrom') && sp.get('refund') !== '1') sq = sq.gte('issue_date', sp.get('dateFrom'))
-  if (sp.get('dateTo') && sp.get('refund') !== '1') sq = sq.lte('issue_date', sp.get('dateTo'))
+  if (sp.get('dateFrom') && !sp.get('refund')) sq = sq.gte('issue_date', sp.get('dateFrom'))
+  if (sp.get('dateTo') && !sp.get('refund')) sq = sq.lte('issue_date', sp.get('dateTo'))
   const [rejected, subs, sellerRows] = await Promise.all([rq, subq.limit(5000), sp.get('sellers') === '1' ? sq.limit(5000) : Promise.resolve({ data: null })])
   const sellerMap = new Map<string, { value: string; name: string; nip: string | null; count: number }>()
   for (const r of (sellerRows.data ?? []) as { seller_name: string | null; seller_nip: string | null }[]) {

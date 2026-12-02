@@ -470,10 +470,17 @@ export function InvoiceTable({
             <div className="mt-0.5 text-[11px] text-muted-foreground">
               zwrócono{invoice.refunded_at ? ` ${plDate(invoice.refunded_at)}` : ' płacącemu'}
               {onRefundChange && (
-                <button type="button" className="ml-1 underline hover:no-underline" onClick={() => onRefundChange(invoice, 'to_refund')}>
-                  cofnij
+                <button
+                  type="button"
+                  className="ml-1 font-medium text-rose-700 underline hover:no-underline dark:text-rose-400"
+                  title="Cofnij „Zwrócono” – dokument wróci do zwrotu"
+                  onClick={() => onRefundChange(invoice, 'to_refund')}
+                >
+                  Cofnij zwrot
                 </button>
               )}
+            </div>
+          )}
           {invoice.refund_status && refundPeople && onRefundToChange && (
             <div className="mt-1">
               <RefundPersonSelect
@@ -482,8 +489,6 @@ export function InvoiceTable({
                 submittedBy={invoice.submitted_by}
                 onChange={k => onRefundToChange(invoice, k)}
               />
-            </div>
-          )}
             </div>
           )}
         </TableCell>

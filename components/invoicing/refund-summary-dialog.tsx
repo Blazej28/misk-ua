@@ -186,7 +186,12 @@ export function RefundSummaryDialog({
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || 'Błąd zapisu')
-      toast.success(status === 'refunded' ? `Oznaczono „Zwrócono”: ${j.updated} dok.` : 'Przywrócono: do zwrotu')
+      if (status === 'refunded')
+        toast.success(`Oznaczono „Zwrócono”: ${j.updated} dok.`, {
+          duration: 10000,
+          action: { label: 'Cofnij', onClick: () => void mark(ids, 'to_refund', `undo:${key}`) },
+        })
+      else toast.success('Przywrócono: do zwrotu')
       await load()
       onChanged?.()
     } catch (e) {
