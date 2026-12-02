@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Ten projekt nie należy do wybranej firmy.' }, { status: 400 })
     }
 
-    // Polisa: opcjonalnie wpis w „Moje polisy” (wymaga uprawnienia do finansów).
+    // Polisa: opcjonalnie wpis w „Moje polisy” (wymaga uprawnienia „Polisy, pojazdy i leasingi”).
     // Pola z formularza są opcjonalne — brakujące uzupełnia odczyt AI z pliku.
     const addPolicy = documentType === 'policy' && formData.get('addToPolicies') === '1'
     const manualPolicy = {
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
       startDate: parseDate(formData.get('policyStart')) ?? null,
       endDate: parseDate(formData.get('policyEnd')) ?? null,
     }
-    if (addPolicy && !__g.access.permissions.includes('finance')) {
+    if (addPolicy && !__g.access.permissions.includes('fleet')) {
       return NextResponse.json({ success: false, error: 'Nie masz uprawnień do „Moje polisy”. Odznacz dodawanie polisy.' }, { status: 403 })
     }
     if (addPolicy && manualPolicy.startDate && manualPolicy.endDate && manualPolicy.endDate < manualPolicy.startDate) {
@@ -363,7 +363,9 @@ export async function POST(request: NextRequest) {
         if (result.policyId) {
           await supabase.from('documents').update({ insurance_policy_id: result.policyId }).eq('id', insertedDocument.id)
           insertedDocument.insurance_policy_id = result.policyId
-          policyMessage = result.message
+          // Stara polisa: pokazujemy jako ostrzeżenie, nie jako sukces
+          if (result.expired) policyWarning = result.message
+          else policyMessage = result.message
         } else {
           policyWarning = result.message
         }

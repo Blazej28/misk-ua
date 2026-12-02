@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { financeEmails, todayInPoland } from '@/lib/insurance/reminders'
+import { fleetEmails, todayInPoland } from '@/lib/insurance/reminders'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { daysBetween, formatRegistration, lastOdometer, oilStatus, type Vehicle } from './core'
 import { withCompany } from '@/lib/company-link'
@@ -51,7 +51,7 @@ export async function runVehicleReminders(deadline?: number, today = todayInPola
       return false
     }
     if (emailConfigured()) {
-      if (!emails.has(v.company_id)) emails.set(v.company_id, await financeEmails(v.company_id))
+      if (!emails.has(v.company_id)) emails.set(v.company_id, await fleetEmails(v.company_id))
       const to = emails.get(v.company_id) ?? []
       if (to.length) {
         const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz auto', url: withCompany(`${baseUrl}/client/vehicles/${v.id}`, v.company_id) }) })

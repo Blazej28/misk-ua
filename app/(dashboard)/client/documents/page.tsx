@@ -307,6 +307,8 @@ export default function ClientDocumentsPage() {
   const [canFinance, setCanFinance] = useState(false)
   // Kasa fiskalna (moduł włączany w Ustawieniach faktur): rodzaj „Sprzedaż z kasy” i karta dla Kasjera
   const myAccess = useCompanyAccess(activeCompany?.id)
+  // „Dodaj też do Moje polisy”: uprawnienie „Polisy, pojazdy i leasingi”
+  const canFleet = !!myAccess?.permissions.includes('fleet')
   const cashOn = myAccess?.modules?.cash_register === true
   const cashPerm = !!myAccess && (myAccess.permissions.includes('cash_reports') || (!myAccess.ownOnly && myAccess.view.invoices && (myAccess.permissions.includes('invoices') || myAccess.permissions.includes('documents'))))
   const canAddCash = cashOn && cashPerm
@@ -782,7 +784,7 @@ export default function ClientDocumentsPage() {
     if (single && meta.docDate) formData.append('docDate', meta.docDate)
     if (single && meta.counterparty.trim()) formData.append('counterparty', meta.counterparty.trim())
     if (meta.projectId) formData.append('projectId', meta.projectId)
-    if (docKind === 'policy' && meta.addToPolicies && canFinance) {
+    if (docKind === 'policy' && meta.addToPolicies && canFleet) {
       formData.append('addToPolicies', '1')
       if (single) {
         formData.append('policyNumber', meta.policyNumber.trim())
@@ -1670,7 +1672,7 @@ export default function ClientDocumentsPage() {
 
                 {docKind === 'policy' && (
                   <div className="space-y-3 rounded-md border p-3">
-                    {canFinance ? (
+                    {canFleet ? (
                       <>
                         <label className="flex items-center gap-2 text-sm font-medium">
                           <input type="checkbox" className="h-4 w-4" checked={meta.addToPolicies} onChange={e => setMetaField('addToPolicies', e.target.checked)} />
@@ -1700,7 +1702,7 @@ export default function ClientDocumentsPage() {
                         )}
                       </>
                     ) : (
-                      <p className="text-sm text-muted-foreground">Polisa zapisze się w dokumentach. Do „Moje polisy” może ją dodać osoba z dostępem do finansów.</p>
+                      <p className="text-sm text-muted-foreground">Polisa zapisze się w dokumentach. Do „Moje polisy” może ją dodać osoba z dostępem do polis, pojazdów i leasingów.</p>
                     )}
                   </div>
                 )}

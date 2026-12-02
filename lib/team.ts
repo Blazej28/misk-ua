@@ -34,7 +34,8 @@ export const PERMISSIONS = [
   { key: 'invoices', label: 'Wystawianie faktur sprzedaży' },
   { key: 'documents', label: 'Dodawanie faktur kosztowych i dokumentów' },
   { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
-  { key: 'finance', label: 'Podatki, rozliczenia, JPK i polisy' },
+  { key: 'finance', label: 'Podatki, rozliczenia i JPK' },
+  { key: 'fleet', label: 'Polisy, pojazdy i leasingi' },
   { key: 'bank', label: 'Rachunki bankowe i wyciągi' },
   { key: 'reports', label: 'Zestawienia: wydatki, opłacalność projektów, koszty ogólne' },
   { key: 'hr', label: 'Kadry i płace' },
@@ -50,7 +51,7 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   // Zestawienia domyślnie widzi tylko Właściciel; innym można je zaznaczyć ręcznie
   company_admin: PERMISSION_KEYS.filter(p => p !== 'reports'),
   // Księgowa nie widzi Pracowników na budowach, chyba że klient zaznaczy to w Dostępach firmy
-  accountant: ['invoices', 'documents', 'ksef', 'finance', 'bank', 'hr'],
+  accountant: ['invoices', 'documents', 'ksef', 'finance', 'fleet', 'bank', 'hr'],
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
   viewer: [],
@@ -99,7 +100,8 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'accounting': cokolwiek z księgowości (faktury, koszty, podatki, dokumenty), bez Kadr
  * - 'invoices': faktury sprzedaży, produkty, magazyn, projekty
  * - 'documents': dokumenty i faktury kosztowe
- * - 'finance': podatki, rozliczenia, JPK, polisy
+ * - 'finance': podatki, rozliczenia, JPK
+ * - 'fleet': Moje polisy, Pojazdy i Leasingi (osobne pole w Dostępach firmy)
  * - 'bank': rachunki firmy, wyciągi i operacje bankowe (osobne pole, da się je odebrać nawet Administratorowi)
  * - 'reports': Zestawienia (wydatki, opłacalność projektów, koszty ogólne); domyślnie tylko Właściciel,
  *   nie wchodzi w „Tylko podgląd”
@@ -110,7 +112,7 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  * „Pracownik” widzi tylko 'documents', a w nich wyłącznie to, co sam dodał.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'fleet' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -135,6 +137,8 @@ export function canView(role: string | null | undefined, permissions: readonly s
       return has('documents') || has('invoices') || has('ksef')
     case 'finance':
       return has('finance')
+    case 'fleet':
+      return has('fleet')
     case 'bank':
       return has('bank')
   }

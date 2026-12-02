@@ -9,7 +9,7 @@ import { parseLeaseInvoice } from '@/lib/leases/core'
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await requireCompanyAccess(companyId, { view: 'finance' })
+  const g = await requireCompanyAccess(companyId, { view: 'fleet' })
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const [inv, cars, assets] = await Promise.all([

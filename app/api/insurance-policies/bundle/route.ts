@@ -24,7 +24,7 @@ async function readPart(url: string | null | undefined, companyId: string, label
 
 export async function GET(request: NextRequest) {
   const id = new URL(request.url).searchParams.get('id')
-  const g = await requireRowCompanyAccess('insurance_policies', id, { view: 'finance', module: 'insurance' })
+  const g = await requireRowCompanyAccess('insurance_policies', id, { view: 'fleet', module: 'insurance' })
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { data: p } = await supabase

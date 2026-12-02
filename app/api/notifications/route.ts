@@ -12,7 +12,7 @@ const NOTIFICATION_AREA: Record<string, ViewArea> = {
   bank_uncovered: 'bank',
   tax_due: 'finance',
   tax_missing_info: 'finance',
-  policy_reminder: 'finance',
+  policy_reminder: 'fleet',
   payment_due: 'invoices',
   contract_reminder: 'hr',
   medical_reminder: 'hr',

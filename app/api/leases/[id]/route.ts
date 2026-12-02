@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> }
 /** PATCH /api/leases/[id] — zmiana umowy (też „wykupione”); ponownie dopasowuje faktury. */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('leases', id, { permission: 'finance' })
+  const g = await requireRowCompanyAccess('leases', id, { permission: 'fleet' })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const { fields, error: invalid } = cleanLeaseInput(b, true)
@@ -28,7 +28,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 /** DELETE /api/leases/[id] — usuwa umowę (faktury zostają w systemie, auto zostaje przypięte do faktur). */
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('leases', id, { permission: 'finance' })
+  const g = await requireRowCompanyAccess('leases', id, { permission: 'fleet' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('leases').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

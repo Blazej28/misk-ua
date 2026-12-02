@@ -102,7 +102,10 @@ export default function ClientInsurancePage() {
       const data = await response.json().catch(() => ({}))
 
       if (response.ok) {
-        toast.success('Polisa dodana pomyślnie')
+        // Stara polisa: zapisujemy, ale mówimy wprost, że jest nieaktualna
+        if (formData.end_date && formData.end_date < new Date().toISOString().slice(0, 10)) {
+          toast.warning(`Polisa dodana, ale jest nieaktualna – ochrona skończyła się ${formData.end_date.split('-').reverse().join('.')}. Na liście ma oznaczenie „Wygasła”.`, { duration: 10000 })
+        } else toast.success('Polisa dodana pomyślnie')
         setIsAddOpen(false)
         setFormData(emptyForm())
         setPolicyFile(null)
@@ -145,6 +148,7 @@ export default function ClientInsurancePage() {
   }
 
   const expiringSoon = policies.filter(p => p.status === 'expiring_soon').length
+  const expired = policies.filter(p => p.status === 'expired')
   const unpaid = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled').length
   const today = new Date().toISOString().slice(0, 10)
   const overduePay = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled' && p.payment_due_date && p.payment_due_date < today)
@@ -170,6 +174,15 @@ export default function ClientInsurancePage() {
           <AlertTriangle className="h-4 w-4 text-yellow-600" />
           <AlertDescription className="text-yellow-800">
             {expiringSoon} polis wygasa w ciągu 30 dni
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {expired.length > 0 && (
+        <Alert className="border-red-200 bg-red-50">
+          <AlertTriangle className="h-4 w-4 text-red-600" />
+          <AlertDescription className="text-red-800">
+            Nieaktualne polisy (ochrona już się skończyła): {expired.map(p => p.policy_number).join(', ')}. Dodaj aktualną polisę albo usuń starą z listy.
           </AlertDescription>
         </Alert>
       )}

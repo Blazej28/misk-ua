@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.company_id === 'string' ? b.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'finance', module: 'vehicles' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet', module: 'vehicles' })
   if (g.error) return g.error
   const { fields, error: invalid } = cleanVehicleInput(b, false)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })

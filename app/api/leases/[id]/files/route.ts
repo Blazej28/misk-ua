@@ -16,7 +16,7 @@ const KINDS: LeaseDocType[] = ['contract', 'schedule', 'annex', 'other']
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('leases', id, { permission: 'finance' })
+  const g = await requireRowCompanyAccess('leases', id, { permission: 'fleet' })
   if (g.error) return g.error
   const companyId = String(g.companyId)
   const fd = await request.formData().catch(() => null)
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 /** DELETE /api/leases/[id]/files?document_id= — odpina plik od umowy (zostaje w „Moje dokumenty”). */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('leases', id, { permission: 'finance' })
+  const g = await requireRowCompanyAccess('leases', id, { permission: 'fleet' })
   if (g.error) return g.error
   const docId = request.nextUrl.searchParams.get('document_id')
   if (!docId) return NextResponse.json({ error: 'Wskaż plik' }, { status: 400 })

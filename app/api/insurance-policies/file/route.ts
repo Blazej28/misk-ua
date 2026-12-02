@@ -19,7 +19,7 @@ const ALLOWED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 export async function POST(request: NextRequest) {
   const fd = await request.formData().catch(() => null)
   const companyId = (fd?.get('company_id') as string | null) ?? null
-  const g = await requireCompanyAccess(companyId, { permission: 'finance', module: 'insurance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet', module: 'insurance' })
   if (g.error) return g.error
   const raw = fd?.get('file')
   const kind = fd?.get('kind') === 'payment' ? 'payment' : 'policy'

@@ -57,7 +57,7 @@ export function reminderMessage(
   return { title, body }
 }
 
-export async function financeEmails(companyId: string): Promise<string[]> {
+export async function fleetEmails(companyId: string): Promise<string[]> {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
@@ -65,7 +65,7 @@ export async function financeEmails(companyId: string): Promise<string[]> {
     .eq('company_id', companyId)
   const emails = new Set<string>()
   for (const r of (data ?? []) as unknown as { role: string; permissions: string[] | null; users: { email: string } | null }[]) {
-    if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('finance')) emails.add(r.users.email)
+    if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('fleet')) emails.add(r.users.email)
   }
   return [...emails]
 }
@@ -113,7 +113,7 @@ export async function runPolicyReminders(deadline?: number, today = todayInPolan
     out.sent++
 
     if (emailConfigured()) {
-      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await financeEmails(p.company_id))
+      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await fleetEmails(p.company_id))
       const to = emailCache.get(p.company_id) ?? []
       if (to.length) {
         const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz polisy', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })
@@ -185,7 +185,7 @@ export async function runPaymentConfirmationReminders(deadline?: number, today =
     await supabase.from('insurance_policies').update({ payment_reminder_sent_on: today }).eq('id', p.id)
     out.sent++
     if (emailConfigured()) {
-      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await financeEmails(p.company_id))
+      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await fleetEmails(p.company_id))
       const to = emailCache.get(p.company_id) ?? []
       if (to.length) {
         const res = await sendEmail({ to, subject: m.title, text: m.body, html: textToHtml(m.body, { label: 'Dołącz potwierdzenie', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })

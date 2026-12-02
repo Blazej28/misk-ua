@@ -1,6 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { financeEmails, todayInPoland } from '@/lib/insurance/reminders'
+import { fleetEmails, todayInPoland } from '@/lib/insurance/reminders'
 import { daysBetween, formatRegistration } from '@/lib/vehicles/core'
 import { leaseEndDate, leaseProgress, leaseTax, matchLeaseInvoice, parseLeaseInvoice, type Lease, type LeaseInvoiceRow } from './core'
 import { withCompany } from '@/lib/company-link'
@@ -143,7 +143,7 @@ export async function runLeaseJobs(deadline?: number, today = todayInPoland()) {
     await supabase.from('leases').update({ end_reminder_sent_at: new Date().toISOString() }).eq('id', l.id)
     out.reminded++
     if (emailConfigured()) {
-      const to = await financeEmails(l.company_id)
+      const to = await fleetEmails(l.company_id)
       if (to.length) await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz umowę', url: withCompany(`${baseUrl}${link}`, l.company_id) }) }).catch(() => null)
     }
   }

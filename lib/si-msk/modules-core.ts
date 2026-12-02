@@ -37,7 +37,7 @@ export const SI_MODULE_APP_KEY: Partial<Record<SiModule, 'insurance' | 'vehicles
 export function siModulesFor(role: string | null, permissions: readonly Permission[], isSuperAdmin = false): SiModule[] {
   if (isSuperAdmin) return [...SI_MODULES]
   const out: SiModule[] = []
-  if (canView(role, permissions, 'finance')) out.push('polisy')
+  if (canView(role, permissions, 'fleet')) out.push('polisy')
   if (canView(role, permissions, 'documents')) out.push('pojazdy')
   if (canView(role, permissions, 'invoices') || canView(role, permissions, 'documents') || canView(role, permissions, 'reports')) out.push('projekty')
   if (canView(role, permissions, 'invoices')) out.push('naleznosci')

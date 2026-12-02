@@ -15,7 +15,7 @@ const missing = (m: string) => /relation .*leases.* does not exist|lease_id|42P0
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
-  const g = await requireCompanyAccess(companyId, { view: 'finance' })
+  const g = await requireCompanyAccess(companyId, { view: 'fleet' })
   if (g.error) return g.error
   try {
     const leases = await loadLeases({ companyId: companyId! }, sp.get('year') ?? todayInPoland().slice(0, 4))
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.company_id === 'string' ? b.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'finance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet' })
   if (g.error) return g.error
   const { fields, error: invalid } = cleanLeaseInput(b, false)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 /** PATCH /api/vehicles/[id] — zmiana danych auta. Nowa data przeglądu / wymiana oleju zerują przypomnienia. */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'finance', module: 'vehicles' })
+  const g = await requireRowCompanyAccess('vehicles', id, { permission: 'fleet', module: 'vehicles' })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const { fields, error: invalid } = cleanVehicleInput(b, true)

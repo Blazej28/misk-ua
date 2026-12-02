@@ -3,6 +3,7 @@ import { isDemoCompany } from '@/lib/demo/guard'
 import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { strongestMembership } from '@/lib/auth/company-access'
+import { effectivePermissions } from '@/lib/team'
 import { decryptPdf, isEncryptedPdf, pdfPasswordCandidates } from '@/lib/documents/pdf-password'
 import { get as getBlob } from '@vercel/blob'
 import { putPrivateFile } from '@/lib/storage/private-blob'
@@ -194,15 +195,20 @@ async function resendGet<T>(path: string): Promise<T> {
 /** Osoba, w imieniu której zapisujemy dokument: członek firmy z adresem nadawcy, a gdy go nie ma – właściciel. */
 async function uploaderFor(companyId: string, fromEmail: string) {
   const supabase = createServiceRoleClient()
-  const { data: members } = await supabase.from('company_users').select('user_id, role').eq('company_id', companyId)
+  const { data: members } = await supabase.from('company_users').select('user_id, role, permissions').eq('company_id', companyId)
   const ids = [...new Set((members ?? []).map(m => String(m.user_id)))]
   if (!ids.length) return null
   const { data: users } = await supabase.from('users').select('id, name, email').in('id', ids)
   const byEmail = (users ?? []).find(u => String(u.email ?? '').toLowerCase() === fromEmail)
-  if (byEmail) return { id: String(byEmail.id), name: String(byEmail.name ?? ''), email: String(byEmail.email ?? '') }
+  if (byEmail) {
+    // Nadawca to członek firmy: polisę z maila dopisujemy do „Moje polisy”, jeśli ma dostęp do polis, pojazdów i leasingów
+    const own = (members ?? []).filter(m => String(m.user_id) === String(byEmail.id))
+    const fleet = own.some(m => effectivePermissions(String(m.role), (m.permissions as string[] | null) ?? null).includes('fleet'))
+    return { id: String(byEmail.id), name: String(byEmail.name ?? ''), email: String(byEmail.email ?? ''), fleet }
+  }
   const top = strongestMembership((members ?? []).map(m => ({ role: String(m.role), user_id: String(m.user_id) })))
   const u = (users ?? []).find(x => String(x.id) === top?.user_id)
-  return u ? { id: String(u.id), name: String(u.name ?? ''), email: String(u.email ?? '') } : null
+  return u ? { id: String(u.id), name: String(u.name ?? ''), email: String(u.email ?? ''), fleet: false } : null
 }
 
 /** Obsługa zdarzenia „email.received”. Zwraca krótkie podsumowanie (do logów). */
@@ -301,11 +307,12 @@ async function processAttachments(o: {
     media: [],
     phone: '',
     messageId: null,
-    user,
+    user: { id: user.id, name: user.name, email: user.email },
     company: { id: companyId, name: String(company.name ?? ''), nip: (company.nip as string | null) ?? null },
     role: null,
-    // Tylko zapis dokumentu i odczyt faktury; bez szkiców sprzedaży z pytaniami na WhatsAppie i bez wyciągów
-    permissions: ['documents'],
+    // Tylko zapis dokumentu i odczyt faktury; bez szkiców sprzedaży z pytaniami na WhatsAppie i bez wyciągów.
+    // Polisa trafia też do „Moje polisy”, gdy nadawca ma dostęp do polis, pojazdów i leasingów.
+    permissions: user.fleet ? ['documents', 'fleet'] : ['documents'],
     companies: [],
   }
 

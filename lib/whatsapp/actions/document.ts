@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
-import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { expiredPolicyWarning, upsertPolicyFromDocument } from '@/lib/documents/policy'
 import { attachLeaseDocument } from '@/lib/leases/documents'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 import { protocolFromDocument } from './protocol'
@@ -189,8 +189,11 @@ export async function saveWhatsAppDocument(
   }
 
   if (type === 'policy') {
-    if (!ctx.permissions.includes('finance')) {
-      line += ' Do „Moje polisy” może ją dodać osoba z dostępem do finansów firmy.'
+    if (!ctx.permissions.includes('fleet')) {
+      // Stara polisa: ostrzeżenie także wtedy, gdy nadawca nie dodaje jej do „Moje polisy”
+      const warning = analysis.policy ? await expiredPolicyWarning(companyId, analysis.policy).catch(() => '') : ''
+      if (warning) line += `\n${warning}`
+      line += `${warning ? '\n' : ' '}Do „Moje polisy” może ją dodać osoba z dostępem do polis, pojazdów i leasingów.`
     } else if (analysis.policy) {
       const r = await upsertPolicyFromDocument({
         companyId,
@@ -202,8 +205,8 @@ export async function saveWhatsAppDocument(
       })
       if (r.policyId) {
         await supabase.from('documents').update({ insurance_policy_id: r.policyId }).eq('id', doc.id)
-        line += ` ${r.message}`
-      } else line += ` Polisa: ${r.message}`
+        line += r.expired ? `\n${r.message}` : ` ${r.message}`
+      } else line += r.expired ? `\n${r.message}` : ` Polisa: ${r.message}`
     } else {
       line += ' Nie odczytałem danych polisy – uzupełnij ją w „Moje polisy”.'
     }

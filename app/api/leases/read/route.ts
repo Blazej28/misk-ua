@@ -10,7 +10,7 @@ export const maxDuration = 90
 export async function POST(request: NextRequest) {
   const fd = await request.formData().catch(() => null)
   const companyId = typeof fd?.get('company_id') === 'string' ? String(fd!.get('company_id')) : null
-  const g = await requireCompanyAccess(companyId, { permission: 'finance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet' })
   if (g.error) return g.error
   const f = fd?.get('file')
   if (!(f instanceof File) || f.size === 0) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
