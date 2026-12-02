@@ -50,11 +50,11 @@ export function JpkReconcileCard({
     if (!pickedRows.length) return
     setBusy(true)
     try {
-      const r = await api<{ booked: number }>('/api/ksef/inbox/book-bulk', {
+      const r = await api<{ booked: number; cars?: number }>('/api/ksef/inbox/book-bulk', {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, ids: pickedRows.map(x => x.id), kpir_category: category }),
       })
-      toast.success(`Zaksięgowano ${r.booked} ${r.booked === 1 ? 'fakturę' : 'faktur'} – są już w JPK`)
+      toast.success(`Zaksięgowano ${r.booked} ${r.booked === 1 ? 'fakturę' : 'faktur'} – są już w JPK${r.cars ? ` (${r.cars} za paliwo / auto z odliczeniem VAT wg rodzaju auta)` : ''}`)
       onBooked()
     } catch (e) {
       toast.error((e as Error).message)
@@ -145,6 +145,15 @@ export function JpkReconcileCard({
                       <TableCell className="text-right tabular-nums">{pln(r.net)}</TableCell>
                       <TableCell className="text-right tabular-nums">{pln(r.vat)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">
+                        {r.vehicle && (
+                          <Badge
+                            variant="outline"
+                            className={`mr-1 ${r.vehicle.noVehicle ? 'border-amber-400 text-amber-700' : 'border-sky-400 text-sky-700'}`}
+                            title="Przy kategorii ogólnej program księguje to z odliczeniem VAT wg rodzaju auta"
+                          >
+                            {r.vehicle.noVehicle ? 'paliwo bez auta' : `auto ${r.vehicle.registration}`} · {r.vehicle.category === 'car_business' ? '100%' : '50%'} VAT
+                          </Badge>
+                        )}
                         {r.photo_pending && <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">szkic ze zdjęcia</Badge>}
                         {r.to_describe && <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">do opisu</Badge>}
                         <Link href={`/ksef/${r.id}`} className="text-xs font-medium text-primary hover:underline">Otwórz</Link>

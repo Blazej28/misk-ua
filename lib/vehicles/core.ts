@@ -52,6 +52,8 @@ export interface Vehicle {
   rate_class?: 'car_gt900' | 'car_le900' | 'motorcycle' | 'moped'
   rate_per_km?: number | string | null
   vat26_date?: string | null
+  /** Rodzaj auta do VAT (135): osobowy 50% (100% po VAT-26), ciężarowy / specjalny 100% */
+  vat_class?: 'passenger' | 'truck'
 }
 
 export interface VehicleEvent {

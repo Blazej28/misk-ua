@@ -61,6 +61,10 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
     if (!(USAGE_KINDS as readonly string[]).includes(String(b.usage_kind))) return { fields: out, error: 'Zły rodzaj używania auta' }
     out.usage_kind = String(b.usage_kind)
   }
+  if (has('vat_class') && b.vat_class !== undefined) {
+    if (b.vat_class !== 'passenger' && b.vat_class !== 'truck') return { fields: out, error: 'Zły rodzaj auta do VAT' }
+    out.vat_class = b.vat_class
+  }
   if (has('rate_class') && b.rate_class !== undefined) {
     if (!(RATE_CLASSES as readonly string[]).includes(String(b.rate_class))) return { fields: out, error: 'Zła klasa stawki za km' }
     out.rate_class = String(b.rate_class)

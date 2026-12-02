@@ -13,6 +13,7 @@ import { FUEL_LABEL, FUEL_TYPES, type Vehicle } from '@/lib/vehicles/core'
 import { shrinkPhoto } from '@/lib/vehicles/shrink-photo'
 import type { RegistrationReading } from '@/lib/vehicles/registration-doc'
 import { RATE_CLASSES, RATE_CLASS_LABEL, USAGE_KINDS, USAGE_LABEL } from '@/lib/vehicles/mileage'
+import { VAT_CLASSES, VAT_CLASS_LABEL } from '@/lib/vehicles/vat'
 
 const empty = {
   registration: '',
@@ -31,6 +32,7 @@ const empty = {
   notes: '',
   usage_kind: 'company',
   vat26_date: '',
+  vat_class: 'passenger',
   rate_class: 'car_gt900',
   rate_per_km: '',
 }
@@ -53,6 +55,7 @@ const fromVehicle = (v: Vehicle): Form => ({
   notes: v.notes ?? '',
   usage_kind: v.usage_kind ?? 'company',
   vat26_date: v.vat26_date ?? '',
+  vat_class: v.vat_class ?? 'passenger',
   rate_class: v.rate_class ?? 'car_gt900',
   rate_per_km: v.rate_per_km === null || v.rate_per_km === undefined ? '' : String(v.rate_per_km).replace('.', ','),
 })
@@ -212,6 +215,24 @@ export function VehicleFormDialog({
           <div className="space-y-1.5">
             <Label>Ostatnia wymiana oleju: data</Label>
             <Input type="date" value={form.last_oil_change_date} onChange={set('last_oil_change_date')} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Rodzaj auta do VAT (paliwo i koszty auta)</Label>
+            <Select value={form.vat_class} onValueChange={v => setForm(f => ({ ...f, vat_class: v }))}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VAT_CLASSES.map(k => (
+                  <SelectItem key={k} value={k}>
+                    {VAT_CLASS_LABEL[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Faktury za paliwo z numerem rejestracyjnym tego auta księgują się same z odliczeniem {form.vat_class === 'truck' || form.vat26_date ? '100%' : '50%'} VAT.
+            </p>
           </div>
           <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
             <Label>Kilometrówka</Label>

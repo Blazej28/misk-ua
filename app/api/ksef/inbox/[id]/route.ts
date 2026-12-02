@@ -6,6 +6,8 @@ import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
 import { bookingDateForMonth, defaultBookingDate, isMonth } from '@/lib/ksef/booking-month'
 import { PERSON_KEY_RE } from '@/lib/invoicing/refunds-core'
+import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
+import { companyVatVehicles } from '@/lib/vehicles/vat-server'
 
 const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
 const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
@@ -212,8 +214,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       Object.assign(update, { booking_type: 'none', kpir_category: null, booking_date: null, booked_at: null, booked_by: null, vat_deduction: null })
     } else {
       if (type !== 'cost' && type !== 'revenue') return NextResponse.json({ error: 'Zły typ księgowania' }, { status: 400 })
-      const cat = KPIR_CATEGORIES.find(c => c.key === kpir_category)
+      let cat = KPIR_CATEGORIES.find(c => c.key === kpir_category)
       if (!cat || cat.type !== type) return NextResponse.json({ error: 'Wybierz kategorię KPiR pasującą do typu' }, { status: 400 })
+      // Zakup za paliwo / auto z kategorią ogólną: odliczenie VAT wg rodzaju auta (osobowe 50%, ciężarowe / po VAT-26 100%)
+      if (type === 'cost' && invoice.subject_type === 'Subject2') {
+        const v = resolveVehicleCategory(cat.key, suggestVehicleBooking({ ...invoice, vehicle_id: (update.vehicle_id as string | null | undefined) ?? invoice.vehicle_id }, await companyVatVehicles(invoice.company_id)))
+        cat = KPIR_CATEGORIES.find(c => c.key === v.category) ?? cat
+        if (v.vehicle_id && !invoice.vehicle_id && update.vehicle_id === undefined) update.vehicle_id = v.vehicle_id
+      }
       Object.assign(update, {
         booking_type: type,
         kpir_category: cat.key,

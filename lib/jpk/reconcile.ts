@@ -1,6 +1,8 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { defaultBookingDate } from '@/lib/ksef/booking-month'
 import { monthBounds } from './vat-register'
+import { suggestVehicleBooking, type VehicleSuggestion } from '@/lib/vehicles/vat'
+import { companyVatVehicles } from '@/lib/vehicles/vat-server'
 
 /**
  * Porównanie faktur zakupowych z JPK (Rejestry VAT i JPK → karta „Porównanie z JPK”).
@@ -21,6 +23,8 @@ export interface UnbookedPurchase {
   photo_pending: boolean
   /** faktura od pracownika czekająca na opis */
   to_describe: boolean
+  /** paliwo / koszt auta: z jakim odliczeniem VAT zostanie zaksięgowany */
+  vehicle: VehicleSuggestion | null
 }
 
 export interface PurchaseReconciliation {
@@ -55,11 +59,12 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
     d.setUTCDate(d.getUTCDate() + days)
     return d.toISOString().slice(0, 10)
   }
-  const [{ data: company }, { data: rows, error }] = await Promise.all([
+  const [vehicles, { data: company }, { data: rows, error }] = await Promise.all([
+    companyVatVehicles(companyId),
     supabase.from('companies').select('purchase_month_rule').eq('id', companyId).maybeSingle(),
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, seller_nip, issue_date, acquisition_date, net_amount, vat_amount, gross_amount, net_pln, vat_pln, currency, review_status, photo_review_status, description_status')
+      .select('id, invoice_number, seller_name, seller_nip, issue_date, acquisition_date, net_amount, vat_amount, gross_amount, net_pln, vat_pln, currency, review_status, photo_review_status, description_status, vehicle_id, xml_content')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .eq('booking_type', 'none')
@@ -84,6 +89,7 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
       currency: r.currency ?? 'PLN',
       photo_pending: r.photo_review_status === 'pending',
       to_describe: r.description_status === 'to_describe',
+      vehicle: suggestVehicleBooking(r, vehicles),
     }
   })
   return {

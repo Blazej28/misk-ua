@@ -4,6 +4,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { defaultBookingDate } from '@/lib/ksef/booking-month'
+import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
+import { companyVatVehicles } from '@/lib/vehicles/vat-server'
 
 /**
  * POST /api/ksef/inbox/book-bulk — zaksięgowanie kilku faktur zakupowych naraz jako koszt
@@ -22,11 +24,12 @@ export async function POST(request: NextRequest) {
   if (!cat || cat.type !== 'cost') return NextResponse.json({ error: 'Wybierz kategorię kosztu' }, { status: 400 })
 
   const supabase = createServiceRoleClient()
-  const [{ data: company }, { data: rows, error }] = await Promise.all([
+  const [vehicles, { data: company }, { data: rows, error }] = await Promise.all([
+    companyVatVehicles(companyId),
     supabase.from('companies').select('purchase_month_rule').eq('id', companyId).maybeSingle(),
     supabase
       .from('ksef_imported_invoices')
-      .select('id, issue_date, acquisition_date, review_status, photo_review_status')
+      .select('id, issue_date, acquisition_date, review_status, photo_review_status, vehicle_id, seller_name, xml_content')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .eq('booking_type', 'none')
@@ -36,12 +39,18 @@ export async function POST(request: NextRequest) {
   const rule = (company as { purchase_month_rule?: string | null } | null)?.purchase_month_rule
   const now = new Date().toISOString()
   let booked = 0
+  let cars = 0
   for (const r of rows ?? []) {
+    // Paliwo i koszty auta: odliczenie VAT wg rodzaju auta (osobowe 50%, ciężarowe / po VAT-26 100%)
+    const v = resolveVehicleCategory(cat.key, suggestVehicleBooking(r, vehicles))
+    const rowCat = KPIR_CATEGORIES.find(c => c.key === v.category) ?? cat
+    if (rowCat.key !== cat.key) cars++
     const update: Record<string, unknown> = {
       updated_at: now,
       booking_type: 'cost',
-      kpir_category: cat.key,
-      vat_deduction: cat.vatDeduction ?? null,
+      kpir_category: rowCat.key,
+      vat_deduction: rowCat.vatDeduction ?? null,
+      ...(v.vehicle_id && !r.vehicle_id ? { vehicle_id: v.vehicle_id } : {}),
       booking_date: defaultBookingDate(rule, r.issue_date, r.acquisition_date),
       booked_at: now,
       booked_by: user.id,
@@ -54,5 +63,5 @@ export async function POST(request: NextRequest) {
     if (!e) booked++
   }
   after(() => checkCompanyIfClosed(companyId))
-  return NextResponse.json({ booked })
+  return NextResponse.json({ booked, cars })
 }
