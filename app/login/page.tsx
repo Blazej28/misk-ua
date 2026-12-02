@@ -30,35 +30,24 @@ import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
-function MiskaWordmark({ tone = 'dark', className }: { tone?: 'dark' | 'light'; className?: string }) {
+/** Napis z logo (MiSK – Moja Interaktywna Super Księgowa), wycięty z pełnego logo. */
+function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; className?: string }) {
   return (
-    <div className={cn('flex flex-col items-center leading-none xl:items-start', className)}>
-      <span
-        className={cn(
-          'bg-clip-text text-[clamp(2rem,5vh,3rem)] font-extrabold italic tracking-tight text-transparent',
-          tone === 'dark'
-            ? 'bg-gradient-to-r from-emerald-300 via-teal-300 to-sky-300'
-            : 'bg-gradient-to-r from-teal-600 via-cyan-700 to-blue-800',
-        )}
-      >
-        MiSKA
-        <span
-          className={cn(
-            'ml-1.5 inline-block translate-y-[-0.35em] rounded-md px-1.5 py-0.5 align-middle text-[0.35em] not-italic font-bold text-white',
-            tone === 'dark' ? 'bg-teal-500/80' : 'bg-teal-600',
-          )}
-        >
-          AI
-        </span>
-      </span>
-      <span
-        className={cn(
-          'mt-1.5 text-[0.8rem] font-medium tracking-wide',
-          tone === 'dark' ? 'text-sidebar-foreground/70' : 'text-muted-foreground',
-        )}
-      >
-        Moja Interaktywna Super Księgowa
-      </span>
+    <div
+      className={cn(
+        'relative aspect-[900/331] shrink-0',
+        size === 'lg' ? 'w-[clamp(13rem,32vh,20rem)]' : 'w-[clamp(9.5rem,42vw,13rem)]',
+        className,
+      )}
+    >
+      <Image
+        src="/images/misk-napis.png"
+        alt="MiSK – Moja Interaktywna Super Księgowa"
+        fill
+        priority
+        sizes={size === 'lg' ? '320px' : '208px'}
+        className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
+      />
     </div>
   )
 }
@@ -285,7 +274,7 @@ function LoginInner() {
                 className="relative object-contain [mask-image:linear-gradient(to_bottom,black_72%,transparent)]"
               />
             </Link>
-            <MiskaWordmark tone="light" className="items-start text-left" />
+            <MiskaWordmark size="sm" />
           </div>
 
           {/* Zakładki */}
