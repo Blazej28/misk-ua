@@ -31,7 +31,7 @@ export default function Home() {
         <div className={s.wrap}>
           <Link href="/welcome" className={s.brand} aria-label="MiSKA, strona główna">
             <span className={s.brandImg}>
-              <Image src="/images/logo.png" alt="" fill sizes="40px" style={{ objectFit: 'cover' }} />
+              <Image src="/images/logo.webp" alt="" fill sizes="40px" style={{ objectFit: 'cover' }} />
             </span>
             <span className={s.brandText}>
               <small>Moja Interaktywna</small>

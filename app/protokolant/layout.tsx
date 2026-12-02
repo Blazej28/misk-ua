@@ -40,7 +40,7 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
           <Link href="/protokolant" className="flex items-center gap-2 font-semibold">
-            <Image src="/images/logo.png" alt="" width={28} height={28} className="rounded" />
+            <Image src="/images/logo.webp" alt="" width={28} height={28} className="rounded" />
             <span>Protokoły</span>
           </Link>
           <span className="hidden text-sm text-muted-foreground sm:inline">· {currentUser?.name}</span>

@@ -181,7 +181,7 @@ export function MiskaFloatingChat() {
           className="fixed bottom-4 right-4 z-40 h-16 w-16 max-md:hidden rounded-full bg-gradient-to-br from-primary to-emerald-500 p-[3px] shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:bottom-6 sm:right-6"
         >
           <span className="relative block h-full w-full overflow-hidden rounded-full bg-white">
-            <Image src="/images/miska-avatar.png" alt="" fill sizes="64px" className="object-cover" />
+            <Image src="/images/miska-avatar.webp" alt="" fill sizes="64px" className="object-cover" />
           </span>
           <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
             <MessageCircle className="h-3 w-3" />
@@ -197,7 +197,7 @@ export function MiskaFloatingChat() {
         >
           <div className="flex items-center gap-2.5 bg-gradient-to-r from-primary to-emerald-600 px-3 py-2 text-primary-foreground">
             <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-white/50">
-              <Image src="/images/miska-avatar.png" alt="" fill sizes="32px" className="object-cover" />
+              <Image src="/images/miska-avatar.webp" alt="" fill sizes="32px" className="object-cover" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold leading-tight tracking-wide">MiSKA</p>

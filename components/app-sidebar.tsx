@@ -122,7 +122,7 @@ export function AppSidebar() {
           <div className="relative h-11 w-11 shrink-0 rounded-2xl p-[2px] bg-[linear-gradient(140deg,oklch(0.82_0.11_85),oklch(0.70_0.14_166)_55%,oklch(0.45_0.12_262))] shadow-[0_8px_24px_-8px_oklch(0.70_0.14_166/0.55)] transition-transform duration-300 group-hover:scale-[1.04]">
             <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
               <Image
-                src="/images/logo.png"
+                src="/images/logo.webp"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 className="object-cover"

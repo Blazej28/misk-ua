@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { buildFa3Xml, checkFa3Invoice, type Fa3Invoice, type Fa3Item } from '@/lib/invoicing/fa3-xml'
-import { writeFileSync } from 'fs'
 
 const base = {
   number: 'FV/1/2026', issue_date: '2026-11-23', payment_method: 'transfer', currency: 'PLN', calc_from: 'net',
@@ -25,7 +24,5 @@ describe('rodzaje faktur FA(3)', () => {
     const xu = buildFa3Xml(u, [item('23', 100, 23)])
     expect(xu).toContain('<RodzajFaktury>UPR</RodzajFaktury>')
     expect(checkFa3Invoice({ ...u, gross_total: 500 } as Fa3Invoice, [item('23', 100, 23)]).join()).toContain('450')
-    writeFileSync('/tmp/claude-0/x/m.xml', xm)
-    writeFileSync('/tmp/claude-0/x/u.xml', xu)
   })
 })

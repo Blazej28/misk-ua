@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import QRCode from 'qrcode'
 import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
@@ -85,7 +84,9 @@ function ItemsTable({ items, currency, title, lang }: { items: SalesInvoiceItem[
 function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => {
-    QRCode.toDataURL(url, { margin: 1, width: 132, errorCorrectionLevel: 'M' })
+    // qrcode ładowany dopiero przy rysowaniu kodu (mniejszy JavaScript stron bez podglądu faktury)
+    import('qrcode')
+      .then(m => m.default.toDataURL(url, { margin: 1, width: 132, errorCorrectionLevel: 'M' }))
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [url])
@@ -107,7 +108,8 @@ function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: 
   const [src, setSrc] = useState<string | null>(null)
   const bankQr = zbpQrPayload(inv)
   useEffect(() => {
-    QRCode.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M' })
+    import('qrcode')
+      .then(m => m.default.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M' }))
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [bankQr, url])

@@ -94,7 +94,7 @@ export default function DemoPage() {
             </button>
             <Link href="/welcome" className={s.brand} aria-label="MiSKA, strona główna">
               <span className={d.avatar}>
-                <Image src="/images/miska-avatar.png" alt="" fill sizes="42px" style={{ objectFit: 'cover' }} priority />
+                <Image src="/images/miska-avatar.webp" alt="" fill sizes="42px" style={{ objectFit: 'cover' }} priority />
               </span>
               <span className={s.brandText}>
                 <small>Moja Interaktywna</small>

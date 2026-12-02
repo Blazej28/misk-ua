@@ -41,7 +41,7 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
       )}
     >
       <Image
-        src="/images/misk-napis.png"
+        src="/images/misk-napis.webp"
         alt="MiSK – Moja Interaktywna Super Księgowa"
         fill
         priority

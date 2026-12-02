@@ -376,7 +376,7 @@ function RegisterForm() {
           <div className="flex justify-center mb-4">
             <div className="relative h-16 w-16 overflow-hidden rounded-lg">
               <Image
-                src="/images/logo.png"
+                src="/images/logo.webp"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
                 fill
                 className="object-cover"
