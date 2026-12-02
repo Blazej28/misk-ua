@@ -3,17 +3,18 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isAccountantFor } from '@/lib/tax/access'
 import { isMissingTable } from '@/lib/db-missing'
-import { assetsYear, loadAssets } from '@/lib/assets/server'
+import { assetsYear, isDepreciable, loadAssets } from '@/lib/assets/server'
+import { assetCandidates, EQUIPMENT_THRESHOLD } from '@/lib/assets/candidates'
 import { depreciationPlan } from '@/lib/assets/depreciation'
 
 export const dynamic = 'force-dynamic'
 
-const MISSING_SQL = 'Najpierw uruchom skrypt SQL 042-srodki-trwale.sql w Supabase (tabele ewidencji ŚT nie istnieją).'
+const MISSING_SQL = 'Najpierw uruchom skrypty SQL 042-srodki-trwale.sql i 127-ewidencja-wyposazenia.sql w Supabase.'
 
 /**
  * GET /api/srodki-trwale?company_id&year[&asset_id]
  * Ewidencja środków trwałych i WNiP z odpisami w roku; z asset_id: pełny plan amortyzacji składnika.
- * Dodatkowo faktury z KSeF oznaczone jako środek trwały, których jeszcze nie ma w ewidencji.
+ * Dodatkowo ewidencja wyposażenia (powyżej 1 500 zł) i propozycje z faktur zakupowych z KSeF.
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
@@ -30,20 +31,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ asset: a, plan: depreciationPlan(a) })
     }
     const supabase = createServiceRoleClient()
-    const linked = new Set(assets.map(a => a.ksef_invoice_id).filter(Boolean))
-    const { data: candidates } = await supabase
-      .from('ksef_imported_invoices')
-      .select('id, invoice_number, ksef_number, issue_date, booking_date, seller_name, net_amount, vat_amount, vat_deduction')
-      .eq('company_id', companyId!)
-      .eq('subject_type', 'Subject2')
-      .eq('kpir_category', 'fixed_asset')
-      .order('issue_date', { ascending: false })
-      .limit(100)
+    // Propozycje: zakupy z roku (pozycje faktur ponad 1 500 zł) i faktury oznaczone jako „Środek trwały”
+    const [{ data: invoices }, { data: skips }] = await Promise.all([
+      supabase
+        .from('ksef_imported_invoices')
+        .select('id, invoice_number, ksef_number, issue_date, booking_date, seller_name, net_amount, vat_amount, net_pln, vat_pln, gross_amount, vat_deduction, kpir_category, xml_content')
+        .eq('company_id', companyId!)
+        .eq('subject_type', 'Subject2')
+        .gte('issue_date', `${year}-01-01`)
+        .lte('issue_date', `${year}-12-31`)
+        .or(`kpir_category.eq.fixed_asset,gross_amount.gt.${EQUIPMENT_THRESHOLD}`)
+        .order('issue_date', { ascending: false })
+        .limit(400),
+      supabase.from('fixed_asset_skips').select('ksef_invoice_id, line_no').eq('company_id', companyId!),
+    ])
+    const taken = new Set<string>()
+    for (const a of assets) if (a.ksef_invoice_id) taken.add(`${a.ksef_invoice_id}:${a.ksef_line_no ?? ''}`)
+    for (const k of skips ?? []) taken.add(`${k.ksef_invoice_id}:${k.line_no ?? ''}`)
+    const yStart = `${year}-01-01`
+    const yEnd = `${year}-12-31`
+    const equipment = assets
+      .filter(a => a.kind === 'wyp')
+      .filter(a => (a.acquisition_date || a.commissioning_date) <= yEnd && (!a.liquidation_date || a.liquidation_date >= yStart))
+      .sort((a, b) => (a.acquisition_date || a.commissioning_date).localeCompare(b.acquisition_date || b.commissioning_date))
     return NextResponse.json({
       ready,
       year,
-      rows: assetsYear(assets, year),
-      candidates: (candidates ?? []).filter(c => !linked.has(c.id)),
+      rows: assetsYear(assets.filter(isDepreciable), year),
+      equipment,
+      candidates: assetCandidates(invoices ?? [], taken),
       canEdit: isAccountantFor(g.access),
     }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
@@ -58,7 +74,7 @@ const amount = (v: unknown) => {
 const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''))
 
 /**
- * POST { company_id, action: save | delete | improve | delete_improvement, ... }
+ * POST { company_id, action: save | delete | improve | skip, ... }
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
@@ -76,15 +92,19 @@ export async function POST(request: NextRequest) {
       const a = (body.asset ?? {}) as Record<string, unknown>
       const name = String(a.name ?? '').trim()
       if (!name) return NextResponse.json({ error: 'Podaj nazwę składnika' }, { status: 400 })
-      if (!isDate(a.commissioning_date)) return NextResponse.json({ error: 'Podaj datę przyjęcia do używania' }, { status: 400 })
+      // wyposażenie: wystarczy data nabycia
+      if (a.kind === 'wyp' && !isDate(a.commissioning_date) && isDate(a.acquisition_date)) a.commissioning_date = a.acquisition_date
+      if (!isDate(a.commissioning_date)) return NextResponse.json({ error: a.kind === 'wyp' ? 'Podaj datę nabycia' : 'Podaj datę przyjęcia do używania' }, { status: 400 })
       const value = amount(a.initial_value)
       if (!(value >= 0)) return NextResponse.json({ error: 'Podaj wartość początkową' }, { status: 400 })
-      const method = ['linear', 'degressive', 'one_time', 'none'].includes(String(a.method)) ? String(a.method) : 'linear'
-      const rate = amount(a.rate)
+      const kind = a.kind === 'wnip' ? 'wnip' : a.kind === 'wyp' ? 'wyp' : 'st'
+      // wyposażenie: bez amortyzacji (koszt idzie z faktury)
+      const method = kind === 'wyp' ? 'none' : ['linear', 'degressive', 'one_time', 'none'].includes(String(a.method)) ? String(a.method) : 'linear'
+      const rate = kind === 'wyp' ? 0 : amount(a.rate)
       if (method !== 'none' && method !== 'one_time' && !(rate > 0 && rate <= 100)) return NextResponse.json({ error: 'Podaj stawkę amortyzacji (%)' }, { status: 400 })
       const row: Record<string, unknown> = {
         company_id: companyId,
-        kind: a.kind === 'wnip' ? 'wnip' : 'st',
+        kind,
         name: name.slice(0, 300),
         inventory_number: String(a.inventory_number ?? '').trim() || null,
         kst: String(a.kst ?? '').trim() || null,
@@ -92,6 +112,7 @@ export async function POST(request: NextRequest) {
         commissioning_date: a.commissioning_date,
         document_number: String(a.document_number ?? '').trim() || null,
         ksef_invoice_id: a.ksef_invoice_id || null,
+        ksef_line_no: a.ksef_invoice_id ? String(a.ksef_line_no ?? '').trim() || null : null,
         initial_value: value,
         method,
         rate: Number.isFinite(rate) ? rate : 0,
@@ -133,6 +154,17 @@ export async function POST(request: NextRequest) {
         note: String(body.note ?? '').trim() || null,
         created_by: userId,
       })
+      if (error) return fail(error)
+      return NextResponse.json({ ok: true })
+    }
+    case 'skip': {
+      // „Pomiń” propozycję z faktury (to nie jest wyposażenie ani środek trwały)
+      const invoiceId = String(body.ksef_invoice_id ?? '')
+      const { data: inv } = await supabase.from('ksef_imported_invoices').select('id').eq('id', invoiceId).eq('company_id', companyId!).maybeSingle()
+      if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
+      const { error } = await supabase
+        .from('fixed_asset_skips')
+        .upsert({ company_id: companyId, ksef_invoice_id: invoiceId, line_no: String(body.line_no ?? ''), skipped_by: userId }, { onConflict: 'company_id,ksef_invoice_id,line_no' })
       if (error) return fail(error)
       return NextResponse.json({ ok: true })
     }

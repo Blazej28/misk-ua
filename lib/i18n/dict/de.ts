@@ -197,6 +197,7 @@ const dict: Record<string, string> = {
   "Wyciągi bankowe": "Kontoauszüge",
   "Wyczyść": "Leeren",
   "Wyloguj się": "Abmelden",
+  "Wyposażenie": "Ausstattung",
   "Wystaw fakturę": "Rechnung ausstellen",
   "Wyślij": "Senden",
   "Włączony Caps Lock": "Feststelltaste ist aktiv",
@@ -278,6 +279,7 @@ const dict: Record<string, string> = {
   "Ładowanie": "Wird geladen",
   "Środa": "Mittwoch",
   "Środki trwałe i WNiP": "Anlagevermögen und immaterielle Werte",
+  "Środki trwałe i wyposażenie": "Anlagevermögen und Ausstattung",
   "śr": "Mi",
   "środa": "Mittwoch"
 }

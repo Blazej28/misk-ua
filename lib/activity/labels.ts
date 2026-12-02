@@ -76,7 +76,7 @@ const LABELS: Record<string, string> = {
   '/ksef': 'Faktury z KSeF',
   '/ksef/:id': 'Faktura z KSeF',
   '/ksiegi': 'Księga przychodów i rozchodów',
-  '/ksiegi/srodki-trwale': 'Środki trwałe i WNiP',
+  '/ksiegi/srodki-trwale': 'Środki trwałe i wyposażenie',
   '/ksiegowosc': 'Pełna księgowość',
   '/ksiegowosc/rozrachunki': 'Rozrachunki i windykacja',
   '/ksiegowosc/sprawozdania': 'Sprawozdania i zamknięcie roku',

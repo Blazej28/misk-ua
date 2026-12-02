@@ -4,12 +4,14 @@ import { depreciationForYear, depreciationPlan, type AssetInput, type Depreciati
 
 export interface FixedAsset extends AssetInput {
   company_id: string
-  kind: 'st' | 'wnip'
+  /** st – środek trwały, wnip – wartość niematerialna i prawna, wyp – wyposażenie (bez amortyzacji) */
+  kind: 'st' | 'wnip' | 'wyp'
   inventory_number: string | null
   kst: string | null
   acquisition_date: string | null
   document_number: string | null
   ksef_invoice_id: string | null
+  ksef_line_no?: string | null
   liquidation_reason: string | null
   location: string | null
   person_responsible: string | null
@@ -59,6 +61,9 @@ export interface AssetYearRow {
   months: Record<number, number>
 }
 
+/** Środek trwały albo WNiP (wyposażenie się nie amortyzuje). */
+export const isDepreciable = (a: Pick<FixedAsset, 'kind'>) => a.kind !== 'wyp'
+
 /** Zestawienie odpisów za rok dla każdego składnika. */
 export function assetsYear(assets: FixedAsset[], year: number): AssetYearRow[] {
   return assets.map(a => {
@@ -86,7 +91,8 @@ export function assetsYear(assets: FixedAsset[], year: number): AssetYearRow[] {
 /** Odpisy amortyzacyjne miesiąca (suma) do KPiR / dekretacji: { month: { amount, taxCost } }. */
 export function monthlyDepreciation(assets: FixedAsset[], year: number) {
   const out: Record<number, { amount: number; taxCost: number; items: { id: string; name: string; amount: number; taxCost: number }[] }> = {}
-  for (const a of assets) {
+  // wyposażenie nie jest amortyzowane (koszt idzie z faktury)
+  for (const a of assets.filter(isDepreciable)) {
     for (const e of depreciationForYear(a, year)) {
       const m = Number(e.month.slice(5, 7))
       out[m] ??= { amount: 0, taxCost: 0, items: [] }

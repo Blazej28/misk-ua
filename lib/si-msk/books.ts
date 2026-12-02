@@ -154,16 +154,19 @@ export async function glLines(supabase: SupabaseClient, companyId: string, today
 
 /** Środki trwałe: liczba, wartość, amortyzacja w roku. */
 export async function assetLines(today: string, companyId: string): Promise<string[] | null> {
-  const { loadAssets, assetsYear } = await import('@/lib/assets/server')
+  const { loadAssets, assetsYear, isDepreciable } = await import('@/lib/assets/server')
   const { assets, ready } = await loadAssets(companyId)
   if (!ready) return [`Środki trwałe: ${NOT_READY}`]
-  if (!assets.length) return ['Środki trwałe: brak w ewidencji']
+  if (!assets.length) return ['Środki trwałe i wyposażenie: brak w ewidencji']
   const year = Number(today.slice(0, 4))
-  const rows = assetsYear(assets.filter(a => !a.liquidation_date), year)
+  const active = assets.filter(a => !a.liquidation_date)
+  const rows = assetsYear(active.filter(isDepreciable), year)
+  const equipment = active.filter(a => a.kind === 'wyp')
   const sum = (k: 'valueEnd' | 'yearAmount' | 'netEnd') => rows.reduce((s, r) => s + r[k], 0)
   return [
     `Środki trwałe i WNiP w użytkowaniu: ${rows.length}, wartość początkowa ${pln(sum('valueEnd'))}, wartość netto na koniec roku ${pln(sum('netEnd'))}`,
-    `Amortyzacja ${year}: ${pln(sum('yearAmount'))} (Księgowość → Środki trwałe i WNiP)`,
+    `Amortyzacja ${year}: ${pln(sum('yearAmount'))} (Księgowość → Środki trwałe i wyposażenie)`,
+    `Wyposażenie w użytkowaniu (ewidencja wyposażenia): ${equipment.length}, wartość ${pln(equipment.reduce((s, a) => s + a.initial_value, 0))}`,
   ]
 }
 

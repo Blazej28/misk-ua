@@ -156,7 +156,7 @@ export function useNavModel() {
       icon: BookOpen,
       items: [
         { title: kpirTitle, icon: BookOpen, href: '/ksiegi' },
-        { title: 'Środki trwałe i WNiP', icon: Building, href: '/ksiegi/srodki-trwale' },
+        { title: 'Środki trwałe i wyposażenie', icon: Building, href: '/ksiegi/srodki-trwale' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
         { title: 'Pełna księgowość: plan kont, dziennik', icon: BookCopy, href: '/ksiegowosc' },
         { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
@@ -257,6 +257,7 @@ export function useNavModel() {
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'bank' },
         { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank' },
         { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
+        { title: 'Środki trwałe i wyposażenie', icon: Building, href: '/ksiegi/srodki-trwale', area: 'finance' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
       ],
     },

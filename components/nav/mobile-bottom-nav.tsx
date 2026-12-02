@@ -63,7 +63,7 @@ const SHORT: Record<string, string> = {
   '/rozliczenie': 'Rozliczenie',
   '/kalendarz': 'Terminy',
   '/tax-obligations': 'Zobowiązania',
-  '/ksiegi/srodki-trwale': 'Środki trwałe',
+  '/ksiegi/srodki-trwale': 'Środki trwałe i wyposażenie',
   '/ksiegowosc': 'Plan kont',
   '/ksiegowosc/rozrachunki': 'Rozrachunki',
   '/ksiegowosc/sprawozdania': 'Sprawozdania',
