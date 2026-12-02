@@ -28,6 +28,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
+import { OfferInquiryButton, type UploadedInquiryFile } from '@/components/invoicing/offer-inquiry-dialog'
 import { formatMoney } from '@/lib/invoicing/calc'
 import { CATEGORY_LABEL, ORDER_TYPE_LABEL, PROVINCES, SOURCE_LABEL, TENDER_CATEGORIES, worksKind } from '@/lib/tenders/catalog'
 import type { TenderListRow, TenderTab } from '@/lib/tenders/query'
@@ -401,6 +402,25 @@ function TenderCard({ r, companyId, onMark }: { r: TenderListRow; companyId: str
                 <Send className="mr-1.5 h-4 w-4" /> Dokumenty (SWZ) i złożenie oferty
               </a>
             </Button>
+          )}
+          {r.kind === 'notice' && (
+            <OfferInquiryButton
+              companyId={companyId}
+              size="sm"
+              variant="secondary"
+              label="Przygotuj ofertę (AI)"
+              title="Oferta na przetarg (AI)"
+              description="Wpisałem dane przetargu i dołączyłem pliki, które dało się pobrać automatycznie. Dodaj SWZ, przedmiar i formularz ze strony postępowania (przycisk „Dokumenty (SWZ) i złożenie oferty”) – przeciągnij je tutaj. AI dobierze pozycje z Twojego cennika i policzy ilości. Powstanie szkic oferty do sprawdzenia."
+              prefill={async () => {
+                const res = await api<{ text: string; files: UploadedInquiryFile[]; skipped: { name: string; reason: string }[] }>(`/api/tenders/${r.id}/files`, {
+                  method: 'POST',
+                  body: JSON.stringify({ company_id: companyId }),
+                })
+                const note = res.skipped.length ? `Nie pobrałem: ${res.skipped.map(x => `${x.name} (${x.reason})`).join('; ')}.` : null
+                return { text: res.text, files: res.files, note }
+              }}
+              onCreated={() => onMark(r, 'bid')}
+            />
           )}
           <Button size="sm" variant="outline" asChild>
             <a href={noticeHref} download>

@@ -165,3 +165,17 @@ describe('pomocnicze', () => {
     expect(deadlineRange('later', now).to).toBeNull()
   })
 })
+
+describe('pliki przetargu: tylko publiczne adresy', () => {
+  it('odrzuca adresy wewnętrzne', async () => {
+    const { isPublicUrl } = await import('@/lib/tenders/files')
+    expect(isPublicUrl('https://bip.gmina.pl/swz.pdf')).toBe(true)
+    expect(isPublicUrl('http://127.0.0.1/a.pdf')).toBe(false)
+    expect(isPublicUrl('http://localhost/a.pdf')).toBe(false)
+    expect(isPublicUrl('http://[::1]/a.pdf')).toBe(false)
+    expect(isPublicUrl('https://user:pw@x.pl/a.pdf')).toBe(false)
+    expect(isPublicUrl('https://x.pl:8080/a.pdf')).toBe(false)
+    expect(isPublicUrl('file:///etc/passwd')).toBe(false)
+    expect(isPublicUrl('http://metadata.internal/a')).toBe(false)
+  })
+})

@@ -21,6 +21,14 @@ interface Draft {
 }
 
 const MAX_FILES = 10
+
+/** Plik już zapisany na serwerze (np. pobrany z ogłoszenia przetargu). */
+export interface UploadedInquiryFile {
+  path: string
+  file_name: string
+  mime_type: string
+  size: number
+}
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024
 const ALLOWED_EXT = ACCEPT.split(',').map(e => e.slice(1))
@@ -53,6 +61,7 @@ export async function draftOfferFromInquiry(
   companyId: string,
   text: string,
   input: File | File[] | null,
+  preUploaded: UploadedInquiryFile[] = [],
 ): Promise<Draft & { link: string; buyer: string | null; net_total: number; gross_total: number; items: number; missing: string | null }> {
   const files = !input ? [] : Array.isArray(input) ? input : [input]
   const problem = inquiryFilesProblem(files)
@@ -72,7 +81,12 @@ export async function draftOfferFromInquiry(
   )
   return api('/api/invoicing/offers/from-inquiry', {
     method: 'POST',
-    body: JSON.stringify({ action: 'read', company_id: companyId, text, files: uploaded }),
+    body: JSON.stringify({
+      action: 'read',
+      company_id: companyId,
+      text,
+      files: [...preUploaded.map(f => ({ path: f.path, file_name: f.file_name, mime_type: f.mime_type })), ...uploaded],
+    }),
   })
 }
 
@@ -82,25 +96,66 @@ export async function draftOfferFromInquiry(
  */
 const formatSize = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`)
 
-export function OfferInquiryButton({ companyId, variant = 'default' }: { companyId: string; variant?: 'default' | 'outline' }) {
+export function OfferInquiryButton({
+  companyId,
+  variant = 'default',
+  size,
+  label = 'Oferta z zapytania (AI)',
+  title = 'Oferta z zapytania (AI)',
+  description,
+  prefill,
+  onCreated,
+}: {
+  companyId: string
+  variant?: 'default' | 'outline' | 'secondary'
+  size?: 'sm' | 'default'
+  label?: string
+  title?: string
+  description?: string
+  /** Wywoływane przy otwarciu okna: treść i pliki do wstawienia (np. z ogłoszenia przetargu). */
+  prefill?: () => Promise<{ text: string; files: UploadedInquiryFile[]; note?: string | null }>
+  onCreated?: (offerId: string) => void
+}) {
   const router = useRouter()
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [remote, setRemote] = useState<UploadedInquiryFile[]>([])
+  const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  const openDialog = async () => {
+    setOpen(true)
+    if (!prefill) return
+    setLoading(true)
+    try {
+      const p = await prefill()
+      setText(p.text)
+      setRemote(p.files)
+      setNote(p.note ?? null)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const run = async () => {
-    if (!text.trim() && !files.length) return toast.error('Wklej treść e-maila albo dodaj załącznik')
+    if (!text.trim() && !files.length && !remote.length) return toast.error('Wklej treść e-maila albo dodaj załącznik')
+    if (files.length + remote.length > MAX_FILES) return toast.error(`Dodaj najwyżej ${MAX_FILES} załączników naraz`)
     setBusy(true)
     try {
-      const d = await draftOfferFromInquiry(companyId, text, files)
+      const d = await draftOfferFromInquiry(companyId, text, files, remote)
+      onCreated?.(d.id)
       toast.success(
         `Szkic oferty ${d.number}: z cennika ${d.matched}${d.to_price ? `, do wyceny ${d.to_price}` : ''}. Sprawdź ilości i ceny.`,
       )
       setOpen(false)
       setText('')
       setFiles([])
+      setRemote([])
       router.push(`/invoices/offers/${d.id}`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -119,16 +174,20 @@ export function OfferInquiryButton({ companyId, variant = 'default' }: { company
 
   return (
     <>
-      <Button variant={variant} onClick={() => setOpen(true)}>
-        <Sparkles className="mr-1.5 h-4 w-4" /> Oferta z zapytania (AI)
+      <Button variant={variant} size={size} onClick={openDialog}>
+        <Sparkles className="mr-1.5 h-4 w-4" /> {label}
       </Button>
       <Dialog open={open} onOpenChange={o => !busy && setOpen(o)}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Oferta z zapytania (AI)</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
+              {description ?? (
+                <>
               Wklej e-mail od klienta i/lub dodaj załączniki z zapytaniem (PDF, zdjęcie, Word, Excel, przedmiar albo cały e-mail z Outlooka .msg / .eml z załącznikami). AI rozpozna klienta, dobierze
               pozycje z Twojego cennika i policzy ilości. Powstanie szkic, do klienta nic nie wychodzi.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <div
@@ -159,6 +218,31 @@ export function OfferInquiryButton({ companyId, variant = 'default' }: { company
                 e.target.value = ''
               }}
             />
+            {loading && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Pobieram ogłoszenie i pliki przetargu…
+              </p>
+            )}
+            {note && <p className="rounded-md border border-amber-300/60 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{note}</p>}
+            {remote.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">Pobrane automatycznie: {remote.length}</p>
+                <ul className="max-h-40 space-y-1.5 overflow-y-auto">
+                  {remote.map(f => (
+                    <li key={f.path} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                      <Paperclip className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate" title={f.file_name}>
+                        {f.file_name}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatSize(f.size)}</span>
+                      <Button size="sm" variant="ghost" aria-label={`Usuń załącznik ${f.file_name}`} onClick={() => setRemote(list => list.filter(x => x !== f))} disabled={busy}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {files.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted-foreground">
@@ -203,7 +287,7 @@ export function OfferInquiryButton({ companyId, variant = 'default' }: { company
             <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
               Anuluj
             </Button>
-            <Button onClick={run} disabled={busy}>
+            <Button onClick={run} disabled={busy || loading}>
               {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1.5 h-4 w-4" />}
               {busy ? 'Przygotowuję szkic…' : 'Przygotuj szkic oferty'}
             </Button>
