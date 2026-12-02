@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { REFUND_NOTE, NO_STATEMENT_NOTE } from '@/lib/invoicing/paid-on-spot-core'
 import type { FaInvoice } from '@/lib/ksef/fa-xml'
+import { RefundPersonSelect, useRefundPeople } from '@/components/invoicing/refund-person-select'
 
 export interface PhotoMeta {
   id: string
@@ -19,6 +20,10 @@ export interface PhotoMeta {
   payment_status?: string | null
   payment_method?: string | null
   refund_status?: string | null
+  refund_to?: string | null
+  refunded_at?: string | null
+  submitted_by?: string | null
+  company_id?: string | null
   ai_description?: string | null
   category_ai?: boolean | null
   project_ai?: boolean | null
@@ -106,6 +111,28 @@ export function PhotoPurchasePanel({
     const j = await call('refund', `/api/ksef/inbox/${meta.id}`, { method: 'PATCH', body: JSON.stringify({ refund_status: refund }) })
     if (j) onChange()
   }
+  const people = useRefundPeople(meta.company_id, !!meta.refund_status)
+  const [refundTo, setRefundToState] = useState(meta.refund_to ?? null)
+  const setRefundTo = async (key: string | null) => {
+    const before = refundTo
+    setRefundToState(key)
+    const j = await call('refund_to', `/api/ksef/inbox/${meta.id}`, { method: 'PATCH', body: JSON.stringify({ refund_to: key }) })
+    if (!j) setRefundToState(before)
+    else toast.success('Zapisano, komu zwrócić')
+  }
+  const whoSelect = meta.refund_status && meta.company_id && (
+    <label className="flex flex-wrap items-center gap-2 text-sm">
+      <span>Komu zwrócić:</span>
+      <RefundPersonSelect
+        people={people}
+        value={refundTo}
+        submittedBy={meta.submitted_by}
+        onChange={setRefundTo}
+        disabled={!!busy}
+        className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+      />
+    </label>
+  )
 
   const save = async () => {
     const lines = rows
@@ -197,17 +224,32 @@ export function PhotoPurchasePanel({
           <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setRefund('refunded')}>
             Zwrócono płacącemu
           </Button>
+          {whoSelect}
+          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setRefund(null)}>
+            Nie do zwrotu (zapłacono z firmy)
+          </Button>
         </div>
       )}
       {meta.refund_status === 'refunded' && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-background/70 px-3 py-2">
-          <span>Zapłacono ze środków własnych – zwrócono płacącemu.</span>
+          <span>Zapłacono ze środków własnych – zwrócono płacącemu{meta.refunded_at ? ` ${meta.refunded_at.split('-').reverse().join('.')}` : ''}.</span>
+          {whoSelect}
           <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setRefund('to_refund')}>
             <Undo2 className="mr-1 h-4 w-4" /> Cofnij
           </Button>
         </div>
       )}
-      {meta.refund_status === 'no_statement' && <p className="text-muted-foreground">{NO_STATEMENT_NOTE}</p>}
+      {meta.refund_status === 'no_statement' && (
+        <div className="space-y-2">
+          <p className="text-muted-foreground">{NO_STATEMENT_NOTE}</p>
+          {whoSelect}
+        </div>
+      )}
+      {paid && !meta.refund_status && (
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={!!busy} onClick={() => setRefund('to_refund')}>
+          Zapłacił pracownik prywatnie – do zwrotu
+        </Button>
+      )}
 
       {editing && (
         <div className="space-y-3 rounded-md border bg-background p-3">

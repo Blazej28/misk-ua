@@ -8,7 +8,7 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { usePageSearch } from '@/lib/page-search'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2 } from 'lucide-react'
+import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -47,6 +47,8 @@ import {
   PaginationPrevious,
 } from '@/components/ui/pagination'
 import { InfoTip } from '@/components/personal/info-tip'
+import { useRefundPeople } from '@/components/invoicing/refund-person-select'
+import { RefundSummaryDialog } from '@/components/invoicing/refund-summary-dialog'
 
 interface PaginationData {
   page: number
@@ -127,12 +129,14 @@ export function InvoiceListView({
   const [unpaid, setUnpaid] = useState(initial.unpaid)
   // „Do zwrotu”: zapłacone kartą, a na wyciągu firmy nie ma tej kwoty (wszystkie miesiące)
   const [refundOnly, setRefundOnly] = useState(false)
+  const [refundSummaryOpen, setRefundSummaryOpen] = useState(false)
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
   const projectsOn = useModuleEnabled(activeCompany?.id, 'projects')
   const { counts: commentCounts } = useCommentCounts(activeCompany?.id, 'ksef')
   const withProjects = withCategories && projectsOn
+  const refundPeople = useRefundPeople(activeCompany?.id, withCategories)
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [stores, setStores] = useState<CategoryRow[]>([])
@@ -473,7 +477,7 @@ export function InvoiceListView({
     }
   }
 
-  const changeRefund = async (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded') => {
+  const changeRefund = async (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded' | null) => {
     try {
       const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
         method: 'PATCH',
@@ -481,13 +485,41 @@ export function InvoiceListView({
         body: JSON.stringify({ refund_status: refund }),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      const refundedAt = refund === 'refunded' ? new Date().toISOString().slice(0, 10) : null
       setInvoices(prev =>
-        refundOnly && refund === 'refunded'
+        refundOnly && refund !== 'to_refund'
           ? prev.filter(i => i.id !== invoice.id)
-          : prev.map(i => (i.id === invoice.id ? { ...i, refund_status: refund } : i)),
+          : prev.map(i => (i.id === invoice.id ? { ...i, refund_status: refund, refunded_at: refundedAt } : i)),
       )
-      toast.success(refund === 'refunded' ? 'Oznaczono: zwrócono płacącemu' : 'Przywrócono: do zwrotu')
+      toast.success(
+        refund === 'refunded'
+          ? 'Oznaczono: zwrócono płacącemu'
+          : refund === null
+            ? 'Oznaczono: zapłacono z konta firmy, nie do zwrotu'
+            : invoice.refund_status
+              ? 'Przywrócono: do zwrotu'
+              : 'Oznaczono: do zwrotu pracownikowi – wybierz, komu',
+      )
     } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  // Komu zwrócić (pusto = osoba, która przesłała dokument)
+  const changeRefundTo = async (invoice: KsefImportedInvoice, key: string | null) => {
+    const before = invoice.refund_to ?? null
+    setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, refund_to: key } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refund_to: key }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      const who = key ? refundPeople.find(p => p.key === key)?.name : null
+      toast.success(who ? `Do zwrotu: ${who}` : 'Do zwrotu: osoba, która przesłała dokument')
+    } catch (e) {
+      setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, refund_to: before } : i)))
       toast.error((e as Error).message)
     }
   }
@@ -690,6 +722,12 @@ export function InvoiceListView({
                 Do zwrotu (karta)
               </FilterToggle>
             )}
+            {withCategories && refundOnly && (
+              <Button variant="outline" size="sm" className="h-9 rounded-full" onClick={() => setRefundSummaryOpen(true)} title="Ile zwrócić każdemu pracownikowi i za co; paczka płatności dla osoby">
+                <HandCoins className="mr-1.5 h-4 w-4" />
+                Zestawienie zwrotów
+              </Button>
+            )}
             {withCategories && (
               <>
                 <FilterToggle
@@ -886,6 +924,8 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         onPartialPaid={fixedSubjectType ? setPartialFor : undefined}
         onRefundChange={withCategories ? changeRefund : undefined}
+        refundPeople={withCategories ? refundPeople : undefined}
+        onRefundToChange={withCategories ? changeRefundTo : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
         scopes={withProjects ? scopes : undefined}
@@ -976,6 +1016,15 @@ export function InvoiceListView({
       )}
 
       {/* Modals */}
+      {withCategories && activeCompany?.id && (
+        <RefundSummaryDialog
+          open={refundSummaryOpen}
+          onOpenChange={setRefundSummaryOpen}
+          companyId={activeCompany.id}
+          people={refundPeople}
+          onChanged={() => fetchInvoices(pagination.page)}
+        />
+      )}
       <PartialPaymentDialog invoice={partialFor} onOpenChange={o => !o && setPartialFor(null)} onConfirm={savePartial} />
 
       <InvoiceDetailPanel

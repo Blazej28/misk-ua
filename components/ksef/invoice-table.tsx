@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
 import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -33,6 +33,8 @@ import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/projec
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
 import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import { InvoiceLinesSplit } from './invoice-lines-split'
+import { RefundPersonSelect } from '@/components/invoicing/refund-person-select'
+import type { RefundPerson } from '@/lib/invoicing/refunds-core'
 
 /** Klucz localStorage: faktury „KILKA” z rozwiniętą listą pozycji */
 const EXPANDED_KEY = 'tsk:invoice-lines-open'
@@ -75,7 +77,10 @@ interface InvoiceTableProps {
   /** „Zapłacono częściowo…” – okno z kwotą */
   onPartialPaid?: (invoice: KsefImportedInvoice) => void
   /** Karta bez pokrycia na wyciągu: „zwrócono” / „do zwrotu” */
-  onRefundChange?: (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded') => void
+  onRefundChange?: (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded' | null) => void
+  /** Lista „Komu zwrócić” (zakupy do zwrotu pracownikowi) */
+  refundPeople?: RefundPerson[]
+  onRefundToChange?: (invoice: KsefImportedInvoice, key: string | null) => void
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
   categories?: CategoryRow[]
   onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
@@ -128,6 +133,8 @@ export function InvoiceTable({
   onTogglePaid,
   onPartialPaid,
   onRefundChange,
+  refundPeople,
+  onRefundToChange,
   categories,
   onCategoryChange,
   scopes,
@@ -461,12 +468,22 @@ export function InvoiceTable({
           )}
           {invoice.refund_status === 'refunded' && (
             <div className="mt-0.5 text-[11px] text-muted-foreground">
-              zwrócono płacącemu
+              zwrócono{invoice.refunded_at ? ` ${plDate(invoice.refunded_at)}` : ' płacącemu'}
               {onRefundChange && (
                 <button type="button" className="ml-1 underline hover:no-underline" onClick={() => onRefundChange(invoice, 'to_refund')}>
                   cofnij
                 </button>
               )}
+          {invoice.refund_status && refundPeople && onRefundToChange && (
+            <div className="mt-1">
+              <RefundPersonSelect
+                people={refundPeople}
+                value={invoice.refund_to}
+                submittedBy={invoice.submitted_by}
+                onChange={k => onRefundToChange(invoice, k)}
+              />
+            </div>
+          )}
             </div>
           )}
         </TableCell>
@@ -502,6 +519,18 @@ export function InvoiceTable({
               <DropdownMenuItem onSelect={() => onPartialPaid(invoice)}>
                 <Coins className="mr-2 h-4 w-4" />
                 Zapłacono częściowo…
+              </DropdownMenuItem>
+            )}
+            {onRefundChange && onRefundToChange && invoice.payment_status === 'paid' && !invoice.refund_status && (
+              <DropdownMenuItem onSelect={() => onRefundChange(invoice, 'to_refund')}>
+                <HandCoins className="mr-2 h-4 w-4" />
+                Zapłacił pracownik – do zwrotu
+              </DropdownMenuItem>
+            )}
+            {onRefundChange && onRefundToChange && (invoice.refund_status === 'to_refund' || invoice.refund_status === 'no_statement') && (
+              <DropdownMenuItem onSelect={() => onRefundChange(invoice, null)}>
+                <Landmark className="mr-2 h-4 w-4" />
+                Nie do zwrotu (zapłacono z firmy)
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

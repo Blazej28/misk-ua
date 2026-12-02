@@ -5,6 +5,7 @@ import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
 import { bookingDateForMonth, defaultBookingDate, isMonth } from '@/lib/ksef/booking-month'
+import { PERSON_KEY_RE } from '@/lib/invoicing/refunds-core'
 
 const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
 const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
@@ -57,6 +58,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
  *   booking: { type: 'cost'|'revenue'|'none', kpir_category, booking_date } (bez daty: wg reguły miesiąca firmy)
  *   move_to_month: 'YYYY-MM' (zaksięgowana faktura: przeniesienie do innego miesiąca księgowego)
  *   refund_status (karta bez pokrycia na wyciągu: 'to_refund' | 'refunded' | null)
+ *   refund_to (komu zwrócić: 'u:<id użytkownika>' | 'e:<id pracownika>' | null = osoba, która przesłała)
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getRequestUser()
@@ -97,6 +99,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.refund_status !== undefined) {
     if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return NextResponse.json({ error: 'Zły status zwrotu' }, { status: 400 })
     update.refund_status = body.refund_status
+    update.refunded_at = body.refund_status === 'refunded' ? new Date().toISOString().slice(0, 10) : null
+  }
+  // Komu zwrócić: 'u:<id>' (osoba z zespołu) | 'e:<id>' (pracownik z Kadr) | null (osoba, która przesłała)
+  if (body.refund_to !== undefined) {
+    if (body.refund_to === null || body.refund_to === '') update.refund_to = null
+    else if (typeof body.refund_to === 'string' && PERSON_KEY_RE.test(body.refund_to)) {
+      const [kind, pid] = [body.refund_to[0], body.refund_to.slice(2)]
+      const { data: ok } =
+        kind === 'u'
+          ? await supabase.from('company_users').select('id').eq('company_id', invoice.company_id).eq('user_id', pid).limit(1).maybeSingle()
+          : await supabase.from('employees').select('id').eq('company_id', invoice.company_id).eq('id', pid).maybeSingle()
+      if (!ok) return NextResponse.json({ error: 'Tej osoby nie ma w firmie' }, { status: 400 })
+      update.refund_to = body.refund_to
+    } else return NextResponse.json({ error: 'Zła osoba do zwrotu' }, { status: 400 })
   }
   if (body.paid_amount !== undefined) {
     const n = Number(body.paid_amount)
