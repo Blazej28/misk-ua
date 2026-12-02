@@ -2,11 +2,20 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Camera, ExternalLink, FilePen, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 interface PhotoInvoiceRow {
@@ -25,6 +34,9 @@ interface PhotoInvoiceRow {
   purchase_ai_error?: string | null
   sales_invoice: { id: string; status: string; number: string | null } | null
 }
+
+/** Błąd odczytu: AI uznało, że dokument nie jest zakupem tej firmy (np. faktura innego podmiotu) */
+const notPurchase = (e: string | null | undefined) => !!e && e.startsWith('AI uznało, że to nie jest zakup firmy')
 
 const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
 const money = (v: number | string | null, c: string | null) =>
@@ -68,10 +80,16 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     return () => clearTimeout(t)
   }, [rows, polls, kind, load])
 
-  const toPurchase = async (r: PhotoInvoiceRow) => {
+  const [removing, setRemoving] = useState<PhotoInvoiceRow | null>(null)
+
+  const toPurchase = async (r: PhotoInvoiceRow, acceptNotPurchase = false) => {
     setBusy(r.id)
     try {
-      const res = await fetch(`/api/documents/${r.id}/to-purchase`, { method: 'POST' })
+      const res = await fetch(`/api/documents/${r.id}/to-purchase`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acceptNotPurchase }),
+      })
       const j = (await res.json().catch(() => ({}))) as { invoiceId?: string; error?: string }
       if (!res.ok || !j.invoiceId) {
         toast.error(j.error ?? 'Nie udało się odczytać dokumentu')
@@ -79,6 +97,30 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         return
       }
       router.push(`/ksef/${j.invoiceId}?from=invoices`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** „Usuń / to nie nasz dokument”: keep = plik zostaje w „Moje dokumenty” jako nieksięgowy, inaczej usuwamy całkiem */
+  const remove = async (r: PhotoInvoiceRow, keep: boolean) => {
+    setBusy(r.id)
+    try {
+      const res = keep
+        ? await fetch(`/api/documents/${r.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ document_type: 'non_accounting' }),
+          })
+        : await fetch(`/api/documents/${r.id}`, { method: 'DELETE' })
+      const j = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        toast.error(j.error ?? 'Nie udało się usunąć dokumentu')
+        return
+      }
+      toast.success(keep ? 'Usunięto z Zakupów – plik został w „Moje dokumenty” jako nieksięgowy' : 'Dokument usunięty')
+      setRemoving(null)
+      setRows(rs => rs.filter(x => x.id !== r.id))
     } finally {
       setBusy(null)
     }
@@ -124,7 +166,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy pozycji na czerwono –
-                kliknij „Odczytaj ponownie” albo otwórz plik i wpisz dane ręcznie.
+                kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Usuń / to nie nasz dokument”.
               </span>
             </p>
           )}
@@ -164,6 +206,24 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                       {r.purchase_ai_error ?? (r.purchase_ai_at ? 'AI odczytuje…' : 'czeka na odczyt')}
                     </div>
                   )}
+                  {!sales && r.purchase_ai_error && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)}>
+                        {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RotateCw className="mr-1 h-4 w-4" />}
+                        Odczytaj ponownie
+                      </Button>
+                      {notPurchase(r.purchase_ai_error) && (
+                        <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r, true)}>
+                          <CheckCircle2 className="mr-1 h-4 w-4" />
+                          To jednak nasz zakup – dodaj mimo to
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" className="text-destructive" disabled={busy === r.id} onClick={() => setRemoving(r)}>
+                        <Trash2 className="mr-1 h-4 w-4" />
+                        Usuń / to nie nasz dokument
+                      </Button>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
@@ -174,10 +234,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                         </a>
                       </Button>
                     )}
-                    {!sales && (
-                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)} title={r.purchase_ai_error ?? 'Odczytaj pozycje i opisz zakup teraz'}>
+                    {!sales && !r.purchase_ai_error && (
+                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)} title="Odczytaj pozycje i opisz zakup teraz">
                         {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}
-                        {r.purchase_ai_error ? 'Odczytaj ponownie' : 'Odczytaj i opisz'}
+                        Odczytaj i opisz
                       </Button>
                     )}
                     {sales && canInvoice && (
@@ -193,6 +253,28 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
           </TableBody>
         </Table>
       </div>
+      <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Usunąć ten dokument z Zakupów?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing?.counterparty ? `${removing.counterparty} · ` : ''}
+              {removing ? `${fmtDate(removing.doc_date ?? removing.created_at)} · ${money(removing.amount, removing.currency)}. ` : ''}
+              Dokument nie trafi do kosztów firmy. Możesz zostawić plik w „Moje dokumenty” (oznaczony jako nieksięgowy) albo usunąć go całkiem.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:gap-2">
+            <AlertDialogCancel disabled={!!busy}>Anuluj</AlertDialogCancel>
+            <Button variant="destructive" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
+              Usuń całkiem (z plikiem)
+            </Button>
+            <Button disabled={!!busy} onClick={() => removing && remove(removing, true)}>
+              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+              Usuń z Zakupów, plik zostaw
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

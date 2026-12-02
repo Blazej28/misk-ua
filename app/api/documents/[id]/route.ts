@@ -57,6 +57,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.tax_authority = t
   }
 
+  if ('document_type' in body) {
+    // Zakupy → „Faktury i paragony ze zdjęć” → „Usuń / to nie nasz dokument” (plik zostaje w „Moje dokumenty”)
+    if (body.document_type !== 'non_accounting') return jsonError(400, 'Nieprawidłowy rodzaj dokumentu')
+    if (doc.ksef_invoice_id) return jsonError(409, 'Dokument jest już powiązany z fakturą w Zakupach')
+    patch.document_type = 'non_accounting'
+    patch.purchase_ai_error = null
+  }
+
   if ('refund_status' in body) {
     if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return jsonError(400, 'Nieprawidłowy status zwrotu')
     patch.refund_status = body.refund_status

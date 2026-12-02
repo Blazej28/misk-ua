@@ -128,7 +128,10 @@ const DOC_COLS =
  * Zdjęcie faktury kosztowej / paragonu → faktura zakupowa z opisem (AI). Bezpieczne przy wielokrotnym
  * wywołaniu: dokument już powiązany z fakturą albo właśnie czytany jest pomijany.
  */
-export async function promotePhotoPurchase(documentId: string, opts: { force?: boolean } = {}): Promise<PromoteResult> {
+export async function promotePhotoPurchase(
+  documentId: string,
+  opts: { force?: boolean; /** „To jednak nasz zakup – dodaj mimo to”: pomija ocenę AI, że to nie zakup firmy */ acceptNotPurchase?: boolean } = {},
+): Promise<PromoteResult> {
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase.from('documents').select(DOC_COLS).eq('id', documentId).maybeSingle()
   if (!doc) return { ok: false, error: 'Nie znaleziono dokumentu', skipped: true }
@@ -172,7 +175,7 @@ export async function promotePhotoPurchase(documentId: string, opts: { force?: b
     hint: [doc.description, doc.file_name].filter(Boolean).join(' · ') || null,
   })
   if ('error' in reading) return fail(reading.error)
-  if (!reading.isPurchase) return fail('AI uznało, że to nie jest zakup firmy – sprawdź rodzaj dokumentu')
+  if (!reading.isPurchase && !opts.acceptNotPurchase) return fail('AI uznało, że to nie jest zakup firmy – sprawdź rodzaj dokumentu')
   if (!reading.lines.length || reading.gross <= 0) return fail('Nie odczytano kwot dokumentu')
 
   // Braki z odczytu uzupełniamy tym, co już wiadomo o dokumencie
