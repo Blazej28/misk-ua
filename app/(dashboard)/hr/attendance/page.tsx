@@ -1,4 +1,6 @@
 "use client";
+import { PeselHint } from "@/components/hr/pesel-hint";
+import { birthDateAfterPeselChange } from "@/lib/hr/pesel";
 import { InfoTip } from '@/components/personal/info-tip'
 
 import { SiteHoursHints } from "@/components/site-workers/payroll-hints";
@@ -1098,8 +1100,23 @@ function WorkerDialog({
           </div>
           {field("contract_number", "Numer umowy (np. UZ/2026/15)")}
           {field("contract_end", "Umowa ważna do (puste = bezterminowo)", { type: "date" })}
-          {field("pesel", "PESEL", { inputMode: "numeric", maxLength: 11 })}
-          {field("birth_date", "Data urodzenia (gdy brak, z PESEL)", {
+          <div className="space-y-1">
+            {field("pesel", "PESEL", {
+              inputMode: "numeric",
+              maxLength: 11,
+              onChange: (e) => {
+                const pesel = e.target.value.replace(/\s/g, "");
+                setW((x) => ({
+                  ...x,
+                  pesel,
+                  birth_date:
+                    birthDateAfterPeselChange(x.pesel, pesel, x.birth_date) || null,
+                }));
+              },
+            })}
+            <PeselHint pesel={w.pesel} birthDate={w.birth_date} />
+          </div>
+          {field("birth_date", "Data urodzenia (uzupełnia się z PESEL)", {
             type: "date",
           })}
           <div className="sm:col-span-2">

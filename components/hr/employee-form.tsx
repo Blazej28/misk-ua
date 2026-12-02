@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { Employee } from '@/lib/types'
+import { PeselHint } from '@/components/hr/pesel-hint'
+import { birthDateAfterPeselChange } from '@/lib/hr/pesel'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -115,8 +117,24 @@ export function EmployeeForm({
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {text('first_name', 'Imię *', { required: true })}
           {text('last_name', 'Nazwisko *', { required: true })}
-          {text('pesel', 'PESEL', { inputMode: 'numeric', maxLength: 11, pattern: '\\d{11}', title: '11 cyfr' })}
-          {text('birth_date', 'Data urodzenia', { type: 'date' })}
+          <div className="space-y-2">
+            {text('pesel', 'PESEL', {
+              inputMode: 'numeric',
+              maxLength: 11,
+              pattern: '\\d{11}',
+              title: '11 cyfr',
+              onChange: (e) => {
+                const pesel = e.target.value.replace(/\s/g, '')
+                setV((prev) => ({
+                  ...prev,
+                  pesel,
+                  birth_date: birthDateAfterPeselChange(prev.pesel, pesel, prev.birth_date),
+                }))
+              },
+            })}
+            <PeselHint pesel={v.pesel} birthDate={v.birth_date} />
+          </div>
+          {text('birth_date', 'Data urodzenia (uzupełnia się z PESEL)', { type: 'date' })}
           {text('email', 'E-mail', { type: 'email' })}
           {text('phone', 'Telefon', { type: 'tel' })}
         </CardContent>

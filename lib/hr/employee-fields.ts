@@ -1,3 +1,4 @@
+import { birthDateFromPesel } from '@/lib/hr/pesel'
 /**
  * Pola pracownika, które można zapisać z formularza. Wszystko inne
  * (id, firma, autor, daty systemowe) ustawia serwer.
@@ -59,6 +60,10 @@ export function sanitizeEmployeeInput(
     if (!out.last_name) return { error: 'Podaj nazwisko' }
   }
   if (out.pesel && !/^\d{11}$/.test(out.pesel)) return { error: 'PESEL musi mieć 11 cyfr' }
+  // Brak daty urodzenia przy zapisie → bierzemy ją z PESEL.
+  if (out.pesel && !out.birth_date && (!partial || 'birth_date' in src)) {
+    out.birth_date = birthDateFromPesel(out.pesel as string)
+  }
   if (out.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) return { error: 'Nieprawidłowy e-mail' }
 
   return { data: out }
