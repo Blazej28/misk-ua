@@ -80,6 +80,7 @@ import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { useNavModel } from '@/components/nav/use-nav-model'
+import { PanelV2SidebarNav, PanelVersionSwitch } from '@/components/nav/panel-v2-nav'
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -87,6 +88,7 @@ export function AppSidebar() {
   const {
     getInitials, accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
     visibleTopItems, clientNavGroups, activeClientHref, activeClientGroupId,
+    panelVersion, setPanelVersion, panelV2, v2,
   } = useNavModel()
 
   // Grupa z bieżącą stroną otwiera się sama; pozostałe użytkownik rozwija ręcznie
@@ -150,6 +152,17 @@ export function AppSidebar() {
         {isPersonalPath(pathname) && <Suspense fallback={null}><PersonalNav /></Suspense>}
 
         {viewMode === 'accountant' && !isPersonalPath(pathname) && (
+          <SidebarGroup className="pb-0">
+            <PanelVersionSwitch version={panelVersion} onChange={setPanelVersion} />
+          </SidebarGroup>
+        )}
+        {panelV2 && !isPersonalPath(pathname) && (
+          <Suspense fallback={null}>
+            <PanelV2SidebarNav v2={v2} />
+          </Suspense>
+        )}
+
+        {viewMode === 'accountant' && !panelV2 && !isPersonalPath(pathname) && (
           <SidebarGroup>
             <SidebarGroupLabel className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/45">
               Biuro rachunkowe

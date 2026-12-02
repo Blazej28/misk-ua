@@ -82,6 +82,8 @@ import { isTeamAdminRole, type ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { buildPanelV2 } from '@/components/nav/panel-v2'
+import { usePanelVersion } from '@/components/nav/use-panel-version'
 
 
 export function useNavModel() {
@@ -217,6 +219,21 @@ export function useNavModel() {
     .filter(href => pathname === href || (href !== '/' && pathname.startsWith(href + '/')))
     .sort((a, b) => b.length - a.length)[0]
   const activeAccountantGroupId = accountantNavGroups.find(g => g.items.some(i => i.href === activeAccountantHref))?.id
+
+  // Panel księgowej 2.0 (beta): 5 głównych zakładek w firmie; te same filtry modułów i formy firmy co w 1.0
+  const [panelVersion, setPanelVersion] = usePanelVersion()
+  const panelV2 = viewMode === 'accountant' && panelVersion === '2'
+  const v2Visible = <T extends { href: string }>(items: T[]) =>
+    items.filter(item => {
+      const path = item.href.split('?')[0]
+      return moduleVisible(path) && scopeVisible(path)
+    })
+  const v2Raw = buildPanelV2(scope, messageBadge)
+  const v2 = {
+    office: v2Visible(v2Raw.office),
+    main: v2Raw.main.map(s => ({ ...s, items: v2Visible(s.items) })).filter(s => s.items.length > 0),
+    more: v2Raw.more.map(s => ({ ...s, items: v2Visible(s.items) })).filter(s => s.items.length > 0),
+  }
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
@@ -400,5 +417,6 @@ export function useNavModel() {
     accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
     visibleTopItems, clientNavGroups, clientNavItems, activeClientHref, activeClientGroupId,
     managementNavItems, hiddenModuleItems,
+    panelVersion, setPanelVersion, panelV2, v2,
   }
 }

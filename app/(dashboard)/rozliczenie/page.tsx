@@ -146,6 +146,12 @@ function SettlementView() {
 
   // Link z powiadomienia: ?company=… przełącza aktywną firmę
   const wantedCompany = params.get('company')
+  // Panel 2.0 → ZUS → „Składki ZUS za miesiąc”: przewiń do karty ZUS
+  const zusSection = params.get('sekcja') === 'zus'
+  const zusReady = !!data
+  useEffect(() => {
+    if (zusSection && zusReady) document.getElementById('zus')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [zusSection, zusReady])
   useEffect(() => {
     if (!wantedCompany || activeCompany?.id === wantedCompany) return
     const c = userCompanies.find(x => x.id === wantedCompany)
@@ -475,7 +481,7 @@ function SettlementView() {
             </Card>
           </div>
 
-          <Card>
+          <Card id="zus" className={params.get('sekcja') === 'zus' ? 'scroll-mt-24 ring-2 ring-primary/40' : 'scroll-mt-24'}>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">ZUS właściciela i składka zdrowotna</CardTitle>
               <CardDescription>

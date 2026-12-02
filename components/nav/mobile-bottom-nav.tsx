@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Camera,
   EyeOff,
@@ -28,6 +28,8 @@ import { AccountTypeSwitcher, isPersonalPath } from '@/components/personal/accou
 import { useApp } from '@/lib/context'
 import { cn } from '@/lib/utils'
 import { useNavModel } from './use-nav-model'
+import { PanelVersionSwitch, usePanelV2Active } from './panel-v2-nav'
+import type { V2Item, V2Section } from './panel-v2'
 
 /**
  * Nawigacja na telefonie (poniżej 768 px): dolny pasek Start / Faktury / Dodaj / MiSKA / Więcej
@@ -114,7 +116,14 @@ export function MobileBottomNav() {
   }, [])
 
   const accountant = viewMode === 'accountant'
-  const groups: { id: string; title: string; items: Tile[] }[] = accountant
+  // Panel 2.0: w „Więcej” najpierw 5 zakładek firmy, potem panel biura i pozostałe działy
+  const groups: { id: string; title: string; items: Tile[] }[] = nav.panelV2
+    ? [
+        ...nav.v2.main.map((sec, i) => ({ id: sec.id, title: `${i + 1}. ${sec.title}`, items: sec.items })),
+        { id: 'office', title: 'Panel biura – wszyscy klienci', items: nav.v2.office },
+        ...nav.v2.more,
+      ]
+    : accountant
     ? [{ id: 'top', title: 'Biuro rachunkowe', items: nav.accountantTopItems }, ...nav.accountantNavGroups]
     : [{ id: 'top', title: 'Na skróty', items: nav.visibleTopItems }, ...nav.clientNavGroups]
   const allTiles = groups.flatMap(g => g.items)
@@ -147,6 +156,11 @@ export function MobileBottomNav() {
         aria-label="Nawigacja"
         className="fixed inset-x-0 bottom-0 z-[45] flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl print:hidden md:hidden"
       >
+        {nav.panelV2 ? (
+          <Suspense fallback={null}>
+            <V2Tabs v2={nav.v2} hide={moreOpen || addOpen} tabClass={tabClass} />
+          </Suspense>
+        ) : (<>
         <Link href={startHref} className={tabClass(startActive)}>
           <Home className="h-6 w-6" />
           Start
@@ -182,6 +196,7 @@ export function MobileBottomNav() {
             Wiadomości
           </Link>
         )}
+        </>)}
         <button type="button" onClick={() => { setFocusSearch(false); setMoreOpen(o => !o) }} className={tabClass(moreOpen)} aria-expanded={moreOpen}>
           <LayoutGrid className="h-6 w-6" />
           Więcej
@@ -200,6 +215,7 @@ export function MobileBottomNav() {
           modeSwitcher={
             <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
           }
+          versionSwitch={accountant ? <PanelVersionSwitch version={nav.panelVersion} onChange={nav.setPanelVersion} /> : null}
         />
       )}
 
@@ -249,6 +265,7 @@ function MoreScreen({
   onClose,
   onClassicMenu,
   modeSwitcher,
+  versionSwitch,
 }: {
   groups: { id: string; title: string; items: Tile[] }[]
   activeHref?: string
@@ -258,6 +275,7 @@ function MoreScreen({
   onClose: () => void
   onClassicMenu: () => void
   modeSwitcher: React.ReactNode
+  versionSwitch?: React.ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [editPins, setEditPins] = useState(false)
@@ -365,6 +383,7 @@ function MoreScreen({
             <AccountTypeSwitcher />
             <div className="min-w-0 flex-1 rounded-xl bg-sidebar text-sidebar-foreground">{modeSwitcher}</div>
           </div>
+          {versionSwitch && <div className="mt-2 rounded-xl bg-sidebar p-1 text-sidebar-foreground">{versionSwitch}</div>}
 
           <div className="flex items-center justify-between">
             <div className={label}>Przypięte</div>
@@ -422,5 +441,21 @@ function MoreScreen({
         </>
       )}
     </div>
+  )
+}
+
+/** Dolny pasek Panelu 2.0: Sprzedaż, Koszty, ZUS, Podatki (Środki trwałe i reszta w „Więcej”). */
+function V2Tabs({ v2, hide, tabClass }: { v2: { office: V2Item[]; main: V2Section[]; more: V2Section[] }; hide: boolean; tabClass: (on: boolean) => string }) {
+  const { mainSection } = usePanelV2Active(v2)
+  const tabs = v2.main.filter(sec => sec.id !== 'srodki').slice(0, 4)
+  return (
+    <>
+      {tabs.map(sec => (
+        <Link key={sec.id} href={sec.items[0].href} className={tabClass(!hide && mainSection?.id === sec.id)}>
+          <sec.icon className="h-6 w-6" />
+          {sec.short}
+        </Link>
+      ))}
+    </>
   )
 }
