@@ -238,3 +238,29 @@ export function canSeeOfficeProfit(role: string | null | undefined, officeAdminA
   if (role === 'accountant_admin' || role === 'super_admin') return true
   return role === 'accountant' && !officeAdminAbove
 }
+
+/** Czas automatyczny: po tylu minutach bez ruchu myszy / klawiatury licznik staje (odejście od komputera). */
+export const AUTO_IDLE_MS = 5 * 60_000
+/** Najdłuższy odcinek doliczany za jednym razem (uśpiony komputer, zamrożona karta nie nabija czasu). */
+export const AUTO_MAX_DELTA_MS = 30_000
+
+/**
+ * Ile milisekund doliczyć od ostatniego sprawdzenia: tylko gdy karta jest widoczna,
+ * i tylko do 5 minut po ostatnim ruchu myszy, klawiszu lub przewinięciu.
+ */
+export function autoTickMs(lastTick: number, now: number, lastInput: number, visible: boolean): number {
+  if (!visible || !lastTick) return 0
+  const until = Math.min(now, lastInput + AUTO_IDLE_MS)
+  return Math.max(0, Math.min(until - lastTick, AUTO_MAX_DELTA_MS))
+}
+
+/** Firmy, przy których czas osoby liczy się sam: jest w nich księgową, ale nie Właścicielem ani Administratorem (własna firma biura). */
+export function autoTrackedCompanies(memberships: { company_id: string; role: string }[]): string[] {
+  const own = new Set(memberships.filter(m => m.role === 'company_owner' || m.role === 'company_admin').map(m => m.company_id))
+  return [...new Set(memberships.filter(m => (m.role === 'accountant' || m.role === 'accountant_admin') && !own.has(m.company_id)).map(m => m.company_id))]
+}
+
+/** Dzienne sumy czasu automatycznego jako wpisy do raportu (minuty zaokrąglone). */
+export function autoAsEntries(rows: { user_id: string; company_id: string; work_date: string; seconds: number }[]): TimeEntryLike[] {
+  return rows.map(r => ({ user_id: r.user_id, company_id: r.company_id, work_date: r.work_date, minutes: Math.round((Number(r.seconds) || 0) / 60) })).filter(e => e.minutes > 0)
+}

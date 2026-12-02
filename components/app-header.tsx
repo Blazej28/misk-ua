@@ -32,6 +32,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
+import { AutoTimePill } from '@/components/office/auto-time-pill'
 import { MessagesIndicator } from '@/components/messages-indicator'
 import Link from 'next/link'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -136,6 +137,9 @@ export function AppHeader() {
           <Search className="h-5 w-5" />
         </Button>
       )}
+
+      {/* Czas pracy księgowej przy kliencie (liczy się sam, tylko w firmach klientów) */}
+      {!personal && <AutoTimePill />}
 
       {/* Język programu i motyw (na telefonie w menu pod avatarem) */}
       <LanguageSwitcher className="max-lg:hidden" />

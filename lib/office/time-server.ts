@@ -25,3 +25,15 @@ export async function isOfficeOwner(user: SessionUser, scope: string[] | null): 
   )
   return canSeeOfficeProfit(user.role, above)
 }
+
+/** Przynależność osoby do firm (bez usuniętych). */
+export async function userMemberships(userId: string): Promise<{ company_id: string; role: string }[]> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('company_users')
+    .select('company_id, role, companies!inner(deleted_at)')
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
+    .limit(5000)
+  return ((data ?? []) as { company_id: string; role: string }[]).map(r => ({ company_id: r.company_id, role: r.role }))
+}
