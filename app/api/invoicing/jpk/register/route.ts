@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { buildVatRegister } from '@/lib/jpk/vat-register'
 import { loadJpkSettings, registerCsv } from '@/lib/jpk/jpk-service'
+import { loadPurchaseReconciliation } from '@/lib/jpk/reconcile'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,9 @@ export async function GET(request: NextRequest) {
         headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
       })
     }
-    return NextResponse.json({ register: reg, basis })
+    // Porównanie z JPK: zakupy z miesiąca, których nie ma w JPK, bo nie są zaksięgowane
+    const reconcile = await loadPurchaseReconciliation(companyId!, year, month).catch(() => null)
+    return NextResponse.json({ register: reg, basis, reconcile })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }

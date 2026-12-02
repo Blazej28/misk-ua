@@ -17,6 +17,8 @@ import { api } from '@/components/invoicing/api'
 import { TAX_OFFICES } from '@/lib/jpk/tax-offices'
 import type { VatRegister, VatRow } from '@/lib/jpk/vat-register'
 import { InfoTip } from '@/components/personal/info-tip'
+import { JpkReconcileCard } from '@/components/invoicing/jpk-reconcile-card'
+import type { PurchaseReconciliation } from '@/lib/jpk/reconcile'
 
 interface Settings {
   jpk_period: 'M' | 'K'
@@ -71,6 +73,7 @@ export default function VatJpkPage() {
   const { activeCompany } = useApp()
   const [period, setPeriod] = useState(defaultPeriod)
   const [reg, setReg] = useState<VatRegister | null>(null)
+  const [reconcile, setReconcile] = useState<PurchaseReconciliation | null>(null)
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [files, setFiles] = useState<JpkFile[]>([])
@@ -84,11 +87,13 @@ export default function VatJpkPage() {
     if (!cid) return
     setLoading(true)
     try {
-      const r = await api<{ register: VatRegister }>(`/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}`)
+      const r = await api<{ register: VatRegister; reconcile: PurchaseReconciliation | null }>(`/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}`)
       setReg(r.register)
+      setReconcile(r.reconcile ?? null)
     } catch (e) {
       toast.error((e as Error).message)
       setReg(null)
+      setReconcile(null)
     } finally {
       setLoading(false)
     }
@@ -219,6 +224,16 @@ export default function VatJpkPage() {
         </div>
       ))}
 
+      {reg && cid && (
+        <JpkReconcileCard
+          companyId={cid}
+          register={reg}
+          reconcile={reconcile}
+          monthLabel={`${MONTHS[period.month - 1]} ${period.year}`}
+          onBooked={loadRegister}
+        />
+      )}
+
       <Tabs defaultValue="sales">
         <TabsList>
           <TabsTrigger value="sales">Sprzedaż {reg ? `(${reg.sales.length})` : ''}</TabsTrigger>
@@ -240,7 +255,7 @@ export default function VatJpkPage() {
         <TabsContent value="purchases" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              Zakupy to faktury z KSeF zaksięgowane jako koszt z datą księgowania w tym miesiącu (Faktury kosztowe).
+              Zakupy to faktury z KSeF i ze zdjęć zaksięgowane jako koszt z datą księgowania w tym miesiącu. Niezaksięgowane są w karcie „Porównanie z JPK” wyżej.
             </p>
             <Button variant="outline" size="sm" asChild>
               <a href={csv('purchases')}>
