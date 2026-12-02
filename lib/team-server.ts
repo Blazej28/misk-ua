@@ -184,7 +184,8 @@ export async function acceptInvitation(
 export async function addSelfAsAccountant(
   access: TeamAccess,
 ): Promise<{ success: true; already: boolean } | { success: false; error: string; status: number }> {
-  if (!access.membership || !isTeamAdminRole(access.membership.role)) {
+  // Superadmin ma pełny dostęp do każdej firmy, nawet bez własnego wiersza w company_users
+  if (!access.isSuperAdmin && (!access.membership || !isTeamAdminRole(access.membership.role))) {
     return { success: false, error: 'Księgową siebie może dodać tylko Właściciel albo Administrator firmy', status: 403 }
   }
   const supabase = createServiceRoleClient()

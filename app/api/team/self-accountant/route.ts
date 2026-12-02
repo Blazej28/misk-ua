@@ -26,7 +26,7 @@ export async function DELETE(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string }
   const { access, error } = await getTeamAccess(body.companyId)
   if (error) return error
-  if (!access.canManage || !access.membership || !isTeamAdminRole(access.membership.role)) return forbidden()
+  if (!access.canManage || (!access.isSuperAdmin && (!access.membership || !isTeamAdminRole(access.membership.role)))) return forbidden()
   const { error: delErr } = await createServiceRoleClient()
     .from('company_users')
     .delete()

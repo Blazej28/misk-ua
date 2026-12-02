@@ -72,3 +72,14 @@ describe('jedna pozycja firmy przy dwóch rolach', () => {
     expect(strongestMembership([{ role: 'accountant' }, { role: 'company_owner' }])?.role).toBe('company_owner')
   })
 })
+
+describe('superadmin bez własnego wiersza w firmie', () => {
+  it('też może zostać księgową firmy', async () => {
+    rows = []
+    inserted.length = 0
+    const { addSelfAsAccountant } = await import('@/lib/team-server')
+    const r = await addSelfAsAccountant({ ...access('company_owner'), membership: null, isSuperAdmin: true } as never)
+    expect(r).toEqual({ success: true, already: false })
+    expect(inserted[0]).toMatchObject({ role: 'accountant' })
+  })
+})

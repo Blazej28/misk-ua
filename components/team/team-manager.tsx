@@ -313,7 +313,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
           {data.canManage && (
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {/* Firma rozliczana samodzielnie: Właściciel / Administrator jest też jej księgową (to samo konto) */}
-              {(data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
+              {(data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -482,7 +482,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   )}
                 </div>
               </div>
-              {data.canManage && m.is_me && m.role === 'accountant' && data.myRole !== 'accountant' && (
+              {data.canManage && m.is_me && m.role === 'accountant' && (data.isSuperAdmin || data.myRole !== 'accountant') && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="self-end sm:self-auto">

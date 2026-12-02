@@ -284,7 +284,11 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
       }
       const own = new Map(companies.map(c => [(c as unknown as { id: string }).id, c]))
-      const merged = (all ?? []).map(c => own.get(c.id) ?? { ...c, role: 'company_owner', superadmin_access: true })
+      // Własny wiersz (np. tylko „Księgowa” z „Zostań księgową tej firmy”) nie odbiera superadminowi pełnego panelu
+      const merged = (all ?? []).map(c => {
+        const mine = own.get(c.id)
+        return mine ? { ...mine, role: 'company_owner' } : { ...c, role: 'company_owner', superadmin_access: true }
+      })
       return NextResponse.json({ success: true, companies: merged }, { headers: { 'Cache-Control': 'no-store' } })
     }
 
