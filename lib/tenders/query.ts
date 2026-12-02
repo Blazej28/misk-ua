@@ -1,5 +1,5 @@
 /** Przetargi: parametry listy (filtry i sortowanie) – wspólne dla ekranu i API. */
-export type TenderTab = 'active' | 'watch' | 'results'
+export type TenderTab = 'active' | 'watch' | 'results' | 'archive' | 'hidden'
 export type TenderSort = 'deadline' | 'published' | 'value' | 'result'
 
 export interface TenderListRow {
@@ -38,6 +38,12 @@ export interface TenderListRow {
   offer?: { id: string; number: string; status: string } | null
   /** Pliki firmy dodane do przetargu. */
   files?: { path: string; name: string; mime: string | null; size: number; added_at: string }[]
+  /** Archiwum: wynik dla firmy (zapisany ręcznie albo odczytany z ogłoszenia o wyniku). */
+  outcome?: 'won' | 'lost' | 'cancelled' | 'pending'
+  outcome_auto?: boolean
+  /** Archiwum: nasza cena brutto (wpisana ręcznie albo z oferty przypiętej do przetargu). */
+  our_price?: number | null
+  our_price_saved?: boolean
 }
 
 export const TENDER_LIST_COLUMNS =

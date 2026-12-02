@@ -238,7 +238,13 @@ export async function syncTed(db: SupabaseClient, deadline: number) {
 /** Sprzątanie: przetargi po terminie i wyniki starsze niż 90 dni (lista ma być aktualna, a baza mała). */
 export async function purgeOldTenders(db: SupabaseClient) {
   const cutoff = new Date(Date.now() - 90 * DAY).toISOString()
-  const { count } = await db.from('public_tenders').delete({ count: 'exact' }).lt('published_at', cutoff)
+  // Przetargi obserwowane i z ofertą firmy (archiwum, statystyki) zostają na zawsze; ukryte można usunąć
+  const { data: kept } = await db.from('public_tender_marks').select('tender_id').neq('status', 'hidden')
+  const keep = [...new Set(((kept ?? []) as { tender_id: string }[]).map(m => m.tender_id))]
+  let q = db.from('public_tenders').delete({ count: 'exact' }).lt('published_at', cutoff)
+  if (keep.length) q = q.not('id', 'in', `(${keep.join(',')})`)
+  const { count, error } = await q
+  if (error) throw new Error(error.message)
   return count ?? 0
 }
 

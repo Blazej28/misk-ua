@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
+  Archive,
   ArrowLeft,
   Building2,
   CalendarClock,
@@ -19,6 +20,7 @@ import {
   Star,
   Trophy,
 } from 'lucide-react'
+import { OUTCOME_LABEL, priceDiff, type ArchiveStats, type TenderOutcome } from '@/lib/tenders/archive'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -40,13 +42,24 @@ interface ListResponse {
   page: number
   pageSize: number
   lastSyncAt: string | null
+  stats?: ArchiveStats | null
 }
 
 const TABS: { key: TenderTab; label: string; icon: typeof Gavel }[] = [
   { key: 'active', label: 'Aktywne', icon: Gavel },
   { key: 'watch', label: 'Obserwowane', icon: Star },
   { key: 'results', label: 'Rozstrzygnięte', icon: Trophy },
+  { key: 'archive', label: 'Archiwum', icon: Archive },
+  { key: 'hidden', label: 'Ukryte', icon: EyeOff },
 ]
+
+const TAB_SLUGS: Record<string, TenderTab> = {
+  aktywne: 'active',
+  obserwowane: 'watch',
+  rozstrzygniete: 'results',
+  archiwum: 'archive',
+  ukryte: 'hidden',
+}
 
 const DEADLINES = [
   { key: 'all', label: 'Każdy termin' },
@@ -78,6 +91,12 @@ export default function TendersPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const [tab, setTab] = useState<TenderTab>('active')
+  // Bezpośredni link do zakładki: /invoices/offers/przetargi?zakladka=rozstrzygniete (aktywne, obserwowane, rozstrzygniete, archiwum, ukryte)
+  useEffect(() => {
+    const t = TAB_SLUGS[new URLSearchParams(window.location.search).get('zakladka') ?? '']
+    if (t && t !== 'active') switchTab(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [category, setCategory] = useState('construction')
   const [province, setProvince] = useState(ALL)
   const [deadline, setDeadline] = useState('all')
@@ -142,6 +161,29 @@ export default function TendersPage() {
     }
   }
 
+  // Obserwowane, archiwum i ukryte: domyślnie wszystkie kategorie (żeby nic nie zginęło za filtrem „Dla budowlanki”)
+  const switchTab = (t: TenderTab) => {
+    if ((t === 'watch' || t === 'archive' || t === 'hidden') && category === 'construction') setCategory('all')
+    if ((t === 'active' || t === 'results') && category === 'all' && tab !== 'active' && tab !== 'results') setCategory('construction')
+    setTab(t)
+    const slug = Object.keys(TAB_SLUGS).find(k => TAB_SLUGS[k] === t)
+    const url = new URL(window.location.href)
+    if (t === 'active') url.searchParams.delete('zakladka')
+    else if (slug) url.searchParams.set('zakladka', slug)
+    window.history.replaceState(null, '', url.toString())
+  }
+
+  // Archiwum: wynik przetargu i nasza cena
+  const saveArchive = async (row: TenderListRow, patch: { outcome?: Exclude<TenderOutcome, 'pending'> | null; our_price?: string | null }) => {
+    if (!companyId) return
+    try {
+      await api('/api/tenders/marks', { method: 'POST', body: JSON.stringify({ company_id: companyId, tender_id: row.id, ...patch }) })
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   const mark = async (row: TenderListRow, status: 'watch' | 'bid' | 'hidden' | null) => {
     if (!companyId) return
     try {
@@ -154,11 +196,12 @@ export default function TendersPage() {
         prev
           ? {
               ...prev,
-              rows: prev.rows.filter(r => !(next === 'hidden' && r.id === row.id && tab === 'active')).map(r => (r.id === row.id ? { ...r, mark: next } : r)),
+              rows: prev.rows.filter(r => !(r.id === row.id && ((next === 'hidden' && tab === 'active') || (next !== 'hidden' && tab === 'hidden')))).map(r => (r.id === row.id ? { ...r, mark: next } : r)),
             }
           : prev,
       )
-      if (next === 'hidden') toast.success('Przetarg ukryty na liście firmy')
+      if (next === 'hidden') toast.success('Przetarg ukryty – znajdziesz go w zakładce „Ukryte”')
+      if (tab === 'hidden' && next !== 'hidden') toast.success('Przetarg przywrócony na listę')
       if (res.kept) toast.info('Przetarg ma dodane pliki albo ofertę, więc zostaje w obserwowanych')
     } catch (e) {
       toast.error((e as Error).message)
@@ -202,7 +245,7 @@ export default function TendersPage() {
 
       <div className="flex flex-wrap gap-2">
         {TABS.map(t => (
-          <Button key={t.key} size="sm" variant={tab === t.key ? 'default' : 'outline'} onClick={() => setTab(t.key)}>
+          <Button key={t.key} size="sm" variant={tab === t.key ? 'default' : 'outline'} onClick={() => switchTab(t.key)}>
             <t.icon className="mr-1.5 h-4 w-4" /> {t.label}
           </Button>
         ))}
@@ -282,7 +325,7 @@ export default function TendersPage() {
         <span>
           {data ? (
             <>
-              Znaleziono <strong className="text-foreground">{data.total.toLocaleString('pl-PL')}</strong> {tab === 'results' ? 'wyników' : 'przetargów'}
+              Znaleziono <strong className="text-foreground">{data.total.toLocaleString('pl-PL')}</strong> {tab === 'results' ? 'wyników' : tab === 'archive' ? 'przetargów w archiwum' : tab === 'hidden' ? 'ukrytych przetargów' : 'przetargów'}
             </>
           ) : (
             ' '
@@ -292,18 +335,26 @@ export default function TendersPage() {
         <span>Ostatnie pobranie: {data?.lastSyncAt ? dt(data.lastSyncAt) : 'jeszcze nie było – kliknij „Pobierz nowe przetargi”'}</span>
       </div>
 
+      {tab === 'archive' && data?.stats && <ArchiveStatsCard stats={data.stats} csvHref={`/api/tenders?${params}&format=csv`} />}
+
       {!data ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       ) : rows.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-muted-foreground">
-            {tab === 'watch' ? 'Nie obserwujesz jeszcze żadnego przetargu. Kliknij gwiazdkę przy przetargu na liście „Aktywne”.' : 'Brak przetargów dla wybranych filtrów.'}
+            {tab === 'watch'
+              ? 'Nie obserwujesz jeszcze żadnego przetargu. Kliknij gwiazdkę przy przetargu na liście „Aktywne”.'
+              : tab === 'archive'
+                ? 'Archiwum jest puste. Trafiają tu przetargi oznaczone „Składamy ofertę” albo z przygotowaną ofertą – po terminie składania albo po ogłoszeniu wyniku.'
+                : tab === 'hidden'
+                  ? 'Nie ma ukrytych przetargów.'
+                  : 'Brak przetargów dla wybranych filtrów.'}
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
           {rows.map(r => (
-            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} onOffer={linkOffer} onFiles={setFiles} />
+            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} onOffer={linkOffer} onFiles={setFiles} onArchive={saveArchive} />
           ))}
         </div>
       )}
@@ -331,12 +382,14 @@ function TenderCard({
   onMark,
   onOffer,
   onFiles,
+  onArchive,
 }: {
   r: TenderListRow
   companyId: string
   onMark: (r: TenderListRow, s: 'watch' | 'bid' | 'hidden' | null) => void
   onOffer: (r: TenderListRow, offerId: string) => void
   onFiles: (r: TenderListRow, files: TenderFile[]) => void
+  onArchive: (r: TenderListRow, patch: { outcome?: Exclude<TenderOutcome, 'pending'> | null; our_price?: string | null }) => void
 }) {
   const [open, setOpen] = useState(false)
   const kind = worksKind(r.cpv_main)
@@ -412,6 +465,8 @@ function TenderCard({
             )}
           </div>
         ) : null}
+
+        {r.outcome && <ArchivePanel r={r} onSave={patch => onArchive(r, patch)} />}
 
         {r.description && (
           <div className="text-sm">
@@ -498,14 +553,107 @@ function TenderCard({
                 <EyeOff className="h-4 w-4" />
               </Button>
             ) : (
-              <Button size="sm" variant="ghost" onClick={() => onMark(r, null)}>
-                Pokaż
+              <Button size="sm" variant="outline" onClick={() => onMark(r, null)}>
+                Przywróć
               </Button>
             )}
           </div>
         </div>
 
         <TenderFiles companyId={companyId} tenderId={r.id} files={r.files ?? []} onChange={files => onFiles(r, files)} />
+      </CardContent>
+    </Card>
+  )
+}
+
+const OUTCOME_STYLE: Record<TenderOutcome, string> = {
+  won: 'bg-emerald-600 text-white hover:bg-emerald-600',
+  lost: 'bg-red-600 text-white hover:bg-red-600',
+  cancelled: 'bg-slate-500 text-white hover:bg-slate-500',
+  pending: 'bg-amber-500 text-white hover:bg-amber-500',
+}
+const AUTO = '__auto'
+
+/** Archiwum: wynik dla firmy i nasza cena vs cena zwycięzcy. */
+function ArchivePanel({ r, onSave }: { r: TenderListRow; onSave: (patch: { outcome?: Exclude<TenderOutcome, 'pending'> | null; our_price?: string | null }) => void }) {
+  const outcome = r.outcome ?? 'pending'
+  const [price, setPrice] = useState(r.our_price != null ? String(r.our_price).replace('.', ',') : '')
+  useEffect(() => setPrice(r.our_price != null ? String(r.our_price).replace('.', ',') : ''), [r.our_price])
+  const diff = priceDiff(r.our_price, r.result_price)
+  const savePrice = () => {
+    const cur = r.our_price != null ? String(r.our_price).replace('.', ',') : ''
+    if (price.trim() === cur) return
+    onSave({ our_price: price.trim() || null })
+  }
+  return (
+    <div className="grid gap-3 rounded-md border bg-muted/30 p-3 text-sm sm:grid-cols-3">
+      <div className="space-y-1">
+        <div className="text-xs text-muted-foreground">Wynik dla nas</div>
+        <div className="flex items-center gap-2">
+          <Badge className={OUTCOME_STYLE[outcome]}>{OUTCOME_LABEL[outcome]}</Badge>
+          {r.outcome_auto && outcome !== 'pending' && <span className="text-xs text-muted-foreground">z ogłoszenia o wyniku</span>}
+        </div>
+        <Select value={r.outcome_auto ? AUTO : outcome} onValueChange={v => onSave({ outcome: v === AUTO ? null : (v as Exclude<TenderOutcome, 'pending'>) })}>
+          <SelectTrigger className="h-8 w-full min-w-0 [&>span]:truncate">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AUTO}>Automatycznie (z wyniku)</SelectItem>
+            <SelectItem value="won">Wygraliśmy</SelectItem>
+            <SelectItem value="lost">Przegraliśmy</SelectItem>
+            <SelectItem value="cancelled">Unieważniony</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <div className="text-xs text-muted-foreground">Nasza cena brutto (zł){!r.our_price_saved && r.offer && r.our_price != null ? ` – z oferty ${r.offer.number}` : ''}</div>
+        <Input className="h-8" inputMode="decimal" placeholder="np. 125 000,00" value={price} onChange={e => setPrice(e.target.value.replace(/[^\d,.\s]/g, ''))} onBlur={savePrice} onKeyDown={e => e.key === 'Enter' && savePrice()} />
+      </div>
+      <div className="space-y-1">
+        <div className="text-xs text-muted-foreground">Cena zwycięzcy</div>
+        <div className="font-semibold">{r.result_price != null ? money(r.result_price) : '—'}</div>
+        {diff != null && (
+          <div className={diff > 0 ? 'text-red-600' : 'text-emerald-600'}>
+            {diff > 0 ? `Byliśmy drożsi o ${diff.toLocaleString('pl-PL')}%` : diff < 0 ? `Byliśmy tańsi o ${Math.abs(diff).toLocaleString('pl-PL')}%` : 'Ta sama cena'}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Archiwum: skuteczność i ceny z wszystkich złożonych ofert firmy + eksport do Excela (CSV). */
+function ArchiveStatsCard({ stats, csvHref }: { stats: ArchiveStats; csvHref: string }) {
+  const tiles: { label: string; value: string; hint?: string }[] = [
+    { label: 'Złożone oferty', value: String(stats.total), hint: `czeka na wynik: ${stats.pending}, unieważnione: ${stats.cancelled}` },
+    { label: 'Skuteczność', value: stats.win_rate != null ? `${stats.win_rate.toLocaleString('pl-PL')}%` : '—', hint: `wygrane ${stats.won} / przegrane ${stats.lost}` },
+    { label: 'Wartość naszych ofert', value: money(stats.our_total) ?? '—', hint: `wygrane: ${money(stats.won_total) ?? '0 zł'}` },
+    {
+      label: 'Nasza cena vs zwycięzca',
+      value: stats.avg_diff_lost != null ? `${stats.avg_diff_lost > 0 ? '+' : ''}${stats.avg_diff_lost.toLocaleString('pl-PL')}%` : '—',
+      hint: 'średnio w przegranych (+ = byliśmy drożsi)',
+    },
+  ]
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {tiles.map(t => (
+            <div key={t.label} className="rounded-md border p-3">
+              <div className="text-xs text-muted-foreground">{t.label}</div>
+              <div className="text-xl font-semibold">{t.value}</div>
+              {t.hint && <div className="text-xs text-muted-foreground">{t.hint}</div>}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Statystyki z całego archiwum firmy. Lista niżej uwzględnia filtry.</span>
+          <Button size="sm" variant="outline" asChild>
+            <a href={csvHref} download>
+              <Download className="mr-1.5 h-4 w-4" /> Eksportuj do Excela (CSV)
+            </a>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )

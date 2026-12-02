@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
-import { CONSTRUCTION_CATEGORIES, PROVINCES, TENDER_CATEGORIES } from '@/lib/tenders/catalog'
+import { CATEGORY_LABEL, CONSTRUCTION_CATEGORIES, PROVINCES, TENDER_CATEGORIES } from '@/lib/tenders/catalog'
+import { OUTCOME_LABEL, archiveStats, isArchived, priceDiff, tenderOutcome, toCsv, type ArchiveStats } from '@/lib/tenders/archive'
 import type { TenderAttachment } from '@/lib/tenders/attachments'
 import { TENDER_LIST_COLUMNS, deadlineRange, safeSearch, type TenderListRow } from '@/lib/tenders/query'
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
 const PAGE = 40
 
 /**
- * GET /api/tenders?company_id=…&tab=active|watch|results&category=…|construction|all&province=…&q=…
+ * GET /api/tenders?company_id=…&tab=active|watch|results|archive|hidden&format=csv (tylko archiwum)&category=…|construction|all&province=…&q=…
  *   &deadline=all|7|14|30|later&value_min=&value_max=&source=bzp|ted&sort=deadline|published|value|result&page=0
  * Przetargi publiczne (wspólna lista dla wszystkich firm) z oznaczeniami firmy (obserwuję / składamy ofertę / ukryty).
  */
@@ -21,12 +22,25 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const db = createServiceRoleClient()
 
-  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status, offer_id, files').eq('company_id', companyId!)
-  const markList = (markRows ?? []) as { tender_id: string; status: 'watch' | 'bid' | 'hidden'; offer_id: string | null; files: TenderAttachment[] | null }[]
+  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status, offer_id, files, outcome, our_price').eq('company_id', companyId!)
+  const markList = (markRows ?? []) as MarkRow[]
+  const markOf = new Map(markList.map(m => [m.tender_id, m]))
   const marks = new Map(markList.map(m => [m.tender_id, m.status]))
-  const filesOf = new Map(markList.map(m => [m.tender_id, m.files ?? []]))
   const offerOf = new Map(markList.filter(m => m.offer_id).map(m => [m.tender_id, m.offer_id as string]))
-  const tab = sp.get('tab') === 'watch' ? 'watch' : sp.get('tab') === 'results' ? 'results' : 'active'
+  const tabParam = sp.get('tab')
+  const tab = (['watch', 'results', 'archive', 'hidden'] as const).find(t => t === tabParam) ?? 'active'
+  const csv = sp.get('format') === 'csv' && tab === 'archive'
+
+  // Złożone oferty (Składamy ofertę albo szkic oferty z przetargu) po terminie lub wyniku → Archiwum, a nie Obserwowane
+  const visible = markList.filter(m => m.status !== 'hidden')
+  const bidIds = visible.filter(m => m.status === 'bid' || m.offer_id).map(m => m.tender_id)
+  const archived = new Set<string>()
+  if (bidIds.length && (tab === 'watch' || tab === 'archive')) {
+    const { data: t } = await db.from('public_tenders').select('id, deadline_at, result_winner, result_status').in('id', bidIds.slice(0, 500))
+    for (const x of (t ?? []) as { id: string; deadline_at: string | null; result_winner: string | null; result_status: string | null }[])
+      if (isArchived(x, markOf.get(x.id)?.outcome)) archived.add(x.id)
+  }
+  const empty = async () => NextResponse.json({ rows: [], total: 0, page: 0, pageSize: PAGE, ...(await syncInfo(db)) })
 
   let q = db.from('public_tenders').select(TENDER_LIST_COLUMNS, { count: 'exact' })
   if (tab === 'active') {
@@ -35,9 +49,14 @@ export async function GET(request: NextRequest) {
     if (to) q = q.lte('deadline_at', to)
     const hidden = [...marks].filter(([, s]) => s === 'hidden').map(([id]) => id)
     if (hidden.length && sp.get('show_hidden') !== '1') q = q.not('id', 'in', `(${hidden.slice(0, 300).join(',')})`)
-  } else if (tab === 'watch') {
-    const ids = [...marks].filter(([, s]) => s !== 'hidden').map(([id]) => id)
-    if (!ids.length) return NextResponse.json({ rows: [], total: 0, page: 0, pageSize: PAGE, ...(await syncInfo(db)) })
+  } else if (tab === 'watch' || tab === 'archive' || tab === 'hidden') {
+    const ids =
+      tab === 'hidden'
+        ? markList.filter(m => m.status === 'hidden').map(m => m.tender_id)
+        : tab === 'archive'
+          ? [...archived]
+          : visible.map(m => m.tender_id).filter(id => !archived.has(id))
+    if (!ids.length) return csv ? csvResponse([]) : empty()
     q = q.in('id', ids.slice(0, 500))
   } else {
     q = q.not('result_winner', 'is', null)
@@ -63,27 +82,101 @@ export async function GET(request: NextRequest) {
   if (sort === 'published') q = q.order('published_at', { ascending: false })
   else if (sort === 'value') q = q.order(valueCol, { ascending: false, nullsFirst: false })
   else if (sort === 'result') q = q.order('result_published_at', { ascending: false, nullsFirst: false })
-  else q = q.order('deadline_at', { ascending: true, nullsFirst: false })
+  else q = q.order('deadline_at', { ascending: tab !== 'archive', nullsFirst: false })
   q = q.order('id')
 
-  const page = Math.max(0, Math.floor(Number(sp.get('page')) || 0))
-  const { data, error, count } = await q.range(page * PAGE, page * PAGE + PAGE - 1)
+  const page = csv ? 0 : Math.max(0, Math.floor(Number(sp.get('page')) || 0))
+  const size = csv ? 1000 : PAGE
+  const { data, error, count } = await q.range(page * size, page * size + size - 1)
   if (error) return dbError(error.message)
-  // Szkice ofert przygotowane z przetargu (link „Twoja oferta”)
-  const offerIds = [...new Set(((data ?? []) as unknown as TenderListRow[]).map(r => offerOf.get(r.id)).filter(Boolean) as string[])]
-  const offers = new Map<string, { id: string; number: string; status: string }>()
-  if (offerIds.length) {
-    const { data: o } = await db.from('sales_offers').select('id, number, status').eq('company_id', companyId!).in('id', offerIds)
-    for (const x of (o ?? []) as { id: string; number: string; status: string }[]) offers.set(x.id, x)
+  const list = (data ?? []) as unknown as TenderListRow[]
+  // Szkice ofert przygotowane z przetargu (link „Twoja oferta” i nasza cena w archiwum)
+  const offers = await loadOffers(db, companyId!, list.map(r => offerOf.get(r.id)))
+  const company = tab === 'archive' ? await loadCompany(db, companyId!) : null
+  const rows = list.map(r => withMark(r, markOf.get(r.id), offers, company))
+  if (csv) return csvResponse(rows)
+
+  let stats: ArchiveStats | null = null
+  if (tab === 'archive' && company) {
+    // Statystyki z całego archiwum firmy (niezależnie od strony i filtrów)
+    const { data: all } = await db.from('public_tenders').select(TENDER_LIST_COLUMNS).in('id', [...archived].slice(0, 500))
+    const allRows = (all ?? []) as unknown as TenderListRow[]
+    const allOffers = await loadOffers(db, companyId!, allRows.map(r => offerOf.get(r.id)))
+    stats = archiveStats(
+      allRows.map(r => withMark(r, markOf.get(r.id), allOffers, company)).map(r => ({ outcome: r.outcome!, our_price: r.our_price ?? null, winner_price: r.result_price })),
+    )
   }
-  const rows = ((data ?? []) as unknown as TenderListRow[]).map(r => {
-    const oid = offerOf.get(r.id)
-    return { ...r, mark: marks.get(r.id) ?? null, offer: oid ? (offers.get(oid) ?? null) : null, files: filesOf.get(r.id) ?? [] }
-  })
-  return NextResponse.json({ rows, total: count ?? rows.length, page, pageSize: PAGE, ...(await syncInfo(db)) })
+  return NextResponse.json({ rows, total: count ?? rows.length, page, pageSize: PAGE, stats, ...(await syncInfo(db)) })
 }
 
-async function syncInfo(db: ReturnType<typeof createServiceRoleClient>) {
+type MarkRow = {
+  tender_id: string
+  status: 'watch' | 'bid' | 'hidden'
+  offer_id: string | null
+  files: TenderAttachment[] | null
+  outcome: 'won' | 'lost' | 'cancelled' | null
+  our_price: number | null
+}
+type OfferInfo = { id: string; number: string; status: string; gross_total: number | null }
+type Db = ReturnType<typeof createServiceRoleClient>
+
+async function loadOffers(db: Db, companyId: string, ids: (string | undefined)[]) {
+  const offerIds = [...new Set(ids.filter(Boolean) as string[])]
+  const offers = new Map<string, OfferInfo>()
+  if (offerIds.length) {
+    const { data: o } = await db.from('sales_offers').select('id, number, status, gross_total').eq('company_id', companyId).in('id', offerIds)
+    for (const x of (o ?? []) as OfferInfo[]) offers.set(x.id, x)
+  }
+  return offers
+}
+
+async function loadCompany(db: Db, companyId: string) {
+  const { data } = await db.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
+  return (data ?? {}) as { name?: string | null; nip?: string | null }
+}
+
+function withMark(r: TenderListRow, m: MarkRow | undefined, offers: Map<string, OfferInfo>, company: { name?: string | null; nip?: string | null } | null): TenderListRow {
+  const offer = m?.offer_id ? (offers.get(m.offer_id) ?? null) : null
+  const row: TenderListRow = { ...r, mark: m?.status ?? null, offer: offer ? { id: offer.id, number: offer.number, status: offer.status } : null, files: m?.files ?? [] }
+  if (!company) return row
+  const o = tenderOutcome(m?.outcome, r, company)
+  const ourPrice = m?.our_price != null ? Number(m.our_price) : offer?.gross_total != null ? Number(offer.gross_total) : null
+  return { ...row, outcome: o.outcome, outcome_auto: o.auto, our_price: ourPrice, our_price_saved: m?.our_price != null }
+}
+
+function csvResponse(rows: TenderListRow[]) {
+  const d = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pl-PL') : '')
+  const body = toCsv(
+    ['Przedmiot', 'Zamawiający', 'Miasto', 'Województwo', 'Kategoria', 'Źródło', 'Nr ogłoszenia', 'Termin składania', 'Gdzie składaliśmy (platforma)', 'Nasza oferta', 'Nasza cena brutto', 'Wynik', 'Zwycięzca', 'Cena zwycięzcy', 'Różnica do zwycięzcy %', 'Liczba ofert', 'Data wyniku'],
+    rows.map(r => [
+      r.title,
+      r.buyer_name,
+      r.buyer_city,
+      r.buyer_province,
+      r.category ? (CATEGORY_LABEL[r.category] ?? r.category) : '',
+      r.source === 'ted' ? 'TED' : 'BZP',
+      r.source_id,
+      d(r.deadline_at),
+      r.submission_url || r.procedure_url || r.notice_url,
+      r.offer?.number ?? '',
+      r.our_price ?? '',
+      r.outcome ? OUTCOME_LABEL[r.outcome] : '',
+      r.result_winner,
+      r.result_price ?? '',
+      priceDiff(r.our_price, r.result_price) ?? '',
+      r.result_offers ?? '',
+      d(r.result_published_at),
+    ]),
+  )
+  return new NextResponse(body, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="przetargi-archiwum-${new Date().toISOString().slice(0, 10)}.csv"`,
+    },
+  })
+}
+
+async function syncInfo(db: Db) {
   const { data } = await db.from('public_tender_sync').select('source, last_run_at').neq('source', 'manual')
   const times = ((data ?? []) as { last_run_at: string | null }[]).map(r => r.last_run_at).filter(Boolean) as string[]
   return { lastSyncAt: times.sort().pop() ?? null }
