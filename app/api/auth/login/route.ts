@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds } from '@/lib/auth/company-access'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
+import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
 import {
   SESSION_COOKIE,
   signSession,
@@ -140,6 +141,9 @@ export async function POST(request: NextRequest) {
     // 'session' = ciasteczko sesyjne (znika po zamknięciu przeglądarki)
     ...(remember === 'session' ? {} : { maxAge: Math.floor(maxAge / 1000) }),
   })
+
+  // Nowe logowanie nie dziedziczy podglądu superadmina „jako użytkownik” z poprzedniej sesji
+  res.cookies.set(PREVIEW_COOKIE, '', { httpOnly: true, path: '/', maxAge: 0 })
 
   // Zapis daty ostatniego logowania (kolumna opcjonalna, błąd ignorujemy)
   await supabase.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', dbUser.id).then(

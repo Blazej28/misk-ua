@@ -77,7 +77,7 @@ import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
 import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
 import { accountingScope, scopeForPath } from '@/lib/tax-forms'
-import type { ViewArea } from '@/lib/team'
+import { isTeamAdminRole, type ViewArea } from '@/lib/team'
 import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -98,10 +98,20 @@ export function useNavModel() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
   }
   
+  // Moduły i dostęp w wybranej firmie (także podgląd superadmina „jako użytkownik”)
+  const moduleAccess = useCompanyAccess(activeCompany?.id)
+  const preview = moduleAccess?.preview ?? null
+  // Superadmin widzi w każdej firmie wszystko, co Właściciel, także tam, gdzie ma słabszą własną rolę.
+  // W trybie „Podgląd jako” menu liczy się z roli oglądanej osoby.
+  const isSuperAdmin = authUser?.role === 'super_admin'
   // Check if user has accountant role
-  const isAccountant = activeRole === 'accountant' || activeRole === 'accountant_admin' || activeRole === 'super_admin'
+  const isAccountant = preview
+    ? preview.role === 'accountant'
+    : isSuperAdmin || activeRole === 'accountant' || activeRole === 'accountant_admin' || activeRole === 'super_admin'
   // Check if user has admin rights (can manage users and settings)
-  const isAdmin = activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
+  const isAdmin = preview
+    ? isTeamAdminRole(preview.role)
+    : isSuperAdmin || activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
   // Zakres księgowości wg formy prawnej i opodatkowania wybranej firmy (JDG nie widzi planu kont i CIT, sp. z o.o. – KPiR)
   const scope = accountingScope(activeCompany)
@@ -191,7 +201,6 @@ export function useNavModel() {
     },
   ]
   // Moduły dodatkowe wyłączone w wybranej firmie znikają z menu (Ustawienia programu → Moduły)
-  const moduleAccess = useCompanyAccess(activeCompany?.id)
   const moduleVisible = (href: string) => {
     const m = moduleForPath(href)
     if (m === 'site_workers' && !(moduleAccess?.view.site_workers ?? false)) return false

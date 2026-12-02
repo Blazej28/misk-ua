@@ -11,6 +11,8 @@ export interface MyCompanyAccess {
   /** Rola „Pracownik”: widzi tylko „Moje dokumenty”, a w nich tylko to, co sam dodał. */
   ownOnly?: boolean
   view: Record<ViewArea, boolean>
+  /** Superadmin w trybie „Podgląd jako”: osoba, której uprawnienia są teraz pokazywane. */
+  preview?: { userId: string; name: string; role: string | null } | null
   /** Moduły dodatkowe włączone w firmie (brak = starszy serwer, wszystko włączone). */
   modules?: ModuleFlags
 }

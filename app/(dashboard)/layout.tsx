@@ -13,6 +13,7 @@ import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
+import { PreviewAsBar } from '@/components/nimda/preview-as'
 import { BrandColorApplier } from '@/components/brand/brand-color-applier'
 import { usePathname } from 'next/navigation'
 import { MobileBottomNav } from '@/components/nav/mobile-bottom-nav'
@@ -91,6 +92,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           </div>
           <main className="flex-1 overflow-auto p-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-6 dashboard-main">
             <BrandColorApplier />
+            <PreviewAsBar />
             <DemoBanner />
             <ModuleGate>{children}</ModuleGate>
           </main>

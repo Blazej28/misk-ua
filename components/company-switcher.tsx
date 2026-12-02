@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Building2, ChevronDown, Check, Plus, Search, ShieldCheck } from 'lucide-react'
+import { Building2, ChevronDown, Check, Eye, Plus, Search, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -15,9 +15,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useApp } from '@/lib/context'
 import { roleLabels } from '@/lib/mock-data'
+import { useAuth } from '@/lib/auth'
+import { openPreviewAsDialog } from '@/components/nimda/preview-as'
 
 export function CompanySwitcher() {
   const { activeCompany, setActiveCompany, userCompanies, activeRole, viewMode } = useApp()
+  const { currentUser: authUser } = useAuth()
+  const isSuperAdmin = authUser?.role === 'super_admin'
   const [searchQuery, setSearchQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   
@@ -128,13 +132,27 @@ export function CompanySwitcher() {
           </DropdownMenuItem>
         )}
 
+        {/* Superadmin: osoby tej firmy z ich uprawnieniami i podgląd programu „jako” wybrana osoba */}
+        {isSuperAdmin && activeCompany && (
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onClick={() => {
+              setIsOpen(false)
+              openPreviewAsDialog()
+            }}
+          >
+            <Eye className="mr-2 h-4 w-4" />
+            Podgląd jako użytkownik…
+          </DropdownMenuItem>
+        )}
+
         {activeRole && (
           <>
             <DropdownMenuSeparator />
             <div className="px-2 py-1.5 text-xs text-muted-foreground">
               Twoja rola:{' '}
               <span className="font-medium text-foreground">
-                {activeCompany?.superadmin_access ? 'Superadmin (pełny dostęp)' : roleLabels[activeRole]}
+                {activeCompany?.superadmin_access || isSuperAdmin ? 'Superadmin (pełny dostęp)' : roleLabels[activeRole]}
               </span>
             </div>
           </>

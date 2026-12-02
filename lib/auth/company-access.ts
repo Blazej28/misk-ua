@@ -4,6 +4,7 @@ import { getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, isOwnOnlyRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { loadPreviewUser, readPreviewTarget } from '@/lib/auth/preview-as-server'
 
 /**
  * Wspólne sprawdzenie dostępu do firmy dla tras API.
@@ -24,6 +25,8 @@ export interface CompanyAccess {
   permissions: Permission[]
   /** Rola „Pracownik”: trasa pokazuje i zmienia tylko rekordy dodane przez tę osobę. */
   ownOnly: boolean
+  /** Superadmin oglądający firmę „jako” tę osobę (user to wtedy podglądana osoba; tylko odczyt, pilnuje proxy.ts). */
+  previewBy?: SessionUser
 }
 
 const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
@@ -59,6 +62,16 @@ export async function requireCompanyAccess(
   if (!companyId) return { error: jsonError(400, 'Brak firmy') }
 
   const isSuperAdmin = user.role === 'super_admin'
+  // Podgląd „jako użytkownik X” w tej firmie: dalej liczymy dostęp tak, jakby zalogowana była ta osoba
+  const preview = isSuperAdmin ? await readPreviewTarget() : null
+  if (preview && preview.companyId === companyId) {
+    const asUser = await loadPreviewUser(preview.userId)
+    if (asUser) {
+      const g = await memberAccess(asUser, companyId, opts)
+      if (g.error) return g
+      return { access: { ...g.access, previewBy: user } }
+    }
+  }
   if (isSuperAdmin) {
     if (opts.module) {
       const off = await moduleDisabledMessage(companyId, opts.module)
@@ -67,6 +80,15 @@ export async function requireCompanyAccess(
     return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner'), ownOnly: false } }
   }
 
+  return memberAccess(user, companyId, opts)
+}
+
+/** Dostęp członka firmy liczony z jego wiersza w company_users (bez wyjątków dla superadmina). */
+async function memberAccess(
+  user: SessionUser,
+  companyId: string,
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean },
+): Promise<Result<{ access: CompanyAccess }>> {
   const supabase = createServiceRoleClient()
   const { data: rows } = await supabase
     .from('company_users')
@@ -91,7 +113,7 @@ export async function requireCompanyAccess(
     const off = await moduleDisabledMessage(companyId, opts.module)
     if (off) return { error: jsonError(403, off) }
   }
-  return { access: { user, isSuperAdmin, role: m.role, permissions, ownOnly } }
+  return { access: { user, isSuperAdmin: false, role: m.role, permissions, ownOnly } }
 }
 
 /**

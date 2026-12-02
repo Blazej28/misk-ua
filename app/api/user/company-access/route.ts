@@ -23,6 +23,8 @@ export async function GET(request: NextRequest) {
       isSuperAdmin: access.isSuperAdmin,
       permissions: p,
       ownOnly: access.ownOnly,
+      // Superadmin w trybie „Podgląd jako”: czyje uprawnienia są teraz liczone
+      preview: access.previewBy ? { userId: access.user.id, name: access.user.name || access.user.email, role: access.role } : null,
       view: {
         accounting: canView(role, p, 'accounting'),
         invoices: canView(role, p, 'invoices'),
