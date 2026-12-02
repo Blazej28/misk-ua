@@ -1640,6 +1640,8 @@ export interface KsefImportedInvoice {
   email_source?: boolean // tylko w odpowiedzi listy: faktura przyszła mailem na adres firmy
   project_ai?: boolean | null // projekt zaproponowało AI (zdjęcie)
   description_status?: string | null // to_describe = od pracownika, czeka na opis fakturzystki
+  /** Krótki opis, co sprzedał dostawca (kolumna „Opis dostawcy”; liczony w API listy) */
+  supplier_desc?: string | null
   due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)
   paid_amount?: number | null
   category_id?: string | null // kategoria kosztu (invoice_categories)

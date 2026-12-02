@@ -18,7 +18,7 @@ import { toast } from 'sonner'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
-import { INVOICE_COLUMN_LABELS, InvoiceTable, type InvoiceColumnKey } from './invoice-table'
+import { DEFAULT_HIDDEN_COLUMNS, INVOICE_COLUMN_LABELS, InvoiceTable, PURCHASE_ONLY_COLUMNS, type InvoiceColumnKey } from './invoice-table'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -154,13 +154,22 @@ export function InvoiceListView({
   const [submitters, setSubmitters] = useState<{ id: string; name: string }[]>([])
   // Wybór kolumn (zapamiętany w przeglądarce)
   const colsKey = `ksef-list-columns:${fixedSubjectType ?? 'all'}`
-  const [hiddenCols, setHiddenCols] = useState<Set<InvoiceColumnKey>>(new Set(['source', 'addedBy']))
+  // Zapisujemy też listę kolumn, które ktoś już widział w menu: nowo dodane kolumny
+  // (np. „Rodzaj kosztu”, „Opis dostawcy”) zaczynają ukryte także przy starym zapisanym wyborze.
+  const seenKey = `${colsKey}:known`
+  const [hiddenCols, setHiddenCols] = useState<Set<InvoiceColumnKey>>(new Set(DEFAULT_HIDDEN_COLUMNS))
   useEffect(() => {
     try {
       const v = localStorage.getItem(colsKey)
-      if (v) setHiddenCols(new Set(JSON.parse(v) as InvoiceColumnKey[]))
+      if (!v) return
+      const hidden = new Set(JSON.parse(v) as InvoiceColumnKey[])
+      const known = new Set(JSON.parse(localStorage.getItem(seenKey) ?? '["netvat","category","source","addedBy"]') as InvoiceColumnKey[])
+      for (const k of DEFAULT_HIDDEN_COLUMNS) if (!known.has(k)) hidden.add(k)
+      setHiddenCols(hidden)
+      localStorage.setItem(colsKey, JSON.stringify([...hidden]))
+      localStorage.setItem(seenKey, JSON.stringify(Object.keys(INVOICE_COLUMN_LABELS)))
     } catch {}
-  }, [colsKey])
+  }, [colsKey, seenKey])
   const toggleCol = (k: InvoiceColumnKey, on: boolean) =>
     setHiddenCols(prev => {
       const n = new Set(prev)
@@ -168,6 +177,7 @@ export function InvoiceListView({
       else n.add(k)
       try {
         localStorage.setItem(colsKey, JSON.stringify([...n]))
+        localStorage.setItem(seenKey, JSON.stringify(Object.keys(INVOICE_COLUMN_LABELS)))
       } catch {}
       return n
     })
@@ -778,7 +788,7 @@ export function InvoiceListView({
                 <DropdownMenuLabel>Pokaż kolumny</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(Object.keys(INVOICE_COLUMN_LABELS) as InvoiceColumnKey[])
-                  .filter(k => withCategories || (k !== 'category' && k !== 'source' && k !== 'addedBy'))
+                  .filter(k => withCategories || !PURCHASE_ONLY_COLUMNS.includes(k))
                   .map(k => (
                     <DropdownMenuCheckboxItem
                       key={k}

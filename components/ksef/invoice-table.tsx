@@ -29,6 +29,8 @@ import {
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
+import { spreadText } from '@/components/invoicing/cost-spread-ui'
+import { isSpreadMode, resolveSpread } from '@/lib/reports/cost-spread'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { sellerKey, remaining } from '@/lib/invoicing/purchase-due-core'
 import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
@@ -108,12 +110,27 @@ interface InvoiceTableProps {
   submitterNames?: Record<string, string>
 }
 
-export type InvoiceColumnKey = 'netvat' | 'category' | 'source' | 'addedBy'
+export type InvoiceColumnKey = 'netvat' | 'category' | 'costType' | 'supplierDesc' | 'source' | 'addedBy'
 export const INVOICE_COLUMN_LABELS: Record<InvoiceColumnKey, string> = {
   netvat: 'Netto i VAT',
   category: 'Kategoria / projekt',
+  costType: 'Rodzaj kosztu',
+  supplierDesc: 'Opis dostawcy',
   source: 'Źródło',
   addedBy: 'Dodano przez',
+}
+/** Kolumny tylko na liście zakupów (w menu „Kolumny” sprzedaży ich nie ma). */
+export const PURCHASE_ONLY_COLUMNS: InvoiceColumnKey[] = ['category', 'costType', 'supplierDesc', 'source', 'addedBy']
+/** Kolumny domyślnie ukryte (dopóki ktoś ich nie włączy). */
+export const DEFAULT_HIDDEN_COLUMNS: InvoiceColumnKey[] = ['costType', 'supplierDesc', 'source', 'addedBy']
+
+/** „Rodzaj kosztu”: sposób rozłożenia kosztu z faktury, a bez ustawienia – z kategorii. */
+function costTypeText(inv: KsefImportedInvoice, categories?: CategoryRow[]) {
+  const x = inv as { cost_spread?: string | null; spread_months?: number | null }
+  if (inv.cost_split && !isSpreadMode(x.cost_spread)) return 'wg pozycji'
+  const cat = categories?.find(c => c.id === inv.category_id)
+  const r = resolveSpread({ mode: x.cost_spread, months: x.spread_months }, cat ? { mode: cat.cost_spread, months: cat.spread_months, name: cat.name } : null)
+  return spreadText(r.mode, r.months)
 }
 
 /** Źródło faktury zakupowej: KSeF, zdjęcie (WhatsApp / aplikacja) albo e-mail. */
@@ -177,11 +194,13 @@ export function InvoiceTable({
   const showNetVat = !hiddenColumns?.has('netvat')
   const showSource = !!hiddenColumns && !hiddenColumns.has('source')
   const showAddedBy = !!submitterNames && !hiddenColumns?.has('addedBy')
+  const showCostType = fixedSubjectType === 'Subject2' && !!hiddenColumns && !hiddenColumns.has('costType')
+  const showSupplierDesc = fixedSubjectType === 'Subject2' && !!hiddenColumns && !hiddenColumns.has('supplierDesc')
   const showProject = !!projects && !!onProjectChange && !!onProjectCreate
   const showSeller = fixedSubjectType !== 'Subject1'
   const showBuyer = fixedSubjectType !== 'Subject2'
   const showType = !fixedSubjectType
-  const cols = 8 - (showNetVat ? 0 : 2) + (showSource ? 1 : 0) + (showAddedBy ? 1 : 0) + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
+  const cols = 8 - (showNetVat ? 0 : 2) + (showSource ? 1 : 0) + (showAddedBy ? 1 : 0) + (showCostType ? 1 : 0) + (showSupplierDesc ? 1 : 0) + (showCategory ? 1 : 0) + (showSeller ? 1 : 0) + (showBuyer ? 1 : 0) + (showType ? 1 : 0)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const canSplit = showProject && !!onSplit && !!onCreateProject
   // „Zapłać”: faktury zakupu (dane do przelewu; później zlecenie przelewu z banku)
@@ -355,6 +374,15 @@ export function InvoiceTable({
           <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
         </TableCell>
       )}
+      {showSupplierDesc && (
+        <TableCell className="max-w-[16rem] text-sm text-muted-foreground">
+          {invoice.supplier_desc ? (
+            <div className="line-clamp-2 whitespace-normal leading-snug" title={invoice.supplier_desc}>{invoice.supplier_desc}</div>
+          ) : (
+            '—'
+          )}
+        </TableCell>
+      )}
       {showSource && (
         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
           {invoiceSourceLabel(invoice, (invoice as { email_source?: boolean }).email_source)}
@@ -381,6 +409,9 @@ export function InvoiceTable({
           <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {formatCurrency(invoice.net_amount)} zł</div>
         )}
       </TableCell>
+      {showCostType && (
+        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{costTypeText(invoice, categories)}</TableCell>
+      )}
       {showCategory && (
         <TableCell onClick={e => e.stopPropagation()} className="w-[10.5rem] space-y-1.5">
           {split ? (
@@ -586,6 +617,7 @@ export function InvoiceTable({
             <TableHead>Data</TableHead>
             {showSeller && <TableHead>{fixedSubjectType ? 'Sprzedawca' : 'Sprzedawca / NIP'}</TableHead>}
             {showBuyer && <TableHead>{fixedSubjectType ? 'Nabywca' : 'Nabywca / NIP'}</TableHead>}
+            {showSupplierDesc && <TableHead>Opis dostawcy</TableHead>}
             {showSource && <TableHead>Źródło</TableHead>}
             {showAddedBy && <TableHead>Dodano przez</TableHead>}
             {showNetVat && <TableHead className={`text-right ${fixedSubjectType ? 'hidden @min-[76rem]:table-cell' : ''}`}>{fixedSubjectType ? 'Netto' : 'Kwota netto'}</TableHead>}
@@ -598,6 +630,7 @@ export function InvoiceTable({
                 </>
               ) : 'Brutto'}
             </TableHead>
+            {showCostType && <TableHead>Rodzaj kosztu</TableHead>}
             {showCategory && <TableHead>{showProject ? 'Kategoria / projekt' : 'Kategoria'}</TableHead>}
             {showType && <TableHead>Typ</TableHead>}
             <TableHead>{onTogglePaid ? 'Płatność' : 'Status'}</TableHead>

@@ -1,4 +1,5 @@
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
+import { supplierDescription } from '@/lib/ksef/supplier-desc'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -230,7 +231,13 @@ export async function GET(request: NextRequest) {
     ? await supabase.from('documents').select('id').in('id', photoDocIds).eq('source', 'email')
     : { data: [] }
   const emailSet = new Set((emailDocs ?? []).map((d: { id: string }) => d.id))
-  const invoices = rows.map(r => (r.document_id && emailSet.has(r.document_id) ? { ...r, email_source: true } : r))
+  const purchases = subjectType === 'Subject2'
+  const invoices = rows.map(r => {
+    const out: Record<string, unknown> = r.document_id && emailSet.has(r.document_id) ? { ...r, email_source: true } : { ...r }
+    // Kolumna „Opis dostawcy” (lista zakupów): co dostawca sprzedał
+    if (purchases) out.supplier_desc = supplierDescription(r as Parameters<typeof supplierDescription>[0])
+    return out
+  })
 
   return NextResponse.json({
     rejectedCount: rejected.count ?? 0,
