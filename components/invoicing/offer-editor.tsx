@@ -25,6 +25,7 @@ import { useProductDepartments } from './product-departments'
 import { ItemCostingFields, OfferCostingCard, OfferCostingTable, kitOptionsFrom, useCostingSettings, type CostingTotals, type KitOption } from './costing-panel'
 import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
 import { OfferMatchPanel } from './offer-match-panel'
+import { OfferTenderCard } from './tender-files'
 import { PriceItemBuilder, type BuilderResult } from './price-item-builder'
 import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
 
@@ -441,6 +442,8 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           </Button>
         </div>
       </div>
+
+      {offerId && <OfferTenderCard companyId={companyId} offerId={offerId} />}
 
       <Card>
         <CardHeader>

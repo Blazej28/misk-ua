@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
 import { CONSTRUCTION_CATEGORIES, PROVINCES, TENDER_CATEGORIES } from '@/lib/tenders/catalog'
+import type { TenderAttachment } from '@/lib/tenders/attachments'
 import { TENDER_LIST_COLUMNS, deadlineRange, safeSearch, type TenderListRow } from '@/lib/tenders/query'
 
 export const dynamic = 'force-dynamic'
@@ -20,9 +21,10 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const db = createServiceRoleClient()
 
-  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status, offer_id').eq('company_id', companyId!)
-  const markList = (markRows ?? []) as { tender_id: string; status: 'watch' | 'bid' | 'hidden'; offer_id: string | null }[]
+  const { data: markRows } = await db.from('public_tender_marks').select('tender_id, status, offer_id, files').eq('company_id', companyId!)
+  const markList = (markRows ?? []) as { tender_id: string; status: 'watch' | 'bid' | 'hidden'; offer_id: string | null; files: TenderAttachment[] | null }[]
   const marks = new Map(markList.map(m => [m.tender_id, m.status]))
+  const filesOf = new Map(markList.map(m => [m.tender_id, m.files ?? []]))
   const offerOf = new Map(markList.filter(m => m.offer_id).map(m => [m.tender_id, m.offer_id as string]))
   const tab = sp.get('tab') === 'watch' ? 'watch' : sp.get('tab') === 'results' ? 'results' : 'active'
 
@@ -76,7 +78,7 @@ export async function GET(request: NextRequest) {
   }
   const rows = ((data ?? []) as unknown as TenderListRow[]).map(r => {
     const oid = offerOf.get(r.id)
-    return { ...r, mark: marks.get(r.id) ?? null, offer: oid ? (offers.get(oid) ?? null) : null }
+    return { ...r, mark: marks.get(r.id) ?? null, offer: oid ? (offers.get(oid) ?? null) : null, files: filesOf.get(r.id) ?? [] }
   })
   return NextResponse.json({ rows, total: count ?? rows.length, page, pageSize: PAGE, ...(await syncInfo(db)) })
 }

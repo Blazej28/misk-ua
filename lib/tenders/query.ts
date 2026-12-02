@@ -36,6 +36,8 @@ export interface TenderListRow {
   mark?: 'watch' | 'bid' | 'hidden' | null
   /** Szkic oferty firmy przygotowany z tego przetargu. */
   offer?: { id: string; number: string; status: string } | null
+  /** Pliki firmy dodane do przetargu. */
+  files?: { path: string; name: string; mime: string | null; size: number; added_at: string }[]
 }
 
 export const TENDER_LIST_COLUMNS =

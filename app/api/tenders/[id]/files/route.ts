@@ -3,7 +3,10 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { fetchBzp, tedNoticeText } from '@/lib/tenders/sync'
 import { htmlToText } from '@/lib/tenders/parse'
-import { fetchTenderFiles, storeInquiryFile, type FetchedFile } from '@/lib/tenders/files'
+import { fetchTenderFiles, storeInquiryFile, safeFileName, type FetchedFile } from '@/lib/tenders/files'
+import { TENDER_FILES_BUCKET, loadTenderMark } from '@/lib/tenders/attachments'
+import { inquiryMime } from '@/lib/invoicing/offer-ai'
+import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -29,6 +32,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const files: FetchedFile[] = []
   const skipped: { name: string; reason: string }[] = []
+  // Najpierw pliki, które firma dodała do przetargu (SWZ, przedmiar z platformy) – kopie, bo AI usuwa załączniki po odczycie
+  const mark = await loadTenderMark(db, companyId!, id)
+  for (const f of mark?.files ?? []) {
+    if (files.length >= 8) {
+      skipped.push({ name: f.name, reason: 'limit plików naraz – dodaj w oknie, jeśli potrzebny' })
+      continue
+    }
+    const mime = inquiryMime(f.mime, f.name)
+    if (!mime) {
+      skipped.push({ name: f.name, reason: /\.(zip|7z|rar)$/i.test(f.name) ? 'archiwum ZIP – rozpakuj i dodaj pliki ze środka' : 'format, którego AI nie czyta (PDF, .docx, .xlsx)' })
+      continue
+    }
+    const to = `${companyId}/inquiry-uploads/${crypto.randomUUID().slice(0, 8)}-${safeFileName(f.name)}`
+    const { error } = await db.storage.from(TENDER_FILES_BUCKET).copy(f.path, to)
+    if (error) skipped.push({ name: f.name, reason: 'nie udało się skopiować' })
+    else files.push({ path: to, file_name: f.name, mime_type: mime, size: f.size })
+  }
   // Pełna treść ogłoszenia BZP (zakres prac, warunki, kryteria) jako plik tekstowy dla AI
   if (t.source === 'bzp' && t.kind === 'notice') {
     try {
@@ -49,7 +69,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ...(t.notice_pdf_url ? [{ name: `ogloszenie-TED-${t.source_id}.pdf`, url: t.notice_pdf_url as string }] : []),
     ...((t.documents ?? []) as { name: string; url: string }[]).filter(d => d.url !== t.notice_pdf_url),
   ]
-  const fetched = await fetchTenderFiles(db, companyId!, sources, files.reduce((s, f) => s + f.size, 0))
+  const fetched = await fetchTenderFiles(db, companyId!, sources, files.reduce((s, f) => s + f.size, 0), Math.max(0, 10 - files.length))
   files.push(...fetched.files)
   // PDF z serwisu TED bywa niedostępny z serwera (strona zamiast pliku) – wtedy treść ogłoszenia z oficjalnego API TED
   const tedPdfMissing = t.source === 'ted' && !fetched.files.some(f => f.file_name.startsWith('ogloszenie-TED-'))

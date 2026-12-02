@@ -29,6 +29,13 @@ export async function POST(request: NextRequest) {
   }
   const status = body.status
   if (status === null || status === '') {
+    // Przetarg z plikami albo ofertą zostaje w „Obserwuję”, żeby nie zgubić załączników i powiązania z ofertą
+    const { data: cur } = await db.from('public_tender_marks').select('offer_id, files').eq('company_id', companyId!).eq('tender_id', tenderId).maybeSingle()
+    if (cur && (cur.offer_id || (Array.isArray(cur.files) && cur.files.length))) {
+      const { error } = await db.from('public_tender_marks').update({ status: 'watch', updated_at: new Date().toISOString() }).eq('company_id', companyId!).eq('tender_id', tenderId)
+      if (error) return dbError(error.message)
+      return NextResponse.json({ ok: true, status: 'watch', kept: true })
+    }
     const { error } = await db.from('public_tender_marks').delete().eq('company_id', companyId!).eq('tender_id', tenderId)
     if (error) return dbError(error.message)
     return NextResponse.json({ ok: true, status: null })

@@ -76,11 +76,15 @@ export interface TenderFileSource {
 }
 
 /** Pobiera listę plików; zwraca zapisane i pominięte (z powodem). */
-export async function fetchTenderFiles(db: SupabaseClient, companyId: string, sources: TenderFileSource[], usedBytes = 0) {
+export async function fetchTenderFiles(db: SupabaseClient, companyId: string, sources: TenderFileSource[], usedBytes = 0, maxFiles = 10) {
   const files: FetchedFile[] = []
   const skipped: { name: string; reason: string }[] = []
   let total = usedBytes
   for (const s of sources.slice(0, 8)) {
+    if (files.length >= maxFiles) {
+      skipped.push({ name: s.name, reason: 'limit 10 plików naraz' })
+      continue
+    }
     if (/\.(zip|7z|rar)(\?|$)/i.test(s.url)) {
       skipped.push({ name: s.name, reason: 'archiwum ZIP – rozpakuj i dodaj pliki ręcznie' })
       continue

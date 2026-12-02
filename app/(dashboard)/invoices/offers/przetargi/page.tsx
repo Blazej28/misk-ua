@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { OfferInquiryButton, type UploadedInquiryFile } from '@/components/invoicing/offer-inquiry-dialog'
+import { TenderFiles, type TenderFile } from '@/components/invoicing/tender-files'
 import { formatMoney } from '@/lib/invoicing/calc'
 import { CATEGORY_LABEL, ORDER_TYPE_LABEL, PROVINCES, SOURCE_LABEL, TENDER_CATEGORIES, worksKind } from '@/lib/tenders/catalog'
 import type { TenderListRow, TenderTab } from '@/lib/tenders/query'
@@ -144,20 +145,30 @@ export default function TendersPage() {
   const mark = async (row: TenderListRow, status: 'watch' | 'bid' | 'hidden' | null) => {
     if (!companyId) return
     try {
-      await api('/api/tenders/marks', { method: 'POST', body: JSON.stringify({ company_id: companyId, tender_id: row.id, status }) })
+      const res = await api<{ status: 'watch' | 'bid' | 'hidden' | null; kept?: boolean }>('/api/tenders/marks', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, tender_id: row.id, status }),
+      })
+      const next = res.status ?? null
       setData(prev =>
         prev
           ? {
               ...prev,
-              rows: prev.rows.filter(r => !(status === 'hidden' && r.id === row.id && tab === 'active')).map(r => (r.id === row.id ? { ...r, mark: status } : r)),
+              rows: prev.rows.filter(r => !(next === 'hidden' && r.id === row.id && tab === 'active')).map(r => (r.id === row.id ? { ...r, mark: next } : r)),
             }
           : prev,
       )
-      if (status === 'hidden') toast.success('Przetarg ukryty na liście firmy')
+      if (next === 'hidden') toast.success('Przetarg ukryty na liście firmy')
+      if (res.kept) toast.info('Przetarg ma dodane pliki albo ofertę, więc zostaje w obserwowanych')
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+
+  const setFiles = (row: TenderListRow, files: TenderFile[]) =>
+    setData(prev =>
+      prev ? { ...prev, rows: prev.rows.map(r => (r.id === row.id ? { ...r, files, mark: r.mark === 'bid' || r.mark === 'watch' ? r.mark : 'watch' } : r)) } : prev,
+    )
 
   // Szkic oferty z przetargu: przypięcie do przetargu i „Obserwuj” (przed przejściem do szkicu)
   const linkOffer = (row: TenderListRow, offerId: string) => {
@@ -292,7 +303,7 @@ export default function TendersPage() {
       ) : (
         <div className="space-y-3">
           {rows.map(r => (
-            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} onOffer={linkOffer} />
+            <TenderCard key={r.id} r={r} companyId={companyId} onMark={mark} onOffer={linkOffer} onFiles={setFiles} />
           ))}
         </div>
       )}
@@ -319,11 +330,13 @@ function TenderCard({
   companyId,
   onMark,
   onOffer,
+  onFiles,
 }: {
   r: TenderListRow
   companyId: string
   onMark: (r: TenderListRow, s: 'watch' | 'bid' | 'hidden' | null) => void
   onOffer: (r: TenderListRow, offerId: string) => void
+  onFiles: (r: TenderListRow, files: TenderFile[]) => void
 }) {
   const [open, setOpen] = useState(false)
   const kind = worksKind(r.cpv_main)
@@ -491,6 +504,8 @@ function TenderCard({
             )}
           </div>
         </div>
+
+        <TenderFiles companyId={companyId} tenderId={r.id} files={r.files ?? []} onChange={files => onFiles(r, files)} />
       </CardContent>
     </Card>
   )
