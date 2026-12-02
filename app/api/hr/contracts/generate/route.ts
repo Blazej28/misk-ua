@@ -55,6 +55,8 @@ const schema = z.object({
   kind: z.enum(['civil_law', 'employment_contract']).default('civil_law'),
   /** Treść umowy z polami {{…}} (szablon po ewentualnej edycji). */
   text: z.string().trim().min(1).max(MAX_TEMPLATE_LENGTH),
+  /** true = treść już z wstawionymi danymi (i oświadczeniem ZUS) – tak jak w podglądzie w oknie. */
+  filled: z.boolean().default(false),
   number: z.string().trim().min(1).max(60),
   contract_date: date,
   place: z.string().trim().min(1).max(100),
@@ -164,7 +166,7 @@ export async function POST(request: NextRequest) {
     salary: b.salary || null,
   }
   const label = TEMPLATE_KIND_LABELS[b.kind]
-  const text = fillTemplate(withStatement(b.text, b.kind, b.statement), contractValues(data), isFemale(data.worker.pesel))
+  const text = fillTemplate(b.filled ? b.text : withStatement(b.text, b.kind, b.statement), contractValues(data), isFemale(data.worker.pesel))
   const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts())
   const fileName = `${safe(label.replace(/ /g, '_'))}_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
 

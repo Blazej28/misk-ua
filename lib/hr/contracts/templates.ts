@@ -94,7 +94,8 @@ const pln = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2,
 /** 2026-12-01 → 01.12.2026 */
 export const plDate = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : iso ?? '')
 
-const BLANK = '……………………'
+/** Miejsce na brakującą daną (do wpisania ręcznie); w podglądzie podświetlone. */
+export const BLANK = '……………………'
 
 /** Opis pól do wstawienia w treść (legenda w edytorze). */
 export const TEMPLATE_FIELDS: { key: string; label: string; kinds?: TemplateKind[] }[] = [
@@ -153,14 +154,14 @@ export function contractValues(d: ContractData): Record<string, string> {
         ? 'przelewem na rachunek bankowy wskazany przez Zleceniobiorcę'
         : 'gotówką do rąk Zleceniobiorcy lub osoby przez niego upoważnionej'
   return {
-    'numer umowy': d.number,
+    'numer umowy': d.number || BLANK,
     'data zawarcia': plDate(d.contract_date),
-    miejscowość: d.place,
-    firma: d.company.name,
+    miejscowość: d.place || BLANK,
+    firma: d.company.name || BLANK,
     'adres firmy': d.company.address || BLANK,
     'nip firmy': d.company.nip ? `NIP ${d.company.nip}` : 'NIP ' + BLANK,
     reprezentant: d.company.representative || BLANK,
-    pracownik: who,
+    pracownik: who || BLANK,
     'adres pracownika': d.worker.address || BLANK,
     pesel: d.worker.pesel || BLANK,
     od: start,
@@ -495,4 +496,13 @@ export function statementEffect(s: ZusStatement): string | null {
   if (s.other_employment === 'no' && s.other_civil === 'no' && s.business === 'no' && s.student === 'no')
     return 'Brak innych tytułów: obowiązkowe emerytalne, rentowe, wypadkowe i zdrowotna; chorobowe tylko na wniosek.'
   return null
+}
+
+/**
+ * Pola, których dane są puste (w umowie zostanie miejsce „……” do wpisania ręcznie) – tylko te użyte w treści.
+ * Zwraca opisy pól, np. „PESEL osoby”.
+ */
+export function missingFields(body: string, values: Record<string, string>) {
+  const used = new Set([...body.matchAll(/\{\{\s*([^{}]{1,60}?)\s*\}\}/g)].map(m => norm(m[1])))
+  return TEMPLATE_FIELDS.filter(f => used.has(norm(f.key)) && (values[norm(f.key)] ?? '').includes(BLANK)).map(f => f.label)
 }

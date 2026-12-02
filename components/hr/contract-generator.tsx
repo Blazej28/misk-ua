@@ -22,6 +22,10 @@ import {
   TEMPLATE_FIELDS,
   TEMPLATE_KIND_LABELS,
   contractValues,
+  fillTemplate,
+  missingFields,
+  parseContract,
+  withStatement,
   isFemale,
   trialTooLong,
   unknownFields,
@@ -108,6 +112,10 @@ export function ContractGenerator({
   const [busy, setBusy] = useState<'preview' | 'save' | 'template' | null>(null)
   const [saveAs, setSaveAs] = useState<string | null>(null)
   const [showFields, setShowFields] = useState(false)
+  /** contract = umowa z danymi (podgląd), edit = ręczna zmiana gotowej treści, template = szablon z polami {{…}} */
+  const [mode, setMode] = useState<'contract' | 'edit' | 'template'>('contract')
+  /** Ręcznie zmieniona gotowa treść umowy; null = treść liczona na bieżąco z szablonu i danych. */
+  const [filledEdit, setFilledEdit] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const [statement, setStatement] = useState<ZusStatement>(() => initialStatement(workers.find(x => x.id === workerId)))
   // inna osoba → oświadczenie od nowa, wstępnie z jej kartoteki
@@ -124,6 +132,7 @@ export function ContractGenerator({
     if (!t) return
     setTemplateId(t.id)
     setText(t.body)
+    setFilledEdit(null)
   }
 
   useEffect(() => {
@@ -166,14 +175,13 @@ export function ContractGenerator({
   const end = employment && form.employment_kind === 'indefinite' ? '' : form.end
 
   const values = useMemo(() => {
-    if (!w) return null
     return contractValues({
       kind,
       number: form.number,
       contract_date: form.contract_date,
       place: form.place,
       company: { name: hints?.company?.name ?? '', address: hints?.company?.address ?? '', nip: hints?.company?.nip ?? null, representative: form.representative },
-      worker: { first_name: w.first_name, last_name: w.last_name, address: w.address, pesel: w.pesel },
+      worker: { first_name: w?.first_name ?? '', last_name: w?.last_name ?? '', address: w?.address ?? null, pesel: w?.pesel ?? null },
       start: form.start,
       end: end || null,
       payment: form.payment,
@@ -188,6 +196,13 @@ export function ContractGenerator({
     })
   }, [w, kind, form, end, hints])
 
+  const female = isFemale(w?.pesel)
+  // gotowa umowa: szablon + oświadczenie ZUS (przy zleceniu) z wstawionymi danymi – to samo trafia do PDF
+  const fullTemplate = useMemo(() => withStatement(text, kind, kind === 'civil_law' ? statement : null), [text, kind, statement])
+  const filledAuto = useMemo(() => fillTemplate(fullTemplate, values, female), [fullTemplate, values, female])
+  const finalText = filledEdit ?? filledAuto
+  const missingData = useMemo(() => missingFields(fullTemplate, values), [fullTemplate, values])
+
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   const insert = (key: string) => {
@@ -197,6 +212,7 @@ export function ContractGenerator({
     const s = el.selectionStart ?? text.length
     const e = el.selectionEnd ?? s
     setText(text.slice(0, s) + tag + text.slice(e))
+    setFilledEdit(null)
     requestAnimationFrame(() => {
       el.focus()
       el.setSelectionRange(s + tag.length, s + tag.length)
@@ -209,7 +225,8 @@ export function ContractGenerator({
       worker_id: id,
       action,
       kind,
-      text,
+      text: finalText,
+      filled: true,
       number: form.number,
       contract_date: form.contract_date,
       place: form.place,
@@ -232,7 +249,7 @@ export function ContractGenerator({
     if (!w) return 'Wybierz osobę'
     if (!form.number.trim()) return 'Wpisz numer umowy'
     if (!form.place.trim()) return 'Wpisz miejscowość'
-    if (!text.trim()) return 'Treść umowy jest pusta'
+    if (!finalText.trim()) return 'Treść umowy jest pusta'
     if (end && end < form.start) return 'Koniec umowy jest przed jej początkiem'
     if (employment) {
       if (form.employment_kind !== 'indefinite' && !form.end) return 'Wpisz, do kiedy obowiązuje umowa'
@@ -329,7 +346,6 @@ export function ContractGenerator({
   }
 
   const fields = TEMPLATE_FIELDS.filter(f => !f.kinds || f.kinds.includes(kind))
-  const female = isFemale(w?.pesel)
 
   return (
     <Dialog open onOpenChange={o => !o && !busy && onClose()}>
@@ -337,7 +353,7 @@ export function ContractGenerator({
         <DialogHeader>
           <DialogTitle>Wygeneruj umowę z szablonu</DialogTitle>
           <DialogDescription>
-            Wybierz rodzaj umowy i szablon. Dane firmy i osoby program wstawia z kartoteki w pola {'{{…}}'}, a treść możesz zmienić przed wydrukiem. Pod umową jest klauzula RODO z osobnym miejscem na podpis, a przy umowie zlecenia także oświadczenie zleceniobiorcy do celów ZUS. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
+            Wybierz rodzaj umowy i szablon. Umowa od razu ma wstawione dane firmy, osoby i umowy (brakujące są podświetlone), a jej treść możesz zmienić przed wydrukiem. Pod umową jest klauzula RODO z osobnym miejscem na podpis, a przy umowie zlecenia także oświadczenie zleceniobiorcy do celów ZUS. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
           </DialogDescription>
         </DialogHeader>
         {!hints ? (
@@ -531,12 +547,73 @@ export function ContractGenerator({
 
             <div className="space-y-2 rounded-lg border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="contract-text" className="text-base">
-                  Treść umowy {edited && <span className="ml-1 text-xs font-normal text-amber-700 dark:text-amber-400">(zmieniona)</span>}
-                </Label>
-                <div className="flex flex-wrap gap-1">
+                <Label className="text-base">Treść umowy</Label>
+                <div className="flex flex-wrap gap-1 rounded-md bg-muted p-0.5" role="tablist" aria-label="Widok treści umowy">
+                  {(
+                    [
+                      ['contract', 'Umowa z danymi'],
+                      ['edit', 'Zmień treść tej umowy'],
+                      ['template', 'Szablon (pola {{…}})'],
+                    ] as const
+                  ).map(([m, l]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === m}
+                      onClick={() => setMode(m)}
+                      className={`rounded px-2.5 py-1 text-xs font-medium ${mode === m ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {missingData.length > 0 && (
+                <p className="flex items-start gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Brakuje danych: <b>{missingData.join(', ')}</b>. W umowie zostanie podświetlone miejsce „……” do wpisania ręcznie. Uzupełnij pola powyżej albo{' '}
+                    {w ? (
+                      <Link className="underline" href={`/hr/attendance?tab=workers&edit=${id}`}>
+                        kartotekę osoby
+                      </Link>
+                    ) : (
+                      'wybierz osobę'
+                    )}
+                    .
+                  </span>
+                </p>
+              )}
+              {filledEdit !== null && (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Treść tej umowy zmieniona ręcznie – zmiany w polach powyżej już się do niej nie wstawiają.
+                  <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setFilledEdit(null)}>
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" /> Wstaw dane od nowa
+                  </Button>
+                </p>
+              )}
+              {mode === 'contract' && <ContractPreview text={finalText} />}
+              {mode === 'edit' && (
+                <>
+                  <Textarea
+                    aria-label="Treść tej umowy"
+                    rows={18}
+                    className="font-mono text-xs leading-relaxed"
+                    value={finalText}
+                    onChange={e => setFilledEdit(e.target.value)}
+                    spellCheck
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Zmiana dotyczy tylko tej umowy. Miejsca „……” to brakujące dane. Żeby zmienić wzór na kolejne umowy, przejdź do „Szablon (pola {'{{…}}'})”.
+                  </p>
+                </>
+              )}
+              {mode === 'template' && (
+                <>
+              <div className="flex flex-wrap items-center justify-end gap-1">
                   {edited && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => current && setText(current.body)} disabled={!!busy}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => current && pickTemplate(current)} disabled={!!busy}>
                       <RotateCcw className="mr-1 h-4 w-4" /> Przywróć treść szablonu
                     </Button>
                   )}
@@ -553,7 +630,6 @@ export function ContractGenerator({
                       <Trash2 className="mr-1 h-4 w-4" /> Usuń szablon
                     </Button>
                   )}
-                </div>
               </div>
               {saveAs !== null && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -577,7 +653,10 @@ export function ContractGenerator({
                 rows={16}
                 className="font-mono text-xs leading-relaxed"
                 value={text}
-                onChange={e => setText(e.target.value)}
+                onChange={e => {
+                  setText(e.target.value)
+                  setFilledEdit(null)
+                }}
                 spellCheck
               />
               {unknown.length > 0 && (
@@ -602,7 +681,7 @@ export function ContractGenerator({
                       >
                         <code className="shrink-0 text-primary">{`{{${f.key}}}`}</code>
                         <span className="truncate text-muted-foreground">
-                          {f.key === 'Panem/Panią' ? (w ? (female ? 'Panią' : 'Panem') : f.label) : (values?.[f.key.toLowerCase()] ?? f.label)}
+                          {f.key === 'Panem/Panią' ? (w ? (female ? 'Panią' : 'Panem') : f.label) : (values[f.key.toLowerCase()] ?? f.label)}
                         </span>
                       </button>
                     ))}
@@ -614,6 +693,8 @@ export function ContractGenerator({
                     <li>„[NOWA STRONA]” – reszta od nowej strony. Forma zależna od płci: np. {'{{zamieszkałym/zamieszkałą}}'}.</li>
                   </ul>
                 </div>
+              )}
+                </>
               )}
             </div>
           </div>
@@ -631,5 +712,61 @@ export function ContractGenerator({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** „ala …… kot” → brakujące dane podświetlone na żółto. */
+function Marked({ t }: { t: string }) {
+  const parts = t.split(/(…{3,})/)
+  return (
+    <>
+      {parts.map((p, i) =>
+        /^…{3,}$/.test(p) ? (
+          <mark key={i} title="Brak danych – do wpisania ręcznie" className="rounded bg-amber-200 px-0.5 text-amber-900 dark:bg-amber-700/60 dark:text-amber-50">
+            {p}
+          </mark>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  )
+}
+
+/** Podgląd gotowej umowy w oknie (jak w PDF): tytuły, paragrafy, punkty, podpisy, brakujące dane podświetlone. */
+function ContractPreview({ text }: { text: string }) {
+  const blocks = useMemo(() => parseContract(text), [text])
+  const segs = (ss: { t: string; b?: boolean }[]) => ss.map((x, i) => (x.b ? <b key={i}><Marked t={x.t} /></b> : <Marked key={i} t={x.t} />))
+  return (
+    <div className="max-h-[28rem] overflow-y-auto rounded-md border bg-white p-4 text-[13px] leading-relaxed text-neutral-900 dark:bg-neutral-50" aria-label="Podgląd umowy z danymi">
+      {blocks.map((b, i) => {
+        switch (b.kind) {
+          case 'title':
+            return <p key={i} className="text-center text-base font-bold">{<Marked t={b.text} />}</p>
+          case 'heading':
+            return <p key={i} className="mt-2 text-center font-bold">{<Marked t={b.text} />}</p>
+          case 'gap':
+            return <div key={i} className="h-2" />
+          case 'page':
+            return <div key={i} className="my-4 border-t-2 border-dashed border-neutral-300 pt-1 text-center text-[10px] uppercase tracking-wide text-neutral-400">nowa strona</div>
+          case 'para':
+            return <p key={i} className={b.small ? 'text-[11px]' : ''}>{segs(b.segs)}</p>
+          case 'item':
+            return (
+              <p key={i} className={`flex gap-1.5 pl-2 ${b.small ? 'text-[11px]' : ''}`}>
+                <span className="shrink-0">{b.label}</span>
+                <span>{segs(b.segs)}</span>
+              </p>
+            )
+          case 'signatures':
+            return (
+              <div key={i} className="mt-8 mb-2 flex justify-between gap-6 text-[10px] text-neutral-500">
+                <div className="w-48 border-t border-neutral-700 pt-1 text-center">{b.left}</div>
+                {b.right !== undefined && <div className="w-48 border-t border-neutral-700 pt-1 text-center">{b.right}</div>}
+              </div>
+            )
+        }
+      })}
+    </div>
   )
 }

@@ -174,6 +174,15 @@ describe('generator umów z szablonów', async () => {
     expect(T.trialTooLong('2026-12-01', '2027-03-01')).toBe(true)
   })
 
+  it('brakujące dane: pola użyte w treści i puste są zgłaszane, w umowie zostaje miejsce „……”', () => {
+    const v = T.contractValues({ ...data, worker: { ...data.worker, pesel: null, address: null } } as never)
+    const body = T.builtinTemplate('civil_law').body
+    expect(T.missingFields(body, v)).toEqual(['Adres osoby', 'PESEL osoby'])
+    expect(T.fillTemplate(body, v, false)).toContain(`PESEL: ${T.BLANK}`)
+    expect(T.missingFields('{{pracownik}}', T.contractValues({ ...data, worker: { first_name: '', last_name: '', address: null, pesel: null } } as never))).toEqual(['Imię i nazwisko osoby'])
+    expect(T.missingFields(body, T.contractValues(data as never))).toEqual([])
+  })
+
   it('własna treść: nieznane pola zostają i są zgłaszane, znaczniki zamieniają się na bloki', () => {
     expect(T.unknownFields('Ala {{pracownik}} {{psel}} {{zrobił/zrobiła}}')).toEqual(['psel'])
     const text = T.fillTemplate('# Tytuł\n## § 1\n1. Punkt **{{pracownik}}**\n> drobny\n[NOWA STRONA]\n[PODPISY: A | B]', T.contractValues(data as never), true)
