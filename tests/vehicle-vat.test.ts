@@ -39,3 +39,13 @@ describe('wybór kategorii przy księgowaniu', () => {
     expect(resolveVehicleCategory('other_expenses', null)).toEqual({ category: 'other_expenses', vehicle_id: null })
   })
 })
+
+import { vehicleVatSummary } from '@/lib/vehicles/vat'
+describe('sposób rozliczenia auta w karcie', () => {
+  it('opis wg rodzaju auta', () => {
+    expect(vehicleVatSummary({ vat_class: 'truck' })).toMatch(/100% VAT/)
+    expect(vehicleVatSummary({ vat_class: 'passenger', vat26_date: '2026-03-01' })).toMatch(/VAT-26 \(od 01.03.2026\)/)
+    expect(vehicleVatSummary({})).toMatch(/50% VAT/)
+    expect(vehicleVatSummary({ usage_kind: 'private' })).toMatch(/prywatne/)
+  })
+})

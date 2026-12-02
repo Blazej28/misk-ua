@@ -12,8 +12,11 @@ export function periodLabel(year: number, from: number, to: number): string {
   return `${MONTHS[from - 1]}-${MONTHS[to - 1]} ${yy}`
 }
 
-export function bookPrintName(kind: 'ewidencja' | 'kpir', companyName: string, year: number, from: number, to: number): string {
+const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** contractor: wydruk przychodów jednego kontrahenta („… kontrahent ABC sp. z o.o. …”) albo 'all' – zestawienie wg kontrahentów */
+export function bookPrintName(kind: 'ewidencja' | 'kpir', companyName: string, year: number, from: number, to: number, contractor?: string | 'all'): string {
   const title = kind === 'ewidencja' ? 'Ewidencja przychodów' : 'KPiR'
-  const firm = companyName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return `${title} ${firm} ${periodLabel(year, from, to)}`.replace(/\s+/g, ' ').trim()
+  const who = contractor === 'all' ? 'wg kontrahentów' : contractor ? `kontrahent ${clean(contractor)}` : ''
+  return `${title} ${clean(companyName)} ${who} ${periodLabel(year, from, to)}`.replace(/\s+/g, ' ').trim()
 }

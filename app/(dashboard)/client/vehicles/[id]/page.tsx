@@ -16,6 +16,7 @@ import { VehicleFormDialog } from '@/components/vehicles/vehicle-form-dialog'
 import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { VehicleEventDialog } from '@/components/vehicles/event-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
+import { vehicleVatSummary } from '@/lib/vehicles/vat'
 import { MileageTab } from '@/components/vehicles/mileage-tab'
 import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
 import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
@@ -160,6 +161,11 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
             <span>{[v.make, v.model].filter(Boolean).join(' ')}</span>
             {v.archived_at && <Badge variant="secondary">Archiwum</Badge>}
           </h1>
+          <p className="text-sm">
+            <Badge variant="outline" className="border-sky-400 text-sky-700 dark:text-sky-300" title="Tak program księguje paliwo i koszty tego auta (zmiana: Edytuj → Rodzaj auta do VAT)">
+              Rozliczenie: {vehicleVatSummary(v)}
+            </Badge>
+          </p>
           <p className="text-sm text-muted-foreground">
             {[FUEL_LABEL[v.fuel_type], v.production_year, v.vin ? `VIN ${v.vin}` : null, v.driver_name ? `kierowca: ${v.driver_name}` : null].filter(Boolean).join(' · ')}
           </p>

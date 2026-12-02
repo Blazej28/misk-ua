@@ -20,6 +20,14 @@ export function vehicleCostCategory(v: Pick<VatVehicle, 'vat_class' | 'vat26_dat
   return v.vat_class === 'truck' || !!v.vat26_date ? 'car_business' : 'car_mixed'
 }
 
+/** Sposób rozliczenia auta w karcie auta (Pojazdy): to samo, co program stosuje przy księgowaniu paliwa i kosztów auta. */
+export function vehicleVatSummary(v: Pick<VatVehicle, 'vat_class' | 'vat26_date'> & { usage_kind?: string | null }): string {
+  if (v.usage_kind === 'private') return 'Auto prywatne – koszty bez odliczenia z firmy'
+  if (v.vat_class === 'truck') return 'Ciężarowe – 100% VAT, 100% koszt'
+  if (v.vat26_date) return `Osobowe z VAT-26 (od ${v.vat26_date.split('-').reverse().join('.')}) – 100% VAT, kilometrówka`
+  return 'Osobowe, użytek mieszany – 50% VAT, 75% koszt'
+}
+
 const FUEL_IN_TEXT = /paliw|olej nap|diesel|benzyn|\bON\b|\bPB ?9[58]\b|\bLPG\b|adblue/i
 
 export type VehicleSuggestion = {

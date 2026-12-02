@@ -19,6 +19,7 @@ import type { KpirRow, KpirMonthSum, PitSettingsRow, KpirSource } from '@/lib/kp
 import type { PitYearView } from '@/lib/kpir/settlement'
 import { InfoTip } from '@/components/personal/info-tip'
 import { bookPrintName, periodLabel } from '@/lib/kpir/print-name'
+import { contractorKey, groupRevenueByContractor, type ContractorRevenue } from '@/lib/kpir/by-contractor'
 
 interface BookData {
   year: number
@@ -65,7 +66,9 @@ export default function BooksPage() {
   const [fromM, setFromM] = useState(1)
   const [toM, setToM] = useState(12)
   // Widok: same sumy miesięcy albo wszystkie zapisy (null = domyślny: ryczałt – sumy, KPiR – zapisy)
-  const [viewPick, setViewPick] = useState<'sums' | 'rows' | null>(null)
+  const [viewPick, setViewPick] = useState<'sums' | 'rows' | 'contractors' | null>(null)
+  // Wybrany kontrahent (klucz z by-contractor); '' = wszyscy
+  const [contractor, setContractor] = useState('')
   const [data, setData] = useState<BookData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,11 +113,16 @@ export default function BooksPage() {
       const m = Number(x.date.slice(5, 7))
       return m >= fromM && m <= toM
     })
+    if (contractor) r = r.filter(x => contractorKey(x) === contractor)
     return r
-  }, [data, showExcluded, ryczalt, fromM, toM])
+  }, [data, showExcluded, ryczalt, fromM, toM, contractor])
+  const byContractor = useMemo(() => groupRevenueByContractor(data?.rows ?? [], fromM, toM), [data, fromM, toM])
+  const contractorName = byContractor.find(c => c.key === contractor)?.name
   const view = viewPick ?? (ryczalt ? 'sums' : 'rows')
   const periodMonths = useMemo(() => (data?.months ?? []).filter(m => m.month >= fromM && m.month <= toM), [data, fromM, toM])
-  const printName = data ? bookPrintName(ryczalt ? 'ewidencja' : 'kpir', data.company.name, year, fromM, toM) : ''
+  const printName = data
+    ? bookPrintName(ryczalt ? 'ewidencja' : 'kpir', data.company.name, year, fromM, toM, contractorName ?? (view === 'contractors' ? 'all' : undefined))
+    : ''
   // „Drukuj / PDF”: przeglądarka bierze tytuł strony jako nazwę pliku PDF
   const printBook = () => {
     const old = document.title
@@ -260,17 +268,39 @@ export default function BooksPage() {
                 <div className="flex rounded-md border p-0.5 text-xs">
                   <button type="button" onClick={() => setViewPick('sums')} className={`rounded px-2.5 py-1 font-medium ${view === 'sums' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Sumy miesięcy</button>
                   <button type="button" onClick={() => setViewPick('rows')} className={`rounded px-2.5 py-1 font-medium ${view === 'rows' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Wszystkie zapisy</button>
+                  <button type="button" onClick={() => setViewPick('contractors')} className={`rounded px-2.5 py-1 font-medium ${view === 'contractors' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Wg kontrahenta</button>
                 </div>
+                <select
+                  aria-label="Kontrahent"
+                  className={selectCls + ' h-8 w-56 text-xs'}
+                  value={contractor}
+                  onChange={e => { setContractor(e.target.value); if (e.target.value && view === 'sums') setViewPick('contractors') }}
+                >
+                  <option value="">Wszyscy kontrahenci</option>
+                  {byContractor.map(c => <option key={c.key} value={c.key}>{c.name}{c.nip ? ` (${c.nip})` : ''}</option>)}
+                </select>
                 <Button size="sm" variant="outline" onClick={() => download('jpk')}><FileCode2 className="mr-2 h-4 w-4" /> {ryczalt ? 'JPK_EWP' : 'JPK_PKPIR'}</Button>
                 <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
                   <Switch checked={showExcluded} onCheckedChange={setShowExcluded} /> Pokaż wyłączone
                 </label>
               </div>
               <div className="hidden print:block">
-                <h2 className="text-lg font-semibold">{ryczalt ? 'Ewidencja przychodów' : 'Podatkowa księga przychodów i rozchodów'} – {periodLabel(year, fromM, toM)}</h2>
+                <h2 className="text-lg font-semibold">
+                  {ryczalt ? 'Ewidencja przychodów' : 'Podatkowa księga przychodów i rozchodów'}
+                  {contractorName ? ` – kontrahent ${contractorName}` : view === 'contractors' ? ' – przychody wg kontrahentów' : ''} – {periodLabel(year, fromM, toM)}
+                </h2>
                 <p className="text-sm">{data.company.name}, NIP {data.company.nip}</p>
               </div>
               {view === 'sums' && <MonthSums ryczalt={ryczalt} months={periodMonths} label={periodLabel(year, fromM, toM)} />}
+              {view === 'contractors' && (
+                <ContractorSums
+                  groups={contractor ? byContractor.filter(c => c.key === contractor) : byContractor}
+                  from={fromM}
+                  to={toM}
+                  label={periodLabel(year, fromM, toM)}
+                  onPick={k => { setContractor(k); setViewPick('rows') }}
+                />
+              )}
               {view === 'rows' && (<Card>
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
@@ -768,6 +798,60 @@ function MonthSums({ ryczalt, months, label }: { ryczalt: boolean; months: KpirM
               )}
             </TableRow>
           </TableFooter>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Przychód (kol. 7+8) wg kontrahenta, z rozbiciem na miesiące okresu. Klik w nazwę → zapisy tego kontrahenta. */
+function ContractorSums({ groups, from, to, label, onPick }: { groups: ContractorRevenue[]; from: number; to: number; label: string; onPick: (key: string) => void }) {
+  const months = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  const showMonths = months.length > 1
+  const total = groups.reduce((t, g) => t + g.total, 0)
+  if (!groups.length) {
+    return <Card><CardContent className="p-6 text-sm text-muted-foreground">Brak przychodów w okresie {label}.</CardContent></Card>
+  }
+  return (
+    <Card>
+      <CardContent className="overflow-x-auto p-0">
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Kontrahent</TableHead>
+              <TableHead className="text-right">Faktur</TableHead>
+              {showMonths && months.map(m => <TableHead key={m} className="text-right">{MONTHS[m - 1].slice(0, 3)}</TableHead>)}
+              <TableHead className="text-right">Razem</TableHead>
+              <TableHead className="text-right">Udział</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {groups.map(g => (
+              <TableRow key={g.key}>
+                <TableCell>
+                  <button type="button" className="text-left font-medium text-primary hover:underline print:text-foreground" onClick={() => onPick(g.key)} title="Pokaż zapisy tego kontrahenta">
+                    {g.name}
+                  </button>
+                  {g.nip && <div className="text-[11px] text-muted-foreground">NIP {g.nip}</div>}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{g.count}</TableCell>
+                {showMonths && months.map(m => <TableCell key={m} className="text-right tabular-nums">{pln(g.months[m])}</TableCell>)}
+                <TableCell className="text-right font-medium tabular-nums">{pln(g.total)}</TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">{total ? `${((g.total / total) * 100).toFixed(1).replace('.', ',')}%` : ''}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+          {groups.length > 1 && (
+            <TableFooter>
+              <TableRow className="font-semibold">
+                <TableCell>Razem {label}</TableCell>
+                <TableCell className="text-right tabular-nums">{groups.reduce((t, g) => t + g.count, 0)}</TableCell>
+                {showMonths && months.map(m => <TableCell key={m} className="text-right tabular-nums">{pln(groups.reduce((t, g) => t + (g.months[m] ?? 0), 0))}</TableCell>)}
+                <TableCell className="text-right tabular-nums">{pln(total)}</TableCell>
+                <TableCell />
+              </TableRow>
+            </TableFooter>
+          )}
         </Table>
       </CardContent>
     </Card>
