@@ -1,6 +1,6 @@
-import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_GRANT_WHO, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { createKsefClient, ksefCredentials } from '@/lib/ksef/ksef-client'
 
 /**
  * Sprawdzenie połączenia z KSeF naszym certyfikatem (pełne logowanie XAdES) i zapis wyniku
@@ -23,10 +23,10 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
   }
 
   // Check env vars
-  if (!process.env.KSEF_CERT_PEM || !process.env.KSEF_CERT_KEY) {
+  if (!ksefCredentials().length) {
     return { body: {
       success: false,
-      message: 'Brak certyfikatu — skonfiguruj KSEF_CERT_PEM i KSEF_CERT_KEY',
+      message: 'Brak certyfikatu — skonfiguruj KSEF_ENTITY_CERT_PEM/KEY albo KSEF_CERT_PEM/KEY',
     } }
   }
 
@@ -104,14 +104,19 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       tokens.canReceiveInvoices ? '✓ Odbieranie faktur' : '✗ Brak uprawnień do odbierania',
       tokens.canSendInvoices ? '✓ Wysyłanie faktur' : '✗ Brak uprawnień do wysyłania',
     ].join(' | ')
+    // Którym certyfikatem weszliśmy (okres przejściowy V-Task / PESEL)
+    const via = tokens.credential === 'entity'
+      ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
+      : ksefCredentials().some(c => c.kind === 'entity') ? ` (stary dostęp osobisty – PESEL ${KSEF_GRANT_TARGET.pesel})` : ''
 
     return { body: {
       success: connectionStatus === 'connected',
       message: connectionStatus === 'connected'
-        ? `Połączono — ${permissionMessage}`
+        ? `Połączono${via} — ${permissionMessage}`
         : `Certyfikat aktywny ale brak uprawnień — ${permissionMessage}`,
       canReceiveInvoices: tokens.canReceiveInvoices,
       canSendInvoices: tokens.canSendInvoices,
+      credential: tokens.credential,
       integration: saved,
     } }
 
@@ -131,7 +136,7 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       // Certificate works but client removed permissions
       connectionStatus = 'no_permission'
       certificateStatus = 'aktywny'
-      userMessage = `Uprawnienia zostały usunięte — klient musi ponownie nadać w portalu KSeF (${KSEF_PORTAL_URL}) uprawnienia osobie: ${KSEF_GRANT_TARGET.name}, PESEL ${KSEF_GRANT_TARGET.pesel}`
+      userMessage = `Uprawnienia zostały usunięte — klient musi ponownie nadać w portalu KSeF (${KSEF_PORTAL_URL}) uprawnienia ${KSEF_GRANT_WHO} (albo użyć „Połącz z KSeF” w kreatorze)`
     } else if (authError.certInvalid === true) {
       // Certificate itself is invalid/expired
       connectionStatus = 'auth_error'

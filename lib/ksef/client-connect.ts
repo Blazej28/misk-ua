@@ -1,7 +1,7 @@
 /**
  * „Połącz z KSeF” – klient loguje się do KSeF swoją tożsamością (Profil Zaufany, podpis
  * kwalifikowany, token KSeF albo certyfikat KSeF), a serwer od razu nadaje w KSeF
- * uprawnienia osobie z naszego certyfikatu (lib/ksef/grant-target.ts). Klient nie musi
+ * uprawnienia biuru: podmiotowi (NIP V-Task) albo osobie z PESEL-em (lib/ksef/grant-target.ts). Klient nie musi
  * nic klikać w portalu KSeF.
  *
  * Przebieg:
@@ -15,7 +15,8 @@
  */
 import axios from 'axios'
 import { constants, createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes, X509Certificate } from 'crypto'
-import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_KIND, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { ksefCredentials } from '@/lib/ksef/ksef-client'
 import { buildAuthTokenRequest, readSignedAuthRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { testKsefConnection } from '@/lib/ksef/test-connection'
 
@@ -217,23 +218,42 @@ export type ConnectStatus =
   | { done: false; pending: true; message: string }
   | { done: true; connected: boolean; granted: boolean; message: string; canReceiveInvoices?: boolean; canSendInvoices?: boolean }
 
+/** Nadajemy podmiotowi (V-Task, NIP), gdy jest skonfigurowany razem z certyfikatem; inaczej osobie (PESEL) */
+export function entityGrantEnabled(): boolean {
+  return KSEF_ENTITY_ACTIVE && ksefCredentials().some(c => c.kind === 'entity')
+}
+
+export function grantRequest(): { url: string; body: Record<string, unknown> } {
+  if (entityGrantEnabled()) {
+    return {
+      url: `${KSEF_BASE}/permissions/entities/grants`,
+      body: {
+        subjectIdentifier: { type: 'Nip', value: KSEF_ENTITY_TARGET.nip },
+        permissions: GRANT_PERMISSIONS.map(type => ({ type, canDelegate: false })),
+        description: GRANT_DESCRIPTION,
+        subjectDetails: { fullName: KSEF_ENTITY_TARGET.name.slice(0, 90) },
+      },
+    }
+  }
+  return {
+    url: `${KSEF_BASE}/permissions/persons/grants`,
+    body: {
+      subjectIdentifier: { type: 'Pesel', value: KSEF_GRANT_TARGET.pesel },
+      permissions: [...GRANT_PERMISSIONS],
+      description: GRANT_DESCRIPTION,
+      subjectDetails: {
+        subjectDetailsType: 'PersonByIdentifier',
+        personById: { firstName: KSEF_GRANT_TARGET.firstName, lastName: KSEF_GRANT_TARGET.lastName },
+      },
+    },
+  }
+}
+
 async function grantOfficePermissions(accessToken: string): Promise<{ ok: boolean; message?: string }> {
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' }
   let ref: string
   try {
-    const { data } = await axios.post(
-      `${KSEF_BASE}/permissions/persons/grants`,
-      {
-        subjectIdentifier: { type: 'Pesel', value: KSEF_GRANT_TARGET.pesel },
-        permissions: [...GRANT_PERMISSIONS],
-        description: GRANT_DESCRIPTION,
-        subjectDetails: {
-          subjectDetailsType: 'PersonByIdentifier',
-          personById: { firstName: KSEF_GRANT_TARGET.firstName, lastName: KSEF_GRANT_TARGET.lastName },
-        },
-      },
-      { headers },
-    )
+    const { data } = await axios.post(grantRequest().url, grantRequest().body, { headers })
     ref = String(data?.referenceNumber ?? '')
   } catch (e: any) {
     return { ok: false, message: ksefErrorText(e) }
@@ -322,7 +342,7 @@ export async function checkConnect(sealed: unknown, companyId: string): Promise<
     granted: grant.ok,
     message: grant.ok
       ? 'Uprawnienia nadane. KSeF jeszcze je zapisuje – za minutę kliknij „Testuj połączenie z KSeF”.'
-      : `Logowanie udane, ale KSeF nie nadał uprawnień (${grant.message}). Można je nadać ręcznie w portalu KSeF (${KSEF_PORTAL_URL}): „Uprawnienia → Nadaj uprawnienie” → „Osobie fizycznej do pracy w KSeF”, PESEL ${KSEF_GRANT_TARGET.pesel} (${KSEF_GRANT_TARGET.name}), wystawianie i przeglądanie faktur.`,
+      : `Logowanie udane, ale KSeF nie nadał uprawnień (${grant.message}). Można je nadać ręcznie w portalu KSeF (${KSEF_PORTAL_URL}): „Uprawnienia → Nadaj uprawnienie” → ${KSEF_GRANT_KIND}, wystawianie i przeglądanie faktur.`,
   }
 }
 

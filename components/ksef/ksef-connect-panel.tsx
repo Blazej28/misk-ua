@@ -14,7 +14,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, KeyRound, Loader2, ShieldCheck, Upload } from 'lucide-react'
-import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_KIND, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 
 export const PODPIS_ZAUFANY_URL = 'https://www.gov.pl/web/gov/podpisz-dokument-elektronicznie-wykorzystaj-podpis-zaufany'
 
@@ -301,7 +301,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         <summary className="cursor-pointer font-medium">Wolisz nadać uprawnienia ręcznie?</summary>
         <p className="mt-2 text-muted-foreground">
           W <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">portalu KSeF</a>: „Uprawnienia → Nadaj
-          uprawnienie” → „Osobie fizycznej do pracy w KSeF”, PESEL <span className="font-mono">{KSEF_GRANT_TARGET.pesel}</span> ({KSEF_GRANT_TARGET.name}),
+          uprawnienie” → {KSEF_GRANT_KIND},
           zakres: wystawianie i przeglądanie faktur.
         </p>
       </details>

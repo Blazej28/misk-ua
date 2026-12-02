@@ -1,7 +1,7 @@
 import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
-import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_WHO } from '@/lib/ksef/grant-target'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'
@@ -12,12 +12,12 @@ import { isOtherRole, normalizeSubjects, KSEF_OTHER_ROLES, KSEF_SUBJECT_LABEL, t
  * Używane przez cron (/api/cron/ksef-sync) i przycisk „Pobierz teraz”.
  *
  * Uwierzytelnianie bez zmian: certyfikat XAdES z env, kontekst = NIP firmy
- * (ksef-client.authenticateXades). Certyfikat jest osobisty (PESEL), więc klient nadaje uprawnienia osobie — patrz lib/ksef/grant-target.ts.
+ * (ksef-client.authenticateXades). Certyfikat podmiotu (NIP V-Task) albo osobisty (PESEL) — patrz lib/ksef/grant-target.ts.
  */
 
 export const KSEF_PERMISSIONS_URL = 'https://ap.ksef.mf.gov.pl/web/'
 export const NO_PERMISSION_MESSAGE =
-  `Brak uprawnień w KSeF dla tej firmy. Firma musi w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}) nadać uprawnienie „Przeglądanie faktur” osobie: ${KSEF_GRANT_TARGET.name}, PESEL ${KSEF_GRANT_TARGET.pesel}. Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
+  `Brak uprawnień w KSeF dla tej firmy. Firma musi w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}) nadać uprawnienie „Przeglądanie faktur” ${KSEF_GRANT_WHO} (albo połączyć się przez „Połącz z KSeF” w kreatorze KSeF). Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = any

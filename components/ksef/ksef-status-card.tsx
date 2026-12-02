@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_WHO } from '@/lib/ksef/grant-target'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -209,7 +209,7 @@ export function KsefStatusCard({ companyId, onStatus }: { companyId?: string; on
 
             {isNoPermission && !error && (
               <div className="text-sm text-orange-700 bg-orange-50 rounded p-3 border border-orange-200">
-                Klient musi nadać uprawnienia osobie: <strong>{KSEF_GRANT_TARGET.name}, PESEL {KSEF_GRANT_TARGET.pesel}</strong> w portalu{' '}
+                Klient musi nadać uprawnienia <strong>{KSEF_GRANT_WHO}</strong> (albo użyć „Połącz z KSeF” w kreatorze) w portalu{' '}
                 <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="underline font-semibold">
                   ap.ksef.mf.gov.pl/web
                 </a>. Szczegóły w instrukcji poniżej.

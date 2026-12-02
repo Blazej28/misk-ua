@@ -88,6 +88,18 @@ export interface KsefConnectionTestResult {
   errorMessage?: string
 }
 
+export interface AuthResult {
+  accessToken: string
+  refreshToken: string
+  validUntil: string
+  canReceiveInvoices: boolean
+  canSendInvoices: boolean
+  certValid: boolean
+  hasPermissions: boolean
+  /** którym certyfikatem się udało */
+  credential: 'entity' | 'personal'
+}
+
 export interface KsefError extends Error {
   code: KsefErrorCode
   details?: string
@@ -99,20 +111,26 @@ const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
 const POLL_INTERVAL = 5000
 const POLL_TIMEOUT = 600000
 
-function getCertPem(): string {
-  const raw = process.env.KSEF_CERT_PEM
-  if (!raw) throw new Error('KSEF_CERT_PEM is not set')
-  return raw.replace(/\\n/g, '\n')
+const envPem = (v: string | undefined) => (v ? v.replace(/\\n/g, '\n') : '')
+
+export interface KsefCredential {
+  /** 'entity' = certyfikat podmiotu (NIP, np. V-Task), 'personal' = certyfikat osobisty (PESEL) */
+  kind: 'entity' | 'personal'
+  certPem: string
+  keyPem: string
+  password: string
 }
 
-function getCertKey(): string {
-  const raw = process.env.KSEF_CERT_KEY
-  if (!raw) throw new Error('KSEF_CERT_KEY is not set')
-  return raw.replace(/\\n/g, '\n')
-}
-
-function getCertPassword(): string {
-  return process.env.KSEF_CERT_PASSWORD ?? ''
+/** Certyfikaty do logowania, w kolejności prób: najpierw podmiot (gdy jest), potem osobisty */
+export function ksefCredentials(): KsefCredential[] {
+  const out: KsefCredential[] = []
+  const ePem = envPem(process.env.KSEF_ENTITY_CERT_PEM)
+  const eKey = envPem(process.env.KSEF_ENTITY_CERT_KEY)
+  if (ePem && eKey) out.push({ kind: 'entity', certPem: ePem, keyPem: eKey, password: process.env.KSEF_ENTITY_CERT_PASSWORD ?? '' })
+  const pPem = envPem(process.env.KSEF_CERT_PEM)
+  const pKey = envPem(process.env.KSEF_CERT_KEY)
+  if (pPem && pKey) out.push({ kind: 'personal', certPem: pPem, keyPem: pKey, password: process.env.KSEF_CERT_PASSWORD ?? '' })
+  return out
 }
 
 function sleep(ms: number) {
@@ -150,13 +168,35 @@ export class KsefClient {
     return Date.now() < this._tokenValidUntil.getTime() - 60000
   }
 
-  async authenticateXades(contextNip: string): Promise<{ accessToken: string; refreshToken: string; validUntil: string; canReceiveInvoices: boolean; canSendInvoices: boolean; certValid: boolean; hasPermissions: boolean }> {
+  /**
+   * Logowanie naszym certyfikatem w kontekście NIP firmy. Okres przejściowy: najpierw certyfikat
+   * podmiotu (V-Task), a gdy firma nie dała mu uprawnień albo certyfikat nie działa – osobisty.
+   */
+  async authenticateXades(contextNip: string): Promise<AuthResult> {
+    const creds = ksefCredentials()
+    if (!creds.length) throw Object.assign(new Error('Brak certyfikatu KSeF na serwerze (KSEF_CERT_PEM / KSEF_ENTITY_CERT_PEM)'), { certInvalid: true })
+    let lastError: any
+    for (let i = 0; i < creds.length; i++) {
+      try {
+        const r = await this._authenticateWith(contextNip, creds[i])
+        return { ...r, credential: creds[i].kind }
+      } catch (e: any) {
+        lastError = e
+        const retry = i < creds.length - 1 && (e?.noPermissions || e?.certInvalid || e?.statusCode === 415)
+        if (!retry) throw e
+        console.warn(`[KSeF] Certyfikat ${creds[i].kind} nie zadziałał dla NIP ${contextNip} – próbuję następnego`)
+      }
+    }
+    throw lastError
+  }
+
+  private async _authenticateWith(contextNip: string, cred: KsefCredential): Promise<Omit<AuthResult, 'credential'>> {
     console.log('[KSeF] authenticateXades called with NIP:', contextNip)
     if (!contextNip || contextNip === 'undefined') {
       throw new Error(`authenticateXades: contextNip is required, received: "${contextNip}"`)
     }
     const { data: ch } = await axios.post(`${KSEF_BASE}/auth/challenge`)
-    const signedXml = this._buildXadesXml(ch.challenge, contextNip)
+    const signedXml = this._buildXadesXml(ch.challenge, contextNip, cred)
     
     // Step 3: submit XAdES — this tells us if CERTIFICATE is valid
     let authData: any
@@ -457,11 +497,11 @@ export class KsefClient {
     }
   }
 
-  private _buildXadesXml(challenge: string, contextNip: string): string {
+  private _buildXadesXml(challenge: string, contextNip: string, cred: KsefCredential): string {
     if (!contextNip || contextNip === 'undefined') {
       throw new Error(`contextNip is required for XAdES XML building — received: "${contextNip}"`)
     }
-    return signAuthTokenRequest(buildAuthTokenRequest(challenge, contextNip), getCertPem(), getCertKey(), getCertPassword())
+    return signAuthTokenRequest(buildAuthTokenRequest(challenge, contextNip), cred.certPem, cred.keyPem, cred.password)
   }
 }
 

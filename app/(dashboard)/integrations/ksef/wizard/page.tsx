@@ -1,6 +1,6 @@
 'use client'
 
-import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,10 @@ type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permi
 type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
 type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
 
-const ACCOUNTING_FIRM = KSEF_GRANT_TARGET
+// Komu nadać uprawnienia ręcznie: podmiot (NIP V-Task), gdy skonfigurowany, inaczej osoba (PESEL)
+const ACCOUNTING_FIRM = KSEF_ENTITY_ACTIVE
+  ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: 'Podmiotowi', kindLong: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
+  : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: KSEF_GRANT_TARGET.pesel, kind: 'Osobie', kindLong: '„Osobie fizycznej do pracy w KSeF”' }
 
 const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
@@ -165,7 +168,7 @@ export default function KsefConfigWizardPage() {
   }
 
   const handleCopyFirmData = () => {
-    const text = `Uprawnienia osobie w KSeF\n${ACCOUNTING_FIRM.name}\nPESEL: ${ACCOUNTING_FIRM.pesel}`
+    const text = `Uprawnienia w KSeF (${ACCOUNTING_FIRM.kind.toLowerCase()})\n${ACCOUNTING_FIRM.name}\n${ACCOUNTING_FIRM.idLabel}: ${ACCOUNTING_FIRM.id}`
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text)
         .then(() => toast.success('Dane biura skopiowane'))
@@ -410,7 +413,7 @@ export default function KsefConfigWizardPage() {
                 <p className="text-sm text-blue-900 mb-2">Przekaż poniższe dane do swojego klienta:</p>
                 <div className="space-y-2">
                   <p className="font-medium text-blue-950">{ACCOUNTING_FIRM.name}</p>
-                  <p className="font-mono text-blue-950">PESEL: {ACCOUNTING_FIRM.pesel}</p>
+                  <p className="font-mono text-blue-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
                 </div>
               </div>
               <Button onClick={handleCopyFirmData} variant="outline" className="w-full">
@@ -490,11 +493,11 @@ export default function KsefConfigWizardPage() {
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
                 <li>Zalogował się do Aplikacji Podatnika KSeF 2.0</li>
                 <li>Wybrał właściwą firmę/NIP</li>
-                <li>Wszedł w „Uprawnienia → Nadaj uprawnienie” i wybrał <strong>„Osobie fizycznej do pracy w KSeF”</strong>, identyfikator: <strong>PESEL</strong></li>
+                <li>Wszedł w „Uprawnienia → Nadaj uprawnienie” i wybrał <strong>{ACCOUNTING_FIRM.kindLong}</strong>, identyfikator: <strong>{ACCOUNTING_FIRM.idLabel}</strong></li>
                 <li>Nadał dostęp dla:
                   <div className="ml-4 mt-1 p-2 bg-white rounded border border-amber-200">
                     <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.name}</p>
-                    <p className="font-mono text-amber-950">PESEL: {ACCOUNTING_FIRM.pesel}</p>
+                    <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
                   </div>
                 </li>
                 <li>W „Zakres uprawnień” zaznaczył: wystawiania faktur i przeglądania faktur</li>

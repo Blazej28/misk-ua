@@ -112,3 +112,56 @@ describe('KSeF: stan logowania i walidacja podpisanego pliku', () => {
 it('fixture: klucz EC wymaga hasła', () => {
   expect(() => createPrivateKey({ key: fx('ec-enc.key') })).toThrow()
 })
+
+describe('KSeF: przejście na certyfikat podmiotu (V-Task)', () => {
+  const ENV = ['NEXT_PUBLIC_KSEF_ENTITY_NIP', 'NEXT_PUBLIC_KSEF_ENTITY_NAME', 'KSEF_ENTITY_CERT_PEM', 'KSEF_ENTITY_CERT_KEY', 'KSEF_CERT_PEM', 'KSEF_CERT_KEY']
+  const saved: Record<string, string | undefined> = {}
+  beforeAll(() => ENV.forEach(k => (saved[k] = process.env[k])))
+  const restore = () => ENV.forEach(k => (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k])))
+
+  it('bez konfiguracji podmiotu nadaje uprawnienia osobie (PESEL)', async () => {
+    ENV.forEach(k => delete process.env[k])
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const { grantRequest } = await import('@/lib/ksef/client-connect')
+    const r = grantRequest()
+    expect(r.url).toMatch(/permissions\/persons\/grants$/)
+    expect((r.body as any).subjectIdentifier.type).toBe('Pesel')
+    restore()
+  })
+
+  it('z NIP-em i certyfikatem podmiotu nadaje uprawnienia podmiotowi, a logowanie próbuje najpierw podmiotu', async () => {
+    process.env.NEXT_PUBLIC_KSEF_ENTITY_NIP = '123-456-78-90'
+    process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME = 'V-Task Sp. z o.o.'
+    process.env.KSEF_ENTITY_CERT_PEM = fx('rsa.crt')
+    process.env.KSEF_ENTITY_CERT_KEY = fx('rsa.key')
+    process.env.KSEF_CERT_PEM = fx('ec.crt')
+    process.env.KSEF_CERT_KEY = fx('ec-enc.key')
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const { grantRequest } = await import('@/lib/ksef/client-connect')
+    const { ksefCredentials } = await import('@/lib/ksef/ksef-client')
+    const { KSEF_GRANT_WHO } = await import('@/lib/ksef/grant-target')
+    const r = grantRequest()
+    expect(r.url).toMatch(/permissions\/entities\/grants$/)
+    expect(r.body).toMatchObject({
+      subjectIdentifier: { type: 'Nip', value: '1234567890' },
+      permissions: [{ type: 'InvoiceRead', canDelegate: false }, { type: 'InvoiceWrite', canDelegate: false }],
+      subjectDetails: { fullName: 'V-Task Sp. z o.o.' },
+    })
+    expect(ksefCredentials().map(c => c.kind)).toEqual(['entity', 'personal'])
+    expect(KSEF_GRANT_WHO).toContain('NIP 1234567890')
+    restore()
+  })
+
+  it('NIP podmiotu bez jego certyfikatu na serwerze = dalej nadajemy osobie', async () => {
+    ENV.forEach(k => delete process.env[k])
+    process.env.NEXT_PUBLIC_KSEF_ENTITY_NIP = '1234567890'
+    process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME = 'V-Task Sp. z o.o.'
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const { grantRequest } = await import('@/lib/ksef/client-connect')
+    expect(grantRequest().url).toMatch(/persons\/grants$/)
+    restore()
+  })
+})
