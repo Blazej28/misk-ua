@@ -81,7 +81,7 @@ export default function ContractSignLinkPage() {
 
   return (
     <div className="min-h-screen bg-muted/40 flex items-start sm:items-center justify-center p-4">
-      <Card className="w-full max-w-xl">
+      <Card className="w-full min-w-0 max-w-xl overflow-hidden">
         <CardHeader>
           <CardTitle>Umowa do podpisu Profilem Zaufanym</CardTitle>
           <CardDescription>
@@ -105,11 +105,11 @@ export default function ContractSignLinkPage() {
               <p className="text-sm text-muted-foreground">Zachowaj pobrany podpisany plik u siebie. Możesz zamknąć tę stronę.</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="rounded-lg border p-3 space-y-2">
+            <div className="min-w-0 space-y-3">
+              <div className="min-w-0 rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">1. Pobierz umowę</p>
                 <p className="text-sm text-muted-foreground">
-                  Plik „{info.file_name}” ma już podpis firmy. Zapisz go na komputerze albo w telefonie.
+                  <span className="break-all">Plik „{info.file_name}”</span> ma już podpis firmy. Zapisz go na komputerze albo w telefonie.
                 </p>
                 <Button asChild variant="outline" className="w-full" disabled={!info.download_url}>
                   <a href={info.download_url ?? '#'} download={info.file_name}>
@@ -117,7 +117,7 @@ export default function ContractSignLinkPage() {
                   </a>
                 </Button>
               </div>
-              <div className="rounded-lg border p-3 space-y-2">
+              <div className="min-w-0 rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">2. Podpisz ją na gov.pl</p>
                 <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
                   <li>Kliknij przycisk niżej – otworzy się podpis.gov.pl.</li>
@@ -133,9 +133,9 @@ export default function ContractSignLinkPage() {
                   </a>
                 </Button>
               </div>
-              <div className="rounded-lg border p-3 space-y-2">
+              <div className="min-w-0 rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">3. Wgraj podpisany plik</p>
-                <Input type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+                <Input className="min-w-0 w-full" type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
                 {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
                 <Button onClick={send} disabled={!file || busy} className="w-full">
                   {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />} Wyślij podpisaną umowę

@@ -100,10 +100,10 @@ export function ContractEsignDialog({
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-all">
             {workerName} · {file.name}
           </DialogDescription>
         </DialogHeader>
@@ -111,16 +111,16 @@ export function ContractEsignDialog({
         {mode === 'share' ? (
           <SharePanel file={file} onUploadInstead={() => setMode('return')} onChanged={onChanged} />
         ) : (
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             {mode === 'sign' && (
               <>
-                <div className="rounded-lg border p-3 space-y-2">
+                <div className="min-w-0 rounded-lg border p-3 space-y-2">
                   <p className="text-sm font-medium">1. Pobierz umowę</p>
                   <Button variant="outline" className="w-full" onClick={() => downloadWorkerFile(file.id, true).catch(e => toast.error((e as Error).message))}>
                     <Download className="h-4 w-4 mr-2" /> Pobierz PDF umowy
                   </Button>
                 </div>
-                <div className="rounded-lg border p-3 space-y-2">
+                <div className="min-w-0 rounded-lg border p-3 space-y-2">
                   <p className="text-sm font-medium">2. Podpisz na gov.pl</p>
                   <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
                     <li>Na podpis.gov.pl dodaj pobrany PDF: przeciągnij go na stronę albo „Wybierz dokument z dysku”.</li>
@@ -142,7 +142,7 @@ export function ContractEsignDialog({
                 wersji z jednym podpisem.
               </p>
             )}
-            <div className="rounded-lg border p-3 space-y-2">
+            <div className="min-w-0 rounded-lg border p-3 space-y-2">
               <p className="text-sm font-medium">{mode === 'sign' ? '3. Wgraj podpisany plik' : 'Plik z dwoma podpisami'}</p>
               <input
                 ref={input}
@@ -151,11 +151,11 @@ export function ContractEsignDialog({
                 className="hidden"
                 onChange={e => setSigned(e.target.files?.[0] ?? null)}
               />
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => input.current?.click()} disabled={busy}>
                   <Upload className="mr-1 h-4 w-4" /> Wybierz plik
                 </Button>
-                <span className="truncate text-sm text-muted-foreground">{signed ? signed.name : 'nie wybrano'}</span>
+                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={signed?.name}>{signed ? signed.name : 'nie wybrano'}</span>
               </div>
               <Button className="w-full" onClick={upload} disabled={!signed || busy}>
                 {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />} Zapisz podpisaną umowę
@@ -222,36 +222,36 @@ function SharePanel({ file, onUploadInstead, onChanged }: { file: EsignFile; onU
   const wa = `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(link.message)}`
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       <p className="text-sm text-muted-foreground">
         Pracownik otworzy link, pobierze umowę z Twoim podpisem, podpisze ją swoim Profilem Zaufanym na gov.pl i wgra z powrotem. Dostaniesz
         powiadomienie, a przy umowie pojawi się wersja z dwoma podpisami. Link jest ważny do {new Date(link.expires_at).toLocaleDateString('pl-PL')}.
       </p>
-      <div className="rounded-lg border p-3 space-y-2">
+      <div className="min-w-0 rounded-lg border p-3 space-y-2">
         <Label>Link</Label>
-        <div className="flex gap-2">
-          <Input readOnly value={link.url} onFocus={e => e.target.select()} />
-          <Button variant="outline" onClick={copy} title="Kopiuj wiadomość z linkiem">
+        <div className="flex min-w-0 gap-2">
+          <Input className="min-w-0" readOnly value={link.url} onFocus={e => e.target.select()} />
+          <Button variant="outline" className="shrink-0" onClick={copy} title="Kopiuj wiadomość z linkiem">
             <Copy className="h-4 w-4" />
           </Button>
         </div>
       </div>
-      <div className="rounded-lg border p-3 space-y-2">
+      <div className="min-w-0 rounded-lg border p-3 space-y-2">
         <Label htmlFor="esign-email">E-mail pracownika</Label>
-        <div className="flex gap-2">
-          <Input id="esign-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="np. jan@example.com" />
-          <Button onClick={sendEmail} disabled={!email || sending}>
+        <div className="flex min-w-0 gap-2">
+          <Input className="min-w-0" id="esign-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="np. jan@example.com" />
+          <Button className="shrink-0" onClick={sendEmail} disabled={!email || sending}>
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
             <span className="ml-1 hidden sm:inline">Wyślij</span>
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">W mailu idzie link i umowa w załączniku.</p>
       </div>
-      <div className="rounded-lg border p-3 space-y-2">
+      <div className="min-w-0 rounded-lg border p-3 space-y-2">
         <Label htmlFor="esign-phone">WhatsApp</Label>
-        <div className="flex gap-2">
-          <Input id="esign-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="numer telefonu" />
-          <Button asChild variant="outline">
+        <div className="flex min-w-0 gap-2">
+          <Input className="min-w-0" id="esign-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="numer telefonu" />
+          <Button asChild variant="outline" className="shrink-0">
             <a href={wa} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-4 w-4" />
               <span className="ml-1 hidden sm:inline">WhatsApp</span>
@@ -260,8 +260,8 @@ function SharePanel({ file, onUploadInstead, onChanged }: { file: EsignFile; onU
         </div>
         <p className="text-xs text-muted-foreground">Otworzy się WhatsApp z gotową wiadomością i linkiem do umowy.</p>
       </div>
-      <Button variant="ghost" size="sm" onClick={onUploadInstead}>
-        <Send className="mr-1 h-4 w-4" /> Pracownik odesłał plik inaczej? Wgraj wersję z dwoma podpisami
+      <Button variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal py-2 text-left" onClick={onUploadInstead}>
+        <Send className="mr-1 h-4 w-4 shrink-0" /> Pracownik odesłał plik inaczej? Wgraj wersję z dwoma podpisami
       </Button>
     </div>
   )
