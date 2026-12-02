@@ -17,7 +17,7 @@ import { useApp } from '@/lib/context'
 import { roleLabels } from '@/lib/mock-data'
 
 export function CompanySwitcher() {
-  const { activeCompany, setActiveCompany, userCompanies, activeRole } = useApp()
+  const { activeCompany, setActiveCompany, userCompanies, activeRole, viewMode } = useApp()
   const [searchQuery, setSearchQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   
@@ -118,6 +118,15 @@ export function CompanySwitcher() {
             Dodaj firmę
           </Link>
         </DropdownMenuItem>
+        {/* Tryb księgowej: własna firma księgowej (Właściciel), dostępna potem w Trybie użytkownika */}
+        {viewMode === 'accountant' && (
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href="/companies?add=own" onClick={() => setIsOpen(false)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Dodaj własną firmę
+            </Link>
+          </DropdownMenuItem>
+        )}
 
         {activeRole && (
           <>

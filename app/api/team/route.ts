@@ -100,6 +100,8 @@ export async function GET(request: NextRequest) {
     canManage: access.canManage,
     isSuperAdmin: access.isSuperAdmin,
     myRole: access.membership?.role ?? null,
+    // Właściciel / Administrator, który jest też księgową tej firmy („Zostań księgową tej firmy”)
+    meAccountant: members.some(m => m.is_me && m.role === 'accountant'),
     members,
     invitations,
     requests,

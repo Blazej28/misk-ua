@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { appUrl, exactILike, forbidden, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
+import { addSelfAsAccountant, appUrl, exactILike, forbidden, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
 
@@ -30,6 +30,20 @@ export async function POST(request: NextRequest) {
   const permissions = role === 'company_owner' ? [] : cleanPermissions(body.permissions)
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
+
+  // Zaproszenie na własny adres: rola Księgowa → od razu dokładamy ją sobie (bez e-maila),
+  // inne role nie mają sensu, bo ta osoba już zarządza firmą
+  if (email === access.user.email.trim().toLowerCase()) {
+    if (role !== 'accountant') {
+      return NextResponse.json(
+        { success: false, error: 'To Twój adres – masz już dostęp do tej firmy. Żeby być też jej księgową, użyj „Zostań księgową tej firmy”.' },
+        { status: 409 },
+      )
+    }
+    const r = await addSelfAsAccountant(access)
+    if (!r.success) return NextResponse.json({ success: false, error: r.error }, { status: r.status })
+    return NextResponse.json({ success: true, selfAccountant: true, already: r.already })
+  }
 
   const supabase = createServiceRoleClient()
 

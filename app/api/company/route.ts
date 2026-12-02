@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireSelf } from '@/lib/auth/company-access'
+import { requireSelf, strongestMembership } from '@/lib/auth/company-access'
 import { parseTaxFields } from '@/lib/tax-forms'
 import { findCompanyByNip, reportNipAttempt, requestMeta } from '@/lib/join-request'
 
@@ -25,6 +25,8 @@ interface CreateCompanyRequest {
   vatPayer?: boolean
   userId: string  // ID użytkownika tworzącego firmę
   role?: string   // Rola użytkownika w firmie (domyślnie company_owner)
+  /** „Dodaj własną firmę” z Trybu księgowej: Właściciel i jednocześnie Księgowa tej firmy. */
+  alsoAccountant?: boolean
 }
 
 export async function POST(request: NextRequest) {
@@ -154,6 +156,17 @@ export async function POST(request: NextRequest) {
       }, { status: 500 })
     }
 
+    // Własna firma księgowej: druga rola „Księgowa”, żeby firma była i w Trybie użytkownika, i w Trybie księgowej
+    if (body.alsoAccountant === true && role === 'company_owner' && body.userId === __s.user.id) {
+      const { error: accErr } = await supabase.from('company_users').insert({
+        id: `cu-acc-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+        user_id: body.userId,
+        company_id: companyId,
+        role: 'accountant',
+      })
+      if (accErr) console.error('[company] self accountant role:', companyId, accErr.message)
+    }
+
     // Automatycznie utwórz rekord ksef_integrations dla nowej firmy (scalone z ksef-handoff)
     // Dzięki temu od razu widać status "Nie skonfigurowano" zamiast błędu
     const { error: ksefError } = await supabase
@@ -240,8 +253,15 @@ export async function GET(request: NextRequest) {
     }
 
     // Firmy usunięte przez właściciela nie pokazują się na liście (dane zostają w bazie)
-    const companies = (userCompanies ?? [])
-      .filter(uc => uc.companies && !(uc.companies as { deleted_at?: string | null }).deleted_at)
+    // Ta sama osoba może mieć w firmie dwie role (np. Właściciel i Księgowa): jedna pozycja z najmocniejszą rolą
+    const liveRows = (userCompanies ?? []).filter(uc => uc.companies && !(uc.companies as { deleted_at?: string | null }).deleted_at)
+    const byCompany = new Map<string, typeof liveRows>()
+    for (const uc of liveRows) {
+      const id = (uc.companies as unknown as { id: string }).id
+      byCompany.set(id, [...(byCompany.get(id) ?? []), uc])
+    }
+    const companies = [...byCompany.values()]
+      .map(rows => strongestMembership(rows)!)
       .map(uc => ({
         ...uc.companies,
         role: uc.role

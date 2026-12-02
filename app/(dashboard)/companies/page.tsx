@@ -29,6 +29,7 @@ import {
   Users2,
   Repeat,
   Sparkles,
+  Home,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -94,6 +95,7 @@ import {
   type LegalForm,
 } from '@/lib/tax-forms'
 import { InfoTip } from '@/components/personal/info-tip'
+import { writeViewMode } from '@/lib/view-mode'
 
 /** Ustawia rozpoznaną formę prawną, gdy jeszcze jej nie ma, i zeruje formę opodatkowania, jeśli do niej nie pasuje. */
 interface CompanyWithRole extends Company {
@@ -143,17 +145,23 @@ const roleColors: Record<CompanyUserRole, string> = {
 
 export default function CompaniesPage() {
   const router = useRouter()
-  const { viewMode, setActiveCompany, activeCompany, refreshCompanies, userCompanies: contextCompanies } = useApp()
+  const { viewMode, setViewMode, setActiveCompany, activeCompany, refreshCompanies, userCompanies: contextCompanies } = useApp()
   const { currentUser } = useAuth()
   
   // State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  // „Dodaj własną firmę” (Tryb księgowej): firma księgowej jako Właściciel, nie tylko klient biura
+  const [ownCompanyMode, setOwnCompanyMode] = useState(false)
+  const [alsoAccountant, setAlsoAccountant] = useState(true)
   // /companies?add=1 (np. „Dodaj firmę” w przełączniku firm w nagłówku): od razu okno dodawania
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
-    if (sp.get('add') !== '1') return
+    const add = sp.get('add')
+    if (add !== '1' && add !== 'own') return
+    // add=own: „Dodaj własną firmę” (Tryb księgowej)
+    setOwnCompanyMode(add === 'own')
     setIsAddDialogOpen(true)
     sp.delete('add')
     const q = sp.toString()
@@ -497,6 +505,7 @@ export default function CompaniesPage() {
           vatPayer: newCompany.vat_payer,
           userId: currentUser.id,
           role: 'company_owner',
+          alsoAccountant: ownCompanyMode && alsoAccountant,
         }),
       })
 
@@ -548,9 +557,26 @@ export default function CompaniesPage() {
           city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
         })
         setIsAddDialogOpen(false)
-        toast.success('Firma została dodana')
         // Nowa firma od razu w rozwijanym menu firm w nagłówku
         await refreshCompanies()
+        if (ownCompanyMode) {
+          const created = { ...newCompany, id: data.company.id, status: 'active' } as unknown as Company
+          toast.success('Dodano Twoją własną firmę', {
+            description: 'Pracujesz w niej w Trybie użytkownika (przełącznik trybów w menu bocznym).',
+            duration: 12000,
+            action: {
+              label: 'Przejdź do Trybu użytkownika',
+              onClick: () => {
+                writeViewMode('client')
+                setViewMode('client')
+                setActiveCompany(created)
+                router.push('/client')
+              },
+            },
+          })
+        } else {
+          toast.success('Firma została dodana')
+        }
       } else {
         setSaveError(data.error || 'Błąd podczas dodawania firmy')
       }
@@ -774,7 +800,9 @@ export default function CompaniesPage() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
   }
 
-  const openAddCompanyDialog = () => {
+  const openAddCompanyDialog = (own?: unknown) => {
+    setOwnCompanyMode(own === true)
+    setAlsoAccountant(true)
     setNewCompany({
       name: '', nip: '', regon: '', krs: '', address: '', street: '',
       city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
@@ -789,9 +817,11 @@ export default function CompaniesPage() {
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
           <DialogHeader>
-            <DialogTitle>Dodaj nową firmę</DialogTitle>
+            <DialogTitle>{ownCompanyMode ? 'Dodaj własną firmę' : 'Dodaj nową firmę'}</DialogTitle>
             <DialogDescription>
-              Wprowadź NIP, aby pobrać dane z CEIDG/GUS
+              {ownCompanyMode
+                ? 'Twoja firma (nie klient biura): będziesz w niej Właścicielem i przełączysz się do niej w Trybie użytkownika na tym samym koncie. Wprowadź NIP, aby pobrać dane z CEIDG/GUS.'
+                : 'Wprowadź NIP, aby pobrać dane z CEIDG/GUS'}
             </DialogDescription>
           </DialogHeader>
           
@@ -884,6 +914,15 @@ export default function CompaniesPage() {
               </div>
             </div>
 
+            {ownCompanyMode && (
+              <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
+                <input type="checkbox" id="own_also_accountant" checked={alsoAccountant} onChange={(e) => setAlsoAccountant(e.target.checked)} className="mt-1 rounded" />
+                <Label htmlFor="own_also_accountant" className="font-normal leading-snug">
+                  Sam(a) prowadzę księgowość tej firmy – pokaż ją też w Trybie księgowej
+                </Label>
+              </div>
+            )}
+
             {saveError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{saveError}</AlertDescription></Alert>}
           </div>
 
@@ -943,8 +982,20 @@ export default function CompaniesPage() {
             </div>
           </div>
           
+          {viewMode === 'accountant' && !canManageRoles && (
+            <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
+              <Home className="h-4 w-4 mr-2" />
+              Dodaj własną firmę
+            </Button>
+          )}
           {canManageRoles && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {viewMode === 'accountant' && (
+                <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
+                  <Home className="h-4 w-4 mr-2" />
+                  Dodaj własną firmę
+                </Button>
+              )}
               {/* Kolejna firma, np. własna JDG obok spółki */}
               <Button variant="outline" onClick={openAddCompanyDialog}>
                 <Plus className="h-4 w-4 mr-2" />
@@ -1411,6 +1462,11 @@ export default function CompaniesPage() {
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/tax-obligations/klienci">Składki i podatki klientów</Link>
+              </Button>
+              {/* Księgowa / biuro z własną firmą: ta sama osoba, przełączanie w Tryb użytkownika */}
+              <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
+                <Home className="h-4 w-4 mr-2" />
+                Dodaj własną firmę
               </Button>
             </>
           )}

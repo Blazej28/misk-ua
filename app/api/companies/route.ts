@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireSelf } from '@/lib/auth/company-access'
+import { requireSelf, strongestMembership } from '@/lib/auth/company-access'
 import { findCompanyByNip, reportNipAttempt, requestMeta } from '@/lib/join-request'
 
 // GET /api/companies - pobierz firmy użytkownika
@@ -64,8 +64,12 @@ export async function GET(request: NextRequest) {
     }
 
     // Mapuj wyniki
-    const companies = companyUsers
-      .filter(cu => cu.companies && !(cu.companies as { deleted_at?: string | null }).deleted_at)
+    // Ta sama osoba może mieć w firmie dwie role (np. Właściciel i Księgowa): jedna karta z najmocniejszą rolą
+    const liveRows = companyUsers.filter(cu => cu.companies && !(cu.companies as { deleted_at?: string | null }).deleted_at)
+    const byCompany = new Map<string, typeof liveRows>()
+    for (const cu of liveRows) byCompany.set(cu.company_id, [...(byCompany.get(cu.company_id) ?? []), cu])
+    const companies = [...byCompany.values()]
+      .map(rows => strongestMembership(rows)!)
       .map(cu => {
         const company = cu.companies as any
         return {

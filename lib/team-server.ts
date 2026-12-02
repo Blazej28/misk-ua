@@ -175,3 +175,46 @@ export async function acceptInvitation(
     .eq('id', inv.id)
   return { success: true, companyId: inv.company_id }
 }
+
+/**
+ * „Zostań księgową tej firmy”: Właściciel albo Administrator dokłada sobie drugą rolę – Księgowa
+ * (osobny wiersz company_users; unikat to user_id + company_id + role). Rola właściciela zostaje
+ * (requireCompanyAccess bierze najmocniejszą), a firma pojawia się w Trybie księgowej tego samego konta.
+ */
+export async function addSelfAsAccountant(
+  access: TeamAccess,
+): Promise<{ success: true; already: boolean } | { success: false; error: string; status: number }> {
+  if (!access.membership || !isTeamAdminRole(access.membership.role)) {
+    return { success: false, error: 'Księgową siebie może dodać tylko Właściciel albo Administrator firmy', status: 403 }
+  }
+  const supabase = createServiceRoleClient()
+  const { data: existing } = await supabase
+    .from('company_users')
+    .select('id')
+    .eq('company_id', access.company.id)
+    .eq('user_id', access.user.id)
+    .eq('role', 'accountant')
+    .limit(1)
+  if (existing && existing.length > 0) return { success: true, already: true }
+  const { error } = await supabase.from('company_users').insert({
+    id: newCompanyUserId(),
+    company_id: access.company.id,
+    user_id: access.user.id,
+    role: 'accountant',
+    permissions: null,
+  })
+  if (error) return { success: false, error: error.message, status: 500 }
+  return { success: true, already: false }
+}
+
+/** Czy zalogowana osoba ma w tej firmie (także) rolę Księgowa. */
+export async function hasSelfAccountantRole(companyId: string, userId: string): Promise<boolean> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('id')
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .eq('role', 'accountant')
+    .limit(1)
+  return !!data && data.length > 0
+}

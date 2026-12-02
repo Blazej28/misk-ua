@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Briefcase,
   Check,
   Clock,
   Copy,
@@ -44,6 +45,7 @@ import {
   type Permission,
   type TeamRole,
 } from '@/lib/team'
+import { writeViewMode } from '@/lib/view-mode'
 
 interface Member {
   id: string
@@ -89,6 +91,8 @@ interface TeamData {
   canManage: boolean
   isSuperAdmin: boolean
   myRole: string | null
+  /** Ta osoba (Właściciel / Administrator) jest też księgową tej firmy. */
+  meAccountant?: boolean
   members: Member[]
   invitations: Invitation[]
   requests: JoinRequest[]
@@ -183,7 +187,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
             permissions: editor.permissions,
           }),
         })
-        setCreatedLink({ link: res.link, email: editor.email, emailSent: res.emailSent })
+        if (res.selfAccountant) selfAccountantToast(res.already)
+        else setCreatedLink({ link: res.link, email: editor.email, emailSent: res.emailSent })
       } else {
         await call(`/api/team/members/${editor.member.id}`, {
           method: 'PATCH',
@@ -192,6 +197,30 @@ export function TeamManager({ companyId }: { companyId: string }) {
         toast.success('Zapisano uprawnienia')
       }
       setEditor(null)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Tryb księgowej pojawia się w przełączniku po odświeżeniu sesji, więc przejście przeładowuje stronę
+  const openAccountantMode = () => {
+    writeViewMode('accountant')
+    window.location.assign('/')
+  }
+  const selfAccountantToast = (already?: boolean) =>
+    toast.success(already ? 'Już jesteś księgową tej firmy' : 'Jesteś teraz także księgową tej firmy', {
+      description: 'Firma jest w Trybie księgowej. Przełączasz się w menu bocznym: „Tryb użytkownika” / „Tryb księgowej”.',
+      duration: 12000,
+      action: { label: 'Otwórz Tryb księgowej', onClick: openAccountantMode },
+    })
+  const becomeAccountant = async () => {
+    setBusy(true)
+    try {
+      const res = await call('/api/team/self-accountant', { method: 'POST', body: JSON.stringify({ companyId }) })
+      selfAccountantToast(res.already)
       await load()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Nie udało się')
@@ -271,7 +300,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+        <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Users className="h-5 w-5" /> Osoby z dostępem ({data.members.length})
@@ -282,14 +311,28 @@ export function TeamManager({ companyId }: { companyId: string }) {
             <CardDescription>{data.company.name}</CardDescription>
           </div>
           {data.canManage && (
-            <Button
-              size="sm"
-              onClick={() =>
-                setEditor({ mode: 'invite', email: '', role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
-              }
-            >
-              <UserPlus className="h-4 w-4 mr-2" /> Zaproś osobę
-            </Button>
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {/* Firma rozliczana samodzielnie: Właściciel / Administrator jest też jej księgową (to samo konto) */}
+              {(data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={becomeAccountant}
+                  title="Sam prowadzisz księgowość tej firmy? Dostaniesz też rolę Księgowa i przełączysz się do Trybu księgowej bez drugiego konta."
+                >
+                  <Briefcase className="h-4 w-4 mr-2" /> Zostań księgową tej firmy
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={() =>
+                  setEditor({ mode: 'invite', email: '', role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
+                }
+              >
+                <UserPlus className="h-4 w-4 mr-2" /> Zaproś osobę
+              </Button>
+            </div>
           )}
         </CardHeader>
         <CardContent className="divide-y">
@@ -439,6 +482,32 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   )}
                 </div>
               </div>
+              {data.canManage && m.is_me && m.role === 'accountant' && data.myRole !== 'accountant' && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="self-end sm:self-auto">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={openAccountantMode}>
+                      <Briefcase className="h-4 w-4 mr-2" /> Otwórz Tryb księgowej
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive"
+                      onClick={() =>
+                        act(
+                          () => call('/api/team/self-accountant', { method: 'DELETE', body: JSON.stringify({ companyId }) }),
+                          'Nie jesteś już księgową tej firmy (rola właściciela zostaje)',
+                        )
+                      }
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" /> Przestań być księgową
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {data.canManage && !m.is_me && (m.role !== 'company_owner' || isOwnerActor) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
