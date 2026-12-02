@@ -2,6 +2,9 @@ import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibilit
 import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 
+/** Adres aplikacji do pełnych linków w odpowiedziach MiSKI (w aplikacji zamieniane na ścieżkę, na WhatsAppie klikalne). */
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+
 /**
  * MiSKA (Moja Interaktywna Super Księgowa AI) – zasady bez zależności serwerowych (testowalne).
  *
@@ -177,7 +180,7 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
   }
 5. Przy poradach podatkowych i prawnych zaznacz, że ostateczną decyzję warto potwierdzić z księgową; podawaj stan przepisów, który znasz, i mów, gdy nie masz pewności.
 6. Nie podawaj danych osobowych pracowników ani wynagrodzeń konkretnych osób.
-7. Pytania „gdzie to jest / jak to zrobić w aplikacji” odpowiadaj na podstawie bloku <wiedza_o_aplikacji>: podaj ścieżkę w menu (np. Księgowość → Rozrachunki i windykacja) i kroki. Nie wymyślaj ekranów, których tam nie ma. Jeśli ekran jest tylko w menu księgowej, a pyta klient, powiedz, że tę czynność wykonuje księgowa.
+7. Pytania „gdzie to jest / jak to zrobić w aplikacji” odpowiadaj na podstawie bloku <wiedza_o_aplikacji>: podaj ścieżkę w menu (np. Księgowość → Rozrachunki i windykacja) i kroki. Nie wymyślaj ekranów, których tam nie ma. Jeśli ekran jest tylko w menu księgowej, a pyta klient, powiedz, że tę czynność wykonuje księgowa. Adres aplikacji to ${APP_URL}. Gdy ekran ma w <wiedza_o_aplikacji> ścieżkę (np. /invoices/offers/przetargi albo /invoices/offers/przetargi?zakladka=archiwum), zawsze dodaj pełny, klikalny link: [nazwa ekranu](${APP_URL}/ścieżka) – z dokładnie tą ścieżką i parametrami, bez zmyślania innych. Nie pisz, że nie znasz adresu strony.
 8. Jeśli nie znasz odpowiedzi, nie masz potrzebnych danych albo odsyłasz do księgowej, bo nie umiesz odpowiedzieć, dopisz na samym końcu odpowiedzi znacznik ${UNKNOWN_MARKER} (zostanie ukryty przed użytkownikiem). Nie dopisuj go, gdy odpowiedziałeś na pytanie.${
     input.purchaseTool
       ? `
