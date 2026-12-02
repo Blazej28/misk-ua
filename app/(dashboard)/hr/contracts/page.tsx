@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, MoreHorizontal, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { EmploymentContract, Employee } from '@/lib/types'
@@ -292,8 +292,24 @@ export default function ContractsPage() {
                                   )}
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Działania na pliku">
-                                        <MoreHorizontal className="h-4 w-4" />
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className={`h-7 shrink-0 gap-1 px-2 text-xs hover:bg-accent ${!f.e_signatures && !f.signed ? 'border-primary/60 text-primary' : f.e_signatures === 1 ? 'border-amber-500/70 text-amber-700 dark:text-amber-400' : ''}`}
+                                        aria-label="Działania na pliku"
+                                      >
+                                        {!f.e_signatures && !f.signed ? (
+                                          <>
+                                            <FileSignature className="h-3.5 w-3.5" /> Podpisz
+                                          </>
+                                        ) : f.e_signatures === 1 ? (
+                                          <>
+                                            <Send className="h-3.5 w-3.5" /> Przekaż
+                                          </>
+                                        ) : (
+                                          'Opcje'
+                                        )}
+                                        <ChevronDown className="h-3.5 w-3.5" />
                                       </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
