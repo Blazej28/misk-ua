@@ -318,6 +318,11 @@ export function InvoiceTable({
     </TableCell>
       {showSeller && (
         <TableCell className={`text-sm ${fixedSubjectType ? 'max-w-[12rem] @min-[76rem]:max-w-[15rem]' : 'max-w-[340px]'}`}>
+          {!!stores?.length && !!onStoreChange && (
+            <div className="mb-1" onClick={e => e.stopPropagation()}>
+              <DictSelect items={stores} value={invoice.store_id} noneLabel="Bez sklepu" className="h-8 w-[10rem] max-w-full text-xs" onChange={v => onStoreChange(invoice, v)} />
+            </div>
+          )}
           <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
           <div className="text-muted-foreground">{invoice.seller_nip}</div>
         </TableCell>
@@ -387,9 +392,6 @@ export function InvoiceTable({
           )}
           {!split && !!scopes?.length && !!onScopeChange && (
             <DictSelect items={scopes} value={invoice.scope_id} noneLabel="Bez zakresu" onChange={v => onScopeChange(invoice, v)} />
-          )}
-          {!!stores?.length && !!onStoreChange && (
-            <DictSelect items={stores} value={invoice.store_id} noneLabel="Bez sklepu" onChange={v => onStoreChange(invoice, v)} />
           )}
           {showProject && (
             <div className="w-[10rem]">
