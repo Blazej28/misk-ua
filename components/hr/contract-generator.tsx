@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Eye, FileSignature, Loader2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Eye, FileSignature, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { api } from '@/components/invoicing/api'
@@ -14,11 +14,32 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import {
+  BUILTIN_TEMPLATES,
+  DEFAULT_WORK_TIME,
+  EMPLOYMENT_KIND_LABELS,
+  TEMPLATE_FIELDS,
+  TEMPLATE_KIND_LABELS,
+  contractValues,
+  isFemale,
+  trialTooLong,
+  unknownFields,
+  type ContractTemplate,
+  type EmploymentKind,
+  type TemplateKind,
+} from '@/lib/hr/contracts/templates'
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
 const repKey = (companyId: string) => `contract-generator:${companyId}`
 
-function remembered(companyId: string): { representative?: string; payment?: 'cash' | 'transfer'; payment_days?: string } {
+interface Remembered {
+  representative?: string
+  payment?: 'cash' | 'transfer'
+  payment_days?: string
+  template?: Partial<Record<TemplateKind, string>>
+}
+
+function remembered(companyId: string): Remembered {
   try {
     return JSON.parse(localStorage.getItem(repKey(companyId)) ?? '{}')
   } catch {
@@ -26,9 +47,19 @@ function remembered(companyId: string): { representative?: string; payment?: 'ca
   }
 }
 
+interface Hints {
+  numbers: Record<TemplateKind, string>
+  place: string
+  subject: string
+  company: { name: string; address: string; nip: string | null } | null
+  templates: ContractTemplate[]
+}
+
 /**
- * Generator umowy zlecenia na wzorze firmy: dane firmy i osoby z kartoteki, numer, daty, stawka.
- * PDF ma zawsze jedną stronę. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
+ * Generator umów z szablonów: umowa zlecenie albo umowa o pracę (wzór programu albo własny szablon firmy).
+ * Dane firmy i osoby program bierze z kartoteki i wstawia w pola {{…}}. Treść można zmienić przed wydrukiem
+ * i zapisać jako własny szablon firmy. Pod umową klauzula RODO z osobnym miejscem na podpis.
+ * Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
  */
 export function ContractGenerator({
   companyId,
@@ -45,65 +76,161 @@ export function ContractGenerator({
 }) {
   const [id, setId] = useState(workerId)
   const w = workers.find(x => x.id === id)
-  const mem = remembered(companyId)
+  const mem = useMemo(() => remembered(companyId), [companyId])
+  const initialKind: TemplateKind = workers.find(x => x.id === workerId)?.contract_type === 'employment_contract' ? 'employment_contract' : 'civil_law'
+  const [kind, setKind] = useState<TemplateKind>(initialKind)
   const [form, setForm] = useState({
     number: '',
     contract_date: today(),
     place: '',
     representative: mem.representative ?? '',
-    subject: '',
     start: today(),
     end: '',
+    payment: mem.payment ?? ('cash' as 'cash' | 'transfer'),
+    // zlecenie
+    subject: '',
     rate_mode: 'minimum' as 'minimum' | 'amount',
     hourly_rate: '',
-    payment: mem.payment ?? ('cash' as 'cash' | 'transfer'),
     payment_days: mem.payment_days ?? '7',
+    // umowa o pracę
+    employment_kind: 'indefinite' as EmploymentKind,
+    position: '',
+    work_time: DEFAULT_WORK_TIME,
+    workplace: '',
+    salary: '',
   })
-  const [busy, setBusy] = useState<'preview' | 'save' | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [hints, setHints] = useState<Hints | null>(null)
+  const [own, setOwn] = useState<ContractTemplate[]>([])
+  const [templateId, setTemplateId] = useState<string>(`builtin:${initialKind}`)
+  const [text, setText] = useState(BUILTIN_TEMPLATES.find(t => t.kind === initialKind)!.body)
+  const [busy, setBusy] = useState<'preview' | 'save' | 'template' | null>(null)
+  const [saveAs, setSaveAs] = useState<string | null>(null)
+  const [showFields, setShowFields] = useState(false)
+  const area = useRef<HTMLTextAreaElement>(null)
+
+  const templates = useMemo(() => [...BUILTIN_TEMPLATES, ...own].filter(t => t.kind === kind), [own, kind])
+  const current = [...BUILTIN_TEMPLATES, ...own].find(t => t.id === templateId)
+  const edited = !!current && current.body.trim() !== text.trim()
+
+  const pickTemplate = (t: ContractTemplate | undefined) => {
+    if (!t) return
+    setTemplateId(t.id)
+    setText(t.body)
+  }
 
   useEffect(() => {
-    api<{ number: string; place: string; subject: string }>(`/api/hr/contracts/generate?companyId=${encodeURIComponent(companyId)}`)
-      .then(r => setForm(f => ({ ...f, number: f.number || r.number, place: f.place || r.place, subject: f.subject || r.subject })))
+    api<Hints>(`/api/hr/contracts/generate?companyId=${encodeURIComponent(companyId)}`)
+      .then(r => {
+        setHints(r)
+        const list = (r.templates ?? []).map(t => ({ ...t, builtin: false }))
+        setOwn(list)
+        setForm(f => ({ ...f, number: f.number || r.numbers?.[initialKind] || '', place: f.place || r.place, subject: f.subject || r.subject }))
+        const remId = mem.template?.[initialKind]
+        const rem = list.find(t => t.id === remId && t.kind === initialKind)
+        if (rem) pickTemplate(rem)
+      })
       .catch(e => toast.error((e as Error).message))
-      .finally(() => setLoaded(true))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId])
 
   useEffect(() => {
     if (w?.hourly_rate) setForm(f => ({ ...f, hourly_rate: String(w.hourly_rate) }))
+    if (w?.position) setForm(f => ({ ...f, position: f.position || w.position || '' }))
   }, [w])
+
+  const changeKind = (k: TemplateKind) => {
+    if (k === kind) return
+    setKind(k)
+    setForm(f => ({ ...f, number: !f.number || f.number === hints?.numbers?.[kind] ? (hints?.numbers?.[k] ?? f.number) : f.number }))
+    const remId = mem.template?.[k]
+    pickTemplate(own.find(t => t.id === remId && t.kind === k) ?? BUILTIN_TEMPLATES.find(t => t.kind === k))
+  }
 
   const sorted = useMemo(
     () => [...workers].filter(x => x.active || x.id === workerId).sort((a, b) => a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl')),
     [workers, workerId],
   )
   const missing = w ? [!w.pesel && 'PESEL', !w.address && 'adres'].filter(Boolean) : []
+  const unknown = useMemo(() => unknownFields(text), [text])
+
+  const num = (v: string) => Number(v.replace(/\s/g, '').replace(',', '.'))
+  const employment = kind === 'employment_contract'
+  const end = employment && form.employment_kind === 'indefinite' ? '' : form.end
+
+  const values = useMemo(() => {
+    if (!w) return null
+    return contractValues({
+      kind,
+      number: form.number,
+      contract_date: form.contract_date,
+      place: form.place,
+      company: { name: hints?.company?.name ?? '', address: hints?.company?.address ?? '', nip: hints?.company?.nip ?? null, representative: form.representative },
+      worker: { first_name: w.first_name, last_name: w.last_name, address: w.address, pesel: w.pesel },
+      start: form.start,
+      end: end || null,
+      payment: form.payment,
+      subject: form.subject,
+      hourly_rate: form.rate_mode === 'amount' ? num(form.hourly_rate) || null : null,
+      payment_days: Number(form.payment_days) || 7,
+      employment_kind: form.employment_kind,
+      position: form.position,
+      work_time: form.work_time,
+      workplace: form.workplace,
+      salary: num(form.salary) || null,
+    })
+  }, [w, kind, form, end, hints])
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
+
+  const insert = (key: string) => {
+    const el = area.current
+    const tag = `{{${key}}}`
+    if (!el) return setText(t => t + tag)
+    const s = el.selectionStart ?? text.length
+    const e = el.selectionEnd ?? s
+    setText(text.slice(0, s) + tag + text.slice(e))
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(s + tag.length, s + tag.length)
+    })
+  }
 
   const body = (action: 'preview' | 'save') =>
     JSON.stringify({
       company_id: companyId,
       worker_id: id,
       action,
+      kind,
+      text,
       number: form.number,
       contract_date: form.contract_date,
       place: form.place,
       representative: form.representative,
-      subject: form.subject,
       start: form.start,
-      end: form.end || null,
-      hourly_rate: form.rate_mode === 'amount' ? Number(form.hourly_rate.replace(',', '.')) || null : null,
+      end: end || null,
       payment: form.payment,
+      subject: form.subject,
+      hourly_rate: form.rate_mode === 'amount' ? num(form.hourly_rate) || null : null,
       payment_days: Number(form.payment_days) || 7,
+      employment_kind: form.employment_kind,
+      position: form.position,
+      work_time: form.work_time,
+      workplace: form.workplace,
+      salary: num(form.salary) || null,
     })
 
   const check = () => {
     if (!w) return 'Wybierz osobę'
     if (!form.number.trim()) return 'Wpisz numer umowy'
     if (!form.place.trim()) return 'Wpisz miejscowość'
-    if (form.end && form.end < form.start) return 'Koniec umowy jest przed jej początkiem'
-    if (form.rate_mode === 'amount' && !(Number(form.hourly_rate.replace(',', '.')) > 0)) return 'Wpisz stawkę za godzinę'
+    if (!text.trim()) return 'Treść umowy jest pusta'
+    if (end && end < form.start) return 'Koniec umowy jest przed jej początkiem'
+    if (employment) {
+      if (form.employment_kind !== 'indefinite' && !form.end) return 'Wpisz, do kiedy obowiązuje umowa'
+      if (form.employment_kind === 'trial' && form.end && trialTooLong(form.start, form.end)) return 'Okres próbny może trwać najwyżej 3 miesiące'
+      if (!form.position.trim()) return 'Wpisz stanowisko'
+      if (!(num(form.salary) > 0)) return 'Wpisz wynagrodzenie miesięczne'
+    } else if (form.rate_mode === 'amount' && !(num(form.hourly_rate) > 0)) return 'Wpisz stawkę za godzinę'
     return null
   }
 
@@ -124,15 +251,23 @@ export function ContractGenerator({
     }
   }
 
+  const remember = (extra: Partial<Remembered> = {}) => {
+    try {
+      const prev = remembered(companyId)
+      localStorage.setItem(
+        repKey(companyId),
+        JSON.stringify({ ...prev, representative: form.representative, payment: form.payment, payment_days: form.payment_days, ...extra, template: { ...prev.template, ...extra.template } }),
+      )
+    } catch {}
+  }
+
   const save = async () => {
     const err = check()
     if (err) return toast.error(err)
     setBusy('save')
     try {
       const r = await api<{ document_id: string }>('/api/hr/contracts/generate', { method: 'POST', body: body('save') })
-      try {
-        localStorage.setItem(repKey(companyId), JSON.stringify({ representative: form.representative, payment: form.payment, payment_days: form.payment_days }))
-      } catch {}
+      remember({ template: { [kind]: templateId } })
       toast.success('Umowa zapisana w kartotece ze stanem „do podpisu”. Wydrukuj ją w dwóch egzemplarzach.')
       await openWorkerFile(r.document_id).catch(() => {})
       onSaved()
@@ -143,23 +278,100 @@ export function ContractGenerator({
     }
   }
 
+  const saveTemplate = async (asNew: boolean) => {
+    if (!text.trim()) return toast.error('Treść szablonu jest pusta')
+    setBusy('template')
+    try {
+      if (asNew) {
+        const name = (saveAs ?? '').trim()
+        if (!name) return toast.error('Wpisz nazwę szablonu')
+        const r = await api<{ template: ContractTemplate }>('/api/hr/contracts/templates', { method: 'POST', body: JSON.stringify({ company_id: companyId, name, kind, body: text }) })
+        setOwn(o => [...o, r.template].sort((a, b) => a.name.localeCompare(b.name, 'pl')))
+        setTemplateId(r.template.id)
+        remember({ template: { [kind]: r.template.id } })
+        setSaveAs(null)
+        toast.success(`Zapisano szablon „${r.template.name}”. Będzie do wyboru przy kolejnych umowach.`)
+      } else if (current && !current.builtin) {
+        const r = await api<{ template: ContractTemplate }>('/api/hr/contracts/templates', { method: 'PATCH', body: JSON.stringify({ company_id: companyId, id: current.id, body: text }) })
+        setOwn(o => o.map(t => (t.id === r.template.id ? r.template : t)))
+        toast.success('Zapisano zmiany w szablonie')
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const deleteTemplate = async () => {
+    if (!current || current.builtin) return
+    if (!window.confirm(`Usunąć szablon „${current.name}”? Zapisane już umowy zostają.`)) return
+    setBusy('template')
+    try {
+      await api(`/api/hr/contracts/templates?companyId=${encodeURIComponent(companyId)}&id=${current.id}`, { method: 'DELETE' })
+      setOwn(o => o.filter(t => t.id !== current.id))
+      pickTemplate(BUILTIN_TEMPLATES.find(t => t.kind === kind))
+      toast.success('Usunięto szablon')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const fields = TEMPLATE_FIELDS.filter(f => !f.kinds || f.kinds.includes(kind))
+  const female = isFemale(w?.pesel)
+
   return (
     <Dialog open onOpenChange={o => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Wygeneruj umowę zlecenia</DialogTitle>
+          <DialogTitle>Wygeneruj umowę z szablonu</DialogTitle>
           <DialogDescription>
-            Dane firmy i zleceniobiorcy program bierze z kartoteki. Umowa mieści się na jednej stronie A4. Po zapisaniu trafia do dokumentów osoby ze stanem „do podpisu”.
+            Wybierz rodzaj umowy i szablon. Dane firmy i osoby program wstawia z kartoteki w pola {'{{…}}'}, a treść możesz zmienić przed wydrukiem. Pod umową jest klauzula RODO z osobnym miejscem na podpis. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
           </DialogDescription>
         </DialogHeader>
-        {!loaded ? (
+        {!hints ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
           <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Rodzaj umowy</Label>
+                <Select value={kind} onValueChange={v => changeKind(v as TemplateKind)}>
+                  <SelectTrigger aria-label="Rodzaj umowy">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(TEMPLATE_KIND_LABELS) as TemplateKind[]).map(k => (
+                      <SelectItem key={k} value={k}>
+                        {TEMPLATE_KIND_LABELS[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Szablon</Label>
+                <Select value={templateId} onValueChange={v => pickTemplate(templates.find(t => t.id === v))}>
+                  <SelectTrigger aria-label="Szablon">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {templates.map(t => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.builtin ? t.name : `${t.name} (szablon firmy)`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <Label>Zleceniobiorca</Label>
+              <Label>{employment ? 'Pracownik' : 'Zleceniobiorca'}</Label>
               <SearchableSelect
-                aria-label="Zleceniobiorca"
+                aria-label={employment ? 'Pracownik' : 'Zleceniobiorca'}
                 value={id}
                 onChange={setId}
                 placeholder="Wybierz osobę z kartoteki"
@@ -170,7 +382,7 @@ export function ContractGenerator({
               />
               {missing.length > 0 && (
                 <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="h-3.5 w-3.5" /> W kartotece brakuje: {missing.join(' i ')}. Umowa będzie miała puste miejsce do wpisania ręcznie albo{' '}
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> W kartotece brakuje: {missing.join(' i ')}. Umowa będzie miała puste miejsce do wpisania ręcznie albo{' '}
                   <Link className="underline" href={`/hr/attendance?tab=workers&edit=${id}`}>
                     uzupełnij kartotekę
                   </Link>
@@ -178,6 +390,7 @@ export function ContractGenerator({
                 </p>
               )}
             </div>
+
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label>Numer umowy</Label>
@@ -191,59 +404,207 @@ export function ContractGenerator({
                 <Label>Miejscowość</Label>
                 <Input value={form.place} onChange={set('place')} />
               </div>
+              {employment && (
+                <div className="space-y-1.5">
+                  <Label>Umowa</Label>
+                  <Select value={form.employment_kind} onValueChange={v => setForm(f => ({ ...f, employment_kind: v as EmploymentKind }))}>
+                    <SelectTrigger aria-label="Umowa">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(EMPLOYMENT_KIND_LABELS) as EmploymentKind[]).map(k => (
+                        <SelectItem key={k} value={k}>
+                          {EMPLOYMENT_KIND_LABELS[k]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="space-y-1.5">
-                <Label>Obowiązuje od</Label>
+                <Label>{employment ? 'Obowiązuje od (rozpoczęcie pracy)' : 'Obowiązuje od'}</Label>
                 <Input type="date" value={form.start} onChange={set('start')} />
               </div>
-              <div className="space-y-1.5">
-                <Label>Obowiązuje do</Label>
-                <Input type="date" value={form.end} onChange={set('end')} />
-                <p className="text-xs text-muted-foreground">puste = na czas nieokreślony</p>
-              </div>
+              {!(employment && form.employment_kind === 'indefinite') && (
+                <div className="space-y-1.5">
+                  <Label>Obowiązuje do</Label>
+                  <Input type="date" value={form.end} onChange={set('end')} />
+                  <p className="text-xs text-muted-foreground">
+                    {employment ? (form.employment_kind === 'trial' ? 'okres próbny najwyżej 3 miesiące' : 'wymagane') : 'puste = na czas nieokreślony'}
+                  </p>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label>Firmę reprezentuje</Label>
                 <Input value={form.representative} onChange={set('representative')} placeholder="np. imię i nazwisko właściciela" />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Przedmiot umowy (§1)</Label>
-              <Textarea rows={2} value={form.subject} onChange={set('subject')} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Wynagrodzenie (§3)</Label>
-                <Select value={form.rate_mode} onValueChange={v => setForm(f => ({ ...f, rate_mode: v as 'minimum' | 'amount' }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="minimum">Minimalna stawka godzinowa (jak we wzorze)</SelectItem>
-                    <SelectItem value="amount">Kwota za godzinę</SelectItem>
-                  </SelectContent>
-                </Select>
-                {form.rate_mode === 'amount' && (
+
+            {employment ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Stanowisko</Label>
+                  <Input value={form.position} onChange={set('position')} placeholder="np. pomocnik budowlany" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Wymiar czasu pracy</Label>
+                  <Input value={form.work_time} onChange={set('work_time')} placeholder="np. pełny etat (1/1), 1/2 etatu" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Miejsce wykonywania pracy</Label>
+                  <Input value={form.workplace} onChange={set('workplace')} placeholder="puste = adres firmy" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Wynagrodzenie zasadnicze</Label>
                   <div className="flex items-center gap-2">
-                    <Input className="w-28" inputMode="decimal" value={form.hourly_rate} onChange={set('hourly_rate')} />
-                    <span className="text-sm text-muted-foreground">zł brutto / h</span>
+                    <Input className="w-36" inputMode="decimal" value={form.salary} onChange={set('salary')} />
+                    <span className="text-sm text-muted-foreground">zł brutto / miesiąc</span>
                   </div>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Wypłata</Label>
-                <div className="flex gap-2">
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Wypłata</Label>
                   <Select value={form.payment} onValueChange={v => setForm(f => ({ ...f, payment: v as 'cash' | 'transfer' }))}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Wypłata">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="cash">Gotówką</SelectItem>
-                      <SelectItem value="transfer">Przelewem</SelectItem>
+                      <SelectItem value="transfer">Na konto pracownika</SelectItem>
+                      <SelectItem value="cash">Do rąk własnych (na wniosek pracownika)</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Input className="w-20" inputMode="numeric" value={form.payment_days} onChange={set('payment_days')} />
-                  <span className="self-center whitespace-nowrap text-sm text-muted-foreground">dni od rachunku</span>
                 </div>
               </div>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <Label>Przedmiot umowy (§ 1)</Label>
+                  <Textarea rows={2} value={form.subject} onChange={set('subject')} />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Wynagrodzenie (§ 3)</Label>
+                    <Select value={form.rate_mode} onValueChange={v => setForm(f => ({ ...f, rate_mode: v as 'minimum' | 'amount' }))}>
+                      <SelectTrigger aria-label="Wynagrodzenie">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="minimum">Minimalna stawka godzinowa</SelectItem>
+                        <SelectItem value="amount">Kwota za godzinę</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {form.rate_mode === 'amount' && (
+                      <div className="flex items-center gap-2">
+                        <Input className="w-28" inputMode="decimal" value={form.hourly_rate} onChange={set('hourly_rate')} />
+                        <span className="text-sm text-muted-foreground">zł brutto / h</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Wypłata</Label>
+                    <div className="flex gap-2">
+                      <Select value={form.payment} onValueChange={v => setForm(f => ({ ...f, payment: v as 'cash' | 'transfer' }))}>
+                        <SelectTrigger aria-label="Wypłata">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">Gotówką</SelectItem>
+                          <SelectItem value="transfer">Przelewem</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input className="w-20" inputMode="numeric" value={form.payment_days} onChange={set('payment_days')} />
+                      <span className="self-center whitespace-nowrap text-sm text-muted-foreground">dni od rachunku</span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="contract-text" className="text-base">
+                  Treść umowy {edited && <span className="ml-1 text-xs font-normal text-amber-700 dark:text-amber-400">(zmieniona)</span>}
+                </Label>
+                <div className="flex flex-wrap gap-1">
+                  {edited && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => current && setText(current.body)} disabled={!!busy}>
+                      <RotateCcw className="mr-1 h-4 w-4" /> Przywróć treść szablonu
+                    </Button>
+                  )}
+                  {current && !current.builtin && edited && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => saveTemplate(false)} disabled={!!busy}>
+                      <Save className="mr-1 h-4 w-4" /> Zapisz zmiany w szablonie
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => setSaveAs(s => (s === null ? '' : null))} disabled={!!busy}>
+                    <Save className="mr-1 h-4 w-4" /> Zapisz jako szablon firmy
+                  </Button>
+                  {current && !current.builtin && (
+                    <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={deleteTemplate} disabled={!!busy}>
+                      <Trash2 className="mr-1 h-4 w-4" /> Usuń szablon
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {saveAs !== null && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    className="max-w-xs"
+                    autoFocus
+                    value={saveAs}
+                    onChange={e => setSaveAs(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && saveTemplate(true)}
+                    placeholder={`np. ${TEMPLATE_KIND_LABELS[kind]} – budowa`}
+                    aria-label="Nazwa szablonu"
+                  />
+                  <Button type="button" size="sm" onClick={() => saveTemplate(true)} disabled={!!busy}>
+                    {busy === 'template' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Zapisz szablon
+                  </Button>
+                </div>
+              )}
+              <Textarea
+                id="contract-text"
+                ref={area}
+                rows={16}
+                className="font-mono text-xs leading-relaxed"
+                value={text}
+                onChange={e => setText(e.target.value)}
+                spellCheck
+              />
+              {unknown.length > 0 && (
+                <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Program nie zna pól: {unknown.map(u => `{{${u}}}`).join(', ')}. Zostaną w umowie tak, jak są wpisane.
+                </p>
+              )}
+              <button type="button" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" onClick={() => setShowFields(v => !v)}>
+                <ChevronDown className={`h-4 w-4 transition-transform ${showFields ? 'rotate-180' : ''}`} /> Pola do wstawienia i jak pisać treść
+              </button>
+              {showFields && (
+                <div className="space-y-2 text-xs">
+                  <p className="text-muted-foreground">Kliknij pole, aby wstawić je w miejscu kursora. W umowie pojawi się wartość z prawej.</p>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {fields.map(f => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => insert(f.key)}
+                        className="flex items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-muted"
+                        title={f.label}
+                      >
+                        <code className="shrink-0 text-primary">{`{{${f.key}}}`}</code>
+                        <span className="truncate text-muted-foreground">
+                          {f.key === 'Panem/Panią' ? (w ? (female ? 'Panią' : 'Panem') : f.label) : (values?.[f.key.toLowerCase()] ?? f.label)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                    <li>„# tekst” – tytuł, „## tekst” – nagłówek paragrafu, „1. tekst” – punkt, „**tekst**” – pogrubienie.</li>
+                    <li>„&gt; tekst” – drobny druk (np. klauzula RODO).</li>
+                    <li>„[PODPISY: Pracownik | Pracodawca]” – miejsca na podpisy obu stron, „[PODPIS: Pracownik]” – jedno miejsce na podpis.</li>
+                    <li>„[NOWA STRONA]” – reszta od nowej strony. Forma zależna od płci: np. {'{{zamieszkałym/zamieszkałą}}'}.</li>
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -251,10 +612,10 @@ export function ContractGenerator({
           <Button variant="outline" onClick={onClose} disabled={!!busy}>
             Anuluj
           </Button>
-          <Button variant="outline" onClick={preview} disabled={!!busy || !w}>
-            {busy === 'preview' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />} Podgląd
+          <Button variant="outline" onClick={preview} disabled={!!busy || !w || !hints}>
+            {busy === 'preview' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />} Podgląd PDF
           </Button>
-          <Button onClick={save} disabled={!!busy || !w}>
+          <Button onClick={save} disabled={!!busy || !w || !hints}>
             {busy === 'save' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />} Zapisz i pobierz
           </Button>
         </DialogFooter>

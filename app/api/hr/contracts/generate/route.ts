@@ -6,7 +6,19 @@ import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
-import { DEFAULT_SUBJECT, buildContractPdf, formatAddress, nextContractNumber } from '@/lib/hr/contracts/generator'
+import { buildContractPdf } from '@/lib/hr/contracts/generator'
+import {
+  DEFAULT_SUBJECT,
+  DEFAULT_WORK_TIME,
+  MAX_TEMPLATE_LENGTH,
+  TEMPLATE_KIND_LABELS,
+  contractValues,
+  fillTemplate,
+  formatAddress,
+  isFemale,
+  nextContractNumber,
+  trialTooLong,
+} from '@/lib/hr/contracts/templates'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -18,17 +30,35 @@ const schema = z.object({
   company_id: z.string().min(1),
   worker_id: z.string().min(1),
   action: z.enum(['preview', 'save']),
+  kind: z.enum(['civil_law', 'employment_contract']).default('civil_law'),
+  /** Treść umowy z polami {{…}} (szablon po ewentualnej edycji). */
+  text: z.string().trim().min(1).max(MAX_TEMPLATE_LENGTH),
   number: z.string().trim().min(1).max(60),
   contract_date: date,
   place: z.string().trim().min(1).max(100),
   representative: z.string().trim().max(150).default(''),
-  subject: z.string().trim().min(1).max(1500),
   start: date,
   end: date.nullable().optional().or(z.literal('').transform(() => null)),
-  hourly_rate: z.coerce.number().min(0).max(10000).nullable().optional(),
   payment: z.enum(['cash', 'transfer']).default('cash'),
+  // umowa zlecenie
+  subject: z.string().trim().max(1500).default(''),
+  hourly_rate: z.coerce.number().min(0).max(10000).nullable().optional(),
   payment_days: z.coerce.number().int().min(0).max(90).default(7),
+  // umowa o pracę
+  employment_kind: z.enum(['trial', 'fixed', 'indefinite']).default('indefinite'),
+  position: z.string().trim().max(150).default(''),
+  work_time: z.string().trim().max(60).default(''),
+  workplace: z.string().trim().max(300).default(''),
+  salary: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
 })
+
+/** Dane firmy do umowy: nazwa, adres w jednej linii, NIP. */
+function companyAddress(c: Record<string, unknown>) {
+  return (
+    formatAddress(c.address as string | null) ||
+    [c.street, [c.postal_code, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  ) as string
+}
 
 let fontCache: { regular: Uint8Array; bold: Uint8Array } | null = null
 async function fonts() {
@@ -41,26 +71,32 @@ async function fonts() {
 
 const safe = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_')
 
-/** GET ?companyId=… → podpowiedzi do generatora: kolejny numer, miejscowość, wzór przedmiotu umowy. */
+/** GET ?companyId=… → podpowiedzi do generatora: kolejne numery, miejscowość, dane firmy, wzór przedmiotu umowy, szablony firmy. */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const auth = await requireHrAccess(companyId)
   if (auth.error) return auth.error
   const supabase = createServiceRoleClient()
-  const [{ data: company }, { data: workers }] = await Promise.all([
-    supabase.from('companies').select('name, city').eq('id', companyId!).maybeSingle(),
+  const [{ data: company }, { data: workers }, { data: templates }] = await Promise.all([
+    supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', companyId!).maybeSingle(),
     supabase.from('attendance_workers').select('contract_number').eq('company_id', companyId!),
+    supabase.from('hr_contract_templates').select('id, name, kind, body, updated_at').eq('company_id', companyId!).order('name'),
   ])
   const year = Number(new Date().toISOString().slice(0, 4))
+  const numbers = (workers ?? []).map(w => w.contract_number as string | null)
   return NextResponse.json({
-    number: nextContractNumber((workers ?? []).map(w => w.contract_number as string | null), year),
+    number: nextContractNumber(numbers, year, 'civil_law'),
+    numbers: { civil_law: nextContractNumber(numbers, year, 'civil_law'), employment_contract: nextContractNumber(numbers, year, 'employment_contract') },
     place: (company?.city as string) ?? '',
     subject: DEFAULT_SUBJECT,
+    work_time: DEFAULT_WORK_TIME,
+    company: company ? { name: company.name as string, address: companyAddress(company), nip: (company.nip as string) || null } : null,
+    templates: templates ?? [],
   })
 }
 
 /**
- * POST → umowa zlecenia z danych firmy i kartoteki (jedna strona A4).
+ * POST → umowa (zlecenie albo o pracę) z treści szablonu i danych firmy oraz kartoteki.
  *  action 'preview' → sam PDF do podglądu,
  *  action 'save' → PDF trafia do dokumentów osoby, dane umowy do kartoteki, stan „do podpisu” (przypomnienia).
  */
@@ -72,6 +108,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireHrAccess(b.company_id)
   if (auth.error) return auth.error
   if (b.end && b.end < b.start) return jsonError(400, 'Koniec umowy jest przed jej początkiem')
+  const employment = b.kind === 'employment_contract'
+  if (employment && b.employment_kind !== 'indefinite' && !b.end) return jsonError(400, 'Wpisz, do kiedy obowiązuje umowa')
+  if (employment && b.employment_kind === 'trial' && b.end && trialTooLong(b.start, b.end)) return jsonError(400, 'Okres próbny może trwać najwyżej 3 miesiące')
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: w }] = await Promise.all([
     supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', b.company_id).maybeSingle(),
@@ -80,26 +119,31 @@ export async function POST(request: NextRequest) {
   if (!company) return jsonError(404, 'Nie znaleziono firmy')
   if (!w) return jsonError(404, 'Nie znaleziono osoby w kartotece')
 
-  const address =
-    formatAddress(company.address as string | null) ||
-    [company.street, [company.postal_code, company.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  const { bytes } = await buildContractPdf(
-    {
-      number: b.number,
-      contract_date: b.contract_date,
-      place: b.place,
-      company: { name: company.name as string, address, nip: (company.nip as string) || null, representative: b.representative },
-      worker: { first_name: w.first_name as string, last_name: w.last_name as string, address: (w.address as string) || null, pesel: (w.pesel as string) || null },
-      subject: b.subject,
-      start: b.start,
-      end: b.end ?? null,
-      hourly_rate: b.hourly_rate || null,
-      payment: b.payment,
-      payment_days: b.payment_days,
-    },
-    await fonts(),
-  )
-  const fileName = `Umowa_zlecenie_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
+  const address = companyAddress(company)
+  const end = employment && b.employment_kind === 'indefinite' ? null : (b.end ?? null)
+  const data = {
+    kind: b.kind,
+    number: b.number,
+    contract_date: b.contract_date,
+    place: b.place,
+    company: { name: company.name as string, address, nip: (company.nip as string) || null, representative: b.representative },
+    worker: { first_name: w.first_name as string, last_name: w.last_name as string, address: (w.address as string) || null, pesel: (w.pesel as string) || null },
+    start: b.start,
+    end,
+    payment: b.payment,
+    subject: b.subject,
+    hourly_rate: b.hourly_rate || null,
+    payment_days: b.payment_days,
+    employment_kind: b.employment_kind,
+    position: b.position,
+    work_time: b.work_time,
+    workplace: b.workplace,
+    salary: b.salary || null,
+  }
+  const label = TEMPLATE_KIND_LABELS[b.kind]
+  const text = fillTemplate(b.text, contractValues(data), isFemale(data.worker.pesel))
+  const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts())
+  const fileName = `${safe(label.replace(/ /g, '_'))}_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
 
   if (b.action === 'preview') {
     return new NextResponse(Buffer.from(bytes), {
@@ -121,7 +165,7 @@ export async function POST(request: NextRequest) {
       mime_type: 'application/pdf',
       size_bytes: bytes.length,
       signed: false,
-      ai_summary: `Umowa zlecenie nr ${b.number} wygenerowana w programie, od ${b.start}${b.end ? ` do ${b.end}` : ' na czas nieokreślony'}.`,
+      ai_summary: `${label} nr ${b.number} wygenerowana w programie, od ${b.start}${end ? ` do ${end}` : ' na czas nieokreślony'}.`,
       created_by: auth.access.user.id,
     })
     .select('id')
@@ -137,8 +181,10 @@ export async function POST(request: NextRequest) {
       contract_number: b.number,
       contract_date: b.contract_date,
       contract_start: b.start,
-      contract_end: b.end ?? null,
-      ...(b.hourly_rate ? { hourly_rate: b.hourly_rate } : {}),
+      contract_end: end,
+      contract_type: b.kind,
+      ...(!employment && b.hourly_rate ? { hourly_rate: b.hourly_rate } : {}),
+      ...(employment && b.position ? { position: b.position } : {}),
       contract_reminder_month_sent_at: null,
       contract_reminder_week_sent_at: null,
       contract_sign_status: 'to_sign',

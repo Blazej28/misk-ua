@@ -127,7 +127,7 @@ export default function ContractsPage() {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setGenerate('')} disabled={!companyId}>
             <FileSignature className="mr-2 h-4 w-4" />
-            Wygeneruj umowę
+            Wygeneruj umowę z szablonu
           </Button>
           <Button variant="outline" onClick={() => setBulk(true)} disabled={!companyId}>
             <Files className="mr-2 h-4 w-4" />
@@ -231,7 +231,7 @@ export default function ContractsPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                               <DropdownMenuItem onClick={() => setGenerate(w.id)}>
-                                <FileSignature className="mr-2 h-4 w-4" /> Wygeneruj nową umowę
+                                <FileSignature className="mr-2 h-4 w-4" /> Wygeneruj nową umowę z szablonu
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem onClick={() => setSign(w.id, 'to_sign')}>Do podpisu</DropdownMenuItem>
@@ -339,6 +339,10 @@ export default function ContractsPage() {
           workerId={editing.workerId}
           defaultSigned={editing.signed ?? false}
           onClose={() => setEditing(null)}
+          onGenerate={id => {
+            setEditing(null)
+            setGenerate(id)
+          }}
           onSaved={() => {
             setEditing(null)
             load()
@@ -349,18 +353,20 @@ export default function ContractsPage() {
   )
 }
 
-/** Nowa umowa zlecenia: wybór osoby z kartoteki, numer, daty i plik umowy (PDF albo skan). */
+/** Nowa umowa (plik): wybór osoby z kartoteki, numer, daty i plik umowy (PDF albo skan). */
 function ContractDialog({
   workers,
   workerId,
   defaultSigned,
   onClose,
+  onGenerate,
   onSaved,
 }: {
   workers: Worker[]
   workerId: string
   defaultSigned: boolean
   onClose: () => void
+  onGenerate: (workerId: string) => void
   onSaved: () => void
 }) {
   const [id, setId] = useState(workerId)
@@ -411,10 +417,18 @@ function ContractDialog({
           <DialogTitle>{workerId ? (defaultSigned ? 'Skan podpisanej umowy' : 'Umowa') : 'Nowa umowa'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          {!defaultSigned && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3 text-sm">
+              <span className="text-muted-foreground">Nie masz jeszcze pliku umowy? Przygotuj ją z szablonu (zlecenie albo o pracę) i wpisz własną treść.</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => onGenerate(id)}>
+                <FileSignature className="mr-1 h-4 w-4" /> Umowa z szablonu
+              </Button>
+            </div>
+          )}
           <div className="space-y-1.5">
-            <Label>Zleceniobiorca</Label>
+            <Label>Osoba</Label>
             <SearchableSelect
-              aria-label="Zleceniobiorca"
+              aria-label="Osoba"
               value={id}
               onChange={setId}
               placeholder="Wybierz osobę z kartoteki"

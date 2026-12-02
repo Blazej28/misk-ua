@@ -111,45 +111,86 @@ describe('odczyt AI dokumentu kadrowego', () => {
   })
 })
 
-describe('generator umowy zlecenia', async () => {
+describe('generator umów z szablonów', async () => {
   const fs = await import('fs')
   const path = await import('path')
-  const { buildContractPdf, contractBlocks, formatAddress, isFemale, nextContractNumber, DEFAULT_SUBJECT } = await import('@/lib/hr/contracts/generator')
+  const { buildContractPdf } = await import('@/lib/hr/contracts/generator')
+  const T = await import('@/lib/hr/contracts/templates')
   const dir = path.resolve(__dirname, '../lib/hr/contracts/fonts')
   const fonts = { regular: fs.readFileSync(path.join(dir, 'LiberationSans-Regular.ttf')), bold: fs.readFileSync(path.join(dir, 'LiberationSans-Bold.ttf')) }
   const data = {
+    kind: 'civil_law' as const,
     number: 'UZ 3/2026',
     contract_date: '2026-11-24',
     place: 'Łódź',
-    company: { name: 'FIRMA TESTOWA', address: formatAddress('ul. Długa 5, Łódź, 90-001'), nip: '1234567890', representative: 'Jan Nowak' },
+    company: { name: 'FIRMA TESTOWA', address: T.formatAddress('ul. Długa 5, Łódź, 90-001'), nip: '1234567890', representative: 'Jan Nowak' },
     worker: { first_name: 'Żaneta', last_name: 'Gąsior', address: 'ul. Źródlana 1, 90-002 Łódź', pesel: '90010112347' },
-    subject: DEFAULT_SUBJECT,
+    subject: T.DEFAULT_SUBJECT,
     start: '2026-12-01',
     end: null,
     hourly_rate: null,
     payment: 'cash' as const,
     payment_days: 7,
   }
+  const head = { name: data.company.name, address: data.company.address, nip: data.company.nip, title: 'Umowa' }
+  const fill = (body: string, d: { worker: { pesel: string | null } } & Record<string, unknown>) => T.fillTemplate(body, T.contractValues(d as never), T.isFemale(d.worker.pesel))
 
-  it('kolejny numer, adres i płeć z PESEL', () => {
-    expect(nextContractNumber(['UZ 5/2025', 'UZ 2/2026', 'UZ/11/2026', null], 2026)).toBe('UZ 12/2026')
-    expect(nextContractNumber([], 2027)).toBe('UZ 1/2027')
-    expect(formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe('ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski')
-    expect(isFemale('90010112347')).toBe(true)
-    expect(isFemale('90010112356')).toBe(false)
+  it('kolejny numer osobno dla zleceń i umów o pracę, adres i płeć z PESEL', () => {
+    expect(T.nextContractNumber(['UZ 5/2025', 'UZ 2/2026', 'UZ/11/2026', null], 2026)).toBe('UZ 12/2026')
+    expect(T.nextContractNumber([], 2027)).toBe('UZ 1/2027')
+    expect(T.nextContractNumber(['UZ 7/2026', 'UoP 2/2026'], 2026, 'employment_contract')).toBe('UoP 3/2026')
+    expect(T.nextContractNumber(['UZ 7/2026', 'UoP 2/2026'], 2026, 'civil_law')).toBe('UZ 8/2026')
+    expect(T.formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe('ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski')
+    expect(T.isFemale('90010112347')).toBe(true)
+    expect(T.isFemale('90010112356')).toBe(false)
   })
-  it('treść dla kobiety i umowy bezterminowej', () => {
-    const text = JSON.stringify(contractBlocks(data))
-    expect(text).toContain('a Panią ')
+
+  it('umowa zlecenie: dane wstawione, forma żeńska, bezterminowo, RODO z osobnym podpisem', () => {
+    const text = fill(T.builtinTemplate('civil_law').body, data)
+    expect(text).toContain('a Panią **Żaneta Gąsior**')
     expect(text).toContain('zamieszkałą')
-    expect(text).toContain('na czas nieokreślony od dnia')
+    expect(text).toContain('na czas nieokreślony od dnia 01.12.2026')
+    expect(text).toContain('NIP 1234567890')
+    expect(text).toContain('Klauzula informacyjna RODO')
+    expect(text).not.toMatch(/\{\{/)
+    const blocks = T.parseContract(text)
+    const signs = blocks.filter(b => b.kind === 'signatures')
+    expect(signs).toHaveLength(2)
+    expect(signs[1]).toEqual({ kind: 'signatures', left: 'Data i czytelny podpis Zleceniobiorcy' })
   })
-  it('PDF ma zawsze jedną stronę, także przy bardzo długim przedmiocie umowy', async () => {
-    const short = await buildContractPdf(data, fonts)
+
+  it('umowa o pracę: okres próbny, stanowisko, wynagrodzenie słownie, wymagane elementy art. 29 KP', () => {
+    const d = { ...data, kind: 'employment_contract' as const, worker: { ...data.worker, pesel: '90010112356', first_name: 'Jan' }, employment_kind: 'trial' as const, end: '2027-02-28', position: 'pomocnik budowlany', salary: 5000, payment: 'transfer' as const }
+    const text = fill(T.builtinTemplate('employment_contract').body, d)
+    expect(text).toContain('na okres próbny od dnia 01.12.2026 do dnia 28.02.2027')
+    expect(text).toContain('a Panem **Jan Gąsior**')
+    expect(text).toContain('pomocnik budowlany')
+    expect(text).toContain('5000,00 zł brutto (słownie: pięć tysięcy 00/100 zł)')
+    expect(text).toContain('Dzień rozpoczęcia pracy')
+    expect(text).toContain('Wymiar czasu pracy')
+    expect(text).toContain('na rachunek płatniczy wskazany przez Pracownika')
+    expect(text).toContain('10 lat')
+    expect(T.trialTooLong('2026-12-01', '2027-02-28')).toBe(false)
+    expect(T.trialTooLong('2026-12-01', '2027-03-01')).toBe(true)
+  })
+
+  it('własna treść: nieznane pola zostają i są zgłaszane, znaczniki zamieniają się na bloki', () => {
+    expect(T.unknownFields('Ala {{pracownik}} {{psel}} {{zrobił/zrobiła}}')).toEqual(['psel'])
+    const text = T.fillTemplate('# Tytuł\n## § 1\n1. Punkt **{{pracownik}}**\n> drobny\n[NOWA STRONA]\n[PODPISY: A | B]', T.contractValues(data as never), true)
+    const blocks = T.parseContract(text)
+    expect(blocks.map(b => b.kind)).toEqual(['title', 'heading', 'item', 'para', 'page', 'signatures'])
+    expect(blocks[2]).toMatchObject({ label: '1.', segs: [{ t: 'Punkt ' }, { t: 'Żaneta Gąsior', b: true }] })
+  })
+
+  it('PDF: krótka umowa na jednej stronie, długa przechodzi na kolejne strony', async () => {
+    const short = await buildContractPdf(fill('# Umowa\nKrótka treść {{pracownik}}.\n[PODPISY: A | B]', data), head, fonts)
     expect(short.pages).toBe(1)
-    const long = await buildContractPdf({ ...data, subject: 'montaż płyt gipsowo-kartonowych, malowanie, '.repeat(40), hourly_rate: 31.4, payment: 'transfer' }, fonts)
-    expect(long.pages).toBe(1)
-    expect(long.fontSize).toBeLessThan(short.fontSize)
+    const zl = await buildContractPdf(fill(T.builtinTemplate('civil_law').body, data), head, fonts)
+    expect(zl.pages).toBeGreaterThanOrEqual(1)
+    expect(zl.pages).toBeLessThanOrEqual(2)
+    const long = await buildContractPdf(fill(T.builtinTemplate('civil_law').body, { ...data, subject: 'montaż płyt gipsowo-kartonowych, malowanie, '.repeat(120) }), head, fonts)
+    expect(long.pages).toBeGreaterThan(1)
+    expect(long.fontSize).toBe(10)
   })
 })
 
@@ -165,7 +206,7 @@ describe('kto może generować i wgrywać umowy', async () => {
   })
   it('generator i wgrywanie sprawdzają uprawnienie Kadry', async () => {
     const fs = await import('fs')
-    for (const r of ['app/api/hr/contracts/generate/route.ts', 'app/api/hr/attendance/documents/bulk/route.ts', 'app/api/hr/contracts/signature/route.ts']) {
+    for (const r of ['app/api/hr/contracts/generate/route.ts', 'app/api/hr/contracts/templates/route.ts', 'app/api/hr/attendance/documents/bulk/route.ts', 'app/api/hr/contracts/signature/route.ts']) {
       expect(fs.readFileSync(r, 'utf8')).toContain('requireHrAccess')
     }
   })
