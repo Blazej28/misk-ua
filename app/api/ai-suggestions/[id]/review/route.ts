@@ -14,6 +14,7 @@ export async function PATCH(
   
   try {
     const suggestionId = id
+    const body = await request.json().catch(() => ({}))
     const { status, user_id, notes } = body
 
     if (!status || !['approved', 'rejected', 'applied'].includes(status)) {
