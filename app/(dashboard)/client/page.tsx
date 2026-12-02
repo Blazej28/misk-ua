@@ -1,21 +1,17 @@
 'use client'
 
-import { ModuleOnly } from '@/components/modules/module-only'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   FileText,
   Upload,
   CheckCircle2,
-  Clock,
   AlertTriangle,
-  CreditCard,
   ArrowRight,
   Calendar,
   Building2,
   BanknoteIcon,
   Copy,
   Check,
-  Shield,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
@@ -400,6 +396,49 @@ export default function ClientDashboard() {
               </p>
             </div>
 
+            {/* VAT od księgowej: kwota z „Informacji o zobowiązaniach” (PDF) albo status oczekiwania */}
+            {view.finance && (() => {
+              const v = taxes.find(t => t.key === 'vat')!
+              const rest = Math.max(0, Math.round((v.amount - v.paidAmount) * 100) / 100)
+              return (
+                <div className="mt-6 flex flex-col gap-3 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT od księgowej · {monthLabelLower(month)}</p>
+                    {v.set ? (
+                      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <span className="text-lg font-bold tabular-nums">{pln(v.paid ? v.amount : rest)}</span>
+                        <span className={`text-xs ${v.overdue ? 'font-semibold text-[oklch(0.80_0.17_25)]' : 'text-white/60'}`}>
+                          {v.paid ? 'opłacone' : v.overdue ? `po terminie (${plDate(v.due)})` : `do zapłaty do ${plDate(v.due)}`}
+                          {v.partial ? ` · zapłacono ${pln(v.paidAmount)}` : ''}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-white/80">
+                        Czeka na informację od księgowej <span className="text-xs text-white/50">(do tego czasu „VAT (szacunek)” niżej liczy się z faktur)</span>
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {v.set && !v.paid && (
+                      <Button size="sm" className="bg-white text-[oklch(0.25_0.08_262)] hover:bg-white/90" onClick={() => setOpenPaymentModal('vat')}>
+                        <BanknoteIcon className="mr-2 h-4 w-4" />
+                        Jak zapłacić
+                      </Button>
+                    )}
+                    {companyId && (
+                      <TaxInfoUpload
+                        companyId={companyId}
+                        onDone={load}
+                        size="sm"
+                        label="Wgraj informację od księgowej (PDF)"
+                        className="border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+
             {/* Liczby miesiąca */}
             {(view.invoices || view.documents) && (
             <div className={`mt-6 grid gap-3 ${view.invoices && view.documents ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
@@ -576,96 +615,6 @@ export default function ClientDashboard() {
         </Card>
       )}
 
-      {/* Podatki */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-primary" />
-            Podatki i składki do zapłaty
-          </CardTitle>
-          {companyId && <TaxInfoUpload companyId={companyId} onDone={load} label="Wgraj informację od księgowej (PDF)" />}
-          </div>
-          <CardDescription>
-            Kwoty wyliczone przez księgową za okres: {monthLabelLower(month)} (płatne w następnym miesiącu)
-          </CardDescription>
-          {(data?.taxes ?? []).length > 0 && (data?.taxes ?? []).every(t => t.status === 'paid') && (
-            <Badge variant="outline" className="mt-2 w-fit border-emerald-200 bg-emerald-50 text-emerald-700">
-              <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Miesiąc rozliczony podatkowo
-            </Badge>
-          )}
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-3">
-            {taxes.map(t => (
-              <div key={t.key} className="rounded-xl border bg-card p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="font-semibold">{t.label}</span>
-                  {t.paid ? (
-                    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
-                      {t.paidAmount > t.amount + 0.005 ? 'Nadpłata' : 'Opłacone'}
-                    </Badge>
-                  ) : t.partial ? (
-                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">Zapłacone częściowo</Badge>
-                  ) : t.overdue ? (
-                    <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Po terminie</Badge>
-                  ) : t.set ? (
-                    <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Do zapłaty</Badge>
-                  ) : (
-                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">W przygotowaniu</Badge>
-                  )}
-                </div>
-                {t.set ? (
-                  <>
-                    <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">{pln(t.amount)}</p>
-                    {(t.partial || t.paidAmount > t.amount + 0.005) && (
-                      <p className="text-xs text-muted-foreground">
-                        Zapłacono {pln(t.paidAmount)}
-                        {t.partial ? `, brakuje ${pln(t.amount - t.paidAmount)}` : `, nadpłata ${pln(t.paidAmount - t.amount)}`}
-                      </p>
-                    )}
-                    {t.rows.find(r => r.notes)?.notes && <p className="mt-1 text-xs text-muted-foreground">{t.rows.find(r => r.notes)?.notes}</p>}
-                    <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                      <Clock className="h-4 w-4" />
-                      <span>Termin: {plDate(t.due)}</span>
-                    </div>
-                    {!t.paid && (
-                      <Button size="sm" className="mt-3 w-full" onClick={() => setOpenPaymentModal(t.key)}>
-                        <BanknoteIcon className="mr-2 h-4 w-4" />
-                        Jak zapłacić
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Kwota nie została jeszcze wyliczona przez księgową.
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Polisy */}
-      <ModuleOnly module="insurance">
-        <Card>
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center gap-3">
-              <div className="rounded-xl bg-sky-50 p-2.5 dark:bg-sky-500/10">
-                <Shield className="h-5 w-5 text-sky-600" />
-              </div>
-              <div>
-                <p className="text-sm font-medium">Polisy ubezpieczeniowe</p>
-                <p className="text-xs text-muted-foreground">OC, AC, firma, życie</p>
-              </div>
-            </div>
-            <Button size="sm" variant="outline" asChild>
-              <Link href="/client/insurance">Zobacz polisy</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </ModuleOnly>
       </>
       )}
 

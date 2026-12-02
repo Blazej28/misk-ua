@@ -12,11 +12,13 @@ const LABEL: Record<string, string> = { PIT4: 'PIT-4', ZUS_SPOLKA: 'ZUS wspólni
  * Wgranie „Informacji o zobowiązaniach podatkowych” od księgowej (PDF). Program rozpoznaje firmę,
  * okres i kwoty, zamyka miesiąc i pokazuje klientowi kwotę do zapłaty.
  */
-export function TaxInfoUpload({ companyId, onDone, variant = 'outline', label = 'Wgraj informację podatkową (PDF)' }: {
+export function TaxInfoUpload({ companyId, onDone, variant = 'outline', label = 'Wgraj informację podatkową (PDF)', size, className }: {
   companyId: string
   onDone?: () => void
   variant?: 'outline' | 'default' | 'secondary'
   label?: string
+  size?: 'default' | 'sm'
+  className?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -68,7 +70,7 @@ export function TaxInfoUpload({ companyId, onDone, variant = 'outline', label = 
           for (const f of files) await run(f)
         }}
       />
-      <Button variant={variant} onClick={() => input.current?.click()} disabled={busy}>
+      <Button variant={variant} size={size} className={className} onClick={() => input.current?.click()} disabled={busy}>
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />}
         {busy ? 'Czytam dokument…' : label}
       </Button>
