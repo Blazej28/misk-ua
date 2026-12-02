@@ -271,15 +271,24 @@ export function useNavModel() {
       ],
     },
     {
+      id: 'hr',
+      title: 'Kadry i płace',
+      icon: Users2,
+      items: [
+        { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
+        { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
+        { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', area: 'hr' },
+        { title: 'Czas pracy', icon: CalendarClock, href: '/hr/timesheets', area: 'hr' },
+        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
+        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
+      ],
+    },
+    {
       id: 'company',
       title: 'Firma',
       icon: Building2,
       items: [
         { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
-        { title: 'HR i Kadry', icon: Users2, href: '/hr', area: 'hr' },
-        { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
-        { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
-        { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
