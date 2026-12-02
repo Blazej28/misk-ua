@@ -1,30 +1,34 @@
 'use client'
 
-import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
-import { useState, useEffect } from 'react'
+/**
+ * Konfiguracja KSeF (Integracje → KSeF → „Ustaw zakres pobierania”).
+ * Jedna strona: prawdziwy stan połączenia z bazy, „Połącz z KSeF” (Profil Zaufany / podpis /
+ * token / certyfikat, uprawnienia nadają się same), link dla klienta, zakres pobierania
+ * i – schowane – ręczne nadanie uprawnień w portalu KSeF.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { toast } from 'sonner'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Link2,
+  Loader2,
+  PlugZap,
+  RefreshCw,
+  Send,
+  XCircle,
+} from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { 
-  CheckCircle2, 
-  XCircle, 
-  AlertTriangle, 
-  Clock,
-  Shield,
-  FileText,
-  RefreshCw,
-  ArrowLeft,
-  Loader2,
-  Download,
-  Link2,
-  Copy,
-  ChevronRight,
-  ArrowRight,
-} from 'lucide-react'
-import Link from 'next/link'
 import { useApp } from '@/lib/context'
-import { toast } from 'sonner'
+import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import { KSEF_SUBJECTS, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
 import { KsefConnectDialog } from '@/components/ksef/ksef-connect-panel'
 
@@ -32,7 +36,6 @@ const KSEF_FIRST_DAY = '2026-02-01'
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
 const monthStartIso = () => `${todayIso().slice(0, 8)}01`
 
-/** Opisy typów faktur w kreatorze (krok 3) */
 const SUBJECT_HINT: Record<KsefSubject, string> = {
   Subject1: 'Faktury wystawione przez firmę',
   Subject2: 'Faktury kosztowe, w których firma jest nabywcą',
@@ -40,93 +43,151 @@ const SUBJECT_HINT: Record<KsefSubject, string> = {
   SubjectAuthorized: 'Firma jest upoważniona do faktury (np. przedstawiciel) – nie liczy się sama jako koszt',
 }
 
-type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permission' | 'test_mode'
-type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
-type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
+/** Komu nadać uprawnienia ręcznie: podmiot (NIP V-Task), gdy skonfigurowany, inaczej osoba (PESEL) */
+const GRANTEE = KSEF_ENTITY_ACTIVE
+  ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
+  : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: KSEF_GRANT_TARGET.pesel, kind: '„Osobie fizycznej do pracy w KSeF”' }
 
-// Komu nadać uprawnienia ręcznie: podmiot (NIP V-Task), gdy skonfigurowany, inaczej osoba (PESEL)
-const ACCOUNTING_FIRM = KSEF_ENTITY_ACTIVE
-  ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: 'Podmiotowi', kindLong: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
-  : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: KSEF_GRANT_TARGET.pesel, kind: 'Osobie', kindLong: '„Osobie fizycznej do pracy w KSeF”' }
+type Integration = {
+  id?: string
+  connection_status?: string | null
+  can_receive_invoices?: boolean | null
+  can_send_invoices?: boolean | null
+  last_verified_at?: string | null
+  last_sync_at?: string | null
+  last_error?: string | null
+  sync_subject_types?: KsefSubject[] | null
+  sync_start_date?: string | null
+}
 
-const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
-  not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
-  instruction_sent: { label: 'Instrukcja wysłana', color: 'bg-blue-100 text-blue-700', icon: FileText },
-  waiting_approval: { label: 'Czekamy na uprawnienia', color: 'bg-amber-100 text-amber-700', icon: AlertTriangle },
-  approved: { label: 'Uprawnienia nadane', color: 'bg-green-100 text-green-700', icon: CheckCircle2 },
-  connected: { label: 'Połączenie OK', color: 'bg-green-500/10 text-green-600', icon: CheckCircle2 },
-  error: { label: 'Błąd połączenia', color: 'bg-red-100 text-red-700', icon: XCircle },
+type View = 'connected' | 'no_permission' | 'error' | 'not_connected'
+
+function viewOf(i: Integration | null): View {
+  if (!i?.id) return 'not_connected'
+  const s = i.connection_status
+  if (s === 'connected' && (i.can_receive_invoices || i.can_send_invoices)) return 'connected'
+  if (s === 'no_permission' || s === 'connected') return 'no_permission'
+  if (s === 'auth_error' || s === 'sync_error' || s === 'disconnected') return 'error'
+  return 'not_connected'
+}
+
+const VIEW: Record<View, { label: string; hint: string; tone: string; Icon: typeof CheckCircle2 }> = {
+  connected: { label: 'Połączono z KSeF', hint: 'Faktury pobierają się same każdego ranka.', tone: 'border-green-500/40 bg-green-500/5', Icon: CheckCircle2 },
+  no_permission: {
+    label: 'Brak uprawnień w KSeF',
+    hint: 'Firma nie dała biuru dostępu albo go odebrała. Połącz ją z KSeF – uprawnienia nadadzą się same.',
+    tone: 'border-amber-500/40 bg-amber-500/5',
+    Icon: AlertTriangle,
+  },
+  error: { label: 'Błąd połączenia', hint: 'Sprawdź połączenie jeszcze raz. Jeśli błąd się powtarza, połącz firmę od nowa.', tone: 'border-red-500/40 bg-red-500/5', Icon: XCircle },
+  not_connected: { label: 'Nie połączono', hint: 'Połącz firmę z KSeF – zajmie to kilka minut.', tone: 'border-border', Icon: PlugZap },
+}
+
+const fmt = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+
+async function copyText(text: string, ok: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success(ok)
+  } catch {
+    toast.error('Nie udało się skopiować – zaznacz i skopiuj ręcznie')
+  }
 }
 
 export default function KsefConfigWizardPage() {
   const { activeCompany } = useApp()
-  const [currentStep, setCurrentStep] = useState<ConfigurationStep>('company')
-  const [configStatus, setConfigStatus] = useState<ConfigStatus>('not_started')
-  const [receiveInvoices, setReceiveInvoices] = useState(true)
-  const [sendInvoices, setSendInvoices] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [integration, setIntegration] = useState<any>(null)
-  // Krok 3: które faktury pobierać i od kiedy
+  const [integration, setIntegration] = useState<Integration | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [checking, setChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [linkLoading, setLinkLoading] = useState(false)
+  const [clientLink, setClientLink] = useState<string | null>(null)
   const [subjects, setSubjects] = useState<KsefSubject[]>([...KSEF_SUBJECTS])
   const [startMode, setStartMode] = useState<'all' | 'month' | 'date'>('all')
   const [startDate, setStartDate] = useState(monthStartIso())
   const [savingSettings, setSavingSettings] = useState(false)
-  const [connectOpen, setConnectOpen] = useState(false)
-  const [clientLink, setClientLink] = useState<string | null>(null)
 
   // /integrations/ksef/wizard?polacz=1 – od razu okno „Połącz z KSeF”
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('polacz') === '1') setConnectOpen(true)
   }, [])
 
-  useEffect(() => {
-    if (activeCompany?.id) {
-      fetchIntegrationStatus()
+  const load = useCallback(async () => {
+    if (!activeCompany?.id) return
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+      const data = res.ok ? await res.json() : null
+      const i: Integration | null = data?.integration ?? null
+      setIntegration(i)
+      const saved = i?.sync_subject_types
+      setSubjects(saved?.length ? KSEF_SUBJECTS.filter(x => saved.includes(x)) : [...KSEF_SUBJECTS])
+      const sd = i?.sync_start_date
+      if (!sd) setStartMode('all')
+      else {
+        setStartMode(sd === monthStartIso() ? 'month' : 'date')
+        setStartDate(sd)
+      }
+    } finally {
+      setLoading(false)
     }
   }, [activeCompany?.id])
 
-  const fetchIntegrationStatus = async () => {
+  useEffect(() => {
+    setIntegration(null)
+    setCheckResult(null)
+    setClientLink(null)
+    load()
+  }, [load])
+
+  const checkConnection = async () => {
     if (!activeCompany?.id) return
+    setChecking(true)
+    setCheckResult(null)
     try {
-      const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
-      if (response.ok) {
-        const data = await response.json()
-        setIntegration(data.integration)
-        const saved = data.integration?.sync_subject_types as KsefSubject[] | null | undefined
-        setSubjects(saved?.length ? KSEF_SUBJECTS.filter(x => saved.includes(x)) : [...KSEF_SUBJECTS])
-        const sd = data.integration?.sync_start_date as string | null | undefined
-        if (!sd) setStartMode('all')
-        else {
-          setStartMode(sd === monthStartIso() ? 'month' : 'date')
-          setStartDate(sd)
-        }
-        
-        // Determine current status based on integration state
-        if (data.integration?.connection_status === 'connected') {
-          // Connected is only "success" if there are actual permissions
-          const hasPermissions = data.integration?.can_receive_invoices || data.integration?.can_send_invoices
-          if (hasPermissions) {
-            setConfigStatus('connected')
-            setReceiveInvoices(data.integration?.can_receive_invoices ?? false)
-            setSendInvoices(data.integration?.can_send_invoices ?? false)
-          } else {
-            // Connected but no permissions - show as "waiting for approval"
-            setConfigStatus('waiting_approval')
-            console.log('[v0] KSeF: Connected but no permissions detected')
-          }
-        } else if (data.integration?.enabled) {
-          setConfigStatus('approved')
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching integration:', error)
+      const res = await fetch('/api/integrations/ksef', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany.id, action: 'test_connection' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      setCheckResult({ ok: !!data.success, message: data.message || data.error || (data.success ? 'Połączono' : 'Błąd połączenia') })
+    } catch {
+      setCheckResult({ ok: false, message: 'Błąd sieci – spróbuj ponownie' })
+    } finally {
+      setChecking(false)
+      load()
+    }
+  }
+
+  const makeClientLink = async () => {
+    if (!activeCompany?.id) return
+    setLinkLoading(true)
+    try {
+      const res = await fetch('/api/ksef/auth/generate-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: activeCompany.id }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.authUrl) throw new Error(data.error || 'Nie udało się utworzyć linku')
+      setClientLink(data.authUrl)
+      await copyText(data.authUrl, 'Link skopiowany – wyślij go klientowi (ważny 24 godziny)')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLinkLoading(false)
     }
   }
 
   const toggleSubject = (x: KsefSubject) =>
     setSubjects(prev => (prev.includes(x) ? prev.filter(y => y !== x) : KSEF_SUBJECTS.filter(y => y === x || prev.includes(y))))
 
-  const handleSaveSyncSettings = async () => {
+  const view = viewOf(integration)
+
+  const saveSyncSettings = async () => {
     if (!activeCompany?.id) return
     if (!subjects.length) {
       toast.error('Zaznacz co najmniej jeden typ faktur')
@@ -148,8 +209,7 @@ export default function KsefConfigWizardPage() {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Nie udało się zapisać ustawień')
       toast.success('Ustawienia pobierania zapisane')
-      // Połączona firma: od razu pobierz faktury wybranych typów (od daty startu albo od ostatnio pobranej)
-      if (configStatus === 'connected') {
+      if (view === 'connected') {
         const sync = await fetch('/api/ksef/inbox/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -159,7 +219,7 @@ export default function KsefConfigWizardPage() {
         if (sync.ok) toast.success(`Pobrano z KSeF: ${r.fetched ?? 0}, nowych ${r.created ?? 0}`)
         else toast.warning(r.message || r.error || 'Pobieranie z KSeF nie powiodło się – spróbuj później')
       }
-      fetchIntegrationStatus()
+      load()
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -167,200 +227,121 @@ export default function KsefConfigWizardPage() {
     }
   }
 
-  const handleCopyFirmData = () => {
-    const text = `Uprawnienia w KSeF (${ACCOUNTING_FIRM.kind.toLowerCase()})\n${ACCOUNTING_FIRM.name}\n${ACCOUNTING_FIRM.idLabel}: ${ACCOUNTING_FIRM.id}`
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text)
-        .then(() => toast.success('Dane biura skopiowane'))
-        .catch(() => copyFallback(text))
-    } else {
-      copyFallback(text)
-    }
-  }
-
-  const copyFallback = (text: string) => {
-    try {
-      const textarea = document.createElement('textarea')
-      textarea.value = text
-      textarea.style.position = 'fixed'
-      textarea.style.opacity = '0'
-      document.body.appendChild(textarea)
-      textarea.select()
-      document.execCommand('copy')
-      document.body.removeChild(textarea)
-      toast.success('Dane biura skopiowane')
-    } catch {
-      toast.error('Nie można skopiować danych')
-    }
-  }
-
-  const handleSendInstruction = async () => {
-    if (!activeCompany?.id) return
-    setIsLoading(true)
-    try {
-      const res = await fetch('/api/ksef/auth/generate-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company_id: activeCompany.id }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.authUrl) throw new Error(data.error || 'Nie udało się utworzyć linku')
-      setClientLink(data.authUrl)
-      try {
-        await navigator.clipboard.writeText(data.authUrl)
-        toast.success('Link skopiowany – wyślij go klientowi (ważny 24 godziny)')
-      } catch {
-        toast.success('Link gotowy – skopiuj go poniżej i wyślij klientowi')
-      }
-      setConfigStatus('instruction_sent')
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleApprovalConfirmed = () => {
-    setConfigStatus('waiting_approval')
-    toast.success('Status zaktualizowany na: czekamy na uprawnienia')
-  }
-
-  const handleTestConnection = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch('/api/integrations/ksef', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          company_id: activeCompany?.id,
-          action: 'test_connection',
-        }),
-      })
-      const data = await response.json()
-      if (data.success) {
-        // Check if there are actual permissions
-        const hasPermissions = data.canReceiveInvoices || data.canSendInvoices
-        if (hasPermissions) {
-          setConfigStatus('connected')
-          setReceiveInvoices(data.canReceiveInvoices ?? false)
-          setSendInvoices(data.canSendInvoices ?? false)
-          toast.success('Połączenie z KSeF powiodło się!')
-        } else {
-          // Connected but no permissions
-          setConfigStatus('waiting_approval')
-          toast.warning('Połączenie działa, ale brak uprawnień. Klient musi nadać dostęp w KSeF.')
-        }
-      } else {
-        setConfigStatus('error')
-        toast.error(data.error || 'Błąd połączenia')
-      }
-    } catch (error) {
-      setConfigStatus('error')
-      toast.error('Błąd testu połączenia')
-    } finally {
-      setIsLoading(false)
-      // Refresh status after test
-      setTimeout(fetchIntegrationStatus, 500)
-    }
-  }
-
   if (!activeCompany) {
     return (
-      <div className="p-6">
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>Wybierz firmę aby skonfigurować integrację KSeF</AlertDescription>
-        </Alert>
-      </div>
+      <Alert>
+        <AlertTriangle className="h-4 w-4" />
+        <AlertDescription>Wybierz firmę, aby skonfigurować KSeF.</AlertDescription>
+      </Alert>
     )
   }
 
-  const statusConfig = CONFIG_STATUS_CONFIG[configStatus]
-  const StatusIcon = statusConfig.icon
+  const v = VIEW[view]
+  const noNip = !activeCompany.nip
 
   return (
-    <div className="space-y-6 pb-6">
-      {/* Header */}
+    <div className="mx-auto max-w-3xl space-y-5 pb-6">
       <div>
-        <Link href="/integrations">
-          <Button variant="ghost" size="sm" className="mb-4">
+        <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2">
+          <Link href="/integrations/ksef">
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Wróć do integracji
-          </Button>
-        </Link>
-        <h1 className="text-3xl font-bold">Konfiguracja KSeF</h1>
-        <p className="text-muted-foreground mt-2">Krok po kroku nadaj dostęp do KSeF dla biura rachunkowego</p>
+            Integracja KSeF
+          </Link>
+        </Button>
+        <h1 className="text-2xl font-bold">Konfiguracja KSeF</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          {activeCompany.name} · NIP <span className="font-mono">{activeCompany.nip || 'nie podano'}</span>
+        </p>
       </div>
 
-      {/* Status Bar */}
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-between">
-            <div className="flex-1">
-              <p className="text-sm text-muted-foreground mb-2">Aktualny status</p>
-              <div className="flex items-center gap-2">
-                <div className={`p-2 rounded-lg ${statusConfig.color}`}>
-                  <StatusIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="font-medium">{statusConfig.label}</p>
+      {/* Stan połączenia */}
+      <Card className={v.tone}>
+        <CardContent className="p-5 space-y-4">
+          {loading && !integration ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Sprawdzam stan połączenia…
+            </div>
+          ) : (
+            <>
+              <div className="flex items-start gap-3">
+                <v.Icon className={`h-6 w-6 shrink-0 mt-0.5 ${view === 'connected' ? 'text-green-600' : view === 'error' ? 'text-red-600' : view === 'no_permission' ? 'text-amber-500' : 'text-muted-foreground'}`} />
+                <div className="min-w-0">
+                  <p className="text-lg font-semibold">{v.label}</p>
+                  <p className="text-sm text-muted-foreground">{v.hint}</p>
                 </div>
               </div>
-            </div>
-            {configStatus === 'connected' && (
-              <div className="text-right">
-                <div className="p-3 rounded-lg bg-green-50 border border-green-200">
-                  <p className="text-xs text-green-700 font-medium mb-1">✓ Gotowe do użytku</p>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    {/* Zaraz po połączeniu: import faktur (okres albo cała historia) */}
-                    <Link href="/integrations/ksef?import=1">
-                      <Button size="sm">Importuj faktury z KSeF</Button>
-                    </Link>
-                    <Link href="/integrations/ksef">
-                      <Button size="sm" variant="outline">Zarządzaj integracją</Button>
-                    </Link>
+
+              {integration?.id && (
+                <div className="grid gap-2 sm:grid-cols-3 text-sm">
+                  <div className="rounded-md border bg-background/60 p-2">
+                    <p className="text-xs text-muted-foreground">Uprawnienia</p>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <Badge variant={integration.can_receive_invoices ? 'default' : 'outline'}>{integration.can_receive_invoices ? '✓' : '✗'} pobieranie</Badge>
+                      <Badge variant={integration.can_send_invoices ? 'default' : 'outline'}>{integration.can_send_invoices ? '✓' : '✗'} wystawianie</Badge>
+                    </div>
+                  </div>
+                  <div className="rounded-md border bg-background/60 p-2">
+                    <p className="text-xs text-muted-foreground">Ostatnie sprawdzenie</p>
+                    <p className="mt-1">{fmt(integration.last_verified_at)}</p>
+                  </div>
+                  <div className="rounded-md border bg-background/60 p-2">
+                    <p className="text-xs text-muted-foreground">Ostatnie pobranie faktur</p>
+                    <p className="mt-1">{fmt(integration.last_sync_at)}</p>
                   </div>
                 </div>
+              )}
+
+              {checkResult ? (
+                <Alert variant={checkResult.ok ? 'default' : 'destructive'}>
+                  {checkResult.ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+                  <AlertDescription>{checkResult.message}</AlertDescription>
+                </Alert>
+              ) : (
+                view !== 'connected' &&
+                integration?.last_error && <p className="text-xs text-muted-foreground break-words">Ostatni błąd: {integration.last_error}</p>
+              )}
+
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Button onClick={() => setConnectOpen(true)} disabled={noNip} variant={view === 'connected' ? 'outline' : 'default'}>
+                  <Link2 className="h-4 w-4 mr-2" />
+                  {view === 'connected' ? 'Połącz ponownie' : 'Połącz z KSeF'}
+                </Button>
+                <Button onClick={checkConnection} disabled={checking || noNip} variant="outline">
+                  {checking ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                  Sprawdź połączenie
+                </Button>
+                <Button onClick={makeClientLink} disabled={linkLoading || noNip} variant="outline">
+                  {linkLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+                  Wyślij link klientowi
+                </Button>
               </div>
-            )}
-          </div>
+              {noNip && <p className="text-xs text-red-600">Uzupełnij NIP firmy, żeby połączyć ją z KSeF.</p>}
+              {clientLink && (
+                <div className="rounded-md border bg-background/60 p-3 text-xs space-y-2">
+                  <p className="text-muted-foreground">
+                    Link dla klienta, ważny 24 godziny. Klient otwiera go bez logowania do aplikacji i łączy firmę z KSeF Profilem Zaufanym.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-mono break-all flex-1">{clientLink}</p>
+                    <Button size="sm" variant="ghost" onClick={() => copyText(clientLink, 'Link skopiowany')} aria-label="Skopiuj link">
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {view === 'connected' && (
+                <Button asChild variant="link" className="h-auto p-0">
+                  <Link href="/ksef">
+                    <Download className="h-4 w-4 mr-1" />
+                    Zobacz faktury z KSeF
+                  </Link>
+                </Button>
+              )}
+            </>
+          )}
         </CardContent>
       </Card>
 
-      {/* Połącz z KSeF – logowanie klienta i automatyczne nadanie uprawnień */}
-      {configStatus !== 'connected' && (
-        <Card className="border-primary/40">
-          <CardContent className="p-6 space-y-3">
-            <div className="flex items-start gap-3">
-              <Shield className="h-6 w-6 text-primary shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-lg font-semibold">Najszybciej: połącz przez Profil Zaufany</h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Podpisz plik logowania Profilem Zaufanym (albo podpisem kwalifikowanym, tokenem lub certyfikatem KSeF), a aplikacja sama
-                  nada biuru uprawnienia w KSeF. Bez klikania w portalu KSeF.
-                </p>
-              </div>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button onClick={() => setConnectOpen(true)} disabled={!activeCompany.nip} className="w-full">
-                <Link2 className="h-4 w-4 mr-2" />
-                Połącz z KSeF
-              </Button>
-              <Button onClick={handleSendInstruction} disabled={isLoading || !activeCompany.nip} variant="outline" className="w-full">
-                {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Copy className="h-4 w-4 mr-2" />}
-                Wyślij link klientowi
-              </Button>
-            </div>
-            {clientLink && (
-              <div className="p-3 rounded-lg border bg-muted text-xs break-all">
-                <p className="text-muted-foreground mb-1">Link dla klienta (ważny 24 godziny). Klient otwiera go bez logowania i łączy firmę z KSeF Profilem Zaufanym:</p>
-                <p className="font-mono">{clientLink}</p>
-              </div>
-            )}
-            {!activeCompany.nip && <p className="text-xs text-red-600">Uzupełnij NIP firmy, żeby połączyć ją z KSeF.</p>}
-          </CardContent>
-        </Card>
-      )}
       <KsefConnectDialog
         open={connectOpen}
         onOpenChange={setConnectOpen}
@@ -369,237 +350,99 @@ export default function KsefConfigWizardPage() {
         nip={activeCompany.nip || ''}
         onConnected={r => {
           if (r.connected) toast.success('Firma połączona z KSeF')
-          fetchIntegrationStatus()
+          setCheckResult(null)
+          load()
         }}
       />
 
-      {/* Steps */}
-      <div className="grid gap-4">
-        {/* Krok 1: Dane firmy */}
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <p className="text-sm font-semibold text-muted-foreground">KROK 1</p>
-                <h2 className="text-lg font-semibold mt-1">Dane firmy klienta</h2>
-              </div>
-              <Badge>Bieżący</Badge>
-            </div>
-            <div className="space-y-3 mt-4">
-              <div className="p-3 rounded-lg bg-muted">
-                <p className="text-xs text-muted-foreground mb-1">Nazwa firmy</p>
-                <p className="font-medium">{activeCompany.name}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-muted">
-                <p className="text-xs text-muted-foreground mb-1">NIP</p>
-                <p className="font-medium font-mono">{activeCompany.nip || 'Nie podano'}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-muted">
-                <p className="text-xs text-muted-foreground mb-1">Status połączenia KSeF</p>
-                <p className="font-medium">{statusConfig.label}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Krok 2: Dane biura */}
-        <Card>
-          <CardContent className="p-6">
-            <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 2</p>
-            <h2 className="text-lg font-semibold mb-1">Dane biura do nadania uprawnień</h2>
-            <p className="text-sm text-muted-foreground mb-4">Potrzebne tylko przy ręcznym nadawaniu uprawnień w portalu KSeF (bez „Połącz z KSeF”).</p>
-            <div className="space-y-3">
-              <div className="p-4 rounded-lg border-2 border-blue-200 bg-blue-50">
-                <p className="text-sm text-blue-900 mb-2">Przekaż poniższe dane do swojego klienta:</p>
-                <div className="space-y-2">
-                  <p className="font-medium text-blue-950">{ACCOUNTING_FIRM.name}</p>
-                  <p className="font-mono text-blue-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
+      {/* Zakres pobierania */}
+      <Card>
+        <CardContent className="p-5 space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Zakres pobierania</h2>
+            <p className="text-sm text-muted-foreground">Które faktury pobierać z KSeF i od kiedy.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {KSEF_SUBJECTS.map(x => (
+              <label key={x} className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${subjects.includes(x) ? 'border-primary/50 bg-primary/5' : ''}`}>
+                <input type="checkbox" checked={subjects.includes(x)} onChange={() => toggleSubject(x)} className="mt-1" />
+                <div>
+                  <p className="font-medium text-sm">{x === 'Subject1' ? 'Sprzedażowe' : x === 'Subject2' ? 'Zakupowe' : KSEF_SUBJECT_LABEL[x]}</p>
+                  <p className="text-xs text-muted-foreground">{SUBJECT_HINT[x]}</p>
                 </div>
-              </div>
-              <Button onClick={handleCopyFirmData} variant="outline" className="w-full">
-                <Copy className="h-4 w-4 mr-2" />
-                Skopiuj dane biura
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+              </label>
+            ))}
+          </div>
+          <p className="text-sm font-medium pt-1">Data startu pobierania</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {([
+              ['all', 'Wszystkie (od 1.02.2026)'],
+              ['month', 'Od początku miesiąca'],
+              ['date', 'Od wskazanej daty'],
+            ] as const).map(([val, label]) => (
+              <label key={val} className={`flex items-center gap-2 rounded-lg border p-3 cursor-pointer ${startMode === val ? 'border-primary bg-primary/5' : ''}`}>
+                <input type="radio" name="ksef-start" checked={startMode === val} onChange={() => setStartMode(val)} />
+                <span className="text-sm">{label}</span>
+              </label>
+            ))}
+          </div>
+          {startMode === 'date' && (
+            <input
+              type="date"
+              value={startDate}
+              min={KSEF_FIRST_DAY}
+              max={todayIso()}
+              onChange={e => setStartDate(e.target.value)}
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+            />
+          )}
+          <p className="text-xs text-muted-foreground">
+            Starszych faktur aplikacja nie pobierze sama. Można je pobrać później ręcznie w Fakturach (pobieranie za wybrany okres).
+          </p>
+          <Button onClick={saveSyncSettings} disabled={savingSettings || !integration?.id} className="w-full sm:w-auto">
+            {savingSettings ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+            {view === 'connected' ? 'Zapisz i pobierz faktury' : 'Zapisz ustawienia'}
+          </Button>
+          {!integration?.id && <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po połączeniu firmy z KSeF.</p>}
+        </CardContent>
+      </Card>
 
-        {/* Krok 3: Zakres dostępu */}
-        <Card>
-          <CardContent className="p-6">
-            <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 3</p>
-            <h2 className="text-lg font-semibold mb-1">Zakres pobierania</h2>
-            <p className="text-sm text-muted-foreground mb-4">Wybierz, które faktury pobierać z KSeF i od kiedy.</p>
-            <div className="space-y-3">
-              <p className="text-sm font-medium">Typy faktur</p>
-              {KSEF_SUBJECTS.map(x => (
-                <label key={x} className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer">
-                  <input type="checkbox" checked={subjects.includes(x)} onChange={() => toggleSubject(x)} className="mt-1" />
-                  <div className="flex-1">
-                    <p className="font-medium">{x === 'Subject1' ? 'Sprzedażowe' : x === 'Subject2' ? 'Zakupowe' : KSEF_SUBJECT_LABEL[x]}</p>
-                    <p className="text-sm text-muted-foreground">{SUBJECT_HINT[x]}</p>
-                  </div>
-                </label>
-              ))}
-              <p className="text-sm font-medium pt-2">Data startu pobierania</p>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {([
-                  ['all', 'Wszystkie (od 1.02.2026)'],
-                  ['month', 'Od początku miesiąca'],
-                  ['date', 'Od wskazanej daty'],
-                ] as const).map(([v, label]) => (
-                  <label key={v} className={`flex items-center gap-2 p-3 rounded-lg border cursor-pointer ${startMode === v ? 'border-primary bg-primary/5' : ''}`}>
-                    <input type="radio" name="ksef-start" checked={startMode === v} onChange={() => setStartMode(v)} />
-                    <span className="text-sm">{label}</span>
-                  </label>
-                ))}
-              </div>
-              {startMode === 'date' && (
-                <input
-                  type="date"
-                  value={startDate}
-                  min={KSEF_FIRST_DAY}
-                  max={todayIso()}
-                  onChange={e => setStartDate(e.target.value)}
-                  className="h-9 rounded-md border bg-background px-3 text-sm"
-                />
-              )}
-              <p className="text-xs text-muted-foreground">
-                Starszych faktur aplikacja nie pobierze sama. Można je pobrać później ręcznie w Fakturach (pobieranie za wybrany okres).
-              </p>
-              <Button onClick={handleSaveSyncSettings} disabled={savingSettings || !integration} className="w-full">
-                {savingSettings ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
-                {configStatus === 'connected' ? 'Zapisz i pobierz faktury' : 'Zapisz ustawienia'}
-              </Button>
-              {!integration && <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po podłączeniu firmy do KSeF.</p>}
-              <div className="flex items-start gap-3 p-3 rounded-lg border opacity-50">
-                <input type="checkbox" checked={sendInvoices} readOnly disabled className="mt-1" />
-                <div className="flex-1">
-                  <p className="font-medium">Wysyłanie faktur do KSeF</p>
-                  <p className="text-sm text-muted-foreground">Dostępne wkrótce</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Krok 4: Instrukcja */}
-        <Card>
-          <CardContent className="p-6">
-            <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 4</p>
-            <h2 className="text-lg font-semibold mb-4">Instrukcja dla klienta (ręcznie w portalu KSeF)</h2>
-            <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 space-y-3 text-sm">
-              <p className="font-semibold text-amber-950">Poproś klienta aby:</p>
-              <ol className="space-y-2 list-decimal list-inside text-amber-900">
-                <li>Zalogował się do Aplikacji Podatnika KSeF 2.0</li>
-                <li>Wybrał właściwą firmę/NIP</li>
-                <li>Wszedł w „Uprawnienia → Nadaj uprawnienie” i wybrał <strong>{ACCOUNTING_FIRM.kindLong}</strong>, identyfikator: <strong>{ACCOUNTING_FIRM.idLabel}</strong></li>
-                <li>Nadał dostęp dla:
-                  <div className="ml-4 mt-1 p-2 bg-white rounded border border-amber-200">
-                    <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.name}</p>
-                    <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
-                  </div>
-                </li>
-                <li>W „Zakres uprawnień” zaznaczył: wystawiania faktur i przeglądania faktur</li>
-              </ol>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Krok 5: Status */}
-        <Card>
-          <CardContent className="p-6">
-            <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 5</p>
-            <h2 className="text-lg font-semibold mb-4">Status procesu</h2>
-            <div className="space-y-3">
-              {configStatus === 'not_started' && (
-                <Button onClick={handleSendInstruction} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileText className="h-4 w-4 mr-2" />}
-                  Wyślij link klientowi
-                </Button>
-              )}
-              
-              {configStatus === 'instruction_sent' && (
-                <Button onClick={handleApprovalConfirmed} variant="outline" className="w-full">
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
-                  Oznacz: Czekamy na uprawnienia
-                </Button>
-              )}
-              
-              {configStatus === 'waiting_approval' && (
-                <Button onClick={handleTestConnection} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                  Testuj połączenie z KSeF
-                </Button>
-              )}
-              
-              {configStatus === 'approved' && (
-                <Button onClick={handleTestConnection} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                  Testuj połączenie z KSeF
-                </Button>
-              )}
-              
-              {configStatus === 'connected' && (
-                <div className="space-y-2">
-                  <Button disabled className="w-full bg-green-600 hover:bg-green-600">
-                    <CheckCircle2 className="h-4 w-4 mr-2" />
-                    Połączenie aktywne
-                  </Button>
-                  <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
-                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                    Weryfikuj uprawnienia
-                  </Button>
-                </div>
-              )}
-              
-              {configStatus === 'error' && (
-                <Button onClick={handleTestConnection} disabled={isLoading} variant="destructive" className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <AlertTriangle className="h-4 w-4 mr-2" />}
-                  Spróbuj ponownie
-                </Button>
-              )}
-              
-              {configStatus === 'waiting_approval' && integration?.connection_status === 'connected' && (
-                <div className="space-y-3">
-                  <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>
-                      Połączenie z KSeF działa, ale firma nie ma żadnych uprawnień. Klient musi nadać uprawnienia w portalu KSeF.
-                    </AlertDescription>
-                  </Alert>
-                  <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
-                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                    Sprawdź ponownie uprawnienia
-                  </Button>
-                </div>
-              )}
-              
-              {configStatus === 'connected' && (
-                <Link href="/invoices">
-                  <Button variant="outline" className="w-full">
-                    <Download className="h-4 w-4 mr-2" />
-                    Pobierz faktury z KSeF
-                  </Button>
-                </Link>
-              )}
-              
-              <Button onClick={handleCopyFirmData} variant="ghost" className="w-full">
-                <Copy className="h-4 w-4 mr-2" />
-                Skopiuj dane biura
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Info */}
-      <Alert>
-        <Shield className="h-4 w-4" />
-        <AlertDescription>
-          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego logowania – używamy go raz, żeby nadać biuru uprawnienia do faktur.
-        </AlertDescription>
-      </Alert>
+      {/* Ręcznie w portalu KSeF */}
+      <details className="rounded-xl border bg-card p-5 text-sm">
+        <summary className="cursor-pointer font-medium">Wolisz nadać uprawnienia ręcznie w portalu KSeF?</summary>
+        <div className="mt-3 space-y-3">
+          <div className="rounded-md border bg-muted/40 p-3">
+            <p className="text-xs text-muted-foreground">Dane biura do nadania uprawnień</p>
+            <p className="font-medium">{GRANTEE.name}</p>
+            <p className="font-mono">
+              {GRANTEE.idLabel}: {GRANTEE.id}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => copyText(`${GRANTEE.name}\n${GRANTEE.idLabel}: ${GRANTEE.id}`, 'Dane biura skopiowane')}
+            >
+              <Copy className="h-4 w-4 mr-2" />
+              Skopiuj dane biura
+            </Button>
+          </div>
+          <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+            <li>
+              Zaloguj się do{' '}
+              <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                portalu KSeF <ExternalLink className="inline h-3 w-3" />
+              </a>{' '}
+              i wybierz firmę (NIP {activeCompany.nip || '…'}).
+            </li>
+            <li>
+              „Uprawnienia → Nadaj uprawnienie” → {GRANTEE.kind}, {GRANTEE.idLabel} {GRANTEE.id}.
+            </li>
+            <li>Zaznacz wystawianie faktur i przeglądanie faktur, zapisz.</li>
+            <li>Wróć tutaj i kliknij „Sprawdź połączenie”.</li>
+          </ol>
+        </div>
+      </details>
     </div>
   )
 }

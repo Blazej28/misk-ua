@@ -4,7 +4,7 @@ import { createKsefClient, ksefCredentials } from '@/lib/ksef/ksef-client'
 
 /**
  * Sprawdzenie połączenia z KSeF naszym certyfikatem (pełne logowanie XAdES) i zapis wyniku
- * w ksef_integrations. Używa go „Testuj połączenie” w kreatorze i okno „Połącz z KSeF”
+ * w ksef_integrations. Używa go „Sprawdź połączenie” w kreatorze i okno „Połącz z KSeF”
  * po nadaniu uprawnień.
  */
 export async function testKsefConnection(company_id: string): Promise<{ status?: number; body: Record<string, any> }> {

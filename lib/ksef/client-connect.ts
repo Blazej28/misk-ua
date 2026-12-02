@@ -341,7 +341,7 @@ export async function checkConnect(sealed: unknown, companyId: string): Promise<
     connected: false,
     granted: grant.ok,
     message: grant.ok
-      ? 'Uprawnienia nadane. KSeF jeszcze je zapisuje – za minutę kliknij „Testuj połączenie z KSeF”.'
+      ? 'Uprawnienia nadane. KSeF jeszcze je zapisuje – za minutę kliknij „Sprawdź połączenie”.'
       : `Logowanie udane, ale KSeF nie nadał uprawnień (${grant.message}). Można je nadać ręcznie w portalu KSeF (${KSEF_PORTAL_URL}): „Uprawnienia → Nadaj uprawnienie” → ${KSEF_GRANT_KIND}, wystawianie i przeglądanie faktur.`,
   }
 }
