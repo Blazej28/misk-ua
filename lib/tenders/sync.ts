@@ -38,10 +38,32 @@ const TED_FIELDS = [...TED_FIELDS_MIN, 'deadline-receipt-tender-time-lot', 'esti
 /** Format daty dla API BZP: 2026-11-30T07:54:51 (UTC, bez strefy). */
 const bzpTime = (ms: number) => new Date(ms).toISOString().slice(0, 19)
 
-export async function fetchBzp(type: 'ContractNotice' | 'TenderResultNotice', fromMs: number, toMs: number, size = BZP_PAGE): Promise<BzpNotice[]> {
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** Odstęp między zapytaniami do BZP: API odpowiada 403, gdy pytamy za często. */
+const BZP_GAP_MS = 4_000
+let lastBzpCall = 0
+
+export async function fetchBzp(
+  type: 'ContractNotice' | 'TenderResultNotice',
+  fromMs: number,
+  toMs: number,
+  size = BZP_PAGE,
+  deadline = Date.now() + 45_000,
+): Promise<BzpNotice[]> {
   const url = `${BZP_API}?NoticeType=${type}&PublicationDateFrom=${bzpTime(fromMs)}&PublicationDateTo=${bzpTime(toMs)}&PageSize=${size}`
-  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(45_000), cache: 'no-store' })
-  if (!res.ok) throw new Error(`BZP ${type}: HTTP ${res.status}`)
+  let res: Response | null = null
+  // Ograniczenie liczby zapytań: odstęp między wywołaniami, a przy 403/429 dłuższa przerwa i ponowienie
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const wait = lastBzpCall + BZP_GAP_MS - Date.now()
+    if (wait > 0) await sleep(wait)
+    lastBzpCall = Date.now()
+    res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(45_000), cache: 'no-store' })
+    if (res.status !== 403 && res.status !== 429) break
+    const backoff = 20_000 * (attempt + 1)
+    if (Date.now() + backoff > deadline - 50_000) break
+    await sleep(backoff)
+  }
+  if (!res || !res.ok) throw new Error(`BZP ${type}: HTTP ${res?.status}`)
   const data = (await res.json()) as unknown
   if (!Array.isArray(data)) throw new Error(`BZP ${type}: nieoczekiwana odpowiedź`)
   return data as BzpNotice[]
@@ -97,7 +119,7 @@ async function walkBzp(
     const now = Date.now()
     let batch: BzpNotice[]
     try {
-      batch = await fetchBzp(type, cursor, now)
+      batch = await fetchBzp(type, cursor, now, BZP_PAGE, deadline)
     } catch (e) {
       error = (e as Error).message
       break

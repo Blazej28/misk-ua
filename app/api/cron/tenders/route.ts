@@ -23,7 +23,9 @@ export async function GET(request: NextRequest) {
   const db = createServiceRoleClient()
   const result = await runTenderSync(db, Date.now() + 270_000)
   let next: string | null = null
-  if (!result.done && hop + 1 < MAX_HOPS) next = await startCronJob(`/api/cron/tenders?hop=${hop + 1}`, secret)
+  // Gdy e-Zamówienia odmawiają (403 mimo przerw), nie dokładamy kolejnych zapytań – dokończy następne pobranie
+  const blocked = [result.notices, result.results].some(r => 'error' in r && typeof r.error === 'string' && /HTTP 40[13]|HTTP 429/.test(r.error))
+  if (!result.done && !blocked && hop + 1 < MAX_HOPS) next = await startCronJob(`/api/cron/tenders?hop=${hop + 1}`, secret)
   const { count } = await db.from('public_tenders').select('id', { count: 'exact', head: true }).eq('kind', 'notice').gte('deadline_at', new Date().toISOString())
   console.log(`[tenders] partia ${hop}:`, JSON.stringify({ ...result, active: count, next }))
   return NextResponse.json({ hop, ...result, active: count, next })

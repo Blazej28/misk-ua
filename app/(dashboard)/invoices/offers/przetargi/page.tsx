@@ -131,7 +131,7 @@ export default function TendersPage() {
     setRefreshing(true)
     try {
       const r = await api<{ started: boolean }>('/api/tenders/refresh', { method: 'POST', body: JSON.stringify({ company_id: companyId }) })
-      toast.success(r.started ? 'Pobieram nowe przetargi. Lista uzupełni się w ciągu kilku minut.' : 'Lista była odświeżana niedawno. Kolejne pobranie jutro rano.')
+      toast.success(r.started ? 'Pobieram nowe przetargi. Lista uzupełni się w ciągu kilku minut.' : 'Lista była odświeżana przed chwilą. Spróbuj za pół godziny.')
       if (r.started) setTimeout(load, 60_000)
     } catch (e) {
       toast.error((e as Error).message)
@@ -197,11 +197,11 @@ export default function TendersPage() {
             <Input className="pl-9" placeholder="Szukaj: przedmiot, zamawiający, miasto…" value={qInput} onChange={e => setQInput(e.target.value)} />
           </div>
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger aria-label="Kategoria">
+            <SelectTrigger className="w-full min-w-0 [&>span]:truncate" aria-label="Kategoria">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="construction">Dla budowlanki (roboty, projekty, materiały)</SelectItem>
+              <SelectItem value="construction">Dla budowlanki</SelectItem>
               <SelectItem value="all">Wszystkie kategorie</SelectItem>
               {TENDER_CATEGORIES.map(c => (
                 <SelectItem key={c.key} value={c.key}>
@@ -211,7 +211,7 @@ export default function TendersPage() {
             </SelectContent>
           </Select>
           <Select value={province} onValueChange={setProvince}>
-            <SelectTrigger aria-label="Województwo">
+            <SelectTrigger className="w-full min-w-0 [&>span]:truncate" aria-label="Województwo">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -223,12 +223,12 @@ export default function TendersPage() {
               ))}
             </SelectContent>
           </Select>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Input inputMode="numeric" placeholder={tab === 'results' ? 'Cena od (zł)' : 'Wartość od (zł)'} value={valueMin} onChange={e => setValueMin(e.target.value.replace(/\D/g, ''))} />
             <Input inputMode="numeric" placeholder="do (zł)" value={valueMax} onChange={e => setValueMax(e.target.value.replace(/\D/g, ''))} />
           </div>
           <Select value={sort} onValueChange={setSort}>
-            <SelectTrigger aria-label="Sortowanie">
+            <SelectTrigger className="w-full min-w-0 [&>span]:truncate" aria-label="Sortowanie">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -238,7 +238,7 @@ export default function TendersPage() {
             </SelectContent>
           </Select>
           <Select value={source} onValueChange={setSource}>
-            <SelectTrigger aria-label="Źródło">
+            <SelectTrigger className="w-full min-w-0 [&>span]:truncate" aria-label="Źródło">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
