@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { useQueuedSend } from '@/lib/use-queued-send'
+import { MicButton, SpeakButton, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import type { PersonalPlan, PlanInfo } from '@/lib/personal/plans'
 import { InfoTip } from '@/components/personal/info-tip'
 import { PRICES_VISIBLE, PRICING_PHONE, PRICING_PHONE_HREF } from '@/lib/pricing/visibility'
@@ -77,6 +78,18 @@ export function MiskaAdvisor() {
   }, [messages, busy])
 
   const { queued, queueIfBusy } = useQueuedSend(busy, t => ask(t))
+  const askRef = useRef<(t: string) => void>(() => {})
+  const textValue = useRef(text)
+  textValue.current = text
+  const markVoiceQuestion = useReadAnswerAloud(messages, busy)
+  const dictation = useDictation({
+    getText: () => textValue.current,
+    setText,
+    onDone: t => {
+      markVoiceQuestion()
+      askRef.current(t)
+    },
+  })
 
   const ask = async (q?: string) => {
     const question = (q ?? text).trim()
@@ -106,6 +119,8 @@ export function MiskaAdvisor() {
       setBusy(false)
     }
   }
+
+  askRef.current = q => ask(q)
 
   const requestPlan = async (plan: PersonalPlan) => {
     const res = await fetch('/api/pit-prywatny/miska', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'request_plan', plan }) })
@@ -178,6 +193,7 @@ export function MiskaAdvisor() {
               <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm ${m.role === 'user' ? 'bg-primary text-primary-foreground' : 'border bg-card'}`}>
                 {m.content}
                 {m.repeated && <p className="mt-1 text-[10px] opacity-70">To samo pytanie było niedawno: odpowiedź z pamięci, nie zużywa limitu.</p>}
+                {m.role === 'assistant' && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1 block" />}
               </div>
             </div>
           ))}
@@ -204,9 +220,10 @@ export function MiskaAdvisor() {
             }}
             rows={2}
             maxLength={1500}
-            placeholder="Napisz pytanie o swój PIT…"
+            placeholder={dictation.listening ? 'Słucham… mów po polsku' : 'Napisz pytanie o swój PIT…'}
             className="resize-none"
           />
+          {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-11 w-11 rounded-md" />}
           <Button onClick={() => ask()} disabled={busy || !text.trim()} size="icon" className="h-11 w-11 shrink-0"><Send className="h-4 w-4" /></Button>
         </div>
       </CardContent>

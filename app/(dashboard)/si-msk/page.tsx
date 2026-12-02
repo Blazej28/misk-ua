@@ -16,6 +16,7 @@ import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dial
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
+import { MicButton, SpeakButton, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { InfoTip } from '@/components/personal/info-tip'
 
 interface ChatMessage {
@@ -104,6 +105,18 @@ export default function SiMskPage() {
   }, [messages.length, busy])
 
   const { queued, queueIfBusy } = useQueuedSend(busy, text => ask(text))
+  const askRef = useRef<(text: string) => void>(() => {})
+  const inputValue = useRef(input)
+  inputValue.current = input
+  const markVoiceQuestion = useReadAnswerAloud(messages, busy)
+  const dictation = useDictation({
+    getText: () => inputValue.current,
+    setText: setInput,
+    onDone: text => {
+      markVoiceQuestion()
+      askRef.current(text)
+    },
+  })
 
   const ask = async (text: string) => {
     const q = text.trim()
@@ -136,6 +149,8 @@ export default function SiMskPage() {
       setBusy(false)
     }
   }
+
+  askRef.current = ask
 
   if (!activeCompany) {
     return (
@@ -221,6 +236,7 @@ export default function SiMskPage() {
                       </div>
                     )}
                     {m.role === 'assistant' && m.answerId && <AnswerFeedback answerId={m.answerId} />}
+                    {m.role === 'assistant' && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
                   </div>
                 </div>
               ))}
@@ -286,7 +302,7 @@ export default function SiMskPage() {
               <Textarea
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                placeholder="Zapytaj MiSKĘ…"
+                placeholder={dictation.listening ? 'Słucham… mów po polsku' : 'Zapytaj MiSKĘ…'}
                 rows={2}
                 maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
                 onKeyDown={e => {
@@ -296,6 +312,7 @@ export default function SiMskPage() {
                   }
                 }}
               />
+              {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
               <Button type="submit" disabled={busy || (!input.trim() && !file) || (!file && status?.remaining === 0)} aria-label="Wyślij pytanie">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </Button>

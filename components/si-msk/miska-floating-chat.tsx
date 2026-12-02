@@ -14,6 +14,7 @@ import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dial
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
+import { MicButton, SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { cn } from '@/lib/utils'
 
 /**
@@ -61,6 +62,17 @@ export function MiskaFloatingChat() {
   const storeKey = companyId ? `miska_float_${companyId}` : null
   const askRef = useRef<(text: string) => void>(() => {})
   const { queued, queueIfBusy } = useQueuedSend(busy, text => askRef.current(text))
+  const inputValue = useRef(input)
+  inputValue.current = input
+  const markVoiceQuestion = useReadAnswerAloud(messages, busy)
+  const dictation = useDictation({
+    getText: () => inputValue.current,
+    setText: setInput,
+    onDone: text => {
+      markVoiceQuestion()
+      askRef.current(text)
+    },
+  })
 
   // dostęp i limit dla wybranej firmy (403 = rola bez MiSKI → bez ikonki)
   useEffect(() => {
@@ -217,7 +229,16 @@ export function MiskaFloatingChat() {
             <Link href="/si-msk" onClick={() => setOpen(false)} aria-label="Otwórz MiSKĘ na całym ekranie" title="Na całym ekranie" className="rounded-full p-1.5 hover:bg-white/15">
               <Maximize2 className="h-4 w-4" />
             </Link>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Zamknij czat" className="rounded-full p-1.5 hover:bg-white/15">
+            <button
+              type="button"
+              onClick={() => {
+                dictation.stop()
+                stopSpeaking()
+                setOpen(false)
+              }}
+              aria-label="Zamknij czat"
+              className="rounded-full p-1.5 hover:bg-white/15"
+            >
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -273,6 +294,7 @@ export function MiskaFloatingChat() {
                       </Link>
                     )}
                     {m.answerId && <AnswerFeedback answerId={m.answerId} />}
+                    {!m.error && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
                   </div>
                 </div>
               ),
@@ -351,10 +373,11 @@ export function MiskaFloatingChat() {
                     }}
                     rows={1}
                     maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
-                    placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : 'Zapytaj MiSKĘ…'}
+                    placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : dictation.listening ? 'Słucham… mów po polsku' : 'Zapytaj MiSKĘ…'}
                     aria-label="Pytanie do MiSKI"
                     className="max-h-28 min-h-[40px] flex-1 resize-none rounded-xl border bg-muted/40 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
+                  {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} disabled={noQuestionsLeft && !dictation.listening} />}
                   <button
                     type="submit"
                     disabled={busy || (!input.trim() && !file) || noQuestionsLeft}
