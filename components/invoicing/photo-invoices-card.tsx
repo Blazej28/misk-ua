@@ -282,7 +282,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                   </TableCell>
                   <TableCell>
                     <div className="font-medium">{r.number ?? '—'}</div>
-                    <div className="max-w-[240px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
+                    <div className="max-w-[200px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div>{fmtDate(r.sale_date ?? r.issue_date ?? r.created_at)}</div>
@@ -300,11 +300,12 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                     )}
                   </TableCell>
                   <TableCell className="text-sm">
-                    <div>{r.uploaded_by_name ?? '—'}</div>
+                    <div className="max-w-[180px] truncate">{r.uploaded_by_name ?? '—'}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Camera className="h-3 w-3" />
-                      {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} · {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'} · {fmtDateTime(r.created_at)}
+                      <Camera className="h-3 w-3 shrink-0" />
+                      {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} · {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'}
                     </div>
+                    <div className="text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</div>
                   </TableCell>
                   <TableCell className="max-w-[300px]">
                     <Badge variant="outline" className={`whitespace-nowrap font-normal ${STATUS[r.status].cls}`}>
@@ -343,30 +344,31 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                  <TableCell className="w-[1%] text-right">
+                    <div className="flex flex-col items-end gap-1">
                       {r.file_url && (
-                        <Button asChild size="sm" variant="ghost" title="Zdjęcie dokumentu">
+                        <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs" title="Zdjęcie dokumentu">
                           <a href={r.file_url} target="_blank" rel="noreferrer">
-                            <ExternalLink className="h-4 w-4" />
+                            <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                            Zdjęcie
                           </a>
                         </Button>
                       )}
                       {r.invoice_id && (
-                        <Button size="sm" variant="outline" onClick={() => open(r)}>
-                          <FilePen className="mr-1 h-4 w-4" />
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => open(r)}>
+                          <FilePen className="mr-1 h-3.5 w-3.5" />
                           {r.status === 'approved' ? 'Otwórz' : 'Sprawdź'}
                         </Button>
                       )}
                       {r.status === 'to_review' && (!sales || canInvoice) && (
-                        <Button size="sm" disabled={busy === 'bulk'} onClick={() => approve([r.id])}>
-                          <CheckCircle2 className="mr-1 h-4 w-4" />
+                        <Button size="sm" className="h-7 px-2 text-xs" disabled={busy === 'bulk'} onClick={() => approve([r.id])}>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
                           Zatwierdź
                         </Button>
                       )}
-                      {sales && canInvoice && !r.invoice_id && r.status !== 'reading' && (
-                        <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toDraft(r)}>
-                          {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FilePen className="mr-1 h-4 w-4" />}
+                      {sales && canInvoice && !r.invoice_id && r.status === 'error' && (
+                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy === r.id} onClick={() => toDraft(r)}>
+                          {busy === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <FilePen className="mr-1 h-3.5 w-3.5" />}
                           Przygotuj szkic
                         </Button>
                       )}
