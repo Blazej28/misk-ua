@@ -262,7 +262,7 @@ export function MicButton({
         className,
       )}
     >
-      {listening && <span className="absolute inset-0 animate-ping rounded-xl bg-red-500/40" aria-hidden />}
+      {listening && <span className="absolute inset-0 animate-ping rounded-[inherit] bg-red-500/40" aria-hidden />}
       {listening ? <Square className="relative h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
     </button>
   )

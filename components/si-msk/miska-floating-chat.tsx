@@ -208,16 +208,16 @@ export function MiskaFloatingChat() {
         <div
           role="dialog"
           aria-label="Czat z MiSKĄ"
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(640px,calc(100vh-3rem))] sm:w-[400px] sm:rounded-2xl sm:border"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(540px,calc(100dvh-2rem))] sm:w-[340px] sm:rounded-3xl sm:border sm:border-border/60 sm:shadow-[0_20px_50px_-12px_rgba(15,23,42,0.35)] 2xl:bottom-6 2xl:right-6 2xl:h-[min(600px,calc(100dvh-3rem))] 2xl:w-[360px]"
         >
-          <div className="flex items-center gap-3 bg-gradient-to-r from-primary to-emerald-600 px-4 py-3 text-primary-foreground">
-            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-white/60">
-              <Image src="/images/miska-avatar.png" alt="" fill sizes="40px" className="object-cover" />
+          <div className="flex items-center gap-2.5 bg-gradient-to-r from-primary to-emerald-600 px-3 py-2 text-primary-foreground">
+            <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-white/50">
+              <Image src="/images/miska-avatar.png" alt="" fill sizes="32px" className="object-cover" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold leading-tight">MiSKA</p>
-              <p className="flex items-center gap-1.5 truncate text-xs text-white/85">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-lime-300" />
+              <p className="text-sm font-semibold leading-tight tracking-wide">MiSKA</p>
+              <p className="flex items-center gap-1.5 truncate text-[11px] leading-tight text-white/80">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime-300" />
                 <span className="truncate">{activeCompany?.name ?? 'Twoja firma'}</span>
               </p>
             </div>
@@ -239,16 +239,16 @@ export function MiskaFloatingChat() {
               aria-label="Zamknij czat"
               className="rounded-full p-1.5 hover:bg-white/15"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-muted/30 px-4 py-4">
-            <div className="max-w-[88%] rounded-2xl rounded-tl-sm border bg-card px-3 py-2 text-sm text-card-foreground">
+          <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto bg-muted/30 px-3 py-3 text-[13px] leading-relaxed">
+            <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-card px-3 py-2 text-card-foreground shadow-sm ring-1 ring-border/60">
               Cześć! Jestem <strong>MiSKA</strong>. Zapytaj mnie o swoją firmę, faktury, podatki, terminy albo o to, jak coś zrobić w programie.
             </div>
             {status && (
-              <div className="flex items-start gap-2 rounded-xl border bg-card/60 px-3 py-2 text-[11px] text-muted-foreground">
+              <div className="flex items-start gap-2 rounded-xl bg-card/60 px-2.5 py-1.5 text-[11px] leading-snug text-muted-foreground ring-1 ring-border/50">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>
                   Widzę tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Pozostało dziś {status.remaining} z {status.limit} pytań.
@@ -256,14 +256,14 @@ export function MiskaFloatingChat() {
               </div>
             )}
             {messages.length === 0 && !disabled && (
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {SUGGESTIONS.filter(s => offersOn || !s.startsWith('Przygotuj ofertę')).map(s => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => ask(s)}
                     disabled={busy || status?.remaining === 0}
-                    className="rounded-full border border-primary/30 bg-card px-3 py-1.5 text-left text-xs text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                    className="rounded-full border border-primary/25 bg-card px-2.5 py-1 text-left text-[11.5px] leading-snug text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
                   >
                     {s}
                   </button>
@@ -273,14 +273,14 @@ export function MiskaFloatingChat() {
             {messages.map((m, i) =>
               m.role === 'user' ? (
                 <div key={i} className="flex justify-end">
-                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-sm text-primary-foreground">{m.content}</div>
+                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-md bg-gradient-to-br from-primary to-primary/85 px-3 py-1.5 text-primary-foreground shadow-sm">{m.content}</div>
                 </div>
               ) : (
-                <div key={i} className="max-w-[90%]">
+                <div key={i} className="max-w-[92%]">
                   <div
                     className={cn(
-                      'break-words rounded-2xl rounded-tl-sm border px-3 py-2 text-sm',
-                      m.error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'bg-card text-card-foreground',
+                      'break-words rounded-2xl rounded-tl-md px-3 py-2 shadow-sm ring-1',
+                      m.error ? 'bg-destructive/5 text-destructive ring-destructive/30' : 'bg-card text-card-foreground ring-border/60',
                     )}
                   >
                     <MiskaRichText text={m.content} />
@@ -300,7 +300,7 @@ export function MiskaFloatingChat() {
               ),
             )}
             {busy && (
-              <div className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-sm border bg-card px-3 py-3">
+              <div className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-md bg-card px-3 py-2.5 shadow-sm ring-1 ring-border/60">
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
@@ -308,7 +308,7 @@ export function MiskaFloatingChat() {
             )}
             {queued && (
               <div className="flex justify-end">
-                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary/60 px-3.5 py-2 text-sm text-primary-foreground">
+                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-md bg-primary/60 px-3 py-1.5 text-primary-foreground">
                   {queued}
                   <p className="mt-1 text-[10px] opacity-80">Wyślę, gdy MiSKA skończy odpowiadać</p>
                 </div>
@@ -316,7 +316,7 @@ export function MiskaFloatingChat() {
             )}
           </div>
 
-          <div className="border-t bg-background p-3">
+          <div className="border-t border-border/60 bg-background px-2.5 pb-2 pt-2.5">
             {disabled ? (
               <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">MiSKA nie jest jeszcze włączona dla tej instalacji.</p>
             ) : (
@@ -335,7 +335,7 @@ export function MiskaFloatingChat() {
                     e.preventDefault()
                     ask(input)
                   }}
-                  className="flex items-end gap-2"
+                  className="flex items-end gap-1.5"
                 >
                   {offersOn && (
                     <>
@@ -355,7 +355,7 @@ export function MiskaFloatingChat() {
                         onClick={() => fileRef.current?.click()}
                         aria-label="Dodaj zapytanie ofertowe (plik)"
                         title="Dodaj zapytanie ofertowe: MiSKA przygotuje szkic oferty"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-muted-foreground hover:bg-muted"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
                       >
                         <Paperclip className="h-4 w-4" />
                       </button>
@@ -375,19 +375,19 @@ export function MiskaFloatingChat() {
                     maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
                     placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : dictation.listening ? 'Słucham… mów po polsku' : 'Zapytaj MiSKĘ…'}
                     aria-label="Pytanie do MiSKI"
-                    className="max-h-28 min-h-[40px] flex-1 resize-none rounded-xl border bg-muted/40 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    className="max-h-24 min-h-[36px] min-w-0 flex-1 resize-none rounded-2xl border border-border/70 bg-muted/40 px-3 py-1.5 text-[13px] leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
-                  {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} disabled={noQuestionsLeft && !dictation.listening} />}
+                  {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} disabled={noQuestionsLeft && !dictation.listening} className="h-9 w-9 rounded-full border-0" />}
                   <button
                     type="submit"
                     disabled={busy || (!input.trim() && !file) || noQuestionsLeft}
                     aria-label="Wyślij pytanie"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-opacity disabled:opacity-40"
                   >
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
                   </button>
                 </form>
-                <p className="mt-2 text-[11px] text-muted-foreground">Ważne decyzje podatkowe potwierdź z księgową.</p>
+                <p className="mt-1.5 text-center text-[10px] text-muted-foreground/80">Ważne decyzje podatkowe potwierdź z księgową.</p>
               </>
             )}
           </div>
