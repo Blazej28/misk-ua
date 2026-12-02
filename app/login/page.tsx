@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   Mail,
   Lock,
+  CheckCircle2,
 } from 'lucide-react'
 import { DemoAccountsPanel } from '@/components/auth/demo-accounts-panel'
 import { cn } from '@/lib/utils'
@@ -318,6 +319,12 @@ function LoginInner() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                {!error && params.get('registered') === 'true' && params.get('typ') === 'biuro' && (
+                  <Alert>
+                    <CheckCircle2 className="h-4 w-4" />
+                    <AlertDescription>Konto biura gotowe. Zaloguj się – od razu trafisz do panelu biura.</AlertDescription>
+                  </Alert>
+                )}
                 {!error && params.get('expired') === '1' && (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
@@ -444,6 +451,12 @@ function LoginInner() {
                   Zarejestruj firmę
                 </Link>{' '}
                 albo poproś biuro o kod zaproszenia.
+              </p>
+              <p className="text-center text-sm text-muted-foreground">
+                Jesteś księgową lub prowadzisz biuro rachunkowe?{' '}
+                <Link href="/register?typ=biuro" className="font-medium text-primary hover:underline">
+                  Załóż konto biura
+                </Link>
               </p>
               <p className="text-center text-sm text-muted-foreground">
                 Chcesz najpierw zobaczyć program?{' '}

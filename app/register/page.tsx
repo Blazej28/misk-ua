@@ -36,6 +36,13 @@ function RegisterForm() {
   const inviteToken = searchParams.get('invite') ?? nextParam?.match(/^\/join\/([^/?#]+)/)?.[1] ?? null
   const [invite, setInvite] = useState<{ email: string; company: string } | null>(null)
   const { clearSession } = useAuth()
+  // Kim jest osoba zakładająca konto: firma (przedsiębiorca) albo biuro rachunkowe / księgowa.
+  // Wybór tylko przy zwykłej rejestracji – link polecający biura i zaproszenie do firmy zawsze zakładają konto firmy.
+  const canChooseType = !joining && !refCode && !inviteToken
+  const [accountType, setAccountType] = useState<'company' | 'office'>(
+    canChooseType && searchParams.get('typ') === 'biuro' ? 'office' : 'company',
+  )
+  const isOffice = canChooseType && accountType === 'office'
   
   const [accountantInfo, setAccountantInfo] = useState<AccountantInfo | null>(null)
   const [isValidatingCode, setIsValidatingCode] = useState(false)
@@ -150,6 +157,11 @@ function RegisterForm() {
     }
     setPasswordError(null)
 
+    if (isOffice && (!formData.nip.replace(/\D/g, '') || !formData.companyName.trim())) {
+      setError('Podaj NIP i nazwę biura rachunkowego')
+      return
+    }
+
     setIsSubmitting(true)
     try {
       const payload = {
@@ -164,6 +176,7 @@ function RegisterForm() {
         ipBox: taxForm.ip_box,
         email: invite ? invite.email : formData.email,
         existingNipAction,
+        accountType: isOffice ? 'office' : 'company',
       }
       console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
       
@@ -186,8 +199,8 @@ function RegisterForm() {
         }
         // Clear any existing session (both localStorage and React state) before redirecting to login
         clearSession()
-        toast.success('Konto zostało utworzone!')
-        router.push(joining ? `/login?registered=true&next=${encodeURIComponent(nextParam!)}` : '/login?registered=true')
+        toast.success(isOffice ? 'Konto biura zostało utworzone!' : 'Konto zostało utworzone!')
+        router.push(isOffice ? '/login?registered=true&typ=biuro' : joining ? `/login?registered=true&next=${encodeURIComponent(nextParam!)}` : '/login?registered=true')
       } else {
         const data = await response.json()
         setError(data.error || 'Nie udało się utworzyć konta')
@@ -373,10 +386,47 @@ function RegisterForm() {
           </div>
           <CardTitle className="text-2xl">MiSKA – Moja Interaktywna Super Księgowa</CardTitle>
           <CardDescription>
-            Zarejestruj się i zacznij korzystać z usług księgowych online
+            {isOffice
+              ? 'Załóż konto biura rachunkowego i prowadź klientów w jednym panelu'
+              : 'Zarejestruj się i zacznij korzystać z usług księgowych online'}
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {canChooseType && (
+            <div className="mb-6 space-y-2">
+              <p className="text-sm font-medium">Kim jesteś?</p>
+              <div role="radiogroup" aria-label="Rodzaj konta" className="grid grid-cols-2 gap-2">
+                {([
+                  { value: 'company', title: 'Prowadzę firmę', hint: 'konto firmy (klienta biura)' },
+                  { value: 'office', title: 'Jestem księgową / biurem rachunkowym', hint: 'panel biura dla klientów' },
+                ] as const).map(o => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={accountType === o.value}
+                    onClick={() => setAccountType(o.value)}
+                    className={
+                      'rounded-lg border px-3 py-2 text-left text-sm transition ' +
+                      (accountType === o.value
+                        ? 'border-primary bg-primary/5 font-medium text-foreground'
+                        : 'text-muted-foreground hover:border-foreground/30')
+                    }
+                  >
+                    <span className="block">{o.title}</span>
+                    <span className="block text-xs font-normal text-muted-foreground">{o.hint}</span>
+                  </button>
+                ))}
+              </div>
+              {isOffice && (
+                <p className="text-xs text-muted-foreground">
+                  Po zalogowaniu trafisz do panelu biura. Klientów dodasz przez „Mój link” (link polecający) albo zaproszenie do firmy.
+                  Podaj NIP i nazwę swojego biura – możesz w nim prowadzić także własną księgowość.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Referral Code Info */}
           {isCodeValid && accountantInfo && (
             <Alert className="mb-6 border-green-200 bg-green-50">
@@ -476,7 +526,7 @@ function RegisterForm() {
               <>
               {/* Company Info - NIP z przyciskiem GUS */}
               <div className="grid gap-2">
-                <Label htmlFor="nip">NIP firmy</Label>
+                <Label htmlFor="nip">{isOffice ? 'NIP biura rachunkowego' : 'NIP firmy'}</Label>
                 <div className="flex gap-2">
                   <Input
                     id="nip"
@@ -537,13 +587,13 @@ function RegisterForm() {
 
               {/* Company Name */}
               <div className="grid gap-2">
-                <Label htmlFor="companyName">Nazwa firmy</Label>
+                <Label htmlFor="companyName">{isOffice ? 'Nazwa biura rachunkowego' : 'Nazwa firmy'}</Label>
                 <div className="relative">
                   <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="companyName"
                     name="companyName"
-                    placeholder="Moja Firma Sp. z o.o."
+                    placeholder={isOffice ? 'Biuro Rachunkowe Kowalska' : 'Moja Firma Sp. z o.o.'}
                     value={formData.companyName}
                     onChange={handleChange}
                     className="pl-10"
@@ -622,7 +672,8 @@ function RegisterForm() {
                 <TaxFormFields idPrefix="reg-tax" value={taxForm} onChange={setTaxForm} />
               </div>
 
-              {/* Rola w firmie */}
+              {/* Rola w firmie (biuro: zakładająca osoba jest administratorem biura) */}
+              {!isOffice && (
               <div className="grid gap-2">
                 <Label htmlFor="role">Twoja rola w firmie</Label>
                 <Select 
@@ -643,6 +694,7 @@ function RegisterForm() {
                   Administrator zarządza dokumentami, Właściciel ma pełny dostęp do firmy
                 </p>
               </div>
+              )}
 
               </>
               )}
@@ -706,7 +758,7 @@ function RegisterForm() {
             </p>
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Rejestrowanie...' : 'Zarejestruj się'}
+              {isSubmitting ? 'Rejestrowanie...' : isOffice ? 'Załóż konto biura' : 'Zarejestruj się'}
             </Button>
           </form>
 

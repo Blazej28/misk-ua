@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireCompanyAccess, requireStaff, requireUser } from '@/lib/auth/company-access'
+import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createServiceRoleClient>, userId: string, userRole: string): Promise<string[]> {
@@ -247,7 +247,8 @@ export async function POST(request: NextRequest) {
     const __g = await requireCompanyAccess(__b.company_id)
     if (__g.error) return __g.error
   } else {
-    const __s = await requireStaff()
+    // Rozmowa bez firmy: tylko superadmin (konto biura zakłada się samo i nie może tworzyć rozmów z dowolnym numerem)
+    const __s = await requireSuperAdminUser()
     if (__s.error) return __s.error
   }
   try {

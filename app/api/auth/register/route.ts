@@ -24,7 +24,11 @@ export async function POST(request: NextRequest) {
       inviteToken,
       existingNipAction, // 'request' = świadomie wysyła prośbę do właściciela firmy o tym NIP
       legalForm, taxForm, ryczaltRate, accountingRecords, pkdMain, ipBox,
+      accountType, // 'office' = biuro rachunkowe / księgowa (panel biura), domyślnie konto firmy
     } = body
+
+    // Konto biura: tylko zwykła rejestracja (bez linku polecającego i zaproszenia do cudzej firmy)
+    const isOffice = accountType === 'office' && !referralCode && !inviteToken
 
     console.log('[v0] Register API - received data:', { name, email, companyName, nip, role, referralCode })
 
@@ -41,6 +45,10 @@ export async function POST(request: NextRequest) {
         { error: 'Hasło musi mieć co najmniej 8 znaków' },
         { status: 400 }
       )
+    }
+
+    if (isOffice && (!String(companyName ?? '').trim() || !String(nip ?? '').replace(/\D/g, ''))) {
+      return NextResponse.json({ error: 'Podaj NIP i nazwę biura rachunkowego' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
@@ -174,7 +182,10 @@ export async function POST(request: NextRequest) {
     const companyTaxFields = taxParsed.error ? {} : taxParsed.fields
 
     const createsCompany = !existingCompany && !!(companyName || nip)
-    const userRole = !createsCompany ? 'client' : role === 'owner' ? 'company_owner' : 'company_admin'
+    // Biuro: konto „Administrator biura” (panel biura), a we własnej firmie biura – Właściciel.
+    // Bez własnej firmy (np. NIP biura już w systemie) konto biura nie powstaje jako biuro – zwykłe „client”.
+    const userRole = !createsCompany ? 'client' : isOffice ? 'accountant_admin' : role === 'owner' ? 'company_owner' : 'company_admin'
+    const membershipRole = isOffice ? 'company_owner' : userRole
     const { data: newUser, error: userError } = await supabase
       .from('users')
       .insert({
@@ -242,7 +253,7 @@ export async function POST(request: NextRequest) {
             id: cuId,
             company_id: companyId,
             user_id: userId,
-            role: userRole,
+            role: membershipRole,
           })
         
         if (cuError) {
@@ -270,6 +281,12 @@ export async function POST(request: NextRequest) {
           }
         }
       }
+    }
+
+    // Biuro bez własnej firmy nie ma panelu (trafiłoby na „Dołącz do firmy”): cofamy konto i zgłaszamy błąd
+    if (isOffice && createsCompany && !companyId) {
+      await supabase.from('users').delete().eq('id', userId)
+      return NextResponse.json({ error: 'Nie udało się utworzyć konta biura. Spróbuj ponownie.' }, { status: 500 })
     }
 
     // If referral code was used, create user-accountant relationship
@@ -339,6 +356,7 @@ export async function POST(request: NextRequest) {
         name: newUser.name,
       },
       companyId,
+      office: isOffice && createsCompany,
     })
 
   } catch (error) {

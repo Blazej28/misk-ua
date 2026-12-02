@@ -64,6 +64,12 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
 
+    // SECURITY: bez rozmowy (dowolny numer) wysyła tylko superadmin – konto biura może się założyć samo,
+    // więc nie może pisać z numeru aplikacji do obcych osób
+    if (!conversation_id && user_role !== 'super_admin') {
+      return NextResponse.json({ success: false, error: 'conversation_id is required' }, { status: 400 })
+    }
+
     // SECURITY: Check access if conversation_id provided
     if (conversation_id && user_id) {
       const canAccess = await canUserAccessConversation(supabase, user_id, user_role || '', conversation_id)
