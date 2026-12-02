@@ -222,8 +222,26 @@ export async function saveCompatible(doc: PDFDocument): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: false })
 }
 
-/** Przepisuje gotowy PDF (np. starszą umowę z programu) do zapisu zgodnego z podpis.gov.pl. Pliki z podpisem zostają bez zmian. */
+/**
+ * Przepisuje gotowy PDF do zapisu, który przyjmie podpis.gov.pl: zdejmuje zabezpieczenie hasłem właściciela
+ * (np. umowy z wFirmy są szyfrowane AES-256 z pustym hasłem do otwarcia, a gov.pl odpowiada wtedy
+ * „Plik jest zabezpieczony hasłem”) i zapisuje strony w nowym pliku z klasyczną tablicą xref.
+ * null = pliku nie da się otworzyć bez hasła (prawdziwe hasło do otwarcia) albo to nie jest poprawny PDF.
+ */
 export async function rewriteCompatible(bytes: Uint8Array): Promise<Uint8Array | null> {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
-  return saveCompatible(doc)
+  const cantoo = await import('@cantoo/pdf-lib')
+  let src: Awaited<ReturnType<typeof cantoo.PDFDocument.load>>
+  try {
+    src = await cantoo.PDFDocument.load(bytes, { password: '', ignoreEncryption: false, updateMetadata: false })
+  } catch {
+    return null
+  }
+  const fresh = await cantoo.PDFDocument.create()
+  const pages = await fresh.copyPages(src, src.getPageIndices())
+  for (const page of pages) fresh.addPage(page)
+  const title = src.getTitle()
+  if (title) fresh.setTitle(title)
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+  fresh.context.trailerInfo.ID = fresh.context.obj([cantoo.PDFHexString.of(id), cantoo.PDFHexString.of(id)])
+  return fresh.save({ useObjectStreams: false })
 }

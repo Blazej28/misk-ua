@@ -56,7 +56,9 @@ export async function GET(request: NextRequest) {
     if (g.error) return g.error
     // ?sign=1 → plik do podpisu na podpis.gov.pl: starszy PDF z programu (strumienie obiektów) przepisujemy raz
     // do zapisu zgodnego, bo gov.pl odrzucał go jako „zabezpieczony hasłem”. Pliki z podpisem zostają nietknięte.
-    if (sp.get('sign') === '1') await makeSignable(g.doc as { id: string; storage_path: string; mime_type: string | null; e_signatures: number | null })
+    // Tak samo przy każdym pobraniu umowy na dysk: zaszyfrowany PDF (np. z wFirmy) gov.pl odrzuca jako „zabezpieczony hasłem”.
+    if (sp.get('sign') === '1' || (sp.get('attachment') === '1' && g.doc.kind === 'contract'))
+      await makeSignable(g.doc as { id: string; storage_path: string; mime_type: string | null; e_signatures: number | null })
     // ?attachment=1 → plik od razu się pobiera, pod czytelną nazwą (bez identyfikatora z magazynu)
     const attachment = sp.get('attachment') === '1'
     const { data, error } = await supabase.storage
@@ -262,13 +264,14 @@ async function makeSignable(doc: { id: string; storage_path: string; mime_type: 
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const sig = countSignatures(bytes)
   if (sig.format !== 'pdf' || sig.count > 0) return
-  const head = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 4_000_000))).toString('latin1')
-  if (!head.includes('/ObjStm') && /\/ID\s*\[/.test(head)) return
+  const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1')
+  if (!text.includes('/Encrypt') && !text.includes('/ObjStm') && /\/ID\s*\[/.test(text)) return
   try {
     const fixed = await rewriteCompatible(bytes)
-    if (!fixed) return
+    if (!fixed) return console.error('[hr-documents] PDF do podpisu: nie da się zdjąć zabezpieczenia', doc.id)
     const { error } = await supabase.storage.from(BUCKET).update(doc.storage_path, fixed, { contentType: 'application/pdf', upsert: true })
-    if (!error) await supabase.from('attendance_worker_documents').update({ size_bytes: fixed.length }).eq('id', doc.id)
+    if (error) return console.error('[hr-documents] PDF do podpisu: zapis', error.message)
+    await supabase.from('attendance_worker_documents').update({ size_bytes: fixed.length }).eq('id', doc.id)
   } catch (e) {
     console.error('[hr-documents] przepisanie PDF do podpisu:', (e as Error).message)
   }
