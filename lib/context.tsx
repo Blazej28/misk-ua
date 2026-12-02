@@ -11,6 +11,7 @@ import { useAuth } from './auth'
 import type { Company, User, UserRole } from './types'
 import { Button } from '@/components/ui/button'
 import { AlertCircle, RefreshCw, Bug } from 'lucide-react'
+import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
 interface AppContextType {
   // Current user
@@ -238,7 +239,16 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   useEffect(() => {
     if (currentUser) {
       const userId = currentUser.id
-      loadUserCompaniesFromDb(userId).finally(() => setDbCompaniesLoadedFor(userId))
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        setDbCompaniesLoadedFor(userId)
+      }
+      loadUserCompaniesFromDb(userId).finally(finish)
+      // Zabezpieczenie: gdy serwer długo nie odpowiada, nie trzymamy ekranu ładowania w nieskończoność
+      const timer = setTimeout(finish, 15000)
+      return () => clearTimeout(timer)
     }
   }, [currentUser, loadUserCompaniesFromDb])
   
@@ -371,6 +381,13 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     )
   }
   
+  // Po odświeżeniu strony lista firm i zapamiętana firma wczytują się chwilę. W tym czasie ekran ładowania,
+  // a nie komunikat „Brak aktywnej firmy” i menu bez modułów. Ten komunikat zostaje tylko dla konta,
+  // które po wczytaniu naprawdę nie ma żadnej firmy.
+  if (waitingForDbCompanies || (userCompanies.length > 0 && !activeCompany)) {
+    return <MiskaLoadingScreen />
+  }
+
   return (
     <AppContext.Provider value={{
       currentUser,
