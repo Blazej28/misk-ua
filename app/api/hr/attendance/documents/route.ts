@@ -15,7 +15,7 @@ export const maxDuration = 60
 /** Pliki zleceniobiorców leżą w tym samym prywatnym magazynie co załączniki faktur, pod hr/<firma>/<osoba>/. */
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
-const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at'
+const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at'
 
 function safeName(name: string) {
   const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')

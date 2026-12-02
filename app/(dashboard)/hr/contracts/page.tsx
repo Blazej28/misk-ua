@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, FileSignature, FileText, Files, Loader2, PenLine, Plus, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, FileSignature, FileText, Files, Loader2, MoreHorizontal, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { EmploymentContract, Employee } from '@/lib/types'
@@ -26,14 +26,20 @@ import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
 import { ContractGenerator } from '@/components/hr/contract-generator'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
 import { InfoTip } from '@/components/personal/info-tip'
+import { ContractEsignDialog, type EsignFile, type EsignMode } from '@/components/hr/contract-esign-dialog'
+import { signaturesLabel } from '@/lib/hr/contracts/esign'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
-interface ContractFile {
-  id: string
-  worker_id: string
-  name: string
-  signed?: boolean
-  created_at: string
-}
+type ContractFile = EsignFile
 
 const SIGN_TONE: Record<SignStatus, string> = {
   to_sign: 'border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
@@ -56,6 +62,8 @@ export default function ContractsPage() {
   const [bulk, setBulk] = useState(false)
   const [generate, setGenerate] = useState<string | null>(null)
   const [onlyPending, setOnlyPending] = useState(false)
+  const [esign, setEsign] = useState<{ file: ContractFile; mode: EsignMode } | null>(null)
+  const [removing, setRemoving] = useState<ContractFile | null>(null)
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('sign') === 'pending') setOnlyPending(true)
@@ -108,6 +116,23 @@ export default function ContractsPage() {
     } catch (e) {
       toast.error((e as Error).message)
     }
+  }
+
+  const remove = async (f: ContractFile) => {
+    try {
+      await api(`/api/hr/attendance/documents?id=${f.id}`, { method: 'DELETE' })
+      setFiles(fs => fs.filter(x => x.id !== f.id))
+      toast.success('Usunięto plik umowy')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setRemoving(null)
+    }
+  }
+
+  const workerName = (id: string) => {
+    const w = workers.find(x => x.id === id)
+    return w ? `${w.first_name} ${w.last_name}` : ''
   }
 
   const open = async (id: string) => {
@@ -253,11 +278,50 @@ export default function ContractsPage() {
                           {fs.length ? (
                             <div className="flex flex-col gap-1">
                               {fs.map(f => (
-                                <button key={f.id} className="flex max-w-56 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => open(f.id)}>
-                                  <FileText className={`h-4 w-4 shrink-0 ${f.signed ? 'text-green-600' : 'text-blue-600'}`} />
-                                  <span className="truncate">{f.name}</span>
-                                  {f.signed && <span className="shrink-0 text-xs text-green-700 dark:text-green-400">podpisana</span>}
-                                </button>
+                                <div key={f.id} className="flex max-w-72 items-center gap-1">
+                                  <button className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => open(f.id)}>
+                                    <FileText className={`h-4 w-4 shrink-0 ${f.signed ? 'text-green-600' : f.e_signatures ? 'text-amber-600' : 'text-blue-600'}`} />
+                                    <span className="truncate">{f.name}</span>
+                                  </button>
+                                  {f.e_signatures ? (
+                                    <Badge variant="outline" className={`shrink-0 whitespace-nowrap text-[11px] ${f.e_signatures >= 2 ? SIGN_TONE.scanned : SIGN_TONE.to_sign}`}>
+                                      {signaturesLabel(f.e_signatures)}
+                                    </Badge>
+                                  ) : (
+                                    f.signed && <span className="shrink-0 text-xs text-green-700 dark:text-green-400">podpisana</span>
+                                  )}
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Działania na pliku">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      <DropdownMenuItem onClick={() => open(f.id)}>
+                                        <FileText className="mr-2 h-4 w-4" /> Otwórz
+                                      </DropdownMenuItem>
+                                      {!f.e_signatures && !f.signed && (
+                                        <DropdownMenuItem onClick={() => setEsign({ file: f, mode: 'sign' })}>
+                                          <FileSignature className="mr-2 h-4 w-4" /> Podpisz Profilem Zaufanym
+                                        </DropdownMenuItem>
+                                      )}
+                                      {f.e_signatures === 1 && (
+                                        <>
+                                          <DropdownMenuItem onClick={() => setEsign({ file: f, mode: 'share' })}>
+                                            <Send className="mr-2 h-4 w-4" /> Przekaż pracownikowi
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem onClick={() => setEsign({ file: f, mode: 'return' })}>
+                                            <Upload className="mr-2 h-4 w-4" /> Wgraj wersję z podpisem pracownika
+                                          </DropdownMenuItem>
+                                        </>
+                                      )}
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => setRemoving(f)}>
+                                        <Trash2 className="mr-2 h-4 w-4" /> Usuń plik
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
                               ))}
                             </div>
                           ) : (
@@ -316,12 +380,52 @@ export default function ContractsPage() {
           workers={workers}
           workerId={generate}
           onClose={() => setGenerate(null)}
-          onSaved={() => {
+          onSaved={documentId => {
             setGenerate(null)
             load()
+            if (documentId)
+              toast('Umowa gotowa. Chcesz ją od razu podpisać Profilem Zaufanym?', {
+                duration: 15_000,
+                action: {
+                  label: 'Podpisz Profilem Zaufanym',
+                  onClick: () =>
+                    setEsign({
+                      file: { id: documentId, worker_id: generate ?? '', name: 'umowa.pdf', created_at: new Date().toISOString() },
+                      mode: 'sign',
+                    }),
+                },
+              })
           }}
         />
       )}
+
+      {esign && (
+        <ContractEsignDialog
+          file={files.find(x => x.id === esign.file.id) ?? esign.file}
+          mode={esign.mode}
+          workerName={workerName((files.find(x => x.id === esign.file.id) ?? esign.file).worker_id)}
+          onClose={() => setEsign(null)}
+          onChanged={() => load()}
+        />
+      )}
+
+      <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Usunąć ten plik umowy?</AlertDialogTitle>
+            <AlertDialogDescription>
+              „{removing?.name}”{removing?.e_signatures ? ` (${signaturesLabel(removing.e_signatures)})` : ''} zniknie z kartoteki na stałe. Inne wersje tej umowy
+              zostają. Tego nie da się cofnąć.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Anuluj</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" onClick={() => removing && remove(removing)}>
+              Usuń
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {bulk && companyId && (
         <DocumentsBulkUpload

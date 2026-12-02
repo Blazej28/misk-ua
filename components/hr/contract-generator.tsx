@@ -74,7 +74,7 @@ export function ContractGenerator({
   workers: Worker[]
   workerId: string
   onClose: () => void
-  onSaved: () => void
+  onSaved: (documentId?: string) => void
 }) {
   const [id, setId] = useState(workerId)
   const w = workers.find(x => x.id === id)
@@ -279,7 +279,7 @@ export function ContractGenerator({
       remember({ template: { [kind]: templateId } })
       toast.success('Umowa zapisana w kartotece ze stanem „do podpisu”. Wydrukuj ją w dwóch egzemplarzach.')
       await openWorkerFile(r.document_id).catch(() => {})
-      onSaved()
+      onSaved(r.document_id)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {

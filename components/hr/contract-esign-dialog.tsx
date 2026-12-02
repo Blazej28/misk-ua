@@ -1,0 +1,268 @@
+'use client'
+
+/**
+ * Podpis umowy Profilem Zaufanym (Kadry → Umowy).
+ *  - „Podpisz Profilem Zaufanym”: pobierz PDF → podpisz na gov.pl → wgraj podpisany plik (wersja z 1 podpisem),
+ *  - „Przekaż pracownikowi”: link (14 dni), e-mail z umową w załączniku albo WhatsApp; pracownik odsyła wersję z 2 podpisami,
+ *  - „Wgraj wersję z podpisem pracownika”: gdy pracownik odesłał plik inną drogą.
+ * Profil Zaufany nie ma API dla firm, więc podpis zawsze składa człowiek na gov.pl.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { Check, Copy, Download, ExternalLink, FileSignature, Loader2, Mail, MessageCircle, Send, Upload } from 'lucide-react'
+import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/components/invoicing/api'
+import { createClient } from '@/lib/supabase/client'
+import { openWorkerFile } from '@/components/hr/worker-documents'
+import { PODPIS_ZAUFANY_URL, waPhone } from '@/lib/hr/contracts/esign'
+
+export interface EsignFile {
+  id: string
+  worker_id: string
+  name: string
+  signed?: boolean
+  e_signatures?: number | null
+  signed_from_id?: string | null
+  share_expires_at?: string | null
+  created_at: string
+}
+
+export type EsignMode = 'sign' | 'share' | 'return'
+
+async function uploadSigned(sourceId: string, file: File): Promise<EsignFile> {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Plik może mieć najwyżej 20 MB')
+  const prep = await api<{ path: string; token: string }>('/api/hr/contracts/esign', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'prepare', id: sourceId, file_name: file.name, size: file.size }),
+  })
+  const { error } = await createClient()
+    .storage.from('invoice-attachments')
+    .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
+  if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
+  const r = await api<{ file: EsignFile }>('/api/hr/contracts/esign', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'confirm', id: sourceId, path: prep.path, file_name: file.name, mime_type: file.type, size: file.size }),
+  })
+  return r.file
+}
+
+export function ContractEsignDialog({
+  file: initial,
+  mode: initialMode,
+  workerName,
+  onClose,
+  onChanged,
+}: {
+  file: EsignFile
+  mode: EsignMode
+  workerName: string
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const [file, setFile] = useState(initial)
+  const [mode, setMode] = useState(initialMode)
+  const [signed, setSigned] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  // dane pliku z listy mogą dojść później (np. zaraz po wygenerowaniu umowy)
+  useEffect(() => {
+    setFile(f => (f.id === initial.id ? initial : f))
+  }, [initial])
+
+  const upload = async () => {
+    if (!signed) return
+    setBusy(true)
+    try {
+      const saved = await uploadSigned(file.id, signed)
+      onChanged()
+      if ((saved.e_signatures ?? 0) >= 2) {
+        toast.success('Zapisano umowę z dwoma podpisami. Obie wersje są przy umowie.')
+        onClose()
+      } else {
+        toast.success('Zapisano umowę z Twoim podpisem. Teraz przekaż ją pracownikowi.')
+        setFile(saved)
+        setSigned(null)
+        setMode('share')
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+      if (input.current) input.current.value = ''
+    }
+  }
+
+  const title = mode === 'sign' ? 'Podpisz Profilem Zaufanym' : mode === 'share' ? 'Przekaż pracownikowi do podpisu' : 'Wgraj wersję z podpisem pracownika'
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {workerName} · {file.name}
+          </DialogDescription>
+        </DialogHeader>
+
+        {mode === 'share' ? (
+          <SharePanel file={file} onUploadInstead={() => setMode('return')} onChanged={onChanged} />
+        ) : (
+          <div className="space-y-3">
+            {mode === 'sign' && (
+              <>
+                <div className="rounded-lg border p-3 space-y-2">
+                  <p className="text-sm font-medium">1. Pobierz umowę</p>
+                  <Button variant="outline" className="w-full" onClick={() => openWorkerFile(file.id).catch(e => toast.error((e as Error).message))}>
+                    <Download className="h-4 w-4 mr-2" /> Pobierz PDF umowy
+                  </Button>
+                </div>
+                <div className="rounded-lg border p-3 space-y-2">
+                  <p className="text-sm font-medium">2. Podpisz na gov.pl</p>
+                  <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
+                    <li>Na gov.pl kliknij „Podpisz dokument” i „Wybierz dokument z dysku” (pobrany PDF).</li>
+                    <li>„Podpisz” → „Podpis zaufany” → zaloguj się Profilem Zaufanym i potwierdź kodem.</li>
+                    <li>Kliknij „Pobierz” – zapisze się plik z podpisem (PDF albo XML).</li>
+                  </ol>
+                  <Button asChild variant="outline" className="w-full h-auto min-h-9 whitespace-normal py-2">
+                    <a href={PODPIS_ZAUFANY_URL} target="_blank" rel="noopener noreferrer">
+                      <FileSignature className="h-4 w-4 mr-2 shrink-0" /> Otwórz podpis zaufany na gov.pl
+                      <ExternalLink className="h-3 w-3 ml-2 shrink-0" />
+                    </a>
+                  </Button>
+                </div>
+              </>
+            )}
+            {mode === 'return' && (
+              <p className="text-sm text-muted-foreground">
+                Pracownik odesłał podpisany plik mailem albo komunikatorem? Wgraj go tutaj. Program sprawdzi, czy plik ma dwa podpisy, i zapisze go obok
+                wersji z jednym podpisem.
+              </p>
+            )}
+            <div className="rounded-lg border p-3 space-y-2">
+              <p className="text-sm font-medium">{mode === 'sign' ? '3. Wgraj podpisany plik' : 'Plik z dwoma podpisami'}</p>
+              <input
+                ref={input}
+                type="file"
+                accept=".pdf,.xml,application/pdf,application/xml,text/xml"
+                className="hidden"
+                onChange={e => setSigned(e.target.files?.[0] ?? null)}
+              />
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy}>
+                  <Upload className="mr-1 h-4 w-4" /> Wybierz plik
+                </Button>
+                <span className="truncate text-sm text-muted-foreground">{signed ? signed.name : 'nie wybrano'}</span>
+              </div>
+              <Button className="w-full" onClick={upload} disabled={!signed || busy}>
+                {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />} Zapisz podpisaną umowę
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Zamknij
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SharePanel({ file, onUploadInstead, onChanged }: { file: EsignFile; onUploadInstead: () => void; onChanged: () => void }) {
+  const [link, setLink] = useState<{ url: string; message: string; expires_at: string; phone: string | null } | null>(null)
+  const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [sending, setSending] = useState(false)
+
+  useEffect(() => {
+    api<{ url: string; message: string; expires_at: string; phone: string | null }>('/api/hr/contracts/esign', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'share', id: file.id }),
+    })
+      .then(r => {
+        setLink(r)
+        setPhone(r.phone ?? '')
+        onChanged()
+      })
+      .catch(e => setError((e as Error).message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.id])
+
+  const copy = async () => {
+    if (!link) return
+    try {
+      await navigator.clipboard.writeText(link.message)
+      toast.success('Skopiowano wiadomość z linkiem')
+    } catch {
+      toast.error('Nie udało się skopiować, zaznacz link ręcznie')
+    }
+  }
+
+  const sendEmail = async () => {
+    setSending(true)
+    try {
+      await api('/api/hr/contracts/esign', { method: 'POST', body: JSON.stringify({ action: 'share', id: file.id, email }) })
+      toast.success(`Wysłano umowę na ${email}`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  if (error) return <p className="text-sm text-red-600">{error}</p>
+  if (!link) return <Loader2 className="h-5 w-5 animate-spin" />
+  const wa = `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(link.message)}`
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Pracownik otworzy link, pobierze umowę z Twoim podpisem, podpisze ją swoim Profilem Zaufanym na gov.pl i wgra z powrotem. Dostaniesz
+        powiadomienie, a przy umowie pojawi się wersja z dwoma podpisami. Link jest ważny do {new Date(link.expires_at).toLocaleDateString('pl-PL')}.
+      </p>
+      <div className="rounded-lg border p-3 space-y-2">
+        <Label>Link</Label>
+        <div className="flex gap-2">
+          <Input readOnly value={link.url} onFocus={e => e.target.select()} />
+          <Button variant="outline" onClick={copy} title="Kopiuj wiadomość z linkiem">
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      <div className="rounded-lg border p-3 space-y-2">
+        <Label htmlFor="esign-email">E-mail pracownika</Label>
+        <div className="flex gap-2">
+          <Input id="esign-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="np. jan@example.com" />
+          <Button onClick={sendEmail} disabled={!email || sending}>
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+            <span className="ml-1 hidden sm:inline">Wyślij</span>
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">W mailu idzie link i umowa w załączniku.</p>
+      </div>
+      <div className="rounded-lg border p-3 space-y-2">
+        <Label htmlFor="esign-phone">WhatsApp</Label>
+        <div className="flex gap-2">
+          <Input id="esign-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="numer telefonu" />
+          <Button asChild variant="outline">
+            <a href={wa} target="_blank" rel="noopener noreferrer">
+              <MessageCircle className="h-4 w-4" />
+              <span className="ml-1 hidden sm:inline">WhatsApp</span>
+            </a>
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Otworzy się WhatsApp z gotową wiadomością i linkiem do umowy.</p>
+      </div>
+      <Button variant="ghost" size="sm" onClick={onUploadInstead}>
+        <Send className="mr-1 h-4 w-4" /> Pracownik odesłał plik inaczej? Wgraj wersję z dwoma podpisami
+      </Button>
+    </div>
+  )
+}
