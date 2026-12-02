@@ -7,6 +7,7 @@ import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
 import { PURCHASE_DOC_TYPES, promotePhotoPurchase } from '@/lib/documents/photo-purchase'
+import { draftPhotoSale } from '@/lib/documents/photo-review'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
 import { attachLeaseDocument } from '@/lib/leases/documents'
@@ -435,6 +436,16 @@ export async function POST(request: NextRequest) {
           promotePhotoPurchase(docId)
             .then(r => (r.ok ? undefined : r.skipped ? undefined : console.warn('[documents] opis zakupu:', r.error)))
             .catch(e => console.error('[documents] opis zakupu', e)),
+        )
+      }
+
+      // Faktura sprzedaży spoza KSeF: AI od razu przygotowuje szkic (pewny odczyt = od razu wystawiona, bez KSeF) – w tle
+      if (file && !isCash && insertedDocument && documentType === 'sales_invoice' && !insertedDocument.sales_invoice_id && !insertedDocument.ksef_invoice_id) {
+        const docId = insertedDocument.id as string
+        after(() =>
+          draftPhotoSale(docId)
+            .then(r => (r.ok || r.skipped ? undefined : console.warn('[documents] szkic sprzedaży:', r.error)))
+            .catch(e => console.error('[documents] szkic sprzedaży', e)),
         )
       }
 

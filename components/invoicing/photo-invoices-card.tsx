@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Camera, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCheck, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { SPOT_METHOD_LABEL, type SpotMethod } from '@/lib/invoicing/paid-on-spot-core'
 import {
   AlertDialog,
@@ -17,47 +18,71 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { LateDocumentAlerts } from './late-document-alerts'
+
+type Status = 'waiting' | 'reading' | 'error' | 'to_review' | 'approved'
 
 interface PhotoInvoiceRow {
   id: string
   created_at: string
   source: string | null
   file_url: string | null
-  ai_invoice_number: string | null
-  doc_date: string | null
-  counterparty: string | null
-  amount: number | string | null
-  currency: string | null
+  document_type: string | null
   payment_method?: string | null
-  document_type?: string | null
-  purchase_ai_at?: string | null
-  purchase_ai_error?: string | null
-  sales_invoice: { id: string; status: string; number: string | null } | null
+  number: string | null
+  counterparty: string | null
+  issue_date: string | null
+  sale_date: string | null
+  gross: number | string | null
+  currency: string | null
+  status: Status
+  invoice_id: string | null
+  error: string | null
+  doubts: string[] | null
+  month: string | null
+  uploaded_by_name: string | null
+  reviewed_at: string | null
+  reviewed_by_name: string | null
+  settled: { code: string; label: string }[]
 }
 
 /** Błąd odczytu: AI uznało, że dokument nie jest zakupem tej firmy (np. faktura innego podmiotu) */
 const notPurchase = (e: string | null | undefined) => !!e && e.startsWith('AI uznało, że to nie jest zakup firmy')
 
 const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
+const fmtDateTime = (d: string) => new Date(d).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const money = (v: number | string | null, c: string | null) =>
   v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'PLN')
+const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
+const SOURCE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
+
+const STATUS: Record<Status, { label: string; cls: string }> = {
+  waiting: { label: 'czeka na odczyt', cls: 'border-muted-foreground/30 text-muted-foreground' },
+  reading: { label: 'AI odczytuje…', cls: 'border-sky-400 text-sky-700 dark:text-sky-300' },
+  error: { label: 'błąd odczytu', cls: 'border-destructive text-destructive' },
+  to_review: { label: 'do sprawdzenia', cls: 'border-amber-500 text-amber-700 dark:text-amber-300' },
+  approved: { label: 'zatwierdzony', cls: 'border-emerald-500 text-emerald-700 dark:text-emerald-300' },
+}
 
 /**
- * Faktury ze zdjęć (WhatsApp, „Moje dokumenty”), których nie ma jeszcze w KSeF ani wśród wystawionych:
- * - sprzedaż: szkic z oryginalnym numerem → po sprawdzeniu „Wystaw” (z wysyłką do KSeF albo bez),
- * - zakupy: zdjęcia faktur / paragonów, których AI jeszcze nie odczytało. Po odczycie (zwykle chwilę po dodaniu)
- *   trafiają na listę Zakupów jako faktury do opisania (pozycje, kategoria, projekt, płatność), jak faktury z KSeF.
- * Gdy nic nie czeka, sekcja się nie pokazuje.
+ * Przegląd dokumentów ze zdjęć (WhatsApp, „Moje dokumenty”, e-mail): AI czyta je od razu po dodaniu.
+ * Pewny odczyt trafia od razu do miesiąca (sprzedaż wystawiona bez KSeF, zakup w kosztach i VAT).
+ * Wątpliwy czeka tu jako szkic: kto dodał, skąd, kiedy, co odczytano, co budzi wątpliwość i do którego miesiąca trafi.
+ * „Sprawdzone, zatwierdź” (także masowo) przypisuje dokument do miesiąca; okres już rozliczony podnosi alarm.
  */
 export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind: 'sales' | 'cost' }) {
   const router = useRouter()
   const [rows, setRows] = useState<PhotoInvoiceRow[]>([])
   const [canInvoice, setCanInvoice] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [showApproved, setShowApproved] = useState(false)
+  const [alertsKey, setAlertsKey] = useState(0)
+  const sales = kind === 'sales'
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/documents/photo-invoices?companyId=${encodeURIComponent(companyId)}&kind=${kind}`, { cache: 'no-store' })
+      const res = await fetch(`/api/documents/photo-invoices?companyId=${encodeURIComponent(companyId)}&kind=${kind}${showApproved ? '&recent=1' : ''}`, { cache: 'no-store' })
       if (!res.ok) return setRows([])
       const j = (await res.json()) as { documents: PhotoInvoiceRow[]; canInvoice?: boolean }
       setRows(j.documents ?? [])
@@ -65,22 +90,63 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     } catch {
       setRows([])
     }
-  }, [companyId, kind])
+  }, [companyId, kind, showApproved])
   useEffect(() => {
     load()
   }, [load])
-  // Zakupy: AI odczytuje zdjęcia w tle – odświeżamy, aż znikną z tej sekcji (najwyżej kilka razy)
+  // AI czyta w tle – odświeżamy, dopóki coś czeka na odczyt (najwyżej kilka razy)
   const [polls, setPolls] = useState(0)
   useEffect(() => {
-    if (kind !== 'cost' || polls >= 6 || !rows.some(r => !r.purchase_ai_error)) return
+    if (polls >= 8 || !rows.some(r => r.status === 'waiting' || r.status === 'reading')) return
     const t = setTimeout(() => {
       setPolls(n => n + 1)
       load()
     }, 20_000)
     return () => clearTimeout(t)
-  }, [rows, polls, kind, load])
+  }, [rows, polls, load])
 
-  const [removing, setRemoving] = useState<PhotoInvoiceRow | null>(null)
+  const reviewable = useMemo(() => rows.filter(r => r.status === 'to_review' && (!sales || canInvoice)), [rows, sales, canInvoice])
+  const pending = rows.filter(r => r.status !== 'approved')
+  const failed = rows.filter(r => r.status === 'error').length
+  const chosen = reviewable.filter(r => selected.has(r.id))
+
+  const toggle = (id: string, on: boolean) =>
+    setSelected(s => {
+      const n = new Set(s)
+      if (on) n.add(id)
+      else n.delete(id)
+      return n
+    })
+
+  const approve = async (ids: string[]) => {
+    if (!ids.length) return
+    setBusy('bulk')
+    try {
+      const res = await fetch('/api/documents/photo-invoices/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, kind, ids }),
+      })
+      const j = (await res.json().catch(() => ({}))) as { results?: { id: string; ok: boolean; error?: string; alert?: { month: string } | null }[]; error?: string }
+      if (!res.ok || !j.results) {
+        toast.error(j.error ?? 'Nie udało się zatwierdzić')
+        return
+      }
+      const ok = j.results.filter(r => r.ok).length
+      const bad = j.results.filter(r => !r.ok)
+      const alerts = j.results.filter(r => r.alert)
+      if (ok) toast.success(`Zatwierdzono ${ok} ${ok === 1 ? 'dokument' : 'dokumenty'} – są już w swoich miesiącach`)
+      if (bad.length) toast.error(`Nie zatwierdzono ${bad.length}: ${bad[0].error ?? 'błąd'}`)
+      if (alerts.length)
+        toast.warning(`Uwaga: ${alerts.length === 1 ? 'dokument dotyczy' : `${alerts.length} dokumenty dotyczą`} okresu już rozliczonego (${[...new Set(alerts.map(a => monthLabel(a.alert!.month)))].join(', ')}). Zobacz alarm nad listą.`)
+      setSelected(new Set())
+      setAlertsKey(k => k + 1)
+      await load()
+      router.refresh()
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const toPurchase = async (r: PhotoInvoiceRow, acceptNotPurchase = false) => {
     setBusy(r.id)
@@ -91,17 +157,14 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         body: JSON.stringify({ acceptNotPurchase }),
       })
       const j = (await res.json().catch(() => ({}))) as { invoiceId?: string; error?: string }
-      if (!res.ok || !j.invoiceId) {
-        toast.error(j.error ?? 'Nie udało się odczytać dokumentu')
-        await load()
-        return
-      }
-      router.push(`/ksef/${j.invoiceId}?from=invoices`)
+      if (!res.ok || !j.invoiceId) toast.error(j.error ?? 'Nie udało się odczytać dokumentu')
+      await load()
     } finally {
       setBusy(null)
     }
   }
 
+  const [removing, setRemoving] = useState<PhotoInvoiceRow | null>(null)
   /** „Usuń / to nie nasz dokument”: keep = plik zostaje w „Moje dokumenty” jako nieksięgowy, inaczej usuwamy całkiem */
   const remove = async (r: PhotoInvoiceRow, keep: boolean) => {
     setBusy(r.id)
@@ -118,7 +181,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         toast.error(j.error ?? 'Nie udało się usunąć dokumentu')
         return
       }
-      toast.success(keep ? 'Usunięto z Zakupów – plik został w „Moje dokumenty” jako nieksięgowy' : 'Dokument usunięty')
+      toast.success(keep ? 'Usunięto z faktur – plik został w „Moje dokumenty” jako nieksięgowy' : 'Dokument usunięty')
       setRemoving(null)
       setRows(rs => rs.filter(x => x.id !== r.id))
     } finally {
@@ -127,7 +190,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
   }
 
   const toDraft = async (r: PhotoInvoiceRow) => {
-    if (r.sales_invoice) return router.push(`/invoices/sales/${r.sales_invoice.id}`)
+    if (r.invoice_id) return router.push(`/invoices/sales/${r.invoice_id}`)
     setBusy(r.id)
     try {
       const res = await fetch(`/api/documents/${r.id}/to-invoice`, { method: 'POST' })
@@ -137,144 +200,213 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         await load()
         return
       }
-      if (j.warnings?.length) toast.warning(j.warnings[0])
       router.push(`/invoices/sales/${j.invoiceId}`)
     } finally {
       setBusy(null)
     }
   }
 
-  if (!rows.length) return null
-  const sales = kind === 'sales'
-  const failed = sales ? 0 : rows.filter(r => r.purchase_ai_error).length
+  const open = (r: PhotoInvoiceRow) => {
+    if (!r.invoice_id) return
+    router.push(sales ? `/invoices/sales/${r.invoice_id}` : `/ksef/${r.invoice_id}?from=invoices`)
+  }
+
+  if (!rows.length && !showApproved) return <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
   return (
-    <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50/60 p-4 dark:border-amber-500/40 dark:bg-amber-500/10">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 font-semibold">
-            <Camera className="h-4 w-4" />
-            {sales ? 'Ze zdjęć – faktury sprzedaży spoza KSeF' : 'Faktury i paragony ze zdjęć – AI odczytuje'}
-            <Badge variant="secondary">{rows.length}</Badge>
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            {sales
-              ? 'Faktury wysłane zdjęciem (WhatsApp, „Moje dokumenty”), których nie ma w KSeF ani na liście wystawionych. Otwórz szkic, sprawdź i wystaw – z wysyłką do KSeF albo bez (np. faktura wystawiona ręcznie).'
-              : 'AI czyta pozycje, sposób zapłaty i proponuje opis (kategoria, projekt). Gotowe trafiają na listę niżej z oznaczeniem „ze zdjęcia” i opisujesz je jak faktury z KSeF. Karta: sprawdzamy wyciąg, a gdy płatności na nim nie ma – „zapłacono ze środków własnych, do zwrotu”. Gdy ta sama faktura przyjdzie z KSeF, połączy się ze zdjęciem i nie policzy się drugi raz.'}
-          </p>
-          {failed > 0 && (
-            <p role="alert" className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy pozycji na czerwono –
-                kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Usuń / to nie nasz dokument”.
-              </span>
+    <>
+      <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
+      <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50/60 p-4 dark:border-amber-500/40 dark:bg-amber-500/10">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="max-w-3xl">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Camera className="h-4 w-4" />
+              {sales ? 'Ze zdjęć – faktury sprzedaży spoza KSeF' : 'Faktury i paragony ze zdjęć'}
+              <Badge variant="secondary">{pending.length}</Badge>
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {sales
+                ? 'AI czyta każdą fakturę zaraz po dodaniu (WhatsApp, „Moje dokumenty”). Pewny odczyt jest od razu wystawiany z oryginalnym numerem (bez wysyłki do KSeF) i trafia do miesiąca sprzedaży. Gdy coś budzi wątpliwość, faktura czeka tu jako szkic – sprawdź ją i zatwierdź.'
+                : 'AI czyta każdą fakturę i paragon zaraz po dodaniu: pozycje, płatność, kategorię i projekt. Pewny odczyt trafia od razu do kosztów i VAT miesiąca wystawienia. Gdy coś budzi wątpliwość (np. słabo czytelny paragon, brak NIP-u, niezgodne kwoty, możliwy dubel), dokument czeka tu jako szkic – sprawdź go i zatwierdź.'}{' '}
+              Do miesiąca trafia dopiero po zatwierdzeniu.
             </p>
-          )}
+            {failed > 0 && (
+              <p role="alert" className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy pozycji na czerwono –
+                  {sales ? ' kliknij „Przygotuj szkic”, żeby spróbować jeszcze raz.' : ' kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Usuń / to nie nasz dokument”.'}
+                </span>
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setShowApproved(v => !v)}>
+              {showApproved ? 'Ukryj zatwierdzone' : 'Pokaż zatwierdzone (30 dni)'}
+            </Button>
+            {reviewable.length > 0 && (
+              <Button size="sm" disabled={busy === 'bulk' || !chosen.length} onClick={() => approve(chosen.map(r => r.id))}>
+                {busy === 'bulk' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-1 h-4 w-4" />}
+                Sprawdzone, zatwierdź{chosen.length ? ` (${chosen.length})` : ''}
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Numer</TableHead>
-              <TableHead>{sales ? 'Nabywca' : 'Sprzedawca'}</TableHead>
-              <TableHead>Data</TableHead>
-              <TableHead className="text-right">Brutto</TableHead>
-              <TableHead>Źródło</TableHead>
-              <TableHead className="text-right" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map(r => (
-              <TableRow key={r.id}>
-                <TableCell className="font-medium">{r.ai_invoice_number ?? '—'}</TableCell>
-                <TableCell className="max-w-[260px] truncate">{r.counterparty ?? '—'}</TableCell>
-                <TableCell>{fmtDate(r.doc_date ?? r.created_at)}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {money(r.amount, r.currency)}
-                  {r.payment_method && r.payment_method in SPOT_METHOD_LABEL && (
-                    <div className="text-xs text-muted-foreground">zapłacono: {SPOT_METHOD_LABEL[r.payment_method as SpotMethod]}</div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8">
+                  {reviewable.length > 0 && (
+                    <Checkbox
+                      aria-label="Zaznacz wszystkie do sprawdzenia"
+                      checked={chosen.length === reviewable.length}
+                      onCheckedChange={v => setSelected(v ? new Set(reviewable.map(r => r.id)) : new Set())}
+                    />
                   )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline" className="gap-1 whitespace-nowrap font-normal">
-                    <Camera className="h-3 w-3" />
-                    {r.document_type === 'receipt' ? 'paragon' : 'ze zdjęcia'} · {r.source === 'whatsapp' ? 'WhatsApp' : r.source === 'email' ? 'e-mail' : 'Moje dokumenty'}
-                  </Badge>
-                  {!sales && (
-                    <div className={`mt-1 text-xs ${r.purchase_ai_error ? 'text-destructive' : 'text-muted-foreground'}`}>
-                      {r.purchase_ai_error ?? (r.purchase_ai_at ? 'AI odczytuje…' : 'czeka na odczyt')}
+                </TableHead>
+                <TableHead>Dokument</TableHead>
+                <TableHead>Data → miesiąc</TableHead>
+                <TableHead className="text-right">Brutto</TableHead>
+                <TableHead>Dodał · skąd · kiedy</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map(r => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    {r.status === 'to_review' && (!sales || canInvoice) && (
+                      <Checkbox aria-label="Zaznacz do zatwierdzenia" checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{r.number ?? '—'}</div>
+                    <div className="max-w-[240px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div>{fmtDate(r.sale_date ?? r.issue_date ?? r.created_at)}</div>
+                    {r.month && <div className="text-xs text-muted-foreground">→ {monthLabel(r.month)}</div>}
+                    {r.settled.length > 0 && (
+                      <Badge variant="outline" className="mt-1 border-destructive text-destructive" title={r.settled.map(s => s.label).join('\n')}>
+                        okres rozliczony
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {money(r.gross, r.currency)}
+                    {r.payment_method && r.payment_method in SPOT_METHOD_LABEL && (
+                      <div className="text-xs text-muted-foreground">zapłacono: {SPOT_METHOD_LABEL[r.payment_method as SpotMethod]}</div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    <div>{r.uploaded_by_name ?? '—'}</div>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Camera className="h-3 w-3" />
+                      {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} · {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'} · {fmtDateTime(r.created_at)}
                     </div>
-                  )}
-                  {!sales && r.purchase_ai_error && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)}>
-                        {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RotateCw className="mr-1 h-4 w-4" />}
-                        Odczytaj ponownie
-                      </Button>
-                      {notPurchase(r.purchase_ai_error) && (
-                        <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r, true)}>
-                          <CheckCircle2 className="mr-1 h-4 w-4" />
-                          To jednak nasz zakup – dodaj mimo to
+                  </TableCell>
+                  <TableCell className="max-w-[300px]">
+                    <Badge variant="outline" className={`whitespace-nowrap font-normal ${STATUS[r.status].cls}`}>
+                      {STATUS[r.status].label}
+                    </Badge>
+                    {r.status === 'approved' && r.reviewed_by_name && (
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {r.reviewed_by_name}
+                        {r.reviewed_at ? `, ${fmtDateTime(r.reviewed_at)}` : ''}
+                      </div>
+                    )}
+                    {r.status === 'error' && r.error && <div className="mt-1 text-xs text-destructive">{r.error}</div>}
+                    {r.status === 'to_review' && r.doubts && r.doubts.length > 0 && (
+                      <ul className="mt-1 list-disc pl-4 text-xs text-amber-800 dark:text-amber-200">
+                        {r.doubts.slice(0, 4).map(d => (
+                          <li key={d}>{d}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {!sales && r.status === 'error' && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)}>
+                          {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RotateCw className="mr-1 h-4 w-4" />}
+                          Odczytaj ponownie
+                        </Button>
+                        {notPurchase(r.error) && (
+                          <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r, true)}>
+                            <CheckCircle2 className="mr-1 h-4 w-4" />
+                            To jednak nasz zakup – dodaj mimo to
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" className="text-destructive" disabled={busy === r.id} onClick={() => setRemoving(r)}>
+                          <Trash2 className="mr-1 h-4 w-4" />
+                          Usuń / to nie nasz dokument
+                        </Button>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      {r.file_url && (
+                        <Button asChild size="sm" variant="ghost" title="Zdjęcie dokumentu">
+                          <a href={r.file_url} target="_blank" rel="noreferrer">
+                            <ExternalLink className="h-4 w-4" />
+                          </a>
                         </Button>
                       )}
-                      <Button size="sm" variant="outline" className="text-destructive" disabled={busy === r.id} onClick={() => setRemoving(r)}>
-                        <Trash2 className="mr-1 h-4 w-4" />
-                        Usuń / to nie nasz dokument
-                      </Button>
+                      {r.invoice_id && (
+                        <Button size="sm" variant="outline" onClick={() => open(r)}>
+                          <FilePen className="mr-1 h-4 w-4" />
+                          {r.status === 'approved' ? 'Otwórz' : 'Sprawdź'}
+                        </Button>
+                      )}
+                      {r.status === 'to_review' && (!sales || canInvoice) && (
+                        <Button size="sm" disabled={busy === 'bulk'} onClick={() => approve([r.id])}>
+                          <CheckCircle2 className="mr-1 h-4 w-4" />
+                          Zatwierdź
+                        </Button>
+                      )}
+                      {sales && canInvoice && !r.invoice_id && r.status !== 'reading' && (
+                        <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toDraft(r)}>
+                          {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FilePen className="mr-1 h-4 w-4" />}
+                          Przygotuj szkic
+                        </Button>
+                      )}
                     </div>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    {r.file_url && (
-                      <Button asChild size="sm" variant="ghost" title="Zdjęcie faktury">
-                        <a href={r.file_url} target="_blank" rel="noreferrer">
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
-                      </Button>
-                    )}
-                    {!sales && !r.purchase_ai_error && (
-                      <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)} title="Odczytaj pozycje i opisz zakup teraz">
-                        {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}
-                        Odczytaj i opisz
-                      </Button>
-                    )}
-                    {sales && canInvoice && (
-                      <Button size="sm" variant={r.sales_invoice ? 'default' : 'outline'} disabled={busy === r.id} onClick={() => toDraft(r)}>
-                        {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FilePen className="mr-1 h-4 w-4" />}
-                        {r.sales_invoice ? 'Szkic – sprawdź i wystaw' : 'Przygotuj szkic'}
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!rows.length && (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-6 text-center text-sm text-muted-foreground">
+                    Nic nie czeka na sprawdzenie.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+        <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Usunąć ten dokument z Zakupów?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {removing?.counterparty ? `${removing.counterparty} · ` : ''}
+                {removing ? `${fmtDate(removing.issue_date ?? removing.created_at)} · ${money(removing.gross, removing.currency)}. ` : ''}
+                Dokument nie trafi do kosztów firmy. Możesz zostawić plik w „Moje dokumenty” (oznaczony jako nieksięgowy) albo usunąć go całkiem.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:gap-2">
+              <AlertDialogCancel disabled={!!busy}>Anuluj</AlertDialogCancel>
+              <Button variant="destructive" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
+                Usuń całkiem (z plikiem)
+              </Button>
+              <Button disabled={!!busy} onClick={() => removing && remove(removing, true)}>
+                {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                Usuń z Zakupów, plik zostaw
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
-      <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Usunąć ten dokument z Zakupów?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {removing?.counterparty ? `${removing.counterparty} · ` : ''}
-              {removing ? `${fmtDate(removing.doc_date ?? removing.created_at)} · ${money(removing.amount, removing.currency)}. ` : ''}
-              Dokument nie trafi do kosztów firmy. Możesz zostawić plik w „Moje dokumenty” (oznaczony jako nieksięgowy) albo usunąć go całkiem.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 sm:gap-2">
-            <AlertDialogCancel disabled={!!busy}>Anuluj</AlertDialogCancel>
-            <Button variant="destructive" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
-              Usuń całkiem (z plikiem)
-            </Button>
-            <Button disabled={!!busy} onClick={() => removing && remove(removing, true)}>
-              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-              Usuń z Zakupów, plik zostaw
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    </>
   )
 }

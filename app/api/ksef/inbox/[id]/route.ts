@@ -224,6 +224,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         status: 'processed',
         review_status: invoice.review_status === 'new' ? 'accepted' : invoice.review_status,
       })
+      // Zakup ze zdjęcia zaksięgowany ręcznie = zatwierdzony odczyt
+      if (invoice.photo_review_status === 'pending') {
+        Object.assign(update, { photo_review_status: 'approved', photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: user.id })
+      }
     }
   }
 

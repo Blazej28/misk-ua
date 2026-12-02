@@ -182,9 +182,12 @@ export async function saveWhatsAppDocument(
       }
       if (r.payment && !analysis.payment) line += ` Zapłacono: ${SPOT_METHOD_LABEL[r.payment]}.`
       if (r.refund === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – oznaczyłam „zapłacono ze środków własnych, do zwrotu”.'
+      line += r.approved
+        ? '\n✔️ Odczyt pewny: zaksięgowana w kosztach i VAT miesiąca wg daty wystawienia.'
+        : '\n✔️ Są wątpliwości w odczycie: do kosztów i VAT trafi po zatwierdzeniu w Faktury → Zakupy („Sprawdzone, zatwierdź”).'
       if (!r.toDescribe || ctx.permissions.includes('invoices')) line += `\nSprawdź i popraw opis: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
     } else {
-      line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy. Pozycje i opis AI uzupełni za chwilę – sprawdzisz je w Zakupach.'
+      line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy. Pozycje i opis AI uzupełni za chwilę – sprawdzisz i zatwierdzisz je w Zakupach.'
     }
   }
 

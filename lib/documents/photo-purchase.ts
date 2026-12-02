@@ -46,7 +46,7 @@ const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const RETRY_MS = 6 * 3600_000
 
 export type PromoteResult =
-  | { ok: true; invoiceId: string; reading: PurchaseReading; payment: SpotMethod | null; refund: string | null; toDescribe: boolean }
+  | { ok: true; invoiceId: string; reading: PurchaseReading; payment: SpotMethod | null; refund: string | null; toDescribe: boolean; /** odczyt pewny: od razu zaksięgowany */ approved?: boolean }
   | { ok: false; error: string; skipped?: boolean }
 
 async function fileBytes(doc: { file_path: string | null; file_url: string | null }): Promise<{ bytes: Uint8Array; mime: string } | null> {
@@ -219,9 +219,11 @@ export async function promotePhotoPurchase(
     invoice_type: reading.kind === 'invoice' ? 'VAT' : 'UPR',
     form_code: 'FA',
     due_date: reading.paid ? null : reading.dueDate,
-    // Zdjęcia faktur zawsze liczyły się jako koszt w KPiR – tak zostaje
-    booking_type: 'cost',
-    booking_date: issue,
+    // Odczyt ze zdjęcia to propozycja: koszt w KPiR i VAT (miesiąc wg daty wystawienia) dopiero po zatwierdzeniu
+    // przez dodającego („Sprawdzone, zatwierdź” w Faktury → Zakupy). Kategoria KPiR i odliczenie VAT są już przygotowane.
+    booking_type: 'none',
+    booking_date: null,
+    photo_review_status: 'pending',
     kpir_category: booking.kpir_category,
     vat_deduction: booking.vat_deduction,
     category_id: categoryId,
@@ -292,7 +294,48 @@ export async function promotePhotoPurchase(
     })
   }
   await startPendingPurchaseApprovalsQuietly(doc.company_id as string)
-  return { ok: true, invoiceId: inv.id, reading, payment, refund: (after?.refund_status as string | null) ?? null, toDescribe: !trusted }
+
+  // Pewny odczyt (pełne dane, zgodne kwoty, bez dubla, okres nierozliczony) = od razu w kosztach i VAT, jak dawniej.
+  // Wątpliwości = zostaje szkicem do „Sprawdzone, zatwierdź”, a lista mówi, co sprawdzić.
+  const approved = await autoApprovePurchase(supabase, {
+    docId: doc.id,
+    companyId: doc.company_id,
+    invoiceId: inv.id,
+    reading,
+    isPdf: mime === 'application/pdf',
+    userId: (doc.uploaded_by as string | null) ?? null,
+  }).catch(e => {
+    console.error('[photo-purchase] zatwierdzenie:', (e as Error).message)
+    return false
+  })
+  return { ok: true, invoiceId: inv.id, reading, payment, refund: (after?.refund_status as string | null) ?? null, toDescribe: !trusted, approved }
+}
+
+async function autoApprovePurchase(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  o: { docId: string; companyId: string; invoiceId: string; reading: PurchaseReading; isPdf: boolean; userId: string | null },
+): Promise<boolean> {
+  const { purchaseDoubts, monthLabel } = await import('./late-period-core')
+  const { periodOf, approvePurchase } = await import('./photo-review')
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+  const doubts = purchaseDoubts(o.reading, { today, isPdf: o.isPdf })
+  if (o.reading.number && o.reading.sellerNip) {
+    const { data: same } = await supabase
+      .from('ksef_imported_invoices')
+      .select('id')
+      .eq('company_id', o.companyId)
+      .eq('seller_nip', o.reading.sellerNip)
+      .eq('invoice_number', o.reading.number)
+      .neq('id', o.invoiceId)
+      .limit(1)
+    if (same?.length) doubts.push('Możliwy dubel: ta sama faktura (sprzedawca i numer) już jest w Zakupach')
+  }
+  const period = await periodOf(o.companyId, 'purchase', { issueDate: o.reading.issueDate }, supabase)
+  if (period.reasons.length) doubts.push(`Okres ${period.month ? monthLabel(period.month) : ''} jest już rozliczony – zatwierdzenie podniesie alarm`)
+  await supabase.from('documents').update({ photo_doubts: doubts }).eq('id', o.docId)
+  if (doubts.length) return false
+  const r = await approvePurchase(o.invoiceId, o.userId, { auto: true })
+  return r.ok
 }
 
 /** Zaległe zdjęcia faktur / paragonów (dodane przed tą funkcją albo nieodczytane) – w tle i w codziennym cronie. */

@@ -75,6 +75,8 @@ export async function GET(request: NextRequest) {
   const applyFilters = (q: any) => {
     q = q.eq('company_id', companyId)
     q = sp.get('rejected') === '1' ? q.eq('review_status', 'rejected') : q.not('review_status', 'in', '(hidden,rejected)')
+    // Zakup ze zdjęcia czeka na zatwierdzenie dodającego (sekcja „ze zdjęć” nad listą): na liście i w miesiącu dopiero po zatwierdzeniu
+    if (sp.get('photoReview') !== 'all') q = q.or('photo_review_status.is.null,photo_review_status.neq.pending')
     if (origin === 'ksef') q = q.or('origin.is.null,origin.neq.photo')
     else if (origin === 'photo') {
       q = q.eq('origin', 'photo')
