@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Ban, Check, ChevronDown, ChevronUp, Copy, Download, Eye, Sparkles, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send } from 'lucide-react'
+import { Ban, Check, ChevronDown, ChevronUp, Copy, Download, Eye, Sparkles, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -129,6 +129,8 @@ export function EmailInboxCard({
   const [showFull, setShowFull] = useState(false)
   const [summarizing, setSummarizing] = useState<string | null>(null)
   const [acting, setActing] = useState<string | null>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
 
   /** Obróbka maila: „Dodaj do kosztów”, „Odrzuć”, „Załatwione”, „Przywróć do obróbki”. */
   const act = async (logId: string, action: 'cost' | 'rejected' | 'done' | 'reopen', documentId?: string) => {
@@ -271,6 +273,29 @@ export function EmailInboxCard({
       toast.error((e as Error).message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  /** „Usuń” przy mailu: znika z listy; pliki w Moich dokumentach i faktury w Zakupach zostają. */
+  const deleteEmail = async (id: string) => {
+    setDeleting(id)
+    try {
+      const r = await fetch('/api/documents/email-inbox/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, logId: id, action: 'delete' }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'Nie udało się usunąć maila.')
+      setRecent(list => list.filter(x => x.id !== id))
+      if (preview?.id === id) setPreview(null)
+      if (replyTo === id) setReplyTo(null)
+      toast.success('Mail usunięty z listy. Pliki z niego zostały w Moich dokumentach.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDeleting(null)
+      setDeleteConfirm(null)
     }
   }
 
@@ -555,6 +580,18 @@ export function EmailInboxCard({
                     <Reply className="mr-1 h-3.5 w-3.5" /> Odpowiedz
                   </Button>
                 )}
+                <Button
+                  variant={deleteConfirm === r.id ? 'destructive' : 'ghost'}
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  title="Usuwa mail z listy. Pliki z niego zostają w Moich dokumentach, a faktury w Zakupach."
+                  disabled={deleting === r.id}
+                  onBlur={() => setDeleteConfirm(null)}
+                  onClick={() => (deleteConfirm === r.id ? deleteEmail(r.id) : setDeleteConfirm(r.id))}
+                >
+                  {deleting === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1 h-3.5 w-3.5" />}{' '}
+                  {deleteConfirm === r.id ? 'Na pewno usunąć?' : 'Usuń'}
+                </Button>
               </div>
               {replyTo === r.id && (
                 <div className="mt-2 space-y-2 rounded-md border bg-muted/30 p-2">

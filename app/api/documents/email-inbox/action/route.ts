@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { emailDocumentToCost, markEmailHandled } from '@/lib/email/inbound'
+import { deleteInboundEmail, emailDocumentToCost, markEmailHandled } from '@/lib/email/inbound'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +10,8 @@ export const maxDuration = 120
  * POST /api/documents/email-inbox/action { companyId, logId, action, documentId? } – obróbka maila z dokumentami:
  * - 'cost' + documentId: „Dodaj do kosztów” (dokument → Faktury → Zakupy, do opisu), zwraca { invoiceId },
  * - 'rejected': „Odrzuć” (mail nie dotyczy firmy / spam; pliki zostają w Moich dokumentach),
- * - 'done': „Załatwione”, 'reopen': „Przywróć do obróbki”.
+ * - 'done': „Załatwione”, 'reopen': „Przywróć do obróbki”,
+ * - 'delete': „Usuń” (znika z listy „Ostatnie maile”; pliki w Moich dokumentach i faktury w Zakupach zostają).
  * Dla osób z dostępem do dokumentów albo faktur.
  */
 export async function POST(request: NextRequest) {
@@ -33,6 +34,11 @@ export async function POST(request: NextRequest) {
   if (body.action === 'rejected' || body.action === 'done' || body.action === 'reopen') {
     const r = await markEmailHandled(companyId, logId, body.action === 'reopen' ? null : body.action, userId)
     if ('error' in r) return NextResponse.json({ error: 'Nie udało się zapisać.' }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+  if (body.action === 'delete') {
+    const r = await deleteInboundEmail(companyId, logId)
+    if ('error' in r) return NextResponse.json({ error: 'Nie udało się usunąć maila.' }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
   return NextResponse.json({ error: 'Nieznana akcja.' }, { status: 400 })

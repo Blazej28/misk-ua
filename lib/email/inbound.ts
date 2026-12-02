@@ -500,6 +500,18 @@ export async function markEmailHandled(companyId: string, logId: string, action:
 }
 
 /**
+ * „Usuń” przy mailu na liście „Ostatnie maile”: usuwa sam wpis maila (temat, treść, status) i jego powiadomienia w dzwonku.
+ * Pliki zapisane z maila zostają w Moich dokumentach, a faktury dodane z niego do kosztów zostają w Faktury → Zakupy.
+ */
+export async function deleteInboundEmail(companyId: string, logId: string) {
+  const supabase = createServiceRoleClient()
+  const { error } = await supabase.from('email_inbound_log').delete().eq('id', logId).eq('company_id', companyId)
+  if (error) return { error: error.message }
+  await supabase.from('client_notifications').delete().eq('company_id', companyId).eq('metadata->>email_log_id', logId)
+  return { ok: true as const }
+}
+
+/**
  * „Dodaj do kosztów” przy dokumencie z maila (np. nota odsetkowa, faktura, paragon): dokument staje się dokumentem zakupu,
  * AI czyta pozycje i dodaje go do Faktury → Zakupy z oznaczeniem „z maila – do obróbki” (do opisu przez fakturzystkę).
  */
