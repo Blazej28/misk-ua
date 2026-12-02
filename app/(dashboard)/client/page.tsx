@@ -42,6 +42,7 @@ import { toast } from 'sonner'
 import { SettlementsHistory } from '@/components/client/settlements-history'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
+import { PurchasesDueTile } from '@/components/client/purchases-due-tile'
 
 type TaxRow = {
   id: string
@@ -544,9 +545,14 @@ export default function ClientDashboard() {
                 Na razie nic. Wrzucaj dokumenty za {monthLabelLower(month)} na bieżąco, a księgowa da znać, jeśli czegoś zabraknie.
               </p>
             )}
+            {view.documents && (
+              <div className="mt-auto">
+                <PurchasesDueTile companyId={activeCompany.id} />
+              </div>
+            )}
             <Link
               href="/client/documents"
-              className="group mt-auto flex items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/[0.1]"
+              className={`group ${view.documents ? '' : 'mt-auto '}flex items-center gap-3 rounded-xl bg-white/[0.06] px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/[0.1]`}
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[oklch(0.70_0.14_166)] to-[oklch(0.55_0.12_190)] text-white">
                 <FolderOpen className="h-4 w-4" />
