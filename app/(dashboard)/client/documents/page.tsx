@@ -527,7 +527,6 @@ export default function ClientDocumentsPage() {
 
   // Filter by search query and filters
   // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
-  const taxRecords = records.filter(d => d.record?.taxAuthority)
   const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
   // Dokumenty ZUS i urzędów są też w „Podatki i ZUS”, ale zostają na liście (z oznaczeniem)
   const allDocuments = [...documents, ...records, ...statements]
@@ -878,7 +877,7 @@ export default function ClientDocumentsPage() {
 
       {viewMode !== 'accountant' && <EmailInboxCard key={`e-${activeCompany.id}`} companyId={activeCompany.id} className="" openEmailId={openEmailId} hideAddress />}
 
-      {(toVerifyCount > 0 || taxRecords.length > 0) && (
+      {toVerifyCount > 0 && (
         <div className="flex flex-col gap-2">
           {toVerifyCount > 0 && (
             <button
@@ -888,16 +887,6 @@ export default function ClientDocumentsPage() {
             >
               <AlertTriangle className="h-4 w-4 shrink-0" />
               {toVerifyCount === 1 ? '1 dokument wymaga' : `${toVerifyCount} dokumenty wymagają`} sprawdzenia, czy dotyczy firmy {activeCompany.name}. Pokaż
-            </button>
-          )}
-          {taxRecords.length > 0 && (
-            <button
-              type="button"
-              onClick={() => router.push('/client/taxes')}
-              className="flex items-center gap-2 rounded-md border p-3 text-left text-sm text-muted-foreground hover:bg-muted/50"
-            >
-              <Calculator className="h-4 w-4 shrink-0" />
-              Dokumenty ZUS i urzędów ({taxRecords.length}) są na liście poniżej z oznaczeniem „Podatki” i dodatkowo w sekcji „Podatki i ZUS”. Otwórz
             </button>
           )}
         </div>
