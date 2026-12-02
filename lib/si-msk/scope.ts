@@ -49,8 +49,9 @@ export const SI_LIMITS = {
   perUserPerDay: Number(process.env.SI_MSK_USER_DAILY_LIMIT) || 40,
   perCompanyPerDay: Number(process.env.SI_MSK_COMPANY_DAILY_LIMIT) || 300,
   maxQuestionChars: 2000,
-  maxHistoryMessages: 12,
-  maxHistoryChars: 12000,
+  // historia rozmowy trzymana 24 h (miska_chat_history); do modelu idzie tyle najnowszych wiadomości
+  maxHistoryMessages: 20,
+  maxHistoryChars: 16000,
   // z zapasem na myślenie modelu (liczy się do limitu); płacimy tylko za faktycznie użyte tokeny
   maxOutputTokens: 4000,
 }

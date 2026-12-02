@@ -15,6 +15,7 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { MicButton, SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
+import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 import { cn } from '@/lib/utils'
 import { displayCompanyName } from '@/lib/company/display-name'
 
@@ -27,6 +28,7 @@ import { displayCompanyName } from '@/lib/company/display-name'
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  at?: string
   answerId?: string | null
   offerId?: string
   error?: boolean
@@ -53,14 +55,14 @@ export function MiskaFloatingChat() {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<Status | null>(null)
   const [allowed, setAllowed] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const storeKey = companyId ? `miska_float_${companyId}` : null
+  // rozmowa trzymana 24 h na serwerze (osobno dla każdej firmy): wraca po zamknięciu okna i przeładowaniu
+  const { messages, setMessages, clear, reload } = useMiskaHistory<ChatMessage>(companyId, allowed)
   const askRef = useRef<(text: string) => void>(() => {})
   const { queued, queueIfBusy } = useQueuedSend(busy, text => askRef.current(text))
   const inputValue = useRef(input)
@@ -94,33 +96,15 @@ export function MiskaFloatingChat() {
     }
   }, [companyId, moduleOn])
 
-  // rozmowa przetrwa przejście między ekranami (osobno dla każdej firmy)
-  useEffect(() => {
-    if (!storeKey) return setMessages([])
-    try {
-      const saved = JSON.parse(window.sessionStorage.getItem(storeKey) || '[]')
-      setMessages(Array.isArray(saved) ? saved.slice(-30) : [])
-    } catch {
-      setMessages([])
-    }
-  }, [storeKey])
-
-  useEffect(() => {
-    if (!storeKey) return
-    try {
-      window.sessionStorage.setItem(storeKey, JSON.stringify(messages.slice(-30)))
-    } catch {
-      /* brak storage */
-    }
-  }, [storeKey, messages])
-
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, busy, open])
 
   useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
+    if (!open) return
+    inputRef.current?.focus()
+    reload()
+  }, [open, reload])
 
   if (!allowed || !companyId || HIDDEN_ON.some(p => pathname === p || pathname.startsWith(`${p}/`))) return null
 
@@ -159,7 +143,7 @@ export function MiskaFloatingChat() {
     }
     if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
     if (!q) return
-    const history = messages.filter(m => !m.error)
+    const history = recentForModel(messages)
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
     setMessages(next)
     setInput('')
@@ -168,7 +152,7 @@ export function MiskaFloatingChat() {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, messages: [...history, { role: 'user', content: q }].slice(-12).map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({ companyId, messages: [...history, { role: 'user', content: q }].slice(-20).map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
@@ -223,7 +207,7 @@ export function MiskaFloatingChat() {
               </p>
             </div>
             {messages.length > 0 && (
-              <button type="button" onClick={() => setMessages([])} aria-label="Nowa rozmowa" title="Nowa rozmowa" className="rounded-full p-1.5 hover:bg-white/15">
+              <button type="button" onClick={clear} aria-label="Nowa rozmowa" title="Nowa rozmowa" className="rounded-full p-1.5 hover:bg-white/15">
                 <RotateCcw className="h-4 w-4" />
               </button>
             )}
@@ -252,7 +236,7 @@ export function MiskaFloatingChat() {
               <div className="flex items-start gap-2 rounded-xl bg-card/60 px-2.5 py-1.5 text-[11px] leading-snug text-muted-foreground ring-1 ring-border/50">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span>
-                  Widzę tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Pozostało dziś {status.remaining} z {status.limit} pytań.
+                  Widzę tylko to, co Twoja rola: {status.sections.join(', ').toLowerCase()}. Pozostało dziś {status.remaining} z {status.limit} pytań. Rozmowę pamiętam przez 24 godziny.
                 </span>
               </div>
             )}

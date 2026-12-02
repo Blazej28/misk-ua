@@ -18,10 +18,12 @@ import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { MicButton, SpeakButton, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { InfoTip } from '@/components/personal/info-tip'
+import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  at?: string
   answerId?: string | null
   /** Szkic oferty przygotowany z zapytania (link do otwarcia) */
   offerId?: string
@@ -48,7 +50,8 @@ export default function SiMskPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const [status, setStatus] = useState<Status | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  // rozmowa trzymana 24 h na serwerze: wraca po przeładowaniu, zamknięciu okna i w okienku MiSKI
+  const { messages, setMessages, clear } = useMiskaHistory<ChatMessage>(companyId)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [forbidden, setForbidden] = useState<string | null>(null)
@@ -88,7 +91,6 @@ export default function SiMskPage() {
   }
 
   useEffect(() => {
-    setMessages([])
     setForbidden(null)
     if (!companyId) return
     fetch(`/api/si-msk/chat?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
@@ -135,7 +137,7 @@ export default function SiMskPage() {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, messages: next.slice(-12).map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({ companyId, messages: recentForModel(next).slice(-20).map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
@@ -178,7 +180,7 @@ export default function SiMskPage() {
            <InfoTip icon="help" label="Co tu widać?">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</InfoTip></h1>
         </div>
         {messages.length > 0 && (
-          <Button variant="outline" size="sm" onClick={() => setMessages([])}>
+          <Button variant="outline" size="sm" onClick={clear} title="Czyści rozmowę zapamiętaną na 24 godziny">
             <Trash2 className="mr-2 h-4 w-4" />
             Nowa rozmowa
           </Button>
@@ -198,6 +200,7 @@ export default function SiMskPage() {
           </summary>
           <div className="mt-2 space-y-1 pl-6">
             <p>MiSKA widzi: {status.sections.join(', ').toLowerCase()}.</p>
+            <p>MiSKA pamięta rozmowę przez 24 godziny (także po zamknięciu okna i w okienku MiSKI); „Nowa rozmowa” ją czyści.</p>
             <p>Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz. Ważne decyzje podatkowe potwierdź z księgową.</p>
           </div>
         </details>
