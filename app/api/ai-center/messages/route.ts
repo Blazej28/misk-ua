@@ -202,7 +202,7 @@ export async function GET(request: NextRequest) {
     // Pobierz konwersację żeby uzyskać numer telefonu
     const { data: conversation } = await supabase
       .from('conversations')
-      .select('contact_phone')
+      .select('contact_phone, company_id')
       .eq('id', conversationId)
       .single()
 
@@ -214,10 +214,13 @@ export async function GET(request: NextRequest) {
     }
 
     // Pobierz wiadomości
-    const { data: messages, error } = await supabase
+    let msgQuery = supabase
       .from('whatsapp_messages')
       .select('*')
       .or(`conversation_id.eq.${conversationId},from_number.eq.${conversation.contact_phone},to_number.eq.${conversation.contact_phone}`)
+    // Tylko wiadomości firmy tej rozmowy (ten sam numer mógł pisać też z innymi firmami)
+    if (userRole !== 'super_admin') msgQuery = msgQuery.eq('company_id', conversation.company_id)
+    const { data: messages, error } = await msgQuery
       .order('created_at', { ascending: true })
       .range(offset, offset + limit - 1)
 

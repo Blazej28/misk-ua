@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
           .from('ksef_integrations')
           .update(integrationData)
           .eq('company_id', company_id)
-          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at')
           .single()
         
         if (error) {
@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
         const { data, error } = await supabase
           .from('ksef_integrations')
           .insert(integrationData)
-          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, encrypted_token, last_verified_at, last_sync_at, last_error, created_at, updated_at')
+          .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at')
           .single()
         
         if (error) {

@@ -1,4 +1,5 @@
-'use server'
+// Tylko serwer (wywoływane z tras API po sprawdzeniu superadministratora).
+// Bez 'use server': ta dyrektywa robiła z każdej funkcji publiczną akcję serwera bez logowania.
 
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { normalizePhone } from '@/lib/phone'
@@ -28,7 +29,9 @@ export async function getAllUsers(): Promise<{ success: boolean; users: User[]; 
     return { success: false, users: [], error: error.message }
   }
   
-  return { success: true, users: data || [] }
+  // Hash hasła nigdy nie wychodzi do przeglądarki (także w panelu administratora)
+  const users = (data || []).map(({ password_hash: _ph, ...u }: Record<string, unknown>) => u) as unknown as User[]
+  return { success: true, users }
 }
 
 export async function getUserById(userId: string): Promise<{ success: boolean; user: User | null; error?: string }> {

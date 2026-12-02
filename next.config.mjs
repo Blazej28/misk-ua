@@ -11,6 +11,20 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/hr/contracts/generate': ['./lib/hr/contracts/fonts/*.ttf'],
   },
+  // Nagłówki bezpieczeństwa dla wszystkich stron i API (bez CSP, żeby nie zablokować skryptów)
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+        ],
+      },
+    ]
+  },
   serverExternalPackages: ['xml-crypto', '@xmldom/xmldom'],
   // Przeprowadzka na mojasuperksiegowa.pl: stara domena przekierowuje (301) na nową.
   // /api/* zostaje bez przekierowania, żeby webhooki (WhatsApp, KSeF) wpisane

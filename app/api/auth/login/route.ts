@@ -24,6 +24,9 @@ import {
 const DEMO_PASSWORD = '12345678'
 
 // Proste ograniczenie prób (na instancję). Na Vercel to tylko pierwsza linia obrony.
+// Hash losowego hasła (koszt 12) do wyrównania czasu odpowiedzi dla nieistniejących kont
+const DUMMY_HASH = '$2b$12$I1Q6fFhxb2wJaXKu06dAUuo2HzN8Bg6ufPqTmJYIjx2a6Kj5mCqOe'
+
 const attempts = new Map<string, { count: number; until: number }>()
 const MAX_ATTEMPTS = 8
 const WINDOW_MS = 10 * 60 * 1000
@@ -82,6 +85,8 @@ export async function POST(request: NextRequest) {
     | undefined
 
   if (!dbUser) {
+    // Tyle samo pracy co przy złym haśle, żeby czas odpowiedzi nie zdradzał, czy konto istnieje
+    await bcrypt.compare(password, DUMMY_HASH).catch(() => false)
     registerFailure(key)
     // Ten sam komunikat dla złego e-maila i hasła (nie zdradzamy, czy konto istnieje)
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
@@ -95,7 +100,8 @@ export async function POST(request: NextRequest) {
       valid = false
     }
   }
-  if (!valid && isDemoMode() && password === DEMO_PASSWORD) valid = true
+  // Hasło demo tylko dla kont demo (nigdy dla prawdziwych kont, nawet przy włączonym trybie demo)
+  if (!valid && isDemoMode() && dbUser.is_demo === true && password === DEMO_PASSWORD) valid = true
 
   if (!valid) {
     registerFailure(key)

@@ -168,7 +168,7 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
     .in('id', invoiceIds)
     .eq('company_id', companyId)
   const results: SendResult[] = []
-  const todo: { id: string; number: string | null; xml: string; hash: string }[] = []
+  let todo: { id: string; number: string | null; xml: string; hash: string }[] = []
 
   for (const r of rows ?? []) {
     if (r.kind === 'PRO') {
@@ -203,11 +203,22 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   }
   if (!todo.length) return results
 
-  // Oznacz jako wysyłane (blokuje edycję na czas wysyłki)
-  await supabase
+  // Oznacz jako wysyłane (blokuje edycję na czas wysyłki). Warunkowo: faktura, którą w międzyczasie
+  // zajęło inne wywołanie (podwójne kliknięcie, dwie karty), nie zostanie wysłana drugi raz.
+  const { data: claimed, error: claimError } = await supabase
     .from('sales_invoices')
     .update({ ksef_status: 'sending', ksef_error: null })
     .in('id', todo.map(t => t.id))
+    .or('ksef_status.is.null,ksef_status.not.in.(accepted,processing,sending)')
+    .select('id')
+  if (!claimError) {
+    const ok = new Set((claimed ?? []).map((c: { id: string }) => c.id))
+    for (const t of todo.filter(t => !ok.has(t.id))) {
+      results.push({ id: t.id, number: t.number, status: 'error', message: 'Faktura jest już w KSeF albo w trakcie' })
+    }
+    todo = todo.filter(t => ok.has(t.id))
+    if (!todo.length) return results
+  }
 
   let token: string
   let sessionRef: string

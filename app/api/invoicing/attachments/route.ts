@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'confirm') {
     const path = String(body.path ?? '')
-    if (!path.startsWith(prefix)) return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
+    if (!path.startsWith(prefix) || path.includes('..')) return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
     const { data, error } = await supabase
       .from('sales_invoice_attachments')
       .insert({

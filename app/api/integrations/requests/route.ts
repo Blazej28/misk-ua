@@ -83,6 +83,9 @@ export async function POST(request: NextRequest) {
 
 // GET /api/integrations/requests - Pobierz zgłoszenia (dla admina)
 export async function GET(request: NextRequest) {
+  // Lista zgłoszeń wszystkich firm: tylko panel superadministratora (components/nimda/integration-requests-manager.tsx)
+  const __u = await requireSuperAdminUser()
+  if (__u.error) return __u.error
   try {
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('company_id')

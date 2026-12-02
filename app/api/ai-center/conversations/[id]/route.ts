@@ -90,10 +90,13 @@ export async function GET(
 
     // Pobierz wiadomości dla tej konwersacji
     // Szukaj po conversation_id lub po numerze telefonu
-    const { data: messages, error: msgError } = await supabase
+    let msgQuery = supabase
       .from('whatsapp_messages')
       .select('*')
       .or(`conversation_id.eq.${id},from_number.eq.${conversation.contact_phone},to_number.eq.${conversation.contact_phone}`)
+    // Tylko wiadomości firmy tej rozmowy (ten sam numer mógł pisać też z innymi firmami)
+    if (userRole !== 'super_admin') msgQuery = msgQuery.eq('company_id', conversation.company_id)
+    const { data: messages, error: msgError } = await msgQuery
       .order('created_at', { ascending: true })
 
     if (msgError) {

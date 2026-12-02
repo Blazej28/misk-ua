@@ -22,6 +22,9 @@ const BLOCKED_MUTATING: RegExp[] = [
   /^\/api\/whatsapp(\/|$)/,
   /^\/api\/company-phones(\/|$)/,
   /^\/api\/push\/test$/,
+  // przyjmowanie zaproszeń do prawdziwych firm: e-mail konta demo nie jest potwierdzony
+  /^\/api\/join(\/|$)/,
+  /^\/api\/protokolant\/(invitations|zaproszenie)(\/|$)/,
 ]
 
 export function demoBlockedApi(method: string, pathname: string): boolean {
