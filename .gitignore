@@ -26,6 +26,7 @@ node_modules/
 /modal*.png
 /submit-success.png
 /success-message.png
+/*.png
 
 # Old documentation
 /*.md
