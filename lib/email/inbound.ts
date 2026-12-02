@@ -61,6 +61,8 @@ export interface InboxLogRow {
   /** Kiedy mail załatwiono (dodano do kosztów / odpowiedziano / odrzucono / załatwione); null = „do obróbki” */
   handled_at?: string | null
   handled_action?: string | null
+  /** Pierwsze otwarcie „Podglądu” (null = nieotwarty, pogrubiony na liście) */
+  opened_at?: string | null
 }
 
 export interface InboxAttachmentInfo {
@@ -147,7 +149,7 @@ export async function setCustomInboxAddress(companyId: string, wanted: string): 
 export async function recentInboxLog(companyId: string, limit = 5): Promise<InboxLogRow[]> {
   const { data, error } = await createServiceRoleClient()
     .from('email_inbound_log')
-    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, handled_at, handled_action')
+    .select('id, created_at, from_email, subject, attachments, saved, status, replied_at, handled_at, handled_action, opened_at')
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 100))
@@ -568,6 +570,8 @@ export async function inboundMessage(companyId: string, logId: string): Promise<
     }
   }
   msg.documents = await emailDocuments(companyId, msg)
+  // Pierwsze otwarcie „Podglądu”: na liście „Ostatnie maile” mail przestaje być pogrubiony (dla całej firmy).
+  await supabase.from('email_inbound_log').update({ opened_at: new Date().toISOString() }).eq('id', logId).is('opened_at', null)
   return msg
 }
 

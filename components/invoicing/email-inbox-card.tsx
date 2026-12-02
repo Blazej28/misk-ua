@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Ban, Check, ChevronDown, ChevronUp, Copy, Download, Eye, Sparkles, FileSpreadsheet, FileText, Image as ImageIcon, Info, Loader2, Mail, Paperclip, Pencil, RefreshCw, Reply, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ interface InboxLog {
   status: string
   handled_at?: string | null
   handled_action?: string | null
+  opened_at?: string | null
 }
 
 interface InboxMessage extends InboxLog {
@@ -60,7 +61,9 @@ const SPREADSHEETS = ['application/vnd.openxmlformats-officedocument.spreadsheet
 const fileIcon = (type: string) =>
   type.startsWith('image/') ? ImageIcon : /sheet|excel|csv|spreadsheet/.test(type) ? FileSpreadsheet : type === 'application/pdf' ? FileText : Paperclip
 const fileSize = (n: number | null) => (!n ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
-const PAGE = 10
+const PAGE = 20
+/** Tyle maili widać bez przewijania; reszta w przewijanej liście */
+const VISIBLE = 5
 
 const STATUS: Record<string, string> = {
   saved: 'dodano',
@@ -192,6 +195,7 @@ export function EmailInboxCard({
       if (!r.ok || !j.message) throw new Error(j.error || 'Nie udało się otworzyć maila.')
       setShowFull(false)
       setPreview(j.message)
+      setRecent(list => list.map(x => (x.id === id && !x.opened_at ? { ...x, opened_at: new Date().toISOString() } : x)))
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -219,6 +223,20 @@ export function EmailInboxCard({
       })
       .catch(() => undefined)
   }, [companyId, limit])
+
+  // Lista „Ostatnie maile”: wysokość na 5 maili, dalsze w przewijanej liście
+  const listRef = useRef<HTMLUListElement>(null)
+  const [listMax, setListMax] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const ul = listRef.current
+      const last = ul?.children[VISIBLE - 1] as HTMLElement | undefined
+      setListMax(ul && last && ul.children.length > VISIBLE ? last.offsetTop + last.offsetHeight - ul.offsetTop : null)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [recent])
 
   useEffect(() => {
     if (address) onAddress?.(address)
@@ -503,9 +521,13 @@ export function EmailInboxCard({
       {!hideRecent && recent.length > 0 && (
         <div className={hideAddress ? '' : 'mt-4 border-t pt-3'}>
         <div className="mb-2 text-sm font-medium">Ostatnie maile</div>
-        <ul className="divide-y text-sm text-muted-foreground">
+        <ul
+          ref={listRef}
+          className="divide-y overflow-y-auto text-sm text-muted-foreground"
+          style={listMax ? { maxHeight: listMax } : undefined}
+        >
           {recent.map(r => (
-            <li key={r.id} className="py-2">
+            <li key={r.id} className={`py-2 ${r.opened_at ? '' : 'font-semibold text-foreground'}`}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="tabular-nums">{new Date(r.created_at).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                 <span className="max-w-[260px] truncate">{r.from_email}</span>

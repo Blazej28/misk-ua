@@ -563,6 +563,16 @@ export default function ClientDocumentsPage() {
     return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesDate
   }).sort((a, b) => (sortBy.endsWith('desc') ? sortValue(b).localeCompare(sortValue(a)) : sortValue(a).localeCompare(sortValue(b))))
 
+  const statusLabel = (status: string) =>
+    ({
+      processed: 'Przetworzony',
+      pending: 'Oczekuje',
+      rejected: 'Odrzucony',
+      identified: 'Rozpoznany',
+      received: 'Przyjęty',
+      received_from_whatsapp: 'Odebrany z WhatsApp',
+    } as Record<string, string>)[status] ?? status
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'processed':
@@ -922,10 +932,13 @@ export default function ClientDocumentsPage() {
               >
                 <option value="">Wszystkie statusy</option>
                 <option value="to_verify">Do weryfikacji</option>
-                <option value="processed">Przetworzony</option>
-                <option value="pending">Oczekuje</option>
-                <option value="identified">Rozpoznany</option>
-                <option value="rejected">Odrzucony</option>
+                {/* Statusy, które mają dokumenty na liście (np. „Przyjęty”), plus wybrany filtr */}
+                {Array.from(new Set([...allDocuments.map(d => d.status), ...(filterStatus && filterStatus !== 'to_verify' ? [filterStatus] : [])]))
+                  .filter(Boolean)
+                  .sort((a, b) => statusLabel(a).localeCompare(statusLabel(b), 'pl'))
+                  .map(s => (
+                    <option key={s} value={s}>{statusLabel(s)}</option>
+                  ))}
               </select>
 
               <select 
