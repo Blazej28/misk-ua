@@ -1,5 +1,6 @@
 "use client";
 import { PeselHint } from "@/components/hr/pesel-hint";
+import { AddressAutocomplete } from "@/components/ui/address-autocomplete";
 import { birthDateAfterPeselChange } from "@/lib/hr/pesel";
 import { checkContractPeriod, plDate } from "@/lib/hr/contract-period";
 import { InfoTip } from '@/components/personal/info-tip'
@@ -1292,8 +1293,14 @@ function WorkerDialog({
           {field("birth_date", "Data urodzenia (uzupełnia się z PESEL)", {
             type: "date",
           })}
-          <div className="sm:col-span-2">
-            {field("address", "Miejsce zamieszkania")}
+          <div className="space-y-1 sm:col-span-2">
+            <Label>Miejsce zamieszkania</Label>
+            <AddressAutocomplete
+              value={w.address ?? ""}
+              onChange={(v) => set("address", v)}
+              placeholder="np. Grójecka 127/5 Warszawa albo kod 02-124"
+              warnNoPostal
+            />
           </div>
           {field("phone", "Telefon (WhatsApp)", { type: "tel" })}
           {field("father_name", "Imię ojca")}

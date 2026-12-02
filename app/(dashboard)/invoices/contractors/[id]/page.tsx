@@ -1,5 +1,6 @@
 'use client'
 
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useState, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import {
@@ -451,7 +452,12 @@ export default function ContractorDetailPage() {
               </div>
               <div className="space-y-2">
                 <Label>Adres</Label>
-                <Input value={formData.address} onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))} />
+                <AddressAutocomplete
+                  value={formData.address ?? ''}
+                  onChange={(v) => setFormData(prev => ({ ...prev, address: v }))}
+                  fill="line1"
+                  onPick={(s) => setFormData(prev => ({ ...prev, address: s.line1 || s.city, postal_code: s.postalCode || prev.postal_code, city: s.city || prev.city }))}
+                />
               </div>
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">

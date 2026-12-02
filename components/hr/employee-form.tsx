@@ -1,5 +1,6 @@
 'use client'
 
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -187,7 +188,24 @@ export function EmployeeForm({
           <CardTitle>Adres i uwagi</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">{text('street_address', 'Ulica i numer')}</div>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="street_address">Ulica i numer</Label>
+            <AddressAutocomplete
+              id="street_address"
+              value={v.street_address}
+              onChange={(x) => set('street_address', x)}
+              fill="line1"
+              placeholder="np. Grójecka 127/5 Warszawa"
+              onPick={(s) =>
+                setV((prev) => ({
+                  ...prev,
+                  street_address: s.line1 || s.city,
+                  postal_code: s.postalCode || prev.postal_code,
+                  city: s.city || prev.city,
+                }))
+              }
+            />
+          </div>
           {text('postal_code', 'Kod pocztowy', { placeholder: '00-000' })}
           {text('city', 'Miejscowość')}
           <div className="space-y-2 md:col-span-2">

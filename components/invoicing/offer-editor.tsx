@@ -1,5 +1,6 @@
 'use client'
 
+import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -523,7 +524,16 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Adres</Label>
-            <Input value={h.buyer_address} onChange={e => set('buyer_address', e.target.value)} />
+            <AddressAutocomplete
+              value={h.buyer_address}
+              onChange={v => set('buyer_address', v)}
+              fill="line1"
+              onPick={s => {
+                set('buyer_address', s.line1 || s.city)
+                if (s.postalCode) set('buyer_postal_code', s.postalCode)
+                if (s.city) set('buyer_city', s.city)
+              }}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Kod pocztowy</Label>
