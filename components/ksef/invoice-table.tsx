@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
+import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
@@ -270,7 +271,7 @@ export function InvoiceTable({
     <Fragment key={invoice.id}>
     <TableRow
       className={`cursor-pointer transition-colors ${
-        invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : ''
+        invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : onTogglePaid && invoice.payment_status === 'paid' ? PAID_ROW : ''
       }`}
       onClick={() => onRowClick(invoice)}
       title={invoice.refund_status === 'to_refund' ? REFUND_NOTE : undefined}
@@ -431,15 +432,9 @@ export function InvoiceTable({
             type="button"
             onClick={() => onTogglePaid(invoice)}
             title="Kliknij, aby zmienić"
-            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition hover:ring-2 hover:ring-current/25 ${
-              invoice.payment_status === 'paid'
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                : invoice.payment_status === 'partial'
-                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
-                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-            }`}
+            className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(invoice.payment_status)}`}
           >
-            {invoice.payment_status === 'paid' ? 'zapłacona' : invoice.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
+            <PaidPillContent status={invoice.payment_status} />
           </button>
           {invoice.payment_status === 'partial' && invoice.paid_amount != null && (
             <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground" title="Zapłacono / kwota faktury">

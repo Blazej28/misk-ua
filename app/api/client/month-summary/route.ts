@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       .order('due_date', { ascending: true }),
     supabase
       .from('sales_invoices')
-      .select('id, number, status, issue_date, buyer_name, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, currency, ksef_status, ksef_number')
+      .select('id, number, status, issue_date, buyer_name, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, currency, ksef_status, ksef_number, payment_status')
       .eq('company_id', companyId!)
       .gte('issue_date', from)
       .lte('issue_date', to)
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
       .limit(200),
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, origin')
+      .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, origin, payment_status')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject2')
       // Wszystkie zakupy (KSeF, zdjęcia, e-mail) jak w Faktury → Zakupy: bez ukrytych i odrzuconych
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
     // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
     supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency')
+      .select('id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
@@ -115,10 +115,10 @@ export async function GET(request: NextRequest) {
   const own = salesRes.data ?? []
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const sales = [
-    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, net_pln: Number(r.net_pln ?? r.net_total) || 0, vat_pln: Number(r.vat_pln ?? r.vat_total) || 0, gross_pln: Number(r.gross_pln ?? r.gross_total) || 0, currency: r.currency, source: 'app' as const })),
+    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, net_pln: Number(r.net_pln ?? r.net_total) || 0, vat_pln: Number(r.vat_pln ?? r.vat_total) || 0, gross_pln: Number(r.gross_pln ?? r.gross_total) || 0, currency: r.currency, payment_status: (r.payment_status as string | null) ?? null, source: 'app' as const })),
     ...(ksefSalesRes.data ?? [])
       .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, net_pln: Number(r.net_pln ?? r.net_amount) || 0, vat_pln: Number(r.vat_pln ?? r.vat_amount) || 0, gross_pln: Number(r.gross_pln ?? r.gross_amount) || 0, currency: r.currency || 'PLN', source: 'ksef' as const })),
+      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, net_pln: Number(r.net_pln ?? r.net_amount) || 0, vat_pln: Number(r.vat_pln ?? r.vat_amount) || 0, gross_pln: Number(r.gross_pln ?? r.gross_amount) || 0, currency: r.currency || 'PLN', payment_status: (r.payment_status as string | null) ?? null, source: 'ksef' as const })),
   ].sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
   // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
@@ -156,7 +156,7 @@ export async function GET(request: NextRequest) {
           gross: sum([...issuedSales.map(s => s.gross_pln), cash.gross]),
           recent: sales.slice(0, 3),
           // Pełna lista miesiąca do rozwinięcia kafelka „Sprzedaż” na pulpicie
-          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, currency: s.currency, source: s.source })),
+          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,
@@ -169,7 +169,7 @@ export async function GET(request: NextRequest) {
           gross: sum(purchases.map(p => p.gross_pln ?? p.gross_amount)),
           recent: purchases.slice(0, 3),
           // Pełna lista miesiąca do rozwinięcia kafelka „Zakupy” na pulpicie
-          list: purchases.slice(0, 100).map(p => ({ id: p.id, invoice_number: p.invoice_number, issue_date: p.issue_date, seller_name: p.seller_name, net: Number(p.net_pln ?? p.net_amount) || 0, vat: Number(p.vat_pln ?? p.vat_amount) || 0, gross_amount: p.gross_amount, currency: p.currency, origin: p.origin === 'photo' ? 'photo' : 'ksef' })),
+          list: purchases.slice(0, 100).map(p => ({ id: p.id, invoice_number: p.invoice_number, issue_date: p.issue_date, seller_name: p.seller_name, net: Number(p.net_pln ?? p.net_amount) || 0, vat: Number(p.vat_pln ?? p.vat_amount) || 0, gross_amount: p.gross_amount, gross_pln: Number(p.gross_pln ?? p.gross_amount) || 0, currency: p.currency, origin: p.origin === 'photo' ? 'photo' : 'ksef', payment_status: (p.payment_status as string | null) ?? null })),
         }
       : empty,
   })

@@ -5,6 +5,7 @@ import { CommentCount, useCommentCounts } from '@/components/comments/comment-co
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
 import { usePageSearch } from '@/lib/page-search'
 import { toast } from 'sonner'
@@ -463,7 +464,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 return (
                   <TableRow
                     key={`${r.source}-${r.id}`}
-                    className={`cursor-pointer ${r.status === 'cancelled' ? 'opacity-50' : ''}`}
+                    className={`cursor-pointer ${r.status === 'cancelled' ? 'opacity-50' : ''} ${r.status === 'issued' && r.payment_status === 'paid' ? PAID_ROW : ''}`}
                     onClick={() => router.push(href)}
                   >
                     <TableCell onClick={stop}>
@@ -556,15 +557,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                           type="button"
                           onClick={() => togglePaid(r)}
                           title="Kliknij, aby zmienić"
-                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition hover:ring-2 hover:ring-current/25 ${
-                            r.payment_status === 'paid'
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                              : r.payment_status === 'partial'
-                                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
-                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-                          }`}
+                          className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(r.payment_status)}`}
                         >
-                          {r.payment_status === 'paid' ? 'zapłacona' : r.payment_status === 'partial' ? 'częściowo' : 'do zapłaty'}
+                          <PaidPillContent status={r.payment_status} />
                         </button>
                       )}
                       {r.status === 'issued' && r.payment_status && r.payment_status !== 'paid' && <DueInfo row={r} />}
