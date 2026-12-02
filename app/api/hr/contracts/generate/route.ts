@@ -18,6 +18,7 @@ import {
   isFemale,
   nextContractNumber,
   trialTooLong,
+  withStatement,
 } from '@/lib/hr/contracts/templates'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +26,27 @@ export const maxDuration = 30
 
 const BUCKET = 'invoice-attachments'
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const yesNo = z.enum(['yes', 'no']).nullable().optional()
+
+/** Oświadczenie zleceniobiorcy do celów ZUS (tylko umowa zlecenie), doklejane od nowej strony. */
+const statementSchema = z.object({
+  mode: z.enum(['new', 'unchanged', 'none']),
+  previous_date: date.nullable().optional().or(z.literal('').transform(() => null)),
+  other_employment: yesNo,
+  other_employer: z.string().trim().max(200).optional(),
+  other_employment_min: yesNo,
+  other_civil: yesNo,
+  other_civil_min: yesNo,
+  business: yesNo,
+  business_base: z.enum(['full', 'preferential', 'start']).nullable().optional(),
+  student: yesNo,
+  school: z.string().trim().max(200).optional(),
+  pension: z.enum(['none', 'retirement', 'disability']).nullable().optional(),
+  disability: z.enum(['none', 'light', 'moderate', 'severe']).nullable().optional(),
+  unemployed: yesNo,
+  parental: yesNo,
+  sickness: yesNo,
+})
 
 const schema = z.object({
   company_id: z.string().min(1),
@@ -50,6 +72,7 @@ const schema = z.object({
   work_time: z.string().trim().max(60).default(''),
   workplace: z.string().trim().max(300).default(''),
   salary: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
+  statement: statementSchema.nullable().optional(),
 })
 
 /** Dane firmy do umowy: nazwa, adres w jednej linii, NIP. */
@@ -141,7 +164,7 @@ export async function POST(request: NextRequest) {
     salary: b.salary || null,
   }
   const label = TEMPLATE_KIND_LABELS[b.kind]
-  const text = fillTemplate(b.text, contractValues(data), isFemale(data.worker.pesel))
+  const text = fillTemplate(withStatement(b.text, b.kind, b.statement), contractValues(data), isFemale(data.worker.pesel))
   const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts())
   const fileName = `${safe(label.replace(/ /g, '_'))}_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
 
@@ -165,7 +188,13 @@ export async function POST(request: NextRequest) {
       mime_type: 'application/pdf',
       size_bytes: bytes.length,
       signed: false,
-      ai_summary: `${label} nr ${b.number} wygenerowana w programie, od ${b.start}${end ? ` do ${end}` : ' na czas nieokreślony'}.`,
+      ai_summary: `${label} nr ${b.number} wygenerowana w programie, od ${b.start}${end ? ` do ${end}` : ' na czas nieokreślony'}.${
+        !employment && b.statement && b.statement.mode !== 'none'
+          ? b.statement.mode === 'new'
+            ? ' Z oświadczeniem zleceniobiorcy do celów ZUS.'
+            : ' Z oświadczeniem zleceniobiorcy „bez zmian”.'
+          : ''
+      }`,
       created_by: auth.access.user.id,
     })
     .select('id')
@@ -185,6 +214,9 @@ export async function POST(request: NextRequest) {
       contract_type: b.kind,
       ...(!employment && b.hourly_rate ? { hourly_rate: b.hourly_rate } : {}),
       ...(employment && b.position ? { position: b.position } : {}),
+      // odpowiedzi z nowego oświadczenia zleceniobiorcy uzupełniają kartotekę (liczenie rachunków)
+      ...(!employment && b.statement?.mode === 'new' && b.statement.student ? { student: b.statement.student === 'yes' } : {}),
+      ...(!employment && b.statement?.mode === 'new' && b.statement.sickness ? { sickness_insurance: b.statement.sickness === 'yes' } : {}),
       contract_reminder_month_sent_at: null,
       contract_reminder_week_sent_at: null,
       contract_sign_status: 'to_sign',

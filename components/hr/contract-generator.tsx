@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { api } from '@/components/invoicing/api'
 import { openWorkerFile } from '@/components/hr/worker-documents'
+import { ZusStatementFields, initialStatement } from '@/components/hr/zus-statement'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,6 +28,7 @@ import {
   type ContractTemplate,
   type EmploymentKind,
   type TemplateKind,
+  type ZusStatement,
 } from '@/lib/hr/contracts/templates'
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
@@ -107,6 +109,12 @@ export function ContractGenerator({
   const [saveAs, setSaveAs] = useState<string | null>(null)
   const [showFields, setShowFields] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const [statement, setStatement] = useState<ZusStatement>(() => initialStatement(workers.find(x => x.id === workerId)))
+  // inna osoba → oświadczenie od nowa, wstępnie z jej kartoteki
+  useEffect(() => {
+    setStatement(initialStatement(workers.find(x => x.id === id)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   const templates = useMemo(() => [...BUILTIN_TEMPLATES, ...own].filter(t => t.kind === kind), [own, kind])
   const current = [...BUILTIN_TEMPLATES, ...own].find(t => t.id === templateId)
@@ -217,6 +225,7 @@ export function ContractGenerator({
       work_time: form.work_time,
       workplace: form.workplace,
       salary: num(form.salary) || null,
+      statement: kind === 'civil_law' ? statement : null,
     })
 
   const check = () => {
@@ -328,7 +337,7 @@ export function ContractGenerator({
         <DialogHeader>
           <DialogTitle>Wygeneruj umowę z szablonu</DialogTitle>
           <DialogDescription>
-            Wybierz rodzaj umowy i szablon. Dane firmy i osoby program wstawia z kartoteki w pola {'{{…}}'}, a treść możesz zmienić przed wydrukiem. Pod umową jest klauzula RODO z osobnym miejscem na podpis. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
+            Wybierz rodzaj umowy i szablon. Dane firmy i osoby program wstawia z kartoteki w pola {'{{…}}'}, a treść możesz zmienić przed wydrukiem. Pod umową jest klauzula RODO z osobnym miejscem na podpis, a przy umowie zlecenia także oświadczenie zleceniobiorcy do celów ZUS. Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
           </DialogDescription>
         </DialogHeader>
         {!hints ? (
@@ -516,6 +525,7 @@ export function ContractGenerator({
                     </div>
                   </div>
                 </div>
+                <ZusStatementFields value={statement} onChange={setStatement} />
               </>
             )}
 

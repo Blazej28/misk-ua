@@ -363,3 +363,136 @@ export function parseContract(text: string): Block[] {
   while (out.length && out[out.length - 1].kind === 'gap') out.pop()
   return out
 }
+
+// ——— Oświadczenie zleceniobiorcy do celów ZUS ———
+
+/** Odpowiedź w oświadczeniu: null = do zaznaczenia ręcznie na wydruku („TAK / NIE*”). */
+export type YesNo = 'yes' | 'no' | null
+/** new – pełne oświadczenie, unchanged – „poprzednie oświadczenie pozostaje w mocy”, none – bez oświadczenia. */
+export type StatementMode = 'new' | 'unchanged' | 'none'
+export type BusinessBase = 'full' | 'preferential' | 'start'
+export type PensionKind = 'none' | 'retirement' | 'disability'
+export type DisabilityLevel = 'none' | 'light' | 'moderate' | 'severe'
+
+export interface ZusStatement {
+  mode: StatementMode
+  /** Data poprzedniego oświadczenia (wariant „bez zmian”), YYYY-MM-DD. */
+  previous_date?: string | null
+  other_employment?: YesNo
+  other_employer?: string
+  /** Wynagrodzenie z umowy o pracę co najmniej minimalne. */
+  other_employment_min?: YesNo
+  other_civil?: YesNo
+  /** Podstawa składek z wcześniejszego zlecenia co najmniej minimalne wynagrodzenie. */
+  other_civil_min?: YesNo
+  business?: YesNo
+  business_base?: BusinessBase | null
+  student?: YesNo
+  school?: string
+  pension?: PensionKind | null
+  disability?: DisabilityLevel | null
+  unemployed?: YesNo
+  parental?: YesNo
+  sickness?: YesNo
+}
+
+export const STATEMENT_MODE_LABELS: Record<StatementMode, string> = {
+  new: 'Nowe oświadczenie (pełne)',
+  unchanged: 'Bez zmian – poprzednie oświadczenie pozostaje w mocy',
+  none: 'Nie dołączaj oświadczenia',
+}
+export const BUSINESS_BASE_LABELS: Record<BusinessBase, string> = {
+  full: 'od pełnej podstawy (co najmniej 60% prognozowanego przeciętnego wynagrodzenia)',
+  preferential: 'od preferencyjnej podstawy (30% minimalnego wynagrodzenia albo mały ZUS plus)',
+  start: 'korzystam z ulgi na start (opłacam tylko składkę zdrowotną)',
+}
+export const PENSION_LABELS: Record<PensionKind, string> = { none: 'NIE', retirement: 'TAK – emerytura', disability: 'TAK – renta' }
+export const DISABILITY_LABELS: Record<DisabilityLevel, string> = { none: 'NIE', light: 'TAK – lekki', moderate: 'TAK – umiarkowany', severe: 'TAK – znaczny' }
+
+const clean = (s: string | undefined) => (s ?? '').replace(/[{}[\]*#>]/g, '').replace(/\s+/g, ' ').trim()
+
+const STATEMENT_HEAD = `> Załącznik do umowy zlecenia nr {{numer umowy}} z dnia {{data zawarcia}}
+## Oświadczenie zleceniobiorcy
+## do celów ubezpieczeń społecznych i ubezpieczenia zdrowotnego`
+
+const STATEMENT_FOOT = `Zobowiązuję się niezwłocznie, na piśmie, poinformować Zleceniodawcę o każdej zmianie danych zawartych w tym oświadczeniu. Przyjmuję do wiadomości, że podanie nieprawdziwych danych może skutkować obowiązkiem pokrycia przeze mnie należnych składek wraz z odsetkami za zwłokę.`
+
+/**
+ * Treść oświadczenia zleceniobiorcy (z polami {{…}}, wstawianymi jak w umowie) – osobna strona za umową.
+ * Pusta odpowiedź drukuje się jako „TAK / NIE*” do skreślenia ręcznie.
+ */
+export function statementText(s: ZusStatement): string {
+  if (s.mode === 'none') return ''
+  if (s.mode === 'unchanged') {
+    const prev = s.previous_date && /^\d{4}-\d{2}-\d{2}$/.test(s.previous_date) ? `w dniu ${plDate(s.previous_date)}` : `w dniu ${BLANK}`
+    return `${STATEMENT_HEAD}
+
+Ja, {{niżej podpisany/niżej podpisana}} **{{pracownik}}**, PESEL: {{PESEL}}, oświadczam, że dane zawarte w moim poprzednim oświadczeniu złożonym Zleceniodawcy ${prev} (dotyczące zatrudnienia u innego pracodawcy, innych umów zlecenia, działalności gospodarczej, statusu ucznia lub studenta, emerytury lub renty, niepełnosprawności oraz dobrowolnego ubezpieczenia chorobowego) **pozostają bez zmian i są nadal w mocy** w odniesieniu do niniejszej umowy.
+
+${STATEMENT_FOOT}
+
+[PODPIS: Data i czytelny podpis Zleceniobiorcy]`
+  }
+  let blank = false
+  const yn = (v: YesNo | undefined) => {
+    if (v === 'yes' || v === 'no') return v === 'yes' ? '**TAK**' : '**NIE**'
+    blank = true
+    return 'TAK / NIE*'
+  }
+  const pick = <K extends string>(v: K | null | undefined, labels: Record<K, string>) => {
+    if (v) return `**${labels[v]}**`
+    blank = true
+    return `${Object.values<string>(labels).join(' / ')}*`
+  }
+  // dopisek liczony tylko, gdy potrzebny (inaczej puste pytanie oznaczyłoby przypis „niepotrzebne skreślić”)
+  const ifYes = (v: YesNo | undefined, more: () => string) => {
+    if (v === 'no') return ''
+    const t = more()
+    return ` ${v === 'yes' ? t[0].toUpperCase() + t.slice(1) : `Jeśli tak – ${t}`}`
+  }
+  const lines = [
+    `1. Jestem {{zatrudniony/zatrudniona}} na podstawie umowy o pracę u innego pracodawcy: ${yn(s.other_employment)}.` +
+      ifYes(s.other_employment, () => `pracodawca: ${clean(s.other_employer) || BLANK}; moje wynagrodzenie z tej umowy w miesiącu jest co najmniej równe minimalnemu wynagrodzeniu za pracę: ${yn(s.other_employment_min)}.`),
+    `2. Mam zawartą wcześniej inną umowę zlecenia (albo umowę o świadczenie usług) z innym zleceniodawcą: ${yn(s.other_civil)}.` +
+      ifYes(s.other_civil, () => `podstawa wymiaru składek z tej umowy w miesiącu wynosi co najmniej minimalne wynagrodzenie za pracę: ${yn(s.other_civil_min)}.`),
+    `3. Prowadzę pozarolniczą działalność gospodarczą: ${yn(s.business)}.` + ifYes(s.business, () => `składki na ubezpieczenia społeczne opłacam ${pick(s.business_base, BUSINESS_BASE_LABELS)}.`),
+    `4. Jestem uczniem szkoły ponadpodstawowej lub studentem i nie {{ukończyłem/ukończyłam}} 26 lat: ${yn(s.student)}.` + ifYes(s.student, () => `szkoła lub uczelnia: ${clean(s.school) || BLANK}.`),
+    `5. Mam ustalone prawo do emerytury lub renty: ${pick(s.pension, PENSION_LABELS)}.`,
+    `6. Mam orzeczony stopień niepełnosprawności: ${pick(s.disability, DISABILITY_LABELS)}.`,
+    `7. Jestem {{zarejestrowany/zarejestrowana}} w urzędzie pracy jako osoba bezrobotna: ${yn(s.unemployed)}.`,
+    `8. Przebywam na urlopie wychowawczym albo pobieram zasiłek macierzyński lub zasiłek w wysokości zasiłku macierzyńskiego: ${yn(s.parental)}.`,
+    `9. Wnoszę o objęcie mnie dobrowolnym ubezpieczeniem chorobowym z tytułu tej umowy: ${yn(s.sickness)}.`,
+  ]
+  const text = `${STATEMENT_HEAD}
+
+Ja, {{niżej podpisany/niżej podpisana}} **{{pracownik}}**, PESEL: {{PESEL}}, {{zamieszkały/zamieszkała}}: {{adres pracownika}}, oświadczam, że:
+${lines.join('\n')}
+
+${STATEMENT_FOOT}
+
+[PODPIS: Data i czytelny podpis Zleceniobiorcy]`
+  return blank ? `${text}\n> * niepotrzebne skreślić` : text
+}
+
+/** Dokleja oświadczenie zleceniobiorcy od nowej strony (tylko umowa zlecenie). */
+export function withStatement(body: string, kind: TemplateKind, s: ZusStatement | null | undefined) {
+  if (kind !== 'civil_law' || !s) return body
+  const st = statementText(s)
+  return st ? `${body.trimEnd()}\n\n[NOWA STRONA]\n${st}` : body
+}
+
+/**
+ * Krótka podpowiedź dla księgowej, co z oświadczenia wynika dla składek (tylko jasne przypadki).
+ * Nie trafia na wydruk.
+ */
+export function statementEffect(s: ZusStatement): string | null {
+  if (s.mode !== 'new') return null
+  if (s.student === 'yes') return 'Student lub uczeń do 26 lat: bez składek ZUS i zdrowotnej.'
+  if (s.other_employment === 'yes' && s.other_employment_min === 'yes')
+    return 'Umowa o pracę u innego pracodawcy z co najmniej minimalnym wynagrodzeniem: z tego zlecenia obowiązkowa tylko składka zdrowotna, emerytalne i rentowe dobrowolnie (na wniosek).'
+  if (s.other_civil === 'yes' && s.other_civil_min === 'yes')
+    return 'Wcześniejsze zlecenie z podstawą co najmniej minimalną: emerytalne i rentowe z tego zlecenia dobrowolne (na wniosek), zdrowotna obowiązkowa.'
+  if (s.other_employment === 'no' && s.other_civil === 'no' && s.business === 'no' && s.student === 'no')
+    return 'Brak innych tytułów: obowiązkowe emerytalne, rentowe, wypadkowe i zdrowotna; chorobowe tylko na wniosek.'
+  return null
+}
