@@ -62,6 +62,7 @@ const SHORT: Record<string, string> = {
   '/hr/legalizacja': 'Legalizacja',
   '/hr/attendance': 'Obecności',
   '/hr/deklaracje': 'PIT-11, PIT-4R',
+  '/hr/urlopy': 'Urlopy',
   '/client/insurance': 'Polisy',
   '/client/reports': 'Zestawienia',
   '/rozliczenie': 'Rozliczenie',

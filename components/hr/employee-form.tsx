@@ -19,6 +19,7 @@ import { PeselHint } from '@/components/hr/pesel-hint'
 import { birthDateAfterPeselChange } from '@/lib/hr/pesel'
 import { ZusPersonFields } from '@/components/hr/zus-person-fields'
 import { Switch } from '@/components/ui/switch'
+import { EDUCATION_LEVELS } from '@/lib/hr/vacation'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -47,6 +48,7 @@ export type EmployeeFormValues = {
   elevated_costs: boolean
   youth_relief: boolean
   student: boolean
+  education: string
 }
 
 export function emptyEmployeeForm(): EmployeeFormValues {
@@ -77,6 +79,7 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     elevated_costs: false,
     youth_relief: true,
     student: false,
+    education: '',
   }
 }
 
@@ -109,6 +112,7 @@ export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
     elevated_costs: e.elevated_costs ?? false,
     youth_relief: e.youth_relief ?? true,
     student: e.student ?? false,
+    education: e.education ?? '',
   }
 }
 
@@ -251,7 +255,23 @@ export function EmployeeForm({
             <ZusPersonFields value={v} onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)} />
           </div>
           <div className="space-y-2 rounded-lg border p-3 md:col-span-2">
-            <p className="font-medium">Ustawienia do list płac</p>
+            <p className="font-medium">Ustawienia do list płac i urlopów</p>
+            <div className="max-w-md space-y-1">
+              <Label className="text-xs">Wykształcenie (wlicza się do stażu przy wymiarze urlopu)</Label>
+              <Select value={v.education || 'none'} onValueChange={(x) => set('education', x === 'none' ? '' : x)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">nie wpisano</SelectItem>
+                  {EDUCATION_LEVELS.map((l) => (
+                    <SelectItem key={l.value} value={l.value}>
+                      {l.label} ({l.years} lat)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {(
               [
                 ['pit2', 'PIT-2 złożony (kwota zmniejszająca podatek co miesiąc)'],

@@ -20,6 +20,7 @@ export const EMPLOYEE_TEXT_FIELDS = [
   'fp_relief',
   'id_doc_type',
   'id_doc_number',
+  'education',
 ] as const
 
 export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date', 'fp_relief_until'] as const
@@ -61,6 +62,7 @@ export function sanitizeEmployeeInput(
     zus_disability: ['1', '2', '3'],
     fp_relief: ['unemployed_50', 'after_parental', 'under_30'],
     id_doc_type: ['1', '2'],
+    education: ['vocational', 'secondary_vocational', 'secondary_general', 'post_secondary', 'higher'],
   }
   for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k] as string)) out[k] = null
   if (out.id_doc_number) out.id_doc_number = (out.id_doc_number as string).replace(/\s/g, '').toUpperCase().slice(0, 20)

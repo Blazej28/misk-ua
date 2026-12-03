@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   '/hr/attendance': 'Listy obecności',
   '/hr/timesheets': 'Czas pracy',
   '/hr/absences': 'Nieobecności',
+  '/hr/urlopy': 'Urlopy',
   '/hr/payroll': 'Płace',
   '/hr/documents': 'Dokumenty kadrowe',
   '/hr/deadlines': 'Terminy',

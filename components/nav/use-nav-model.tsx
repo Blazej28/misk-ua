@@ -199,6 +199,7 @@ export function useNavModel() {
         { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
+        { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
         { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },

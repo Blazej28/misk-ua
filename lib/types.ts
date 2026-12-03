@@ -1790,6 +1790,8 @@ export interface Employee {
   elevated_costs?: boolean
   youth_relief?: boolean
   student?: boolean
+  /** wykształcenie (staż do wymiaru urlopu) */
+  education?: string | null
 }
 
 // Employment Contract

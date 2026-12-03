@@ -109,6 +109,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
+        { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],
