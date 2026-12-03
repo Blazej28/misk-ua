@@ -7,35 +7,19 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useState } from 'react'
+import { PAYROLL_DEFAULTS_2026 } from '@/lib/payroll-calculator'
 
 export default function PayrollSettingsPage() {
   const { activeCompany } = useApp()
   const [year, setYear] = useState(new Date().getFullYear())
-  const [settings, setSettings] = useState({
-    zus_pension_employee: 9.76,
-    zus_pension_employer: 9.76,
-    zus_disability_employee: 1.5,
-    zus_disability_employer: 6.68,
-    zus_sickness_employee: 2.45,
-    zus_unemployment_employee: 2.45,
-    zus_unemployment_employer: 6.2,
-    zus_accident_employer: 0.67,
-    ppk_employee_rate: 2,
-    ppk_employer_rate: 1.5,
-    pit_annual_threshold: 85528,
-    pit_basic_rate: 17,
-    pit_high_rate: 32,
-    pfron_threshold: 8788,
-  })
+  const defaults = (() => {
+    const { year: _y, ...rest } = PAYROLL_DEFAULTS_2026
+    return rest
+  })()
+  const [settings, setSettings] = useState(defaults)
 
-  const handleSave = async () => {
-    try {
-      toast.loading('Zapisywanie ustawień...')
-      // API call would go here
-      toast.success('Ustawienia zapisane')
-    } catch (error) {
-      toast.error('Błąd podczas zapisywania')
-    }
+  const handleSave = () => {
+    toast.info('Kalkulator wynagrodzeń liczy według stawek ustawowych na 2026 r. Własne stawki nie są jeszcze zapisywane.')
   }
 
   return (
@@ -121,7 +105,7 @@ export default function PayrollSettingsPage() {
               />
             </div>
             <div>
-              <Label>Bezrobotna pracownik (%)</Label>
+              <Label>Fundusz Pracy pracownik (%)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -163,7 +147,7 @@ export default function PayrollSettingsPage() {
 
       <div className="flex gap-2">
         <Button onClick={handleSave}>Zapisz ustawienia</Button>
-        <Button variant="outline">Resetuj do domyślnych</Button>
+        <Button variant="outline" onClick={() => setSettings(defaults)}>Resetuj do domyślnych</Button>
       </div>
     </div>
   )

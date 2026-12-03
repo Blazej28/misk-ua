@@ -314,7 +314,7 @@ export default function AccountantChecklistsPage() {
                   className="w-full mt-2" 
                   asChild
                 >
-                  <Link href={`/monthly-settlement?company=${checklist.company_id}&month=${checklist.month}`}>
+                  <Link href={`/rozliczenie?company=${checklist.company_id}&month=${checklist.month}`}>
                     Otwórz checklistę
                   </Link>
                 </Button>

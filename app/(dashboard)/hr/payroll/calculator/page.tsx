@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export default function SalaryCalculatorPage() {
   const { activeCompany } = useApp()
@@ -24,17 +25,21 @@ export default function SalaryCalculatorPage() {
   const [contractType, setContractType] = useState('employment_contract')
   const [civilLawType, setCivilLawType] = useState('full_zus')
   const [bonuses, setBonuses] = useState('0')
+  const [ppk, setPpk] = useState(true)
+  const [elevatedCosts, setElevatedCosts] = useState(false)
   const [result, setResult] = useState<SalaryCalculationResult | null>(null)
 
   const handleCalculate = async () => {
     try {
-      const request: SalaryCalculationRequest = {
+      const request: Parameters<typeof calculateSalary>[0] = {
         gross_salary: parseFloat(grossSalary) || 0,
         contract_type: contractType as any,
         civil_law_type: (contractType === 'civil_law' ? civilLawType : undefined) as any,
         pay_month: new Date().getMonth() + 1,
         pay_year: new Date().getFullYear(),
         bonuses: parseFloat(bonuses) || 0,
+        ppk,
+        elevated_costs: elevatedCosts,
       }
 
       const calculation = calculateSalary(request)
@@ -47,7 +52,8 @@ export default function SalaryCalculatorPage() {
 
   useEffect(() => {
     handleCalculate()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ppk, elevatedCosts, contractType, civilLawType])
 
   return (
     <div className="space-y-6">
@@ -118,6 +124,19 @@ export default function SalaryCalculatorPage() {
                 className="mt-1"
               />
             </div>
+
+            {contractType === 'employment_contract' && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={ppk} onCheckedChange={v => setPpk(v === true)} />
+                  PPK (pracownik 2%, pracodawca 1,5%)
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={elevatedCosts} onCheckedChange={v => setElevatedCosts(v === true)} />
+                  Podwyższone koszty 300 zł (dojazd z innej miejscowości)
+                </label>
+              </div>
+            )}
 
             <Button onClick={handleCalculate} className="w-full">
               Oblicz

@@ -2,7 +2,7 @@
  * Składki ZUS właściciela firmy (przedsiębiorcy) i składka zdrowotna — kwoty miesięczne.
  * Parametry na 2026 r.: minimalne wynagrodzenie 4806 zł, prognozowane przeciętne wynagrodzenie 9420 zł
  * (podstawa „dużego” ZUS 60% = 5652 zł), preferencyjna podstawa 30% minimalnego = 1441,80 zł,
- * zdrowotna min. 9% × 4806 zł = 432,54 zł, ryczałt: 498,35 / 830,58 / 1495,04 zł.
+ * zdrowotna min. 9% × 75% minimalnego wynagrodzenia (3604,50 zł) = 324,41 zł (zasada od 2025 r.), ryczałt: 498,35 / 830,58 / 1495,04 zł.
  * Księgowa może nadpisać podstawę i kwoty na ekranie Rozliczenie miesiąca.
  */
 
@@ -20,7 +20,7 @@ export const ZUS_PARAMS_2026 = {
   bigBase: 5652,
   prefBase: 1441.8,
   rates: { emerytalna: 0.1952, rentowa: 0.08, chorobowa: 0.0245, wypadkowa: 0.0167, fp: 0.0245 },
-  healthMin: 432.54,
+  healthMin: 324.41,
   healthRyczalt: { upTo60k: 498.35, upTo300k: 830.58, above300k: 1495.04 },
 }
 

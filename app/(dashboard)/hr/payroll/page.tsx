@@ -47,17 +47,17 @@ export default function PayrollPage() {
           </Card>
         </Link>
 
-        <Link href="/hr/payroll/declarations">
+        <Link href="/hr/deklaracje">
           <Card className="cursor-pointer hover:shadow-md transition-shadow h-full">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <FileCheck className="w-5 h-5 text-orange-600" />
-                <CardTitle>Deklaracje ZUS/PIT</CardTitle>
+                <CardTitle>Deklaracje PIT-11, PIT-4R</CardTitle>
               </div>
-              <CardDescription>Generuj projekty deklaracji podatkowych</CardDescription>
+              <CardDescription>Roczne deklaracje z list płac i rachunków</CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-gray-600">Automatyczne generowanie projektów RCA, RZA, PIT-4R i inne (tylko do weryfikacji, nie do wysyłki).</p>
+              <p className="text-sm text-gray-600">PIT-11 dla każdej osoby, PIT-4R i PIT-8AR. Pliki ZUS (DRA, RCA, RSA w KEDU) są w ZUS klientów.</p>
             </CardContent>
           </Card>
         </Link>

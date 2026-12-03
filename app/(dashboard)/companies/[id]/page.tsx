@@ -362,7 +362,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
                 </Link>
               </Button>
               <Button variant="outline" className="w-full justify-start" asChild>
-                <Link href="/monthly-settlement">
+                <Link href={`/rozliczenie?company=${company.id}`}>
                   <Calendar className="h-4 w-4 mr-2" />
                   Rozliczenie miesiąca
                 </Link>
