@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3 } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users } from 'lucide-react'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -63,6 +63,20 @@ export default function SettingsPage() {
       href: '/companies',
       badge: activeCompany?.name,
     },
+    // Dostępy firmy (zespół i uprawnienia): ten sam ekran co Firma → Dostępy firmy w menu bocznym,
+    // bo uprawnień ludzie często szukają w Ustawieniach (a w Trybie księgowej grupy Firma nie ma)
+    ...(activeCompany && (access?.view.team || access?.isSuperAdmin)
+      ? [
+          {
+            id: 'team',
+            title: 'Dostępy firmy',
+            description: 'Kto ma dostęp do firmy: zapraszanie osób, role i uprawnienia, odebranie dostępu',
+            icon: Users,
+            href: '/client/my-accountants',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
     ...(canDocuments
       ? [
           {
