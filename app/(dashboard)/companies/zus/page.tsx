@@ -491,7 +491,9 @@ interface KeduPreview {
     dueDay: number
     accidentRatePct: number
     titleCode: string | null
-    totals: { persons: number; social: number; socialInsured: number; socialPayer: number; health: number; fp: number; fgsp: number; toPay: number }
+    totals: { persons: number; social: number; socialInsured: number; socialPayer: number; health: number; fp: number; fgsp: number; deduct: number; toPay: number }
+    rsa: { name: string; code: string; from: string; to: string; days: number | null; amount: number | null }[]
+    pays_benefits: boolean
     persons: { name: string; source: string; titleCode: string; base: number; insured: number; payer: number; health: number; funds: number; computed?: string[] }[]
   } | null
   blockers: string[]
@@ -539,6 +541,15 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
       toast.error((e as Error).message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const setPaysBenefits = async (value: boolean) => {
+    try {
+      await api('/api/office/zus/kedu', { method: 'POST', body: JSON.stringify({ action: 'pays_benefits', company_id: row.id, value }) })
+      await load(code)
+    } catch (e) {
+      toast.error((e as Error).message)
     }
   }
 
@@ -636,6 +647,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                 {line('Zdrowotna', data.employer.totals.health)}
                 {line('Fundusz Pracy i FS', data.employer.totals.fp)}
                 {line('FGŚP', data.employer.totals.fgsp)}
+                {data.employer.totals.deduct > 0 && line('Minus zasiłki wypłacone przez płatnika (blok V)', -data.employer.totals.deduct)}
                 <div className="flex justify-between gap-3 border-t pt-1 font-medium">
                   <span>
                     Do zapłaty za {data.employer.totals.persons} {data.employer.totals.persons === 1 ? 'osobę' : 'osoby'} (termin do {data.employer.dueDay}.)
@@ -643,8 +655,26 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                   <span className="tabular-nums">{fmtAmount(data.employer.totals.toPay)} zł</span>
                 </div>
                 <p className="text-xs text-muted-foreground">Osoby i kwoty z list płac (Kadry → Płace) i rachunków do umów zlecenia wystawionych w tym miesiącu.</p>
+                {data.employer.rsa.length > 0 && (
+                  <div className="space-y-1 border-t pt-2">
+                    <p className="text-xs font-medium">Raport RSA (zwolnienia lekarskie i przerwy z Kadry → Nieobecności)</p>
+                    {data.employer.rsa.map((r, n) => (
+                      <div key={`${r.name}-${r.from}-${n}`} className="flex justify-between gap-3 text-xs">
+                        <span className="min-w-0 truncate">
+                          {r.name} · kod {r.code} · {fmtDate(r.from)}–{fmtDate(r.to)}
+                          {r.days ? ` · ${r.days} dni` : ''}
+                        </span>
+                        <span className="shrink-0 tabular-nums">{r.amount ? `${fmtAmount(r.amount)} zł` : '–'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-xs">
+                  <Checkbox checked={data.employer.pays_benefits} onCheckedChange={v => setPaysBenefits(v === true)} />
+                  Płatnik sam wypłaca zasiłki (ponad 20 osób zgłoszonych do ubezpieczenia chorobowego)
+                </label>
                 <p className="text-[11px] italic text-muted-foreground/80">
-                  Wyliczone przez aplikację: składki od przychodu wg stawek ZUS (część pracownika i płatnika osobno), zdrowotna 9% od przychodu po składkach, FP od podstawy co najmniej minimalnej, bez FP i FGŚP dla kobiet 55+ i mężczyzn 60+ (wiek z PESEL), studenci do 26 lat pominięci.
+                  Wyliczone przez aplikację: składki od przychodu wg stawek ZUS (część pracownika i płatnika osobno), zdrowotna 9% od przychodu po składkach, FP od podstawy co najmniej minimalnej, bez FP i FGŚP dla kobiet 55+ i mężczyzn 60+ (wiek z PESEL), studenci do 26 lat pominięci. Wynagrodzenie chorobowe tylko w zdrowotnej; zasiłki płacone przez płatnika wykazane w RSA w miesiącu wypłaty, płacone przez ZUS – same okresy.
                 </p>
               </div>
             )}

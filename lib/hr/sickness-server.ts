@@ -1,0 +1,72 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { benefitBase, birthFromPesel, employerDaysLimit, splitSickLeave, type SickCause, type SickPart } from './sickness'
+
+/**
+ * Dane do wyliczenia L4 pracownika: podstawa ze średniej z list płac z 12 miesięcy przed miesiącem choroby
+ * (albo z pensji w umowie), dni wynagrodzenia chorobowego wykorzystane w roku, czy płatnik wypłaca zasiłki.
+ */
+export interface SickCalc {
+  base: number
+  baseSource: string
+  limit: number
+  usedDays: number
+  paysBenefits: boolean
+  parts: SickPart[]
+}
+
+const monthsBack = (month: string, n: number) => {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 - n, 1))
+  return d.toISOString().slice(0, 10)
+}
+
+export async function computeSickLeave(
+  supabase: SupabaseClient,
+  opts: { companyId: string; employeeId: string; from: string; to: string; cause: SickCause; letter?: string | null; excludeId?: string | null; base?: number | null },
+): Promise<SickCalc | null> {
+  const { data: emp } = await supabase.from('employees').select('id, pesel, birth_date').eq('id', opts.employeeId).eq('company_id', opts.companyId).maybeSingle()
+  if (!emp) return null
+  const month = opts.from.slice(0, 7)
+  const year = opts.from.slice(0, 4)
+
+  const [lists, used, settings, contract] = await Promise.all([
+    supabase.from('payroll_lists').select('id, pay_period_start').eq('company_id', opts.companyId).neq('status', 'draft').gte('pay_period_start', monthsBack(month, 12)).lt('pay_period_start', `${month}-01`),
+    supabase.from('absences').select('id, days_count, start_date').eq('company_id', opts.companyId).eq('employee_id', opts.employeeId).eq('rsa_code', '331').gte('start_date', `${year}-01-01`).lt('start_date', opts.from),
+    supabase.from('zus_client_settings').select('pays_benefits').eq('company_id', opts.companyId).maybeSingle(),
+    supabase.from('employment_contracts').select('salary_gross, is_active, start_date').eq('employee_id', opts.employeeId).order('start_date', { ascending: false }).limit(1).maybeSingle(),
+  ])
+
+  let base = 0
+  let baseSource = ''
+  if (opts.base && opts.base > 0) {
+    base = Math.round(opts.base * 100) / 100
+    baseSource = 'wpisana ręcznie'
+  } else {
+    const periodBy = new Map((lists.data ?? []).map(l => [String(l.id), String(l.pay_period_start).slice(0, 7)]))
+    if (periodBy.size) {
+      const { data: entries } = await supabase
+        .from('payroll_entries')
+        .select('payroll_list_id, gross_salary, bonuses, other_earnings')
+        .eq('employee_id', opts.employeeId)
+        .in('payroll_list_id', [...periodBy.keys()])
+      const byMonth = new Map<string, number>()
+      for (const e of entries ?? []) {
+        const mo = periodBy.get(String(e.payroll_list_id))
+        if (!mo) continue
+        byMonth.set(mo, (byMonth.get(mo) ?? 0) + Number(e.gross_salary ?? 0) + Number(e.bonuses ?? 0) + Number(e.other_earnings ?? 0))
+      }
+      base = benefitBase([...byMonth.values()])
+      if (base > 0) baseSource = `średnia z list płac (${byMonth.size} mies.) minus składki pracownika 13,71%`
+    }
+    if (!base && Number(contract.data?.salary_gross) > 0) {
+      base = benefitBase([Number(contract.data!.salary_gross)])
+      baseSource = 'pensja z umowy minus składki pracownika 13,71%'
+    }
+  }
+
+  const usedDays = (used.data ?? []).filter(a => a.id !== opts.excludeId).reduce((a, r) => a + Number(r.days_count ?? 0), 0)
+  const limit = employerDaysLimit(emp.birth_date ?? birthFromPesel(emp.pesel), Number(year))
+  const paysBenefits = !!settings.data?.pays_benefits
+  const parts = splitSickLeave({ from: opts.from, to: opts.to, cause: opts.cause, base, usedDays, limit, paysBenefits, letter: opts.letter })
+  return { base, baseSource, limit, usedDays, paysBenefits, parts }
+}

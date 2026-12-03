@@ -11,11 +11,15 @@ import { zusDueDay } from '@/lib/zus/status'
 import { dueDateFor } from '@/lib/office/core'
 import { saveObligations } from '@/lib/tax/save'
 import { collectRcaPersons } from '@/lib/zus/employer-data'
+import { collectSickness } from '@/lib/zus/sickness-data'
 import {
   buildDraEmployer,
   buildDraSelf,
   buildKedu,
   buildRca,
+  buildRsa,
+  validateRsa,
+  type RsaEntry,
   employerTotals,
   fpExemptByAge,
   validateEmployerInput,
@@ -72,7 +76,7 @@ async function prepare(companyId: string, month: string, reqCode: string | null)
   ])
   if (company.error || !company.data) return null
   const c = company.data
-  const saved = (zusSet.data ?? null) as { owner_pesel?: string | null; title_code?: string | null; accident_rate?: number | null } | null
+  const saved = (zusSet.data ?? null) as { owner_pesel?: string | null; title_code?: string | null; accident_rate?: number | null; pays_benefits?: boolean | null } | null
   const isJdg = !c.legal_form || c.legal_form === 'jdg'
   const hasStaff = (employees.count ?? 0) > 0 || (workers.count ?? 0) > 0
   const p = pitParams(y)
@@ -128,7 +132,11 @@ async function prepare(companyId: string, month: string, reqCode: string | null)
   }
 
   // pracownicy i zleceniobiorcy z list płac i rachunków
-  const staff = hasStaff ? await collectRcaPersons(supabase, companyId, month, { accidentRatePct, minWage: p.minWage }) : { persons: [], warnings: [] }
+  // zwolnienia lekarskie i przerwy z Kadry → Nieobecności (raport RSA, zdrowotna od wynagrodzenia chorobowego, DRA blok V)
+  const sickness = (employees.count ?? 0) > 0 ? await collectSickness(supabase, companyId, month) : { entries: [] as RsaEntry[], sickPay: [], benefits: { sickness: 0, accident: 0 } }
+  const staff = hasStaff
+    ? await collectRcaPersons(supabase, companyId, month, { accidentRatePct, minWage: p.minWage, sickPay: sickness.sickPay })
+    : { persons: [], warnings: [] }
   const mode: 'self' | 'employer' = isJdg && !staff.persons.length ? 'self' : 'employer'
 
   let self: DraSelfInput | null = null
@@ -137,6 +145,7 @@ async function prepare(companyId: string, month: string, reqCode: string | null)
     if (owner) {
       if (!owner.pesel) warnings.push('Brak PESEL właściciela – ePłatnik może poprosić o uzupełnienie danych płatnika.')
       if (hasStaff) warnings.push('W tym miesiącu nie ma wypłat z list płac ani rachunków do umów zlecenia – plik zawiera tylko DRA właściciela.')
+      if (sickness.entries.length) warnings.push('Są zwolnienia lub przerwy pracowników w tym miesiącu, ale bez wypłat – raport RSA dodaj w ePłatniku.')
       self = {
         month,
         dueDay,
@@ -162,11 +171,15 @@ async function prepare(companyId: string, month: string, reqCode: string | null)
       persons.unshift(ownerRcaPerson(owner))
     }
     warnings.push(...staff.warnings)
+    if (sickness.sickPay.length)
+      warnings.push('Wynagrodzenie chorobowe z Kadry → Nieobecności jest w podstawie zdrowotnej. Na liście płac w kwocie brutto ma być tylko wynagrodzenie za pracę, inaczej składki policzą się dwa razy.')
+    if (!saved?.pays_benefits && sickness.entries.some(e => e.code === '313' || e.code === '314'))
+      warnings.push('Zasiłki tego klienta wypłaca ZUS – w RSA są tylko okresy, bez kwot.')
     warnings.push(
-      'Plik nie obejmuje zasiłków i wynagrodzenia chorobowego (raport RSA), wpłat dodatkowych do PPK ani ulg w FP i FGŚP (np. po zatrudnieniu bezrobotnego 50+, po urlopie macierzyńskim) – dopisz je w ePłatniku. Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu – gdy zleceniobiorca ma inny tytuł (etat, własna firma, student), popraw jego raport w ePłatniku.',
+      'Plik nie obejmuje zasiłków macierzyńskich i opiekuńczych, wpłat dodatkowych do PPK ani ulg w FP i FGŚP (np. po zatrudnieniu bezrobotnego 50+, po urlopie macierzyńskim) – dopisz je w ePłatniku. Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu – gdy zleceniobiorca ma inny tytuł (etat, własna firma, student), popraw jego raport w ePłatniku.',
     )
-    employer = { month, dueDay, payer, accidentRatePct, persons, filledOn }
-    blockers.push(...validateEmployerInput(employer))
+    employer = { month, dueDay, payer, accidentRatePct, persons, filledOn, benefits: saved?.pays_benefits ? sickness.benefits : undefined, rsa: sickness.entries }
+    blockers.push(...validateEmployerInput(employer), ...validateRsa(sickness.entries))
   }
 
   return { c, self, employer, blockers, warnings, saved, owner, dueDay, accidentRatePct, isJdg, mode }
@@ -188,7 +201,13 @@ export async function GET(request: NextRequest) {
 
   if (sp.get('download') === '1') {
     if (blockers.length || (!self && !employer)) return NextResponse.json({ error: blockers.join(' ') || 'Nie można utworzyć pliku' }, { status: 422 })
-    const xml = self ? buildKedu([buildDraSelf(self)]) : buildKedu([buildDraEmployer(employer!, 1), buildRca(employer!, 2)])
+    const xml = self
+      ? buildKedu([buildDraSelf(self)])
+      : buildKedu([
+          buildDraEmployer(employer!, 1),
+          buildRca(employer!, 2),
+          ...(employer!.rsa?.length ? [buildRsa({ month, payer: employer!.payer, entries: employer!.rsa, filledOn: employer!.filledOn }, 3)] : []),
+        ])
     // data pobrania pliku (bez oznaczania DRA jako wysłanej)
     await supabase.from('zus_months').upsert({ company_id: companyId, month, kedu_generated_at: new Date().toISOString() }, { onConflict: 'company_id,month' })
     return new NextResponse(xml, {
@@ -224,6 +243,8 @@ export async function GET(request: NextRequest) {
               funds: Math.round((x.fp + x.fgsp) * 100) / 100,
               computed: personNotes(x, month),
             })),
+            rsa: (employer.rsa ?? []).map(e => ({ name: `${e.lastName} ${e.firstName}`.trim(), code: e.code, from: e.from, to: e.to, days: e.days ?? null, amount: e.amount ?? null })),
+            pays_benefits: !!saved?.pays_benefits,
           }
         : null,
       blockers,
@@ -243,6 +264,7 @@ function personNotes(x: RcaPerson, month: string): string[] {
   if (x.fgsp === 0 && x.pensionBase > 0 && fpExemptByAge(x.pesel, month)) n.push('bez FP i FGŚP – wiek z PESEL')
   else if (x.fp === 0 && x.pensionBase > 0) n.push('bez FP – podstawa poniżej minimalnej')
   if (x.ppkPayer) n.push('PPK pracodawcy 1,5%')
+  if (x.sickPay) n.push(`wynagrodzenie chorobowe ${x.sickPay.toFixed(2).replace('.', ',')} zł tylko w zdrowotnej`)
   if (x.workTime && x.workTime.num !== x.workTime.den) n.push(`wymiar etatu ${x.workTime.num}/${x.workTime.den} z umowy`)
   return n
 }
@@ -294,6 +316,14 @@ export async function POST(request: NextRequest) {
     })
     if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
     return NextResponse.json({ ok: true, amount, sent: body.send === true })
+  }
+  if (body.action === 'pays_benefits') {
+    const sb = createServiceRoleClient()
+    const { error } = await sb
+      .from('zus_client_settings')
+      .upsert({ company_id: companyId, pays_benefits: body.value === true, updated_by: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'company_id' })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
   }
   const pesel = String(body.owner_pesel ?? '').replace(/\D/g, '')
   if (pesel && !(pesel.length === 11 && peselChecksumOk(pesel))) return NextResponse.json({ error: 'Błędny PESEL' }, { status: 400 })

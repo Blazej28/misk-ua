@@ -1812,7 +1812,7 @@ export interface Absence {
   start_date: string // Date
   end_date: string // Date
   days_count: number
-  absence_type: 'vacation' | 'sick_leave' | 'unpaid' | 'parental' | 'sabbatical' | 'other'
+  absence_type: 'vacation' | 'sick_leave' | 'unpaid' | 'unexcused' | 'parental' | 'sabbatical' | 'other'
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   reason?: string
   notes?: string

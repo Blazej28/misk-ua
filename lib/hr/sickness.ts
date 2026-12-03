@@ -1,0 +1,147 @@
+/**
+ * Zwolnienia lekarskie (L4): podział na wynagrodzenie chorobowe płatnika (art. 92 KP, kod RSA 331)
+ * i zasiłek chorobowy (313) albo wypadkowy (314), stawka i kwota od podstawy wymiaru.
+ *
+ * Uproszczenia (zaznaczane w aplikacji): podstawa to średnie wynagrodzenie z 12 miesięcy przed miesiącem choroby
+ * pomniejszone o składki pracownika 13,71%; nie liczymy okresu wyczekiwania ani uzupełnienia podstawy.
+ */
+
+export type SickCause = 'standard' | 'hospital' | 'pregnancy' | 'commute_accident' | 'work_accident' | 'donor'
+
+export const SICK_CAUSES: { value: SickCause; label: string; rate: number }[] = [
+  { value: 'standard', label: 'Choroba (80%)', rate: 80 },
+  { value: 'hospital', label: 'Pobyt w szpitalu (70%)', rate: 70 },
+  { value: 'pregnancy', label: 'Choroba w czasie ciąży – kod B (100%)', rate: 100 },
+  { value: 'commute_accident', label: 'Wypadek w drodze do lub z pracy (100%)', rate: 100 },
+  { value: 'work_accident', label: 'Wypadek przy pracy lub choroba zawodowa – zasiłek od 1. dnia (100%)', rate: 100 },
+  { value: 'donor', label: 'Badania dawcy lub pobranie narządów (100%)', rate: 100 },
+]
+
+/** Kody świadczeń i przerw w raporcie ZUS RSA obsługiwane w aplikacji. */
+export const RSA_CODES: Record<string, string> = {
+  '331': 'wynagrodzenie chorobowe (płaci pracodawca)',
+  '313': 'zasiłek chorobowy',
+  '314': 'zasiłek chorobowy z ubezpieczenia wypadkowego',
+  '111': 'urlop bezpłatny',
+  '151': 'nieobecność nieusprawiedliwiona',
+}
+
+/** Kody literowe z zaświadczenia lekarskiego. */
+export const ZLA_LETTERS: Record<string, string> = {
+  A: 'ta sama choroba po przerwie do 60 dni',
+  B: 'niezdolność w czasie ciąży',
+  C: 'nadużycie alkoholu – za pierwsze 5 dni nie przysługuje wynagrodzenie ani zasiłek',
+  D: 'gruźlica',
+  E: 'choroba zakaźna',
+}
+
+/** składki społeczne pracownika odliczane od podstawy: 9,76 + 1,5 + 2,45 */
+export const EMPLOYEE_SOCIAL_RATE = 0.1371
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+const DAY = 86400000
+const toDate = (s: string) => new Date(`${s}T00:00:00Z`)
+const fmt = (d: Date) => d.toISOString().slice(0, 10)
+export const addDays = (s: string, n: number) => fmt(new Date(toDate(s).getTime() + n * DAY))
+export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY) + 1
+
+/** Data urodzenia z PESEL (RRRR-MM-DD) albo null. */
+export function birthFromPesel(pesel: string | null | undefined): string | null {
+  const p = (pesel ?? '').replace(/\D/g, '')
+  if (p.length !== 11) return null
+  let mm = Number(p.slice(2, 4))
+  let century = 1900
+  if (mm > 80) (century = 1800), (mm -= 80)
+  else if (mm > 60) (century = 2200), (mm -= 60)
+  else if (mm > 40) (century = 2100), (mm -= 40)
+  else if (mm > 20) (century = 2000), (mm -= 20)
+  return `${century + Number(p.slice(0, 2))}-${String(mm).padStart(2, '0')}-${p.slice(4, 6)}`
+}
+
+/**
+ * Limit dni wynagrodzenia chorobowego w roku: 33 dni, a 14 dni od roku następującego po roku,
+ * w którym pracownik skończył 50 lat.
+ */
+export function employerDaysLimit(birthDate: string | null, year: number): number {
+  if (!birthDate) return 33
+  return year > Number(birthDate.slice(0, 4)) + 50 ? 14 : 33
+}
+
+export interface SickPart {
+  code: '331' | '313' | '314'
+  from: string
+  to: string
+  days: number
+  rate: number
+  amount: number
+  paidBy: 'payer' | 'zus'
+}
+
+/** Średnia podstawa miesięczna po odliczeniu składek pracownika. */
+export function benefitBase(monthlyGross: number[]): number {
+  const g = monthlyGross.filter(n => n > 0)
+  if (!g.length) return 0
+  const avg = g.reduce((a, n) => a + n, 0) / g.length
+  return r2(avg * (1 - EMPLOYEE_SOCIAL_RATE))
+}
+
+/** Stawka dzienna: 1/30 podstawy. */
+export const dailyRate = (base: number) => r2(base / 30)
+
+/**
+ * Dzieli zwolnienie na część płatnika (331) i zasiłek (313 albo 314 przy wypadku przy pracy).
+ * usedDays – dni wynagrodzenia chorobowego wykorzystane już w tym roku; paysBenefits – płatnik sam wypłaca zasiłki.
+ */
+export function splitSickLeave(opts: {
+  from: string
+  to: string
+  cause: SickCause
+  base: number
+  usedDays: number
+  limit: number
+  paysBenefits: boolean
+  letter?: string | null
+}): SickPart[] {
+  const rate = (SICK_CAUSES.find(c => c.value === opts.cause) ?? SICK_CAUSES[0]).rate
+  const total = daysBetween(opts.from, opts.to)
+  if (total <= 0) return []
+  const daily = dailyRate(opts.base)
+  const benefitPaidBy = opts.paysBenefits ? 'payer' : 'zus'
+  const amount = (days: number) => r2(daily * days * (rate / 100))
+  if (opts.cause === 'work_accident')
+    return [{ code: '314', from: opts.from, to: opts.to, days: total, rate, amount: amount(total), paidBy: benefitPaidBy }]
+  // zwolnienie przekraczające rok kalendarzowy: limit liczony w roku początku (uproszczenie)
+  const left = Math.max(0, opts.limit - opts.usedDays)
+  const employerDays = Math.min(left, total)
+  const parts: SickPart[] = []
+  if (employerDays > 0) {
+    const end = addDays(opts.from, employerDays - 1)
+    parts.push({ code: '331', from: opts.from, to: end, days: employerDays, rate, amount: amount(employerDays), paidBy: 'payer' })
+  }
+  if (total > employerDays) {
+    const start = addDays(opts.from, employerDays)
+    const days = total - employerDays
+    parts.push({ code: '313', from: start, to: opts.to, days, rate, amount: amount(days), paidBy: benefitPaidBy })
+  }
+  // kod C: za pierwsze 5 dni nic nie przysługuje
+  if (opts.letter === 'C' && parts.length) {
+    let skip = Math.min(5, total)
+    for (const p of parts) {
+      const cut = Math.min(skip, p.days)
+      p.amount = r2(Math.max(0, p.amount - daily * cut * (rate / 100)))
+      skip -= cut
+      if (!skip) break
+    }
+  }
+  return parts
+}
+
+/** Przycina okres do miesiąca (RSA nie wykazuje dni spoza miesiąca raportu przy zasiłkach płaconych przez ZUS). */
+export function clipToMonth(from: string, to: string, month: string): { from: string; to: string } | null {
+  const [y, m] = month.split('-').map(Number)
+  const start = `${month}-01`
+  const end = fmt(new Date(Date.UTC(y, m, 0)))
+  const f = from > start ? from : start
+  const t = to < end ? to : end
+  return f <= t ? { from: f, to: t } : null
+}

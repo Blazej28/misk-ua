@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeRow } from '@/lib/hr/attendance/compute'
 import { monthRowSchema } from '@/lib/hr/attendance/rows'
 import type { Worker } from '@/lib/hr/attendance/types'
+import type { SickPayRow } from './sickness-data'
 import { CIVIL_TITLE, EMPLOYEE_TITLE, fpExemptByAge, personKey, workerContributions, type RcaPerson } from './kedu'
 
 /**
@@ -42,7 +43,7 @@ export async function collectRcaPersons(
   supabase: SupabaseClient,
   companyId: string,
   month: string,
-  opts: { accidentRatePct: number; minWage: number },
+  opts: { accidentRatePct: number; minWage: number; sickPay?: SickPayRow[] },
 ): Promise<{ persons: RcaPerson[]; warnings: string[] }> {
   const { from, to } = monthRange(month)
   const warnings: string[] = []
@@ -177,6 +178,37 @@ export async function collectRcaPersons(
       ppkPayer: r2(g.reduce((a, x) => a + x.ppkPayer, 0)) || undefined,
       source: [...new Set(g.map(x => x.source))].join(', '),
     })
+  }
+  // 4) wynagrodzenie chorobowe wypłacone w miesiącu: bez składek społecznych, ale w podstawie zdrowotnej
+  for (const sp of opts.sickPay ?? []) {
+    if (!(sp.amount > 0)) continue
+    const key = sp.pesel ? personKey({ pesel: sp.pesel, titleCode: EMPLOYEE_TITLE }) : ''
+    const p = persons.find(x => x.titleCode === EMPLOYEE_TITLE && (key ? personKey(x) === key : x.lastName === sp.lastName && x.firstName === sp.firstName))
+    if (p) {
+      p.healthBase = r2(p.healthBase + sp.amount)
+      p.health = r2(p.healthBase * 0.09)
+      p.sickPay = r2((p.sickPay ?? 0) + sp.amount)
+      p.source = `${p.source}, wynagrodzenie chorobowe`
+    } else {
+      persons.push({
+        lastName: sp.lastName,
+        firstName: sp.firstName,
+        pesel: sp.pesel,
+        titleCode: EMPLOYEE_TITLE,
+        workTime: { num: 1, den: 1 },
+        pensionBase: 0,
+        sicknessBase: 0,
+        accidentBase: 0,
+        ub: { emerytalna: 0, rentowa: 0, chorobowa: 0, wypadkowa: 0 },
+        pl: { emerytalna: 0, rentowa: 0, wypadkowa: 0 },
+        healthBase: r2(sp.amount),
+        health: r2(sp.amount * 0.09),
+        fp: 0,
+        fgsp: 0,
+        sickPay: r2(sp.amount),
+        source: 'wynagrodzenie chorobowe (Nieobecności)',
+      })
+    }
   }
   persons.sort((a, b) => a.lastName.localeCompare(b.lastName, 'pl') || a.firstName.localeCompare(b.firstName, 'pl'))
   return { persons, warnings }

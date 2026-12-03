@@ -1,65 +1,122 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Calendar, FileUp, Loader2, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import { Absence } from '@/lib/types'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, Calendar } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import Link from 'next/link'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { InfoTip } from '@/components/personal/info-tip'
+import { fmtAmount } from '@/lib/personal/format'
+import { RSA_CODES, SICK_CAUSES, ZLA_LETTERS, type SickPart } from '@/lib/hr/sickness'
+
+interface AbsenceRow {
+  id: string
+  employee_id: string
+  start_date: string
+  end_date: string
+  days_count: number
+  absence_type: string
+  status: string
+  zla_number: string | null
+  zla_letter: string | null
+  rsa_code: string | null
+  pay_rate: number | null
+  amount: number | null
+  paid_by: string | null
+  paid_on: string | null
+  employee?: { first_name: string | null; last_name: string | null } | null
+}
+
+interface Employee {
+  id: string
+  first_name: string
+  last_name: string
+}
+
+interface Calc {
+  base: number
+  baseSource: string
+  limit: number
+  usedDays: number
+  paysBenefits: boolean
+  parts: SickPart[]
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  vacation: 'Urlop wypoczynkowy',
+  sick_leave: 'Zwolnienie lekarskie (L4)',
+  unpaid: 'Urlop bezpłatny',
+  unexcused: 'Nieobecność nieusprawiedliwiona',
+  parental: 'Urlop rodzicielski',
+  sabbatical: 'Sabatyka',
+  other: 'Inne',
+}
+
+const fmtDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '')
+
+/** domyślna data wypłaty: 10. dzień miesiąca po końcu okresu */
+const nextPayday = (to: string) => {
+  const [y, m] = to.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01-10` : `${y}-${String(m + 1).padStart(2, '0')}-10`
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body?.error || 'Coś poszło nie tak')
+  return body as T
+}
 
 export default function AbsencesPage() {
   const { activeCompany } = useApp()
-  const [absences, setAbsences] = useState<Absence[]>([])
+  const [absences, setAbsences] = useState<AbsenceRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [open, setOpen] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!activeCompany) return
-
-    const fetchAbsences = async () => {
-      try {
-        const res = await fetch(`/api/hr/absences?companyId=${activeCompany.id}`)
-        if (res.ok) setAbsences(await res.json())
-      } catch (error) {
-        console.error('[v0] Error:', error)
-      } finally {
-        setLoading(false)
-      }
+    try {
+      setAbsences(await call<AbsenceRow[]>(`/api/hr/absences?companyId=${activeCompany.id}`))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
     }
-
-    fetchAbsences()
   }, [activeCompany])
 
-  const absenceTypeLabels: Record<string, string> = {
-    vacation: 'Urlop',
-    sick_leave: 'Urlop chorobowy',
-    unpaid: 'Urlop bezpłatny',
-    parental: 'Urlop rodzicielski',
-    sabbatical: 'Sabatyka',
-    other: 'Inne',
-  }
+  useEffect(() => {
+    load()
+  }, [load])
 
-  const statusBadgeColor: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800',
-    approved: 'bg-green-100 text-green-800',
-    rejected: 'bg-red-100 text-red-800',
-    cancelled: 'bg-gray-100 text-gray-800',
+  const remove = async (id: string) => {
+    if (!activeCompany) return
+    try {
+      await call(`/api/hr/absences?id=${id}&companyId=${activeCompany.id}`, { method: 'DELETE' })
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Nieobecności <InfoTip icon="help" label="Co tu widać?">Urlopy, choroby, urlopy macierzyńskie</InfoTip></h1>
-        </div>
-        <Link href="/hr/absences/new">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Nowa nieobecność
-          </Button>
-        </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">
+          Nieobecności{' '}
+          <InfoTip icon="help" label="Co tu widać?">
+            Urlopy, zwolnienia lekarskie (L4) i przerwy. Zwolnienia i urlopy bezpłatne trafiają do raportu ZUS RSA w pliku KEDU, a wynagrodzenie chorobowe do składki zdrowotnej.
+          </InfoTip>
+        </h1>
+        <Button onClick={() => setOpen(true)} disabled={!activeCompany}>
+          <Plus className="mr-2 h-4 w-4" />
+          Nowa nieobecność
+        </Button>
       </div>
 
       <Card>
@@ -70,29 +127,303 @@ export default function AbsencesPage() {
             <div className="text-center text-muted-foreground">Brak nieobecności</div>
           ) : (
             <div className="space-y-3">
-              {absences.map(absence => (
-                <div key={absence.id} className="p-4 border rounded-lg flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Calendar className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="font-medium">{absenceTypeLabels[absence.absence_type]}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {new Date(absence.start_date).toLocaleDateString('pl-PL')} - {new Date(absence.end_date).toLocaleDateString('pl-PL')} ({absence.days_count} dni)
+              {absences.map(a => (
+                <div key={a.id} className="flex items-center justify-between gap-3 rounded-lg border p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Calendar className="h-5 w-5 shrink-0 text-blue-600" />
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        {`${a.employee?.last_name ?? ''} ${a.employee?.first_name ?? ''}`.trim()} · {TYPE_LABEL[a.absence_type] ?? a.absence_type}
                       </p>
+                      <p className="text-sm text-muted-foreground">
+                        {fmtDate(a.start_date)} – {fmtDate(a.end_date)} ({a.days_count} dni)
+                        {a.zla_number ? ` · e-ZLA ${a.zla_number}` : ''}
+                        {a.zla_letter ? ` · kod ${a.zla_letter}` : ''}
+                      </p>
+                      {a.rsa_code && (
+                        <p className="text-xs text-muted-foreground">
+                          RSA {a.rsa_code} – {RSA_CODES[a.rsa_code] ?? 'kod świadczenia'}
+                          {a.pay_rate ? ` · ${a.pay_rate}%` : ''}
+                          {a.amount ? ` · ${fmtAmount(Number(a.amount))} zł` : ''}
+                          {a.paid_by === 'payer' && a.paid_on ? ` · wypłata ${fmtDate(a.paid_on)}` : a.paid_by === 'zus' ? ' · wypłaca ZUS' : ''}
+                        </p>
+                      )}
                     </div>
                   </div>
-                  <Badge className={statusBadgeColor[absence.status]}>
-                    {absence.status === 'pending' && 'Oczekuje'}
-                    {absence.status === 'approved' && 'Zatwierdzona'}
-                    {absence.status === 'rejected' && 'Odrzucona'}
-                    {absence.status === 'cancelled' && 'Anulowana'}
-                  </Badge>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge variant="secondary">{a.status === 'approved' ? 'Zatwierdzona' : a.status === 'pending' ? 'Oczekuje' : a.status}</Badge>
+                    <Button size="icon" variant="ghost" aria-label="Usuń" onClick={() => remove(a.id)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </CardContent>
       </Card>
+      {open && activeCompany && <AbsenceDialog companyId={activeCompany.id} onClose={() => setOpen(false)} onSaved={load} />}
     </div>
+  )
+}
+
+function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [employees, setEmployees] = useState<Employee[]>([])
+  const [employeeId, setEmployeeId] = useState('')
+  const [type, setType] = useState('sick_leave')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [zlaNumber, setZlaNumber] = useState('')
+  const [letter, setLetter] = useState('')
+  const [cause, setCause] = useState('standard')
+  const [baseOverride, setBaseOverride] = useState('')
+  const [calc, setCalc] = useState<Calc | null>(null)
+  const [parts, setParts] = useState<(SickPart & { paidOn: string })[]>([])
+  const [busy, setBusy] = useState<'read' | 'calc' | 'save' | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const sick = type === 'sick_leave'
+
+  useEffect(() => {
+    call<Employee[]>(`/api/hr/employees?companyId=${companyId}`)
+      .then(setEmployees)
+      .catch(e => toast.error((e as Error).message))
+  }, [companyId])
+
+  const recalc = useCallback(async () => {
+    if (!sick || !employeeId || !from || !to || to < from) return setCalc(null)
+    setBusy('calc')
+    try {
+      const q = new URLSearchParams({ companyId, employeeId, from, to, cause, letter, base: baseOverride.replace(',', '.') })
+      const r = await call<Calc>(`/api/hr/absences/sick-calc?${q}`)
+      setCalc(r)
+      setParts(r.parts.map(p => ({ ...p, paidOn: nextPayday(p.to) })))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }, [sick, employeeId, from, to, cause, letter, baseOverride, companyId])
+
+  useEffect(() => {
+    recalc()
+  }, [recalc])
+
+  const readZla = async (file: File) => {
+    setBusy('read')
+    try {
+      const fd = new FormData()
+      fd.append('company_id', companyId)
+      fd.append('file', file)
+      const r = await call<{ employee_id: string | null; name: string | null; number: string | null; from: string | null; to: string | null; letter: string | null; hospital_from: string | null }>(
+        '/api/hr/absences/read-zla',
+        { method: 'POST', body: fd },
+      )
+      setType('sick_leave')
+      if (r.employee_id) setEmployeeId(r.employee_id)
+      if (r.from) setFrom(r.from)
+      if (r.to) setTo(r.to)
+      if (r.number) setZlaNumber(r.number)
+      if (r.letter) setLetter(r.letter)
+      if (r.letter === 'B') setCause('pregnancy')
+      else if (r.hospital_from) setCause('hospital')
+      toast.success(r.employee_id ? 'Odczytano zwolnienie – sprawdź dane' : `Odczytano zwolnienie, ale nie znaleziono pracownika${r.name ? ` „${r.name}”` : ''} – wybierz go z listy`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const save = async () => {
+    setBusy('save')
+    try {
+      await call('/api/hr/absences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: companyId,
+          employee_id: employeeId,
+          absence_type: type,
+          start_date: from,
+          end_date: to,
+          zla_number: sick ? zlaNumber : null,
+          zla_letter: sick ? letter || null : null,
+          sick_cause: sick ? cause : null,
+          benefit_base: sick ? calc?.base ?? null : null,
+          parts: sick ? parts : undefined,
+        }),
+      })
+      toast.success('Zapisano nieobecność')
+      await onSaved()
+      onClose()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const setPart = (n: number, patch: Partial<SickPart & { paidOn: string }>) => setParts(ps => ps.map((p, i) => (i === n ? { ...p, ...patch } : p)))
+
+  return (
+    <Dialog open onOpenChange={v => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Nowa nieobecność</DialogTitle>
+          <DialogDescription>Przy zwolnieniu lekarskim aplikacja dzieli okres na wynagrodzenie chorobowe i zasiłek i liczy kwoty – sprawdź je przed zapisem.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            className="hidden"
+            onChange={e => {
+              const f = e.target.files?.[0]
+              if (f) readZla(f)
+              e.target.value = ''
+            }}
+          />
+          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+            {busy === 'read' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} Wczytaj zdjęcie e-ZLA
+          </Button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label>Pracownik</Label>
+              <Select value={employeeId || undefined} onValueChange={setEmployeeId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Wybierz" />
+                </SelectTrigger>
+                <SelectContent>
+                  {employees.map(e => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.last_name} {e.first_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Rodzaj</Label>
+              <Select value={type} onValueChange={setType}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(TYPE_LABEL).map(([v, l]) => (
+                    <SelectItem key={v} value={v}>
+                      {l}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="abs-from">Od</Label>
+              <Input id="abs-from" type="date" value={from} onChange={e => setFrom(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="abs-to">Do</Label>
+              <Input id="abs-to" type="date" value={to} onChange={e => setTo(e.target.value)} />
+            </div>
+          </div>
+
+          {sick && (
+            <div className="space-y-3 rounded border p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="abs-zla">Seria i numer e-ZLA</Label>
+                  <Input id="abs-zla" value={zlaNumber} onChange={e => setZlaNumber(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label>Kod literowy</Label>
+                  <Select value={letter || 'none'} onValueChange={v => setLetter(v === 'none' ? '' : v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">brak</SelectItem>
+                      {Object.entries(ZLA_LETTERS).map(([k, l]) => (
+                        <SelectItem key={k} value={k}>
+                          {k} – {l}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label>Przyczyna</Label>
+                  <Select value={cause} onValueChange={setCause}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SICK_CAUSES.map(c => (
+                        <SelectItem key={c.value} value={c.value}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {busy === 'calc' && <p className="text-xs text-muted-foreground">Liczę…</p>}
+              {calc && (
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="abs-base">Podstawa wymiaru (miesięcznie, po składkach), zł</Label>
+                    <Input
+                      id="abs-base"
+                      inputMode="decimal"
+                      placeholder={String(calc.base).replace('.', ',')}
+                      value={baseOverride}
+                      onChange={e => setBaseOverride(e.target.value)}
+                    />
+                    <p className="text-[11px] italic text-muted-foreground/80">
+                      wyliczone: {calc.base ? `${fmtAmount(calc.base)} zł – ${calc.baseSource}` : 'brak list płac i pensji w umowie – wpisz podstawę'}; wynagrodzenie chorobowe w tym roku: wykorzystane{' '}
+                      {calc.usedDays} z {calc.limit} dni
+                    </p>
+                  </div>
+                  {parts.map((p, n) => (
+                    <div key={`${p.code}-${p.from}`} className="grid gap-2 rounded border p-2 sm:grid-cols-3">
+                      <p className="sm:col-span-3">
+                        <span className="font-medium">
+                          {p.code} – {RSA_CODES[p.code]}
+                        </span>{' '}
+                        <span className="text-muted-foreground">
+                          {fmtDate(p.from)}–{fmtDate(p.to)} · {p.days} dni · {p.rate}% · {p.paidBy === 'payer' ? 'wypłaca pracodawca' : 'wypłaca ZUS'}
+                        </span>
+                      </p>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Kwota, zł</Label>
+                        <Input inputMode="decimal" value={String(p.amount).replace('.', ',')} onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })} />
+                      </div>
+                      {p.paidBy === 'payer' && (
+                        <div className="space-y-1">
+                          <Label className="text-xs">Data wypłaty</Label>
+                          <Input type="date" value={p.paidOn} onChange={e => setPart(n, { paidOn: e.target.value })} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  <p className="text-[11px] italic text-muted-foreground/80">
+                    Wyliczone przez aplikację: 1/30 podstawy za dzień razy procent, limit 33 dni wynagrodzenia chorobowego w roku (14 dni po roku, w którym pracownik skończył 50 lat), dalej zasiłek. Bez okresu wyczekiwania i
+                    uzupełniania podstawy. W raporcie RSA świadczenie wypłacone przez pracodawcę jest w miesiącu wypłaty, zasiłek płacony przez ZUS w miesiącu choroby.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button onClick={save} disabled={!!busy || !employeeId || !from || !to || (sick && !parts.length)}>
+            {busy === 'save' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

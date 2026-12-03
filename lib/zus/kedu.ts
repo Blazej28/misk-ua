@@ -291,6 +291,8 @@ export interface RcaPerson {
   fgsp: number
   /** wpłata PPK finansowana przez płatnika (RCA III.B 28, tylko informacyjnie – nie wchodzi do składek) */
   ppkPayer?: number
+  /** wynagrodzenie chorobowe w podstawie zdrowotnej (tylko do podglądu) */
+  sickPay?: number
   /** do podglądu: „umowa o pracę”, „umowa zlecenie”, „właściciel” */
   source?: string
 }
@@ -303,6 +305,10 @@ export interface DraEmployerInput {
   accidentRatePct: number
   persons: RcaPerson[]
   filledOn: string
+  /** zasiłki wypłacone przez płatnika w miesiącu (DRA blok V): chorobowe 313, wypadkowe 314 */
+  benefits?: { sickness: number; accident: number }
+  /** świadczenia i przerwy do raportu RSA */
+  rsa?: RsaEntry[]
 }
 
 /** Czy osoba (wg PESEL) skończyła 55 lat (kobieta) albo 60 lat (mężczyzna) przed miesiącem rozliczenia – wtedy bez FP i FGŚP. */
@@ -386,6 +392,8 @@ export interface EmployerTotals {
   health: number
   fp: number
   fgsp: number
+  /** zasiłki do potrącenia (DRA V 05) */
+  deduct: number
   toPay: number
 }
 
@@ -397,7 +405,8 @@ export function employerTotals(i: DraEmployerInput): EmployerTotals {
   const fp = s(p => p.fp)
   const fgsp = s(p => p.fgsp)
   const social = r2(socialInsured + socialPayer)
-  return { persons: i.persons.length, social, socialInsured, socialPayer, health, fp, fgsp, toPay: r2(social + health + fp + fgsp) }
+  const deduct = r2((i.benefits?.sickness ?? 0) + (i.benefits?.accident ?? 0))
+  return { persons: i.persons.length, social, socialInsured, socialPayer, health, fp, fgsp, deduct, toPay: r2(Math.max(0, social + health + fp + fgsp - deduct)) }
 }
 
 export function validateEmployerInput(i: DraEmployerInput): string[] {
@@ -455,12 +464,14 @@ export function buildDraEmployer(i: DraEmployerInput, idDokumentu = 1): string {
   const VI = money('p2', t.health) + money('p5', t.health) + money('p7', t.health)
   const VII = money('p1', t.fp) + money('p2', t.fgsp) + money('p3', t.fp + t.fgsp)
   const IX = money('p2', t.toPay)
+  const V = t.deduct > 0 ? money('p1', i.benefits?.sickness ?? 0) + money('p3', i.benefits?.accident ?? 0) + money('p5', t.deduct) : ''
   return (
     `<ZUSDRA id_dokumentu="${idDokumentu}">` +
     block('I', I) +
     block('II', payerBlock(i.payer)) +
     block('III', III) +
     block('IV', IV) +
+    (V ? block('V', V) : '') +
     block('VI', VI) +
     block('VII', VII) +
     block('IX', IX) +
@@ -510,5 +521,53 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
     III +
     block('IV', el('p1', i.filledOn)) +
     '</ZUSRCA>'
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Raport ZUS RSA: świadczenia i przerwy (zwolnienia lekarskie, urlopy bezpłatne)
+
+export interface RsaEntry {
+  lastName: string
+  firstName: string
+  pesel: string
+  titleCode: string
+  /** kod świadczenia / przerwy, np. 331 */
+  code: string
+  from: string
+  to: string
+  /** liczba dni zasiłkowych – tylko świadczenia wypłacane przez płatnika */
+  days?: number
+  /** kwota – tylko świadczenia wypłacane przez płatnika */
+  amount?: number
+}
+
+export function validateRsa(entries: RsaEntry[]): string[] {
+  const noId = entries.filter(e => !/^\d{11}$/.test(digits(e.pesel)))
+  return noId.length ? [`Brak PESEL w raporcie RSA: ${[...new Set(noId.map(e => `${e.firstName} ${e.lastName}`.trim()))].join(', ')} – uzupełnij w Kadrach.`] : []
+}
+
+export function buildRsa(i: { month: string; number?: number; payer: Payer; entries: RsaEntry[]; filledOn: string }, idDokumentu = 3): string {
+  const [y, m] = i.month.split('-')
+  const III = i.entries
+    .map((e, n) => {
+      const A = el('p1', e.lastName.trim().slice(0, 31)) + el('p2', e.firstName.trim().slice(0, 22)) + el('p3', 'P') + el('p4', digits(e.pesel))
+      const B =
+        block('p1', el('p1', e.titleCode) + el('p2', '0') + el('p3', '0')) +
+        el('p2', e.code) +
+        el('p3', e.from) +
+        el('p4', e.to) +
+        (e.days ? el('p5', String(Math.min(999, e.days))) : '') +
+        (e.amount && e.amount > 0 ? el('p6', amt(Math.min(99999.99, e.amount))) : '')
+      return `<III id_bloku="${n + 1}">` + block('A', A) + block('B', B) + '</III>'
+    })
+    .join('')
+  return (
+    `<ZUSRSA id_dokumentu="${idDokumentu}">` +
+    block('I', block('p1', el('p1', String(Math.min(99, Math.max(1, i.number ?? 1))).padStart(2, '0')) + el('p2', `${y}-${m}`))) +
+    block('II', payerBlock(i.payer)) +
+    III +
+    block('XI', el('p1', i.filledOn)) +
+    '</ZUSRSA>'
   )
 }
