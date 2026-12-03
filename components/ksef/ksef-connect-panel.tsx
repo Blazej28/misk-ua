@@ -173,10 +173,10 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 p-3">
-        <div className="min-w-0">
-          <p className="font-medium truncate">{companyName}</p>
+        <div className="min-w-0 flex-1 basis-48">
+          <p className="font-medium break-words">{companyName}</p>
           <p className="text-sm text-muted-foreground font-mono">NIP {nip}</p>
         </div>
         <Badge variant="outline" className="border-green-600 text-green-700">Środowisko produkcyjne</Badge>
@@ -194,8 +194,8 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       <Tabs value={tab} onValueChange={v => { if (!busy) { setTab(v); setPhase('idle'); setMessage('') } }}>
         <TabsList className="grid w-full grid-cols-3 h-auto">
           <TabsTrigger value="signature" className="text-xs sm:text-sm whitespace-normal">Profil Zaufany / podpis</TabsTrigger>
-          <TabsTrigger value="token" className="text-xs sm:text-sm">Token KSeF</TabsTrigger>
-          <TabsTrigger value="certificate" className="text-xs sm:text-sm">Certyfikat KSeF</TabsTrigger>
+          <TabsTrigger value="token" className="text-xs sm:text-sm whitespace-normal">Token KSeF</TabsTrigger>
+          <TabsTrigger value="certificate" className="text-xs sm:text-sm whitespace-normal">Certyfikat KSeF</TabsTrigger>
         </TabsList>
 
         <TabsContent value="signature" className="space-y-3 pt-2">
@@ -343,7 +343,7 @@ export function KsefConnectDialog({
 }: KsefConnectPanelProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>{panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}</DialogTitle>
           <DialogDescription>
