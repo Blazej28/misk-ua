@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getSessionUser } from '@/lib/session'
+import { getRealSessionUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,8 @@ const WINDOW_MS = 10 * 60 * 1000
  * Zalogowana osoba zmienia własne hasło (np. tymczasowe nadane przez administratora).
  */
 export async function POST(request: NextRequest) {
-  const sessionUser = await getSessionUser()
+  // W „Widoku jako” superadmin zmienia swoje hasło, nie hasło oglądanej osoby
+  const sessionUser = await getRealSessionUser()
   if (!sessionUser) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
 
   let body: { currentPassword?: unknown; newPassword?: unknown }

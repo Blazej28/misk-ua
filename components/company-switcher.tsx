@@ -23,6 +23,8 @@ export function CompanySwitcher() {
   const { activeCompany, setActiveCompany, userCompanies, activeRole, viewMode } = useApp()
   const { currentUser: authUser } = useAuth()
   const isSuperAdmin = authUser?.role === 'super_admin'
+  // W „Widoku jako użytkownik” konto to oglądana osoba, ale przełączanie osób zostaje
+  const canViewAs = isSuperAdmin || !!authUser?.preview_by
   const [searchQuery, setSearchQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   
@@ -133,8 +135,8 @@ export function CompanySwitcher() {
           </DropdownMenuItem>
         )}
 
-        {/* Superadmin: osoby tej firmy z ich uprawnieniami i podgląd programu „jako” wybrana osoba */}
-        {isSuperAdmin && activeCompany && (
+        {/* Superadmin: osoby tej firmy z ich uprawnieniami i cały program „jako” wybrana osoba */}
+        {canViewAs && (
           <DropdownMenuItem
             className="cursor-pointer"
             onClick={() => {
@@ -143,7 +145,7 @@ export function CompanySwitcher() {
             }}
           >
             <Eye className="mr-2 h-4 w-4" />
-            Podgląd jako użytkownik…
+            Widok jako użytkownik…
           </DropdownMenuItem>
         )}
 

@@ -57,6 +57,8 @@ export interface User {
   has_personal?: boolean
   /** Protokolant: sporządza protokoły odbioru robót dla innej firmy (panel /protokolant) */
   protocol_writer?: boolean
+  /** Superadmin w „Widoku jako użytkownik”: kto naprawdę jest zalogowany (konto powyżej to oglądana osoba). */
+  preview_by?: { id: string; name: string; email: string } | null
   /** Konto demo („Wypróbuj demo”): nic nie wychodzi na zewnątrz */
   is_demo?: boolean
   created_at: string

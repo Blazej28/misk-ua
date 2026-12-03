@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
+import { PREVIEW_COOKIE, parsePreview } from '@/lib/auth/preview-as'
 
 /**
  * Serwerowa sesja SuperKsięgowej.
@@ -29,6 +30,8 @@ export interface SessionUser {
   avatar?: string | null
   created_at?: string
   updated_at?: string
+  /** Superadmin oglądający program „jako” tę osobę (lib/auth/preview-as.ts): kto naprawdę jest zalogowany. */
+  previewBy?: { id: string; name: string; email: string }
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -50,13 +53,39 @@ export async function getSession(): Promise<SessionPayload | null> {
   return verifySession(store.get(SESSION_COOKIE)?.value)
 }
 
-/** Zwraca użytkownika z bazy dla bieżącej sesji (bez hasha hasła). */
+/**
+ * Użytkownik, którego program „widzi” w tym żądaniu.
+ * Zwykle to zalogowana osoba. Gdy superadmin włączył „Widok jako użytkownik” (ciasteczko z /api/nimda/podglad),
+ * zwracamy wybraną osobę z polem previewBy: wtedy każda trasa liczy firmy, role i uprawnienia dokładnie jak u niej.
+ */
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const real = await getRealSessionUser()
+  if (!real || real.role !== 'super_admin') return real
+  let target: string | null = null
+  try {
+    target = parsePreview((await cookies()).get(PREVIEW_COOKIE)?.value)?.userId ?? null
+  } catch {
+    target = null
+  }
+  if (!target || target === real.id) return real
+  const asUser = await loadUserById(target)
+  // Drugiego superadmina nie „udajemy”: to nic by nie zawęziło
+  if (!asUser || asUser.role === 'super_admin') return real
+  return { ...asUser, previewBy: { id: real.id, name: real.name, email: real.email } }
+}
+
+/** Naprawdę zalogowana osoba (bez „Widoku jako”), np. do sterowania samym podglądem. */
+export async function getRealSessionUser(): Promise<SessionUser | null> {
   const session = await getSession()
   if (!session) return null
+  return loadUserById(session.uid)
+}
+
+/** Użytkownik z bazy (bez hasha hasła). */
+async function loadUserById(id: string): Promise<SessionUser | null> {
   const supabase = createServiceRoleClient()
   // select('*'), bo nie każda baza ma kolumny phone/avatar; hash usuwamy przed zwrotem
-  const { data, error } = await supabase.from('users').select('*').eq('id', session.uid).maybeSingle()
+  const { data, error } = await supabase.from('users').select('*').eq('id', id).maybeSingle()
   if (error) {
     console.error('[session] users query failed:', error.message)
     return null

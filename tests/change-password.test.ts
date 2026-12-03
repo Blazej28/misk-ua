@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs'
 const db: { users: { id: string; password_hash: string | null } [] } = { users: [] }
 let session: { id: string } | null = null
 
-vi.mock('@/lib/session', () => ({ getSessionUser: async () => session }))
+vi.mock('@/lib/session', () => ({ getSessionUser: async () => session, getRealSessionUser: async () => session }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({
     from: () => {

@@ -4,7 +4,6 @@ import { getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, isOwnOnlyRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
-import { loadPreviewUser, readPreviewTarget } from '@/lib/auth/preview-as-server'
 
 /**
  * Wspólne sprawdzenie dostępu do firmy dla tras API.
@@ -25,8 +24,8 @@ export interface CompanyAccess {
   permissions: Permission[]
   /** Rola „Pracownik”: trasa pokazuje i zmienia tylko rekordy dodane przez tę osobę. */
   ownOnly: boolean
-  /** Superadmin oglądający firmę „jako” tę osobę (user to wtedy podglądana osoba; tylko odczyt, pilnuje proxy.ts). */
-  previewBy?: SessionUser
+  /** Superadmin oglądający program „jako” tę osobę (user to wtedy oglądana osoba). */
+  previewBy?: { id: string; name: string; email: string }
 }
 
 const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
@@ -62,15 +61,11 @@ export async function requireCompanyAccess(
   if (!companyId) return { error: jsonError(400, 'Brak firmy') }
 
   const isSuperAdmin = user.role === 'super_admin'
-  // Podgląd „jako użytkownik X” w tej firmie: dalej liczymy dostęp tak, jakby zalogowana była ta osoba
-  const preview = isSuperAdmin ? await readPreviewTarget() : null
-  if (preview && preview.companyId === companyId) {
-    const asUser = await loadPreviewUser(preview.userId)
-    if (asUser) {
-      const g = await memberAccess(asUser, companyId, opts)
-      if (g.error) return g
-      return { access: { ...g.access, previewBy: user } }
-    }
+  // „Widok jako użytkownik”: getSessionUser zwrócił już wybraną osobę, więc liczymy dostęp dokładnie jak u niej
+  if (user.previewBy) {
+    const g = await memberAccess(user, companyId, opts)
+    if (g.error) return g
+    return { access: { ...g.access, previewBy: user.previewBy } }
   }
   if (isSuperAdmin) {
     if (opts.module) {
@@ -180,6 +175,7 @@ export async function requireStaff(): Promise<Result<{ user: SessionUser }>> {
 export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUser }>> {
   const u = await requireUser()
   if (u.error) return u
+  // W „Widoku jako” u.user to oglądana osoba: narzędzia superadmina są wtedy niedostępne, jak u niej
   if (u.user.role !== 'super_admin') return { error: jsonError(403, 'Tylko superadmin ma dostęp') }
   return u
 }
