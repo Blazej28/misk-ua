@@ -17,6 +17,16 @@ import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { normalizeText } from '@/lib/intent-matcher'
 import { draftStateText, invoiceDraftTool, newDraftState } from '@/lib/si-msk/invoice-draft'
+import {
+  AI_NOTICE_TEXT,
+  escalationTarget,
+  FORWARDED_TO_ACCOUNTANT_TEXT,
+  parseMiskaMarkers,
+  shouldAddAiNotice,
+  WHATSAPP_MARKERS_NOTE,
+  type MiskaTopic,
+} from '@/lib/si-msk/accountant-core'
+import { companyAccountants, lastAiNoticeAt, notifyAccountants, registerLateVerdict } from '@/lib/si-msk/accountant'
 
 /**
  * Jedno pytanie do MiSKI poza czatem w aplikacji (np. z WhatsApp).
@@ -37,7 +47,10 @@ export async function askSiMsk(opts: {
   phone?: string | null
   /** Wszystkie firmy tej osoby (z rolą) – żeby MiSKA umiała je wymienić i podpowiedzieć przełączenie */
   companies?: { name: string; role: string }[]
-}): Promise<{ ok: true; text: string; tools: string[]; invoiceId: string | null; usage: MiskaUsage } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; text: string; tools: string[]; invoiceId: string | null; usage: MiskaUsage; topic: MiskaTopic | null; forwarded: 'accountant' | 'admin' | null }
+  | { ok: false; error: string }
+> {
   if (process.env.SI_MSK_DISABLED === '1') return { ok: false, error: 'MiSKA jest wyłączona' }
   if (!canUseSiMsk(opts.role, opts.isSuperAdmin)) return { ok: false, error: 'forbidden' }
   const question = opts.question.slice(0, SI_LIMITS.maxQuestionChars)
@@ -104,7 +117,7 @@ export async function askSiMsk(opts: {
       knowledge: await loadKnowledge(supabase, opts.companyId),
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
-    (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE : '') +
+    (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE + WHATSAPP_MARKERS_NOTE : '') +
     (opts.channel === 'whatsapp'
       ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*.'
       : '') +
@@ -136,17 +149,33 @@ export async function askSiMsk(opts: {
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
     // Utworzony szkic faktury: podsumowanie zawsze w tej samej, sprawdzonej formie (na WhatsAppie z TAK / NIE)
     const draftText = draftStateText(draftState, opts.channel === 'whatsapp' ? 'whatsapp' : 'app')
-    const reviewed = draftText
-      ? { text: draftText, flag: null, detail: null }
-      : reviewAnswer(result.text, data.missing)
-    // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
     const channel = opts.channel === 'whatsapp' ? 'whatsapp' : 'app'
+    // Znaczniki tematu, propozycji dla księgowej i oceny (tylko WhatsApp) – klient ich nie widzi
+    const marks = parseMiskaMarkers(result.text)
+    const reviewed = draftText ? { text: draftText, flag: null, detail: null } : reviewAnswer(marks.text, data.missing)
+    const topic = channel === 'whatsapp' ? (draftText ? 'ksiegowa' : marks.topic) : null
+    // Klient napisał, że wcześniejsza odpowiedź była zła (albo dobra) – ocena trafia do tamtej odpowiedzi
+    if (channel === 'whatsapp' && marks.verdict) await registerLateVerdict(supabase, opts.userId, marks.verdict, question).catch(() => undefined)
+
+    // MiSKA nie wiedziała: pytanie do księgowej idzie do księgowej firmy (z propozycją odpowiedzi),
+    // obsługa programu do administracji, a pogaduszki i treści nieprzyzwoite do nikogo
     const escalate = shouldEscalate(reviewed.flag)
-    if (escalate) {
+    const accountants = escalate && topic === 'ksiegowa' ? await companyAccountants(supabase, opts.companyId) : []
+    const target = channel === 'whatsapp' ? escalationTarget(escalate, topic, accountants.length > 0) : escalate ? 'admin' : 'none'
+    const modelAnswer = reviewed.text
+    if (target === 'accountant') reviewed.text = FORWARDED_TO_ACCOUNTANT_TEXT
+    // Pogaduszki i treści nieprzyzwoite nie idą do nikogo, więc bez odsyłania do księgowej
+    if (escalate && target === 'none' && channel === 'whatsapp') reviewed.text = stripHints(reviewed.text)
+    if (target === 'admin') {
       reviewed.text = withAdminHint(reviewed.text, channel)
       await notifyAdminsOfQuestion({ question, companyName: data.companyName, channel })
     }
-    await supabase
+    // Co jakiś czas (raz na 7 dni) przypomnienie, że MiSKA to AI i wciąż się uczy
+    const aiNotice = channel === 'whatsapp' && !draftText && shouldAddAiNotice(await lastAiNoticeAt(supabase, opts.userId))
+    if (aiNotice) reviewed.text = `${reviewed.text}\n\n_${AI_NOTICE_TEXT}_`
+
+    const now = new Date().toISOString()
+    const { data: saved, error: saveErr } = await supabase
       .from('ai_assistant_answers')
       .insert({
         company_id: opts.companyId,
@@ -160,14 +189,48 @@ export async function askSiMsk(opts: {
         model: SI_MODEL,
         channel,
         phone: channel === 'whatsapp' ? (opts.phone ?? null) : null,
-        escalated_at: escalate ? new Date().toISOString() : null,
+        escalated_at: target === 'admin' ? now : null,
+        ...(channel === 'whatsapp'
+          ? {
+              topic,
+              ai_notice: aiNotice,
+              forwarded_at: target === 'accountant' ? now : null,
+              proposal: target === 'accountant' ? (marks.proposal || stripHints(modelAnswer)).slice(0, 4000) : null,
+            }
+          : {}),
       })
-      .then(({ error }) => error && console.error('[si-msk/ask] zapis odpowiedzi:', error.code))
-    return { ok: true, text: reviewed.text, tools: used, invoiceId: draftState.drafts[0]?.invoiceId ?? null, usage }
+      .select('id')
+      .single()
+    if (saveErr) console.error('[si-msk/ask] zapis odpowiedzi:', saveErr.code)
+    if (target === 'accountant') {
+      await notifyAccountants(accountants, {
+        answerId: (saved?.id as string | undefined) ?? null,
+        companyId: opts.companyId,
+        companyName: data.companyName,
+        question,
+        clientName: userName,
+        hasProposal: true,
+      })
+    }
+    return {
+      ok: true,
+      text: reviewed.text,
+      tools: used,
+      invoiceId: draftState.drafts[0]?.invoiceId ?? null,
+      usage,
+      topic,
+      forwarded: target === 'none' ? null : target,
+    }
   } catch (e) {
     console.error('[si-msk/ask] model error:', (e as Error).name)
     return { ok: false, error: `MiSKA nie odpowiedziała. ${ACCOUNTANT_HINT}` }
   }
+}
+
+/** Propozycja dla księgowej bez dopisków dla klienta („Proszę sprawdzić to z księgową.”). */
+function stripHints(text: string): string {
+  const t = text.replace(ACCOUNTANT_HINT, '').trim()
+  return t || text
 }
 
 async function companyNip(supabase: ReturnType<typeof createServiceRoleClient>, companyId: string): Promise<string | null> {

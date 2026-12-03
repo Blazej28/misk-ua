@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { syncConversations } from '@/lib/ai-center/sync'
+import { isHiddenTopic } from '@/lib/si-msk/accountant-core'
 
 // Helper: Check if user can access this conversation's company
 async function canUserAccessConversation(
@@ -88,20 +90,19 @@ export async function GET(
       company = companyData
     }
 
-    // Pobierz wiadomości dla tej konwersacji
-    // Szukaj po conversation_id lub po numerze telefonu
-    let msgQuery = supabase
+    // Wiadomości tej rozmowy (jedna rozmowa = numer + firma); najpierw dopisujemy nowe
+    await syncConversations(supabase)
+    const { data: rawMessages, error: msgError } = await supabase
       .from('whatsapp_messages')
       .select('*')
-      .or(`conversation_id.eq.${id},from_number.eq.${conversation.contact_phone},to_number.eq.${conversation.contact_phone}`)
-    // Tylko wiadomości firmy tej rozmowy (ten sam numer mógł pisać też z innymi firmami)
-    if (userRole !== 'super_admin') msgQuery = msgQuery.eq('company_id', conversation.company_id)
-    const { data: messages, error: msgError } = await msgQuery
+      .eq('conversation_id', id)
       .order('created_at', { ascending: true })
 
     if (msgError) {
       console.error('[v0] Error fetching messages:', msgError)
     }
+    // Księgowa nie widzi pytań o obsługę programu, pogaduszek i treści nieprzyzwoitych (zostają dla superadmina)
+    const messages = userRole === 'super_admin' ? rawMessages ?? [] : (rawMessages ?? []).filter(m => !isHiddenTopic(m.topic))
 
     // Oznacz jako przeczytane
     if (conversation.unread_count > 0) {
@@ -109,15 +110,6 @@ export async function GET(
         .from('conversations')
         .update({ unread_count: 0, updated_at: new Date().toISOString() })
         .eq('id', id)
-    }
-
-    // Przypisz conversation_id do wiadomości jeśli nie mają
-    const messagesWithoutConvId = (messages || []).filter(m => !m.conversation_id)
-    if (messagesWithoutConvId.length > 0) {
-      await supabase
-        .from('whatsapp_messages')
-        .update({ conversation_id: id })
-        .in('id', messagesWithoutConvId.map(m => m.id))
     }
 
     return NextResponse.json({

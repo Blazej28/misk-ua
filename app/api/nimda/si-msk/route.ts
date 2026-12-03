@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
 import { deliverAdminReply } from '@/lib/si-msk/escalation'
+import { learningStats } from '@/lib/si-msk/accountant-core'
+import { voiceStats } from '@/lib/whatsapp/voice'
 
 export const dynamic = 'force-dynamic'
 
-type Filter = 'questions' | 'replied' | 'issues' | 'down' | 'up' | 'commented' | 'flagged' | 'archived' | 'all'
+type Filter = 'questions' | 'accountant' | 'late_down' | 'replied' | 'issues' | 'down' | 'up' | 'commented' | 'flagged' | 'archived' | 'all'
 
 /**
  * GET /api/nimda/si-msk?filter=questions|replied|issues|down|up|commented|flagged|archived|all&days=30&q=
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
 
   const { data: all, error } = await supabase
     .from('ai_assistant_answers')
-    .select('flagged, flag_reason, rating, comment, reviewed_at, escalated_at, admin_replied_at')
+    .select('flagged, flag_reason, rating, rating_source, comment, reviewed_at, escalated_at, admin_replied_at, forwarded_at, accountant_replied_at, proposal_verdict, topic')
     .gte('created_at', since)
     .limit(20000)
   if (error) {
@@ -49,15 +51,29 @@ export async function GET(request: NextRequest) {
     open_questions: rows.filter(r => r.escalated_at && !r.admin_replied_at && !r.reviewed_at).length,
     replied: rows.filter(r => r.admin_replied_at).length,
     archived: rows.filter(r => r.reviewed_at).length,
+    // Nauka MiSKI: odpowiedziane, nieodpowiedziane, przekazane księgowej, ocena propozycji, późne zgłoszenia błędów, tematy
+    ...learningStats(rows),
   }
+
+  // Wiadomości głosowe z WhatsAppa (przepisane na tekst) i koszt transkrypcji w tokenach
+  const { data: voiceRows } = await supabase
+    .from('whatsapp_messages')
+    .select('raw_payload')
+    .eq('direction', 'incoming')
+    .eq('raw_payload->>voice', 'true')
+    .gte('created_at', since)
+    .limit(20000)
+  Object.assign(stats, voiceStats((voiceRows ?? []).map(r => r.raw_payload as Parameters<typeof voiceStats>[0][number])))
 
   let q = supabase
     .from('ai_assistant_answers')
-    .select('id, company_id, user_id, role, question, answer, flagged, flag_reason, flag_detail, rating, comment, rated_at, reviewed_at, created_at, channel, escalated_at, admin_reply, admin_replied_at, reply_delivery, companies:company_id (name), users:user_id (name, email)')
+    .select('id, company_id, user_id, role, question, answer, flagged, flag_reason, flag_detail, rating, rating_source, comment, rated_at, reviewed_at, created_at, channel, escalated_at, admin_reply, admin_replied_at, reply_delivery, topic, proposal, forwarded_at, accountant_reply, accountant_replied_at, proposal_verdict, companies:company_id (name), users:user_id (name, email)')
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(200)
   if (filter === 'questions') q = q.not('escalated_at', 'is', null).is('admin_replied_at', null).is('reviewed_at', null)
+  if (filter === 'accountant') q = q.not('forwarded_at', 'is', null)
+  if (filter === 'late_down') q = q.eq('rating', -1).eq('rating_source', 'whatsapp_late')
   if (filter === 'replied') q = q.not('admin_replied_at', 'is', null)
   if (filter === 'archived') q = q.not('reviewed_at', 'is', null)
   if (filter === 'issues') q = q.is('reviewed_at', null).or('flagged.eq.true,rating.eq.-1,comment.not.is.null')

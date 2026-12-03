@@ -50,6 +50,7 @@ export default function AICenterPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'unread' | 'with_attachments'>('all')
   const [refreshing, setRefreshing] = useState(false)
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
+  const [questionsCount, setQuestionsCount] = useState(0)
 
   // Get the actual user (prefer authUser, fallback to currentUser from context)
   const user = authUser || currentUser
@@ -97,10 +98,17 @@ export default function AICenterPage() {
         pendingParams.set('company_id', activeCompany.id)
       }
       
+      const questionsParams = new URLSearchParams({ status: 'open' })
+      if (activeCompany?.id) questionsParams.set('company_id', activeCompany.id)
       const [convResponse, pendingResponse] = await Promise.all([
         fetch(`/api/ai-center/conversations?${params.toString()}`),
         fetch(`/api/ai-approval-queue?${pendingParams.toString()}`),
       ])
+      // Pytania klientów przekazane przez MiSKĘ księgowej (licznik na przycisku)
+      fetch(`/api/ai-center/questions?${questionsParams.toString()}`)
+        .then(r => r.json())
+        .then(d => setQuestionsCount(d?.open ?? 0))
+        .catch(() => undefined)
       
       const [convData, pendingData] = await Promise.all([
         convResponse.json(),
@@ -213,7 +221,13 @@ export default function AICenterPage() {
             Zarządzaj konwersacjami WhatsApp i analizuj dokumenty
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant={questionsCount > 0 ? 'default' : 'outline'} size="sm" asChild>
+            <Link href="/ai-center/pytania">
+              <MessageSquare className="h-4 w-4 mr-2" />
+              Pytania do księgowej{questionsCount > 0 ? ` (${questionsCount})` : ''}
+            </Link>
+          </Button>
           {pendingApprovalCount > 0 && (
             <Button variant="outline" size="sm" className="border-amber-500/50 text-amber-500 hover:bg-amber-500/10" asChild>
               <Link href="/ai-center/approval-queue">

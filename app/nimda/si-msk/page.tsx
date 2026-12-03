@@ -23,6 +23,22 @@ interface Stats {
   open_questions: number
   replied: number
   archived: number
+  answered: number
+  unanswered: number
+  forwarded_admin: number
+  forwarded_accountant: number
+  accountant_replied: number
+  accountant_open: number
+  proposal_accepted: number
+  proposal_edited: number
+  proposal_rejected: number
+  late_down: number
+  voice_messages?: number
+  voice_failed?: number
+  voice_input_tokens?: number
+  voice_output_tokens?: number
+  voice_mb?: number
+  by_topic: Record<'ksiegowa' | 'program' | 'inne' | 'nieodpowiednie', number>
 }
 interface Item {
   id: string
@@ -41,12 +57,21 @@ interface Item {
   admin_reply: string | null
   admin_replied_at: string | null
   reply_delivery: { app: boolean; email: boolean; whatsapp: 'sent' | 'queued' | 'window_closed' | 'failed' | null } | null
+  rating_source: string | null
+  topic: string | null
+  proposal: string | null
+  forwarded_at: string | null
+  accountant_reply: string | null
+  accountant_replied_at: string | null
+  proposal_verdict: 'accepted' | 'edited' | 'rejected' | null
   companies: { name: string } | null
   users: { name: string | null; email: string | null } | null
 }
 
 const FILTERS = [
   { key: 'questions', label: 'Pytania do administracji' },
+  { key: 'accountant', label: 'Przekazane księgowej' },
+  { key: 'late_down', label: 'Błąd zgłoszony później' },
   { key: 'replied', label: 'Odpowiedziane' },
   { key: 'issues', label: 'Do sprawdzenia' },
   { key: 'down', label: 'Łapka w dół' },
@@ -56,6 +81,19 @@ const FILTERS = [
   { key: 'archived', label: 'Archiwum' },
   { key: 'all', label: 'Wszystkie' },
 ] as const
+
+const TOPIC: Record<string, string> = {
+  ksiegowa: 'Do księgowej',
+  program: 'Obsługa programu',
+  inne: 'Inne / bez związku',
+  nieodpowiednie: 'Nieodpowiednie',
+}
+
+const VERDICT: Record<string, string> = {
+  accepted: 'propozycja MiSKI wysłana bez zmian',
+  edited: 'propozycja MiSKI poprawiona',
+  rejected: 'propozycja MiSKI błędna',
+}
 
 const REASON: Record<string, string> = {
   no_data: 'Nie pobrano danych',
@@ -217,6 +255,38 @@ export default function SiMskAdminPage() {
         </div>
       )}
 
+      {stats && stats.answered !== undefined && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold text-zinc-300">Nauka MiSKI (WhatsApp i aplikacja)</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
+            {[
+              ['Odpowiedziane przez MiSKĘ', stats.answered, 'text-emerald-400'],
+              ['Nieodpowiedziane', stats.unanswered, 'text-amber-400'],
+              ['Przekazane administracji', stats.forwarded_admin, 'text-sky-400'],
+              ['Przekazane księgowej', stats.forwarded_accountant, 'text-sky-400'],
+              ['Księgowa odpowiedziała', stats.accountant_replied, 'text-emerald-400'],
+              ['Czeka na księgową', stats.accountant_open, 'text-amber-400'],
+              ['Propozycja trafna', stats.proposal_accepted, 'text-emerald-400'],
+              ['Propozycja poprawiona', stats.proposal_edited, 'text-amber-400'],
+              ['Propozycja błędna', stats.proposal_rejected, 'text-red-400'],
+              ['Trafność propozycji', pct(stats.proposal_accepted, stats.proposal_accepted + stats.proposal_edited + stats.proposal_rejected), ''],
+              ['Błąd zgłoszony później', stats.late_down, 'text-red-400'],
+              ['Wiadomości głosowe (WhatsApp)', stats.voice_messages ?? 0, ''],
+              ['Głosówki nieprzepisane', stats.voice_failed ?? 0, 'text-amber-400'],
+              ['Transkrypcja: tokeny wejście / wyjście', `${stats.voice_input_tokens ?? 0} / ${stats.voice_output_tokens ?? 0}`, ''],
+              ['Tematy: księgowa / program / inne / nieodp.', `${stats.by_topic.ksiegowa} / ${stats.by_topic.program} / ${stats.by_topic.inne} / ${stats.by_topic.nieodpowiednie}`, ''],
+            ].map(([label, value, cls]) => (
+              <Card key={label as string} className="border-zinc-800 bg-zinc-900">
+                <CardContent className="p-4">
+                  <div className={`text-2xl font-bold ${cls}`}>{value}</div>
+                  <div className="text-xs text-zinc-400">{label}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-wrap gap-2">
           {FILTERS.map(f => (
@@ -274,6 +344,9 @@ export default function SiMskAdminPage() {
                   {it.rating === 1 && <ThumbsUp className="h-4 w-4 text-emerald-400" aria-label="Łapka w górę" />}
                   {it.rating === -1 && <ThumbsDown className="h-4 w-4 text-red-400" aria-label="Łapka w dół" />}
                   {it.channel === 'whatsapp' && <Badge variant="outline" className="border-emerald-600/50 text-emerald-400">WhatsApp</Badge>}
+                  {it.topic && <Badge variant="outline" className="border-zinc-600 text-zinc-300">{TOPIC[it.topic] ?? it.topic}</Badge>}
+                  {it.rating_source === 'whatsapp_late' && it.rating === -1 && <Badge variant="outline" className="border-red-500/50 text-red-400">klient zgłosił błąd później</Badge>}
+                  {it.forwarded_at && !it.accountant_replied_at && <Badge variant="outline" className="border-sky-500/50 text-sky-400">czeka na księgową</Badge>}
                   {it.escalated_at && !it.admin_replied_at && <Badge variant="outline" className="border-sky-500/50 text-sky-400">czeka na odpowiedź</Badge>}
                   {it.reviewed_at && <Badge variant="outline" className="border-zinc-600 text-zinc-400">archiwum</Badge>}
                 </div>
@@ -290,6 +363,23 @@ export default function SiMskAdminPage() {
                   <div className="flex gap-2 text-zinc-200">
                     <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
                     <span className="whitespace-pre-wrap">{it.comment}</span>
+                  </div>
+                )}
+                {it.forwarded_at && (
+                  <div className="rounded-md border border-sky-500/30 bg-sky-500/5 p-2 text-zinc-200">
+                    <div>
+                      <span className="text-sky-400">Propozycja MiSKI dla księgowej: </span>
+                      <span className="whitespace-pre-wrap">{it.proposal ?? '–'}</span>
+                    </div>
+                    {it.accountant_reply && (
+                      <div className="mt-1">
+                        <span className="text-emerald-400">
+                          Odpowiedź księgowej{it.accountant_replied_at ? ` (${new Date(it.accountant_replied_at).toLocaleString('pl-PL')})` : ''}
+                          {it.proposal_verdict ? `, ${VERDICT[it.proposal_verdict]}` : ''}:{' '}
+                        </span>
+                        <span className="whitespace-pre-wrap">{it.accountant_reply}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 {it.admin_reply && (

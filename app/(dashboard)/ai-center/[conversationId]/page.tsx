@@ -576,6 +576,9 @@ function MessageBubble({
         )}
 
         {/* Message body */}
+        {(message as { raw_payload?: { voice?: boolean } | null }).raw_payload?.voice && (
+          <p className="mb-1 text-xs opacity-70">🎤 Wiadomość głosowa – przepisana na tekst</p>
+        )}
         {message.body && (
           <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>
         )}

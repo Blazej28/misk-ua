@@ -32,6 +32,8 @@ export async function saveOutgoingWhatsApp(m: {
   category?: WhatsAppCategory | null
   /** Nazwa szablonu Meta, jeśli wiadomość poszła jako szablon */
   template?: string | null
+  /** Temat rozmowy (MiSKA): program / inne / nieodpowiednie są ukryte przed księgową w Centrum AI */
+  topic?: string | null
 }) {
   const payload = {
     ...(m.action ? { source: 'action', action: m.action } : {}),
@@ -53,6 +55,7 @@ export async function saveOutgoingWhatsApp(m: {
       company_id: m.companyId ?? null,
       company_name: m.companyName ?? null,
       ...(Object.keys(payload).length ? { raw_payload: payload } : {}),
+      ...(m.topic ? { topic: m.topic } : {}),
       processed: true,
     })
     .then(({ error }) => error && console.error('[whatsapp/send] zapis wiadomości:', error.message))
@@ -70,6 +73,7 @@ export async function sendWhatsAppText(opts: {
   companyName?: string | null
   userName?: string | null
   action?: string | null
+  topic?: string | null
 }): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
     return { ok: false, error: DEMO_BLOCKED_MESSAGE }
@@ -81,7 +85,7 @@ export async function sendWhatsAppText(opts: {
     console.error('[whatsapp/send] błąd Meta:', r.error)
     return r
   }
-  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName, action: opts.action })
+  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName, action: opts.action, topic: opts.topic })
   return { ok: true, sid: r.id }
 }
 

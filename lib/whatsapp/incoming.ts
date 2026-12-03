@@ -103,6 +103,8 @@ export interface IncomingResult {
   userName: string | null
   /** Klucz akcji systemu, gdy odpowiedź jest wynikiem akcji (nie odpowiedzią MiSKI AI) */
   action: string | null
+  /** Temat wiadomości rozpoznany przez MiSKĘ (po pracy w tle) – zapisywany przy odpowiedzi, żeby księgowa nie widziała pytań o program i pogaduszek */
+  topic: () => string | null
 }
 
 /** Pobiera załącznik i zapisuje go w prywatnym magazynie. */
@@ -240,7 +242,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   const invoiceRequest = !routedIntent && numMedia === 0 && isInvoiceRequest(normalizeForRouter(body))
   // Ścieżka do logu rozmów (superadmin → Rozmowy z MiSKA)
   let logRoute: MiskaRoute | null = routedIntent === 'unknown_number' ? 'nieznany_numer' : routedIntent ? 'akcja' : null
-  const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null; usage: MiskaUsage | null } = { tools: [], invoiceId: null, failed: null, usage: null }
+  const siMeta: { tools: string[]; invoiceId: string | null; failed: string | null; usage: MiskaUsage | null; topic: string | null } = { tools: [], invoiceId: null, failed: null, usage: null, topic: null }
 
   // 2. Stare reguły słów kluczowych i wzorce odpowiedzi tylko tam, gdzie MiSKA nie może odpowiedzieć
   // (plik, którego nie obsłużyła żadna akcja, albo numer bez firmy). Każde pytanie tekstem idzie do MiSKI –
@@ -297,6 +299,15 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
         const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber, companies: u.companies.map(c => ({ name: c.name, role: roleLabel(c.role) })) })
         if (!r.ok) siMeta.failed = r.error
         if (r.ok) {
+          siMeta.topic = r.topic
+          // Temat od razu na wiadomości klienta (Centrum AI ukrywa przed księgową pytania o program, pogaduszki i treści nieprzyzwoite)
+          if (r.topic && savedMessage?.id) {
+            await supabase
+              .from('whatsapp_messages')
+              .update({ topic: r.topic })
+              .eq('id', savedMessage.id)
+              .then(({ error }) => error && console.error('[whatsapp/incoming] temat:', error.code))
+          }
           siMeta.tools = r.tools
           siMeta.invoiceId = r.invoiceId
           siMeta.usage = r.usage
@@ -399,7 +410,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     })
   
 
-  return { reply: responseMessage, background, company: billingCompany, userName: user?.name ?? null, action: systemAction }
+  return { reply: responseMessage, background, company: billingCompany, userName: user?.name ?? null, action: systemAction, topic: () => siMeta.topic }
 }
 
 // ==================== AI RESPONSE PIPELINE ====================

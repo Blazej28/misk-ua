@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { metaFromNumber, metaSendText } from '@/lib/whatsapp/meta'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireStaff, requireUser } from '@/lib/auth/company-access'
+import { isHiddenTopic } from '@/lib/si-msk/accountant-core'
 
 
 // Helper: Check if user can access conversation's company
@@ -110,6 +111,11 @@ export async function POST(request: NextRequest) {
     }
     const waMessage = { sid: sent.id, accountSid: process.env.META_WA_PHONE_NUMBER_ID ?? null, status: 'sent' }
 
+    // Firma rozmowy – wiadomość od księgowej zostaje w tej samej rozmowie (numer + firma)
+    const { data: convRow } = conversation_id
+      ? await supabase.from('conversations').select('company_id').eq('id', conversation_id).maybeSingle()
+      : { data: null }
+
     // Zapisz wiadomość do bazy danych
     const { data: savedMessage, error: dbError } = await supabase
       .from('whatsapp_messages')
@@ -122,6 +128,8 @@ export async function POST(request: NextRequest) {
         direction: 'outgoing',
         status: waMessage.status || 'sent',
         conversation_id: conversation_id,
+        company_id: convRow?.company_id ?? null,
+        user_phone: formattedNumber.replace('whatsapp:', ''),
         num_media: 0,
       })
       .select()
@@ -213,16 +221,15 @@ export async function GET(request: NextRequest) {
       }, { status: 404 })
     }
 
-    // Pobierz wiadomości
-    let msgQuery = supabase
+    // Wiadomości tej rozmowy (jedna rozmowa = numer + firma)
+    const { data: rawMessages, error } = await supabase
       .from('whatsapp_messages')
       .select('*')
-      .or(`conversation_id.eq.${conversationId},from_number.eq.${conversation.contact_phone},to_number.eq.${conversation.contact_phone}`)
-    // Tylko wiadomości firmy tej rozmowy (ten sam numer mógł pisać też z innymi firmami)
-    if (userRole !== 'super_admin') msgQuery = msgQuery.eq('company_id', conversation.company_id)
-    const { data: messages, error } = await msgQuery
+      .eq('conversation_id', conversationId)
       .order('created_at', { ascending: true })
       .range(offset, offset + limit - 1)
+    // Księgowa nie widzi pytań o obsługę programu, pogaduszek i treści nieprzyzwoitych
+    const messages = userRole === 'super_admin' ? rawMessages : (rawMessages ?? []).filter(m => !isHiddenTopic(m.topic))
 
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 })

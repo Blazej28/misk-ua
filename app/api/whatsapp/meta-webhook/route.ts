@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '@/lib/whatsapp/incoming'
 import { flushQueuedWhatsApp, saveOutgoingWhatsApp, sendWhatsAppText } from '@/lib/whatsapp/send'
 import { isTemplateButtonReply } from '@/lib/whatsapp/templates'
+import { isVoiceMedia, MAX_VOICE_BYTES, transcribeVoice, VOICE_FAILED_TEXT, type VoiceUsage } from '@/lib/whatsapp/voice'
 import { handleSuperAdminWhatsApp } from '@/lib/whatsapp/superadmin'
 import { isSuperAdminCommand, SA_REDACTED_IN, SA_REDACTED_OUT } from '@/lib/whatsapp/superadmin-core'
 import {
@@ -60,7 +61,8 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ ok: true })
 }
 
-async function processMessage(m: MetaIncomingMessage) {
+async function processMessage(msg: MetaIncomingMessage) {
+  let m = msg
   const startTime = Date.now()
   const supabase = createServiceRoleClient()
   if (!m.id || !m.from) return
@@ -111,6 +113,41 @@ async function processMessage(m: MetaIncomingMessage) {
     return
   }
 
+  // Wiadomość głosowa: nagranie zamieniamy na tekst i dalej traktujemy jak zwykłą wiadomość (odpowiada MiSKA)
+  const voice = m.media.filter(md => isVoiceMedia(md.mimeType, m.type))
+  let voiceTranscribed = false
+  const voiceUsage: VoiceUsage[] = []
+  if (voice.length) {
+    const parts: string[] = []
+    for (const md of voice.slice(0, 3)) {
+      const file = await metaDownloadMedia(md.id, MAX_VOICE_BYTES).catch(() => null)
+      if (!file) continue
+      const t = await transcribeVoice(file.buffer, file.contentType || md.mimeType)
+      voiceUsage.push(t.usage)
+      if (t.text) parts.push(t.text)
+    }
+    if (!parts.length && !m.text.trim() && m.media.length === voice.length) {
+      // Nic nie zrozumieliśmy: zapis (idempotencja) i prośba o ponowienie
+      await supabase.from('whatsapp_messages').insert({
+        message_sid: m.id,
+        account_sid: m.phoneNumberId,
+        from_number: from,
+        to_number: to,
+        body: '[wiadomość głosowa – nie udało się przepisać]',
+        direction: 'incoming',
+        status: 'received',
+        user_phone: from.replace('whatsapp:', ''),
+        user_name: m.contactName,
+        raw_payload: { provider: 'meta', voice: true, transcribed: false, voice_usage: voiceUsage },
+        processed: true,
+      })
+      await sendWhatsAppText({ to: from, body: VOICE_FAILED_TEXT })
+      return
+    }
+    m = { ...m, text: [m.text.trim(), ...parts].filter(Boolean).join('\n'), media: m.media.filter(md => !voice.includes(md)) }
+    voiceTranscribed = parts.length > 0
+  }
+
   const mediaFiles: IncomingMedia[] = []
   for (const [i, md] of m.media.slice(0, 10).entries()) {
     const item: IncomingMedia = {
@@ -140,7 +177,7 @@ async function processMessage(m: MetaIncomingMessage) {
     accountSid: m.phoneNumberId,
     mediaFiles,
     numMedia: m.media.length,
-    rawPayload: { provider: 'meta', ...m },
+    rawPayload: { provider: 'meta', ...m, ...(voiceTranscribed ? { voice: true, transcribed: true, voice_usage: voiceUsage } : {}) },
     startTime,
   })
 
@@ -156,7 +193,7 @@ async function processMessage(m: MetaIncomingMessage) {
     try {
       const text = await result.background()
       clearInterval(typing)
-      if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName, action: result.action })
+      if (text) await sendWhatsAppText({ to: from, body: text, companyId: comp?.id ?? null, companyName: comp?.name ?? null, userName: result.userName, action: result.action, topic: result.topic() })
     } catch (e) {
       clearInterval(typing)
       console.error('[whatsapp/meta-webhook] praca w tle:', (e as Error).message)

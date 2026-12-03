@@ -1045,6 +1045,9 @@ export default function WhatsAppPage() {
                               )}
                               
                               {/* Content */}
+                              {(msg as { raw_payload?: { voice?: boolean } | null }).raw_payload?.voice && (
+                                <p className="mb-1 text-xs opacity-70">🎤 Wiadomość głosowa – przepisana na tekst</p>
+                              )}
                               <p className="text-sm whitespace-pre-wrap leading-relaxed">
                                 {msg.body || <span className="italic opacity-60">[Brak treści]</span>}
                               </p>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
+import { syncConversations } from '@/lib/ai-center/sync'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createServiceRoleClient>, userId: string, userRole: string): Promise<string[]> {
@@ -52,11 +53,16 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Nowe wiadomości WhatsApp dopisujemy do rozmów (jedna rozmowa na numer i firmę)
+    await syncConversations(supabase)
+
     // Build query with proper filtering
     let query = supabase
       .from('conversations')
       .select('*')
-      .order('last_message_at', { ascending: false })
+      .order('last_message_at', { ascending: false, nullsFirst: false })
+    // Księgowa nie widzi rozmów, w których są tylko pytania o program, pogaduszki albo treści nieprzyzwoite
+    if (userRole !== 'super_admin') query = query.not('last_message_at', 'is', null)
     
     // SECURITY: Filter by company_id
     if (companyId) {
@@ -89,35 +95,15 @@ export async function GET(request: NextRequest) {
     }
     
     // Add pagination
-    query = query.limit(limit).range(offset, offset + limit - 1)
+    query = query.range(offset, offset + limit - 1)
 
-    let { data: conversations, error } = await query
+    const { data, error } = await query
 
     if (error) {
       console.error('[v0] Error fetching conversations:', error)
       return NextResponse.json({ success: false, error: error.message }, { status: 500 })
     }
-
-    // Jeśli brak konwersacji, utwórz je z istniejących wiadomości WhatsApp
-    if (!conversations || conversations.length === 0) {
-      await createConversationsFromMessages(supabase)
-      
-      // Pobierz ponownie z tymi samymi filtrami
-      let retryQuery = supabase
-        .from('conversations')
-        .select('*')
-        .order('last_message_at', { ascending: false })
-        .limit(limit)
-      
-      if (companyId) {
-        retryQuery = retryQuery.eq('company_id', companyId)
-      } else if (userId && userRole !== 'super_admin' && accessibleCompanyIds.length > 0) {
-        retryQuery = retryQuery.in('company_id', accessibleCompanyIds)
-      }
-      
-      const result = await retryQuery
-      conversations = result.data || []
-    }
+    const conversations = data ?? []
 
     // Pobierz dane firm dla konwersacji
     const companyIds = [...new Set(conversations.filter(c => c.company_id).map(c => c.company_id))]
@@ -151,95 +137,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// Funkcja pomocnicza - tworzy konwersacje z istniejących wiadomości
-async function createConversationsFromMessages(supabase: ReturnType<typeof createServiceRoleClient>) {
-  try {
-    // Pobierz unikalne numery telefonów z wiadomości
-    const { data: messages, error } = await supabase
-      .from('whatsapp_messages')
-      .select('from_number, to_number, company_id, company_name, user_name, body, created_at, direction')
-      .order('created_at', { ascending: false })
-
-    if (error || !messages || messages.length === 0) {
-      return
-    }
-
-    // Grupuj wiadomości po numerze kontaktu (from_number dla incoming)
-    const contactsMap = new Map<string, {
-      phone: string
-      company_id: string | null
-      contact_name: string | null
-      last_message: string
-      last_message_at: string
-      count: number
-    }>()
-
-    for (const msg of messages) {
-      // Dla incoming - kontakt to from_number, dla outgoing - to_number
-      const contactPhone = msg.direction === 'incoming' ? msg.from_number : msg.to_number
-      
-      if (!contactPhone) continue
-
-      const existing = contactsMap.get(contactPhone)
-      if (!existing) {
-        contactsMap.set(contactPhone, {
-          phone: contactPhone,
-          company_id: msg.company_id,
-          contact_name: msg.user_name,
-          last_message: msg.body?.substring(0, 100) || (msg.direction === 'incoming' ? 'Załącznik' : 'Wysłano wiadomość'),
-          last_message_at: msg.created_at,
-          count: 1
-        })
-      } else {
-        existing.count++
-        // Aktualizuj company_id jeśli nie było
-        if (!existing.company_id && msg.company_id) {
-          existing.company_id = msg.company_id
-        }
-        if (!existing.contact_name && msg.user_name) {
-          existing.contact_name = msg.user_name
-        }
-      }
-    }
-
-    // Utwórz konwersacje
-    const conversationsToInsert = Array.from(contactsMap.values()).map(contact => ({
-      contact_phone: contact.phone,
-      contact_name: contact.contact_name,
-      company_id: contact.company_id,
-      last_message_preview: contact.last_message,
-      last_message_at: contact.last_message_at,
-      unread_count: contact.count, // Na start wszystkie jako nieprzeczytane
-      status: 'active'
-    }))
-
-    if (conversationsToInsert.length > 0) {
-      const { data: inserted, error: insertError } = await supabase
-        .from('conversations')
-        .insert(conversationsToInsert)
-        .select()
-
-      if (insertError) {
-        console.error('[v0] Error creating conversations:', insertError)
-      } else {
-        console.log('[v0] Created', inserted?.length, 'conversations from messages')
-        
-        // Przypisz conversation_id do wiadomości
-        if (inserted) {
-          for (const conv of inserted) {
-            await supabase
-              .from('whatsapp_messages')
-              .update({ conversation_id: conv.id })
-              .or(`from_number.eq.${conv.contact_phone},to_number.eq.${conv.contact_phone}`)
-          }
-        }
-      }
-    }
-  } catch (error) {
-    console.error('[v0] Error in createConversationsFromMessages:', error)
-  }
-}
-
 // POST /api/ai-center/conversations - utwórz nową konwersację
 export async function POST(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
@@ -259,12 +156,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'contact_phone is required' }, { status: 400 })
     }
 
-    // Sprawdź czy konwersacja już istnieje
-    const { data: existing } = await supabase
-      .from('conversations')
-      .select('id')
-      .eq('contact_phone', contact_phone)
-      .single()
+    const supabase = createServiceRoleClient()
+    // Sprawdź czy konwersacja już istnieje (jedna na numer i firmę)
+    let existingQuery = supabase.from('conversations').select('id').eq('contact_phone', contact_phone)
+    existingQuery = company_id ? existingQuery.eq('company_id', company_id) : existingQuery.is('company_id', null)
+    const { data: existing } = await existingQuery.maybeSingle()
 
     if (existing) {
       return NextResponse.json({ success: true, conversation: existing, message: 'Conversation already exists' })
