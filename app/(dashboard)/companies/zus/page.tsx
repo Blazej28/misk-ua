@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, FileCode2, FileUp, Loader2, Search, Shield, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileCode2, FileUp, Loader2, Search, Shield, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,8 @@ import { currentMonth, monthLabelLower, recentMonths, shiftMonth } from '@/lib/m
 import { fmtAmount } from '@/lib/personal/format'
 import { PEL_LABEL, ZUS_STATE_LABEL, balanceSummary, type PelStatus, type ZusMonthState } from '@/lib/zus/status'
 import { TITLE_CODES } from '@/lib/zus/kedu'
+import { NFZ_BRANCHES } from '@/lib/zus/registration'
+import { Checkbox } from '@/components/ui/checkbox'
 
 interface Balance {
   id: string
@@ -67,6 +69,7 @@ export default function ZusClientsPage() {
   const [balanceFor, setBalanceFor] = useState<Row | null>(null)
   const [pelFor, setPelFor] = useState<Row | null>(null)
   const [keduFor, setKeduFor] = useState<Row | null>(null)
+  const [regFor, setRegFor] = useState<Row | null>(null)
   const months = useMemo(() => recentMonths(15, currentMonth()), [])
 
   const load = useCallback(async () => {
@@ -221,6 +224,9 @@ export default function ZusClientsPage() {
                         {r.kedu_generated_at && <span className="ml-1 text-muted-foreground">· pobrany {fmtDate(r.kedu_generated_at.slice(0, 10))}</span>}
                       </Button>
                     )}
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRegFor(r)}>
+                      <UserPlus className="mr-1 h-3.5 w-3.5" /> Zgłoszenia ZUA / ZWUA
+                    </Button>
                   </div>
 
                   <div className="space-y-1">
@@ -269,6 +275,7 @@ export default function ZusClientsPage() {
 
       {balanceFor && <BalanceDialog row={balanceFor} onClose={() => setBalanceFor(null)} onSaved={load} today={today} />}
       {keduFor && <KeduDialog row={keduFor} month={month} onClose={() => setKeduFor(null)} onDone={load} />}
+      {regFor && <RegistrationsDialog row={regFor} month={month} onClose={() => setRegFor(null)} />}
       {pelFor && (
         <PelDialog
           row={pelFor}
@@ -661,6 +668,133 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
             }}
           >
             <FileCode2 className="mr-2 h-4 w-4" /> Pobierz plik KEDU
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface RegItem {
+  key: string
+  kind: 'zua' | 'zwua'
+  date: string
+  deadline: string
+  name: string
+  title_code: string
+  source: string
+  errors: string[]
+  generated_at: string | null
+}
+
+function RegistrationsDialog({ row, month, onClose }: { row: Row; month: string; onClose: () => void }) {
+  const [data, setData] = useState<{ items: RegItem[]; nfz_code: string | null; warnings: string[] } | null>(null)
+  const [nfz, setNfz] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api<{ items: RegItem[]; nfz_code: string | null; warnings: string[] }>(`/api/office/zus/zgloszenia?company_id=${row.id}&month=${month}`)
+      setData(d)
+      setNfz(n => n ?? d.nfz_code)
+      // domyślnie zaznaczone: jeszcze nie pobrane i bez błędów
+      setPicked(new Set(d.items.filter(i => !i.generated_at && !i.errors.length).map(i => i.key)))
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }, [row.id, month])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const chosen = data?.items.filter(i => picked.has(i.key)) ?? []
+  const needNfz = chosen.some(i => i.kind === 'zua')
+  const blocked = !chosen.length || chosen.some(i => i.errors.length > 0) || (needNfz && !nfz)
+
+  const download = async () => {
+    if (nfz && nfz !== data?.nfz_code) {
+      await api('/api/office/zus/zgloszenia', { method: 'POST', body: JSON.stringify({ company_id: row.id, nfz_code: nfz }) }).catch(() => undefined)
+    }
+    window.location.href = `/api/office/zus/zgloszenia?company_id=${row.id}&month=${month}&download=1&keys=${encodeURIComponent(chosen.map(i => i.key).join(','))}${nfz ? `&nfz=${nfz}` : ''}`
+    setTimeout(() => load(), 1500)
+  }
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Zgłoszenia ZUA / ZWUA – {row.name}</DialogTitle>
+          <DialogDescription>
+            Osoby, którym w {monthLabelLower(month)} zaczęła się (ZUA) albo skończyła (ZWUA) umowa o pracę lub zlecenie – z Kadr. Plik KEDU zaimportujesz w ePłatniku (eZUS → Dokumenty → „Import KEDU”). Termin: 7 dni.
+          </DialogDescription>
+        </DialogHeader>
+        {!data ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : !data.items.length ? (
+          <p className="py-4 text-sm text-muted-foreground">W tym miesiącu nikomu nie zaczęła się ani nie skończyła umowa. Daty umów uzupełnisz w Kadrach.</p>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <div className="space-y-1">
+              {data.items.map(i => (
+                <label key={i.key} className="flex items-start gap-2 rounded border p-2">
+                  <Checkbox
+                    checked={picked.has(i.key)}
+                    disabled={i.errors.length > 0}
+                    onCheckedChange={v =>
+                      setPicked(p => {
+                        const n = new Set(p)
+                        if (v) n.add(i.key)
+                        else n.delete(i.key)
+                        return n
+                      })
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">
+                      {i.kind === 'zua' ? 'ZUA – zgłoszenie' : 'ZWUA – wyrejestrowanie'}: {i.name || '(bez nazwiska)'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {i.source} · kod {i.title_code} · {i.kind === 'zua' ? 'od' : 'umowa do'} {fmtDate(i.date)} · termin {fmtDate(i.deadline)}
+                      {i.generated_at && <> · pobrane {fmtDate(i.generated_at.slice(0, 10))}</>}
+                    </p>
+                    {i.errors.map(e => (
+                      <p key={e} className="text-xs text-red-700 dark:text-red-300">
+                        {e}
+                      </p>
+                    ))}
+                  </div>
+                </label>
+              ))}
+            </div>
+            {data.warnings.map(w => (
+              <p key={w} className="rounded bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                {w}
+              </p>
+            ))}
+            {data.items.some(i => i.kind === 'zua') && (
+              <div className="space-y-1">
+                <Label>Oddział NFZ (wg miejsca zamieszkania)</Label>
+                <Select value={nfz ?? undefined} onValueChange={setNfz}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Wybierz oddział" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NFZ_BRANCHES.map(b => (
+                      <SelectItem key={b.code} value={b.code}>
+                        {b.code} – {b.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          <Button disabled={blocked} onClick={download}>
+            <FileCode2 className="mr-2 h-4 w-4" /> Pobierz plik KEDU ({chosen.length})
           </Button>
         </DialogFooter>
       </DialogContent>
