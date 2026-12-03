@@ -266,7 +266,7 @@ function LoginInner() {
       </aside>
 
       {/* Formularz */}
-      <main className="relative flex items-center justify-center px-4 py-[clamp(1rem,4vh,2.5rem)] sm:px-8">
+      <main className="relative flex items-center justify-center bg-[radial-gradient(ellipse_120%_55%_at_50%_0%,oklch(0.9_0.07_180)_0%,oklch(0.95_0.035_185)_45%,transparent_80%)] px-4 py-[clamp(1rem,4vh,2.5rem)] sm:px-8 lg:bg-none dark:bg-[radial-gradient(ellipse_120%_55%_at_50%_0%,oklch(0.35_0.06_185)_0%,transparent_75%)] dark:lg:bg-none">
         <Link
           href="/welcome"
           className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -282,7 +282,7 @@ function LoginInner() {
               aria-label="Strona główna MiSKA"
               className="relative block aspect-[640/760] h-36 shrink-0 sm:h-44"
             >
-              <div aria-hidden className="absolute inset-[22%] rounded-full bg-sky-300/15 blur-2xl dark:bg-sky-300/25" />
+              <div aria-hidden className="absolute inset-[14%] rounded-full bg-teal-300/40 blur-2xl dark:bg-teal-400/25" />
               <Image
                 src="/images/miska-popiersie.webp"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
