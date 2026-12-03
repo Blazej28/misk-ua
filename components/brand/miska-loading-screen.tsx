@@ -6,13 +6,13 @@ import Image from 'next/image'
  * dopóki program wczytuje sesję i dane.
  *
  * Układ: MiSKA idzie na środku, a logo MiSK unosi się przed nią w prawym górnym rogu,
- * w jasnej „chmurce”. Od postaci do logo prowadzi przerywana ścieżka, po której płyną
+ * bez białego tła (zlewa się z tłem ekranu). Od postaci do logo prowadzi przerywana ścieżka, po której płyną
  * świetliste kropki – MiSKA zmierza do celu (dążenie do czegoś więcej).
  * Scena ma stałe proporcje 3:4, więc ścieżka SVG zawsze trafia od postaci do chmurki.
  */
 
 // Ścieżka w układzie viewBox 0 0 300 400: od przodu postaci (na wysokości twarzy) łukiem do chmurki z logo.
-const PATH = 'M 194 152 C 240 146, 266 118, 236 78'
+const PATH = 'M 194 152 C 244 148, 276 118, 252 80'
 
 export function MiskaLoadingScreen({ message = 'Ładowanie…' }: { message?: string }) {
   return (
@@ -81,22 +81,22 @@ export function MiskaLoadingScreen({ message = 'Ładowanie…' }: { message?: st
 
         {/* Chmurka z logo – cel, do którego zmierza MiSKA */}
         <div
-          className="absolute right-[1%] top-[3%] w-[48%]"
+          className="absolute -right-[3%] top-[3%] w-[48%] sm:-right-[14%]"
           style={{ animation: 'miska-cel-unosi 3.2s ease-in-out infinite' }}
         >
           <div
             aria-hidden
-            className="absolute -inset-[14%] rounded-[50%] bg-white/70 blur-xl"
+            className="absolute -inset-[10%] rounded-[50%] bg-teal-200/40 blur-2xl"
             style={{ animation: 'miska-cel-poswiata 3.2s ease-in-out infinite' }}
           />
-          <div className="relative aspect-[900/361] w-full">
+          <div className="relative aspect-[720/285] w-full">
             <Image
-              src="/images/misk-napis.webp"
+              src="/images/misk-napis-bez-tla.webp"
               alt=""
               fill
               priority
               sizes="(max-width: 640px) 45vw, 240px"
-              className="object-contain drop-shadow-[0_6px_16px_rgba(15,118,110,0.22)]"
+              className="object-contain drop-shadow-[0_4px_10px_rgba(15,118,110,0.18)]"
             />
           </div>
           {/* Iskierki przy celu */}
