@@ -80,6 +80,7 @@ import { canUseSiMsk } from '@/lib/si-msk/scope'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { useNavModel } from '@/components/nav/use-nav-model'
+import { SidebarScrollHint } from '@/components/nav/sidebar-scroll-hint'
 import { PanelV2SidebarNav, PanelVersionSwitch } from '@/components/nav/panel-v2-nav'
 import { PANEL_V1_AVAILABLE } from '@/components/nav/use-panel-version'
 
@@ -311,6 +312,8 @@ export function AppSidebar() {
             <DemoWishlistNav companyId={activeCompany.id} />
           </Suspense>
         )}
+        {/* Pasek przewijania bywa niewidoczny (Safari na Macu): strzałka „Więcej poniżej”, gdy pod spodem są pozycje */}
+        <SidebarScrollHint />
       </SidebarContent>
       
       <SidebarFooter className="p-3">

@@ -250,6 +250,31 @@
   background: transparent;
 }
 
+/* Menu boczne: zawsze widoczny wąski suwak (macOS/Safari domyślnie go chowa i nie widać, że niżej są pozycje) */
+.dashboard-sidebar [data-sidebar='content']::-webkit-scrollbar {
+  width: 8px;
+}
+.dashboard-sidebar [data-sidebar='content']::-webkit-scrollbar-track {
+  background: oklch(1 0 0 / 0.04);
+  border-radius: 9999px;
+}
+.dashboard-sidebar [data-sidebar='content']::-webkit-scrollbar-thumb {
+  background: oklch(1 0 0 / 0.32);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.dashboard-sidebar [data-sidebar='content']::-webkit-scrollbar-thumb:hover {
+  background: oklch(1 0 0 / 0.5);
+  background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .dashboard-sidebar [data-sidebar='content'] {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 0.35) transparent;
+  }
+}
+
 /* Menu boczne: głęboki gradient z subtelnym blaskiem */
 .dashboard-sidebar [data-sidebar='sidebar'] {
   background:
