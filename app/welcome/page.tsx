@@ -19,7 +19,7 @@ const FEATURES = [
   { label: 'KSeF', title: 'Faktury i KSeF', text: 'Wystawianie faktur do KSeF, korekty, proformy, faktury cykliczne i dwujęzyczne. Biuro codziennie pobiera faktury sprzedaży i zakupu z KSeF.', stack: 'KSeF 2.0 · JPK_V7 · e-faktury' },
   { label: 'Dokumenty', title: 'Dokumenty i bank', text: 'Zdjęcia paragonów, odczyt faktur, umów i wyciągów przez AI, dopasowanie płatności do faktur, rejestry VAT.', stack: 'OCR · AI · wyciągi PDF' },
   { label: 'Księgi', title: 'Księgowość', text: 'KPiR, ryczałt i pełna księgowość: zaliczki PIT, ZUS, środki trwałe, zeznania roczne, CIT i zamknięcie roku.', stack: 'KPiR · ryczałt · pełna księgowość' },
-  { label: 'Kadry', title: 'Kadry i płace', text: 'Pracownicy, umowy, listy obecności, listy płac ze składkami ZUS i zaliczkami PIT, PIT-11, dokumenty kadrowe.', stack: 'umowy · listy płac · PIT-11' },
+  { label: 'Kadry', title: 'Kadry i płace', text: 'Pracownicy, umowy, listy obecności, listy płac ze składkami ZUS i zaliczkami PIT, PIT-11, dokumenty kadrowe, badania i uprawnienia z przypomnieniem o ważności. Kartoteki przechowujemy tak długo, jak wymagają przepisy (co najmniej 10 lat).', stack: 'umowy · listy płac · PIT-11' },
   { label: 'Sprzedaż', title: 'Oferty, cennik, projekty', text: 'Oferta z zapytania klienta przygotowana przez AI, cennik, magazyn, projekty i ich opłacalność.', stack: 'oferty · magazyn · projekty' },
   { label: 'Kontakt', title: 'WhatsApp z AI', text: 'Zdjęcie paragonu czy pytanie o podatki wysłane na WhatsApp trafia od razu do programu. MiSKA odpowiada, księgowa widzi wszystko.', stack: 'WhatsApp · asystentka MiSKA' },
 ]

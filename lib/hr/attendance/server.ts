@@ -63,4 +63,4 @@ export type WorkerInput = z.infer<typeof workerSchema>
 export { birthDateFromPesel } from '@/lib/hr/pesel'
 
 export const WORKER_COLUMNS =
-  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, phone, position, contract_type, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes, medical_exam_date, medical_exam_valid_until, contract_sign_status, contract_sign_since, citizenship, stay_basis, stay_valid_until, work_basis, work_valid_until'
+  'id, company_id, first_name, last_name, pesel, birth_date, birth_place, father_name, mother_name, address, phone, position, contract_type, contract_number, contract_date, contract_start, contract_end, hourly_rate, pit2, sickness_insurance, student, default_hours, active, notes, medical_exam_date, medical_exam_valid_until, contract_sign_status, contract_sign_since, citizenship, stay_basis, stay_valid_until, work_basis, work_valid_until, archived_at'

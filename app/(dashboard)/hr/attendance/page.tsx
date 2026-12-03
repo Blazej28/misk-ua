@@ -74,6 +74,7 @@ import {
 import { exactTotal, type MonthRow } from "@/lib/hr/attendance/rows";
 import { computeRow } from "@/lib/hr/attendance/compute";
 import { WorkerDocuments } from "@/components/hr/worker-documents";
+import { keepUntilYear } from "@/lib/hr/documents/kinds";
 import { endingContracts } from "@/lib/hr/attendance/contracts";
 import {
   medicalAlerts,
@@ -1068,7 +1069,9 @@ export default function AttendancePage() {
                           {w.last_name} {w.first_name}
                           {!w.active && (
                             <Badge variant="outline" className="ml-2">
-                              nieaktywna
+                              {w.archived_at
+                                ? `w archiwum (dokumenty do ${keepUntilYear(w.contract_end, w.archived_at.slice(0, 10))} r.)`
+                                : "nieaktywna"}
                             </Badge>
                           )}
                         </div>
@@ -1210,8 +1213,12 @@ function WorkerDialog({
     if (!w.id) return;
     setBusy(true);
     try {
-      await api(`/api/hr/attendance/workers?id=${w.id}`, { method: "DELETE" });
-      toast.success("Usunięto z kartoteki");
+      const r = await api<{ archived?: boolean }>(`/api/hr/attendance/workers?id=${w.id}`, { method: "DELETE" });
+      toast.success(
+        r.archived
+          ? "Przeniesiono do archiwum: osoba jest nieaktywna, a jej dokumenty przechowujemy co najmniej 10 lat"
+          : "Usunięto z kartoteki",
+      );
       onSaved();
     } catch (e) {
       toast.error((e as Error).message);
@@ -1405,7 +1412,7 @@ function WorkerDialog({
             Aktywna
           </label>
         </div>
-        {w.id && <WorkerDocuments workerId={w.id} />}
+        {w.id && <WorkerDocuments workerId={w.id} onWorkerDate={(k, v) => set(k, v)} />}
         <DialogFooter className="gap-2 sm:justify-between">
           {w.id ? (
             <Button

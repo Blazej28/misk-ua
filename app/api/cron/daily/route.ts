@@ -7,7 +7,7 @@ import { runPolicyReminders, runPaymentConfirmationReminders } from '@/lib/insur
 import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 import { promotePendingPhotoPurchases } from '@/lib/documents/photo-purchase'
-import { runContractReminders, runLegalReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runDocumentExpiryReminders, runLegalReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const legalization = await runLegalReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  const hrDocuments = await runDocumentExpiryReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const leases = await runLeaseJobs(deadline).catch(e => ({ error: (e as Error).message }))
@@ -66,5 +67,5 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, paidOnSpot, purchasesDue, contracts, medical, legalization, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

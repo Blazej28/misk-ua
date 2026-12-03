@@ -96,7 +96,7 @@ Część plików (JPK_PKPIR, JPK_EWP, JPK_KR_PD, e-Sprawozdania) jest w przygoto
     id: 'kadry',
     title: 'Kadry i płace',
     url: null,
-    text: `Kadry i płace: pracownicy, umowy (o pracę, zlecenia, o dzieło), listy obecności i rachunki, nieobecności, listy płac ze składkami ZUS i zaliczkami PIT, PIT-11, PIT-4R, PIT-8AR, dokumenty kadrowe, badania lekarskie.`,
+    text: `Kadry i płace: pracownicy, umowy (o pracę, zlecenia, o dzieło), listy obecności i rachunki, nieobecności, listy płac ze składkami ZUS i zaliczkami PIT, PIT-11, PIT-4R, PIT-8AR, dokumenty kadrowe, badania lekarskie. W kartotece pracownika są dokumenty dodatkowe z datą ważności i przypomnieniem przed wygaśnięciem: badania lekarskie, wysokościowe i psychotechniczne, uprawnienia (SEP, UDT), certyfikaty, szkolenia BHP, dyplomy, karta pobytu i zezwolenie na pracę. Kartoteki i umowy pracowników przechowujemy tak długo, jak wymagają tego przepisy (dokumentacja pracownicza co najmniej 10 lat), także po zakończeniu współpracy, bez automatycznego usuwania.`,
   },
   {
     id: 'whatsapp-ai',

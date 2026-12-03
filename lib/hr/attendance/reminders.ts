@@ -15,6 +15,7 @@ import { MEDICAL_REMINDER_DAYS, dueMedicalReminder, medicalReminderMessage } fro
 import { dueSignatureReminder, signatureReminderMessage } from '@/lib/hr/contracts/sign'
 import { LEGAL_REMINDER_DAYS, dueLegalReminder, legalDeadline, legalReminderMessage } from '@/lib/hr/legalization/assess'
 import { withCompany } from '@/lib/company-link'
+import { EXPIRY_REMINDER_DAYS, dueExpiryReminder, expiryReminderMessage } from '@/lib/hr/documents/kinds'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -273,6 +274,77 @@ export async function runSignatureReminders(deadline?: number, now = Date.now())
       if (to.length) {
         const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz umowy', url: withCompany(`${baseUrl}${link}`, companyId) }) })
         if ('error' in res) console.error('[signature-reminders] email failed:', res.error)
+        else out.emailed++
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Przypomnienia o wygasających dokumentach dodatkowych z kartoteki (badania wysokościowe, uprawnienia,
+ * certyfikaty, szkolenia, paszport…): 30 i 7 dni przed „ważny do”, dzwonek + e-mail do osób z „hr”.
+ * Badania lekarskie, karta pobytu i zezwolenie na pracę mają przypomnienia z kartoteki osoby, więc tu ich nie ma.
+ */
+export async function runDocumentExpiryReminders(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const limit = new Date(Date.parse(today + 'T12:00:00Z') + EXPIRY_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('attendance_worker_documents')
+    .select(
+      'id, company_id, worker_id, kind, name, title, doc_number, valid_until, replaced_by, expiry_reminder_month_sent_at, expiry_reminder_week_sent_at, worker:attendance_workers(first_name, last_name, active)',
+    )
+    .is('replaced_by', null)
+    .gte('valid_until', today)
+    .lte('valid_until', limit)
+    .limit(1000)
+  if (error) throw new Error(error.message)
+  const rows = (data ?? []) as unknown as (Parameters<typeof dueExpiryReminder>[0] & {
+    id: string
+    company_id: string
+    worker_id: string
+    name: string
+    title: string | null
+    doc_number: string | null
+    valid_until: string
+    worker: { first_name: string; last_name: string; active: boolean } | null
+  })[]
+  const out = { checked: rows.length, sent: 0, emailed: 0 }
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+  const emailCache = new Map<string, string[]>()
+  const moduleOff = await companiesWithModuleDisabled([...new Set(rows.map(r => r.company_id))], 'hr')
+  for (const d of rows) {
+    if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(d.company_id) || !d.worker?.active) continue
+    const kind = dueExpiryReminder(d, today)
+    if (!kind) continue
+    const { title, body } = expiryReminderMessage(d, `${d.worker.first_name} ${d.worker.last_name}`, today)
+    const link = `/hr/attendance?tab=workers&edit=${d.worker_id}`
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: d.company_id,
+      title,
+      body,
+      type: 'medical_reminder',
+      status: 'unread',
+      metadata: { worker_id: d.worker_id, document_id: d.id, valid_until: d.valid_until, kind: `document_${kind}`, link },
+    })
+    if (insErr) {
+      console.error('[document-expiry] insert failed:', insErr.message)
+      continue
+    }
+    const now = new Date().toISOString()
+    const stamp =
+      kind === 'week'
+        ? { expiry_reminder_week_sent_at: now, expiry_reminder_month_sent_at: d.expiry_reminder_month_sent_at ?? now }
+        : { expiry_reminder_month_sent_at: now }
+    await supabase.from('attendance_worker_documents').update(stamp).eq('id', d.id)
+    out.sent++
+    if (emailConfigured()) {
+      if (!emailCache.has(d.company_id)) emailCache.set(d.company_id, await hrEmails(d.company_id))
+      const to = emailCache.get(d.company_id) ?? []
+      if (to.length) {
+        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz kartotekę', url: withCompany(`${baseUrl}${link}`, d.company_id) }) })
+        if ('error' in res) console.error('[document-expiry] email failed:', res.error)
         else out.emailed++
       }
     }

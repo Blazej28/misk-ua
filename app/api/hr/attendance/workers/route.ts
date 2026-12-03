@@ -88,6 +88,8 @@ export async function PATCH(request: NextRequest) {
       ...((w.stay_valid_until ?? null) !== g.stayUntil || (w.work_valid_until ?? null) !== g.workUntil
         ? { legal_reminder_month_sent_at: null, legal_reminder_week_sent_at: null }
         : {}),
+      // przywrócenie osoby (Aktywna) zdejmuje znacznik archiwum
+      ...(w.active ? { archived_at: null } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', body.id)
@@ -103,6 +105,22 @@ export async function DELETE(request: NextRequest) {
   const g = await guardRow(id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
+  // Osoba z dokumentami albo z listą obecności / rachunkiem trafia do archiwum (nieaktywna, z kompletem plików):
+  // dokumentację pracowniczą przechowujemy 10 lat. Na stałe usuwamy tylko osobę wpisaną przez pomyłkę.
+  const [{ count: docs }, { count: months }] = await Promise.all([
+    supabase.from('attendance_worker_documents').select('id', { count: 'exact', head: true }).eq('worker_id', id!),
+    supabase.from('attendance_months').select('period', { count: 'exact', head: true }).eq('company_id', g.companyId).contains('rows', [{ worker_id: id }]),
+  ])
+  if ((docs ?? 0) > 0 || (months ?? 0) > 0) {
+    const now = new Date().toISOString()
+    const { error } = await supabase
+      .from('attendance_workers')
+      .update({ active: false, archived_at: now, updated_at: now })
+      .eq('id', id!)
+      .eq('company_id', g.companyId)
+    if (error) return jsonError(500, 'Nie udało się przenieść osoby do archiwum')
+    return NextResponse.json({ success: true, archived: true })
+  }
   const { error } = await supabase.from('attendance_workers').delete().eq('id', id!).eq('company_id', g.companyId)
   if (error) return jsonError(500, 'Nie udało się usunąć osoby')
   return NextResponse.json({ success: true })

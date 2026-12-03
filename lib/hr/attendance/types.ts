@@ -37,6 +37,8 @@ export interface Worker {
   stay_valid_until?: string | null
   work_basis?: string | null
   work_valid_until?: string | null
+  /** Osoba „usunięta”, która miała dokumenty: zostaje w archiwum (dokumentacja 10 lat). */
+  archived_at?: string | null
 }
 
 export interface AttendanceMonth {

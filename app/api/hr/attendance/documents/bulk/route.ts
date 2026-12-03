@@ -6,6 +6,7 @@ import { jsonError } from '@/lib/auth/company-access'
 import { docDeadline, readHrDocument } from '@/lib/hr/contracts/ai'
 import { contractUpdate, matchWorker } from '@/lib/hr/contracts/sign'
 import { KINDS } from '@/lib/hr/documents/kinds'
+import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 
 export const dynamic = 'force-dynamic'
@@ -112,8 +113,9 @@ export async function POST(request: NextRequest) {
         ai_deadline: deadline,
         important,
         created_by: auth.access.user.id,
+        ...extraFields(a),
       })
-      .select('id')
+      .select('id, kind, valid_until, issued_on')
       .single()
     if (docErr || !doc) {
       await supabase.storage.from(BUCKET).remove([target])
@@ -130,7 +132,10 @@ export async function POST(request: NextRequest) {
         deadline,
       })
     }
-    if (!isContract) return NextResponse.json({ success: true, updated: [], older: false, notified: important })
+    if (!isContract) {
+      const synced = await syncWorkerDate({ worker_id: workerId, ...(doc as { kind: string; valid_until: string | null; issued_on: string | null }) })
+      return NextResponse.json({ success: true, updated: synced ? [synced] : [], older: false, notified: important })
+    }
 
     const f = (body.fields ?? {}) as Record<string, unknown>
     const rate = Number(f.hourly_rate)

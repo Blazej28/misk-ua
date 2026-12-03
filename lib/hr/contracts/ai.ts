@@ -9,7 +9,10 @@ import { recordAiTokens } from '@/lib/billing/usage'
  */
 
 /** Rodzaje dokumentów w kartotece (te same wartości co w bazie, attendance_worker_documents.kind). */
-export const HR_DOC_KINDS = ['contract', 'annex', 'pit2', 'statement', 'id', 'medical', 'garnishment', 'sick_leave', 'termination', 'work_certificate', 'training', 'leave_request', 'other'] as const
+export const HR_DOC_KINDS = [
+  'contract', 'annex', 'pit2', 'statement', 'id', 'medical', 'garnishment', 'sick_leave', 'termination', 'work_certificate', 'training', 'leave_request', 'other',
+  'height_work', 'psychotech', 'sanitary', 'license', 'certificate', 'diploma', 'residence_card', 'work_permit', 'passport',
+] as const
 export type HrDocKind = (typeof HR_DOC_KINDS)[number]
 /** Pisma, o których od razu powiadamiamy księgową (wpływają na wynagrodzenie, ZUS albo terminy). */
 export const ALWAYS_IMPORTANT: HrDocKind[] = ['garnishment', 'termination', 'sick_leave']
@@ -46,6 +49,10 @@ const Ai = z.object({
   contract_end: z.string().nullish().catch(null),
   hourly_rate: z.number().nullish().catch(null),
   signatures: z.enum(['none', 'one', 'both']).catch('none'),
+  title: z.string().nullish().catch(null),
+  doc_number: z.string().nullish().catch(null),
+  issued_on: z.string().nullish().catch(null),
+  valid_until: z.string().nullish().catch(null),
   confidence: z.number().min(0).max(1).catch(0),
 })
 
@@ -68,6 +75,11 @@ export interface HrContractReading {
   contract_end: string | null
   hourly_rate: number | null
   signed_by_both: boolean
+  /** Dokumenty dodatkowe (badania, uprawnienia, karta pobytu…): krótka nazwa, numer, daty. */
+  title: string | null
+  doc_number: string | null
+  issued_on: string | null
+  valid_until: string | null
 }
 
 const EMPTY: Omit<HrContractReading, 'ok' | 'note'> = {
@@ -87,12 +99,16 @@ const EMPTY: Omit<HrContractReading, 'ok' | 'note'> = {
   contract_end: null,
   hourly_rate: null,
   signed_by_both: false,
+  title: null,
+  doc_number: null,
+  issued_on: null,
+  valid_until: null,
 }
 
 const PROMPT = (company: string) => `Jesteś doświadczoną specjalistką kadr i płac w polskim biurze rachunkowym. Pracodawca "${company}" wgrał dokument do kartoteki pracownika / zleceniobiorcy.
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "doc_kind": jeden z: "contract" (umowa zlecenia / o pracę / o dzieło), "annex" (aneks), "pit2" (PIT-2 / oświadczenie do zaliczek), "statement" (inne oświadczenie pracownika, np. do ZUS, o statusie studenta), "id" (dokument tożsamości, karta pobytu, zezwolenie na pracę), "medical" (orzeczenie lekarskie medycyny pracy), "garnishment" (zajęcie wynagrodzenia / wierzytelności przez komornika lub urząd skarbowy, ZUS), "sick_leave" (zwolnienie lekarskie L4 / e-ZLA), "termination" (wypowiedzenie, rozwiązanie umowy, porozumienie stron), "work_certificate" (świadectwo pracy), "training" (szkolenie BHP, uprawnienia, certyfikat), "leave_request" (wniosek urlopowy), "other",
+ "doc_kind": jeden z: "contract" (umowa zlecenia / o pracę / o dzieło), "annex" (aneks), "pit2" (PIT-2 / oświadczenie do zaliczek), "statement" (inne oświadczenie pracownika, np. do ZUS, o statusie studenta), "id" (dowód osobisty), "passport" (paszport), "residence_card" (karta pobytu, wiza, decyzja o pobycie), "work_permit" (zezwolenie na pracę, oświadczenie o powierzeniu pracy, powiadomienie o pracy obywatela Ukrainy), "medical" (orzeczenie lekarskie medycyny pracy: wstępne, okresowe, kontrolne), "height_work" (orzeczenie o zdolności do pracy na wysokości), "psychotech" (badania psychotechniczne kierowcy / operatora), "sanitary" (orzeczenie do celów sanitarno-epidemiologicznych), "license" (uprawnienia: SEP, UDT, operator wózka/koparki, spawacz, prawo jazdy), "certificate" (certyfikat), "diploma" (dyplom, świadectwo ukończenia szkoły lub kursu zawodowego), "garnishment" (zajęcie wynagrodzenia / wierzytelności przez komornika lub urząd skarbowy, ZUS), "sick_leave" (zwolnienie lekarskie L4 / e-ZLA), "termination" (wypowiedzenie, rozwiązanie umowy, porozumienie stron), "work_certificate" (świadectwo pracy), "training" (zaświadczenie o szkoleniu BHP lub innym szkoleniu), "leave_request" (wniosek urlopowy), "other",
  "is_contract": true gdy to umowa albo aneks,
  "first_name", "last_name": imię i nazwisko PRACOWNIKA / ZLECENIOBIORCY, którego dotyczy dokument (przy zajęciu komorniczym: dłużnika; nie właściciela firmy, nie komornika),
  "pesel": PESEL tej osoby (11 cyfr) albo null,
@@ -107,6 +123,10 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "contract_end": do kiedy obowiązuje "YYYY-MM-DD"; null przy umowie na czas nieokreślony,
  "hourly_rate": stawka brutto za godzinę w zł (liczba) albo null,
  "signatures": "both" gdy widać odręczne (lub kwalifikowane elektroniczne) podpisy OBU stron, "one" gdy jednej, "none" gdy brak,
+ "title": przy badaniach, uprawnieniach, certyfikatach, dyplomach i dokumentach pobytowych krótka nazwa jak w dokumencie (np. "Uprawnienia SEP E do 1 kV", "Karta pobytu czasowego i pracy"), inaczej null,
+ "doc_number": numer dokumentu / zaświadczenia / karty albo null,
+ "issued_on": data wydania "YYYY-MM-DD" albo null,
+ "valid_until": do kiedy dokument jest ważny "YYYY-MM-DD" (np. "ważne do", "data następnego badania", "data ważności") albo null, gdy bezterminowy,
  "confidence": pewność odczytu od 0 do 1
 }
 Nie zgaduj — brak danych to null.`
@@ -142,7 +162,12 @@ export function toHrReading(raw: unknown): HrContractReading | null {
     contract_end: isoDate(a.contract_end),
     hourly_rate: rate,
     signed_by_both: a.signatures === 'both',
+    title: str(a.title, 160),
+    doc_number: str(a.doc_number, 80),
+    issued_on: isoDate(a.issued_on),
+    valid_until: isoDate(a.valid_until),
   }
+  if (reading.valid_until && reading.issued_on && reading.valid_until < reading.issued_on) reading.valid_until = null
   if (reading.contract_end && reading.contract_start && reading.contract_end < reading.contract_start) reading.contract_end = null
   reading.note = a.confidence < 0.6 ? 'Odczyt niepewny, sprawdź dane' : ''
   return reading

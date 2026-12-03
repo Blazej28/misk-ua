@@ -5,7 +5,8 @@ import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { MONTHS_PL, defaultIssueDate, parsePeriod } from '@/lib/hr/attendance/calendar'
 import { billNumber } from '@/lib/hr/attendance/types'
-import { KINDS } from '@/lib/hr/documents/kinds'
+import { KINDS, RETAINED_KINDS, canDeleteDocument, RETENTION_YEARS } from '@/lib/hr/documents/kinds'
+import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { readHrDocument } from '@/lib/hr/contracts/ai'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 import { countSignatures, safeStorageName } from '@/lib/hr/contracts/esign'
@@ -17,7 +18,7 @@ export const maxDuration = 60
 /** Pliki zleceniobiorców leżą w tym samym prywatnym magazynie co załączniki faktur, pod hr/<firma>/<osoba>/. */
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
-const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at'
+const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at, title, doc_number, issued_on, valid_until, replaced_by'
 
 function safeName(name: string) {
   const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
@@ -149,6 +150,9 @@ export async function POST(request: NextRequest) {
     // 'auto' = rodzaj rozpozna AI po zapisie pliku
     const auto = body.kind === 'auto'
     const kind = auto ? 'other' : KINDS.includes(String(body.kind)) ? String(body.kind) : 'other'
+    const extra = extraFields(body)
+    // „Odnów”: nowy dokument zastępuje stary (stary zostaje w historii, bez przypomnień)
+    const replaces = typeof body.replaces === 'string' ? body.replaces : null
     const { data, error } = await supabase
       .from('attendance_worker_documents')
       .insert({
@@ -161,11 +165,24 @@ export async function POST(request: NextRequest) {
         size_bytes: size || null,
         signed: body.signed === true,
         created_by: g.userId,
+        ...extra,
       })
       .select(DOC_COLUMNS)
       .single()
     if (error) return jsonError(500, 'Nie udało się zapisać dokumentu')
-    if (auto) return NextResponse.json({ file: await analyzeStored(data as Record<string, unknown>, path, g.companyId, workerId!) })
+    if (replaces)
+      await supabase
+        .from('attendance_worker_documents')
+        .update({ replaced_by: data.id })
+        .eq('id', replaces)
+        .eq('worker_id', workerId!)
+        .neq('id', data.id)
+    if (auto) {
+      const file = await analyzeStored(data as Record<string, unknown>, path, g.companyId, workerId!, extra)
+      const synced = await syncWorkerDate({ ...(file as { kind: string; valid_until: string | null; issued_on: string | null }), worker_id: workerId! })
+      return NextResponse.json({ file, synced })
+    }
+    const synced = await syncWorkerDate({ worker_id: workerId!, kind, valid_until: extra.valid_until ?? null, issued_on: extra.issued_on ?? null })
     // Umowa wgrana ze strony Umowy: skan podpisanej zamyka pilnowanie podpisu, niepodpisana je zaczyna
     if (kind === 'contract' && typeof body.signed === 'boolean') {
       const now = new Date().toISOString()
@@ -179,13 +196,13 @@ export async function POST(request: NextRequest) {
         .eq('id', workerId!)
         .eq('company_id', g.companyId)
     }
-    return NextResponse.json({ file: data })
+    return NextResponse.json({ file: data, synced })
   }
   return jsonError(400, 'Nieznana akcja')
 }
 
 /** Odczyt AI zapisanego pliku: rodzaj, streszczenie, co zrobić, termin; ważne pisma powiadamiają księgową. */
-async function analyzeStored(doc: Record<string, unknown>, path: string, companyId: string, workerId: string) {
+async function analyzeStored(doc: Record<string, unknown>, path: string, companyId: string, workerId: string, typed: Record<string, string | null> = {}) {
   const supabase = createServiceRoleClient()
   const [{ data: file }, { data: company }, { data: worker }] = await Promise.all([
     supabase.storage.from(BUCKET).download(path),
@@ -207,6 +224,11 @@ async function analyzeStored(doc: Record<string, unknown>, path: string, company
     ai_actions: r.actions.length ? r.actions : null,
     ai_deadline: r.deadline,
     important: r.important,
+    // to, co wpisano ręcznie, ma pierwszeństwo przed odczytem
+    title: typed.title ?? r.title,
+    doc_number: typed.doc_number ?? r.doc_number,
+    issued_on: typed.issued_on ?? r.issued_on,
+    valid_until: typed.valid_until ?? r.valid_until,
   }
   const { data: updated } = await supabase.from('attendance_worker_documents').update(patch).eq('id', doc.id as string).select(DOC_COLUMNS).single()
   if (r.important) {
@@ -223,7 +245,10 @@ async function analyzeStored(doc: Record<string, unknown>, path: string, company
   return updated ?? { ...doc, ...patch }
 }
 
-/** PATCH { id, handled?: boolean, kind?: string } → oznacz pismo jako załatwione albo popraw rodzaj dokumentu. */
+/**
+ * PATCH { id, handled?: boolean, kind?: string, title?, doc_number?, issued_on?, valid_until? }
+ * → oznacz pismo jako załatwione, popraw rodzaj albo dane dokumentu (nazwa, numer, daty ważności).
+ */
 export async function PATCH(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const g = await docAccess(typeof body.id === 'string' ? body.id : null)
@@ -233,6 +258,8 @@ export async function PATCH(request: NextRequest) {
   const patch: Record<string, unknown> = {}
   if (typeof body.handled === 'boolean') Object.assign(patch, { handled_at: body.handled ? new Date().toISOString() : null, handled_by: body.handled ? auth.access.user.id : null })
   if (typeof body.kind === 'string' && KINDS.includes(body.kind)) {
+    if (RETAINED_KINDS.includes(g.doc.kind as string) && !RETAINED_KINDS.includes(body.kind) && !canDeleteDocument(g.doc as { kind: string; created_at: string }))
+      return jsonError(409, 'Rodzaju tej umowy nie można już zmienić: dokumentację pracowniczą przechowujemy 10 lat')
     patch.kind = body.kind
     // umowa nie jest pismem „do obsługi”; jej datą jest koniec umowy z kartoteki
     if (body.kind === 'contract' || body.kind === 'annex') {
@@ -240,16 +267,28 @@ export async function PATCH(request: NextRequest) {
       Object.assign(patch, { important: false, ai_deadline: (w?.contract_end as string | null) ?? null })
     }
   }
+  const extra = extraFields(body)
+  Object.assign(patch, extra)
+  // nowa data ważności = przypomnienia liczone od nowa
+  if ('valid_until' in extra && extra.valid_until !== g.doc.valid_until)
+    Object.assign(patch, { expiry_reminder_month_sent_at: null, expiry_reminder_week_sent_at: null })
   if (!Object.keys(patch).length) return jsonError(400, 'Brak zmian')
   const { data, error } = await createServiceRoleClient().from('attendance_worker_documents').update(patch).eq('id', g.doc.id).select(DOC_COLUMNS).single()
   if (error) return jsonError(500, 'Nie udało się zapisać zmian')
-  return NextResponse.json({ file: data })
+  const synced = data.replaced_by ? null : await syncWorkerDate(data as { worker_id: string; kind: string; valid_until: string | null; issued_on: string | null })
+  return NextResponse.json({ file: data, synced })
 }
 
 export async function DELETE(request: NextRequest) {
   const g = await docAccess(request.nextUrl.searchParams.get('id'))
   if (g.error) return g.error
+  // Dokumentacja pracownicza (umowy, aneksy, wypowiedzenia, świadectwa pracy) jest przechowywana 10 lat;
+  // usunąć można tylko plik wgrany przez pomyłkę w ciągu doby.
+  if (!canDeleteDocument(g.doc as { kind: string; created_at: string }))
+    return jsonError(409, `Tego dokumentu nie można usunąć: dokumentację pracowniczą przechowujemy ${RETENTION_YEARS} lat. Jeśli to pomyłka, zmień jego rodzaj albo dodaj poprawny plik.`)
   const supabase = createServiceRoleClient()
+  // dokument, który był zastąpiony tym plikiem, wraca jako aktualny
+  await supabase.from('attendance_worker_documents').update({ replaced_by: null }).eq('replaced_by', g.doc.id)
   const { error } = await supabase.from('attendance_worker_documents').delete().eq('id', g.doc.id)
   if (error) return jsonError(500, 'Nie udało się usunąć dokumentu')
   await supabase.storage.from(BUCKET).remove([g.doc.storage_path as string])
