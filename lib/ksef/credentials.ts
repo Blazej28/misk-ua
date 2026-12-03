@@ -130,10 +130,29 @@ export async function sendOwnTokenOnly(companyId: string, supabase: Supa = creat
 }
 
 /**
+ * Tymczasowa zgoda właściciela na wysyłkę tokenem firmy (tabela ksef_send_passes, migracja 138) – działa tylko
+ * przy „Wysyłka tylko własnym tokenem”, dla osoby bez własnego tokena. Zwraca id ważnej zgody albo null.
+ */
+export async function activeSendPass(companyId: string, userId: string, supabase: Supa = createServiceRoleClient()): Promise<{ id: string; validUntil: string } | null> {
+  const { data } = await supabase
+    .from('ksef_send_passes')
+    .select('id, valid_until')
+    .eq('company_id', companyId)
+    .eq('user_id', String(userId))
+    .is('revoked_at', null)
+    .gt('valid_until', new Date().toISOString())
+    .order('valid_until', { ascending: false })
+    .limit(1)
+  const r = (data ?? [])[0]
+  return r ? { id: String(r.id), validUntil: String(r.valid_until) } : null
+}
+
+/**
  * Poświadczenia do WYSYŁKI faktur firmy, w kolejności:
  *  1. własny token osoby, która wysyła (user_token z prawem wystawiania),
  *  2. certyfikat księgowej – tylko gdy wysyła ona sama i ma w tej firmie rolę Księgowa,
- *  3. token firmy z prawem wystawiania – pomijany, gdy firma ma włączone „Wysyłka tylko własnym tokenem”.
+ *  3. token firmy z prawem wystawiania – pomijany, gdy firma ma włączone „Wysyłka tylko własnym tokenem”,
+ *     chyba że osoba ma ważną tymczasową zgodę właściciela (activeSendPass; użycie zapisuje się w zgodzie).
  */
 export async function sendCredentials(
   companyId: string,
@@ -170,7 +189,16 @@ export async function sendCredentials(
       .order('created_at', { ascending: false })
     push(certs as Row[])
   }
-  if (ownOnly ?? (await sendOwnTokenOnly(companyId, supabase))) return out
+  if (ownOnly ?? (await sendOwnTokenOnly(companyId, supabase))) {
+    if (out.length || !actorUserId) return out
+    const pass = await activeSendPass(companyId, String(actorUserId), supabase)
+    if (!pass) return out
+    const { data: cur } = await supabase.from('ksef_send_passes').select('used_count').eq('id', pass.id).maybeSingle()
+    await supabase
+      .from('ksef_send_passes')
+      .update({ used_count: Number(cur?.used_count ?? 0) + 1, last_used_at: new Date().toISOString() })
+      .eq('id', pass.id)
+  }
   const { data: tokens } = await supabase
     .from('ksef_credentials')
     .select('id, kind, user_id, user_name, encrypted')

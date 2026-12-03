@@ -37,7 +37,34 @@ export interface AccessSummary {
   sendMissing: boolean
   /** firma wymaga wysyłki tylko własnym tokenem osoby */
   sendOwnTokenOnly: boolean
-  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean }
+  me: {
+    isAccountant: boolean
+    hasCert: boolean
+    canManageToken: boolean
+    hasOwnToken: boolean
+    ownTokenCanSend: boolean
+    /** ważna do – tymczasowa zgoda właściciela na wysyłkę tokenem firmy */
+    sendPassUntil: string | null
+  }
+  /** tymczasowe zgody na wysyłkę tokenem firmy (ważne i ostatnie, jako historia) – tylko dla właściciela / administratora */
+  sendPasses: SendPass[]
+  /** osoby w firmie (do wyboru w zgodzie) – tylko dla właściciela / administratora */
+  members: { userId: string; name: string; hasOwnToken: boolean }[]
+}
+
+export interface SendPass {
+  id: string
+  userId: string
+  userName: string | null
+  grantedByName: string | null
+  reason: string | null
+  validUntil: string
+  createdAt: string
+  revokedAt: string | null
+  revokedByName: string | null
+  usedCount: number
+  lastUsedAt: string | null
+  active: boolean
 }
 
 const PERM_PL: Record<string, string> = {
@@ -85,7 +112,7 @@ export async function accessSummary(
     rows.push({
       id: t.id,
       source: 'company_token',
-      who: 'Firma – własny token KSeF',
+      who: t.user_name ? `Token firmy – dodał(a) w MiSK: ${t.user_name}` : 'Token firmy',
       read: !!t.can_read,
       write: !!t.can_write,
       checked: true,
@@ -95,7 +122,8 @@ export async function accessSummary(
       addedBy: t.user_name ?? null,
       addedAt: t.created_at,
       error: c?.error ?? t.last_error ?? null,
-      note: 'Token firmy na jej NIP. Firma może go w każdej chwili unieważnić w KSeF.',
+      note:
+        'Token na NIP firmy – działa dla wszystkich w MiSK. W KSeF jego autorem jest osoba, która była zalogowana do KSeF przy jego tworzeniu (Profil Zaufany / podpis / token), i na nią KSeF zapisuje wysyłki tym tokenem. Firma może go w każdej chwili unieważnić w KSeF.',
       canRemove: me.canManageToken,
     })
   }
@@ -207,8 +235,47 @@ export async function accessSummary(
   // Wysyłka z perspektywy osoby, która ogląda kartę
   const myToken = myTokenId ? rows.find(r => r.id === myTokenId) : undefined
   const myCert = rows.find(r => r.source === 'accountant_cert' && r.canRemove && r.write && !r.error)
+  // Tymczasowe zgody na wysyłkę tokenem firmy (migracja 138; przed migracją tabela może nie istnieć – wtedy brak zgód)
+  const now = Date.now()
+  const { data: passRows } = await supabase
+    .from('ksef_send_passes')
+    .select('id, user_id, user_name, granted_by_name, reason, valid_until, created_at, revoked_at, revoked_by_name, used_count, last_used_at')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(30)
+  const passes: SendPass[] = ((passRows ?? []) as any[]).map(p => ({
+    id: String(p.id),
+    userId: String(p.user_id),
+    userName: p.user_name ?? null,
+    grantedByName: p.granted_by_name ?? null,
+    reason: p.reason ?? null,
+    validUntil: p.valid_until,
+    createdAt: p.created_at,
+    revokedAt: p.revoked_at ?? null,
+    revokedByName: p.revoked_by_name ?? null,
+    usedCount: Number(p.used_count ?? 0),
+    lastUsedAt: p.last_used_at ?? null,
+    active: !p.revoked_at && Date.parse(p.valid_until) > now,
+  }))
+  const myPass = passes.filter(p => p.active && p.userId === String(me.id)).sort((a, b) => b.validUntil.localeCompare(a.validUntil))[0]
+  const companyWriteRow = rows.find(r => r.source === 'company_token' && r.write && !r.error)
+  const passRow = myPass && companyWriteRow ? { ...companyWriteRow, who: `${companyWriteRow.who} (tymczasowa zgoda do ${new Date(myPass.validUntil).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' })})` } : undefined
+
+  let members: AccessSummary['members'] = []
+  if (me.canManageToken) {
+    const { data: cu } = await supabase.from('company_users').select('user_id, users:user_id (name, email)').eq('company_id', companyId)
+    const withToken = new Set(
+      ((userTokens ?? []) as any[]).filter(t => t.can_write && !(t.valid_until && Date.parse(t.valid_until) < now)).map(t => String(t.user_id)),
+    )
+    members = ((cu ?? []) as any[]).map(r => ({
+      userId: String(r.user_id),
+      name: r.users?.name ?? r.users?.email ?? 'Nieznany użytkownik',
+      hasOwnToken: withToken.has(String(r.user_id)),
+    }))
+  }
+
   const sendRow = ownOnly
-    ? (myToken ?? myCert)
+    ? (myToken ?? myCert ?? passRow)
     : (myToken ??
       rows.find(r => r.source === 'company_token' && r.write && !r.error) ??
       myCert ??
@@ -221,6 +288,8 @@ export async function accessSummary(
     sendVia: sendRow?.who ?? null,
     sendMissing: !sendRow,
     sendOwnTokenOnly: ownOnly,
-    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend },
+    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend, sendPassUntil: myPass?.validUntil ?? null },
+    sendPasses: me.canManageToken ? passes : [],
+    members,
   }
 }

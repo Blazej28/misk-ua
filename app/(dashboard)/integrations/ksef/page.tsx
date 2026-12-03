@@ -123,7 +123,7 @@ export default function KsefIntegrationPage() {
             <ol className="list-decimal space-y-1 pl-5">
               <li>W karcie „Status połączenia z KSeF” powyżej kliknij <strong>„Połącz z KSeF”</strong> (albo wyślij klientowi link do połączenia).</li>
               <li>Zaloguj się do KSeF: Profil Zaufany (podpisany plik), token KSeF albo certyfikat KSeF firmy.</li>
-              <li>Aplikacja sama tworzy w KSeF <strong>token Twojej firmy</strong> (przeglądanie i wystawianie faktur, ważny do roku) i zapisuje go zaszyfrowany.</li>
+              <li>Aplikacja sama tworzy w KSeF <strong>token Twojej firmy</strong> (przeglądanie i wystawianie faktur; ważność nadaje KSeF – zwykle 90 dni, widać ją w kolumnie „Ważny do”) i zapisuje go zaszyfrowany.</li>
               <li>Gotowe: faktury pobierają się i wysyłają na ten token. Ważność tokena widać w tabeli „Kto ma jaki dostęp do KSeF”.</li>
             </ol>
           </div>

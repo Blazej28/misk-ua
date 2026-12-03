@@ -41,7 +41,13 @@ function fakeSupabase(tables: Record<string, Record<string, unknown>[]>) {
         in: (k: string, v: unknown[]) => ((rows = rows.filter(r => v.includes(r[k]))), q),
         is: (k: string, v: unknown) => ((rows = rows.filter(r => (r[k] ?? null) === v)), q),
         not: (k: string, _op: string, _v: unknown) => ((rows = rows.filter(r => r[k] != null)), q),
+        gt: (k: string, v: any) => ((rows = rows.filter(r => String(r[k]) > String(v))), q),
         order: () => q,
+        limit: (n: number) => ((rows = rows.slice(0, n)), q),
+        update: (patch: Record<string, unknown>) => {
+          const t = tables[name] ?? []
+          return { eq: (k: string, v: unknown) => (t.filter(r => r[k] === v).forEach(r => Object.assign(r, patch)), Promise.resolve({ data: null })) }
+        },
         maybeSingle: () => Promise.resolve({ data: rows[0] ?? null }),
         then: (res: (x: { data: unknown[] }) => unknown) => Promise.resolve({ data: rows }).then(res),
       }
@@ -56,8 +62,9 @@ describe('wysyłka do KSeF: czyim tokenem', () => {
     const { sealSecret, sendCredentials } = await import('@/lib/ksef/credentials')
     const tok = (t: string) => sealSecret({ type: 'token', token: t })
     const base = { revoked_at: null, company_id: 'c1', can_write: true }
-    const db = (ownOnly: boolean) =>
+    const db = (ownOnly: boolean, passes: Record<string, unknown>[] = []) =>
       fakeSupabase({
+        ksef_send_passes: passes,
         companies: [{ id: 'c1', ksef_send_own_token_only: ownOnly }],
         company_users: [],
         ksef_credentials: [
@@ -71,5 +78,15 @@ describe('wysyłka do KSeF: czyim tokenem', () => {
     expect((await sendCredentials('c1', 'u-ania', db(true))).map(c => c.id)).toEqual(['ania'])
     expect((await sendCredentials('c1', 'u-olek', db(true))).map(c => c.id)).toEqual([])
     expect((await sendCredentials('c1', null, db(true))).map(c => c.id)).toEqual([])
+    // tymczasowa zgoda właściciela: ważna → token firmy; wygasła albo cofnięta → nic
+    const future = new Date(Date.now() + 3600_000).toISOString()
+    const past = new Date(Date.now() - 60_000).toISOString()
+    const pass = { id: 'p1', company_id: 'c1', user_id: 'u-olek', revoked_at: null, valid_until: future, used_count: 0 }
+    const passes = [pass]
+    expect((await sendCredentials('c1', 'u-olek', db(true, passes))).map(c => c.id)).toEqual(['firma'])
+    expect(pass.used_count).toBe(1)
+    expect((await sendCredentials('c1', 'u-olek', db(true, [{ ...pass, valid_until: past }]))).map(c => c.id)).toEqual([])
+    expect((await sendCredentials('c1', 'u-olek', db(true, [{ ...pass, revoked_at: past }]))).map(c => c.id)).toEqual([])
+    expect((await sendCredentials('c1', 'u-ania', db(true, [{ ...pass, user_id: 'u-ania' }]))).map(c => c.id)).toEqual(['ania'])
   })
 })

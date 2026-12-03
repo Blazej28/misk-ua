@@ -254,7 +254,7 @@ export interface ConnectActor {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/** Token firmy: najdłużej, ile pozwala KSeF (rev2: do 365 dni); stary endpoint daje 90 dni */
+/** Token firmy: prosimy o najdłuższą ważność (rev2: do 365 dni); KSeF może dać krócej (stary endpoint: 90 dni) – zapisujemy validTo z KSeF */
 const TOKEN_VALID_DAYS = 364
 
 export function tokenDescription(d = new Date()): string {

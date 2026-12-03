@@ -128,7 +128,7 @@ export const NO_SEND_INTEGRATION_MESSAGE =
 
 /** Firma ma włączone „Wysyłka tylko własnym tokenem”, a ta osoba nie ma własnego tokena z prawem wystawiania */
 export const OWN_TOKEN_REQUIRED_MESSAGE =
-  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF. Dodaj go: Integracje → KSeF → „Mój token KSeF” (Profil Zaufany albo wklejony token z uprawnieniem do wystawiania faktur).'
+  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF. Dodaj go: Integracje → KSeF → „Mój token KSeF” (Profil Zaufany albo wklejony token z uprawnieniem do wystawiania faktur) albo poproś właściciela o „Tymczasową zgodę na wysyłkę tokenem firmy”.'
 
 /**
  * Logowanie do WYSYŁKI (lib/ksef/credentials.ts → sendCredentials): własny token osoby, certyfikat księgowej

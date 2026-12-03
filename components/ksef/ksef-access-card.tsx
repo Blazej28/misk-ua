@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -36,8 +36,35 @@ export interface KsefAccess {
   sendVia: string | null
   sendMissing: boolean
   sendOwnTokenOnly: boolean
-  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean }
+  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean; sendPassUntil?: string | null }
+  sendPasses?: KsefSendPass[]
+  members?: { userId: string; name: string; hasOwnToken: boolean }[]
 }
+
+export interface KsefSendPass {
+  id: string
+  userId: string
+  userName: string | null
+  grantedByName: string | null
+  reason: string | null
+  validUntil: string
+  createdAt: string
+  revokedAt: string | null
+  revokedByName: string | null
+  usedCount: number
+  lastUsedAt: string | null
+  active: boolean
+}
+
+const PASS_HOURS: { hours: number; label: string }[] = [
+  { hours: 1, label: '1 godzina' },
+  { hours: 4, label: '4 godziny' },
+  { hours: 8, label: '8 godzin' },
+  { hours: 24, label: '1 dzień' },
+  { hours: 72, label: '3 dni' },
+]
+
+const fmtTime = (d: string | null) => (d ? new Date(d).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '–')
 
 const PERM_PL: Record<string, string> = {
   Owner: 'właściciel (pełny dostęp)',
@@ -53,7 +80,7 @@ const PERM_PL: Record<string, string> = {
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('pl-PL') : '–')
 
 export const SEND_OWN_MISSING_TEXT =
-  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF – dodaj go w Integracje → KSeF → „Mój token KSeF”.'
+  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF – dodaj go w Integracje → KSeF → „Mój token KSeF” albo poproś właściciela o tymczasową zgodę na wysyłkę tokenem firmy.'
 
 export const SEND_MISSING_TEXT =
   'Brak integracji z KSeF na wysyłanie faktur. Pobieranie może działać przez certyfikat księgowej, ale wysłać fakturę z tej firmy można dopiero po wklejeniu jej własnego tokenu KSeF z uprawnieniem do wystawiania faktur.'
@@ -93,6 +120,9 @@ export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: st
   const [consent, setConsent] = useState(true)
   const [myToken, setMyToken] = useState('')
   const [myConnectOpen, setMyConnectOpen] = useState(false)
+  const [passUser, setPassUser] = useState('')
+  const [passHours, setPassHours] = useState(4)
+  const [passReason, setPassReason] = useState('')
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -140,6 +170,13 @@ export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: st
     run('ownonly', () => api('POST', '/api/ksef/credentials', { companyId, action: 'settings', sendOwnTokenOnly: v }), () =>
       v ? 'Od teraz każdy wysyła faktury do KSeF własnym tokenem' : 'Wysyłka także tokenem firmy',
     )
+
+  const givePass = () =>
+    run('pass', () => api('POST', '/api/ksef/credentials', { companyId, action: 'send_pass', userId: passUser, hours: passHours, reason: passReason }), () => {
+      setPassUser('')
+      setPassReason('')
+      return 'Zgoda dana – ta osoba może teraz wysyłać faktury tokenem firmy'
+    })
 
   const sendText = data?.sendOwnTokenOnly ? SEND_OWN_MISSING_TEXT : SEND_MISSING_TEXT
 
@@ -240,14 +277,92 @@ export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: st
                   <span className="font-medium">Wysyłka tylko własnym tokenem</span>
                   <span className="block text-muted-foreground">
                     Każda osoba wysyła faktury do KSeF swoim tokenem („Mój token KSeF”), a KSeF zapisuje ją jako wysyłającą. Osoba bez własnego tokena
-                    z prawem wystawiania nie wyśle faktury i zobaczy czerwony komunikat. Token firmy dalej służy do pobierania faktur.
+                    z prawem wystawiania nie wyśle faktury i zobaczy czerwony komunikat (chyba że dasz jej tymczasową zgodę). Token firmy dalej służy do pobierania faktur.
                   </span>
                 </span>
               </label>
             )}
 
+            {data.me.canManageToken && data.sendOwnTokenOnly && (
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="flex items-center gap-2 font-medium"><Clock className="h-4 w-4" /> Tymczasowa zgoda na wysyłkę tokenem firmy</p>
+                <p className="text-sm text-muted-foreground">
+                  W pilnej sytuacji pozwól osobie bez własnego tokena KSeF wysyłać faktury tokenem firmy przez wybrany czas. W KSeF te wysyłki
+                  będą zapisane na autora tokena firmy. Każda zgoda zostaje w historii poniżej: kto dał, komu, do kiedy i ile razy jej użyto.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto]">
+                  <select
+                    aria-label="Osoba"
+                    className="h-9 min-w-0 rounded-md border bg-background px-2 text-sm"
+                    value={passUser}
+                    onChange={e => setPassUser(e.target.value)}
+                  >
+                    <option value="">Wybierz osobę…</option>
+                    {(data.members ?? []).map(m => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.name}
+                        {m.hasOwnToken ? ' (ma własny token)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Na jak długo"
+                    className="h-9 rounded-md border bg-background px-2 text-sm"
+                    value={passHours}
+                    onChange={e => setPassHours(Number(e.target.value))}
+                  >
+                    {PASS_HOURS.map(h => (
+                      <option key={h.hours} value={h.hours}>{h.label}</option>
+                    ))}
+                  </select>
+                  <Input value={passReason} onChange={e => setPassReason(e.target.value)} placeholder="Powód (opcjonalnie)" />
+                  <Button disabled={!!busy || !passUser} onClick={givePass}>
+                    {busy === 'pass' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Daj zgodę
+                  </Button>
+                </div>
+                {(data.sendPasses ?? []).length > 0 && (
+                  <ul className="divide-y text-sm">
+                    {(data.sendPasses ?? []).map(p => (
+                      <li key={p.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
+                        <span className="min-w-0 break-words">
+                          <span className="font-medium">{p.userName ?? 'Osoba'}</span>{' '}
+                          {p.active ? (
+                            <span className="text-green-700 dark:text-green-400">ważna do {fmtTime(p.validUntil)}</span>
+                          ) : p.revokedAt ? (
+                            <span className="text-muted-foreground">cofnięta {fmtTime(p.revokedAt)}{p.revokedByName ? ` (${p.revokedByName})` : ''}</span>
+                          ) : (
+                            <span className="text-muted-foreground">wygasła {fmtTime(p.validUntil)}</span>
+                          )}
+                          <span className="block text-xs text-muted-foreground">
+                            Dał(a): {p.grantedByName ?? '–'}, {fmtTime(p.createdAt)}
+                            {p.reason ? ` · Powód: ${p.reason}` : ''} · Użyto: {p.usedCount}
+                            {p.lastUsedAt ? ` (ostatnio ${fmtTime(p.lastUsedAt)})` : ''}
+                          </span>
+                        </span>
+                        {p.active && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!!busy}
+                            onClick={() => run(`unpass-${p.id}`, () => api('POST', '/api/ksef/credentials', { companyId, action: 'send_pass_revoke', id: p.id }), () => 'Zgoda cofnięta')}
+                          >
+                            Cofnij zgodę
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2 rounded-lg border p-3">
               <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4" /> Mój token KSeF</p>
+              {data.me.sendPassUntil && !data.me.ownTokenCanSend && (
+                <p className="text-sm text-green-700 dark:text-green-400">
+                  Masz tymczasową zgodę właściciela na wysyłkę tokenem firmy do {fmtTime(data.me.sendPassUntil)}.
+                </p>
+              )}
               <p className="text-sm text-muted-foreground">
                 {data.me.hasOwnToken
                   ? data.me.ownTokenCanSend

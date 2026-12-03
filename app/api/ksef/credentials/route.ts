@@ -13,6 +13,9 @@ export const maxDuration = 60
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
+/** Na ile godzin można dać tymczasową zgodę na wysyłkę tokenem firmy */
+const SEND_PASS_HOURS = [1, 4, 8, 24, 72]
+
 /**
  * Własne połączenia firmy z KSeF (lib/ksef/credentials.ts).
  * GET    ?companyId=…                          → „Kto ma jaki dostęp” (tabela + podsumowanie)
@@ -20,6 +23,8 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' }
  * POST   { companyId, action: 'accountant_cert', certPem, keyPem, password, consent } → certyfikat księgowej
  * POST   { companyId, action: 'user_token', token }                          → „Mój token KSeF” (każda osoba w firmie)
  * POST   { companyId, action: 'settings', sendOwnTokenOnly }                 → „Wysyłka tylko własnym tokenem” (właściciel / admin)
+ * POST   { companyId, action: 'send_pass', userId, hours, reason }        → tymczasowa zgoda na wysyłkę tokenem firmy (właściciel / admin)
+ * POST   { companyId, action: 'send_pass_revoke', id }                     → cofnięcie zgody
  * POST   { companyId, action: 'check' }        → sprawdź w KSeF wszystkie zapisane dostępy tej firmy
  * DELETE ?companyId=…&id=…                     → usuń token firmy albo własny certyfikat
  */
@@ -84,6 +89,45 @@ export async function POST(request: NextRequest) {
   if (body.action === 'settings') {
     if (!canManageToken(g.access)) return jsonError(403, 'To ustawienie zmienia właściciel albo administrator firmy')
     await supabase.from('companies').update({ ksef_send_own_token_only: body.sendOwnTokenOnly === true }).eq('id', companyId!)
+    const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
+    return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
+  }
+
+  if (body.action === 'send_pass' || body.action === 'send_pass_revoke') {
+    if (!canManageToken(g.access)) return jsonError(403, 'Zgodę na wysyłkę tokenem firmy daje właściciel albo administrator firmy')
+    const actorName = user.name ?? user.email ?? null
+    if (body.action === 'send_pass_revoke') {
+      const id = String(body.id ?? '')
+      if (!id) return jsonError(400, 'Brak zgody do cofnięcia')
+      await supabase
+        .from('ksef_send_passes')
+        .update({ revoked_at: new Date().toISOString(), revoked_by_name: actorName })
+        .eq('id', id)
+        .eq('company_id', companyId!)
+        .is('revoked_at', null)
+    } else {
+      const hours = Number(body.hours)
+      if (!SEND_PASS_HOURS.includes(hours)) return jsonError(400, 'Wybierz, na jak długo dać zgodę')
+      const userId = String(body.userId ?? '')
+      const { data: member } = await supabase
+        .from('company_users')
+        .select('user_id, users:user_id (name, email)')
+        .eq('company_id', companyId!)
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (!member) return jsonError(400, 'Ta osoba nie należy do firmy')
+      const m = member as any
+      const { error } = await supabase.from('ksef_send_passes').insert({
+        company_id: companyId,
+        user_id: userId,
+        user_name: m.users?.name ?? m.users?.email ?? null,
+        granted_by: user.id,
+        granted_by_name: actorName,
+        reason: String(body.reason ?? '').trim().slice(0, 300) || null,
+        valid_until: new Date(Date.now() + hours * 3600_000).toISOString(),
+      })
+      if (error) return jsonError(500, 'Nie udało się zapisać zgody')
+    }
     const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
     return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
   }
