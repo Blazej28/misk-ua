@@ -12,6 +12,7 @@ import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
+import { ATTACHMENT_WAIT_MS, mentionsAttachment } from '@/lib/whatsapp/attachment-wait'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute, type MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
@@ -279,7 +280,20 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       responseMessage = invoiceRequest
         ? `Przygotowuje szkic faktury w firmie ${m.name}, za chwile wysle podsumowanie do zatwierdzenia.`
         : `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
+      const sentAt = savedMessage?.created_at ?? new Date().toISOString()
       background = async () => {
+        // Tekst o zdjęciu przyszedł przed samym zdjęciem: gdy plik dojdzie, odpowiada ścieżka zdjęć, nie MiSKA
+        if (mentionsAttachment(q)) {
+          await new Promise(res => setTimeout(res, ATTACHMENT_WAIT_MS))
+          const { count } = await supabase
+            .from('whatsapp_messages')
+            .select('id', { count: 'exact', head: true })
+            .eq('from_number', from)
+            .eq('direction', 'incoming')
+            .gt('num_media', 0)
+            .gte('created_at', sentAt)
+          if (count) return null
+        }
         const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber, companies: u.companies.map(c => ({ name: c.name, role: roleLabel(c.role) })) })
         if (!r.ok) siMeta.failed = r.error
         if (r.ok) {

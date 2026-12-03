@@ -7,6 +7,7 @@ import { whitelistAddress } from './protocol-draft'
 import { splitAddress, todayPl } from './protocol-core'
 import { PhotoAi, photoPrompt, photoWarnings, toPhotoInvoice, type PhotoDraftLine, type PhotoInvoice } from './invoice-photo-core'
 import { withCompany } from '@/lib/company-link'
+import { lookupCompanyByNip } from '@/lib/registry/company-lookup'
 
 /**
  * Faktura sprzedaży ze zdjęcia (wystawiona poza aplikacją: ręcznie albo w innym programie, bez KSeF):
@@ -71,6 +72,10 @@ export async function createPhotoSalesDraft(opts: {
   const supabase = createServiceRoleClient()
 
   let addr = splitAddress(p.buyerAddress)
+  // Nazwa nabywcy z rejestru (CEIDG, GUS/KRS, Biała lista) po NIP-ie – odręczny skrót ze zdjęcia nie trafia do KSeF.
+  const reg = p.buyerNip ? await registryBuyer(p.buyerNip) : null
+  const buyerName = reg?.name || p.buyerName
+  if (reg?.address && !addr.address) addr = { address: reg.address, postal_code: reg.postal_code, city: reg.city }
   if (p.buyerNip && !addr.address) {
     const wl = await whitelistAddress(p.buyerNip)
     if (wl.address) addr = { address: wl.address, postal_code: wl.postal_code, city: wl.city }
@@ -96,7 +101,7 @@ export async function createPhotoSalesDraft(opts: {
     calc_from: p.calcFrom,
     buyer_id_type: p.buyerNip ? 'NIP' : 'NONE',
     buyer_nip: p.buyerNip,
-    buyer_name: p.buyerName,
+    buyer_name: buyerName,
     buyer_address: addr.address,
     buyer_postal_code: addr.postal_code,
     buyer_city: addr.city,
@@ -158,8 +163,9 @@ export async function createPhotoSalesDraft(opts: {
     invoiceId: row.id,
     line: {
       number: p.number,
-      buyerName: p.buyerName,
+      buyerName,
       buyerNip: p.buyerNip,
+      buyerFromRegistry: !!reg?.name && reg.name !== p.buyerName,
       gross,
       currency: p.currency,
       issueDate,
@@ -168,5 +174,17 @@ export async function createPhotoSalesDraft(opts: {
       warnings,
       link: withCompany(`${APP_URL()}/invoices/sales/${row.id}`, companyId),
     },
+  }
+}
+
+/** Dane nabywcy z rejestrów po NIP-ie (najwyżej 8 s); null, gdy rejestr nie odpowiedział albo nie zna NIP-u. */
+async function registryBuyer(nip: string): Promise<{ name: string; address: string | null; postal_code: string | null; city: string | null } | null> {
+  try {
+    const r = await Promise.race([lookupCompanyByNip(nip), new Promise<null>(res => setTimeout(() => res(null), 8000))])
+    if (!r || !r.ok || !r.data.name?.trim()) return null
+    const d = r.data
+    return { name: d.name.trim(), address: d.street?.trim() || null, postal_code: d.postalCode?.trim() || null, city: d.city?.trim() || null }
+  } catch {
+    return null
   }
 }

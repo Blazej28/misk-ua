@@ -62,6 +62,13 @@ export default function MaterialsPage() {
   const [setup, setSetup] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [onlyProposals, setOnlyProposals] = useState(false)
+  // Link z oferty „zestaw ma N wartości do sprawdzenia – sprawdź”: ?szukaj=<nazwa zestawu>&do-sprawdzenia=1
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const s = sp.get('szukaj')
+    if (s) setQ(s)
+    if (sp.get('do-sprawdzenia') === '1') setOnlyProposals(true)
+  }, [])
   const [matOpen, setMatOpen] = useState(false)
   const [matId, setMatId] = useState<string | null>(null)
   const [matForm, setMatForm] = useState<MaterialForm>(EMPTY_MATERIAL)

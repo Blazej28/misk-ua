@@ -437,7 +437,15 @@ export function ItemCostingFields({
             </button>
           )}
           {kit && kit.proposals > 0 && (
-            <span className="font-medium text-red-600 dark:text-red-400">zestaw ma {kit.proposals} wartości do sprawdzenia</span>
+            <a
+              href={`/invoices/price-list/materialy?szukaj=${encodeURIComponent(kit.name)}&do-sprawdzenia=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-red-600 hover:underline dark:text-red-400"
+              title="Otwiera zestaw w zakładce „Zużycie materiałów” – zatwierdź go przyciskiem ✓, a napis zniknie"
+            >
+              zestaw ma {kit.proposals} wartości do sprawdzenia – sprawdź
+            </a>
           )}
           {kit && (Number(costing.aux) !== kit.aux || (kit.hasBase && Number(costing.base) !== kit.base)) && (
             <button type="button" className="text-primary hover:underline" onClick={() => pickKit(kit.id)}>

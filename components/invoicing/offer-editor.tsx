@@ -230,11 +230,19 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
   useEffect(() => {
     if (!costing || !companyId) return
     let off = false
-    api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`)
-      .then(r => !off && setKitOptions(kitOptionsFrom(r.kits ?? [], r.materials ?? [])))
-      .catch(() => {})
+    const load = () =>
+      api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`)
+        .then(r => !off && setKitOptions(kitOptionsFrom(r.kits ?? [], r.materials ?? [])))
+        .catch(() => {})
+    void load()
+    // Po zatwierdzeniu zestawu w innej karcie („Zużycie materiałów”) napis „N wartości do sprawdzenia” znika bez odświeżania
+    const onFocus = () => document.visibilityState === 'visible' && void load()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
     return () => {
       off = true
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!costing, companyId])

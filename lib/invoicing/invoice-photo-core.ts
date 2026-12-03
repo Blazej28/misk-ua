@@ -162,6 +162,8 @@ export interface PhotoDraftLine {
   number: string | null
   buyerName: string | null
   buyerNip: string | null
+  /** Nazwa nabywcy wzięta z rejestru po NIP-ie (inna niż odczytana ze zdjęcia) */
+  buyerFromRegistry?: boolean
   gross: number
   currency: string
   issueDate: string | null
@@ -180,7 +182,7 @@ export function formatPhotoDraft(d: PhotoDraftLine): string {
   const pay = d.paymentMethod ? `${PAY_LABEL[d.paymentMethod] ?? d.paymentMethod}${d.paid ? ', zapłacona' : ''}` : d.paid ? 'zapłacona' : null
   return [
     `🧾 *Faktura ${d.number ?? '(bez numeru)'}* ze zdjęcia – nie ma jej w KSeF ani w Fakturach`,
-    `Nabywca: ${d.buyerName ?? '❓ nieznany'}${d.buyerNip ? `, NIP ${d.buyerNip}` : ''}`,
+    `Nabywca: ${d.buyerName ?? '❓ nieznany'}${d.buyerNip ? `, NIP ${d.buyerNip}` : ''}${d.buyerFromRegistry ? ' (nazwa z rejestru po NIP)' : ''}`,
     `*Brutto ${plMoney(d.gross, d.currency)}* · wystawiona ${plDate(d.issueDate)}${pay ? ` · ${pay}` : ''}`,
     ...d.warnings.map(w => `⚠️ ${w}`),
     `Szkic: ${d.link}`,
