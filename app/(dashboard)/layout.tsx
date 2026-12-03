@@ -1,5 +1,6 @@
 'use client'
 
+import { FileDropGuard } from '@/components/file-drop-guard'
 import { SidebarAutoCollapse } from '@/components/nav/sidebar-auto-collapse'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -82,6 +83,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     <AppProvider initialUserId={currentUser?.id}>
       <KsefDailySync />
       <ActivityTracker />
+      <FileDropGuard />
       <PrivacyConsentGate />
       <PersonalIntroDialog />
       <SidebarProvider>

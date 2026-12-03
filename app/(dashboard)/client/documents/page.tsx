@@ -75,6 +75,8 @@ import { announceImport, isPdf, PdfPreviewDialog, sendStatement, STATEMENT_EXT, 
 import { formatDate } from '@/lib/utils'
 import { handOverToImport, IMPORT_PATH, isZipFile } from '@/lib/import/pending-files'
 import { toast } from 'sonner'
+import { useFileDrop } from '@/lib/files/use-file-drop'
+import { withEffectiveMime } from '@/lib/files/mime'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { CashierCard } from '@/components/invoicing/cashier-card'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -710,9 +712,12 @@ export default function ClientDocumentsPage() {
     setImageError(false)
   }
 
-  const handleFileSelect = (files: FileList | null) => {
+  const handleFileSelect = (files: FileList | File[] | null) => {
     if (!files) return
-    const list = Array.from(files)
+    // Typ z rozszerzenia, gdy przeglądarka (Safari przy przeciąganiu) poda pusty
+    let list = Array.from(files).map(f => withEffectiveMime(f))
+    if (!list.length) return
+    if (isNote) list = list.slice(0, 1)
     // ZIP z fakturami (np. „Pobierz ZIP” z fakturowo.pl) to historia faktur: otwieramy import z innego programu
     if (list.some(isZipFile)) {
       handOverToImport(list.filter(f => isZipFile(f) || /\.pdf$/i.test(f.name)))
@@ -725,6 +730,7 @@ export default function ClientDocumentsPage() {
     // „Wyciąg bankowy”. Rodzaju wybranego przez użytkownika nigdy nie zmieniamy z powrotem.
     if (list.some(looksLikeStatement)) setDocKind('bank_statement')
   }
+  const uploadDrop = useFileDrop(files => handleFileSelect(files), { disabled: uploading })
 
   /** Domyślny rachunek firmy — dla CSV bez numeru rachunku w pliku (jak na stronie Wyciągi bankowe). */
   const defaultAccount = async () => {
@@ -1580,11 +1586,12 @@ export default function ClientDocumentsPage() {
             </div>
 
             {/* File Input */}
-            <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 text-center cursor-pointer hover:border-muted-foreground/50 transition"
+            <div className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition ${uploadDrop.dragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-muted-foreground/50'}`}
               onClick={() => document.getElementById('fileInput')?.click()}
+              {...uploadDrop.bind}
             >
               <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-              <p className="font-medium">{isNote ? 'Załącz plik (opcjonalnie)' : 'Kliknij aby wybrać pliki'}</p>
+              <p className="font-medium">{uploadDrop.dragging ? 'Upuść plik tutaj' : isNote ? 'Załącz plik (opcjonalnie)' : 'Kliknij albo przeciągnij tutaj pliki'}</p>
               <p className="text-sm text-muted-foreground">
                 {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 15 MB). ZIP z fakturami z innego programu otworzymy w imporcie historii.'}
               </p>

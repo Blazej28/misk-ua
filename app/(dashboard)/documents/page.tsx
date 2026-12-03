@@ -69,6 +69,8 @@ import { useDataStore } from '@/lib/store'
 import { documentStatusLabels, documentTypeLabels } from '@/lib/mock-data'
 import type { Document, DocumentType, DocumentStatus } from '@/lib/types'
 import { toast } from 'sonner'
+import { useFileDrop } from '@/lib/files/use-file-drop'
+import { withEffectiveMime } from '@/lib/files/mime'
 import { currentMonth, recentMonths } from '@/lib/months'
 
 const statusIcons: Record<DocumentStatus, typeof FileText> = {
@@ -194,8 +196,11 @@ export default function DocumentsPage() {
   })
   
   // Handle file selection
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => pickFile(e.target.files?.[0])
+
+  const pickFile = (raw: File | undefined) => {
+    // Typ z rozszerzenia, gdy przeglądarka (Safari przy przeciąganiu) poda pusty
+    const file = raw ? withEffectiveMime(raw, ALLOWED_MIME_TYPES) : undefined
     setFileError(null)
     // ZIP z fakturami (np. „Pobierz ZIP” z fakturowo.pl) to historia faktur: otwieramy import z innego programu
     if (file && isZipFile(file)) {
@@ -231,6 +236,8 @@ export default function DocumentsPage() {
     }
   }
   
+  const fileDrop = useFileDrop(files => pickFile(files[0]))
+
   // Format file size
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`
@@ -692,10 +699,11 @@ export default function DocumentsPage() {
                 className={`
                   border-2 border-dashed rounded-lg p-6 text-center cursor-pointer
                   transition-colors hover:border-primary/50 hover:bg-muted/50
-                  ${selectedFile ? 'border-primary bg-primary/5' : 'border-muted-foreground/25'}
+                  ${selectedFile || fileDrop.dragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/25'}
                   ${fileError ? 'border-red-500 bg-red-50' : ''}
                 `}
                 onClick={() => fileInputRef.current?.click()}
+                {...fileDrop.bind}
               >
                 <input
                   ref={fileInputRef}
@@ -733,7 +741,7 @@ export default function DocumentsPage() {
                 ) : (
                   <div className="space-y-2">
                     <Upload className="h-8 w-8 mx-auto text-muted-foreground" />
-                    <p className="text-sm font-medium">Wybierz plik dokumentu</p>
+                    <p className="text-sm font-medium">{fileDrop.dragging ? 'Upuść plik tutaj' : 'Kliknij albo przeciągnij tutaj plik'}</p>
                     <p className="text-xs text-muted-foreground">
                       Obsługiwane formaty: PDF, JPG, PNG, DOCX, XLSX, CSV
                     </p>

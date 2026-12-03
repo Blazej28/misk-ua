@@ -1,4 +1,5 @@
 import { putPrivateFile } from '@/lib/storage/private-blob'
+import { withEffectiveMime } from '@/lib/files/mime'
 import { type NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -55,7 +56,8 @@ export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData()
     const rawFile = formData.get('file')
-    const file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null
+    // Safari przy przeciąganiu z dysku potrafi podać pusty typ pliku: wtedy typ z rozszerzenia nazwy
+    const file = rawFile instanceof File && rawFile.size > 0 ? withEffectiveMime(rawFile, ALLOWED_MIME_TYPES) : null
     const companyId = formData.get('companyId') as string | null
     const text = (k: string, max = 500) => {
       const v = formData.get(k)
