@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { api } from '@/components/invoicing/api'
 import { InfoTip } from '@/components/personal/info-tip'
+import { DocumentCounters } from '@/components/office/document-counters'
 import { useApp } from '@/lib/context'
 import { currentMonth, monthLabelLower, recentMonths } from '@/lib/months'
 import { WARN_FACTOR, formatMinutes, warsawDate, type PricingStatus } from '@/lib/office/time-core'
@@ -158,7 +159,7 @@ export default function OfficeTimePage() {
     loadMine()
   }, [loadMine])
   useEffect(() => {
-    if (mine?.can_report && tab !== 'mine') loadReport()
+    if (mine?.can_report && (tab === 'profit' || tab === 'staff')) loadReport()
   }, [mine?.can_report, tab, loadReport])
   // Domyślny klient w formularzu: firma wybrana u góry
   useEffect(() => {
@@ -572,7 +573,7 @@ export default function OfficeTimePage() {
           <Timer className="h-6 w-6" />
           Czas pracy i rentowność
           <InfoTip icon="help" label="Co tu widać?">
-            Czas pracy przy każdym kliencie liczy się sam po przełączeniu na jego firmę (staje po 5 minutach bez ruchu), a spotkania i telefony dopisuje się ręcznie. Właściciel biura widzi też rentowność klientów (godziny, opłata, stawka godzinowa, koszt pracy, marża) i rozliczenie czasu pracowników. Pracownik biura widzi tylko swój czas.
+            Czas pracy przy każdym kliencie liczy się sam po przełączeniu na jego firmę (staje po 5 minutach bez ruchu), a spotkania i telefony dopisuje się ręcznie. Zakładka „Liczniki dokumentów” pokazuje, ile faktur, zapisów, pracowników i deklaracji miał każdy klient w miesiącu. Właściciel biura widzi też rentowność klientów (godziny, opłata, stawka godzinowa, koszt pracy, marża) i rozliczenie czasu pracowników. Pracownik biura widzi tylko swój czas.
           </InfoTip>
         </h1>
         <div className="flex flex-wrap gap-2">
@@ -594,26 +595,30 @@ export default function OfficeTimePage() {
         </div>
       </div>
 
-      {mine?.can_report ? (
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="mine">Mój czas</TabsTrigger>
-            <TabsTrigger value="profit">Rentowność klientów</TabsTrigger>
-            <TabsTrigger value="staff">Pracownicy</TabsTrigger>
-          </TabsList>
-          <TabsContent value="mine" className="mt-4">
-            {myTime}
-          </TabsContent>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="flex h-auto flex-wrap justify-start">
+          <TabsTrigger value="mine">Mój czas</TabsTrigger>
+          <TabsTrigger value="counters">Liczniki dokumentów</TabsTrigger>
+          {mine?.can_report && <TabsTrigger value="profit">Rentowność klientów</TabsTrigger>}
+          {mine?.can_report && <TabsTrigger value="staff">Pracownicy</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="mine" className="mt-4">
+          {myTime}
+        </TabsContent>
+        <TabsContent value="counters" className="mt-4">
+          {tab === 'counters' && <DocumentCounters month={month} />}
+        </TabsContent>
+        {mine?.can_report && (
           <TabsContent value="profit" className="mt-4">
             {profit}
           </TabsContent>
+        )}
+        {mine?.can_report && (
           <TabsContent value="staff" className="mt-4">
             {staff}
           </TabsContent>
-        </Tabs>
-      ) : (
-        myTime
-      )}
+        )}
+      </Tabs>
     </div>
   )
 }
