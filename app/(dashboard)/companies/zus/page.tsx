@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, FileUp, Loader2, Search, Shield, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileCode2, FileUp, Loader2, Search, Shield, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { api } from '@/components/invoicing/api'
 import { currentMonth, monthLabelLower, recentMonths, shiftMonth } from '@/lib/months'
 import { fmtAmount } from '@/lib/personal/format'
 import { PEL_LABEL, ZUS_STATE_LABEL, balanceSummary, type PelStatus, type ZusMonthState } from '@/lib/zus/status'
+import { TITLE_CODES } from '@/lib/zus/kedu'
 
 interface Balance {
   id: string
@@ -34,6 +35,8 @@ interface Row {
   amount: number
   paid: number
   declared_at: string | null
+  kedu_generated_at: string | null
+  kedu_possible: boolean
   state: ZusMonthState
   pel_status: PelStatus | null
   pel_person: string | null
@@ -63,6 +66,7 @@ export default function ZusClientsPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [balanceFor, setBalanceFor] = useState<Row | null>(null)
   const [pelFor, setPelFor] = useState<Row | null>(null)
+  const [keduFor, setKeduFor] = useState<Row | null>(null)
   const months = useMemo(() => recentMonths(15, currentMonth()), [])
 
   const load = useCallback(async () => {
@@ -211,6 +215,12 @@ export default function ZusClientsPage() {
                         'Oznacz DRA jako wysłaną'
                       )}
                     </Button>
+                    {r.kedu_possible && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setKeduFor(r)}>
+                        <FileCode2 className="mr-1 h-3.5 w-3.5" /> Plik KEDU (DRA)
+                        {r.kedu_generated_at && <span className="ml-1 text-muted-foreground">· pobrany {fmtDate(r.kedu_generated_at.slice(0, 10))}</span>}
+                      </Button>
+                    )}
                   </div>
 
                   <div className="space-y-1">
@@ -258,6 +268,7 @@ export default function ZusClientsPage() {
       </p>
 
       {balanceFor && <BalanceDialog row={balanceFor} onClose={() => setBalanceFor(null)} onSaved={load} today={today} />}
+      {keduFor && <KeduDialog row={keduFor} month={month} onClose={() => setKeduFor(null)} onDone={load} />}
       {pelFor && (
         <PelDialog
           row={pelFor}
@@ -442,6 +453,163 @@ function PelDialog({ row, onClose, onSave }: { row: Row; onClose: () => void; on
         </div>
         <DialogFooter>
           <Button onClick={() => onSave({ pel_status: status === PEL_NONE ? null : (status as PelStatus), pel_person: person, pel_date: date || null })}>Zapisz</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface KeduPreview {
+  input: {
+    titleCode: string
+    socialBase: number
+    emerytalna: number
+    rentowa: number
+    chorobowa: number
+    wypadkowa: number
+    fp: number
+    accidentRatePct: number
+    dueDay: number
+    health: { form: string; income: number; base: number; amount: number }
+  } | null
+  totals: { social: number; health: number; fp: number; toPay: number } | null
+  blockers: string[]
+  warnings: string[]
+  owner_pesel: string | null
+}
+
+const HEALTH_FORM: Record<string, string> = { skala: 'skala', liniowy: 'liniowy', ryczalt: 'ryczałt' }
+
+function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; onClose: () => void; onDone: () => Promise<void> }) {
+  const [data, setData] = useState<KeduPreview | null>(null)
+  const [code, setCode] = useState<string | null>(null)
+  const [pesel, setPesel] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(
+    async (c: string | null) => {
+      try {
+        const d = await api<KeduPreview>(`/api/office/zus/kedu?company_id=${row.id}&month=${month}${c ? `&title_code=${c}` : ''}`)
+        setData(d)
+        setCode(d.input?.titleCode ?? c)
+        setPesel(p => p || d.owner_pesel || '')
+      } catch (e) {
+        toast.error((e as Error).message)
+      }
+    },
+    [row.id, month],
+  )
+  useEffect(() => {
+    load(null)
+  }, [load])
+
+  const saveSettings = async () => {
+    setSaving(true)
+    try {
+      await api('/api/office/zus/kedu', { method: 'POST', body: JSON.stringify({ company_id: row.id, owner_pesel: pesel, title_code: code }) })
+      toast.success('Zapisano dane do pliku')
+      await load(code)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const i = data?.input
+  const t = data?.totals
+  const line = (label: string, v: number | undefined) => (
+    <div className="flex justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums">{fmtAmount(v ?? 0)} zł</span>
+    </div>
+  )
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Plik KEDU (DRA) – {row.name}</DialogTitle>
+          <DialogDescription>
+            Deklaracja DRA właściciela za {monthLabelLower(month)} do importu w ePłatniku (eZUS → Dokumenty → „Import KEDU”) albo w Płatniku. Dokument trafi tam jako roboczy – sprawdź go, podpisz i wyślij.
+          </DialogDescription>
+        </DialogHeader>
+        {!data ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <div className="space-y-3 text-sm">
+            {data.blockers.length > 0 && (
+              <div className="space-y-1 rounded bg-red-50 p-2 text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                {data.blockers.map(b => (
+                  <p key={b}>{b}</p>
+                ))}
+              </div>
+            )}
+            {data.warnings.map(w => (
+              <p key={w} className="rounded bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                {w}
+              </p>
+            ))}
+            {i && t && (
+              <div className="space-y-1 rounded border p-3">
+                {line(`Podstawa składek społecznych (wypadkowa ${String(i.accidentRatePct).replace('.', ',')}%)`, i.socialBase)}
+                {line('Emerytalna', i.emerytalna)}
+                {line('Rentowa', i.rentowa)}
+                {line('Chorobowa', i.chorobowa)}
+                {line('Wypadkowa', i.wypadkowa)}
+                {line('Fundusz Pracy i FS', i.fp)}
+                {line(`Zdrowotna (${HEALTH_FORM[i.health.form] ?? i.health.form}, podstawa ${fmtAmount(i.health.base)} zł)`, i.health.amount)}
+                <div className="flex justify-between gap-3 border-t pt-1 font-medium">
+                  <span>Do zapłaty (termin do {i.dueDay}.)</span>
+                  <span className="tabular-nums">{fmtAmount(t.toPay)} zł</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Kwoty z ustawień ZUS właściciela i z księgi (KPiR / ewidencji) – zmienisz je w „KPiR i zaliczki PIT” → ustawienia.</p>
+              </div>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Kod tytułu ubezpieczenia</Label>
+                <Select
+                  value={code ?? undefined}
+                  onValueChange={v => {
+                    setCode(v)
+                    load(v)
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Wybierz" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TITLE_CODES.map(c => (
+                      <SelectItem key={c.code} value={c.code}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="kedu-pesel">PESEL właściciela</Label>
+                <Input id="kedu-pesel" inputMode="numeric" maxLength={11} value={pesel} onChange={e => setPesel(e.target.value.replace(/\D/g, ''))} />
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={saveSettings} disabled={saving}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapamiętaj PESEL i kod dla tego klienta
+            </Button>
+          </div>
+        )}
+        <DialogFooter>
+          <Button
+            disabled={!data || data.blockers.length > 0}
+            onClick={async () => {
+              window.location.href = `/api/office/zus/kedu?company_id=${row.id}&month=${month}&download=1${code ? `&title_code=${code}` : ''}`
+              setTimeout(() => onDone(), 1500)
+            }}
+          >
+            <FileCode2 className="mr-2 h-4 w-4" /> Pobierz plik KEDU
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

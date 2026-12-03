@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const [obl, months, settings, balances] = await Promise.all([
     supabase.from('tax_obligations').select('company_id, tax_type, amount, paid_amount, due_date, status, sent_at, client_paid_at').in('company_id', inIds).eq('month', month).in('tax_type', ['ZUS', 'ZUS_SPOLKA']),
-    supabase.from('zus_months').select('company_id, declared_at').in('company_id', inIds).eq('month', month),
+    supabase.from('zus_months').select('*').in('company_id', inIds).eq('month', month),
     supabase.from('zus_client_settings').select('company_id, pel_status, pel_person, pel_date').in('company_id', inIds),
     supabase.from('zus_balances').select('id, company_id, as_of, arrears, overpayment, source, file_name, note, created_at').in('company_id', inIds).order('as_of', { ascending: false }).order('created_at', { ascending: false }).limit(5000),
   ])
@@ -36,7 +36,8 @@ export async function GET(request: NextRequest) {
 
   const rows = companies.map(c => {
     const ob = (obl.data ?? []).filter(o => o.company_id === c.id).map(o => ({ ...o, amount: Number(o.amount), paid_amount: Number(o.paid_amount || 0) }))
-    const declared = (months.data ?? []).find(m => m.company_id === c.id)?.declared_at ?? null
+    const zm = (months.data ?? []).find(m => m.company_id === c.id) as { declared_at: string | null; kedu_generated_at?: string | null } | undefined
+    const declared = zm?.declared_at ?? null
     const s = (settings.data ?? []).find(x => x.company_id === c.id)
     const b = (balances.data ?? []).find(x => x.company_id === c.id)
     const day = zusDueDay(c.legal_form)
@@ -50,6 +51,8 @@ export async function GET(request: NextRequest) {
       amount: Math.round(ob.reduce((a, o) => a + o.amount, 0) * 100) / 100,
       paid: Math.round(ob.reduce((a, o) => a + o.paid_amount, 0) * 100) / 100,
       declared_at: declared,
+      kedu_generated_at: zm?.kedu_generated_at ?? null,
+      kedu_possible: (!c.legal_form || c.legal_form === 'jdg') && ['skala', 'liniowy', 'ryczalt'].includes(String(c.tax_form ?? '')),
       state: zusMonthState(ob, !!declared, today),
       pel_status: s?.pel_status ?? null,
       pel_person: s?.pel_person ?? null,
@@ -80,7 +83,7 @@ export async function POST(request: NextRequest) {
     if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
     const { error } = body.value
       ? await supabase.from('zus_months').upsert({ company_id: companyId, month, declared_at: new Date().toISOString(), declared_by: u.user.id }, { onConflict: 'company_id,month' })
-      : await supabase.from('zus_months').delete().eq('company_id', companyId).eq('month', month)
+      : await supabase.from('zus_months').update({ declared_at: null, declared_by: null }).eq('company_id', companyId).eq('month', month)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
