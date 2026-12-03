@@ -24,10 +24,13 @@ export const EMPLOYEE_TEXT_FIELDS = [
 
 export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date', 'fp_relief_until'] as const
 
+/** Ustawienia płacowe osoby (przełączniki). */
+export const EMPLOYEE_BOOL_FIELDS = ['pit2', 'ppk', 'elevated_costs', 'youth_relief', 'student'] as const
+
 export const EMPLOYEE_STATUSES = ['active', 'on_leave', 'terminated', 'suspended'] as const
 export const EMPLOYEE_CONTRACT_TYPES = ['employment_contract', 'civil_law', 'task_order', 'b2b', 'other'] as const
 
-export type EmployeeInput = Record<string, string | null>
+export type EmployeeInput = Record<string, string | boolean | null>
 
 /** Zwraca oczyszczone dane albo komunikat błędu. `partial` dla edycji. */
 export function sanitizeEmployeeInput(
@@ -49,6 +52,9 @@ export function sanitizeEmployeeInput(
     if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { error: 'Nieprawidłowa data' }
     out[key] = v || null
   }
+  for (const key of EMPLOYEE_BOOL_FIELDS) {
+    if (key in src) out[key] = src[key] === true || src[key] === 'true'
+  }
   // pola ZUS: tylko dozwolone wartości
   const allowed: Record<string, string[]> = {
     zus_pension_right: ['1', '2'],
@@ -56,8 +62,8 @@ export function sanitizeEmployeeInput(
     fp_relief: ['unemployed_50', 'after_parental', 'under_30'],
     id_doc_type: ['1', '2'],
   }
-  for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k]!)) out[k] = null
-  if (out.id_doc_number) out.id_doc_number = out.id_doc_number.replace(/\s/g, '').toUpperCase().slice(0, 20)
+  for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k] as string)) out[k] = null
+  if (out.id_doc_number) out.id_doc_number = (out.id_doc_number as string).replace(/\s/g, '').toUpperCase().slice(0, 20)
   if ('status' in src) {
     if (!EMPLOYEE_STATUSES.includes(src.status as never)) return { error: 'Nieprawidłowy status' }
     out.status = src.status as string
@@ -73,12 +79,12 @@ export function sanitizeEmployeeInput(
   if (!partial || 'last_name' in src) {
     if (!out.last_name) return { error: 'Podaj nazwisko' }
   }
-  if (out.pesel && !/^\d{11}$/.test(out.pesel)) return { error: 'PESEL musi mieć 11 cyfr' }
+  if (out.pesel && !/^\d{11}$/.test(out.pesel as string)) return { error: 'PESEL musi mieć 11 cyfr' }
   // Brak daty urodzenia przy zapisie → bierzemy ją z PESEL.
   if (out.pesel && !out.birth_date && (!partial || 'birth_date' in src)) {
     out.birth_date = birthDateFromPesel(out.pesel as string)
   }
-  if (out.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) return { error: 'Nieprawidłowy e-mail' }
+  if (out.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email as string)) return { error: 'Nieprawidłowy e-mail' }
 
   return { data: out }
 }

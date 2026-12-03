@@ -27,6 +27,32 @@ export default function SalaryCalculatorPage() {
   const [bonuses, setBonuses] = useState('0')
   const [ppk, setPpk] = useState(true)
   const [elevatedCosts, setElevatedCosts] = useState(false)
+  const [settings, setSettings] = useState<Parameters<typeof calculateSalary>[1]>({})
+
+  // stawki z Ustawień wynagrodzeń (ustawowe albo zmienione przez administratora)
+  useEffect(() => {
+    fetch(`/api/hr/payroll/params?year=${new Date().getFullYear()}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { fields?: { path: string; value: number }[] } | null) => {
+        if (!d?.fields) return
+        const v = Object.fromEntries(d.fields.map(f => [f.path, f.value]))
+        setSettings({
+          zus_pension_employee: v['rates.pension'],
+          zus_pension_employer: v['rates.pension'],
+          zus_disability_employee: v['rates.disabilityEmployee'],
+          zus_disability_employer: v['rates.disabilityEmployer'],
+          zus_sickness_employee: v['rates.sickness'],
+          zus_unemployment_employer: v['rates.fp'],
+          zus_accident_employer: v['rates.accidentDefault'],
+          ppk_employee_rate: v['rates.ppkEmployee'],
+          ppk_employer_rate: v['rates.ppkEmployer'],
+          pit_annual_threshold: v.taxThreshold,
+          pit_basic_rate: v['rates.taxLow'],
+          pit_high_rate: v['rates.taxHigh'],
+        })
+      })
+      .catch(() => {})
+  }, [])
   const [result, setResult] = useState<SalaryCalculationResult | null>(null)
 
   const handleCalculate = async () => {
@@ -42,7 +68,7 @@ export default function SalaryCalculatorPage() {
         elevated_costs: elevatedCosts,
       }
 
-      const calculation = calculateSalary(request)
+      const calculation = calculateSalary(request, settings)
       setResult(calculation)
     } catch (error) {
       console.error('[v0] Error calculating salary:', error)
@@ -53,7 +79,7 @@ export default function SalaryCalculatorPage() {
   useEffect(() => {
     handleCalculate()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ppk, elevatedCosts, contractType, civilLawType])
+  }, [ppk, elevatedCosts, contractType, civilLawType, settings])
 
   return (
     <div className="space-y-6">

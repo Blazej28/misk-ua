@@ -1,154 +1,115 @@
 'use client'
 
-import { useApp } from '@/lib/context'
+import { useCallback, useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import { useState } from 'react'
-import { PAYROLL_DEFAULTS_2026 } from '@/lib/payroll-calculator'
+
+type Field = { path: string; label: string; unit: 'zł' | '%'; group: string; value: number; default: number }
+type Data = { year: number; exact: boolean; updatedAt: string | null; canEdit: boolean; fields: Field[] }
 
 export default function PayrollSettingsPage() {
-  const { activeCompany } = useApp()
   const [year, setYear] = useState(new Date().getFullYear())
-  const defaults = (() => {
-    const { year: _y, ...rest } = PAYROLL_DEFAULTS_2026
-    return rest
-  })()
-  const [settings, setSettings] = useState(defaults)
+  const [data, setData] = useState<Data | null>(null)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
 
-  const handleSave = () => {
-    toast.info('Kalkulator wynagrodzeń liczy według stawek ustawowych na 2026 r. Własne stawki nie są jeszcze zapisywane.')
+  const load = useCallback(async (y: number) => {
+    const res = await fetch(`/api/hr/payroll/params?year=${y}`)
+    if (!res.ok) return toast.error('Nie udało się wczytać parametrów')
+    const d = (await res.json()) as Data
+    setData(d)
+    setValues(Object.fromEntries(d.fields.map(f => [f.path, String(f.value).replace('.', ',')])))
+  }, [])
+
+  useEffect(() => {
+    if (year >= 2025 && year <= 2100) load(year)
+  }, [year, load])
+
+  const save = async (reset = false) => {
+    if (!data) return
+    setSaving(true)
+    try {
+      const body = reset
+        ? {}
+        : Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v.replace(',', '.'))]))
+      const res = await fetch('/api/hr/payroll/params', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, values: body }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Nie udało się zapisać')
+      toast.success(reset ? 'Przywrócono stawki ustawowe' : `Zapisano parametry na ${year} r.`)
+      load(year)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const groups = data ? [...new Set(data.fields.map(f => f.group))] : []
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Ustawienia wynagrodzeń</h1>
-        <p className="text-gray-600 mt-2">Skonfiguruj stawki ZUS, PIT i progi dla roku {year}</p>
+        <p className="mt-2 text-muted-foreground">
+          Stawki ZUS, PIT i limity, według których program nalicza listy płac i liczy kalkulator. Wartości ustawowe są wpisane, a administrator może je zmienić, gdy zmienią się przepisy.
+        </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Rok podatkowy</CardTitle>
+          <CardTitle>Rok</CardTitle>
         </CardHeader>
-        <CardContent>
-          <Label>Rok</Label>
-          <Input
-            type="number"
-            value={year}
-            onChange={(e) => setYear(parseInt(e.target.value))}
-            className="mt-1 max-w-xs"
-          />
+        <CardContent className="space-y-2">
+          <Input type="number" value={year} min={2025} max={2100} onChange={e => setYear(parseInt(e.target.value) || year)} className="max-w-xs" />
+          {data && !data.exact && (
+            <p className="text-sm text-amber-700">Na {year} r. nie ma jeszcze sprawdzonych parametrów – pokazane są stawki z poprzedniego roku. Uzupełnij je, gdy zostaną ogłoszone.</p>
+          )}
+          {data?.updatedAt && <p className="text-xs text-muted-foreground">Ostatnia zmiana: {new Date(data.updatedAt).toLocaleString('pl-PL')}</p>}
+          {data && !data.canEdit && <p className="text-xs text-muted-foreground">Zmieniać może tylko administrator programu. Stawka wypadkowa firmy jest w ZUS klientów.</p>}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Stawki ZUS 2026</CardTitle>
-          <CardDescription>Percentowe stawki składek ubezpieczenia społecznego</CardDescription>
-        </CardHeader>
-        <CardContent className="grid md:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <div>
-              <Label>Emerytura pracownik (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_pension_employee}
-                onChange={(e) => setSettings({ ...settings, zus_pension_employee: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label>Emerytura pracodawca (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_pension_employer}
-                onChange={(e) => setSettings({ ...settings, zus_pension_employer: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label>Rentowa pracownik (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_disability_employee}
-                onChange={(e) => setSettings({ ...settings, zus_disability_employee: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-          </div>
+      {data &&
+        groups.map(g => (
+          <Card key={g}>
+            <CardHeader>
+              <CardTitle>{g === 'Kwoty' ? `Kwoty i limity ${year}` : `Stawki ${year}`}</CardTitle>
+              <CardDescription>{g === 'Kwoty' ? 'W złotych' : 'W procentach'}. Pole różne od ustawowego jest podświetlone.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              {data.fields
+                .filter(f => f.group === g)
+                .map(f => {
+                  const changed = Number((values[f.path] ?? '').replace(',', '.')) !== f.default
+                  return (
+                    <div key={f.path}>
+                      <Label>
+                        {f.label} ({f.unit})
+                      </Label>
+                      <Input
+                        inputMode="decimal"
+                        value={values[f.path] ?? ''}
+                        disabled={!data.canEdit}
+                        onChange={e => setValues(v => ({ ...v, [f.path]: e.target.value }))}
+                        className={`mt-1 ${changed ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30' : ''}`}
+                      />
+                      {changed && <p className="mt-1 text-xs text-muted-foreground">Ustawowo: {String(f.default).replace('.', ',')}</p>}
+                    </div>
+                  )
+                })}
+            </CardContent>
+          </Card>
+        ))}
 
-          <div className="space-y-4">
-            <div>
-              <Label>Rentowa pracodawca (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_disability_employer}
-                onChange={(e) => setSettings({ ...settings, zus_disability_employer: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label>Chorobowa pracownik (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_sickness_employee}
-                onChange={(e) => setSettings({ ...settings, zus_sickness_employee: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label>Fundusz Pracy pracownik (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={settings.zus_unemployment_employee}
-                onChange={(e) => setSettings({ ...settings, zus_unemployment_employee: parseFloat(e.target.value) })}
-                className="mt-1"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Progi PIT 2026</CardTitle>
-        </CardHeader>
-        <CardContent className="grid md:grid-cols-2 gap-4">
-          <div>
-            <Label>Próg przejścia (PLN)</Label>
-            <Input
-              type="number"
-              value={settings.pit_annual_threshold}
-              onChange={(e) => setSettings({ ...settings, pit_annual_threshold: parseFloat(e.target.value) })}
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label>Stawka podstawowa (%)</Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={settings.pit_basic_rate}
-              onChange={(e) => setSettings({ ...settings, pit_basic_rate: parseFloat(e.target.value) })}
-              className="mt-1"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex gap-2">
-        <Button onClick={handleSave}>Zapisz ustawienia</Button>
-        <Button variant="outline" onClick={() => setSettings(defaults)}>Resetuj do domyślnych</Button>
-      </div>
+      {data?.canEdit && (
+        <div className="flex gap-2">
+          <Button onClick={() => save(false)} disabled={saving}>Zapisz ustawienia</Button>
+          <Button variant="outline" onClick={() => save(true)} disabled={saving}>Resetuj do ustawowych</Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -16,8 +16,9 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase
       .from('payroll_entries')
-      .select('*')
+      .select('*, employee:employees(first_name, last_name)')
       .eq('payroll_list_id', payrollListId!)
+      .order('created_at')
 
     if (error) throw error
     return NextResponse.json(data || [])
@@ -52,4 +53,20 @@ export async function POST(request: NextRequest) {
     console.error('[v0] Error:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+}
+
+/** PATCH { id, bonuses } – premia/dodatki pracownika na liście (potem „Nalicz ponownie”). */
+export async function PATCH(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as { id?: string; bonuses?: unknown }
+  const supabase = createServiceRoleClient()
+  const { data: entry } = await supabase.from('payroll_entries').select('id, payroll_list_id').eq('id', String(body.id ?? '')).maybeSingle()
+  if (!entry) return NextResponse.json({ error: 'Nie znaleziono wpisu' }, { status: 404 })
+  const g = await requireRowCompanyAccess('payroll_lists', entry.payroll_list_id as string, { permission: 'hr', module: 'hr' })
+  if (g.error) return g.error
+  const auth = await requireHrAccessForPayroll(entry.payroll_list_id as string)
+  if (auth.error) return auth.error
+  const bonuses = Math.round(Math.max(0, Number(body.bonuses) || 0) * 100) / 100
+  const { error } = await supabase.from('payroll_entries').update({ bonuses, updated_at: new Date().toISOString() }).eq('id', entry.id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true, bonuses })
 }

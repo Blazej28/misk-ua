@@ -1784,6 +1784,12 @@ export interface Employee {
   fp_relief_until?: string | null
   id_doc_type?: string | null
   id_doc_number?: string | null
+  /** płace: PIT-2 złożony (kwota zmniejszająca), PPK, koszty 300 zł, ulga dla młodych, student (zlecenie) */
+  pit2?: boolean
+  ppk?: boolean
+  elevated_costs?: boolean
+  youth_relief?: boolean
+  student?: boolean
 }
 
 // Employment Contract

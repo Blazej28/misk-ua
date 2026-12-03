@@ -56,7 +56,7 @@ export async function buildPayerYear(companyId: string, year: number): Promise<P
   const { data: entries } = ids.length
     ? await supabase
         .from('payroll_entries')
-        .select('payroll_list_id, employee_id, contract_type, gross_salary, bonuses, other_earnings, zus_employee, zus_employer, zus_ppk, pit_tax, health_insurance, costs_amount, status')
+        .select('payroll_list_id, employee_id, contract_type, gross_salary, bonuses, other_earnings, zus_employee, zus_employer, zus_ppk, pit_tax, health_insurance, costs_amount, status, details')
         .in('payroll_list_id', ids)
     : { data: [] as Record<string, unknown>[] }
   const empIds = [...new Set((entries ?? []).map(e => String(e.employee_id)).filter(Boolean))]
@@ -92,7 +92,9 @@ export async function buildPayerYear(companyId: string, year: number): Promise<P
     }
     const p = people.get(id)!
     if (!p.months.includes(m)) p.months.push(m)
-    const revenue = num(e.gross_salary) + num(e.bonuses) + num(e.other_earnings)
+    // lista naliczona automatycznie: + wynagrodzenie chorobowe/zasiłki od płatnika i PPK pracodawcy, − przychód zwolniony (ulga dla młodych)
+    const det = (e.details ?? {}) as { benefits?: unknown; ppkEmployer?: unknown; youthExempt?: unknown }
+    const revenue = num(e.gross_salary) + num(e.bonuses) + num(e.other_earnings) + num(det.benefits) + num(det.ppkEmployer) - num(det.youthExempt)
     const advance = num(e.pit_tax)
     const ct = String(e.contract_type ?? '')
     const z = zus[m - 1]

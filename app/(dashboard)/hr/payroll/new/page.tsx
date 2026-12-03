@@ -70,6 +70,28 @@ export default function NewPayrollPage() {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
+              <Label>Miesiąc</Label>
+              <Input
+                type="month"
+                onChange={(e) => {
+                  const m = e.target.value
+                  if (!/^\d{4}-\d{2}$/.test(m)) return
+                  const [y, mm] = m.split('-').map(Number)
+                  const last = new Date(Date.UTC(y, mm, 0)).getUTCDate()
+                  const months = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+                  setFormData({
+                    name: `Lista płac – ${months[mm - 1]} ${y}`,
+                    pay_period_start: `${m}-01`,
+                    pay_period_end: `${m}-${String(last).padStart(2, '0')}`,
+                    payment_date: `${m}-${String(last).padStart(2, '0')}`,
+                  })
+                }}
+                className="mt-1"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Wypełnia nazwę, okres i datę wypłaty (ostatni dzień miesiąca) – można je zmienić niżej.</p>
+            </div>
+
+            <div>
               <Label>Nazwa listy</Label>
               <Input
                 value={formData.name}

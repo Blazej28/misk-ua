@@ -18,6 +18,7 @@ import type { Employee } from '@/lib/types'
 import { PeselHint } from '@/components/hr/pesel-hint'
 import { birthDateAfterPeselChange } from '@/lib/hr/pesel'
 import { ZusPersonFields } from '@/components/hr/zus-person-fields'
+import { Switch } from '@/components/ui/switch'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -41,6 +42,11 @@ export type EmployeeFormValues = {
   fp_relief_until: string
   id_doc_type: string
   id_doc_number: string
+  pit2: boolean
+  ppk: boolean
+  elevated_costs: boolean
+  youth_relief: boolean
+  student: boolean
 }
 
 export function emptyEmployeeForm(): EmployeeFormValues {
@@ -66,6 +72,11 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     fp_relief_until: '',
     id_doc_type: '',
     id_doc_number: '',
+    pit2: true,
+    ppk: false,
+    elevated_costs: false,
+    youth_relief: true,
+    student: false,
   }
 }
 
@@ -93,6 +104,11 @@ export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
     fp_relief_until: e.fp_relief_until ? e.fp_relief_until.slice(0, 10) : '',
     id_doc_type: e.id_doc_type ?? '',
     id_doc_number: e.id_doc_number ?? '',
+    pit2: e.pit2 ?? true,
+    ppk: e.ppk ?? false,
+    elevated_costs: e.elevated_costs ?? false,
+    youth_relief: e.youth_relief ?? true,
+    student: e.student ?? false,
   }
 }
 
@@ -233,6 +249,23 @@ export function EmployeeForm({
           </div>
           <div className="md:col-span-2">
             <ZusPersonFields value={v} onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)} />
+          </div>
+          <div className="space-y-2 rounded-lg border p-3 md:col-span-2">
+            <p className="font-medium">Ustawienia do list płac</p>
+            {(
+              [
+                ['pit2', 'PIT-2 złożony (kwota zmniejszająca podatek co miesiąc)'],
+                ['ppk', 'Uczestniczy w PPK (pracownik 2%, pracodawca 1,5%)'],
+                ['elevated_costs', 'Podwyższone koszty 300 zł (dojazd z innej miejscowości)'],
+                ['youth_relief', 'Ulga dla młodych do 26 lat (gdy wiek się zgadza)'],
+                ['student', 'Student lub uczeń do 26 lat (zlecenie bez składek ZUS)'],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2 text-sm">
+                <Switch checked={v[k]} onCheckedChange={(x) => set(k, x)} />
+                {label}
+              </label>
+            ))}
           </div>
         </CardContent>
       </Card>
