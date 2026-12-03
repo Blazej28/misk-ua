@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
+import { BREAK_CODES } from '@/lib/hr/sickness'
 
 /**
  * GET /api/hr/absences
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const TYPES = ['vacation', 'sick_leave', 'unpaid', 'parental', 'sabbatical', 'other', 'unexcused']
+const TYPES = ['vacation', 'sick_leave', 'unpaid', 'parental', 'sabbatical', 'other', 'unexcused', 'excused_unpaid', 'maternity', 'paternity', 'care', 'childcare_leave']
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null)
 const daysOf = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1
 
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     for (const p of body.parts.slice(0, 10)) {
       if (!DATE.test(p.from) || !DATE.test(p.to) || p.to < p.from) return jsonError(400, 'Nieprawidłowe daty części zwolnienia')
       if (!/^\d{3}$/.test(String(p.code ?? ''))) return jsonError(400, 'Nieprawidłowy kod świadczenia')
-      const paidBy = p.paidBy === 'payer' ? 'payer' : 'zus'
+      const paidBy = p.paidBy === 'payer' ? 'payer' : p.paidBy === 'zus' ? 'zus' : null
       if (paidBy === 'payer' && !DATE.test(String(p.paidOn ?? ''))) return jsonError(400, 'Podaj datę wypłaty świadczenia')
       rows.push({
         ...common,
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
     const to = String(body.end_date ?? '')
     if (!DATE.test(from) || !DATE.test(to) || to < from) return jsonError(400, 'Podaj poprawne daty od–do')
     // przerwy w opłacaniu składek do raportu RSA
-    const rsa = type === 'unpaid' ? '111' : type === 'unexcused' ? '152' : null
+    const rsa = BREAK_CODES[type] ?? null
     rows.push({ ...common, start_date: from, end_date: to, days_count: daysOf(from, to), rsa_code: rsa })
   }
   const { data, error } = await supabase.from('absences').insert(rows).select()

@@ -131,3 +131,40 @@ describe('RSA z Nieobecności', () => {
     if (res !== null) expect(res).toBe('ok')
   })
 })
+
+import { benefitPart, waitingPeriodEnd } from '@/lib/hr/sickness'
+import { cleanPeriods } from '@/lib/hr/insurance-history'
+
+describe('Okres wyczekiwania i zasiłki', () => {
+  it('30 dni od zatrudnienia, z wcześniejszymi okresami przy przerwie do 30 dni', () => {
+    expect(waitingPeriodEnd({ start: '2026-12-01', periods: [] })).toBe('2026-12-31')
+    // 20 dni wcześniej, przerwa 10 dni – brakuje 10 dni
+    expect(waitingPeriodEnd({ start: '2026-12-01', periods: [{ from: '2026-11-01', to: '2026-11-20' }] })).toBe('2026-12-11')
+    // przerwa ponad 30 dni – wcześniejszy okres się nie liczy
+    expect(waitingPeriodEnd({ start: '2026-12-01', periods: [{ from: '2026-01-01', to: '2026-10-15' }] })).toBe('2026-12-31')
+    // długi wcześniejszy okres bez przerwy – spełniony
+    expect(waitingPeriodEnd({ start: '2026-12-01', periods: [{ from: '2020-01-01', to: '2026-11-30' }] })).toBeNull()
+    expect(waitingPeriodEnd({ start: '2026-12-01', periods: [], exempt: true })).toBeNull()
+  })
+
+  it('L4 w okresie wyczekiwania: dni bez świadczenia z kodem 151, potem 331', () => {
+    const parts = splitSickLeave({ from: '2026-12-20', to: '2027-01-05', cause: 'standard', base: 3000, usedDays: 0, limit: 33, paysBenefits: false, paidFrom: '2026-12-31' })
+    expect(parts.map(p => [p.code, p.from, p.to, p.paidBy])).toEqual([
+      ['151', '2026-12-20', '2026-12-30', null],
+      ['331', '2026-12-31', '2027-01-05', 'payer'],
+    ])
+    // wypadek w drodze – bez okresu wyczekiwania
+    expect(splitSickLeave({ from: '2026-12-20', to: '2026-12-22', cause: 'commute_accident', base: 3000, usedDays: 0, limit: 33, paysBenefits: false, paidFrom: '2026-12-31' })[0].code).toBe('331')
+  })
+
+  it('zasiłek macierzyński: płaci ZUS albo płatnik', () => {
+    expect(benefitPart({ code: '311', from: '2026-12-01', to: '2026-12-30', base: 3000, rate: 100, paysBenefits: false })).toMatchObject({ days: 30, amount: 3000, paidBy: 'zus' })
+    expect(benefitPart({ code: '319', from: '2026-12-01', to: '2026-12-10', base: 3000, rate: 70, paysBenefits: true })).toMatchObject({ amount: 700, paidBy: 'payer' })
+  })
+
+  it('okresy z pliku: porządek i bez błędnych', () => {
+    expect(cleanPeriods([{ from: '2020-05-01', to: '2021-01-31', payer: ' A ' }, { from: '2019-01-01', to: '2018-01-01' }, { from: null, to: null }, { from: '2020-05-01', to: '2021-01-31' }])).toEqual([
+      { from: '2020-05-01', to: '2021-01-31', payer: 'A' },
+    ])
+  })
+})

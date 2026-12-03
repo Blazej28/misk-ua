@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-/** GET ?companyId&employeeId&from&to&cause[&letter][&base] – podział L4 na wynagrodzenie chorobowe i zasiłek z kwotami. */
+/** GET ?companyId&employeeId&from&to&cause[&letter][&base][&type&code&rate] – podział L4 na wynagrodzenie chorobowe i zasiłek z kwotami (z okresem wyczekiwania) albo zasiłek macierzyński / opiekuńczy. */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('companyId')
@@ -28,6 +28,9 @@ export async function GET(request: NextRequest) {
     cause,
     letter: sp.get('letter'),
     base: base > 0 ? base : null,
+    type: sp.get('type') ?? 'sick_leave',
+    code: sp.get('code'),
+    rate: Number(String(sp.get('rate') ?? '').replace(',', '.')) || null,
   })
   if (!r) return jsonError(404, 'Nie znaleziono pracownika')
   return NextResponse.json(r, { headers: { 'Cache-Control': 'no-store' } })

@@ -74,7 +74,8 @@ export async function collectSickness(supabase: SupabaseClient, companyId: strin
       cur.amount = r2(cur.amount + amount)
       sick.set(String(r.employee_id), cur)
     }
-    if (r.rsa_code === '313') benefits.sickness = r2(benefits.sickness + amount)
+    // zasiłki z ubezpieczenia chorobowego: chorobowy, macierzyński (macierzyński, rodzicielski, ojcowski), opiekuńczy
+    if (['311', '312', '313', '319', '327'].includes(r.rsa_code!)) benefits.sickness = r2(benefits.sickness + amount)
     if (r.rsa_code === '314') benefits.accident = r2(benefits.accident + amount)
   }
   for (const r of zusRows) {

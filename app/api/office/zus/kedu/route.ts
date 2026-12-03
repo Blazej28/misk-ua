@@ -173,10 +173,10 @@ async function prepare(companyId: string, month: string, reqCode: string | null)
     warnings.push(...staff.warnings)
     if (sickness.sickPay.length)
       warnings.push('Wynagrodzenie chorobowe z Kadry → Nieobecności jest w podstawie zdrowotnej. Na liście płac w kwocie brutto ma być tylko wynagrodzenie za pracę, inaczej składki policzą się dwa razy.')
-    if (!saved?.pays_benefits && sickness.entries.some(e => e.code === '313' || e.code === '314'))
+    if (!saved?.pays_benefits && sickness.entries.some(e => e.code.startsWith('31') || e.code === '319' || e.code === '327'))
       warnings.push('Zasiłki tego klienta wypłaca ZUS – w RSA są tylko okresy, bez kwot.')
     warnings.push(
-      'Plik nie obejmuje zasiłków macierzyńskich i opiekuńczych, wpłat dodatkowych do PPK ani ulg w FP i FGŚP (np. po zatrudnieniu bezrobotnego 50+, po urlopie macierzyńskim) – dopisz je w ePłatniku. Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu – gdy zleceniobiorca ma inny tytuł (etat, własna firma, student), popraw jego raport w ePłatniku.',
+      'Plik nie obejmuje wpłat dodatkowych do PPK – dopisz je w ePłatniku. Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu; inny tytuł do ubezpieczeń, ulgi w FP i FGŚP i kod tytułu biorą się z „Dane do ZUS” w Kadrach.',
     )
     employer = { month, dueDay, payer, accidentRatePct, persons, filledOn, benefits: saved?.pays_benefits ? sickness.benefits : undefined, rsa: sickness.entries }
     blockers.push(...validateEmployerInput(employer), ...validateRsa(sickness.entries))

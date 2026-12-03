@@ -22,7 +22,12 @@ export const RSA_CODES: Record<string, string> = {
   '331': 'wynagrodzenie chorobowe (płaci pracodawca)',
   '313': 'zasiłek chorobowy',
   '314': 'zasiłek chorobowy z ubezpieczenia wypadkowego',
+  '311': 'zasiłek macierzyński (urlop macierzyński)',
+  '319': 'zasiłek macierzyński za urlop rodzicielski',
+  '327': 'zasiłek macierzyński za urlop ojcowski',
+  '312': 'zasiłek opiekuńczy',
   '111': 'urlop bezpłatny',
+  '121': 'urlop wychowawczy',
   '151': 'nieobecność usprawiedliwiona bez wynagrodzenia i zasiłku',
   '152': 'nieobecność nieusprawiedliwiona',
 }
@@ -69,13 +74,14 @@ export function employerDaysLimit(birthDate: string | null, year: number): numbe
 }
 
 export interface SickPart {
-  code: '331' | '313' | '314'
+  code: string
   from: string
   to: string
   days: number
   rate: number
   amount: number
-  paidBy: 'payer' | 'zus'
+  /** null – przerwa bez świadczenia (np. okres wyczekiwania, kod 151) */
+  paidBy: 'payer' | 'zus' | null
 }
 
 /** Średnia podstawa miesięczna po odliczeniu składek pracownika. */
@@ -102,7 +108,15 @@ export function splitSickLeave(opts: {
   limit: number
   paysBenefits: boolean
   letter?: string | null
+  /** pierwszy dzień z prawem do świadczenia (po okresie wyczekiwania); wcześniejsze dni – kod 151 bez kwoty */
+  paidFrom?: string | null
 }): SickPart[] {
+  if (opts.paidFrom && opts.paidFrom > opts.from && opts.cause !== 'work_accident' && opts.cause !== 'commute_accident') {
+    const lastUnpaid = addDays(opts.paidFrom, -1) < opts.to ? addDays(opts.paidFrom, -1) : opts.to
+    const unpaid: SickPart = { code: '151', from: opts.from, to: lastUnpaid, days: daysBetween(opts.from, lastUnpaid), rate: 0, amount: 0, paidBy: null }
+    if (lastUnpaid >= opts.to) return [unpaid]
+    return [unpaid, ...splitSickLeave({ ...opts, from: addDays(lastUnpaid, 1), paidFrom: null })]
+  }
   const rate = (SICK_CAUSES.find(c => c.value === opts.cause) ?? SICK_CAUSES[0]).rate
   const total = daysBetween(opts.from, opts.to)
   if (total <= 0) return []
@@ -145,4 +159,64 @@ export function clipToMonth(from: string, to: string, month: string): { from: st
   const f = from > start ? from : start
   const t = to < end ? to : end
   return f <= t ? { from: f, to: t } : null
+}
+
+/**
+ * Okres wyczekiwania (art. 4 ustawy zasiłkowej): świadczenie chorobowe przysługuje po 30 dniach nieprzerwanego
+ * ubezpieczenia chorobowego (90 dni przy dobrowolnym). Wlicza się poprzednie okresy ubezpieczenia, jeżeli przerwa
+ * nie przekroczyła 30 dni. Zwraca pierwszy dzień z prawem do świadczenia albo null, gdy okres jest już spełniony
+ * (albo nie ma daty początku ubezpieczenia).
+ */
+export function waitingPeriodEnd(opts: {
+  /** początek ubezpieczenia u obecnego płatnika (data zatrudnienia) */
+  start: string | null
+  /** wcześniejsze okresy ubezpieczenia chorobowego (z eZUS, świadectw pracy albo wpisane ręcznie) */
+  periods: { from: string; to: string | null }[]
+  voluntary?: boolean
+  /** absolwent zgłoszony w 90 dni od ukończenia szkoły, 10 lat obowiązkowego ubezpieczenia */
+  exempt?: boolean
+}): string | null {
+  if (!opts.start || opts.exempt) return null
+  const need = opts.voluntary ? 90 : 30
+  const prior = opts.periods
+    .filter(p => p.from < opts.start!)
+    .map(p => ({ from: p.from, to: p.to && p.to < opts.start! ? p.to : addDays(opts.start!, -1) }))
+    .sort((a, b) => (a.to < b.to ? 1 : -1))
+  let chainStart = opts.start
+  let priorDays = 0
+  for (const p of prior) {
+    // przerwa między końcem wcześniejszego okresu a początkiem kolejnego najwyżej 30 dni
+    const gap = daysBetween(p.to, chainStart) - 2
+    if (gap > 30) break
+    if (p.from < chainStart) {
+      priorDays += daysBetween(p.from, p.to < chainStart ? p.to : addDays(chainStart, -1))
+      chainStart = p.from
+    }
+    if (priorDays >= need) return null
+  }
+  if (priorDays >= need) return null
+  return addDays(opts.start, need - priorDays)
+}
+
+/** Rodzaje nieobecności z zasiłkiem albo przerwą w RSA (poza L4). */
+export const BENEFIT_TYPES: Record<string, { codes: string[]; rates: number[] }> = {
+  maternity: { codes: ['311'], rates: [100, 81.5, 80] },
+  parental: { codes: ['319', '311'], rates: [70, 81.5, 100, 80] },
+  paternity: { codes: ['327', '311'], rates: [100] },
+  care: { codes: ['312'], rates: [80] },
+}
+export const BREAK_CODES: Record<string, string> = { unpaid: '111', childcare_leave: '121', excused_unpaid: '151', unexcused: '152' }
+
+/** Zasiłek (macierzyński, opiekuńczy) za okres: 1/30 podstawy za dzień razy procent. */
+export function benefitPart(opts: { code: string; from: string; to: string; base: number; rate: number; paysBenefits: boolean }): SickPart {
+  const days = daysBetween(opts.from, opts.to)
+  return {
+    code: opts.code,
+    from: opts.from,
+    to: opts.to,
+    days,
+    rate: opts.rate,
+    amount: r2(dailyRate(opts.base) * days * (opts.rate / 100)),
+    paidBy: opts.paysBenefits ? 'payer' : 'zus',
+  }
 }

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { EmployeeForm, employeeToForm, type EmployeeFormValues } from '@/components/hr/employee-form'
 import type { Employee } from '@/lib/types'
+import { InsuranceHistory } from '@/components/hr/insurance-history'
 
 export default function EditEmployeePage() {
   const router = useRouter()
@@ -75,6 +76,7 @@ export default function EditEmployeePage() {
           onCancel={() => router.push('/hr/employees')}
         />
       )}
+      {employee && <InsuranceHistory companyId={employee.company_id} employeeId={employee.id} />}
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { InfoTip } from '@/components/personal/info-tip'
 import { fmtAmount } from '@/lib/personal/format'
-import { RSA_CODES, SICK_CAUSES, ZLA_LETTERS, type SickPart } from '@/lib/hr/sickness'
+import { BENEFIT_TYPES, RSA_CODES, SICK_CAUSES, ZLA_LETTERS, type SickPart } from '@/lib/hr/sickness'
 
 interface AbsenceRow {
   id: string
@@ -45,6 +45,8 @@ interface Calc {
   limit: number
   usedDays: number
   paysBenefits: boolean
+  paidFrom: string | null
+  waitingNote: string
   parts: SickPart[]
 }
 
@@ -53,7 +55,12 @@ const TYPE_LABEL: Record<string, string> = {
   sick_leave: 'Zwolnienie lekarskie (L4)',
   unpaid: 'Urlop bezpłatny',
   unexcused: 'Nieobecność nieusprawiedliwiona',
-  parental: 'Urlop rodzicielski',
+  excused_unpaid: 'Nieobecność usprawiedliwiona niepłatna',
+  maternity: 'Urlop macierzyński (zasiłek)',
+  parental: 'Urlop rodzicielski (zasiłek)',
+  paternity: 'Urlop ojcowski (zasiłek)',
+  care: 'Opieka nad dzieckiem lub członkiem rodziny (zasiłek opiekuńczy)',
+  childcare_leave: 'Urlop wychowawczy',
   sabbatical: 'Sabatyka',
   other: 'Inne',
 }
@@ -182,6 +189,10 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
   const [busy, setBusy] = useState<'read' | 'calc' | 'save' | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const sick = type === 'sick_leave'
+  const benefit = BENEFIT_TYPES[type]
+  const calcOn = sick || !!benefit
+  const [code, setCode] = useState('')
+  const [rate, setRate] = useState('')
 
   useEffect(() => {
     call<Employee[]>(`/api/hr/employees?companyId=${companyId}`)
@@ -190,10 +201,10 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
   }, [companyId])
 
   const recalc = useCallback(async () => {
-    if (!sick || !employeeId || !from || !to || to < from) return setCalc(null)
+    if (!calcOn || !employeeId || !from || !to || to < from) return setCalc(null)
     setBusy('calc')
     try {
-      const q = new URLSearchParams({ companyId, employeeId, from, to, cause, letter, base: baseOverride.replace(',', '.') })
+      const q = new URLSearchParams({ companyId, employeeId, from, to, cause, letter, base: baseOverride.replace(',', '.'), type, code, rate })
       const r = await call<Calc>(`/api/hr/absences/sick-calc?${q}`)
       setCalc(r)
       setParts(r.parts.map(p => ({ ...p, paidOn: nextPayday(p.to) })))
@@ -202,7 +213,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
     } finally {
       setBusy(null)
     }
-  }, [sick, employeeId, from, to, cause, letter, baseOverride, companyId])
+  }, [calcOn, employeeId, from, to, cause, letter, baseOverride, companyId, type, code, rate])
 
   useEffect(() => {
     recalc()
@@ -249,8 +260,8 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           zla_number: sick ? zlaNumber : null,
           zla_letter: sick ? letter || null : null,
           sick_cause: sick ? cause : null,
-          benefit_base: sick ? calc?.base ?? null : null,
-          parts: sick ? parts : undefined,
+          benefit_base: calcOn ? calc?.base ?? null : null,
+          parts: calcOn ? parts : undefined,
         }),
       })
       toast.success('Zapisano nieobecność')
@@ -264,6 +275,32 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
   }
 
   const setPart = (n: number, patch: Partial<SickPart & { paidOn: string }>) => setParts(ps => ps.map((p, i) => (i === n ? { ...p, ...patch } : p)))
+
+  const partsList = parts.map((p, n) => (
+                    <div key={`${p.code}-${p.from}`} className="grid gap-2 rounded border p-2 sm:grid-cols-3">
+                      <p className="sm:col-span-3">
+                        <span className="font-medium">
+                          {p.code} – {RSA_CODES[p.code]}
+                        </span>{' '}
+                        <span className="text-muted-foreground">
+                          {fmtDate(p.from)}–{fmtDate(p.to)} · {p.days} dni
+                          {p.paidBy === null ? ' · bez świadczenia (okres wyczekiwania)' : ` · ${p.rate}% · ${p.paidBy === 'payer' ? 'wypłaca pracodawca' : 'wypłaca ZUS'}`}
+                        </span>
+                      </p>
+                      {p.paidBy !== null && (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Kwota, zł</Label>
+                        <Input inputMode="decimal" value={String(p.amount).replace('.', ',')} onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })} />
+                      </div>
+                      )}
+                      {p.paidBy === 'payer' && (
+                        <div className="space-y-1">
+                          <Label className="text-xs">Data wypłaty</Label>
+                          <Input type="date" value={p.paidOn} onChange={e => setPart(n, { paidOn: e.target.value })} />
+                        </div>
+                      )}
+                    </div>
+                  ))
 
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
@@ -328,6 +365,49 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
             </div>
           </div>
 
+          {benefit && (
+            <div className="grid gap-3 rounded border p-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Kod do raportu RSA</Label>
+                <Select value={code || benefit.codes[0]} onValueChange={setCode}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {benefit.codes.map(c => (
+                      <SelectItem key={c} value={c}>
+                        {c} – {RSA_CODES[c]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Wysokość zasiłku</Label>
+                <Select value={rate || String(benefit.rates[0])} onValueChange={setRate}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {benefit.rates.map(r => (
+                      <SelectItem key={r} value={String(r)}>
+                        {String(r).replace('.', ',')}% podstawy
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          {calcOn && calc && !sick && (
+            <div className="space-y-2 rounded border p-3">
+              <p className="text-[11px] italic text-muted-foreground/80">
+                wyliczone: podstawa {fmtAmount(calc.base)} zł – {calc.baseSource || 'brak list płac i pensji w umowie'}.{' '}
+                {calc.paysBenefits ? 'Zasiłek wypłaca pracodawca – kwota i data wypłaty trafią do RSA i pomniejszą DRA.' : 'Zasiłek wypłaca ZUS – w RSA tylko okres, kwota jest informacyjna.'}
+              </p>
+              {partsList}
+            </div>
+          )}
           {sick && (
             <div className="space-y-3 rounded border p-3">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -381,33 +461,12 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                     />
                     <p className="text-[11px] italic text-muted-foreground/80">
                       wyliczone: {calc.base ? `${fmtAmount(calc.base)} zł – ${calc.baseSource}` : 'brak list płac i pensji w umowie – wpisz podstawę'}; wynagrodzenie chorobowe w tym roku: wykorzystane{' '}
-                      {calc.usedDays} z {calc.limit} dni
+                      {calc.usedDays} z {calc.limit} dni; {calc.waitingNote}
                     </p>
                   </div>
-                  {parts.map((p, n) => (
-                    <div key={`${p.code}-${p.from}`} className="grid gap-2 rounded border p-2 sm:grid-cols-3">
-                      <p className="sm:col-span-3">
-                        <span className="font-medium">
-                          {p.code} – {RSA_CODES[p.code]}
-                        </span>{' '}
-                        <span className="text-muted-foreground">
-                          {fmtDate(p.from)}–{fmtDate(p.to)} · {p.days} dni · {p.rate}% · {p.paidBy === 'payer' ? 'wypłaca pracodawca' : 'wypłaca ZUS'}
-                        </span>
-                      </p>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Kwota, zł</Label>
-                        <Input inputMode="decimal" value={String(p.amount).replace('.', ',')} onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })} />
-                      </div>
-                      {p.paidBy === 'payer' && (
-                        <div className="space-y-1">
-                          <Label className="text-xs">Data wypłaty</Label>
-                          <Input type="date" value={p.paidOn} onChange={e => setPart(n, { paidOn: e.target.value })} />
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                  {partsList}
                   <p className="text-[11px] italic text-muted-foreground/80">
-                    Wyliczone przez aplikację: 1/30 podstawy za dzień razy procent, limit 33 dni wynagrodzenia chorobowego w roku (14 dni po roku, w którym pracownik skończył 50 lat), dalej zasiłek. Bez okresu wyczekiwania i
+                    Wyliczone przez aplikację: 1/30 podstawy za dzień razy procent, limit 33 dni wynagrodzenia chorobowego w roku (14 dni po roku, w którym pracownik skończył 50 lat), dalej zasiłek. Okres wyczekiwania z daty zatrudnienia i historii ubezpieczeń w kartotece pracownika (dni przed nim – kod 151 bez świadczenia), bez
                     uzupełniania podstawy. W raporcie RSA świadczenie wypłacone przez pracodawcę jest w miesiącu wypłaty, zasiłek płacony przez ZUS w miesiącu choroby.
                   </p>
                 </div>
@@ -419,7 +478,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           <Button variant="outline" onClick={onClose}>
             Anuluj
           </Button>
-          <Button onClick={save} disabled={!!busy || !employeeId || !from || !to || (sick && !parts.length)}>
+          <Button onClick={save} disabled={!!busy || !employeeId || !from || !to || (calcOn && !parts.length)}>
             {busy === 'save' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz
           </Button>
         </DialogFooter>
