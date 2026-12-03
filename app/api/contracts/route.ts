@@ -8,6 +8,7 @@ import {
   cleanContractInput,
   isMissingTable,
   loadContractRows,
+  loadCustomFolders,
   toOwnRow,
 } from '@/lib/contracts/server'
 
@@ -26,14 +27,14 @@ export async function GET(request: NextRequest) {
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
   try {
-    const { rows, ready } = await loadContractRows(companyId!, g.access)
+    const [{ rows, ready }, folders] = await Promise.all([loadContractRows(companyId!, g.access), loadCustomFolders(companyId!)])
     const { data: projects } = await createServiceRoleClient()
       .from('projects')
       .select('id, name, status')
       .eq('company_id', companyId!)
       .order('created_at', { ascending: false })
       .limit(500)
-    return NextResponse.json({ contracts: rows, projects: projects ?? [], ready, message: ready ? null : MISSING_TABLE })
+    return NextResponse.json({ contracts: rows, projects: projects ?? [], folders, ready, message: ready ? null : MISSING_TABLE })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }

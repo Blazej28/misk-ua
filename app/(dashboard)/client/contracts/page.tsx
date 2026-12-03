@@ -27,9 +27,9 @@ import {
   daysToEnd,
   periodLabel,
   utilityLabel,
-  type ContractCategory,
   type ContractRow,
 } from '@/lib/contracts/categories'
+import { customFolderKey, folderLabel, type CustomFolder } from '@/lib/contracts/folders'
 
 type Project = { id: string; name: string; status: string }
 type Bill = {
@@ -103,19 +103,21 @@ export default function ContractsPage() {
   const companyId = activeCompany?.id
   const [rows, setRows] = useState<ContractRow[] | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
+  const [folders, setFolders] = useState<CustomFolder[]>([])
   const [message, setMessage] = useState<string | null>(null)
-  const [cat, setCat] = useState<'all' | ContractCategory>('all')
+  const [cat, setCat] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<ContractRow | 'new' | null>(null)
 
   const load = useCallback(async () => {
     if (!companyId) return
     try {
-      const r = await api<{ contracts: ContractRow[]; projects: Project[]; ready: boolean; message: string | null }>(
+      const r = await api<{ contracts: ContractRow[]; projects: Project[]; folders?: CustomFolder[]; ready: boolean; message: string | null }>(
         `/api/contracts?company_id=${encodeURIComponent(companyId)}`,
       )
       setRows(r.contracts)
       setProjects(r.projects)
+      setFolders(r.folders ?? [])
       setMessage(r.ready ? null : r.message)
     } catch (e) {
       toast.error((e as Error).message)
@@ -152,6 +154,7 @@ export default function ContractsPage() {
   }).length
 
   const openFile = async (r: ContractRow) => {
+    if (r.file_url) return void window.open(r.file_url, '_blank', 'noopener')
     try {
       const url =
         r.source === 'own'
@@ -183,7 +186,8 @@ export default function ContractsPage() {
           <InfoTip icon="help" label="Co tu widać?">
             Wszystkie umowy firmy w jednym miejscu: najem i leasing, umowy z klientami (także te z kart projektów), dostawcy i media
             (prąd, woda, śmieci, telefon), umowy z pracownikami z Kadr i dokumenty własne. Umowy z projektów, Kadr i Leasingów
-            edytuje się w ich miejscu – tu są widoczne z linkiem. Przy umowie z NIP dostawcy widać jego rachunki (faktury zakupowe).
+            edytuje się w ich miejscu – tu są widoczne z linkiem. Są tu też polisy i dokumenty, które w „Moje dokumenty” trafiły do
+            teczki (kolumna „Teczka”). Przy umowie z NIP dostawcy widać jego rachunki (faktury zakupowe).
           </InfoTip>
         </h1>
         <Button onClick={() => setEditing('new')} disabled={!!message}>
@@ -201,6 +205,10 @@ export default function ContractsPage() {
         <CatChip active={cat === 'all'} onClick={() => setCat('all')} label="Wszystkie" count={rows.length} />
         {CONTRACT_CATEGORIES.map(c => (
           <CatChip key={c.key} active={cat === c.key} onClick={() => setCat(c.key)} label={c.label} count={counts.get(c.key) ?? 0} title={c.hint} />
+        ))}
+        <CatChip active={cat === 'policy'} onClick={() => setCat('policy')} label="Polisy" count={counts.get('policy') ?? 0} title="Polisy z Firma → Moje polisy i dokumenty z teczki „Polisy”" />
+        {folders.map(f => (
+          <CatChip key={f.id} active={cat === customFolderKey(f.id)} onClick={() => setCat(customFolderKey(f.id))} label={f.name} count={counts.get(customFolderKey(f.id)) ?? 0} title="Własna teczka z „Moje dokumenty”" />
         ))}
       </div>
 
@@ -251,7 +259,13 @@ export default function ContractsPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary">{categoryLabel(r.category)}</Badge>
+                    <Badge variant="secondary">{folderLabel(r.category, folders) ?? categoryLabel(r.category)}</Badge>
+                    {r.source === 'document' && <Badge variant="outline">dokument</Badge>}
+                    {!!r.documents?.length && (
+                      <Badge variant="outline" className="gap-1">
+                        <Paperclip className="h-3 w-3" /> {r.documents.length} dok.
+                      </Badge>
+                    )}
                     {r.utility && <Badge variant="outline">{utilityLabel(r.utility)}</Badge>}
                     {r.project_name && r.project_id && (
                       <Link href={`/invoices/projects/${r.project_id}`}>
@@ -277,7 +291,7 @@ export default function ContractsPage() {
                   </div>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {r.has_file && (r.source === 'own' || r.source === 'project') && (
+                  {r.has_file && (r.source === 'own' || r.source === 'project' || !!r.file_url) && (
                     <Button size="sm" variant="outline" onClick={() => openFile(r)}>
                       <Download className="mr-1 h-3.5 w-3.5" /> Otwórz plik
                     </Button>
@@ -290,7 +304,7 @@ export default function ContractsPage() {
                     r.href && (
                       <Button size="sm" variant="ghost" asChild>
                         <Link href={r.href}>
-                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" /> {r.source === 'project' ? 'Otwórz projekt' : `Otwórz w ${SOURCE_LABELS[r.source]}`}
+                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" /> {r.source === 'project' ? 'Otwórz projekt' : `Otwórz w „${SOURCE_LABELS[r.source]}”`}
                         </Link>
                       </Button>
                     )
@@ -306,7 +320,7 @@ export default function ContractsPage() {
         <ContractDialog
           companyId={companyId}
           contract={editing === 'new' ? null : editing}
-          defaultCategory={cat === 'all' || cat === 'employee' ? 'supplier' : cat}
+          defaultCategory={(OWN_CATEGORY_KEYS as string[]).includes(cat) ? cat : 'supplier'}
           projects={projects}
           onClose={() => setEditing(null)}
           onSaved={async () => {
@@ -562,6 +576,29 @@ function ContractDialog({
             </div>
           </div>
         </div>
+
+        {!!contract?.documents?.length && (
+          <div className="space-y-1.5 rounded-md border p-3">
+            <p className="text-sm font-medium">Dokumenty przypięte do umowy (z „Moje dokumenty”)</p>
+            <ul className="space-y-1 text-sm">
+              {contract.documents.map(doc => (
+                <li key={doc.id} className="flex flex-wrap items-center gap-2">
+                  <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
+                  {doc.file_url ? (
+                    <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                      {doc.file_name}
+                    </a>
+                  ) : (
+                    <span>{doc.file_name}</span>
+                  )}
+                  <Link href={`/client/documents?doc=${doc.id}`} className="text-xs text-muted-foreground hover:underline">
+                    w Moich dokumentach
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {bills !== null && (
           <div className="space-y-2 rounded-md border p-3">

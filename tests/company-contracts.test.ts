@@ -31,3 +31,26 @@ describe('Umowy firmy', () => {
     expect(daysToEnd(null, '2026-12-03')).toBeNull()
   })
 })
+
+import { effectiveFolder, folderLabel, isContractsFolder, validFolderKey } from '@/lib/contracts/folders'
+
+describe('Teczki dokumentów', () => {
+  it('teczka ręczna wygrywa, a bez niej wyliczona z rodzaju', () => {
+    expect(effectiveFolder({ folderKey: 'lease', type: 'invoice' })).toEqual({ key: 'lease', auto: false })
+    expect(effectiveFolder({ type: 'invoice' })).toEqual({ key: 'invoices', auto: true })
+    expect(effectiveFolder({ type: 'other', policyId: 'x' })).toEqual({ key: 'policy', auto: true })
+    expect(effectiveFolder({ type: 'other', taxAuthority: 'zus' })).toEqual({ key: 'taxes', auto: true })
+    expect(effectiveFolder({ bank: true })).toEqual({ key: 'bank', auto: true })
+    expect(effectiveFolder({ type: 'contract' })).toBeNull()
+  })
+
+  it('sprawdza klucze teczek i nazwy', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    expect(validFolderKey('supplier')).toBe(true)
+    expect(validFolderKey(`f:${id}`)).toBe(true)
+    expect(validFolderKey('f:../x')).toBe(false)
+    expect(folderLabel(`f:${id}`, [{ id, name: 'Sprawy sądowe' }])).toBe('Sprawy sądowe')
+    expect(isContractsFolder('invoices')).toBe(false)
+    expect(isContractsFolder('policy')).toBe(true)
+  })
+})

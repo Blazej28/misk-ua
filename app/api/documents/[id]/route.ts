@@ -3,6 +3,7 @@ import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, ownsRecord, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { parseAmount, parseDate, projectInCompany, syncTxCoverage } from '@/lib/documents/payment'
+import { validFolderKey } from '@/lib/contracts/folders'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,6 +66,30 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.purchase_ai_error = null
   }
 
+  if ('folder_key' in body || 'company_contract_id' in body) {
+    // Teczka dokumentu (Moje dokumenty → „Teczka”) i przypięcie do umowy z „Umowy”
+    const contractId = typeof body.company_contract_id === 'string' && body.company_contract_id ? body.company_contract_id : null
+    if (contractId) {
+      const { data: c } = await supabase.from('company_contracts').select('id, company_id, category').eq('id', contractId).maybeSingle()
+      if (!c || c.company_id !== companyId) return jsonError(400, 'Ta umowa nie należy do tej firmy')
+      patch.company_contract_id = contractId
+      patch.folder_key = c.category
+    } else {
+      if ('company_contract_id' in body) patch.company_contract_id = null
+      if ('folder_key' in body) {
+        const key = body.folder_key
+        if (key === null || key === '') patch.folder_key = null
+        else if (!validFolderKey(key)) return jsonError(400, 'Nieprawidłowa teczka')
+        else {
+          if (key.startsWith('f:')) {
+            const { data: f } = await supabase.from('company_doc_folders').select('company_id').eq('id', key.slice(2)).maybeSingle()
+            if (f?.company_id !== companyId) return jsonError(400, 'Ta teczka nie należy do tej firmy')
+          }
+          patch.folder_key = key
+        }
+      }
+    }
+  }
   if ('refund_status' in body) {
     if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return jsonError(400, 'Nieprawidłowy status zwrotu')
     patch.refund_status = body.refund_status

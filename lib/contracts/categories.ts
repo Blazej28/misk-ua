@@ -19,7 +19,7 @@ export type OwnContractCategory = Exclude<ContractCategory, 'employee'>
 export const OWN_CATEGORY_KEYS: OwnContractCategory[] = ['lease', 'client', 'supplier', 'own', 'other']
 
 export const categoryLabel = (c: string | null | undefined) =>
-  CONTRACT_CATEGORIES.find(x => x.key === c)?.label ?? 'Inne'
+  c === 'policy' ? 'Polisy' : CONTRACT_CATEGORIES.find(x => x.key === c)?.label ?? 'Inne'
 
 export const UTILITIES = [
   { key: 'power', label: 'Prąd' },
@@ -45,20 +45,23 @@ export type AmountPeriod = (typeof PERIODS)[number]['key']
 export const periodLabel = (p: string | null | undefined) => PERIODS.find(x => x.key === p)?.label ?? null
 
 /** Skąd pochodzi umowa na liście. */
-export type ContractSource = 'own' | 'project' | 'hr' | 'hr_employment' | 'lease'
+export type ContractSource = 'own' | 'project' | 'hr' | 'hr_employment' | 'lease' | 'policy' | 'document'
 export const SOURCE_LABELS: Record<ContractSource, string> = {
   own: 'Umowy',
   project: 'Projekt',
   hr: 'Kadry',
   hr_employment: 'Kadry',
   lease: 'Leasingi',
+  policy: 'Moje polisy',
+  document: 'Moje dokumenty',
 }
 
 /** Jeden wiersz listy „Umowy” – bez względu na to, gdzie umowa jest zapisana. */
 export interface ContractRow {
   id: string
   source: ContractSource
-  category: ContractCategory
+  /** Kategoria umów, 'policy' (Polisy) albo własna teczka 'f:<uuid>'. */
+  category: ContractCategory | 'policy' | `f:${string}`
   utility: Utility | null
   title: string
   counterparty_name: string | null
@@ -77,6 +80,10 @@ export interface ContractRow {
   /** Gdzie umowę się edytuje (dla umów spoza „Umowy”). */
   href: string | null
   created_at: string | null
+  /** Bezpośredni adres pliku (dokumenty z „Moje dokumenty”). */
+  file_url?: string | null
+  /** Dokumenty z „Moje dokumenty” przypięte do tej umowy. */
+  documents?: { id: string; file_name: string; file_url: string | null }[]
 }
 
 /** Ile dni do końca umowy (ujemne = po terminie); null = bez daty końca. */

@@ -63,6 +63,7 @@ import {
   Forward,
   Receipt,
   Undo2,
+  FolderOpen,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -80,6 +81,8 @@ import { withEffectiveMime } from '@/lib/files/mime'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { CashierCard } from '@/components/invoicing/cashier-card'
 import { useCompanyAccess } from '@/lib/use-company-access'
+import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
+import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
 
 interface Document {
   id: string
@@ -106,6 +109,9 @@ interface Document {
   period?: { from: string; to: string } | null
   /** Dokument dodany w aplikacji (tabela documents): projekt, kwota, płatność. */
   record?: DocRecord
+  /** Teczka przypisana ręcznie (Moje dokumenty → „Teczka”) i umowa, do której dokument jest przypięty. */
+  folderKey?: string | null
+  contractId?: string | null
 }
 
 interface DocumentRow {
@@ -139,6 +145,8 @@ interface DocumentRow {
   ksef_invoice?: { origin: string | null; description_status: string | null } | null
   sales_invoice_id?: string | null
   superseded_at?: string | null
+  folder_key?: string | null
+  company_contract_id?: string | null
 }
 
 /** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
@@ -192,6 +200,8 @@ function rowToDocument(r: DocumentRow): Document {
     updated_at: r.updated_at,
     source: 'upload',
     doc_date: r.doc_date ?? r.ai_issue_date ?? null,
+    folderKey: r.folder_key ?? null,
+    contractId: r.company_contract_id ?? null,
     record: {
       id: r.id,
       type,
@@ -316,9 +326,16 @@ export default function ClientDocumentsPage() {
   const canAddCash = cashOn && cashPerm
   // Kasjer bez dostępu do Faktur dodaje i poprawia raporty tutaj
   const cashierPanel = cashOn && !!myAccess?.permissions.includes('cash_reports') && (!!myAccess?.ownOnly || !myAccess?.view.invoices)
+  // Pracownik (widzi tylko swoje dokumenty) nie układa teczek
+  const viewOwnOnly = !!myAccess?.ownOnly
   const docKinds = DOC_KINDS.filter(k => k.value !== 'cash_report' || canAddCash)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
+  // Teczki: filtr („none” = bez teczki), okno przypisania i okno własnych teczek
+  const [filterFolder, setFilterFolder] = useState<string>('')
+  const [folderDoc, setFolderDoc] = useState<Document | null>(null)
+  const [manageFolders, setManageFolders] = useState(false)
+  const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
   const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
@@ -534,6 +551,24 @@ export default function ClientDocumentsPage() {
   const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
   // Dokumenty ZUS i urzędów są też w „Podatki i ZUS”, ale zostają na liście (z oznaczeniem)
   const allDocuments = [...documents, ...records, ...statements]
+  const folderOf = (d: Document) =>
+    effectiveFolder({
+      folderKey: d.folderKey,
+      type: d.record?.type ?? d.category,
+      policyId: d.record?.policyId,
+      taxAuthority: d.record?.taxAuthority,
+      hasInvoiceLink: !!d.record?.invoiceLink,
+      bank: !!d.bank,
+    })
+  const folderCounts = new Map<string, number>()
+  for (const d of allDocuments) {
+    const k = folderOf(d)?.key ?? 'none'
+    folderCounts.set(k, (folderCounts.get(k) ?? 0) + 1)
+  }
+  const folderChips = [
+    ...FIXED_FOLDERS.map(f => ({ key: f.key, label: f.label })),
+    ...docFolders.folders.map(f => ({ key: customFolderKey(f.id), label: f.name })),
+  ].filter(f => (folderCounts.get(f.key) ?? 0) > 0 || f.key.startsWith('f:') || filterFolder === f.key)
   const sortValue = (d: Document) => (sortBy.startsWith('doc') ? `${docDateOf(d)}|${d.created_at}` : d.created_at)
   const filteredDocuments = allDocuments.filter(doc => {
     const matchesSearch = 
@@ -548,6 +583,7 @@ export default function ClientDocumentsPage() {
     const matchesSource = !filterSource || doc.source === filterSource
     const matchesProject =
       !filterProject || (filterProject === 'none' ? !doc.record?.projectId : doc.record?.projectId === filterProject)
+    const matchesFolder = !filterFolder || (folderOf(doc)?.key ?? 'none') === filterFolder
     
     let matchesDate = true
     if (filterDateFrom || filterDateTo) {
@@ -564,7 +600,7 @@ export default function ClientDocumentsPage() {
       }
     }
     
-    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesDate
+    return matchesSearch && matchesStatus && matchesCategory && matchesSource && matchesProject && matchesFolder && matchesDate
   }).sort((a, b) => (sortBy.endsWith('desc') ? sortValue(b).localeCompare(sortValue(a)) : sortValue(a).localeCompare(sortValue(b))))
 
   const statusLabel = (status: string) =>
@@ -1043,6 +1079,42 @@ export default function ClientDocumentsPage() {
       {/* Documents Table */}
       <Card>
         <CardContent className="pt-6">
+          {/* Teczki: każdy dokument w jakiejś teczce; przypisane na zielono, bez teczki na żółto */}
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-sm font-medium">Teczki:</span>
+            <button
+              type="button"
+              onClick={() => setFilterFolder('')}
+              className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${!filterFolder ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+            >
+              Wszystkie {allDocuments.length}
+            </button>
+            {(folderCounts.get('none') ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterFolder(filterFolder === 'none' ? '' : 'none')}
+                className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${filterFolder === 'none' ? 'border-amber-500 bg-amber-500 text-white' : 'border-amber-400 text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40'}`}
+                title="Dokumenty, które nie są jeszcze w żadnej teczce"
+              >
+                Bez teczki {folderCounts.get('none')}
+              </button>
+            )}
+            {folderChips.map(f => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilterFolder(filterFolder === f.key ? '' : f.key)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${filterFolder === f.key ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40'}`}
+              >
+                {f.label} {folderCounts.get(f.key) ?? 0}
+              </button>
+            ))}
+            {docFolders.ready && !viewOwnOnly && (
+              <button type="button" onClick={() => setManageFolders(true)} className="rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-muted">
+                + Własne teczki
+              </button>
+            )}
+          </div>
           {filteredDocuments.length === 0 ? (
             <div className="text-center py-12">
               <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -1064,6 +1136,7 @@ export default function ClientDocumentsPage() {
                   <TableHead>Źródło</TableHead>
                   <TableHead>Nazwa / Opis</TableHead>
                   <TableHead>Kategoria</TableHead>
+                  <TableHead>Teczka</TableHead>
                   <TableHead>
                     <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'doc_desc' ? 'doc_asc' : 'doc_desc')}>
                       Dotyczy {sortBy === 'doc_desc' ? '↓' : sortBy === 'doc_asc' ? '↑' : ''}
@@ -1180,6 +1253,37 @@ export default function ClientDocumentsPage() {
                       </div>
                     </TableCell>
                     <TableCell>{getCategoryLabel(doc.category)}</TableCell>
+                    <TableCell onClick={e => e.stopPropagation()}>
+                      {(() => {
+                        const f = folderOf(doc)
+                        const canFile = !!doc.record && docFolders.ready && !viewOwnOnly
+                        const contract = doc.contractId ? docFolders.contracts.find(c => c.id === doc.contractId) : null
+                        if (!f)
+                          return canFile ? (
+                            <button
+                              type="button"
+                              onClick={() => setFolderDoc(doc)}
+                              className="whitespace-nowrap rounded-full border border-amber-400 px-2 py-0.5 text-xs text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                            >
+                              Bez teczki – przypisz
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )
+                        return (
+                          <button
+                            type="button"
+                            disabled={!canFile}
+                            onClick={() => setFolderDoc(doc)}
+                            title={f.auto ? 'Teczka nadana automatycznie – kliknij, żeby zmienić' : 'Kliknij, żeby zmienić teczkę'}
+                            className="inline-flex max-w-[14rem] flex-col items-start rounded-md bg-emerald-50 px-2 py-0.5 text-left text-xs text-emerald-800 enabled:hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          >
+                            <span className="font-medium">{folderLabel(f.key, docFolders.folders)}</span>
+                            {contract && <span className="truncate text-[11px] opacity-80">→ {contract.title}</span>}
+                          </button>
+                        )
+                      })()}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {doc.period ? (
                         <span title={`${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}>
@@ -1207,6 +1311,12 @@ export default function ClientDocumentsPage() {
                             {doc.bank ? <Landmark className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
                             {doc.bank ? 'Otwórz operacje' : 'Podgląd'}
                           </DropdownMenuItem>
+                          {doc.record && docFolders.ready && !viewOwnOnly && (
+                            <DropdownMenuItem onClick={() => setFolderDoc(doc)}>
+                              <FolderOpen className="h-4 w-4 mr-2" />
+                              Teczka i umowa
+                            </DropdownMenuItem>
+                          )}
                           {doc.record && (
                             <DropdownMenuItem onClick={() => setLinksDoc(doc.record!)}>
                               <Link2 className="h-4 w-4 mr-2" />
@@ -1773,6 +1883,34 @@ export default function ClientDocumentsPage() {
           onSaved={() => {
             setPreviews(p => p.slice(1))
             loadStatements()
+          }}
+        />
+      )}
+      {folderDoc && activeCompany && (
+        <DocumentFolderDialog
+          companyId={activeCompany.id}
+          doc={{
+            id: folderDoc.id,
+            name: folderDoc.file_name,
+            folderKey: folderDoc.folderKey ?? null,
+            autoFolder: folderOf(folderDoc)?.key ?? null,
+            contractId: folderDoc.contractId ?? null,
+          }}
+          folders={docFolders.folders}
+          contracts={docFolders.contracts}
+          onClose={() => setFolderDoc(null)}
+          onSaved={loadRecords}
+          onFolderCreated={f => docFolders.setFolders(list => [...list, f].sort((a, b) => a.name.localeCompare(b.name, 'pl')))}
+        />
+      )}
+      {manageFolders && activeCompany && (
+        <ManageFoldersDialog
+          companyId={activeCompany.id}
+          folders={docFolders.folders}
+          onClose={() => setManageFolders(false)}
+          onChanged={async () => {
+            await docFolders.reload()
+            await loadRecords()
           }}
         />
       )}

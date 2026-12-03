@@ -13,6 +13,7 @@ import {
   type OwnContractCategory,
   type Utility,
 } from './categories'
+import { isContractsFolder, type CustomFolder } from './folders'
 
 export const COMPANY_CONTRACTS_BUCKET = 'invoice-attachments'
 export const MISSING_TABLE = 'Umowy czekają na uruchomienie skryptu SQL 138-umowy-firmy.sql w bazie.'
@@ -262,9 +263,124 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
     )
   }
 
+  // Polisy (Firma → Moje polisy)
+  if (modules.insurance && sees(access, 'fleet')) {
+    tasks.push(
+      (async () => {
+        const { data } = await supabase
+          .from('insurance_policies')
+          .select('id, policy_number, policy_type, insurer_name, insured_object, start_date, end_date, premium_amount, premium_frequency, document_url, document_name, notes, created_at')
+          .eq('company_id', companyId)
+        for (const p of (data ?? []) as {
+          id: string
+          policy_number: string | null
+          policy_type: string | null
+          insurer_name: string | null
+          insured_object: string | null
+          start_date: string | null
+          end_date: string | null
+          premium_amount: number | string | null
+          premium_frequency: string | null
+          document_url: string | null
+          document_name: string | null
+          notes: string | null
+          created_at: string | null
+        }[]) {
+          const freq = p.premium_frequency === 'monthly' ? 'month' : p.premium_frequency === 'quarterly' ? 'quarter' : p.premium_frequency === 'annual' || p.premium_frequency === 'yearly' ? 'year' : p.premium_amount ? 'once' : null
+          rows.push({
+            id: p.id,
+            source: 'policy',
+            category: 'policy',
+            utility: null,
+            title: `Polisa${p.insured_object ? ` – ${p.insured_object}` : p.policy_type ? ` ${p.policy_type}` : ''}`,
+            counterparty_name: p.insurer_name,
+            counterparty_nip: null,
+            contract_number: p.policy_number,
+            contract_date: p.start_date,
+            valid_from: p.start_date,
+            valid_to: p.end_date,
+            amount: num(p.premium_amount),
+            amount_period: freq,
+            project_id: null,
+            project_name: null,
+            notes: p.notes,
+            file_name: p.document_name,
+            has_file: !!p.document_url,
+            href: '/client/insurance',
+            created_at: p.created_at,
+            file_url: p.document_url,
+          })
+        }
+      })(),
+    )
+  }
+
+  // Dokumenty z „Moje dokumenty” w teczkach umów (bez przypięcia do konkretnej umowy) i przypięte do umów
+  tasks.push(
+    (async () => {
+      const { data, error } = await supabase
+        .from('documents')
+        .select('id, file_name, file_url, description, counterparty, amount, doc_date, folder_key, company_contract_id, created_at')
+        .eq('company_id', companyId)
+        .or('folder_key.not.is.null,company_contract_id.not.is.null')
+        .limit(2000)
+      if (error) return
+      const byContract = new Map<string, { id: string; file_name: string; file_url: string | null }[]>()
+      for (const d of (data ?? []) as {
+        id: string
+        file_name: string
+        file_url: string | null
+        description: string | null
+        counterparty: string | null
+        amount: number | string | null
+        doc_date: string | null
+        folder_key: string | null
+        company_contract_id: string | null
+        created_at: string | null
+      }[]) {
+        if (d.company_contract_id) {
+          byContract.set(d.company_contract_id, [...(byContract.get(d.company_contract_id) ?? []), { id: d.id, file_name: d.file_name, file_url: d.file_url }])
+          continue
+        }
+        if (!isContractsFolder(d.folder_key)) continue
+        if (d.folder_key === 'employee' && !(modules.hr && sees(access, 'hr'))) continue
+        rows.push({
+          id: d.id,
+          source: 'document',
+          category: d.folder_key as ContractRow['category'],
+          utility: null,
+          title: d.file_name,
+          counterparty_name: d.counterparty,
+          counterparty_nip: null,
+          contract_number: null,
+          contract_date: d.doc_date,
+          valid_from: null,
+          valid_to: null,
+          amount: num(d.amount),
+          amount_period: null,
+          project_id: null,
+          project_name: null,
+          notes: d.description,
+          file_name: d.file_name,
+          has_file: !!d.file_url,
+          href: `/client/documents?doc=${d.id}`,
+          created_at: d.created_at,
+          file_url: d.file_url,
+        })
+      }
+      for (const r of rows) if (r.source === 'own') r.documents = byContract.get(r.id) ?? []
+    })(),
+  )
+
   await Promise.all(tasks)
   rows.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return { rows, ready }
+}
+
+/** Własne teczki firmy (pusta lista przed migracją 139). */
+export async function loadCustomFolders(companyId: string): Promise<CustomFolder[]> {
+  const { data, error } = await createServiceRoleClient().from('company_doc_folders').select('id, name').eq('company_id', companyId).order('name')
+  return error ? [] : ((data ?? []) as CustomFolder[])
 }
 
 const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
