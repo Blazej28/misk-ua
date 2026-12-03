@@ -294,6 +294,7 @@ export async function GET(request: NextRequest) {
   const __g = await requireRowCompanyAccess('whatsapp_messages', new URL(request.url).searchParams.get('message_id'))
   if (__g.error) return __g.error
   try {
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const messageId = searchParams.get('message_id')
 

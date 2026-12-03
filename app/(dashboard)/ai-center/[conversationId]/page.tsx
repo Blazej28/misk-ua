@@ -57,7 +57,7 @@ export default function ConversationPage() {
   const params = useParams()
   const router = useRouter()
   const conversationId = params.conversationId as string
-  const { activeCompany, missingDocuments, currentUser } = useApp()
+  const { activeCompany, currentUser } = useApp()
   const { currentUser: authUser } = useAuth()
   
   // Get the actual user
@@ -181,11 +181,6 @@ export default function ConversationPage() {
     groups[date].push(message)
     return groups
   }, {} as Record<string, WhatsAppMessage[]>)
-
-  // Braki dla firmy konwersacji
-  const companyMissing = conversation?.company_id && Array.isArray(missingDocuments)
-    ? missingDocuments.filter(d => d.company_id === conversation.company_id && !d.resolved)
-    : []
 
   if (loading) {
     return (
@@ -362,41 +357,6 @@ export default function ConversationPage() {
                   {conversation.company.nip && (
                     <p className="text-muted-foreground">NIP: {conversation.company.nip}</p>
                   )}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Missing Documents */}
-            {companyMissing.length > 0 && (
-              <Card className="border-amber-200 bg-amber-50/50">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center gap-2 text-amber-700">
-                    <AlertTriangle className="h-4 w-4" />
-                    Brakujące dokumenty ({companyMissing.length})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm">
-                  <ul className="space-y-2">
-                    {companyMissing.slice(0, 5).map((doc) => (
-                      <li key={doc.id} className="flex items-start gap-2">
-                        <FileText className="h-4 w-4 text-amber-600 mt-0.5 flex-shrink-0" />
-                        <span className="text-amber-800">{doc.description}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {companyMissing.length > 5 && (
-                    <p className="text-xs text-amber-600 mt-2">
-                      + {companyMissing.length - 5} więcej
-                    </p>
-                  )}
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="w-full mt-3 border-amber-300 text-amber-700 hover:bg-amber-100"
-                  >
-                    <Send className="h-4 w-4 mr-2" />
-                    Wyślij listę braków
-                  </Button>
                 </CardContent>
               </Card>
             )}

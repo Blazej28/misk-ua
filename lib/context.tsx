@@ -380,7 +380,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       activeCompany,
       setActiveCompany,
       userCompanies,
-      activeRole,
+      activeRole: activeRole ?? null,
       viewMode,
       setViewMode,
       switchUser,

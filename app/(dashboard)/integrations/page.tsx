@@ -76,7 +76,7 @@ export default function IntegrationsPage() {
     // Fetch KSeF integration status
     async function fetchKsefStatus() {
       try {
-        const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
+        const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany!.id}`)
         const data = await response.json()
         
         if (data.integration) {

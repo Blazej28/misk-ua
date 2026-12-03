@@ -155,7 +155,7 @@ export default function AIQualityDashboard() {
             <AlertCircle className="h-6 w-6 text-red-600" />
             <div>
               <p className="font-semibold text-red-900">Ostrzeżenie: Niska jakość AI</p>
-              <p className="text-sm text-red-800">Wskaźnik powodzenia AI ({{ successRate }}) poniżej 85%</p>
+              <p className="text-sm text-red-800">Wskaźnik powodzenia AI ({metrics.aiSuccessRate.toFixed(1)}%) poniżej 85%</p>
             </div>
           </CardContent>
         </Card>
@@ -167,7 +167,7 @@ export default function AIQualityDashboard() {
             <AlertTriangle className="h-6 w-6 text-amber-600" />
             <div>
               <p className="font-semibold text-amber-900">Uwaga: Wysoki odsetek niezidentyfikowanych intencji</p>
-              <p className="text-sm text-amber-800">{{ unknownIntentCount }} z {{ totalMessages }} wiadomości nie zostały zakwalifikowane</p>
+              <p className="text-sm text-amber-800">{metrics.unknownIntentCount} z {metrics.totalMessages} wiadomości nie zostały zakwalifikowane</p>
             </div>
           </CardContent>
         </Card>
@@ -182,7 +182,7 @@ export default function AIQualityDashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalMessages}</div>
-              <p className="text-xs text-muted-foreground">z ostatnich {{ dateRange }}</p>
+              <p className="text-xs text-muted-foreground">{({ today: 'dziś', '7days': 'z ostatnich 7 dni', '30days': 'z ostatnich 30 dni', '90days': 'z ostatnich 90 dni', all: 'od początku' } as Record<string, string>)[dateRange] ?? dateRange}</p>
             </CardContent>
           </Card>
 

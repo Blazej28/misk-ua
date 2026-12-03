@@ -1,7 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Build sprawdza typy TypeScript: błąd typów zatrzymuje wdrożenie (na produkcji zostaje poprzednia wersja)
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   images: {
     unoptimized: true,

@@ -16,7 +16,7 @@ function sha256Base64(data: Buffer) {
 function canonicalize(xml: string): Buffer {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   const c14n = new ExclusiveCanonicalization()
-  return Buffer.from(c14n.process(doc.documentElement) as string, 'utf8')
+  return Buffer.from(c14n.process(doc.documentElement as unknown as Element, {}) as string, 'utf8')
 }
 function signEcdsa(data: Buffer, key: string, pass: string) {
   const s = createSign('SHA256')

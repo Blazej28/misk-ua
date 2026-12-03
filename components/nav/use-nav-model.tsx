@@ -114,7 +114,7 @@ export function useNavModel() {
   // Check if user has admin rights (can manage users and settings)
   const isAdmin = preview
     ? isTeamAdminRole(preview.role)
-    : isSuperAdmin || activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
+    : isSuperAdmin || String(activeRole) === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
   // Zakres księgowości wg formy prawnej i opodatkowania wybranej firmy (JDG nie widzi planu kont i CIT, sp. z o.o. – KPiR)
   const scope = accountingScope(activeCompany)

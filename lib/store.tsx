@@ -686,9 +686,9 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
       company_id: invoice.company_id,
       user_id: invoice.created_by,
       action: 'create_invoice_draft_from_whatsapp',
-      entity_type: 'invoice',
-      entity_id: newInvoice.id,
-      details: `Draft invoice created from WhatsApp: ${invoice.description}`,
+      related_entity_type: 'invoice',
+      related_entity_id: newInvoice.id,
+      description: `Draft invoice created from WhatsApp: ${invoice.description}`,
     })
     
     return newInvoice
@@ -722,7 +722,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     const doc = addDocument({
       company_id: invoice.company_id,
       document_type: 'sales_invoice',
-      status: 'pending', // TODO: Map from invoice status
+      status: 'received',
       file_url: invoice.pdf_url || '',
       file_name: `${invoice.invoice_number}.pdf`,
       month: invoice.issue_date.substring(0, 7),
@@ -874,7 +874,8 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
 
   const getUserRoleInCompany = useCallback((userId: string, companyId: string): UserRole | undefined => {
     const cu = companyUsers.find(cu => cu.user_id === userId && cu.company_id === companyId)
-    return cu?.role
+    // rola z bazy (company_users.role) jest w obiekcie wczytanym z DB, poza typem CompanyUser
+    return (cu as (CompanyUser & { role?: UserRole }) | undefined)?.role
   }, [companyUsers])
 
   const getCompanyUsers = useCallback((companyId: string): (CompanyUser & { user: User })[] => {
@@ -1037,7 +1038,6 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     getCorrectionInvoices,
     getAdvanceInvoices,
     getLinkedAdvances,
-    invoicePayments,
     addInvoicePayment,
     updateInvoicePayment,
     deleteInvoicePayment,

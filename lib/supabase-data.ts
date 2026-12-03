@@ -556,7 +556,7 @@ export async function getUserCompanies(userId: string): Promise<{
   }
   
   const companies = (data || []).map(cu => ({
-    ...(cu.companies as Company),
+    ...(cu.companies as unknown as Company),
     user_role: cu.role as CompanyUserRole,
   }))
   

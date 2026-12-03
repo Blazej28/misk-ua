@@ -22,6 +22,10 @@ export interface AIIntentPattern {
   priority: number
   min_confidence: number
   is_active: boolean
+  // statystyki (kolumny opcjonalne w ai_intent_patterns)
+  usage_count?: number
+  avg_confidence?: number
+  success_rate?: number
 }
 
 export interface IntentMatchResult {
@@ -307,7 +311,7 @@ export type ActionKey =
  * Returns the tax type for tax-related intents
  */
 export function getTaxTypeFromIntent(intentKey: string): string | null {
-  const mapping: Record<string, string> = {
+  const mapping: Record<string, string | null> = {
     'zus_amount_query': 'ZUS',
     'vat_amount_query': 'VAT',
     'pit_amount_query': 'PIT',
@@ -409,9 +413,7 @@ export async function recordIntentMatch(
         message_preview: messagePreview.substring(0, 100),
         company_id: companyId,
         user_id: userId,
-      })
-      .then(() => {})
-      .catch(() => {}) // Ignore errors if table doesn't exist
+      }) // błąd (np. brak tabeli) zwraca { error } i go pomijamy
       
   } catch (err) {
     console.error('[intent-matcher] Error recording intent match:', err)

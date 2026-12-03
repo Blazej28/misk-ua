@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
   const __u = await requireStaff()
   if (__u.error) return __u.error
   try {
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const intentType = searchParams.get('intentType')
     const activeOnly = searchParams.get('activeOnly') !== 'false'
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Grupuj po intent_type
-    const grouped = (data || []).reduce((acc, pattern) => {
+    const grouped = (data || []).reduce((acc: Record<string, IntentPattern[]>, pattern: IntentPattern) => {
       if (!acc[pattern.intent_type]) {
         acc[pattern.intent_type] = []
       }
@@ -89,6 +90,7 @@ export async function POST(request: NextRequest) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   try {
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     const { intent_type, pattern, pattern_type, priority, description, created_by } = body
 
@@ -159,6 +161,7 @@ export async function PUT(request: NextRequest) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   try {
+    const supabase = createServiceRoleClient()
     const body = await request.json()
     const { id, ...updates } = body
 
@@ -211,6 +214,7 @@ export async function DELETE(request: NextRequest) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   try {
+    const supabase = createServiceRoleClient()
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { createKsefClient, type KsefConfig } from '@/lib/ksef/ksef-client'
-import { createServerClient } from '@/lib/supabase/server'
+import { createKsefClient, type KsefConfig, type KsefInvoice } from '@/lib/ksef/ksef-client'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 
 interface SyncInvoicesRequest {
@@ -185,8 +184,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<SyncInvoi
     }
 
     // 9. Sync invoices based on direction
-    let allInvoices = []
-    let syncErrors = []
+    let allInvoices: KsefInvoice[] = []
+    const syncErrors: string[] = []
 
     if (direction === 'incoming' || direction === 'both') {
       const incomingResult = await ksefClient.fetchIncomingInvoices(date_from, date_to)

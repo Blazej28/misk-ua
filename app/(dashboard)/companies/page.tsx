@@ -481,7 +481,9 @@ export default function CompaniesPage() {
             status: 'active',
             user_role: 'company_owner',
             users: [],
-          } as typeof userCompanies[0]
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          } as unknown as typeof userCompanies[0]
         ])
 
         setNewCompany({
@@ -856,7 +858,7 @@ export default function CompaniesPage() {
                   Aktywna firma
                 </Badge>
               )}
-              <Button variant="outline" onClick={openEditCompanyDialog}>
+              <Button variant="outline" onClick={() => openEditCompanyDialog()}>
                 <Pencil className="h-4 w-4 mr-2" />
                 Edytuj dane
               </Button>

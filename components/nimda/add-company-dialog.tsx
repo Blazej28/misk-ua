@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { 
-  Building2, Search, Loader2, User, Mail, Phone, MapPin,
+  Building2, Search, Loader2, User as UserIcon, Mail, Phone, MapPin,
   Calculator, CheckCircle2, AlertTriangle, ChevronRight, ChevronLeft,
   Plus, X
 } from 'lucide-react'
@@ -870,7 +870,7 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
                   
                   {ownerData.existingUserId && (
                     <Alert className="bg-emerald-900/20 border-emerald-500/50">
-                      <User className="h-4 w-4 text-emerald-400" />
+                      <UserIcon className="h-4 w-4 text-emerald-400" />
                       <AlertDescription className="text-emerald-300">
                         Wybrany użytkownik: <strong>{ownerData.name}</strong> ({ownerData.email})
                       </AlertDescription>
@@ -1063,7 +1063,7 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
               <Card className="bg-zinc-800 border-zinc-700">
                 <CardContent className="p-4 space-y-3">
                   <h4 className="font-medium text-white flex items-center gap-2">
-                    <User className="h-4 w-4" /> Właściciel / Administrator
+                    <UserIcon className="h-4 w-4" /> Właściciel / Administrator
                   </h4>
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <span className="text-zinc-400">Tryb:</span>

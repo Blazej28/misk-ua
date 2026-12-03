@@ -12,7 +12,7 @@ import { useApp } from '@/lib/context'
 import { MonthlyChecklistView } from '@/components/jdg/monthly-checklist-view'
 
 export default function ClientChecklistPage() {
-  const { activeCompany, viewMode, user } = useApp()
+  const { activeCompany, viewMode, currentUser: user } = useApp()
   
   // Bieżący miesiąc
   const today = new Date()

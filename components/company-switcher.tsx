@@ -45,6 +45,7 @@ export function CompanySwitcher() {
   }
   
   const handleSelectCompany = (company: typeof activeCompany) => {
+    if (!company) return
     setActiveCompany(company)
     setIsOpen(false)
     setSearchQuery('')

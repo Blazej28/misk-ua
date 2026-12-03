@@ -113,7 +113,7 @@ export const mockUsers: User[] = [
 ]
 
 // ==================== COMPANIES ====================
-export const mockCompanies: Company[] = [
+export const mockCompanies = (<unknown>[
   {
     id: 'company-1',
     name: 'Fachowcy',
@@ -174,10 +174,10 @@ export const mockCompanies: Company[] = [
     created_at: '2024-08-01T00:00:00Z',
     updated_at: '2024-08-01T00:00:00Z',
   },
-]
+]) as Company[] // dane demo w starszym kształcie niż typy
 
 // ==================== COMPANY USERS ====================
-export const mockCompanyUsers: CompanyUser[] = [
+export const mockCompanyUsers = (<unknown>[
   // Anna Kowalska - księgowa dla wszystkich firm
   { id: 'cu-1', user_id: 'user-1', company_id: 'company-1', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-2', user_id: 'user-1', company_id: 'company-2', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
@@ -215,7 +215,7 @@ export const mockCompanyUsers: CompanyUser[] = [
   { id: 'cu-22', user_id: 'accountant-anna-1', company_id: 'company-4', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-25', user_id: 'accountant-anna-1', company_id: 'company-5', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-26', user_id: 'accountant-anna-1', company_id: 'company-6', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
-]
+]) as CompanyUser[] // dane demo w starszym kształcie niż typy
 
 // ==================== CONTRACTORS ====================
 export const mockContractors: Contractor[] = [
@@ -449,7 +449,7 @@ export const mockDocuments: Document[] = [
 ]
 
 // ==================== MONTHLY ACCOUNTING PERIODS ====================
-export const mockMonthlyPeriods: MonthlyAccountingPeriod[] = [
+export const mockMonthlyPeriods = (<unknown>[
   {
     id: 'period-1',
     company_id: 'company-1',
@@ -554,7 +554,7 @@ export const mockMonthlyPeriods: MonthlyAccountingPeriod[] = [
     created_at: '2026-05-01T00:00:00Z',
     updated_at: '2026-05-05T11:00:00Z',
   },
-]
+]) as MonthlyAccountingPeriod[] // dane demo w starszym kształcie niż typy
 
 // ==================== APPROVALS ====================
 export const mockApprovals: Approval[] = [
@@ -630,7 +630,7 @@ export const mockApprovals: Approval[] = [
 ]
 
 // ==================== WHATSAPP MESSAGES ====================
-export const mockWhatsAppMessages: WhatsAppMessage[] = [
+export const mockWhatsAppMessages = (<unknown>[
   {
     id: 'msg-1',
     company_id: 'company-1',
@@ -703,7 +703,7 @@ export const mockWhatsAppMessages: WhatsAppMessage[] = [
     human_handled: false,
     created_at: '2026-05-10T11:00:00Z',
   },
-]
+]) as WhatsAppMessage[] // dane demo w starszym kształcie niż typy
 
 // ==================== NOTIFICATIONS ====================
 export const mockNotifications: Notification[] = [
@@ -844,7 +844,7 @@ export function getUserCompanies(userId: string): Company[] {
 
 export function getUserRoleInCompany(userId: string, companyId: string): string | undefined {
   const cu = mockCompanyUsers.find(cu => cu.user_id === userId && cu.company_id === companyId)
-  return cu?.role
+  return (cu as (CompanyUser & { role?: string }) | undefined)?.role
 }
 
 export function getCompanyUsers(companyId: string): (CompanyUser & { user: User })[] {

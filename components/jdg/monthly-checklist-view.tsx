@@ -95,7 +95,7 @@ export function MonthlyChecklistView({
         setItems(data.items || [])
         
         // Rozwiń wszystkie kategorie domyślnie
-        const categories = new Set(data.items?.map((i: ChecklistItem) => i.category) || [])
+        const categories = new Set<string>(data.items?.map((i: ChecklistItem) => i.category) || [])
         setExpandedCategories(categories)
       }
     } catch (error) {

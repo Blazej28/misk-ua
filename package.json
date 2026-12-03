@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "i18n:dict": "node scripts/i18n-dict.mjs"
   },
   "dependencies": {

@@ -80,7 +80,7 @@ export default function IntentPatternsPage() {
   const [formData, setFormData] = useState({
     intent_type: 'ask_all_taxes_due',
     pattern: '',
-    pattern_type: 'contains' as const,
+    pattern_type: 'contains' as IntentPattern['pattern_type'],
     priority: 50,
     description: ''
   })

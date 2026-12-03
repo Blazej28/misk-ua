@@ -228,7 +228,7 @@ export async function POST(request: NextRequest) {
       success: true, 
       integration: result,
       message: existing ? 'Integracja zaktualizowana' : 'Integracja utworzona',
-      tokenSaved: !!result?.access_token,
+      tokenSaved: !!token,
     })
     
   } catch (error) {

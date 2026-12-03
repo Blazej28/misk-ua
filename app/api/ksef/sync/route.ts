@@ -198,7 +198,7 @@ export async function POST(request: NextRequest) {
       }
       
       // Map and insert document
-      const documentData = mapKsefInvoiceToDocument(invoice, companyId)
+      const documentData = { ...mapKsefInvoiceToDocument(invoice), company_id: companyId }
       
       const { error: insertError } = await supabase
         .from('documents')

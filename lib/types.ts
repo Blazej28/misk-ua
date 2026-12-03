@@ -49,6 +49,7 @@ export interface User {
   phone?: string
   avatar_url?: string
   referred_by_code?: string
+  referral_code?: string | null
   /** false = konto nie ma jeszcze dostępu do żadnej firmy (trafia na /join) */
   has_companies?: boolean
   /** Ma rolę księgowej w co najmniej jednej firmie (company_users), nawet gdy konto ma rolę „client”. */
@@ -69,6 +70,8 @@ export interface Company {
   id: string
   name: string
   nip: string
+  email?: string | null
+  phone?: string | null
   regon?: string
   krs?: string
   address?: string
@@ -273,6 +276,9 @@ export type KsefStatus =
   | 'duplicate'                // duplikat
   | 'error'                    // błąd
   | 'offline'                  // wysyłka offline
+  | 'sent'                     // wysłana (starsze zapisy)
+  | 'not_sent'                 // nie wysłana
+  | 'imported'                 // zaimportowana (starsze zapisy)
 
 // Invoice direction (perspective)
 export type InvoiceDirection = 'sales' | 'purchase' | 'unknown'
@@ -344,6 +350,9 @@ export const KSEF_STATUS_LABELS: Record<KsefStatus, string> = {
   duplicate: 'Duplikat',
   error: 'Błąd',
   offline: 'Offline',
+  sent: 'Wysłana',
+  not_sent: 'Nie wysłana',
+  imported: 'Zaimportowana',
 }
 
 export const INVOICE_DIRECTION_LABELS: Record<InvoiceDirection, string> = {
@@ -783,7 +792,13 @@ export interface WhatsAppMessage {
   ai_response?: string
   ai_confidence?: number
   needs_human: boolean
+  human_handled?: boolean
   processed: boolean
+  // wyniki analizy AI zapisywane przy wiadomości (Centrum AI)
+  ai_document_class?: string | null
+  ai_analysis_status?: string | null
+  answer_source?: string | null
+  detected_intent?: string | null
   created_at: string
   updated_at?: string
 }
@@ -926,6 +941,7 @@ export interface MessageTemplate {
 // ==================== ACTIVITY LOG ====================
 export type ActivityAction = 
   | 'invoice_created'
+  | 'create_invoice_draft_from_whatsapp'
   | 'invoice_updated'
   | 'invoice_issued'
   | 'document_uploaded'
@@ -1732,6 +1748,18 @@ export interface KsefInvoiceImportRequest {
   selectedInvoices: Array<{
     ksefNumber: string
     subjectType: KsefInvoiceSubjectType
+    // dane z podglądu listy KSeF (ekran Integracje → KSeF przesyła je razem z numerem)
+    invoiceNumber?: string
+    sellerNip?: string
+    sellerName?: string
+    buyerNip?: string
+    buyerName?: string
+    netAmount?: number
+    vatAmount?: number
+    grossAmount?: number
+    currency?: string
+    issueDate?: string
+    invoicingDate?: string
   }>
   companyId?: string // Optional, defaults to first company
 }

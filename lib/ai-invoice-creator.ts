@@ -231,7 +231,7 @@ export function createDraftInvoiceFromExtraction(
     payment_status: 'unpaid',
     accounting_status: 'not_booked',
     ksef_status: 'not_sent',
-    payment_method: extraction.paymentMethod || 'transfer',
+    payment_method: (extraction.paymentMethod || 'transfer') as Invoice['payment_method'],
     items,
     // Bez „Uwag”: pole idzie do stopki w KSeF i na PDF dla nabywcy (pewność odczytu jest w odpowiedzi API)
     source: 'whatsapp',

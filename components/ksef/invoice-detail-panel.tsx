@@ -60,7 +60,7 @@ export function InvoiceDetailPanel({
 
   const handleStatusChange = async (newStatus: string) => {
     if (!invoice) return
-    setStatus(newStatus)
+    setStatus(newStatus as typeof status)
     setSaving(true)
     try {
       await onUpdate(invoice.id, { status: newStatus as any })
