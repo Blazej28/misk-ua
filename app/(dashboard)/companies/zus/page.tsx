@@ -1,0 +1,449 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, CheckCircle2, FileUp, Loader2, Search, Shield, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from '@/components/invoicing/api'
+import { currentMonth, monthLabelLower, recentMonths, shiftMonth } from '@/lib/months'
+import { fmtAmount } from '@/lib/personal/format'
+import { PEL_LABEL, ZUS_STATE_LABEL, balanceSummary, type PelStatus, type ZusMonthState } from '@/lib/zus/status'
+
+interface Balance {
+  id: string
+  as_of: string
+  arrears: number
+  overpayment: number
+  source: 'manual' | 'file'
+  file_name: string | null
+  note: string | null
+}
+interface Row {
+  id: string
+  name: string
+  nip: string | null
+  tax_form: string
+  due_day: 15 | 20
+  due_date: string
+  amount: number
+  paid: number
+  declared_at: string | null
+  state: ZusMonthState
+  pel_status: PelStatus | null
+  pel_person: string | null
+  pel_date: string | null
+  balance: Balance | null
+}
+type Filter = 'all' | 'arrears' | 'to_declare' | 'overdue' | 'no_pel'
+
+const STATE_CLS: Record<ZusMonthState, string> = {
+  none: 'bg-muted text-muted-foreground',
+  to_declare: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  to_client: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  waiting: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200',
+  client_paid: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200',
+  overdue: 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200',
+  paid: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200',
+}
+const PEL_NONE = '__none__'
+const fmtDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '')
+
+export default function ZusClientsPage() {
+  const [month, setMonth] = useState(() => shiftMonth(currentMonth(), -1))
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [balanceFor, setBalanceFor] = useState<Row | null>(null)
+  const [pelFor, setPelFor] = useState<Row | null>(null)
+  const months = useMemo(() => recentMonths(15, currentMonth()), [])
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ companies: Row[]; today: string }>(`/api/office/zus?month=${month}`)
+      setRows(r.companies)
+      setToday(r.today)
+    } catch (e) {
+      toast.error((e as Error).message)
+      setRows([])
+    }
+  }, [month])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const all = rows ?? []
+  const hasArrears = (r: Row) => balanceSummary(r.balance, today).kind === 'arrears'
+  const counts = {
+    arrears: all.filter(hasArrears).length,
+    arrearsSum: all.filter(hasArrears).reduce((a, r) => a + (r.balance?.arrears ?? 0), 0),
+    to_declare: all.filter(r => r.state === 'to_declare').length,
+    overdue: all.filter(r => r.state === 'overdue').length,
+    no_pel: all.filter(r => r.pel_status !== 'yes').length,
+  }
+  const visible = all.filter(r => {
+    const s = q.trim().toLowerCase()
+    if (s && !r.name.toLowerCase().includes(s) && !(r.nip ?? '').includes(s)) return false
+    if (filter === 'arrears') return hasArrears(r)
+    if (filter === 'to_declare') return r.state === 'to_declare'
+    if (filter === 'overdue') return r.state === 'overdue'
+    if (filter === 'no_pel') return r.pel_status !== 'yes'
+    return true
+  })
+
+  const post = async (key: string, body: Record<string, unknown>) => {
+    setBusy(key)
+    try {
+      await api('/api/office/zus', { method: 'POST', body: JSON.stringify(body) })
+      await load()
+      return true
+    } catch (e) {
+      toast.error((e as Error).message)
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const tiles: { id: Filter; label: string; value: string; hint: string; warn: boolean }[] = [
+    { id: 'arrears', label: 'Zaległości w ZUS', value: String(counts.arrears), hint: counts.arrears ? `razem ${fmtAmount(counts.arrearsSum)} zł` : 'wg ostatnich odczytów z eZUS', warn: counts.arrears > 0 },
+    { id: 'to_declare', label: 'DRA do wysłania', value: String(counts.to_declare), hint: `za ${monthLabelLower(month)}`, warn: counts.to_declare > 0 },
+    { id: 'overdue', label: 'Po terminie', value: String(counts.overdue), hint: 'składki niezapłacone', warn: counts.overdue > 0 },
+    { id: 'no_pel', label: 'Bez pełnomocnictwa PEL', value: String(counts.no_pel), hint: 'bez PEL nie widzisz konta klienta w eZUS', warn: false },
+  ]
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <Shield className="h-6 w-6" /> ZUS klientów
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Deklaracje, zapłata i zaległości w ZUS wszystkich klientów. Saldo pochodzi z wgranego wydruku „Stan rozliczeń” z eZUS – ZUS nie udostępnia go programom automatycznie.
+          </p>
+        </div>
+        <Select value={month} onValueChange={setMonth}>
+          <SelectTrigger className="w-48" aria-label="Okres">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {months.map(m => (
+              <SelectItem key={m.value} value={m.value}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {tiles.map(t => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={filter === t.id}
+            onClick={() => setFilter(f => (f === t.id ? 'all' : t.id))}
+            className={`rounded-lg border p-3 text-left transition hover:bg-muted ${filter === t.id ? 'border-primary ring-1 ring-primary' : ''}`}
+          >
+            <div className="text-xs text-muted-foreground">{t.label}</div>
+            <div className={`text-2xl font-semibold ${t.warn ? 'text-red-600 dark:text-red-400' : ''}`}>{rows ? t.value : '…'}</div>
+            <div className="truncate text-xs text-muted-foreground">{t.hint}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Szukaj klienta lub NIP" className="pl-8" />
+      </div>
+
+      {!rows ? (
+        <div className="flex justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : !visible.length ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">Brak klientów dla tego widoku.</CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {visible.map(r => {
+            const bal = balanceSummary(r.balance, today)
+            return (
+              <Card key={r.id}>
+                <CardContent className="grid gap-3 p-3 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1fr)] md:items-center">
+                  <div className="min-w-0">
+                    <Link href={`/companies/${r.id}`} className="block truncate font-medium hover:underline">
+                      {r.name}
+                    </Link>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {r.nip ? `NIP ${r.nip} · ` : ''}
+                      {r.tax_form} · termin do {r.due_day}. ({fmtDate(r.due_date)})
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATE_CLS[r.state]}`}>{ZUS_STATE_LABEL[r.state]}</span>
+                      {r.amount > 0 && <span className="text-sm tabular-nums">{fmtAmount(r.amount)} zł</span>}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={r.declared_at ? 'ghost' : 'outline'}
+                      className="h-7 px-2 text-xs"
+                      disabled={busy === `d|${r.id}`}
+                      onClick={() => post(`d|${r.id}`, { action: 'declared', company_id: r.id, month, value: !r.declared_at })}
+                    >
+                      {r.declared_at ? (
+                        <>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5 text-emerald-600" /> DRA wysłana {fmtDate(r.declared_at.slice(0, 10))}
+                        </>
+                      ) : (
+                        'Oznacz DRA jako wysłaną'
+                      )}
+                    </Button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="text-sm">
+                      {bal.kind === 'none' ? (
+                        <span className="text-muted-foreground">Saldo w ZUS: brak odczytu</span>
+                      ) : bal.kind === 'arrears' ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-red-600 dark:text-red-400">
+                          <AlertTriangle className="h-4 w-4" /> Zaległość {fmtAmount(bal.amount)} zł
+                        </span>
+                      ) : bal.kind === 'overpayment' ? (
+                        <span className="text-emerald-700 dark:text-emerald-400">Nadpłata {fmtAmount(bal.amount)} zł</span>
+                      ) : (
+                        <span className="text-emerald-700 dark:text-emerald-400">Bez zaległości</span>
+                      )}
+                      {r.balance && (
+                        <span className={`ml-1 text-xs ${bal.stale ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>
+                          na {fmtDate(r.balance.as_of)}
+                          {bal.stale ? ' – odśwież' : ''}
+                        </span>
+                      )}
+                    </div>
+                    <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setBalanceFor(r)}>
+                      <FileUp className="mr-1 h-3.5 w-3.5" /> Wgraj stan rozliczeń
+                    </Button>
+                  </div>
+
+                  <div>
+                    <button type="button" onClick={() => setPelFor(r)} className="text-left text-sm hover:underline">
+                      <span className={r.pel_status === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : r.pel_status === 'pending' ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}>
+                        {r.pel_status ? PEL_LABEL[r.pel_status] : 'PEL: nie ustawiono'}
+                      </span>
+                      {r.pel_person && <span className="block truncate text-xs text-muted-foreground">{r.pel_person}</span>}
+                    </button>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <p className="text-xs text-muted-foreground">
+        Kwoty i zapłata pochodzą z „Składki i podatki klientów” i z wyciągów bankowych. Termin: do 15. dla spółek z o.o. i akcyjnych, do 20. dla pozostałych.
+      </p>
+
+      {balanceFor && <BalanceDialog row={balanceFor} onClose={() => setBalanceFor(null)} onSaved={load} today={today} />}
+      {pelFor && (
+        <PelDialog
+          row={pelFor}
+          onClose={() => setPelFor(null)}
+          onSave={async v => {
+            if (await post(`p|${pelFor.id}`, { action: 'pel', company_id: pelFor.id, ...v })) setPelFor(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function BalanceDialog({ row, onClose, onSaved, today }: { row: Row; onClose: () => void; onSaved: () => Promise<void>; today: string }) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [asOf, setAsOf] = useState(today)
+  const [arrears, setArrears] = useState('')
+  const [overpayment, setOverpayment] = useState('')
+  const [note, setNote] = useState('')
+  const [fileName, setFileName] = useState<string | null>(null)
+  const [warn, setWarn] = useState<string | null>(null)
+
+  const readFile = async (file: File) => {
+    setReading(true)
+    setWarn(null)
+    try {
+      const fd = new FormData()
+      fd.append('company_id', row.id)
+      fd.append('file', file)
+      const res = await fetch('/api/office/zus/read', { method: 'POST', body: fd })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || `Błąd ${res.status}`)
+      setFileName(file.name)
+      if (j.as_of) setAsOf(j.as_of)
+      setArrears(j.arrears != null ? String(j.arrears).replace('.', ',') : '')
+      setOverpayment(j.overpayment != null ? String(j.overpayment).replace('.', ',') : '')
+      setNote(j.note ?? '')
+      if (j.nip && row.nip && j.nip !== row.nip.replace(/\D/g, '')) setWarn(`Na dokumencie jest NIP ${j.nip}, a klient ma NIP ${row.nip}. Sprawdź, czy to właściwy klient.`)
+      toast.success('Odczytano dokument – sprawdź kwoty i zapisz')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setReading(false)
+    }
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await api('/api/office/zus', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'balance', company_id: row.id, as_of: asOf, arrears, overpayment, note, source: fileName ? 'file' : 'manual', file_name: fileName }),
+      })
+      await onSaved()
+      onClose()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!row.balance) return
+    try {
+      await api('/api/office/zus', { method: 'POST', body: JSON.stringify({ action: 'balance_delete', company_id: row.id, id: row.balance.id }) })
+      await onSaved()
+      onClose()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Saldo w ZUS – {row.name}</DialogTitle>
+          <DialogDescription>
+            W eZUS (rola Płatnik lub pełnomocnik) pobierz „Stan rozliczeń” albo zaświadczenie o niezaleganiu i wgraj plik – AI odczyta kwoty. Plik nie jest zapisywany.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={e => {
+              const f = e.target.files?.[0]
+              if (f) readFile(f)
+              e.target.value = ''
+            }}
+          />
+          <Button variant="outline" className="w-full" disabled={reading} onClick={() => fileRef.current?.click()}>
+            {reading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />}
+            {reading ? 'Odczytuję…' : fileName ? `Odczytano: ${fileName}` : 'Wybierz PDF lub zdjęcie z eZUS'}
+          </Button>
+          {warn && <p className="rounded bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">{warn}</p>}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="zus-asof">Stan na dzień</Label>
+              <Input id="zus-asof" type="date" value={asOf} onChange={e => setAsOf(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="zus-arrears">Zaległość (zł)</Label>
+              <Input id="zus-arrears" inputMode="decimal" value={arrears} onChange={e => setArrears(e.target.value)} placeholder="0,00" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="zus-over">Nadpłata (zł)</Label>
+              <Input id="zus-over" inputMode="decimal" value={overpayment} onChange={e => setOverpayment(e.target.value)} placeholder="0,00" />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="zus-note">Uwagi</Label>
+            <Input id="zus-note" value={note} onChange={e => setNote(e.target.value)} placeholder="np. zaległość na FUS za październik" />
+          </div>
+          {row.balance && (
+            <p className="text-xs text-muted-foreground">
+              Ostatni odczyt: {fmtDate(row.balance.as_of)}, zaległość {fmtAmount(row.balance.arrears)} zł, nadpłata {fmtAmount(row.balance.overpayment)} zł
+              {row.balance.note ? ` – ${row.balance.note}` : ''}.
+            </p>
+          )}
+        </div>
+        <DialogFooter className="gap-2 sm:justify-between">
+          {row.balance ? (
+            <Button variant="ghost" size="sm" onClick={remove}>
+              <Trash2 className="mr-1 h-4 w-4" /> Usuń ostatni odczyt
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button onClick={save} disabled={saving || reading || !asOf}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz saldo
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PelDialog({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (v: { pel_status: PelStatus | null; pel_person: string; pel_date: string | null }) => Promise<void> }) {
+  const [status, setStatus] = useState<string>(row.pel_status ?? PEL_NONE)
+  const [person, setPerson] = useState(row.pel_person ?? '')
+  const [date, setDate] = useState(row.pel_date ?? '')
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Pełnomocnictwo PEL – {row.name}</DialogTitle>
+          <DialogDescription>
+            PEL daje osobie z biura dostęp do konta klienta w eZUS (stan rozliczeń, ePłatnik, e-ZLA). Klient składa je w eZUS, pocztą albo w placówce ZUS; pełnomocnikiem jest konkretna osoba.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Stan</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={PEL_NONE}>Nie ustawiono</SelectItem>
+                {(Object.keys(PEL_LABEL) as PelStatus[]).map(k => (
+                  <SelectItem key={k} value={k}>
+                    {PEL_LABEL[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="pel-person">Pełnomocnik (osoba z biura)</Label>
+            <Input id="pel-person" value={person} onChange={e => setPerson(e.target.value)} placeholder="Imię i nazwisko" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="pel-date">Data złożenia</Label>
+            <Input id="pel-date" type="date" value={date} onChange={e => setDate(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => onSave({ pel_status: status === PEL_NONE ? null : (status as PelStatus), pel_person: person, pel_date: date || null })}>Zapisz</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

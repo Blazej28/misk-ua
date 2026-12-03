@@ -3,6 +3,7 @@
  * albo święto przesuwają się na najbliższy dzień roboczy (art. 12 § 5 Ordynacji podatkowej).
  * Bez importów serwerowych.
  */
+import { zusDueDay } from '@/lib/zus/status'
 
 export interface DeadlineProfile {
   id: string
@@ -90,7 +91,7 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
         if (p.jpk_period === 'M') push(`${ny}-${pad(nm)}-25`, 'JPK_V7M', 'JPK_V7M i zapłata VAT', per, 'vat')
         else push(`${ny}-${pad(nm)}-25`, 'JPK_V7K', quarterEnd ? `JPK_V7K z deklaracją i zapłata VAT za ${q} kw.` : 'JPK_V7K (ewidencja)', per, 'vat')
       }
-      push(`${ny}-${pad(nm)}-20`, 'ZUS', 'Składki ZUS (DRA) i zapłata', per, 'zus')
+      push(`${ny}-${pad(nm)}-${zusDueDay(p.legal_form)}`, 'ZUS', 'Składki ZUS (DRA) i zapłata', per, 'zus')
       if (p.hasEmployees) push(`${ny}-${pad(nm)}-20`, 'PIT-4', 'Zaliczki PIT pracowników (PIT-4)', per, 'payer')
       if (isJdg(p) && ['skala', 'liniowy', 'ryczalt'].includes(p.tax_form ?? '')) {
         const label = p.tax_form === 'ryczalt' ? 'Ryczałt od przychodów ewidencjonowanych' : 'Zaliczka PIT'

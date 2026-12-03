@@ -26,6 +26,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Panel księgowej', icon: LayoutDashboard, href: '/' },
     { title: 'Moi klienci', icon: Building2, href: '/companies' },
     { title: 'Tablica statusów', icon: LayoutGrid, href: '/companies/statusy' },
+    { title: 'ZUS klientów', icon: Shield, href: '/companies/zus' },
     { title: 'Czas pracy i rentowność', icon: Timer, href: '/companies/czas-pracy' },
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Składki i podatki klientów', icon: Send, href: '/tax-obligations/klienci' },

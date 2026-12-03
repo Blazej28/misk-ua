@@ -98,6 +98,7 @@ const LABELS: Record<string, string> = {
   '/tax-obligations/klienci': 'Składki i podatki klientów',
   '/companies/statusy': 'Tablica statusów klientów',
   '/companies/czas-pracy': 'Czas pracy i rentowność klientów',
+  '/companies/zus': 'ZUS klientów',
   '/taxes': 'Podatki',
   '/users': 'Użytkownicy i uprawnienia',
   '/whatsapp': 'WhatsApp',

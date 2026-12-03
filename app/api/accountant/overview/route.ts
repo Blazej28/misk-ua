@@ -35,7 +35,7 @@ export async function GET() {
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
   const inIds = ids.length ? ids : ['__none__']
 
-  const [ksef, changes, closings, obligations, docs, hrDocs] = await Promise.all([
+  const [ksef, changes, closings, obligations, docs, hrDocs, zusBal] = await Promise.all([
     supabase.from('ksef_imported_invoices').select('company_id, review_status').in('company_id', inIds).in('review_status', ['new', 'to_clarify']).limit(5000),
     supabase.from('month_closing_changes').select('company_id, month, vat_delta, tax_delta').in('company_id', inIds).is('acknowledged_at', null).limit(5000),
     supabase.from('month_closings').select('company_id, month, status').in('company_id', inIds).eq('month', month),
@@ -43,6 +43,8 @@ export async function GET() {
     supabase.from('documents').select('company_id').in('company_id', inIds).gte('created_at', weekAgo).limit(5000),
     // ważne pisma z kartotek pracowników (zajęcia komornicze, wypowiedzenia, L4), jeszcze nie załatwione
     supabase.from('attendance_worker_documents').select('company_id').in('company_id', inIds).eq('important', true).is('handled_at', null).limit(5000),
+    // ostatni odczyt salda z eZUS (ZUS klientów); przed migracją 140 tabeli nie ma – wtedy pusto
+    supabase.from('zus_balances').select('company_id, arrears').in('company_id', inIds).order('as_of', { ascending: false }).order('created_at', { ascending: false }).limit(5000),
   ])
 
   const count = <T extends { company_id: string }>(rows: T[] | null, pred: (r: T) => boolean = () => true) => {
@@ -66,6 +68,9 @@ export async function GET() {
     dueBy.set(o.company_id, cur)
   }
 
+  const zusArrears = new Map<string, number>()
+  for (const b of zusBal.data ?? []) if (!zusArrears.has(b.company_id)) zusArrears.set(b.company_id, Number(b.arrears || 0))
+
   const rows = (companies ?? []).map(c => ({
     id: c.id,
     name: c.name,
@@ -79,6 +84,7 @@ export async function GET() {
     month_closed: closedSet.has(c.id),
     due_amount: Math.round((dueBy.get(c.id)?.amount ?? 0) * 100) / 100,
     overdue_amount: Math.round((dueBy.get(c.id)?.overdue ?? 0) * 100) / 100,
+    zus_arrears: zusArrears.get(c.id) ?? 0,
   }))
   const sum = (k: keyof (typeof rows)[number]) => rows.reduce((s, r) => s + Number(r[k] || 0), 0)
   return NextResponse.json(
@@ -95,6 +101,8 @@ export async function GET() {
         to_close: rows.filter(r => !r.month_closed).length,
         due_amount: Math.round(sum('due_amount') * 100) / 100,
         overdue_amount: Math.round(sum('overdue_amount') * 100) / 100,
+        zus_arrears_companies: rows.filter(r => r.zus_arrears > 0.005).length,
+        zus_arrears_amount: Math.round(sum('zus_arrears') * 100) / 100,
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

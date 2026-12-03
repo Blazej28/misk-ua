@@ -4,6 +4,7 @@ import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { companyFormSummary } from '@/lib/tax-forms'
 import { saveObligations, type CleanItem } from '@/lib/tax/save'
 import { paymentState } from '@/lib/tax/match'
+import { zusDueDay } from '@/lib/zus/status'
 import { OBLIGATION_TYPES, OBLIGATION_TYPE_SET, suggestedTemplates, type Template } from '@/lib/office/core'
 import { inScope, officeCompanies, officeStaff } from '@/lib/office/server'
 
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
       : suggestedTemplates({ ...c, employees: hasEmp.has(c.id) }).map(type => ({
           tax_type: type,
           cycle: 'monthly' as const,
-          due_day: OBLIGATION_TYPES.find(t => t.type === type)?.day ?? 20,
+          due_day: type === 'ZUS' ? zusDueDay(c.legal_form) : OBLIGATION_TYPES.find(t => t.type === type)?.day ?? 20,
           account_number: null,
           default_amount: null,
           active: true,

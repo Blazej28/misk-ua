@@ -14,6 +14,7 @@ import {
   Lock,
   LockOpen,
   RefreshCw,
+  Shield,
   type LucideIcon,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -49,6 +50,8 @@ interface Overview {
     to_close: number
     due_amount: number
     overdue_amount: number
+    zus_arrears_companies?: number
+    zus_arrears_amount?: number
   }
 }
 
@@ -196,6 +199,14 @@ export default function AccountantDashboard() {
               icon={CreditCard}
               tone="bg-rose-500/10 text-rose-600"
               href="/tax-obligations"
+            />
+            <Tile
+              title="Zaległości w ZUS"
+              value={t.zus_arrears_companies ? `${t.zus_arrears_companies} ${t.zus_arrears_companies === 1 ? 'klient' : 'klientów'}` : 'brak'}
+              hint={t.zus_arrears_amount ? `razem ${pln(t.zus_arrears_amount)} wg ostatnich odczytów z eZUS` : 'Deklaracje, zapłata, saldo i PEL w ZUS klientów'}
+              icon={Shield}
+              tone="bg-red-500/10 text-red-600"
+              href="/companies/zus"
             />
             <Tile
               title="Nowe dokumenty (7 dni)"
