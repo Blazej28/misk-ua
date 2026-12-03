@@ -15,6 +15,7 @@ import {
   buildKedu,
   buildRca,
   employerTotals,
+  fpExemptByAge,
   validateEmployerInput,
   type DraEmployerInput,
   type HealthForm,
@@ -167,7 +168,7 @@ export async function GET(request: NextRequest) {
     }
     warnings.push(...staff.warnings)
     warnings.push(
-      'Plik nie obejmuje zasiłków i wynagrodzenia chorobowego, PPK ani ulg w FP i FGŚP (np. po zatrudnieniu bezrobotnego 50+). Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu – gdy zleceniobiorca ma inny tytuł (etat, własna firma, student), popraw jego raport w ePłatniku.',
+      'Plik nie obejmuje zasiłków i wynagrodzenia chorobowego (raport RSA), wpłat dodatkowych do PPK ani ulg w FP i FGŚP (np. po zatrudnieniu bezrobotnego 50+, po urlopie macierzyńskim) – dopisz je w ePłatniku. Składki zleceniobiorców liczone od rachunków wystawionych w tym miesiącu – gdy zleceniobiorca ma inny tytuł (etat, własna firma, student), popraw jego raport w ePłatniku.',
     )
     employer = { month, dueDay, payer, accidentRatePct, persons, filledOn }
     blockers.push(...validateEmployerInput(employer))
@@ -209,6 +210,7 @@ export async function GET(request: NextRequest) {
               payer: Math.round((x.pl.emerytalna + x.pl.rentowa + x.pl.wypadkowa) * 100) / 100,
               health: x.health,
               funds: Math.round((x.fp + x.fgsp) * 100) / 100,
+              computed: personNotes(x, month),
             })),
           }
         : null,
@@ -219,6 +221,17 @@ export async function GET(request: NextRequest) {
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )
+}
+
+/** Krótko, co aplikacja wyliczyła sama dla osoby (do dyskretnej wzmianki w podglądzie). */
+function personNotes(x: RcaPerson, month: string): string[] {
+  const n: string[] = []
+  if (x.source === 'właściciel') return ['składki z ustawień ZUS w KPiR, zdrowotna z księgi']
+  if (x.fgsp === 0 && x.pensionBase > 0 && fpExemptByAge(x.pesel, month)) n.push('bez FP i FGŚP – wiek z PESEL')
+  else if (x.fp === 0 && x.pensionBase > 0) n.push('bez FP – podstawa poniżej minimalnej')
+  if (x.ppkPayer) n.push('PPK pracodawcy 1,5%')
+  if (x.workTime && x.workTime.num !== x.workTime.den) n.push(`wymiar etatu ${x.workTime.num}/${x.workTime.den} z umowy`)
+  return n
 }
 
 function ownerRcaPerson(o: OwnerPart): RcaPerson {

@@ -139,7 +139,7 @@ describe('KEDU: DRA i RCA pracodawcy', () => {
         fgsp: 0,
       },
       { lastName: 'Nowak', firstName: 'Anna', pesel: '92071312340', titleCode: CIVIL_TITLE, ...zl },
-      { lastName: 'Wiśniewska', firstName: 'Ewa', pesel: '95020212348', titleCode: EMPLOYEE_TITLE, workTime: { num: 1, den: 1 }, ...pr },
+      { lastName: 'Wiśniewska', firstName: 'Ewa', pesel: '95020212348', titleCode: EMPLOYEE_TITLE, workTime: { num: 1, den: 1 }, ...pr, ppkPayer: 60 },
     ],
     filledOn: '2027-01-05',
   }
@@ -193,6 +193,7 @@ describe('KEDU: DRA i RCA pracodawcy', () => {
     expect(x).toContain('<p1><p1>0411</p1><p2>0</p2><p3>0</p3></p1><p4>5000.00</p4><p6>5000.00</p6><p7>488.00</p7><p8>75.00</p8><p11>488.00</p11><p12>325.00</p12><p14>83.50</p14><p29>1459.50</p29>')
     expect(x).toContain('<C><p1>4437.00</p1><p4>399.33</p4></C>')
     expect(x).toContain('<p3><p1>1</p1><p2>1</p2></p3>')
+    expect(x).toContain('<p28>60.00</p28>')
   })
 
   it('walidacja: brak PESEL i brak osób', () => {

@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
   if (list.some(it => it.kind === 'zua' && !it.person.address?.postalCode))
     warnings.push('Adresy z Kadr nie mają kodu pocztowego albo gminy w osobnym polu – plik wpisuje miejscowość jako gminę; uzupełnij kod pocztowy w ePłatniku.')
   if (list.some(it => it.kind === 'zua'))
-    warnings.push('Zleceniobiorca, który chce dobrowolne chorobowe, albo osoba z prawem do emerytury lub niepełnosprawnością – dopisz to w ePłatniku. Zleceniobiorcę, który ma już inny tytuł (etat, własna firma), zgłasza się inaczej (np. ZZA) – takich osób nie zaznaczaj.')
+    warnings.push('Dobrowolne chorobowe zleceniobiorcy trafia do zgłoszenia, gdy jest zaznaczone w Kadrach. Osobę z prawem do emerytury lub renty albo z niepełnosprawnością popraw w ePłatniku (kod tytułu). Zleceniobiorcę, który ma już inny tytuł (etat, własna firma), zgłasza się inaczej (np. ZZA) – takich osób nie zaznaczaj.')
 
   return NextResponse.json(
     {

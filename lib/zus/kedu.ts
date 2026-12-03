@@ -289,6 +289,8 @@ export interface RcaPerson {
   /** FP i FS oraz FGŚP od tej osoby (tylko do sum w DRA blok VII) */
   fp: number
   fgsp: number
+  /** wpłata PPK finansowana przez płatnika (RCA III.B 28, tylko informacyjnie – nie wchodzi do składek) */
+  ppkPayer?: number
   /** do podglądu: „umowa o pracę”, „umowa zlecenie”, „właściciel” */
   source?: string
 }
@@ -495,6 +497,7 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
         money('p11', p.pl.emerytalna) +
         money('p12', p.pl.rentowa) +
         money('p14', p.pl.wypadkowa) +
+        money('p28', p.ppkPayer ?? 0) +
         money('p29', social)
       const C = money('p1', p.healthBase) + money('p4', p.health)
       return `<III id_bloku="${n + 1}">` + block('A', A) + block('B', B) + block('C', C) + (p.zdr ? block('E', zdrBlock(p.zdr)) : '') + '</III>'

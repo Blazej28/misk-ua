@@ -83,6 +83,8 @@ export interface RegistrationPerson {
   /** kod tytułu: 0110 pracownik, 0411 zleceniobiorca */
   titleCode: string
   address?: Address | null
+  /** zleceniobiorca chce dobrowolne chorobowe (blok VIII, pole 05 i data w 06) */
+  voluntarySickness?: boolean
 }
 
 export interface Payer {
@@ -128,7 +130,7 @@ function addressBlock(a: Address | null | undefined): string {
 /**
  * ZUS ZUA: zgłoszenie do ubezpieczeń społecznych i zdrowotnego od `from` (YYYY-MM-DD).
  * Pracownik: emerytalne, rentowe, chorobowe, wypadkowe. Zleceniobiorca: emerytalne, rentowe, wypadkowe
- * (dobrowolne chorobowe dopisuje się w ePłatniku). Adres w bloku XI (zameldowania).
+ * oraz dobrowolne chorobowe w bloku VIII, gdy zaznaczone w Kadrach. Adres w bloku XI (zameldowania).
  */
 export function buildZua(p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string }, idDokumentu = 1): string {
   const x = p.person
@@ -143,6 +145,7 @@ export function buildZua(p: { payer: Payer; person: RegistrationPerson; from: st
     block('V', titleBlock(x.titleCode)) +
     block('VI', el('p1', p.from) + el('p2', '1') + el('p3', '1') + (employee ? el('p4', '1') : '') + el('p5', '1')) +
     block('VII', el('p1', p.from) + el('p2', p.nfz)) +
+    (!employee && x.voluntarySickness ? block('VIII', el('p5', '1') + el('p6', p.from)) : '') +
     block('XI', addressBlock(x.address)) +
     block('XIV', el('p1', p.filledOn)) +
     '</ZUSZUA>'

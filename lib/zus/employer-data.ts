@@ -21,9 +21,13 @@ interface Raw {
   healthOnly: boolean
   workTime?: { num: number; den: number }
   storedInsured: number | null
+  /** wpłata podstawowa pracodawcy do PPK, gdy pracownik oszczędza w PPK (lista płac ma wpłatę pracownika) */
+  ppkPayer: number
   source: string
 }
 
+/** podstawowa wpłata pracodawcy do PPK: 1,5% wynagrodzenia */
+const PPK_PAYER_RATE = 0.015
 const r2 = (n: number) => Math.round(n * 100) / 100
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
@@ -56,7 +60,7 @@ export async function collectRcaPersons(
   if (listIds.length) {
     const { data: entries } = await supabase
       .from('payroll_entries')
-      .select('employee_id, contract_id, contract_type, civil_law_type, gross_salary, bonuses, other_earnings, zus_employee')
+      .select('employee_id, contract_id, contract_type, civil_law_type, gross_salary, bonuses, other_earnings, zus_employee, zus_ppk')
       .in('payroll_list_id', listIds)
     const empIds = [...new Set((entries ?? []).map(e => String(e.employee_id)))]
     const contractIds = [...new Set((entries ?? []).map(e => e.contract_id).filter(Boolean).map(String))]
@@ -96,6 +100,7 @@ export async function collectRcaPersons(
         healthOnly: type === 'civil_law' && clt === 'healthcare_only',
         workTime,
         storedInsured: stored,
+        ppkPayer: num(e.zus_ppk) > 0 ? r2(base * PPK_PAYER_RATE) : 0,
         source: type === 'employment_contract' ? 'umowa o pracę (lista płac)' : 'umowa zlecenie (lista płac)',
       })
     }
@@ -132,6 +137,7 @@ export async function collectRcaPersons(
         sickness: !!w.sickness_insurance,
         healthOnly: false,
         storedInsured: bill.zus,
+        ppkPayer: 0,
         source: `umowa zlecenie (rachunek za ${r.period.slice(5, 7)}.${r.period.slice(0, 4)})`,
       })
     }
@@ -168,6 +174,7 @@ export async function collectRcaPersons(
       titleCode: f.kind === 'employee' ? EMPLOYEE_TITLE : CIVIL_TITLE,
       workTime: f.workTime,
       ...c,
+      ppkPayer: r2(g.reduce((a, x) => a + x.ppkPayer, 0)) || undefined,
       source: [...new Set(g.map(x => x.source))].join(', '),
     })
   }

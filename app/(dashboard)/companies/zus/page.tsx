@@ -487,7 +487,7 @@ interface KeduPreview {
     accidentRatePct: number
     titleCode: string | null
     totals: { persons: number; social: number; socialInsured: number; socialPayer: number; health: number; fp: number; fgsp: number; toPay: number }
-    persons: { name: string; source: string; titleCode: string; base: number; insured: number; payer: number; health: number; funds: number }[]
+    persons: { name: string; source: string; titleCode: string; base: number; insured: number; payer: number; health: number; funds: number; computed?: string[] }[]
   } | null
   blockers: string[]
   warnings: string[]
@@ -588,6 +588,10 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                   <span className="tabular-nums">{fmtAmount(t.toPay)} zł</span>
                 </div>
                 <p className="text-xs text-muted-foreground">Kwoty z ustawień ZUS właściciela i z księgi (KPiR / ewidencji) – zmienisz je w „KPiR i zaliczki PIT” → ustawienia.</p>
+                <p className="text-[11px] italic text-muted-foreground/80">
+                  Wyliczone przez aplikację: składki od podstawy z ustawień, zdrowotna{' '}
+                  {i.health.form === 'ryczalt' ? 'wg progu przychodu od początku roku' : 'od dochodu z poprzedniego miesiąca (minimum, gdy niższa)'}, FP tylko przy podstawie co najmniej minimalnej.
+                </p>
               </div>
             )}
             {data.employer && (
@@ -600,6 +604,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                         <p className="text-xs text-muted-foreground">
                           {p.source} · kod {p.titleCode} · podstawa {fmtAmount(p.base)} zł
                         </p>
+                        {!!p.computed?.length && <p className="text-[11px] italic text-muted-foreground/80">wyliczone: {p.computed.join(', ')}</p>}
                       </div>
                       <span className="shrink-0 tabular-nums">{fmtAmount(p.insured + p.payer + p.health + p.funds)} zł</span>
                     </div>
@@ -617,6 +622,9 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                   <span className="tabular-nums">{fmtAmount(data.employer.totals.toPay)} zł</span>
                 </div>
                 <p className="text-xs text-muted-foreground">Osoby i kwoty z list płac (Kadry → Płace) i rachunków do umów zlecenia wystawionych w tym miesiącu.</p>
+                <p className="text-[11px] italic text-muted-foreground/80">
+                  Wyliczone przez aplikację: składki od przychodu wg stawek ZUS (część pracownika i płatnika osobno), zdrowotna 9% od przychodu po składkach, FP od podstawy co najmniej minimalnej, bez FP i FGŚP dla kobiet 55+ i mężczyzn 60+ (wiek z PESEL), studenci do 26 lat pominięci.
+                </p>
               </div>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
@@ -768,6 +776,9 @@ function RegistrationsDialog({ row, month, onClose }: { row: Row; month: string;
                 </label>
               ))}
             </div>
+            <p className="text-[11px] italic text-muted-foreground/80">
+              Wyliczone przez aplikację: płeć i data urodzenia z PESEL, adres rozbity na ulicę i numery z Kadr, wyrejestrowanie od dnia po końcu umowy, termin 7 dni; student do 26 lat pominięty.
+            </p>
             {data.warnings.map(w => (
               <p key={w} className="rounded bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
                 {w}

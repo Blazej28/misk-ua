@@ -37,7 +37,7 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
   const items: RegistrationItem[] = []
 
   const [{ data: workers }, { data: employees }, { data: contracts }] = await Promise.all([
-    supabase.from('attendance_workers').select('id, first_name, last_name, pesel, birth_date, address, phone, citizenship, contract_type, contract_start, contract_end, student').eq('company_id', companyId),
+    supabase.from('attendance_workers').select('id, first_name, last_name, pesel, birth_date, address, phone, citizenship, contract_type, contract_start, contract_end, student, sickness_insurance').eq('company_id', companyId),
     supabase.from('employees').select('id, first_name, last_name, pesel, birth_date, street_address, city, postal_code, phone, contract_type, hire_date').eq('company_id', companyId),
     supabase.from('employment_contracts').select('employee_id, contract_type, end_date, termination_date').eq('company_id', companyId),
   ])
@@ -53,6 +53,7 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
       citizenship: citizenship(w.citizenship),
       titleCode: CIVIL_TITLE,
       address: parseAddress(w.address as string),
+      voluntarySickness: !!w.sickness_insurance,
     }
     if (person.address && w.phone) person.address.phone = String(w.phone)
     const start = w.contract_start as string | null

@@ -64,6 +64,13 @@ describe('Zgłoszenia ZUA i ZWUA', () => {
     expect(w).toContain('<IV><p1><p1>0110</p1><p2>0</p2><p3>0</p3></p1><p2>2026-12-16</p2><p3>100</p3></IV>')
   })
 
+  it('ZUA zleceniobiorcy z dobrowolnym chorobowym (blok VIII)', () => {
+    const x = buildZua({ payer, person: { ...civil, voluntarySickness: true }, from: '2026-12-01', nfz: '11R', filledOn: '2026-12-03' })
+    expect(x).toContain('<VIII><p5>1</p5><p6>2026-12-01</p6></VIII>')
+    const r = xmllint(buildKedu([x]))
+    if (r !== null) expect(r).toBe('ok')
+  })
+
   it('walidacja', () => {
     expect(validateRegistration({ payer, person: { ...civil, pesel: '' } })[0]).toContain('brak PESEL')
     expect(validateRegistration({ payer, person: civil })).toEqual([])
