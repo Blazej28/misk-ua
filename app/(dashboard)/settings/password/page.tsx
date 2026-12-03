@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, KeyRound, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 /** Zmiana własnego hasła (np. tymczasowego, nadanego przez administratora). */
 export default function ChangePasswordPage() {
+  const router = useRouter()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [repeat, setRepeat] = useState('')
@@ -36,6 +38,8 @@ export default function ChangePasswordPage() {
       setCurrent('')
       setNext('')
       setRepeat('')
+      // Po udanej zmianie wracamy do Ustawień (komunikat zostaje na ekranie).
+      router.replace('/settings')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się zmienić hasła')
     } finally {
