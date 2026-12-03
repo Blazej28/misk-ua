@@ -84,6 +84,7 @@ import {
 } from "@/lib/hr/attendance/medical";
 import type { MonthResponse, Worker } from "@/lib/hr/attendance/types";
 import { LegalizationFields } from "@/components/hr/legalization-fields";
+import { ZusPersonFields } from "@/components/hr/zus-person-fields";
 import {
   legalAlerts,
   legalStatus,
@@ -1372,6 +1373,9 @@ function WorkerDialog({
             lekarskie”{w.id ? "" : " (po zapisaniu osoby)"}.
           </p>
         </div>
+        {(type === "civil_law" || type === "employment_contract") && (
+          <ZusPersonFields value={w} civil={type === "civil_law"} onChange={(k, v) => set(k, v)} />
+        )}
         {legalOn && <LegalizationFields
           value={w}
           onChange={(k, v) => set(k, v)}

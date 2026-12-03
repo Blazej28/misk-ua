@@ -3,6 +3,7 @@ import { computeRow } from '@/lib/hr/attendance/compute'
 import { monthRowSchema } from '@/lib/hr/attendance/rows'
 import type { Worker } from '@/lib/hr/attendance/types'
 import type { SickPayRow } from './sickness-data'
+import { disabilityDigit, fpReliefActive, pensionDigit, personId } from './person-fields'
 import { CIVIL_TITLE, EMPLOYEE_TITLE, fpExemptByAge, personKey, workerContributions, type RcaPerson } from './kedu'
 
 /**
@@ -25,6 +26,23 @@ interface Raw {
   /** wpłata podstawowa pracodawcy do PPK, gdy pracownik oszczędza w PPK (lista płac ma wpłatę pracownika) */
   ppkPayer: number
   source: string
+  idType: 'P' | '1' | '2'
+  pensionDigit: string
+  disabilityDigit: string
+  /** ulga w FP i FGŚP w tym miesiącu */
+  fpRelief: boolean
+}
+
+type ZusFields = { pesel?: string | null; id_doc_type?: string | null; id_doc_number?: string | null; zus_pension_right?: string | null; zus_disability?: string | null; fp_relief?: string | null; fp_relief_until?: string | null }
+const zusOf = (x: ZusFields, month: string) => {
+  const id = personId(x)
+  return {
+    pesel: id?.number ?? String(x.pesel ?? ''),
+    idType: id?.type ?? ('P' as const),
+    pensionDigit: pensionDigit(x.zus_pension_right),
+    disabilityDigit: disabilityDigit(x.zus_disability),
+    fpRelief: fpReliefActive(x.fp_relief, x.fp_relief_until, month),
+  }
 }
 
 /** podstawowa wpłata pracodawcy do PPK: 1,5% wynagrodzenia */
@@ -66,7 +84,7 @@ export async function collectRcaPersons(
     const empIds = [...new Set((entries ?? []).map(e => String(e.employee_id)))]
     const contractIds = [...new Set((entries ?? []).map(e => e.contract_id).filter(Boolean).map(String))]
     const [{ data: emps }, { data: contracts }] = await Promise.all([
-      empIds.length ? supabase.from('employees').select('id, first_name, last_name, pesel').in('id', empIds) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+      empIds.length ? supabase.from('employees').select('id, first_name, last_name, pesel, id_doc_type, id_doc_number, zus_pension_right, zus_disability, fp_relief, fp_relief_until').in('id', empIds) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
       contractIds.length
         ? supabase.from('employment_contracts').select('id, hours_per_week').in('id', contractIds)
         : Promise.resolve({ data: [] as Record<string, unknown>[] }),
@@ -93,7 +111,7 @@ export async function collectRcaPersons(
       raws.push({
         lastName: String(emp.last_name ?? ''),
         firstName: String(emp.first_name ?? ''),
-        pesel: String(emp.pesel ?? ''),
+        ...zusOf(emp as ZusFields, month),
         kind: type === 'employment_contract' ? 'employee' : 'civil',
         base,
         // przy zleceniu z listy płac: chorobowa, gdy pobrano ok. 13,71% (9,76 + 1,5 + 2,45)
@@ -132,11 +150,12 @@ export async function collectRcaPersons(
       raws.push({
         lastName: w.last_name ?? '',
         firstName: w.first_name ?? '',
-        pesel: w.pesel ?? '',
+        ...zusOf(w, month),
         kind: 'civil',
         base: bill.gross,
         sickness: !!w.sickness_insurance,
-        healthOnly: false,
+        // inny tytuł do ubezpieczeń (etat, własna firma): tylko zdrowotna
+        healthOnly: !!w.other_title,
         storedInsured: bill.zus,
         ppkPayer: 0,
         source: `umowa zlecenie (rachunek za ${r.period.slice(5, 7)}.${r.period.slice(0, 4)})`,
@@ -148,7 +167,7 @@ export async function collectRcaPersons(
   const groups = new Map<string, Raw[]>()
   for (const r of raws) {
     const title = r.kind === 'employee' ? EMPLOYEE_TITLE : CIVIL_TITLE
-    const key = r.pesel ? personKey({ pesel: r.pesel, titleCode: title }) : `${r.lastName}|${r.firstName}|${title}`
+    const key = r.pesel ? personKey({ pesel: r.pesel, idType: r.idType, titleCode: title }) : `${r.lastName}|${r.firstName}|${title}`
     groups.set(key, [...(groups.get(key) ?? []), r])
   }
   const persons: RcaPerson[] = []
@@ -162,7 +181,7 @@ export async function collectRcaPersons(
       healthOnly: g.every(x => x.healthOnly),
       accidentRatePct: opts.accidentRatePct,
       minWage: opts.minWage,
-      fpExempt: fpExemptByAge(f.pesel, month),
+      fpExempt: (f.idType === 'P' && fpExemptByAge(f.pesel, month)) || g.some(x => x.fpRelief),
     })
     const stored = g.every(x => x.storedInsured !== null) ? r2(g.reduce((a, x) => a + (x.storedInsured ?? 0), 0)) : null
     const insured = r2(c.ub.emerytalna + c.ub.rentowa + c.ub.chorobowa)
@@ -172,6 +191,10 @@ export async function collectRcaPersons(
       lastName: f.lastName,
       firstName: f.firstName,
       pesel: f.pesel,
+      idType: f.idType,
+      pensionDigit: f.pensionDigit,
+      disabilityDigit: f.disabilityDigit,
+      fpRelief: g.some(x => x.fpRelief) || undefined,
       titleCode: f.kind === 'employee' ? EMPLOYEE_TITLE : CIVIL_TITLE,
       workTime: f.workTime,
       ...c,

@@ -3,6 +3,7 @@ import { isUnder26 } from '@/lib/hr/attendance/bill'
 import { countryByCode } from '@/lib/hr/legalization/data'
 import { birthDateFromPesel } from '@/lib/hr/pesel'
 import { CIVIL_TITLE, EMPLOYEE_TITLE } from './kedu'
+import { disabilityDigit, pensionDigit, personId } from './person-fields'
 import { parseAddress, registrationDeadline, type RegistrationPerson } from './registration'
 
 /**
@@ -12,8 +13,8 @@ import { parseAddress, registrationDeadline, type RegistrationPerson } from './r
  */
 export interface RegistrationItem {
   key: string
-  kind: 'zua' | 'zwua'
-  /** ZUA: data powstania obowiązku; ZWUA: ostatni dzień umowy */
+  kind: 'zua' | 'zwua' | 'zza'
+  /** ZUA / ZZA: data powstania obowiązku; ZWUA: ostatni dzień umowy */
   date: string
   deadline: string
   person: RegistrationPerson
@@ -37,16 +38,20 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
   const items: RegistrationItem[] = []
 
   const [{ data: workers }, { data: employees }, { data: contracts }] = await Promise.all([
-    supabase.from('attendance_workers').select('id, first_name, last_name, pesel, birth_date, address, phone, citizenship, contract_type, contract_start, contract_end, student, sickness_insurance').eq('company_id', companyId),
-    supabase.from('employees').select('id, first_name, last_name, pesel, birth_date, street_address, city, postal_code, phone, contract_type, hire_date').eq('company_id', companyId),
+    supabase.from('attendance_workers').select('id, first_name, last_name, pesel, birth_date, address, phone, citizenship, contract_type, contract_start, contract_end, student, sickness_insurance, other_title, id_doc_type, id_doc_number, zus_pension_right, zus_disability').eq('company_id', companyId),
+    supabase.from('employees').select('id, first_name, last_name, pesel, birth_date, street_address, city, postal_code, phone, contract_type, hire_date, id_doc_type, id_doc_number, zus_pension_right, zus_disability').eq('company_id', companyId),
     supabase.from('employment_contracts').select('employee_id, contract_type, end_date, termination_date').eq('company_id', companyId),
   ])
 
   for (const w of (workers ?? []) as Record<string, unknown>[]) {
     if (((w.contract_type as string) ?? 'civil_law') !== 'civil_law') continue
     const pesel = String(w.pesel ?? '')
+    const id = personId(w as { pesel?: string; id_doc_type?: string; id_doc_number?: string })
     const person: RegistrationPerson = {
-      pesel,
+      pesel: id?.number ?? pesel,
+      idType: id?.type ?? 'P',
+      pensionDigit: pensionDigit(w.zus_pension_right),
+      disabilityDigit: disabilityDigit(w.zus_disability),
       lastName: String(w.last_name ?? ''),
       firstName: String(w.first_name ?? ''),
       birthDate: (w.birth_date as string) ?? (pesel ? birthDateFromPesel(pesel) : null),
@@ -58,7 +63,11 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
     if (person.address && w.phone) person.address.phone = String(w.phone)
     const start = w.contract_start as string | null
     if (inMonth(start, r) && !(w.student && isUnder26(person.birthDate, start!)))
-      items.push({ key: `worker:${w.id}:zua:${start}`, kind: 'zua', date: start!, deadline: registrationDeadline(start!), person, source: 'umowa zlecenie' })
+      items.push(
+        w.other_title
+          ? { key: `worker:${w.id}:zza:${start}`, kind: 'zza', date: start!, deadline: registrationDeadline(start!), person, source: 'umowa zlecenie – inny tytuł, tylko zdrowotna' }
+          : { key: `worker:${w.id}:zua:${start}`, kind: 'zua', date: start!, deadline: registrationDeadline(start!), person, source: 'umowa zlecenie' },
+      )
     const end = w.contract_end as string | null
     if (inMonth(end, r) && !(w.student && isUnder26(person.birthDate, end!)))
       items.push({ key: `worker:${w.id}:zwua:${end}`, kind: 'zwua', date: end!, deadline: registrationDeadline(end!), person, source: 'umowa zlecenie' })
@@ -74,8 +83,12 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
     const type = (e.contract_type as string) ?? 'employment_contract'
     if (type !== 'employment_contract' && type !== 'civil_law') continue
     const pesel = String(e.pesel ?? '')
+    const id = personId(e as { pesel?: string; id_doc_type?: string; id_doc_number?: string })
     const person: RegistrationPerson = {
-      pesel,
+      pesel: id?.number ?? pesel,
+      idType: id?.type ?? 'P',
+      pensionDigit: pensionDigit(e.zus_pension_right),
+      disabilityDigit: disabilityDigit(e.zus_disability),
       lastName: String(e.last_name ?? ''),
       firstName: String(e.first_name ?? ''),
       birthDate: (e.birth_date as string) ?? (pesel ? birthDateFromPesel(pesel) : null),
@@ -94,7 +107,7 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
   return items.sort((a, b) => a.date.localeCompare(b.date) || a.person.lastName.localeCompare(b.person.lastName, 'pl'))
 }
 
-/** Ile zgłoszeń ZUA / ZWUA czeka na pobranie (w podanych miesiącach), na firmę – do kafelków i listy ZUS klientów. */
+/** Ile zgłoszeń ZUA / ZZA / ZWUA czeka na pobranie (w podanych miesiącach), na firmę – do kafelków i listy ZUS klientów. */
 export async function pendingRegistrations(supabase: SupabaseClient, companyIds: string[], months: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>()
   if (!companyIds.length) return out

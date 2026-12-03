@@ -265,8 +265,9 @@ export const RATES = {
 export interface RcaPerson {
   lastName: string
   firstName: string
-  /** PESEL (typ identyfikatora P) */
+  /** PESEL (typ identyfikatora P) albo numer dokumentu, gdy idType 1 (dowód) lub 2 (paszport) */
   pesel: string
+  idType?: 'P' | '1' | '2'
   /** 4 cyfry kodu tytułu ubezpieczenia */
   titleCode: string
   pensionDigit?: string
@@ -291,6 +292,8 @@ export interface RcaPerson {
   fgsp: number
   /** wpłata PPK finansowana przez płatnika (RCA III.B 28, tylko informacyjnie – nie wchodzi do składek) */
   ppkPayer?: number
+  /** ulga w FP i FGŚP z Kadr (tylko do podglądu) */
+  fpRelief?: boolean
   /** wynagrodzenie chorobowe w podstawie zdrowotnej (tylko do podglądu) */
   sickPay?: number
   /** do podglądu: „umowa o pracę”, „umowa zlecenie”, „właściciel” */
@@ -377,9 +380,16 @@ export function workerContributions(opts: {
 }
 
 /** Łączy wpisy tej samej osoby z tym samym kodem tytułu (np. dwie listy płac w miesiącu) – przelicza od sumy podstaw. */
-export function personKey(p: Pick<RcaPerson, 'pesel' | 'titleCode'>) {
-  return `${digits(p.pesel)}|${p.titleCode}`
+export function personKey(p: Pick<RcaPerson, 'pesel' | 'titleCode' | 'idType'>) {
+  return p.idType && p.idType !== 'P' ? `${p.idType}${p.pesel}|${p.titleCode}` : `${digits(p.pesel)}|${p.titleCode}`
 }
+
+/** Identyfikator w bloku A raportów: PESEL albo seria i numer dokumentu. */
+export const idValid = (p: { pesel: string; idType?: 'P' | '1' | '2' }) =>
+  p.idType && p.idType !== 'P' ? /^[A-Z0-9]{3,11}$/.test(p.pesel) : /^\d{11}$/.test(digits(p.pesel))
+const idBlock = (p: { pesel: string; idType?: 'P' | '1' | '2' }) =>
+  p.idType && p.idType !== 'P' ? el('p3', p.idType) + el('p4', p.pesel.slice(0, 11)) : el('p3', 'P') + el('p4', digits(p.pesel))
+
 
 const ubSum = (p: RcaPerson) => r2(p.ub.emerytalna + p.ub.rentowa + p.ub.chorobowa + p.ub.wypadkowa)
 const plSum = (p: RcaPerson) => r2(p.pl.emerytalna + p.pl.rentowa + p.pl.wypadkowa)
@@ -418,8 +428,8 @@ export function validateEmployerInput(i: DraEmployerInput): string[] {
   if (!i.payer.shortName.trim()) err.push('Brak nazwy firmy')
   if (!(i.accidentRatePct > 0 && i.accidentRatePct < 100)) err.push('Nieprawidłowa stopa składki wypadkowej')
   if (!i.persons.length) err.push('W tym miesiącu nie ma nikogo do rozliczenia (brak wypłat z list płac i rachunków do umów zlecenia).')
-  const noId = i.persons.filter(p => !/^\d{11}$/.test(digits(p.pesel)))
-  if (noId.length) err.push(`Brak PESEL: ${noId.map(p => `${p.firstName} ${p.lastName}`.trim()).join(', ')} – uzupełnij w Kadrach.`)
+  const noId = i.persons.filter(p => !idValid(p))
+  if (noId.length) err.push(`Brak PESEL: ${noId.map(p => `${p.firstName} ${p.lastName}`.trim()).join(', ')} – uzupełnij w Kadrach (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS”).`)
   const noName = i.persons.filter(p => !p.lastName.trim() || !p.firstName.trim())
   if (noName.length) err.push('Każda osoba musi mieć imię i nazwisko.')
   return err
@@ -493,7 +503,7 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
   const [y, m] = i.month.split('-')
   const III = i.persons
     .map((p, n) => {
-      const A = el('p1', p.lastName.trim().slice(0, 31)) + el('p2', p.firstName.trim().slice(0, 22)) + el('p3', 'P') + el('p4', digits(p.pesel))
+      const A = el('p1', p.lastName.trim().slice(0, 31)) + el('p2', p.firstName.trim().slice(0, 22)) + idBlock(p)
       const social = ubSum(p) + plSum(p)
       const B =
         block('p1', el('p1', p.titleCode) + el('p2', p.pensionDigit ?? '0') + el('p3', p.disabilityDigit ?? '0')) +
@@ -532,6 +542,9 @@ export interface RsaEntry {
   firstName: string
   pesel: string
   titleCode: string
+  idType?: 'P' | '1' | '2'
+  pensionDigit?: string
+  disabilityDigit?: string
   /** kod świadczenia / przerwy, np. 331 */
   code: string
   from: string
@@ -543,7 +556,7 @@ export interface RsaEntry {
 }
 
 export function validateRsa(entries: RsaEntry[]): string[] {
-  const noId = entries.filter(e => !/^\d{11}$/.test(digits(e.pesel)))
+  const noId = entries.filter(e => !idValid(e))
   return noId.length ? [`Brak PESEL w raporcie RSA: ${[...new Set(noId.map(e => `${e.firstName} ${e.lastName}`.trim()))].join(', ')} – uzupełnij w Kadrach.`] : []
 }
 
@@ -551,9 +564,9 @@ export function buildRsa(i: { month: string; number?: number; payer: Payer; entr
   const [y, m] = i.month.split('-')
   const III = i.entries
     .map((e, n) => {
-      const A = el('p1', e.lastName.trim().slice(0, 31)) + el('p2', e.firstName.trim().slice(0, 22)) + el('p3', 'P') + el('p4', digits(e.pesel))
+      const A = el('p1', e.lastName.trim().slice(0, 31)) + el('p2', e.firstName.trim().slice(0, 22)) + idBlock(e)
       const B =
-        block('p1', el('p1', e.titleCode) + el('p2', '0') + el('p3', '0')) +
+        block('p1', el('p1', e.titleCode) + el('p2', e.pensionDigit ?? '0') + el('p3', e.disabilityDigit ?? '0')) +
         el('p2', e.code) +
         el('p3', e.from) +
         el('p4', e.to) +

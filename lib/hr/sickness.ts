@@ -23,7 +23,8 @@ export const RSA_CODES: Record<string, string> = {
   '313': 'zasiłek chorobowy',
   '314': 'zasiłek chorobowy z ubezpieczenia wypadkowego',
   '111': 'urlop bezpłatny',
-  '151': 'nieobecność nieusprawiedliwiona',
+  '151': 'nieobecność usprawiedliwiona bez wynagrodzenia i zasiłku',
+  '152': 'nieobecność nieusprawiedliwiona',
 }
 
 /** Kody literowe z zaświadczenia lekarskiego. */

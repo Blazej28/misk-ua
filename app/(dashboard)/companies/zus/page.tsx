@@ -754,7 +754,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
 
 interface RegItem {
   key: string
-  kind: 'zua' | 'zwua'
+  kind: 'zua' | 'zwua' | 'zza'
   date: string
   deadline: string
   name: string
@@ -785,7 +785,7 @@ function RegistrationsDialog({ row, month, onClose }: { row: Row; month: string;
   }, [load])
 
   const chosen = data?.items.filter(i => picked.has(i.key)) ?? []
-  const needNfz = chosen.some(i => i.kind === 'zua')
+  const needNfz = chosen.some(i => i.kind === 'zua' || i.kind === 'zza')
   const blocked = !chosen.length || chosen.some(i => i.errors.length > 0) || (needNfz && !nfz)
 
   const download = async () => {
@@ -830,10 +830,10 @@ function RegistrationsDialog({ row, month, onClose }: { row: Row; month: string;
                   />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">
-                      {i.kind === 'zua' ? 'ZUA – zgłoszenie' : 'ZWUA – wyrejestrowanie'}: {i.name || '(bez nazwiska)'}
+                      {i.kind === 'zua' ? 'ZUA – zgłoszenie' : i.kind === 'zza' ? 'ZZA – zgłoszenie do zdrowotnego' : 'ZWUA – wyrejestrowanie'}: {i.name || '(bez nazwiska)'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {i.source} · kod {i.title_code} · {i.kind === 'zua' ? 'od' : 'umowa do'} {fmtDate(i.date)} · termin {fmtDate(i.deadline)}
+                      {i.source} · kod {i.title_code} · {i.kind === 'zwua' ? 'umowa do' : 'od'} {fmtDate(i.date)} · termin {fmtDate(i.deadline)}
                       {i.generated_at && <> · pobrane {fmtDate(i.generated_at.slice(0, 10))}</>}
                     </p>
                     {i.errors.map(e => (
@@ -853,7 +853,7 @@ function RegistrationsDialog({ row, month, onClose }: { row: Row; month: string;
                 {w}
               </p>
             ))}
-            {data.items.some(i => i.kind === 'zua') && (
+            {data.items.some(i => i.kind === 'zua' || i.kind === 'zza') && (
               <div className="space-y-1">
                 <Label>Oddział NFZ (wg miejsca zamieszkania)</Label>
                 <Select value={nfz ?? undefined} onValueChange={setNfz}>

@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
     const to = String(body.end_date ?? '')
     if (!DATE.test(from) || !DATE.test(to) || to < from) return jsonError(400, 'Podaj poprawne daty od–do')
     // przerwy w opłacaniu składek do raportu RSA
-    const rsa = type === 'unpaid' ? '111' : type === 'unexcused' ? '151' : null
+    const rsa = type === 'unpaid' ? '111' : type === 'unexcused' ? '152' : null
     rows.push({ ...common, start_date: from, end_date: to, days_count: daysOf(from, to), rsa_code: rsa })
   }
   const { data, error } = await supabase.from('absences').insert(rows).select()

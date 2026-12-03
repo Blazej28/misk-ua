@@ -4,7 +4,7 @@ import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { inScope } from '@/lib/office/server'
 import { birthDateFromPesel } from '@/lib/hr/pesel'
 import { buildKedu } from '@/lib/zus/kedu'
-import { buildZua, buildZwua, isNfzCode, registrationFileName, validateRegistration, type Payer } from '@/lib/zus/registration'
+import { buildZua, buildZwua, buildZza, isNfzCode, registrationFileName, validateRegistration, type Payer } from '@/lib/zus/registration'
 import { collectRegistrations } from '@/lib/zus/registration-data'
 
 export const dynamic = 'force-dynamic'
@@ -68,13 +68,15 @@ export async function GET(request: NextRequest) {
     const keys = new Set((sp.get('keys') ?? '').split(',').filter(Boolean))
     const chosen = list.filter(it => keys.has(it.key))
     if (!chosen.length) return NextResponse.json({ error: 'Nie wybrano nikogo' }, { status: 400 })
-    if (chosen.some(it => it.kind === 'zua') && !nfz) return NextResponse.json({ error: 'Wybierz oddział NFZ' }, { status: 422 })
+    if (chosen.some(it => it.kind === 'zua' || it.kind === 'zza') && !nfz) return NextResponse.json({ error: 'Wybierz oddział NFZ' }, { status: 422 })
     const errs = chosen.flatMap(it => it.errors)
     if (errs.length) return NextResponse.json({ error: [...new Set(errs)].join(' ') }, { status: 422 })
     const docs = chosen.map((it, n) =>
       it.kind === 'zua'
         ? buildZua({ payer, person: it.person, from: it.date, nfz: nfz!, filledOn: today }, n + 1)
-        : buildZwua({ payer, person: it.person, lastDay: it.date, filledOn: today }, n + 1),
+        : it.kind === 'zza'
+          ? buildZza({ payer, person: it.person, from: it.date, nfz: nfz!, filledOn: today }, n + 1)
+          : buildZwua({ payer, person: it.person, lastDay: it.date, filledOn: today }, n + 1),
     )
     await supabase.from('zus_registrations').upsert(
       chosen.map(it => ({ company_id: companyId, person_key: personKey(it.key), kind: it.kind, event_date: it.date, generated_at: new Date().toISOString(), generated_by: u.user.id })),
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
   if (list.some(it => it.kind === 'zua' && !it.person.address?.postalCode))
     warnings.push('Adresy z Kadr nie mają kodu pocztowego albo gminy w osobnym polu – plik wpisuje miejscowość jako gminę; uzupełnij kod pocztowy w ePłatniku.')
   if (list.some(it => it.kind === 'zua'))
-    warnings.push('Dobrowolne chorobowe zleceniobiorcy trafia do zgłoszenia, gdy jest zaznaczone w Kadrach. Osobę z prawem do emerytury lub renty albo z niepełnosprawnością popraw w ePłatniku (kod tytułu). Zleceniobiorcę, który ma już inny tytuł (etat, własna firma), zgłasza się inaczej (np. ZZA) – takich osób nie zaznaczaj.')
+    warnings.push('Dobrowolne chorobowe zleceniobiorcy, prawo do emerytury lub renty i niepełnosprawność (kod tytułu) biorą się z „Dane do ZUS” w Kadrach. Zleceniobiorca z zaznaczonym innym tytułem do ubezpieczeń dostaje zgłoszenie ZZA (tylko zdrowotne).')
 
   return NextResponse.json(
     {

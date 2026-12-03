@@ -1778,6 +1778,12 @@ export interface Employee {
   created_by?: string
   created_at: string
   updated_at: string
+  zus_pension_right?: string | null
+  zus_disability?: string | null
+  fp_relief?: string | null
+  fp_relief_until?: string | null
+  id_doc_type?: string | null
+  id_doc_number?: string | null
 }
 
 // Employment Contract

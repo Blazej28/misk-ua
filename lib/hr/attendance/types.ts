@@ -37,6 +37,14 @@ export interface Worker {
   stay_valid_until?: string | null
   work_basis?: string | null
   work_valid_until?: string | null
+  /** Dane do ZUS (migracja 145) */
+  zus_pension_right?: string | null
+  zus_disability?: string | null
+  fp_relief?: string | null
+  fp_relief_until?: string | null
+  other_title?: boolean | null
+  id_doc_type?: string | null
+  id_doc_number?: string | null
   /** Osoba „usunięta”, która miała dokumenty: zostaje w archiwum (dokumentacja 10 lat). */
   archived_at?: string | null
 }

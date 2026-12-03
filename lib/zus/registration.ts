@@ -85,6 +85,11 @@ export interface RegistrationPerson {
   address?: Address | null
   /** zleceniobiorca chce dobrowolne chorobowe (blok VIII, pole 05 i data w 06) */
   voluntarySickness?: boolean
+  /** gdy brak PESEL: 1 dowód osobisty, 2 paszport (pesel zawiera wtedy serię i numer) */
+  idType?: 'P' | '1' | '2'
+  /** cyfry 5 i 6 kodu tytułu: prawo do emerytury/renty, stopień niepełnosprawności */
+  pensionDigit?: string
+  disabilityDigit?: string
 }
 
 export interface Payer {
@@ -110,9 +115,12 @@ function payerBlock(p: Payer): string {
 }
 
 const personBlock = (x: RegistrationPerson) =>
-  el('p1', digits(x.pesel)) + el('p5', cut(x.lastName, 31)) + el('p6', cut(x.firstName, 22)) + el('p7', x.birthDate || null)
+  (x.idType && x.idType !== 'P' ? el('p3', x.idType) + el('p4', cut(x.pesel, 9)) : el('p1', digits(x.pesel))) +
+  el('p5', cut(x.lastName, 31)) +
+  el('p6', cut(x.firstName, 22)) +
+  el('p7', x.birthDate || null)
 
-const titleBlock = (code: string) => block('p1', el('p1', code) + el('p2', '0') + el('p3', '0'))
+const titleBlock = (code: string, x?: RegistrationPerson) => block('p1', el('p1', code) + el('p2', x?.pensionDigit ?? '0') + el('p3', x?.disabilityDigit ?? '0'))
 
 function addressBlock(a: Address | null | undefined): string {
   if (!a) return ''
@@ -142,13 +150,34 @@ export function buildZua(p: { payer: Payer; person: RegistrationPerson; from: st
     block('II', payerBlock(p.payer)) +
     block('III', personBlock(x)) +
     block('IV', el('p3', pl ? null : cut(x.citizenship, 22)) + el('p4', sexFromPesel(x.pesel))) +
-    block('V', titleBlock(x.titleCode)) +
+    block('V', titleBlock(x.titleCode, x)) +
     block('VI', el('p1', p.from) + el('p2', '1') + el('p3', '1') + (employee ? el('p4', '1') : '') + el('p5', '1')) +
     block('VII', el('p1', p.from) + el('p2', p.nfz)) +
     (!employee && x.voluntarySickness ? block('VIII', el('p5', '1') + el('p6', p.from)) : '') +
     block('XI', addressBlock(x.address)) +
     block('XIV', el('p1', p.filledOn)) +
     '</ZUSZUA>'
+  )
+}
+
+/**
+ * ZUS ZZA: zgłoszenie tylko do ubezpieczenia zdrowotnego – np. zleceniobiorca, który ma inny tytuł do ubezpieczeń
+ * społecznych (etat co najmniej za minimalne wynagrodzenie, własna firma).
+ */
+export function buildZza(p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string }, idDokumentu = 1): string {
+  const x = p.person
+  const pl = !x.citizenship || /^(pl|polskie|polska)$/i.test(x.citizenship)
+  return (
+    `<ZUSZZA id_dokumentu="${idDokumentu}">` +
+    block('I', el('p1', '1')) +
+    block('II', payerBlock(p.payer)) +
+    block('III', personBlock(x)) +
+    block('IV', el('p3', pl ? null : cut(x.citizenship, 22)) + el('p4', sexFromPesel(x.idType && x.idType !== 'P' ? '' : x.pesel))) +
+    block('V', titleBlock(x.titleCode, x)) +
+    block('VI', el('p1', p.from) + el('p2', p.nfz)) +
+    block('VIII', addressBlock(x.address)) +
+    block('XI', el('p1', p.filledOn)) +
+    '</ZUSZZA>'
   )
 }
 
@@ -160,7 +189,7 @@ export function buildZwua(p: { payer: Payer; person: RegistrationPerson; lastDay
     block('I', el('p1', '1')) +
     block('II', payerBlock(p.payer)) +
     block('III', personBlock(x)) +
-    block('IV', titleBlock(x.titleCode) + el('p2', dayAfter(p.lastDay)) + el('p3', '100')) +
+    block('IV', titleBlock(x.titleCode, x) + el('p2', dayAfter(p.lastDay)) + el('p3', '100')) +
     block('VI', el('p1', p.filledOn)) +
     '</ZUSZWUA>'
   )
@@ -183,7 +212,10 @@ export function validateRegistration(p: { payer: Payer; person: RegistrationPers
   const err: string[] = []
   const who = `${p.person.firstName} ${p.person.lastName}`.trim()
   if (!/^\d{10}$/.test(digits(p.payer.nip))) err.push('Firma nie ma poprawnego NIP')
-  if (!/^\d{11}$/.test(digits(p.person.pesel))) err.push(`${who}: brak PESEL (cudzoziemca bez PESEL zgłoś w ePłatniku z numerem paszportu)`)
+  const doc = p.person.idType && p.person.idType !== 'P'
+  if (doc ? !/^[A-Z0-9]{3,9}$/.test(p.person.pesel) : !/^\d{11}$/.test(digits(p.person.pesel)))
+    err.push(doc ? `${who}: seria i numer dokumentu – od 3 do 9 liter i cyfr` : `${who}: brak PESEL (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS” w Kadrach)`)
+  if (doc && !p.person.birthDate) err.push(`${who}: przy dokumencie zamiast PESEL potrzebna data urodzenia`)
   if (!p.person.lastName.trim() || !p.person.firstName.trim()) err.push(`${who || 'Osoba'}: brak imienia lub nazwiska`)
   return err
 }

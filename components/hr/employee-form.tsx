@@ -17,6 +17,7 @@ import {
 import type { Employee } from '@/lib/types'
 import { PeselHint } from '@/components/hr/pesel-hint'
 import { birthDateAfterPeselChange } from '@/lib/hr/pesel'
+import { ZusPersonFields } from '@/components/hr/zus-person-fields'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -34,6 +35,12 @@ export type EmployeeFormValues = {
   status: Employee['status']
   contract_type: Employee['contract_type']
   notes: string
+  zus_pension_right: string
+  zus_disability: string
+  fp_relief: string
+  fp_relief_until: string
+  id_doc_type: string
+  id_doc_number: string
 }
 
 export function emptyEmployeeForm(): EmployeeFormValues {
@@ -53,6 +60,12 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     status: 'active',
     contract_type: 'employment_contract',
     notes: '',
+    zus_pension_right: '',
+    zus_disability: '',
+    fp_relief: '',
+    fp_relief_until: '',
+    id_doc_type: '',
+    id_doc_number: '',
   }
 }
 
@@ -74,6 +87,12 @@ export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
     status: e.status ?? base.status,
     contract_type: e.contract_type ?? base.contract_type,
     notes: e.notes ?? '',
+    zus_pension_right: e.zus_pension_right ?? '',
+    zus_disability: e.zus_disability ?? '',
+    fp_relief: e.fp_relief ?? '',
+    fp_relief_until: e.fp_relief_until ? e.fp_relief_until.slice(0, 10) : '',
+    id_doc_type: e.id_doc_type ?? '',
+    id_doc_number: e.id_doc_number ?? '',
   }
 }
 
@@ -211,6 +230,9 @@ export function EmployeeForm({
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="notes">Uwagi</Label>
             <Textarea id="notes" value={v.notes} onChange={(e) => set('notes', e.target.value)} rows={3} />
+          </div>
+          <div className="md:col-span-2">
+            <ZusPersonFields value={v} onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)} />
           </div>
         </CardContent>
       </Card>

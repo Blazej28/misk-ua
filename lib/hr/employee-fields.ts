@@ -15,9 +15,14 @@ export const EMPLOYEE_TEXT_FIELDS = [
   'city',
   'postal_code',
   'notes',
+  'zus_pension_right',
+  'zus_disability',
+  'fp_relief',
+  'id_doc_type',
+  'id_doc_number',
 ] as const
 
-export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date'] as const
+export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date', 'fp_relief_until'] as const
 
 export const EMPLOYEE_STATUSES = ['active', 'on_leave', 'terminated', 'suspended'] as const
 export const EMPLOYEE_CONTRACT_TYPES = ['employment_contract', 'civil_law', 'task_order', 'b2b', 'other'] as const
@@ -44,6 +49,15 @@ export function sanitizeEmployeeInput(
     if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { error: 'Nieprawidłowa data' }
     out[key] = v || null
   }
+  // pola ZUS: tylko dozwolone wartości
+  const allowed: Record<string, string[]> = {
+    zus_pension_right: ['1', '2'],
+    zus_disability: ['1', '2', '3'],
+    fp_relief: ['unemployed_50', 'after_parental', 'under_30'],
+    id_doc_type: ['1', '2'],
+  }
+  for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k]!)) out[k] = null
+  if (out.id_doc_number) out.id_doc_number = out.id_doc_number.replace(/\s/g, '').toUpperCase().slice(0, 20)
   if ('status' in src) {
     if (!EMPLOYEE_STATUSES.includes(src.status as never)) return { error: 'Nieprawidłowy status' }
     out.status = src.status as string
