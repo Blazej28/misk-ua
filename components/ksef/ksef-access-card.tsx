@@ -9,10 +9,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
+import { KsefConnectDialog } from '@/components/ksef/ksef-connect-panel'
 
 export interface KsefAccessRow {
   id: string | null
-  source: 'company_token' | 'accountant_cert' | 'platform'
+  source: 'company_token' | 'accountant_cert' | 'user_token' | 'platform'
   who: string
   read: boolean | null
   write: boolean | null
@@ -34,7 +35,8 @@ export interface KsefAccess {
   canSend: boolean
   sendVia: string | null
   sendMissing: boolean
-  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean }
+  sendOwnTokenOnly: boolean
+  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean }
 }
 
 const PERM_PL: Record<string, string> = {
@@ -49,6 +51,9 @@ const PERM_PL: Record<string, string> = {
 }
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('pl-PL') : '–')
+
+export const SEND_OWN_MISSING_TEXT =
+  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF – dodaj go w Integracje → KSeF → „Mój token KSeF”.'
 
 export const SEND_MISSING_TEXT =
   'Brak integracji z KSeF na wysyłanie faktur. Pobieranie może działać przez certyfikat księgowej, ale wysłać fakturę z tej firmy można dopiero po wklejeniu jej własnego tokenu KSeF z uprawnieniem do wystawiania faktur.'
@@ -77,7 +82,7 @@ function Mark({ v }: { v: boolean | null }) {
 const readFile = (f: File | undefined) => (f ? f.text() : Promise.resolve(''))
 
 /** Integracje → KSeF: „Kto ma jaki dostęp do KSeF”, wklejenie tokenu firmy, certyfikat księgowej. */
-export function KsefAccessCard({ companyId }: { companyId?: string }) {
+export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: string; companyName?: string; nip?: string | null }) {
   const [data, setData] = useState<KsefAccess | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -86,6 +91,8 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
   const [keyFile, setKeyFile] = useState<File>()
   const [password, setPassword] = useState('')
   const [consent, setConsent] = useState(true)
+  const [myToken, setMyToken] = useState('')
+  const [myConnectOpen, setMyConnectOpen] = useState(false)
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -123,6 +130,19 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
       return `Token zapisany: pobieranie ${d.read ? 'tak' : 'nie'}, wysyłka ${d.write ? 'tak' : 'nie'}`
     })
 
+  const saveMyToken = () =>
+    run('mytoken', () => api('POST', '/api/ksef/credentials', { companyId, action: 'user_token', token: myToken }), d => {
+      setMyToken('')
+      return `Twój token zapisany: wysyłka ${d.write ? 'tak' : 'nie (brak uprawnienia do wystawiania faktur)'}`
+    })
+
+  const setOwnOnly = (v: boolean) =>
+    run('ownonly', () => api('POST', '/api/ksef/credentials', { companyId, action: 'settings', sendOwnTokenOnly: v }), () =>
+      v ? 'Od teraz każdy wysyła faktury do KSeF własnym tokenem' : 'Wysyłka także tokenem firmy',
+    )
+
+  const sendText = data?.sendOwnTokenOnly ? SEND_OWN_MISSING_TEXT : SEND_MISSING_TEXT
+
   const saveCert = async () => {
     const [certPem, keyPem] = await Promise.all([readFile(certFile), readFile(keyFile)])
     await run('cert', () => api('POST', '/api/ksef/credentials', { companyId, action: 'accountant_cert', certPem, keyPem, password, consent }), d => {
@@ -138,8 +158,8 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
           <ShieldCheck className="h-5 w-5" /> Kto ma jaki dostęp do KSeF
         </CardTitle>
         <CardDescription>
-          Firma łączy się z KSeF swoim tokenem, a księgowa swoim certyfikatem. MiSK nie jest pośrednikiem w KSeF. Certyfikat księgowej służy klientowi
-          tylko do pobierania faktur; wysyłać z firmy można jej własnym tokenem (albo gdy wysyła sama księgowa).
+          Firma łączy się z KSeF swoim tokenem, każda osoba może mieć własny token, a księgowa swój certyfikat. MiSK nie jest pośrednikiem w KSeF.
+          Przy każdej wysyłce i pobraniu program loguje się do KSeF na nowo i sprawdza aktualne uprawnienia.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -156,7 +176,7 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
               </div>
               <div className={`rounded-lg border p-3 text-sm ${data.canSend ? 'border-green-300 bg-green-50 dark:bg-green-950/20' : 'border-red-300 bg-red-50 text-red-800 dark:bg-red-950/20 dark:text-red-300'}`}>
                 <p className="font-medium">Wysyłanie faktur: {data.canSend ? 'działa' : 'brak integracji'}</p>
-                <p>{data.canSend ? data.sendVia : SEND_MISSING_TEXT}</p>
+                <p>{data.canSend ? `${data.sendVia}${data.sendOwnTokenOnly ? ' (Twój własny dostęp)' : ''}` : sendText}</p>
               </div>
             </div>
 
@@ -189,7 +209,7 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
                       <td className="py-2 pr-3"><Mark v={r.read} /></td>
                       <td className="py-2 pr-3"><Mark v={r.write} /></td>
                       <td className="py-2 pr-3 text-xs">{r.permissions.length ? r.permissions.map(p => PERM_PL[p] ?? p).join(', ') : '–'}</td>
-                      <td className="py-2 pr-3">{r.source === 'company_token' ? 'bezterminowo (do unieważnienia)' : fmt(r.validUntil)}</td>
+                      <td className="py-2 pr-3">{r.validUntil ? fmt(r.validUntil) : r.source === 'company_token' || r.source === 'user_token' ? 'nieznana' : '–'}</td>
                       <td className="py-2 pr-3">{fmt(r.checkedAt)}</td>
                       <td className="py-2 text-right">
                         {r.canRemove && r.id && (
@@ -212,6 +232,52 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
             <Button size="sm" variant="outline" disabled={!!busy} onClick={() => run('check', () => api('POST', '/api/ksef/credentials', { companyId, action: 'check' }), () => 'Dostępy sprawdzone w KSeF')}>
               {busy === 'check' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Sprawdź dostępy w KSeF
             </Button>
+
+            {data.me.canManageToken && (
+              <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                <Checkbox checked={data.sendOwnTokenOnly} disabled={!!busy} onCheckedChange={v => setOwnOnly(v === true)} className="mt-0.5" />
+                <span>
+                  <span className="font-medium">Wysyłka tylko własnym tokenem</span>
+                  <span className="block text-muted-foreground">
+                    Każda osoba wysyła faktury do KSeF swoim tokenem („Mój token KSeF”), a KSeF zapisuje ją jako wysyłającą. Osoba bez własnego tokena
+                    z prawem wystawiania nie wyśle faktury i zobaczy czerwony komunikat. Token firmy dalej służy do pobierania faktur.
+                  </span>
+                </span>
+              </label>
+            )}
+
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4" /> Mój token KSeF</p>
+              <p className="text-sm text-muted-foreground">
+                {data.me.hasOwnToken
+                  ? data.me.ownTokenCanSend
+                    ? 'Masz własny token w tej firmie. Faktury, które wyślesz, KSeF zapisze na Ciebie. Nowy token zastąpi obecny.'
+                    : 'Masz własny token, ale bez prawa wystawiania faktur albo z błędem (szczegóły w tabeli). Poproś właściciela o uprawnienie w KSeF i dodaj token jeszcze raz.'
+                  : 'Własny token sprawia, że faktury, które wysyłasz, KSeF zapisuje na Ciebie. Właściciel musi wcześniej nadać Ci w KSeF uprawnienia (Uprawnienia → Nadaj uprawnienie → osobie, Twój PESEL: przeglądanie i wystawianie faktur).'}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button variant="outline" disabled={!!busy || !nip} onClick={() => setMyConnectOpen(true)}>
+                  <ShieldCheck className="mr-2 h-4 w-4" /> Utwórz przez Profil Zaufany
+                </Button>
+                <Input value={myToken} onChange={e => setMyToken(e.target.value)} placeholder="albo wklej swój token KSeF" autoComplete="off" />
+                <Button disabled={!!busy || myToken.trim().length < 20} onClick={saveMyToken}>
+                  {busy === 'mytoken' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz mój token
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Token wklejany generujesz w Aplikacji Podatnika KSeF po zalogowaniu się swoim Profilem Zaufanym, w kontekście NIP tej firmy: „Tokeny” → „Generuj token”.
+                MiSK sprawdza go w KSeF i zapisuje zaszyfrowany.
+              </p>
+            </div>
+            <KsefConnectDialog
+              open={myConnectOpen}
+              onOpenChange={setMyConnectOpen}
+              companyId={companyId}
+              companyName={companyName ?? ''}
+              nip={nip ?? ''}
+              forMe
+              onConnected={() => load()}
+            />
 
             {data.me.canManageToken && (
               <div className="space-y-2 rounded-lg border p-3">
@@ -272,13 +338,13 @@ export function KsefAccessCard({ companyId }: { companyId?: string }) {
 
 /** Czerwony pasek nad listą sprzedaży: firma nie ma czym wysyłać faktur do KSeF. */
 export function KsefSendMissingBanner({ companyId }: { companyId?: string }) {
-  const [missing, setMissing] = useState(false)
+  const [missing, setMissing] = useState<string | null>(null)
   useEffect(() => {
     if (!companyId) return
     let alive = true
     fetch(`/api/ksef/credentials?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => alive && setMissing(!!d?.success && !!d.sendMissing))
+      .then(d => alive && setMissing(d?.success && d.sendMissing ? (d.sendOwnTokenOnly ? SEND_OWN_MISSING_TEXT : SEND_MISSING_TEXT) : null))
       .catch(() => undefined)
     return () => {
       alive = false
@@ -287,7 +353,7 @@ export function KsefSendMissingBanner({ companyId }: { companyId?: string }) {
   if (!missing) return null
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between dark:bg-red-950/20 dark:text-red-300">
-      <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {SEND_MISSING_TEXT}</p>
+      <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {missing}</p>
       <Button asChild size="sm" variant="outline" className="shrink-0">
         <Link href="/integrations/ksef">Zintegruj z KSeF</Link>
       </Button>

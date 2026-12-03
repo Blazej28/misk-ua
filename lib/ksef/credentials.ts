@@ -6,7 +6,10 @@
  * - certyfikat księgowej ('accountant_cert'): księgowa wgrywa swój certyfikat KSeF (osobowy albo biura na NIP)
  *   ze zgodą. Służy do POBIERANIA faktur firm, w których ma rolę Księgowa (klient nie musi nic nadawać, jeśli
  *   w KSeF dał już uprawnienie jej lub jej biuru). Wysyłka tym certyfikatem tylko wtedy, gdy kliknie ona sama.
- * - na końcu (okres przejściowy) certyfikat platformy z env (lib/ksef/ksef-client.ts → ksefCredentials).
+ * - token osoby ('user_token'): token KSeF wygenerowany przez konkretną osobę w kontekście NIP firmy (w KSeF
+ *   autorem jest ta osoba). Służy do WYSYŁKI, gdy wysyła ta osoba. Przy companies.ksef_send_own_token_only
+ *   wysyłka tylko tym tokenem (albo certyfikatem księgowej, gdy wysyła ona sama).
+ * - certyfikat platformy z env jest wyłączony od 3.12.2026 (lib/ksef/ksef-client.ts → platformCertEnabled).
  *
  * Sekrety są tylko zaszyfrowane (AES-256-GCM). Klucz: KSEF_CREDENTIALS_KEY (zalecany), inaczej
  * KSEF_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY.
@@ -14,13 +17,15 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
+export type CredentialKind = 'company_token' | 'accountant_cert' | 'user_token'
+
 export type StoredSecret =
   | { type: 'token'; token: string; /** numer tokena w KSeF (gdy wygenerował go „Połącz z KSeF”) – do unieważnienia */ ref?: string }
   | { type: 'certificate'; certPem: string; keyPem: string; password: string }
 
 export interface StoredCredential {
   id: string
-  kind: 'company_token' | 'accountant_cert'
+  kind: CredentialKind
   userId: string | null
   userName: string | null
   secret: StoredSecret
@@ -57,7 +62,7 @@ type Supa = any
 
 interface Row {
   id: string
-  kind: 'company_token' | 'accountant_cert'
+  kind: CredentialKind
   user_id: string | null
   user_name: string | null
   encrypted: string
@@ -107,23 +112,53 @@ export async function downloadCredentials(companyId: string, supabase: Supa = cr
   return out
 }
 
-/**
- * Poświadczenia do WYSYŁKI faktur firmy: token firmy z prawem wystawiania, a certyfikat księgowej tylko wtedy,
- * gdy wysyła ona sama (actorUserId) i ma w tej firmie rolę Księgowa.
- */
-export async function sendCredentials(companyId: string, actorUserId?: string | null, supabase: Supa = createServiceRoleClient()): Promise<StoredCredential[]> {
-  const out: StoredCredential[] = []
-  const { data: tokens } = await supabase
+/** Wszystkie aktywne tokeny osób w firmie (do sprawdzania w KSeF) */
+export async function userTokenCredentials(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<StoredCredential[]> {
+  const { data } = await supabase
     .from('ksef_credentials')
     .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'company_token')
+    .eq('kind', 'user_token')
     .eq('company_id', companyId)
-    .eq('can_write', true)
     .is('revoked_at', null)
-    .order('created_at', { ascending: false })
-  for (const r of (tokens ?? []) as Row[]) {
-    const c = toCred(r)
-    if (c) out.push(c)
+  return ((data ?? []) as Row[]).map(toCred).filter((c): c is StoredCredential => !!c)
+}
+
+/** Czy firma wymaga wysyłki do KSeF tylko własnym tokenem osoby */
+export async function sendOwnTokenOnly(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<boolean> {
+  const { data } = await supabase.from('companies').select('ksef_send_own_token_only').eq('id', companyId).maybeSingle()
+  return !!data?.ksef_send_own_token_only
+}
+
+/**
+ * Poświadczenia do WYSYŁKI faktur firmy, w kolejności:
+ *  1. własny token osoby, która wysyła (user_token z prawem wystawiania),
+ *  2. certyfikat księgowej – tylko gdy wysyła ona sama i ma w tej firmie rolę Księgowa,
+ *  3. token firmy z prawem wystawiania – pomijany, gdy firma ma włączone „Wysyłka tylko własnym tokenem”.
+ */
+export async function sendCredentials(
+  companyId: string,
+  actorUserId?: string | null,
+  supabase: Supa = createServiceRoleClient(),
+  ownOnly?: boolean,
+): Promise<StoredCredential[]> {
+  const out: StoredCredential[] = []
+  const push = (rows: Row[] | null | undefined) => {
+    for (const r of rows ?? []) {
+      const c = toCred(r)
+      if (c) out.push(c)
+    }
+  }
+  if (actorUserId) {
+    const { data: mine } = await supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'user_token')
+      .eq('company_id', companyId)
+      .eq('user_id', String(actorUserId))
+      .eq('can_write', true)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false })
+    push(mine as Row[])
   }
   if (actorUserId && (await accountantIds(supabase, companyId)).includes(String(actorUserId))) {
     const { data: certs } = await supabase
@@ -133,11 +168,18 @@ export async function sendCredentials(companyId: string, actorUserId?: string | 
       .eq('user_id', String(actorUserId))
       .is('revoked_at', null)
       .order('created_at', { ascending: false })
-    for (const r of (certs ?? []) as Row[]) {
-      const c = toCred(r)
-      if (c) out.push(c)
-    }
+    push(certs as Row[])
   }
+  if (ownOnly ?? (await sendOwnTokenOnly(companyId, supabase))) return out
+  const { data: tokens } = await supabase
+    .from('ksef_credentials')
+    .select('id, kind, user_id, user_name, encrypted')
+    .eq('kind', 'company_token')
+    .eq('company_id', companyId)
+    .eq('can_write', true)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false })
+  push(tokens as Row[])
   return out
 }
 

@@ -70,7 +70,7 @@ export default function KsefIntegrationPage() {
       <KsefStatusCard companyId={activeCompany?.id} />
 
       {/* Kto ma jaki dostęp: token firmy, certyfikat księgowej, dotychczasowe połączenie */}
-      <KsefAccessCard companyId={activeCompany?.id} />
+      <KsefAccessCard companyId={activeCompany?.id} companyName={activeCompany?.name} nip={activeCompany?.nip} />
 
       {/* Które faktury pobierać i od kiedy (kreator, krok 3) */}
       <Card>

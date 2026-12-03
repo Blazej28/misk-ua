@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { X509Certificate } from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
-import { accountantIds, downloadCredentials, markCredentialUsed, sealSecret, type StoredSecret } from '@/lib/ksef/credentials'
+import { accountantIds, downloadCredentials, markCredentialUsed, sealSecret, userTokenCredentials, type StoredSecret } from '@/lib/ksef/credentials'
+import { usedTokenValidTo } from '@/lib/ksef/client-connect'
 import { createKsefClient, fromStored, type KsefCredential } from '@/lib/ksef/ksef-client'
 import { accessSummary } from '@/lib/ksef/access-summary'
 import { isDemoCompany } from '@/lib/demo/guard'
@@ -17,6 +18,8 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' }
  * GET    ?companyId=…                          → „Kto ma jaki dostęp” (tabela + podsumowanie)
  * POST   { companyId, action: 'company_token', token }                       → token firmy (sprawdzony w KSeF)
  * POST   { companyId, action: 'accountant_cert', certPem, keyPem, password, consent } → certyfikat księgowej
+ * POST   { companyId, action: 'user_token', token }                          → „Mój token KSeF” (każda osoba w firmie)
+ * POST   { companyId, action: 'settings', sendOwnTokenOnly }                 → „Wysyłka tylko własnym tokenem” (właściciel / admin)
  * POST   { companyId, action: 'check' }        → sprawdź w KSeF wszystkie zapisane dostępy tej firmy
  * DELETE ?companyId=…&id=…                     → usuń token firmy albo własny certyfikat
  */
@@ -64,7 +67,7 @@ export async function POST(request: NextRequest) {
   const user = g.access.user
 
   if (body.action === 'check') {
-    const creds = (await downloadCredentials(companyId!, supabase)).map(fromStored)
+    const creds = [...(await downloadCredentials(companyId!, supabase)), ...(await userTokenCredentials(companyId!, supabase))].map(fromStored)
     // certyfikat księgowej bez zgody też sprawdzamy, gdy to jej własny
     for (const c of creds) {
       try {
@@ -78,7 +81,14 @@ export async function POST(request: NextRequest) {
   }
 
   let secret: StoredSecret
-  let kind: 'company_token' | 'accountant_cert'
+  if (body.action === 'settings') {
+    if (!canManageToken(g.access)) return jsonError(403, 'To ustawienie zmienia właściciel albo administrator firmy')
+    await supabase.from('companies').update({ ksef_send_own_token_only: body.sendOwnTokenOnly === true }).eq('id', companyId!)
+    const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
+    return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
+  }
+
+  let kind: 'company_token' | 'accountant_cert' | 'user_token'
   let validUntil: string | null = null
   if (body.action === 'company_token') {
     if (!canManageToken(g.access)) return jsonError(403, 'Token firmy może dodać właściciel, administrator albo osoba z uprawnieniem KSeF')
@@ -86,6 +96,11 @@ export async function POST(request: NextRequest) {
     if (token.length < 20 || token.length > 1000 || /\s/.test(token)) return jsonError(400, 'Wklej cały token KSeF (bez spacji)')
     secret = { type: 'token', token }
     kind = 'company_token'
+  } else if (body.action === 'user_token') {
+    const token = String(body.token ?? '').trim()
+    if (token.length < 20 || token.length > 1000 || /\s/.test(token)) return jsonError(400, 'Wklej cały token KSeF (bez spacji)')
+    secret = { type: 'token', token }
+    kind = 'user_token'
   } else if (body.action === 'accountant_cert') {
     if (!(await accountantIds(supabase, companyId!)).includes(String(user.id))) {
       return jsonError(403, 'Certyfikat księgowej wgrywa osoba z rolą Księgowa w tej firmie')
@@ -121,20 +136,24 @@ export async function POST(request: NextRequest) {
     return jsonError(422, kind === 'company_token' ? `KSeF nie przyjął tokena: ${pass}` : `KSeF nie przyjął certyfikatu: ${pass}`)
   }
 
+  // Ważność wklejonego tokena (KSeF podaje ją dla tokena użytego do logowania)
+  if (secret.type === 'token') validUntil = await usedTokenValidTo(r.accessToken)
+
   const now = new Date().toISOString()
   // Nowy token firmy zastępuje poprzedni; nowy certyfikat księgowej zastępuje jej poprzedni
   const prev = supabase.from('ksef_credentials').update({ revoked_at: now }).eq('kind', kind).is('revoked_at', null)
   if (kind === 'company_token') await prev.eq('company_id', companyId!)
+  else if (kind === 'user_token') await prev.eq('company_id', companyId!).eq('user_id', String(user.id))
   else await prev.eq('user_id', String(user.id))
 
   const { data: row, error } = await supabase
     .from('ksef_credentials')
     .insert({
       kind,
-      company_id: kind === 'company_token' ? companyId : null,
+      company_id: kind === 'accountant_cert' ? null : companyId,
       user_id: String(user.id),
       user_name: user.name ?? user.email ?? null,
-      nip: kind === 'company_token' ? nip : null,
+      nip: kind === 'accountant_cert' ? null : nip,
       encrypted: sealSecret(secret),
       can_read: r.canReceiveInvoices,
       can_write: r.canSendInvoices,
@@ -145,8 +164,8 @@ export async function POST(request: NextRequest) {
     .single()
   if (error || !row) return jsonError(500, 'Nie udało się zapisać połączenia')
   await markCredentialUsed(row.id, { companyId, read: r.canReceiveInvoices, write: r.canSendInvoices, permissions: r.permissions })
-  // Pobieranie od teraz bez starego tokenu z pamięci (mógł pochodzić z innego certyfikatu)
-  await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId!)
+  // Pobieranie od teraz bez starego tokenu z pamięci (mógł pochodzić z innego certyfikatu); token osoby pobierania nie zmienia
+  if (kind !== 'user_token') await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId!)
 
   const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
   return NextResponse.json({ success: true, read: r.canReceiveInvoices, write: r.canSendInvoices, ...summary }, { headers: NO_STORE })
@@ -163,10 +182,11 @@ export async function DELETE(request: NextRequest) {
   if (!row) return jsonError(404, 'Nie znaleziono połączenia')
   const allowed =
     (row.kind === 'company_token' && row.company_id === companyId && canManageToken(g.access)) ||
-    (row.kind === 'accountant_cert' && String(row.user_id) === String(g.access.user.id))
+    (row.kind === 'accountant_cert' && String(row.user_id) === String(g.access.user.id)) ||
+    (row.kind === 'user_token' && row.company_id === companyId && (String(row.user_id) === String(g.access.user.id) || canManageToken(g.access)))
   if (!allowed) return jsonError(403, 'Nie możesz usunąć tego połączenia')
   await supabase.from('ksef_credentials').update({ revoked_at: new Date().toISOString() }).eq('id', id)
-  await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId!)
+  if (row.kind !== 'user_token') await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId!)
   const summary = await accessSummary(supabase, companyId!, { id: g.access.user.id, canManageToken: canManageToken(g.access) })
   return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
 }

@@ -294,7 +294,7 @@ export async function decide(
     if (s?.status === 'issued' && s.kind !== 'PRO' && integ && !['accepted', 'processing', 'sending'].includes(String(s.ksef_status))) {
       const { sendInvoicesToKsef } = await import('@/lib/ksef/send-invoices')
       try {
-        const [res] = await sendInvoicesToKsef(inv.company_id, [inv.id])
+        const [res] = await sendInvoicesToKsef(inv.company_id, [inv.id], { actorUserId: user.id })
         if (res?.status === 'accepted') return { ok: true, status: 'approved', message: `Zaakceptowano i wysłano. KSeF przyjął fakturę: ${res.ksef_number}` }
         if (res?.status === 'processing') return { ok: true, status: 'approved', message: 'Zaakceptowano i wysłano do KSeF – czeka na przyjęcie.' }
         return { ok: true, status: 'approved', message: `Zaakceptowano, ale KSeF: ${res?.message ?? 'nie udało się wysłać'}` }

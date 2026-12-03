@@ -123,7 +123,7 @@ export interface KsefCredential {
    * 'entity' = certyfikat podmiotu platformy (NIP, np. V-Task), 'personal' = certyfikat osobisty platformy (PESEL),
    * 'company_token' = token KSeF firmy, 'accountant_cert' = certyfikat księgowej (lib/ksef/credentials.ts)
    */
-  kind: 'entity' | 'personal' | 'company_token' | 'accountant_cert'
+  kind: 'entity' | 'personal' | 'company_token' | 'accountant_cert' | 'user_token'
   certPem: string
   keyPem: string
   password: string

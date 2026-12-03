@@ -11,7 +11,7 @@ type Supa = any
 
 export interface AccessRow {
   id: string | null
-  source: 'company_token' | 'accountant_cert' | 'platform'
+  source: 'company_token' | 'accountant_cert' | 'user_token' | 'platform'
   who: string
   read: boolean | null
   write: boolean | null
@@ -35,7 +35,9 @@ export interface AccessSummary {
   sendVia: string | null
   /** pobieranie działa, wysyłka nie – czerwony komunikat */
   sendMissing: boolean
-  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean }
+  /** firma wymaga wysyłki tylko własnym tokenem osoby */
+  sendOwnTokenOnly: boolean
+  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean }
 }
 
 const PERM_PL: Record<string, string> = {
@@ -98,6 +100,47 @@ export async function accessSummary(
     })
   }
 
+  // Własne tokeny osób (każda osoba wysyła swoim tokenem; w KSeF autorem jest ta osoba)
+  let hasOwnToken = false
+  let ownTokenCanSend = false
+  let myTokenId: string | null = null
+  const { data: userTokens } = await supabase
+    .from('ksef_credentials')
+    .select('id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until')
+    .eq('kind', 'user_token')
+    .eq('company_id', companyId)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false })
+  for (const t of userTokens ?? []) {
+    const c = (t.company_checks ?? {})[companyId] as CredentialCheck | undefined
+    const mine = String(t.user_id) === String(me.id)
+    const expired = !!t.valid_until && Date.parse(t.valid_until) < Date.now()
+    const error = expired ? 'Token wygasł – utwórz nowy („Mój token KSeF”)' : c?.error ?? t.last_error ?? null
+    if (mine) {
+      hasOwnToken = true
+      if (t.can_write && !error && !ownTokenCanSend) {
+        ownTokenCanSend = true
+        myTokenId = t.id
+      }
+    }
+    rows.push({
+      id: t.id,
+      source: 'user_token',
+      who: `${t.user_name ?? 'Osoba'} – własny token KSeF`,
+      read: !!t.can_read,
+      write: !!t.can_write,
+      checked: true,
+      permissions: c?.permissions ?? t.permissions ?? [],
+      checkedAt: c?.at ?? t.last_used_at ?? t.created_at,
+      validUntil: t.valid_until ?? null,
+      addedBy: t.user_name ?? null,
+      addedAt: t.created_at,
+      error,
+      note: 'Token tej osoby na NIP firmy. Gdy ona wysyła fakturę, w KSeF jest zapisana jako wysyłająca.',
+      canRemove: mine || me.canManageToken,
+    })
+  }
+
   let hasCert = false
   if (accIds.length) {
     const { data: certs } = await supabase
@@ -155,11 +198,21 @@ export async function accessSummary(
     })
   }
 
-  const down = rows.find(r => r.read && !r.error && (r.source !== 'accountant_cert' || r.note.startsWith('Pobiera')))
-  const sendRow =
-    rows.find(r => r.source === 'company_token' && r.write && !r.error) ??
-    rows.find(r => r.source === 'accountant_cert' && r.canRemove && r.write && !r.error) ??
-    rows.find(r => r.source === 'platform' && r.write)
+  const { data: company } = await supabase.from('companies').select('ksef_send_own_token_only').eq('id', companyId).maybeSingle()
+  const ownOnly = !!company?.ksef_send_own_token_only
+
+  const down = rows.find(
+    r => r.read && !r.error && r.source !== 'user_token' && (r.source !== 'accountant_cert' || r.note.startsWith('Pobiera')),
+  )
+  // Wysyłka z perspektywy osoby, która ogląda kartę
+  const myToken = myTokenId ? rows.find(r => r.id === myTokenId) : undefined
+  const myCert = rows.find(r => r.source === 'accountant_cert' && r.canRemove && r.write && !r.error)
+  const sendRow = ownOnly
+    ? (myToken ?? myCert)
+    : (myToken ??
+      rows.find(r => r.source === 'company_token' && r.write && !r.error) ??
+      myCert ??
+      rows.find(r => r.source === 'platform' && r.write))
   return {
     rows,
     canDownload: !!down,
@@ -167,6 +220,7 @@ export async function accessSummary(
     canSend: !!sendRow,
     sendVia: sendRow?.who ?? null,
     sendMissing: !sendRow,
-    me: { isAccountant, hasCert, canManageToken: me.canManageToken },
+    sendOwnTokenOnly: ownOnly,
+    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend },
   }
 }

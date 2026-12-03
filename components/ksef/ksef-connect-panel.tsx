@@ -28,6 +28,8 @@ export interface KsefConnectPanelProps {
   companyName: string
   nip: string
   onConnected?: (r: { connected: boolean; canReceiveInvoices?: boolean; canSendInvoices?: boolean }) => void
+  /** „Mój token KSeF”: token tej osoby (wysyłka na jej nazwisko), a nie token firmy */
+  forMe?: boolean
 }
 
 function toBase64(buf: ArrayBuffer): string {
@@ -37,7 +39,7 @@ function toBase64(buf: ArrayBuffer): string {
   return btoa(bin)
 }
 
-export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected }: KsefConnectPanelProps) {
+export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected, forMe }: KsefConnectPanelProps) {
   const [tab, setTab] = useState('signature')
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
@@ -67,7 +69,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...payload }),
+      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...(forMe ? { for: 'me' } : {}), ...payload }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error || 'Nie udało się połączyć z KSeF')
@@ -136,7 +138,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       const r = await call(await build(state!))
       setChallengeState(null)
       setExpiresAt(null)
-      setMessage('Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
+      setMessage(forMe ? 'Po zalogowaniu utworzymy Twój token KSeF w tej firmie…' : 'Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
       await poll(r.state)
     } catch (e) {
       fail(e)
@@ -164,7 +166,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     return (
       <div className="space-y-4 text-center py-4">
         {result.connected ? <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" /> : <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />}
-        <p className="font-semibold">{result.connected ? 'Połączono z KSeF' : 'Prawie gotowe'}</p>
+        <p className="font-semibold">{result.connected ? (forMe ? 'Masz własny token KSeF' : 'Połączono z KSeF') : 'Prawie gotowe'}</p>
         <p className="text-sm text-muted-foreground">{result.message}</p>
       </div>
     )
@@ -179,6 +181,15 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         </div>
         <Badge variant="outline" className="border-green-600 text-green-700">Środowisko produkcyjne</Badge>
       </div>
+      {forMe && (
+        <Alert>
+          <ShieldCheck className="h-4 w-4" />
+          <AlertDescription>
+            Tworzysz własny token KSeF w tej firmie. Zaloguj się swoim Profilem Zaufanym (PESEL) albo swoim tokenem. Właściciel musi wcześniej
+            nadać Ci w KSeF uprawnienie „Wystawianie faktur” (do wysyłki) i „Przeglądanie faktur”. Faktury, które wyślesz, KSeF zapisze na Ciebie.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Tabs value={tab} onValueChange={v => { if (!busy) { setTab(v); setPhase('idle'); setMessage('') } }}>
         <TabsList className="grid w-full grid-cols-3 h-auto">
@@ -283,6 +294,8 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         </Alert>
       )}
 
+      {!forMe && (
+        <>
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">Jednoosobowa działalność (JDG)</summary>
         <div className="mt-2 space-y-1 text-muted-foreground">
@@ -298,6 +311,8 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
           <li>Po zalogowaniu aplikacja sama utworzy token KSeF spółki.</li>
         </ol>
       </details>
+        </>
+      )}
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">Wolisz wygenerować token sam?</summary>
         <p className="mt-2 text-muted-foreground">
@@ -305,11 +320,18 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
           token”, uprawnienia: przeglądanie i wystawianie faktur. Potem wklej go w zakładce „Token KSeF”.
         </p>
       </details>
+      {forMe ? (
+        <p className="text-xs text-muted-foreground">
+          Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko Twój token KSeF, zaszyfrowany, i używamy go tylko wtedy,
+          gdy Ty wysyłasz fakturę z tej firmy. Token możesz usunąć w Integracje → KSeF albo unieważnić w portalu KSeF („Tokeny”).
+        </p>
+      ) : (
       <p className="text-xs text-muted-foreground">
         Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko token KSeF firmy, zaszyfrowany, i używamy go wyłącznie
         do pobierania i wysyłania faktur tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień. Token możesz w każdej chwili unieważnić
         w portalu KSeF („Tokeny”) albo usunąć w Integracje → KSeF. Stare uprawnienia nadane kiedyś przez MiSK usuwamy przy połączeniu.
       </p>
+      )}
     </div>
   )
 }
@@ -323,8 +345,10 @@ export function KsefConnectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Połącz z KSeF</DialogTitle>
-          <DialogDescription>Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.</DialogDescription>
+          <DialogTitle>{panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}</DialogTitle>
+          <DialogDescription>
+            {panel.forMe ? 'Zaloguj się do KSeF, a aplikacja utworzy Twój własny token w tej firmie.' : 'Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.'}
+          </DialogDescription>
         </DialogHeader>
         {open && <KsefConnectPanel {...panel} />}
       </DialogContent>

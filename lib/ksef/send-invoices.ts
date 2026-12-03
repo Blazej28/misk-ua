@@ -126,29 +126,40 @@ async function companyToken(supabase: Supa, companyId: string): Promise<{ token:
 export const NO_SEND_INTEGRATION_MESSAGE =
   'Brak integracji z KSeF na wysyłanie faktur. Wklej token KSeF firmy z uprawnieniem do wystawiania faktur (Integracje → KSeF → „Wklej token KSeF”) albo poproś księgową, żeby wysłała fakturę.'
 
+/** Firma ma włączone „Wysyłka tylko własnym tokenem”, a ta osoba nie ma własnego tokena z prawem wystawiania */
+export const OWN_TOKEN_REQUIRED_MESSAGE =
+  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF. Dodaj go: Integracje → KSeF → „Mój token KSeF” (Profil Zaufany albo wklejony token z uprawnieniem do wystawiania faktur).'
+
 /**
- * Logowanie do WYSYŁKI: token firmy z prawem wystawiania, certyfikat księgowej tylko gdy wysyła ona sama,
- * a na końcu (okres przejściowy) certyfikat platformy. Zawsze świeże logowanie – nie używamy tokenu
- * z pobierania, bo mógł pochodzić z certyfikatu księgowej (w KSeF wysyłka zapisałaby się na nią).
+ * Logowanie do WYSYŁKI (lib/ksef/credentials.ts → sendCredentials): własny token osoby, certyfikat księgowej
+ * (gdy wysyła ona sama), token firmy (o ile firma nie wymaga własnych tokenów). Zawsze świeże logowanie –
+ * KSeF przy każdej wysyłce podaje aktualne uprawnienia; poświadczenie bez prawa wystawiania jest pomijane.
  */
 async function sendToken(companyId: string, actorUserId?: string | null): Promise<{ token: string; nip: string }> {
   const supabase = createServiceRoleClient()
-  const { data: company } = await supabase.from('companies').select('id, nip').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('id, nip, ksef_send_own_token_only').eq('id', companyId).maybeSingle()
   const nip = String(company?.nip ?? '').replace(/\D/g, '')
   if (nip.length !== 10) throw new Error('Firma nie ma poprawnego NIP-u')
-  const own = (await sendCredentials(companyId, actorUserId, supabase)).map(fromStored)
-  const creds = [...own, ...ksefCredentials()]
-  if (!creds.length) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
+  const ownOnly = !!company?.ksef_send_own_token_only
+  const missing = ownOnly ? OWN_TOKEN_REQUIRED_MESSAGE : NO_SEND_INTEGRATION_MESSAGE
+  const own = (await sendCredentials(companyId, actorUserId, supabase, ownOnly)).map(fromStored)
+  const creds = ownOnly ? own : [...own, ...ksefCredentials()]
+  if (!creds.length) throw new Error(missing)
   const client = createKsefClient({ companyId, nip, environment: 'production', authMethod: 'certificate', canReceiveInvoices: true, canSendInvoices: true })
-  try {
-    const r = await client.authenticateWith(nip, creds)
-    if (!r.canSendInvoices) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
-    return { token: r.accessToken, nip }
-  } catch (e) {
-    const err = e as { noPermissions?: boolean; statusCode?: number }
-    if (err?.noPermissions || err?.statusCode === 415) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
-    throw e
+  let lastError: unknown = null
+  for (const c of creds) {
+    try {
+      const r = await client.authenticateWith(nip, [c])
+      if (r.canSendInvoices) return { token: r.accessToken, nip }
+    } catch (e) {
+      lastError = e
+      const err = e as { noPermissions?: boolean; statusCode?: number; certInvalid?: boolean }
+      if (!(err?.noPermissions || err?.statusCode === 415 || err?.certInvalid || c.storedId)) throw e
+    }
   }
+  const err = lastError as { noPermissions?: boolean; statusCode?: number } | null
+  if (!lastError || err?.noPermissions || err?.statusCode === 415) throw new Error(missing)
+  throw lastError
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -259,7 +270,13 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   let sessionRef: string
   let enc: ReturnType<typeof encryptionData>
   try {
-    const auth = await sendToken(companyId, opts.actorUserId)
+    // Wysyłka automatyczna (faktury cykliczne): w imieniu osoby, która utworzyła fakturę
+    let actor = opts.actorUserId ?? null
+    if (!actor) {
+      const { data: inv } = await supabase.from('sales_invoices').select('created_by').in('id', todo.map(t => t.id)).limit(1).maybeSingle()
+      actor = inv?.created_by ? String(inv.created_by) : null
+    }
+    const auth = await sendToken(companyId, actor)
     token = auth.token
     const mf = await getMfKey()
     enc = encryptionData(mf.certificate)

@@ -676,7 +676,7 @@ export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: bool
   const { data: integration } = await supabase.from('ksef_integrations').select('id').eq('company_id', d.inv.company_id).maybeSingle()
   if (!integration) return { ok: true, number: r.number, message: `${message}\nFirma nie ma połączenia z KSeF – wyślij fakturę z aplikacji po jego ustawieniu.` }
   try {
-    const [res] = await sendInvoicesToKsef(d.inv.company_id, [invoiceId])
+    const [res] = await sendInvoicesToKsef(d.inv.company_id, [invoiceId], { actorUserId: opts.userId ?? null })
     if (res?.status === 'accepted') message += `\n📨 KSeF przyjął fakturę: ${res.ksef_number}.`
     else if (res?.status === 'processing') message += '\n📨 Wysłana do KSeF, czeka na przyjęcie – status sprawdzisz w aplikacji.'
     else message += `\n⚠️ KSeF: ${res?.message ?? 'nie udało się wysłać'}. Spróbuj ponownie w aplikacji.`
