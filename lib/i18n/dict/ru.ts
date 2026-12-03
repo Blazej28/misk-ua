@@ -176,6 +176,8 @@ const dict: Record<string, string> = {
   "Typ": "Тип",
   "Ukryj hasło": "Скрыть пароль",
   "Umowy": "Договоры",
+  "Umowy firmy": "Договоры фирмы",
+  "Umowy prac.": "Договоры сотр.",
   "Umowy pracowników": "Договоры сотрудников",
   "Ustawienia": "Настройки",
   "Ustawienia faktur": "Настройки счетов",

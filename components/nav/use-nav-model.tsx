@@ -144,6 +144,7 @@ export function useNavModel() {
       icon: FolderOpen,
       items: [
         { title: 'Dokumenty firmy', icon: FolderOpen, href: '/client/documents' },
+        { title: 'Umowy firmy', icon: FileSignature, href: '/client/contracts' },
         { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
         { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals' },
         { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' },
@@ -282,6 +283,8 @@ export function useNavModel() {
       icon: FolderOpen,
       items: [
         { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
+        // Wszystkie umowy firmy: najem, klienci (też z projektów), dostawcy i media, pracownicy (z Kadr), dokumenty własne
+        { title: 'Umowy', icon: FileSignature, href: '/client/contracts', area: 'documents' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'bank' },
         { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank' },
         { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },

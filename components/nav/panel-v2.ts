@@ -95,7 +95,10 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
   const more: V2Section[] = [
     {
       id: 'v2-docs', title: 'Dokumenty', short: 'Dokumenty', icon: FolderOpen,
-      items: [{ title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' }],
+      items: [
+        { title: 'Umowy firmy', icon: FileSignature, href: '/client/contracts' },
+        { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' },
+      ],
     },
     {
       id: 'v2-hr', title: 'Kadry i płace', short: 'Kadry', icon: Users2,

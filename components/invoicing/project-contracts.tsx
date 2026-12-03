@@ -8,7 +8,9 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { categoryLabel } from '@/lib/contracts/categories'
 import { expectedDeductions, normalizeTerms, retentionDueDates, sumLines } from '@/lib/invoicing/contract-terms'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
@@ -104,14 +106,16 @@ export function ProjectContracts({
 }) {
   const retentionOn = useModuleEnabled(companyId, 'retention')
   const [contracts, setContracts] = useState<Contract[] | null>(null)
+  const [linked, setLinked] = useState<LinkedContract[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ contracts: Contract[] }>(`/api/projects/${projectId}/contracts`)
+      const r = await api<{ contracts: Contract[]; linked?: LinkedContract[] }>(`/api/projects/${projectId}/contracts`)
       setContracts(r.contracts)
+      setLinked(r.linked ?? [])
       return r.contracts
     } catch (e) {
       toast.error((e as Error).message)
@@ -222,8 +226,57 @@ export function ProjectContracts({
           ))}
         </ul>
       )}
+
+      {linked.length > 0 && (
+        <div className="space-y-1.5 border-t pt-3">
+          <p className="text-sm font-medium">Inne umowy projektu</p>
+          <ul className="space-y-1">
+            {linked.map(l => (
+              <li key={l.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span>{l.title}</span>
+                {l.counterparty_name && <span className="text-xs text-muted-foreground">{l.counterparty_name}</span>}
+                <Badge variant="outline">{categoryLabel(l.category)}</Badge>
+                {l.has_file && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    onClick={async () => {
+                      try {
+                        const { url } = await api<{ url: string }>(`/api/contracts/${l.id}?download=1`)
+                        window.open(url, '_blank', 'noopener')
+                      } catch (e) {
+                        toast.error((e as Error).message)
+                      }
+                    }}
+                  >
+                    <Download className="h-3 w-3" /> Plik
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Wszystkie umowy firmy, także te z projektów, są w{' '}
+        <Link href="/client/contracts" className="text-primary hover:underline">
+          Dokumenty i księgowość → Umowy
+        </Link>
+        .
+      </p>
     </div>
   )
+}
+
+interface LinkedContract {
+  id: string
+  category: string
+  title: string
+  counterparty_name: string | null
+  contract_number: string | null
+  valid_to: string | null
+  file_name: string | null
+  has_file: boolean
 }
 
 function ContractCard({
