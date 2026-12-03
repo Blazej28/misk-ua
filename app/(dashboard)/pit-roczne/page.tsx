@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ANNUAL_FORM_LABELS, computeAnnual, type AnnualForm, type AnnualInput, type EmploymentSource } from '@/lib/pit/annual'
+import { ANNUAL_FORM_LABELS, EXEMPTION_LABELS, EXEMPTION_LIMIT, computeAnnual, reliefLimits, type AnnualForm, type AnnualInput, type EmploymentSource, type ExemptionKind } from '@/lib/pit/annual'
 import { InfoTip } from '@/components/personal/info-tip'
 
 interface Business { revenue: number; costs: number; revenueByRate: Record<string, number>; social: number; health: number; advancesPaid: number; lossDeduction: number }
@@ -35,7 +35,16 @@ const n = (s: string | number | undefined) => {
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
 type Str<T> = { [K in keyof T]: string }
-const EMPTY_EMP: Str<EmploymentSource> = { payer: '', revenue: '', costs: '', social: '', advance: '' }
+const EMPTY_EMP: Str<Required<EmploymentSource>> = { payer: '', revenue: '', costs: '', social: '', advance: '', health: '' }
+const EMPTY_DED = {
+  ikze: '', donations: '', donationsChurch: '', bloodLiters: '', internet: '',
+  rehabilitation: '', rehabCar: '', rehabGuide: '', rehabDog: '', rehabMedicines: '',
+  thermo: '', thermoCarried: '', thermoUsedBefore: '',
+  rnd: '', robotics: '', expansion: '', prototype: '', csr: '',
+  housingInterest: '', housingTax: '', otherIncome: '',
+}
+const EMPTY_SPOUSE = { name: '', income: '', social: '', advances: '', health: '', ikze: '', internet: '', rehabilitation: '', thermo: '', donations: '' }
+interface ChildRow { months: string; share: string; disabled: boolean }
 
 export default function AnnualPitPage() {
   const { activeCompany } = useApp()
@@ -49,11 +58,14 @@ export default function AnnualPitPage() {
   const [useBusiness, setUseBusiness] = useState(true)
   const [biz, setBiz] = useState<Str<Omit<Business, 'revenueByRate'>>>({ revenue: '', costs: '', social: '', health: '', advancesPaid: '', lossDeduction: '' })
   const [byRate, setByRate] = useState<Record<string, number>>({})
-  const [emp, setEmp] = useState<Str<EmploymentSource>[]>([])
-  const [ded, setDed] = useState({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '' })
-  const [children, setChildren] = useState<string[]>([])
+  const [emp, setEmp] = useState<Str<Required<EmploymentSource>>[]>([])
+  const [ded, setDed] = useState(EMPTY_DED)
+  const [children, setChildren] = useState<ChildRow[]>([])
   const [joint, setJoint] = useState(false)
-  const [spouse, setSpouse] = useState({ income: '', social: '', advances: '' })
+  const [singleParent, setSingleParent] = useState(false)
+  const [spouse, setSpouse] = useState(EMPTY_SPOUSE)
+  const [exKind, setExKind] = useState<ExemptionKind | ''>('')
+  const [exEligible, setExEligible] = useState('')
   const [capital, setCapital] = useState({ revenue: '', costs: '', foreignTaxPaid: '', cryptoRevenue: '', cryptoCosts: '', cryptoLossFromPrevYears: '' })
   const [opp, setOpp] = useState('')
   const cid = activeCompany?.id
@@ -93,13 +105,21 @@ export default function AnnualPitPage() {
     business: useBusiness && form !== 'PIT-37' && form !== 'PIT-38'
       ? { revenue: n(biz.revenue), costs: n(biz.costs), revenueByRate: byRate, social: n(biz.social), health: n(biz.health), advancesPaid: n(biz.advancesPaid), lossDeduction: n(biz.lossDeduction) }
       : undefined,
-    employment: form === 'PIT-36' || form === 'PIT-37' ? emp.map(e => ({ payer: e.payer, revenue: n(e.revenue), costs: n(e.costs), social: n(e.social), advance: n(e.advance) })) : [],
+    employment: form === 'PIT-36' || form === 'PIT-37' ? emp.map(e => ({ payer: e.payer, revenue: n(e.revenue), costs: n(e.costs), social: n(e.social), advance: n(e.advance), health: n(e.health) })) : [],
     capital: form === 'PIT-38' ? Object.fromEntries(Object.entries(capital).map(([k, v]) => [k, n(v)])) as AnnualInput['capital'] : undefined,
-    deductions: Object.fromEntries(Object.entries(ded).map(([k, v]) => [k, n(v)])),
-    children: children.map(m => ({ months: n(m) || 12 })),
-    spouse: joint && (form === 'PIT-36' || form === 'PIT-37') ? { income: n(spouse.income), social: n(spouse.social), advances: n(spouse.advances) } : null,
+    deductions: Object.fromEntries(Object.entries(ded).filter(([, v]) => n(v)).map(([k, v]) => [k, n(v)])),
+    children: children.map(c => ({ months: n(c.months) || 12, share: c.share.trim() ? n(c.share) : 100, disabled: c.disabled })),
+    spouse: joint && (form === 'PIT-36' || form === 'PIT-37')
+      ? {
+          name: spouse.name.trim() || undefined,
+          income: n(spouse.income), social: n(spouse.social), advances: n(spouse.advances), health: n(spouse.health),
+          deductions: { ikze: n(spouse.ikze), internet: n(spouse.internet), rehabilitation: n(spouse.rehabilitation), thermo: n(spouse.thermo), donations: n(spouse.donations) },
+        }
+      : null,
+    singleParent: !joint && singleParent && (form === 'PIT-36' || form === 'PIT-37'),
+    exemption: exKind && form !== 'PIT-38' ? { kind: exKind, eligibleRevenue: n(exEligible) || undefined } : null,
     oppKrs: opp.trim() || null,
-  }), [form, year, useBusiness, biz, byRate, emp, capital, ded, children, joint, spouse, opp])
+  }), [form, year, useBusiness, biz, byRate, emp, capital, ded, children, joint, singleParent, spouse, exKind, exEligible, opp])
 
   const result = useMemo(() => {
     try {
@@ -134,11 +154,17 @@ export default function AnnualPitPage() {
     const i = r.input
     setUseBusiness(!!i.business)
     if (i.business) fillBusiness({ revenueByRate: {}, lossDeduction: 0, ...i.business } as Business)
-    setEmp((i.employment ?? []).map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance) })))
-    setDed({ ikze: '', donations: '', internet: '', rehabilitation: '', thermo: '', otherIncome: '', ...Object.fromEntries(Object.entries(i.deductions ?? {}).map(([k, v]) => [k, v ? String(v) : ''])) })
-    setChildren((i.children ?? []).map(c => String(c.months)))
+    setEmp((i.employment ?? []).map(e => ({ payer: e.payer, revenue: String(e.revenue), costs: String(e.costs), social: String(e.social), advance: String(e.advance), health: e.health ? String(e.health) : '' })))
+    setDed({ ...EMPTY_DED, ...Object.fromEntries(Object.entries(i.deductions ?? {}).map(([k, v]) => [k, v ? String(v) : ''])) })
+    setChildren((i.children ?? []).map(c => ({ months: String(c.months), share: c.share != null && c.share !== 100 ? String(c.share) : '', disabled: !!c.disabled })))
     setJoint(!!i.spouse)
-    if (i.spouse) setSpouse({ income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances) })
+    setSingleParent(!!i.singleParent)
+    setExKind(i.exemption?.kind ?? '')
+    setExEligible(i.exemption?.eligibleRevenue ? String(i.exemption.eligibleRevenue) : '')
+    const sd = i.spouse?.deductions ?? {}
+    setSpouse(i.spouse
+      ? { name: i.spouse.name ?? '', income: String(i.spouse.income), social: String(i.spouse.social), advances: String(i.spouse.advances), health: i.spouse.health ? String(i.spouse.health) : '', ikze: sd.ikze ? String(sd.ikze) : '', internet: sd.internet ? String(sd.internet) : '', rehabilitation: sd.rehabilitation ? String(sd.rehabilitation) : '', thermo: sd.thermo ? String(sd.thermo) : '', donations: sd.donations ? String(sd.donations) : '' }
+      : EMPTY_SPOUSE)
     if (i.capital) setCapital(Object.fromEntries(Object.entries(i.capital).map(([k, v]) => [k, String(v)])) as typeof capital)
     setOpp(i.oppKrs ?? '')
   }
@@ -152,6 +178,7 @@ export default function AnnualPitPage() {
     </div>
   )
   const hasBusiness = form === 'PIT-36' || form === 'PIT-36L' || form === 'PIT-28'
+  const limits = reliefLimits(year)
 
   return (
     <div className="space-y-6">
@@ -239,15 +266,15 @@ export default function AnnualPitPage() {
               <CardHeader className="pb-2"><CardTitle className="text-base">Etat, zlecenia, dzieło (PIT-11)</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 {emp.map((e, i) => (
-                  <div key={i} className="grid gap-2 rounded border p-2 sm:grid-cols-6">
+                  <div key={i} className="grid gap-2 rounded border p-2 sm:grid-cols-7">
                     <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Płatnik</Label><Input value={e.payer} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, payer: ev.target.value } : x)))} /></div>
-                    {(['revenue', 'costs', 'social', 'advance'] as const).map(k => (
+                    {(['revenue', 'costs', 'social', 'health', 'advance'] as const).map(k => (
                       <div key={k} className="space-y-1">
-                        <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', advance: 'Zaliczka' }[k]}</Label>
+                        <Label className="text-xs">{{ revenue: 'Przychód', costs: 'Koszty', social: 'Składki społ.', health: 'Składka zdrow.', advance: 'Zaliczka' }[k]}</Label>
                         <Input inputMode="decimal" value={e[k]} onChange={ev => setEmp(a => a.map((x, j) => (j === i ? { ...x, [k]: ev.target.value } : x)))} />
                       </div>
                     ))}
-                    <Button size="sm" variant="ghost" className="sm:col-span-6 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
+                    <Button size="sm" variant="ghost" className="sm:col-span-7 sm:w-fit" onClick={() => setEmp(a => a.filter((_, j) => j !== i))}><Trash2 className="mr-1 h-3.5 w-3.5" /> Usuń</Button>
                   </div>
                 ))}
                 <Button size="sm" variant="outline" onClick={() => setEmp(a => [...a, { ...EMPTY_EMP }])}><Plus className="mr-2 h-4 w-4" /> Dodaj PIT-11</Button>
@@ -271,32 +298,106 @@ export default function AnnualPitPage() {
 
           {form !== 'PIT-38' && (
             <Card>
-              <CardHeader className="pb-2"><CardTitle className="text-base">Odliczenia i ulgi</CardTitle></CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-3">
-                {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })))}
-                {(form === 'PIT-36' || form === 'PIT-37') && (
-                  <>
-                    {field('Darowizny', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'do 6% dochodu')}
-                    {field('Internet', ded.internet, v => setDed(s => ({ ...s, internet: v })), 'do 760 zł')}
-                    {field('Ulga rehabilitacyjna', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })))}
-                    {field('Termomodernizacja', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'do 53 000 zł')}
-                    {field('Inne dochody (np. najem na skali)', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })))}
-                  </>
-                )}
-                {form === 'PIT-36' || form === 'PIT-37' ? (
-                  <div className="space-y-2 sm:col-span-3">
-                    <Label className="text-xs">Ulga na dzieci (miesiące w roku dla każdego dziecka)</Label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {children.map((m, i) => (
-                        <div key={i} className="flex items-center gap-1">
-                          <Input className="w-16" value={m} onChange={e => setChildren(a => a.map((x, j) => (j === i ? e.target.value : x)))} />
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
-                        </div>
-                      ))}
-                      <Button size="sm" variant="outline" onClick={() => setChildren(a => [...a, '12'])}><Plus className="mr-1 h-3.5 w-3.5" /> Dziecko</Button>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Zwolnienie przychodu do {EXEMPTION_LIMIT.toLocaleString('pl-PL')} zł</CardTitle>
+                <CardDescription>Ulga dla młodych, na powrót, dla rodzin 4+ i dla seniorów mają jeden wspólny limit. Ulga dla młodych obejmuje tylko etat i zlecenia, pozostałe także działalność.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Rodzaj zwolnienia</Label>
+                  <select className={selectCls} value={exKind} onChange={e => setExKind(e.target.value as ExemptionKind | '')}>
+                    <option value="">Bez zwolnienia</option>
+                    {(Object.keys(EXEMPTION_LABELS) as ExemptionKind[]).map(k => <option key={k} value={k}>{EXEMPTION_LABELS[k]}</option>)}
+                  </select>
+                </div>
+                {exKind && field('Przychód objęty zwolnieniem (gdy tylko część roku)', exEligible, setExEligible, 'puste = cały przychód do limitu')}
+              </CardContent>
+            </Card>
+          )}
+
+          {form !== 'PIT-38' && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">Odliczenia i ulgi <Badge variant="outline">PIT/O</Badge>{(form === 'PIT-36' || form === 'PIT-37') && <Badge variant="outline">PIT/D</Badge>}</CardTitle>
+                <CardDescription>
+                  {form === 'PIT-36L' ? 'Na podatku liniowym: IKZE, termomodernizacja i ulgi dla firm.' : form === 'PIT-28' ? 'Na ryczałcie odliczasz od przychodu: IKZE, internet, rehabilitację, termomodernizację i darowizny.' : 'Limity pilnujemy sami: przekroczenie zostanie obcięte i opisane w podsumowaniu.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold">Oszczędzanie i dom</p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {field('IKZE', ded.ikze, v => setDed(s => ({ ...s, ikze: v })), `limit ${limits.ikze.toLocaleString('pl-PL')} zł, z firmą ${limits.ikzeBusiness.toLocaleString('pl-PL')} zł`)}
+                    {field('Termomodernizacja: wydatki w roku', ded.thermo, v => setDed(s => ({ ...s, thermo: v })), 'do 53 000 zł na osobę (łącznie)')}
+                    {field('Termomodernizacja: nieodliczone z lat poprzednich', ded.thermoCarried, v => setDed(s => ({ ...s, thermoCarried: v })), 'do 6 lat od roku wydatku')}
+                    {field('Termomodernizacja: odliczone już wcześniej', ded.thermoUsedBefore, v => setDed(s => ({ ...s, thermoUsedBefore: v })), 'zmniejsza limit 53 000 zł')}
+                    {form !== 'PIT-36L' && field('Internet', ded.internet, v => setDed(s => ({ ...s, internet: v })), 'do 760 zł, w dwóch kolejnych latach')}
+                  </div>
+                </div>
+                {form !== 'PIT-36L' && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold">Ulga rehabilitacyjna</p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {field('Wydatki bez limitu', ded.rehabilitation, v => setDed(s => ({ ...s, rehabilitation: v })), 'np. turnus, sprzęt, przystosowanie mieszkania')}
+                      {field('Samochód', ded.rehabCar, v => setDed(s => ({ ...s, rehabCar: v })), 'do 2280 zł')}
+                      {field('Opiekun / przewodnik', ded.rehabGuide, v => setDed(s => ({ ...s, rehabGuide: v })), 'do 2280 zł')}
+                      {field('Pies asystujący', ded.rehabDog, v => setDed(s => ({ ...s, rehabDog: v })), 'do 2280 zł')}
+                      {field('Leki: nadwyżka ponad 100 zł/mies.', ded.rehabMedicines, v => setDed(s => ({ ...s, rehabMedicines: v })))}
                     </div>
                   </div>
-                ) : null}
+                )}
+                {form !== 'PIT-36L' && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold">Darowizny</p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {field('Pożytek publiczny, cele religijne', ded.donations, v => setDed(s => ({ ...s, donations: v })), 'razem z krwiodawstwem do 6%')}
+                      {field('Honorowe krwiodawstwo (litry)', ded.bloodLiters, v => setDed(s => ({ ...s, bloodLiters: v })), '130 zł za litr')}
+                      {field('Kościelna działalność charytatywna', ded.donationsChurch, v => setDed(s => ({ ...s, donationsChurch: v })), 'bez limitu')}
+                    </div>
+                  </div>
+                )}
+                {(form === 'PIT-36L' || (form === 'PIT-36' && useBusiness)) && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold">Ulgi dla firm (od dochodu z działalności)</p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {field('B+R (PIT/BR)', ded.rnd, v => setDed(s => ({ ...s, rnd: v })))}
+                      {field('Robotyzacja', ded.robotics, v => setDed(s => ({ ...s, robotics: v })))}
+                      {field('Ekspansja', ded.expansion, v => setDed(s => ({ ...s, expansion: v })))}
+                      {field('Prototyp', ded.prototype, v => setDed(s => ({ ...s, prototype: v })))}
+                      {field('Sponsoring: sport, kultura, edukacja', ded.csr, v => setDed(s => ({ ...s, csr: v })))}
+                    </div>
+                  </div>
+                )}
+                {(form === 'PIT-36' || form === 'PIT-37') && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold">Ulgi mieszkaniowe – prawa nabyte (PIT/D) i inne dochody</p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {field('Ulga odsetkowa (od dochodu)', ded.housingInterest, v => setDed(s => ({ ...s, housingInterest: v })))}
+                      {field('Ulga budowlana / remontowa (od podatku)', ded.housingTax, v => setDed(s => ({ ...s, housingTax: v })))}
+                      {field('Inne dochody (np. najem na skali)', ded.otherIncome, v => setDed(s => ({ ...s, otherIncome: v })))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {(form === 'PIT-36' || form === 'PIT-37') && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Ulga na dzieci</CardTitle>
+                <CardDescription>1112,04 zł rocznie na 1. i 2. dziecko, 2000,04 zł na 3., 2700 zł na 4. i kolejne. Przy jednym dziecku limit dochodu 112 000 zł (małżonkowie, samotny rodzic) albo 56 000 zł. Niewykorzystana ulga wraca w zwrocie do wysokości składek.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {children.map((c, i) => (
+                  <div key={i} className="flex flex-wrap items-end gap-2 rounded border p-2">
+                    <div className="space-y-1"><Label className="text-xs">Dziecko {i + 1}: miesiące</Label><Input className="w-20" inputMode="numeric" value={c.months} onChange={e => setChildren(a => a.map((x, j) => (j === i ? { ...x, months: e.target.value } : x)))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Udział w uldze %</Label><Input className="w-20" inputMode="numeric" placeholder="100" value={c.share} onChange={e => setChildren(a => a.map((x, j) => (j === i ? { ...x, share: e.target.value } : x)))} /></div>
+                    <label className="flex h-9 items-center gap-2 text-xs"><Switch checked={c.disabled} onCheckedChange={v => setChildren(a => a.map((x, j) => (j === i ? { ...x, disabled: v } : x)))} /> z niepełnosprawnością</label>
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setChildren(a => a.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  </div>
+                ))}
+                <Button size="sm" variant="outline" onClick={() => setChildren(a => [...a, { months: '12', share: '', disabled: false }])}><Plus className="mr-1 h-3.5 w-3.5" /> Dodaj dziecko</Button>
               </CardContent>
             </Card>
           )}
@@ -306,16 +407,33 @@ export default function AnnualPitPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between text-base">
                   Wspólne rozliczenie z małżonkiem
-                  <Switch checked={joint} onCheckedChange={setJoint} />
+                  <Switch checked={joint} onCheckedChange={v => { setJoint(v); if (v) setSingleParent(false) }} />
                 </CardTitle>
+                <CardDescription>Gdy małżeństwo trwało do końca roku i jest wspólność majątkowa. Nie można, jeśli któreś z małżonków ma działalność na liniowym albo ryczałcie (ryczałt z najmu prywatnego nie przeszkadza).</CardDescription>
               </CardHeader>
               {joint && (
-                <CardContent className="grid gap-3 sm:grid-cols-3">
-                  {field('Dochód małżonka', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
-                  {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
-                  {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
+                <CardContent className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1"><Label className="text-xs">Imię i nazwisko małżonka</Label><Input value={spouse.name} onChange={e => setSpouse(s => ({ ...s, name: e.target.value }))} /></div>
+                    {field('Dochód małżonka (przychód minus koszty)', spouse.income, v => setSpouse(s => ({ ...s, income: v })))}
+                    {field('Składki społeczne małżonka', spouse.social, v => setSpouse(s => ({ ...s, social: v })))}
+                    {field('Składka zdrowotna małżonka', spouse.health, v => setSpouse(s => ({ ...s, health: v })), 'do zwrotu ulgi na dzieci')}
+                    {field('Zaliczki małżonka', spouse.advances, v => setSpouse(s => ({ ...s, advances: v })))}
+                  </div>
+                  <p className="text-xs font-semibold">Ulgi małżonka (własne limity)</p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {field('IKZE małżonka', spouse.ikze, v => setSpouse(s => ({ ...s, ikze: v })))}
+                    {field('Termomodernizacja małżonka', spouse.thermo, v => setSpouse(s => ({ ...s, thermo: v })), 'osobny limit 53 000 zł')}
+                    {field('Internet małżonka', spouse.internet, v => setSpouse(s => ({ ...s, internet: v })), 'do 760 zł')}
+                    {field('Rehabilitacja małżonka', spouse.rehabilitation, v => setSpouse(s => ({ ...s, rehabilitation: v })))}
+                    {field('Darowizny małżonka', spouse.donations, v => setSpouse(s => ({ ...s, donations: v })), 'do 6% dochodu małżonka')}
+                  </div>
                 </CardContent>
               )}
+              <CardContent className={joint ? 'border-t pt-3' : 'pt-0'}>
+                <label className="flex items-center gap-2 text-sm"><Switch checked={singleParent && !joint} disabled={joint} onCheckedChange={setSingleParent} /> Osoba samotnie wychowująca dziecko</label>
+                <p className="pt-1 text-[10px] text-muted-foreground">Podatek liczony jak przy wspólnym rozliczeniu (2 × podatek od połowy dochodu). Dla rodzica panny/kawalera, rozwiedzionego, wdowy/wdowca lub w separacji, z dzieckiem małoletnim, z zasiłkiem pielęgnacyjnym albo uczącym się do 25 lat.</p>
+              </CardContent>
             </Card>
           )}
 
@@ -342,6 +460,29 @@ export default function AnnualPitPage() {
                       <span className="tabular-nums">{pln(l.value)}</span>
                     </div>
                   ))}
+                  {result.ok.jointComparison && result.ok.jointComparison.saving > 0 && (
+                    <div className="mt-2 rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2 text-xs">
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-400">Oszczędność: {pln(result.ok.jointComparison.saving)}</p>
+                      <p className="text-muted-foreground">{result.ok.jointComparison.mode === 'spouse' ? 'Osobno' : 'Bez preferencji'}: podatek {pln(result.ok.jointComparison.separate)} · {result.ok.jointComparison.mode === 'spouse' ? 'wspólnie' : 'jako samotny rodzic'}: {pln(result.ok.jointComparison.joint)}</p>
+                    </div>
+                  )}
+                  {result.ok.jointComparison && result.ok.jointComparison.saving <= 0 && (
+                    <p className="mt-2 text-xs text-muted-foreground">Wspólne rozliczenie nie obniża podatku przy tych dochodach (osobno: {pln(result.ok.jointComparison.separate)}).</p>
+                  )}
+                  {!!result.ok.reliefItems?.length && (
+                    <div className="mt-2 space-y-0.5 border-t pt-2">
+                      <p className="text-xs font-semibold">Ulgi i odliczenia</p>
+                      {result.ok.reliefItems.map((it, i) => (
+                        <div key={i} className="flex justify-between gap-3 text-xs">
+                          <span className="text-muted-foreground">{it.label}{it.attachment ? ` · ${it.attachment}` : ''}{it.from === 'tax' ? ' (od podatku)' : ''}</span>
+                          <span className="tabular-nums">{pln(it.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {!!result.ok.attachments?.length && (
+                    <div className="flex flex-wrap items-center gap-1 pt-2 text-xs"><span className="text-muted-foreground">Załączniki:</span>{result.ok.attachments.map(a => <Badge key={a} variant="secondary">{a}</Badge>)}</div>
+                  )}
                   {result.ok.notes.map(x => <p key={x} className="pt-1 text-xs text-muted-foreground">{x}</p>)}
                 </>
               )}
