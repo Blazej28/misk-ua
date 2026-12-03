@@ -36,7 +36,7 @@ export interface KsefAccess {
   sendVia: string | null
   sendMissing: boolean
   sendOwnTokenOnly: boolean
-  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean; sendPassUntil?: string | null }
+  me: { isAccountant: boolean; hasCert: boolean; canManageToken: boolean; hasOwnToken: boolean; ownTokenCanSend: boolean; sendPassUntil?: string | null; authorOfCompanyToken?: boolean }
   sendPasses?: KsefSendPass[]
   members?: { userId: string; name: string; hasOwnToken: boolean }[]
 }
@@ -277,7 +277,7 @@ export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: st
                   <span className="font-medium">Wysyłka tylko własnym tokenem</span>
                   <span className="block text-muted-foreground">
                     Każda osoba wysyła faktury do KSeF swoim tokenem („Mój token KSeF”), a KSeF zapisuje ją jako wysyłającą. Osoba bez własnego tokena
-                    z prawem wystawiania nie wyśle faktury i zobaczy czerwony komunikat (chyba że dasz jej tymczasową zgodę). Token firmy dalej służy do pobierania faktur.
+                    z prawem wystawiania nie wyśle faktury i zobaczy czerwony komunikat (chyba że dasz jej tymczasową zgodę). Token firmy dalej służy do pobierania faktur, a wysyła nim tylko osoba, która go dodała (jego autor w KSeF).
                   </span>
                 </span>
               </label>
@@ -358,6 +358,12 @@ export function KsefAccessCard({ companyId, companyName, nip }: { companyId?: st
 
             <div className="space-y-2 rounded-lg border p-3">
               <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4" /> Mój token KSeF</p>
+              {data.me.authorOfCompanyToken && !data.me.ownTokenCanSend && (
+                <p className="text-sm text-green-700 dark:text-green-400">
+                  Token firmy dodałeś(-aś) Ty, więc w KSeF jesteś jego autorem. Wysyłasz nim faktury jak własnym tokenem – także przy „Wysyłka tylko własnym tokenem”.
+                  Osobny „Mój token KSeF” nie jest Ci potrzebny.
+                </p>
+              )}
               {data.me.sendPassUntil && !data.me.ownTokenCanSend && (
                 <p className="text-sm text-green-700 dark:text-green-400">
                   Masz tymczasową zgodę właściciela na wysyłkę tokenem firmy do {fmtTime(data.me.sendPassUntil)}.

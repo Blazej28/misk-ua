@@ -78,6 +78,8 @@ describe('wysyłka do KSeF: czyim tokenem', () => {
     expect((await sendCredentials('c1', 'u-ania', db(true))).map(c => c.id)).toEqual(['ania'])
     expect((await sendCredentials('c1', 'u-olek', db(true))).map(c => c.id)).toEqual([])
     expect((await sendCredentials('c1', null, db(true))).map(c => c.id)).toEqual([])
+    // autor tokena firmy (dodał go w MiSK) wysyła nim także przy „tylko własnym tokenem”
+    expect((await sendCredentials('c1', 'owner', db(true))).map(c => c.id)).toEqual(['firma'])
     // tymczasowa zgoda właściciela: ważna → token firmy; wygasła albo cofnięta → nic
     const future = new Date(Date.now() + 3600_000).toISOString()
     const past = new Date(Date.now() - 60_000).toISOString()

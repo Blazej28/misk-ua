@@ -43,6 +43,8 @@ export interface AccessSummary {
     canManageToken: boolean
     hasOwnToken: boolean
     ownTokenCanSend: boolean
+    /** ta osoba dodała token firmy z prawem wystawiania (w KSeF jest jego autorem) */
+    authorOfCompanyToken: boolean
     /** ważna do – tymczasowa zgoda właściciela na wysyłkę tokenem firmy */
     sendPassUntil: string | null
   }
@@ -102,7 +104,7 @@ export async function accessSummary(
 
   const { data: tokens } = await supabase
     .from('ksef_credentials')
-    .select('id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until')
+    .select('id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until')
     .eq('kind', 'company_token')
     .eq('company_id', companyId)
     .is('revoked_at', null)
@@ -265,7 +267,9 @@ export async function accessSummary(
   if (me.canManageToken) {
     const { data: cu } = await supabase.from('company_users').select('user_id, users:user_id (name, email)').eq('company_id', companyId)
     const withToken = new Set(
-      ((userTokens ?? []) as any[]).filter(t => t.can_write && !(t.valid_until && Date.parse(t.valid_until) < now)).map(t => String(t.user_id)),
+      [...((userTokens ?? []) as any[]), ...((tokens ?? []) as any[])]
+        .filter(t => t.user_id && t.can_write && !(t.valid_until && Date.parse(t.valid_until) < now))
+        .map(t => String(t.user_id)),
     )
     members = ((cu ?? []) as any[]).map(r => ({
       userId: String(r.user_id),
@@ -274,8 +278,13 @@ export async function accessSummary(
     }))
   }
 
+  // Token firmy dodany przez osobę, która ogląda kartę – w KSeF jest jego autorem, więc to też jej „własny” token
+  const myCompanyTokenIds = new Set(((tokens ?? []) as any[]).filter(t => String(t.user_id) === String(me.id)).map(t => String(t.id)))
+  const myCompanyRow = rows.find(r => r.source === 'company_token' && r.write && !r.error && r.id && myCompanyTokenIds.has(String(r.id)))
+  const myCompanyAsOwn = myCompanyRow ? { ...myCompanyRow, who: `${myCompanyRow.who} (dodany przez Ciebie – w KSeF jesteś jego autorem)` } : undefined
+
   const sendRow = ownOnly
-    ? (myToken ?? myCert ?? passRow)
+    ? (myToken ?? myCert ?? myCompanyAsOwn ?? passRow)
     : (myToken ??
       rows.find(r => r.source === 'company_token' && r.write && !r.error) ??
       myCert ??
@@ -288,7 +297,7 @@ export async function accessSummary(
     sendVia: sendRow?.who ?? null,
     sendMissing: !sendRow,
     sendOwnTokenOnly: ownOnly,
-    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend, sendPassUntil: myPass?.validUntil ?? null },
+    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend, sendPassUntil: myPass?.validUntil ?? null, authorOfCompanyToken: !!myCompanyRow },
     sendPasses: me.canManageToken ? passes : [],
     members,
   }

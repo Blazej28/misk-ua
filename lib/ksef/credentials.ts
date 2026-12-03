@@ -152,7 +152,7 @@ export async function activeSendPass(companyId: string, userId: string, supabase
  *  1. własny token osoby, która wysyła (user_token z prawem wystawiania),
  *  2. certyfikat księgowej – tylko gdy wysyła ona sama i ma w tej firmie rolę Księgowa,
  *  3. token firmy z prawem wystawiania – pomijany, gdy firma ma włączone „Wysyłka tylko własnym tokenem”,
- *     chyba że osoba ma ważną tymczasową zgodę właściciela (activeSendPass; użycie zapisuje się w zgodzie).
+ *     chyba że to osoba, która ten token dodała (jego autor w KSeF), albo ma ważną tymczasową zgodę właściciela (activeSendPass; użycie zapisuje się w zgodzie).
  */
 export async function sendCredentials(
   companyId: string,
@@ -191,6 +191,19 @@ export async function sendCredentials(
   }
   if (ownOnly ?? (await sendOwnTokenOnly(companyId, supabase))) {
     if (out.length || !actorUserId) return out
+    // Token firmy dodany w MiSK przez tę osobę („Połącz z KSeF” albo wklejony) – w KSeF jego autorem jest ona,
+    // więc wysyła nim „własnym tokenem”
+    const { data: authored } = await supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'company_token')
+      .eq('company_id', companyId)
+      .eq('user_id', String(actorUserId))
+      .eq('can_write', true)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false })
+    push(authored as Row[])
+    if (out.length) return out
     const pass = await activeSendPass(companyId, String(actorUserId), supabase)
     if (!pass) return out
     const { data: cur } = await supabase.from('ksef_send_passes').select('used_count').eq('id', pass.id).maybeSingle()
