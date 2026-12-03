@@ -31,6 +31,26 @@ export function secondLanguage(v: unknown): SecondLanguage | null {
 
 /** Etykiety faktury: polski → niemiecki. */
 export const INVOICE_LABELS_DE: Record<string, string> = {
+  // nowy wygląd faktury
+  'Nazwa towaru lub usługi': 'Bezeichnung der Ware oder Leistung',
+  'Cena netto': 'Nettopreis',
+  'Cena brutto': 'Bruttopreis',
+  'Wartość netto': 'Nettobetrag',
+  'Kwota VAT': 'MwSt.-Betrag',
+  'Wartość brutto': 'Bruttobetrag',
+  'Razem brutto słownie': 'Bruttosumme in Worten',
+  'Szczegóły płatności': 'Zahlungsdetails',
+  'Forma płatności': 'Zahlungsart',
+  'Status płatności': 'Zahlungsstatus',
+  'Opłacona': 'Bezahlt',
+  'Nieopłacona': 'Unbezahlt',
+  'Częściowo opłacona': 'Teilweise bezahlt',
+  'Waluta': 'Währung',
+  'Numer konta': 'Kontonummer',
+  'Tytuł przelewu': 'Verwendungszweck',
+  'Uwagi': 'Anmerkungen',
+  'Weryfikacja w KSeF': 'Prüfung im KSeF',
+  'DUPLIKAT': 'DUPLIKAT',
   // rodzaje faktur
   'Faktura VAT': 'Rechnung',
   'Faktura korygująca': 'Korrekturrechnung',
@@ -128,6 +148,26 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
 
 /** Etykiety faktury: polski → angielski. */
 export const INVOICE_LABELS_EN: Record<string, string> = {
+  // nowy wygląd faktury
+  'Nazwa towaru lub usługi': 'Description of goods or services',
+  'Cena netto': 'Net unit price',
+  'Cena brutto': 'Gross unit price',
+  'Wartość netto': 'Net amount',
+  'Kwota VAT': 'VAT amount',
+  'Wartość brutto': 'Gross amount',
+  'Razem brutto słownie': 'Total gross in words',
+  'Szczegóły płatności': 'Payment details',
+  'Forma płatności': 'Payment method',
+  'Status płatności': 'Payment status',
+  'Opłacona': 'Paid',
+  'Nieopłacona': 'Unpaid',
+  'Częściowo opłacona': 'Partially paid',
+  'Waluta': 'Currency',
+  'Numer konta': 'Account number',
+  'Tytuł przelewu': 'Transfer reference',
+  'Uwagi': 'Notes',
+  'Weryfikacja w KSeF': 'KSeF verification',
+  'DUPLIKAT': 'DUPLICATE',
   // rodzaje faktur
   'Faktura VAT': 'VAT Invoice',
   'Faktura korygująca': 'Corrective Invoice',
@@ -225,6 +265,26 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
 
 /** Etykiety faktury: polski → czeski. */
 export const INVOICE_LABELS_CS: Record<string, string> = {
+  // nowy wygląd faktury
+  'Nazwa towaru lub usługi': 'Název zboží nebo služby',
+  'Cena netto': 'Cena bez DPH',
+  'Cena brutto': 'Cena s DPH',
+  'Wartość netto': 'Základ',
+  'Kwota VAT': 'Částka DPH',
+  'Wartość brutto': 'Celkem s DPH',
+  'Razem brutto słownie': 'Celkem s DPH slovy',
+  'Szczegóły płatności': 'Platební údaje',
+  'Forma płatności': 'Způsob platby',
+  'Status płatności': 'Stav platby',
+  'Opłacona': 'Uhrazeno',
+  'Nieopłacona': 'Neuhrazeno',
+  'Częściowo opłacona': 'Částečně uhrazeno',
+  'Waluta': 'Měna',
+  'Numer konta': 'Číslo účtu',
+  'Tytuł przelewu': 'Zpráva pro příjemce',
+  'Uwagi': 'Poznámky',
+  'Weryfikacja w KSeF': 'Ověření v KSeF',
+  'DUPLIKAT': 'DUPLIKÁT',
   // rodzaje faktur
   'Faktura VAT': 'Faktura – daňový doklad',
   'Faktura korygująca': 'Opravný daňový doklad',

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
@@ -8,10 +8,21 @@ import { formatAccount } from '@/lib/invoicing/validators'
 import { amountInWordsIn, biLabel, labelIn, secondLanguage, type SecondLanguage } from '@/lib/invoicing/bilingual'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
-import { zbpQrPayload } from '@/lib/invoicing/payment-link'
+import { transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 
 type Lang = SecondLanguage | null
+
+/*
+ * Wygląd faktury „premium”: granatowy tusz (kolor MiSK), złote linie, ciepłe jasne tło sekcji.
+ * Kolory wpisane na stałe (faktura ma zawsze białą kartkę, także w trybie ciemnym i na wydruku).
+ */
+const INK = 'text-[#0b1f3a]'
+const MUTED = 'text-[#6b6f7a]'
+const GOLD_TEXT = 'text-[#9a7b45]'
+const PANEL = 'bg-[#f7f5f0]'
+const HAIR = 'border-[#e6e0d4]'
+const LABEL = `text-[10px] font-semibold uppercase tracking-[0.14em] ${GOLD_TEXT}`
 
 /** Nagłówek kolumny: polski, a pod nim (mniejszy) drugi język. */
 function Th({ pl, lang, className }: { pl: string; lang: Lang; className: string }) {
@@ -19,14 +30,38 @@ function Th({ pl, lang, className }: { pl: string; lang: Lang; className: string
   return (
     <th className={className}>
       {pl}
-      {second && <span className="block text-[9px] font-normal italic">{second}</span>}
+      {second && <span className="block text-[8px] font-normal normal-case italic tracking-normal opacity-80">{second}</span>}
     </th>
+  )
+}
+
+/** Etykieta sekcji (małe złote kapitaliki), w fakturze dwujęzycznej z drugim językiem pod spodem. */
+function Label({ pl, lang, className = '' }: { pl: string; lang: Lang; className?: string }) {
+  const second = labelIn(pl, lang)
+  return (
+    <p className={`${LABEL} ${className}`}>
+      {pl}
+      {second && <span className="ml-1 font-normal normal-case italic tracking-normal opacity-80">/ {second}</span>}
+    </p>
   )
 }
 
 const n2 = (v: number | string | null | undefined) =>
   new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v ?? 0))
 const qty = (v: number | string) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 6 }).format(Number(v))
+/** 2026-11-30 → 30.11.2026 (polski zapis daty na dokumencie). */
+export const plDate = (d: string | null | undefined) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? '')
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : (d ?? '')
+}
+const gtuLabel = (g: string | null | undefined) => (g ? g.replace(/^GTU_?0?/i, 'GTU ') : '')
+
+/** Status płatności widoczny na fakturze. */
+export function paymentStatusLabel(status: string | null | undefined): string {
+  if (status === 'paid') return 'Opłacona'
+  if (status === 'partial') return 'Częściowo opłacona'
+  return 'Nieopłacona'
+}
 
 function buyerId(inv: SalesInvoice, lang: Lang = null): string | null {
   if (inv.buyer_id_type === 'NIP' && inv.buyer_nip) return `${biLabel('NIP', lang)}: ${inv.buyer_nip}`
@@ -35,48 +70,72 @@ function buyerId(inv: SalesInvoice, lang: Lang = null): string | null {
   return null
 }
 
-function ItemsTable({ items, currency, title, lang }: { items: SalesInvoiceItem[]; currency: string; title?: string; lang: Lang }) {
+function ItemsTable({
+  items,
+  currency,
+  title,
+  lang,
+  grossPrices,
+}: {
+  items: SalesInvoiceItem[]
+  currency: string
+  title?: string
+  lang: Lang
+  grossPrices: boolean
+}) {
+  const hasPkwiu = items.some(i => i.pkwiu)
+  const hasGtu = items.some(i => i.gtu)
+  const hasDiscount = items.some(i => Number(i.discount_pct))
+  const th = 'inv-cell px-1.5 py-1.5 align-top font-semibold'
   return (
-    <div className="mt-4">
-      {title && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">{biLabel(title, lang)}</p>}
-      <table className="w-full border-collapse text-xs">
-        <thead>
-          <tr className="border-b border-neutral-300 text-left text-neutral-500">
-            <Th lang={lang} pl="Lp." className="py-1.5 pr-2 align-top" />
-            <Th lang={lang} pl="Nazwa" className="py-1.5 pr-2 align-top" />
-            <Th lang={lang} pl="Ilość" className="py-1.5 pr-2 text-right align-top" />
-            <Th lang={lang} pl="J.m." className="py-1.5 pr-2 align-top" />
-            <Th lang={lang} pl="Cena" className="py-1.5 pr-2 text-right align-top" />
-            <Th lang={lang} pl="Rabat" className="py-1.5 pr-2 text-right align-top" />
-            <Th lang={lang} pl="Netto" className="py-1.5 pr-2 text-right align-top" />
-            <Th lang={lang} pl="VAT" className="py-1.5 pr-2 text-right align-top" />
-            <th className="py-1.5 text-right align-top">
-              Brutto ({currency})
-              {labelIn('Brutto', lang) && <span className="block text-[9px] font-normal italic">{labelIn('Brutto', lang)}</span>}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it, i) => (
-            <tr key={it.id ?? i} className="border-b border-neutral-200 align-top">
-              <td className="py-1.5 pr-2">{i + 1}</td>
-              <td className="py-1.5 pr-2">
-                {it.name}
-                {(it.pkwiu || it.gtu) && (
-                  <span className="block text-[10px] text-neutral-500">{[it.pkwiu && `PKWiU ${it.pkwiu}`, it.gtu].filter(Boolean).join(' · ')}</span>
+    <div className="inv-sec mt-4">
+      {title && <Label pl={title} lang={lang} className="mb-2" />}
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full border-collapse text-[11px] tabular-nums">
+          <thead>
+            <tr className="bg-[#0b1f3a] text-left text-[9.5px] uppercase tracking-[0.06em] text-white">
+              <Th lang={lang} pl="Lp." className={`${th} w-7 pl-2.5 text-center`} />
+              <Th lang={lang} pl="Nazwa towaru lub usługi" className={`${th} min-w-[190px]`} />
+              {hasPkwiu && <Th lang={lang} pl="PKWiU" className={`${th} text-center`} />}
+              {hasGtu && <Th lang={lang} pl="GTU" className={`${th} text-center`} />}
+              <Th lang={lang} pl="Ilość" className={`${th} text-right`} />
+              <Th lang={lang} pl="J.m." className={`${th} text-center`} />
+              <Th lang={lang} pl={grossPrices ? 'Cena brutto' : 'Cena netto'} className={`${th} text-right`} />
+              {hasDiscount && <Th lang={lang} pl="Rabat" className={`${th} text-right`} />}
+              <Th lang={lang} pl="Wartość netto" className={`${th} text-right`} />
+              <Th lang={lang} pl="Stawka" className={`${th} text-center`} />
+              <Th lang={lang} pl="Kwota VAT" className={`${th} text-right`} />
+              <th className={`${th} pr-2.5 text-right`}>
+                {`Wartość brutto (${currency})`}
+                {labelIn('Wartość brutto', lang) && (
+                  <span className="block text-[8px] font-normal normal-case italic tracking-normal opacity-80">{labelIn('Wartość brutto', lang)}</span>
                 )}
-              </td>
-              <td className="py-1.5 pr-2 text-right">{qty(it.quantity)}</td>
-              <td className="py-1.5 pr-2">{it.unit}</td>
-              <td className="py-1.5 pr-2 text-right">{n2(it.unit_price)}</td>
-              <td className="py-1.5 pr-2 text-right">{Number(it.discount_pct) ? `${qty(it.discount_pct)}%` : ''}</td>
-              <td className="py-1.5 pr-2 text-right">{n2(it.net)}</td>
-              <td className="py-1.5 pr-2 text-right">{biLabel(getVatRate(it.vat_rate).label, lang)}</td>
-              <td className="py-1.5 text-right">{n2(it.gross)}</td>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((it, i) => {
+              const vat = it.vat ?? (it.gross != null && it.net != null ? Number(it.gross) - Number(it.net) : null)
+              return (
+                <tr key={it.id ?? i} className={`border-b ${HAIR} align-top ${i % 2 ? 'bg-[#fbfaf7]' : ''}`}>
+                  <td className={`inv-cell px-1.5 py-1.5 pl-2.5 text-center ${MUTED}`}>{i + 1}</td>
+                  <td className={`inv-cell px-1.5 py-1.5 font-medium ${INK}`}>{it.name}</td>
+                  {hasPkwiu && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{it.pkwiu ?? ''}</td>}
+                  {hasGtu && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{gtuLabel(it.gtu)}</td>}
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{qty(it.quantity)}</td>
+                  <td className="inv-cell px-1.5 py-1.5 text-center">{it.unit}</td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.unit_price)}</td>
+                  {hasDiscount && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{Number(it.discount_pct) ? `${qty(it.discount_pct)}%` : ''}</td>}
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.net)}</td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{biLabel(getVatRate(it.vat_rate).label, lang)}</td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{vat == null ? '' : n2(vat)}</td>
+                  <td className={`inv-cell whitespace-nowrap px-1.5 py-1.5 pr-2.5 text-right font-semibold ${INK}`}>{n2(it.gross)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -86,16 +145,16 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
   useEffect(() => {
     // qrcode ładowany dopiero przy rysowaniu kodu (mniejszy JavaScript stron bez podglądu faktury)
     import('qrcode')
-      .then(m => m.default.toDataURL(url, { margin: 1, width: 132, errorCorrectionLevel: 'M' }))
+      .then(m => m.default.toDataURL(url, { margin: 1, width: 132, errorCorrectionLevel: 'M', color: { dark: '#0b1f3a', light: '#ffffff' } }))
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [url])
   if (!src) return null
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="flex w-[150px] flex-col items-center text-center">
+    <a href={url} target="_blank" rel="noreferrer" className="flex shrink-0 flex-col items-center text-center">
+      <span className={`mb-1 whitespace-nowrap font-mono text-[7.5px] font-semibold leading-tight ${INK}`}>{ksefNumber}</span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="Kod QR KSeF" width={132} height={132} />
-      <span className="mt-1 break-all text-[9px] leading-tight text-neutral-700">{ksefNumber}</span>
+      <img src={src} alt="Kod QR KSeF" width={100} height={100} className="inv-qr" />
     </a>
   )
 }
@@ -109,25 +168,87 @@ function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: 
   const bankQr = zbpQrPayload(inv)
   useEffect(() => {
     import('qrcode')
-      .then(m => m.default.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M' }))
+      .then(m => m.default.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M', color: { dark: '#0b1f3a', light: '#ffffff' } }))
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [bankQr, url])
   return (
-    <div className="mt-6 flex items-center gap-4 rounded-md border border-neutral-300 p-3 text-xs" data-payment-link>
+    <div className={`flex items-center gap-3 rounded-md border ${HAIR} ${PANEL} p-3 text-[11px]`} data-payment-link>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src && <img src={src} alt="Kod QR do zapłaty" width={116} height={116} className="shrink-0" />}
+      {src && <img src={src} alt="Kod QR do zapłaty" width={96} height={96} className="inv-qr shrink-0 rounded bg-white p-1" />}
       <div className="min-w-0 space-y-1">
-        <p className="text-sm font-bold">{biLabel('Zapłać szybko', lang)}</p>
+        <p className={`text-[12px] font-bold ${INK}`}>{biLabel('Zapłać szybko', lang)}</p>
         <p className="text-neutral-700">
           {bankQr
             ? 'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:'
             : 'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:'}
         </p>
-        <a href={url} target="_blank" rel="noreferrer" className="block break-all font-medium text-blue-700 underline">
+        <a href={url} target="_blank" rel="noreferrer" className="block break-all font-medium text-[#0b1f3a] underline decoration-[#b08d57]">
           {url}
         </a>
       </div>
+    </div>
+  )
+}
+
+/** Wysokość strony A4 w stosunku do szerokości kartki (jak w pliku PDF: A4 z marginesem 24 pt). */
+export const A4_HEIGHT_PER_WIDTH = (841.89 - 48) / (595.28 - 48)
+/** Do ilu procent ponad jedną stronę faktura jest ściskana, żeby zmieściła się na jednej kartce. */
+export const SQUEEZE_LIMIT = 1.2
+
+/**
+ * Gęstość faktury: „ściśnięta”, gdy w zwykłym układzie wystaje nieco poza jedną stronę A4
+ * (do 20%) – wtedy mniejsze odstępy i wiersze pozwalają zmieścić ją na jednej kartce.
+ * Dłuższe faktury zostają w zwykłym układzie i dzielą się na strony między pozycjami.
+ */
+export function shouldSqueeze(height: number, width: number): boolean {
+  if (!width) return false
+  const page = width * A4_HEIGHT_PER_WIDTH
+  return height > page && height <= page * SQUEEZE_LIMIT
+}
+
+function useAutoDensity() {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let frame = 0
+    const evaluate = () => {
+      // Pomiar zawsze w zwykłym układzie, potem decyzja (bez przeskakiwania tam i z powrotem)
+      el.removeAttribute('data-dense')
+      if (!shouldSqueeze(el.offsetHeight, el.offsetWidth)) return
+      el.setAttribute('data-dense', '')
+      // Ściśnięcie nie wystarczyło – zostaje zwykły układ na dwóch stronach (bez niepotrzebnego ścisku)
+      if (el.offsetHeight > el.offsetWidth * A4_HEIGHT_PER_WIDTH) el.removeAttribute('data-dense')
+    }
+    evaluate()
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(evaluate)
+    })
+    // Zmiana treści (pozycje, logo, kody QR) zmienia wysokość
+    const mo = new MutationObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(evaluate)
+    })
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    el.querySelectorAll('img').forEach(img => img.addEventListener('load', evaluate))
+    ro.observe(el)
+    return () => {
+      cancelAnimationFrame(frame)
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [])
+  return ref
+}
+
+/** Wiersz szczegółów płatności (etykieta nad wartością). */
+function Detail({ pl, lang, children, wide }: { pl: string; lang: Lang; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={`border-b ${HAIR} py-1 ${wide ? 'col-span-2' : ''}`}>
+      <p className={`text-[10px] ${MUTED}`}>{biLabel(pl, lang)}</p>
+      <div className={`font-semibold ${INK}`}>{children}</div>
     </div>
   )
 }
@@ -156,44 +277,87 @@ export function InvoicePreview({
   const due = gross - Number(inv.paid_amount ?? 0)
   const lang = secondLanguage(inv.doc_language)
   const L = (pl: string) => biLabel(pl, lang)
+  const grossPrices = inv.calc_from === 'gross'
+  const issued = inv.status === 'issued'
+  const methodLabel = PAYMENT_METHODS[inv.payment_method] ? L(PAYMENT_METHODS[inv.payment_method]) : inv.payment_method
+  // Sugerowany tytuł przelewu: numer faktury i numer KSeF (od 2027 płatności za faktury po numerze KSeF)
+  const showTransferTitle = issued && inv.payment_method === 'transfer' && !!inv.number && inv.payment_status !== 'paid' && !(isKor && gross <= 0)
+  const payLabel = isKor ? (gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : inv.payment_status === 'paid' ? 'Zapłacono' : 'Do zapłaty'
+  const payAmount = Math.abs(inv.payment_status === 'paid' || isKor ? gross : due)
+  const sheetRef = useAutoDensity()
 
   return (
-    <div translate="no" data-no-i18n lang="pl" className="invoice-sheet ksef-print mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
-      {inv.seller_logo && (
-        <div className="mb-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={inv.seller_logo} alt="Logo" className="max-h-16 max-w-[220px] object-contain" />
-        </div>
-      )}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-neutral-500">{L(INVOICE_KIND_LABEL[inv.kind] ?? 'Faktura VAT')}</p>
-          <p className="text-2xl font-bold">{inv.number ?? L('SZKIC – bez numeru')}</p>
-          {inv.ksef_number && <p className="mt-1 text-xs text-neutral-600">{L('Numer KSeF')}: {inv.ksef_number}</p>}
-          {inv.status === 'cancelled' && <p className="mt-1 font-semibold text-red-600">{L('ANULOWANA')}</p>}
-          {duplicateDate && (
-            <p className="mt-1 font-semibold tracking-wide">
-              {L('DUPLIKAT')} · {L('z dnia')} {duplicateDate}
-            </p>
+    <div
+      ref={sheetRef}
+      translate="no"
+      data-no-i18n
+      lang="pl"
+      className={`invoice-sheet ksef-print relative mx-auto max-w-[210mm] overflow-hidden bg-white px-8 pb-6 pt-0 text-[12px] leading-snug text-neutral-800 shadow-sm print:max-w-none print:p-0 print:shadow-none`}
+    >
+      {/* Górny pasek: granat i złota linia */}
+      <div className="-mx-8 h-1.5 bg-[#0b1f3a] print:mx-0" />
+      <div className="-mx-8 mb-5 h-px bg-[#b08d57] print:mx-0" />
+
+      {/* Nagłówek: logo (albo nazwa sprzedawcy) i numer faktury; po prawej daty i numer KSeF jak na wzorze KSeF */}
+      <div className="flex flex-wrap items-stretch justify-between gap-6 border-b-2 border-[#0b1f3a] pb-4" data-pdf-block>
+        <div className="flex min-w-0 max-w-[55%] flex-col justify-between gap-4">
+          {inv.seller_logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={inv.seller_logo} alt="Logo" className="max-h-16 max-w-[220px] object-contain object-left" />
+          ) : (
+            <p className={`text-[15px] font-bold uppercase leading-tight tracking-[0.08em] ${INK}`}>{seller.name || ''}</p>
           )}
+          <div>
+            <Label pl={INVOICE_KIND_LABEL[inv.kind] ?? 'Faktura VAT'} lang={lang} />
+            <p className={`mt-1 text-[26px] font-bold leading-none tracking-tight ${INK}`}>{inv.number ?? L('SZKIC – bez numeru')}</p>
+            {inv.status === 'cancelled' && (
+              <p className="mt-2 inline-block rounded border border-red-600 px-2 py-0.5 text-[11px] font-bold tracking-[0.2em] text-red-600">{L('ANULOWANA')}</p>
+            )}
+            {duplicateDate && (
+              <p className={`mt-2 inline-block rounded border border-[#0b1f3a] px-2 py-0.5 text-[11px] font-bold tracking-[0.2em] ${INK}`}>
+                {L('DUPLIKAT')} · {L('z dnia')} {plDate(duplicateDate)}
+              </p>
+            )}
+          </div>
         </div>
-        <div className="text-right text-xs">
-          <p>
-            {L('Data wystawienia')}: <b>{inv.issue_date}</b>
-            {inv.place_of_issue ? `, ${inv.place_of_issue}` : ''}
-          </p>
-          {inv.sale_date && (
-            <p>
-              {L(isZal ? 'Data otrzymania zaliczki' : 'Data sprzedaży')}: <b>{inv.sale_date}</b>
-            </p>
+        <div className="w-[300px] shrink-0">
+          <dl className={`overflow-hidden rounded-md border ${HAIR} text-[11px]`}>
+            {inv.place_of_issue && (
+              <div className={`flex items-baseline justify-between gap-3 border-b ${HAIR} px-3 py-1`}>
+                <dt className={MUTED}>{L('Miejsce wystawienia')}</dt>
+                <dd className={`text-right font-semibold ${INK}`}>{inv.place_of_issue}</dd>
+              </div>
+            )}
+            <div className={`flex items-baseline justify-between gap-3 px-3 py-1 ${inv.sale_date ? `border-b ${HAIR}` : ''}`}>
+              <dt className={MUTED}>{L('Data wystawienia')}</dt>
+              <dd className={`text-right font-semibold ${INK}`}>{plDate(inv.issue_date)}</dd>
+            </div>
+            {inv.sale_date && (
+              <div className="flex items-baseline justify-between gap-3 px-3 py-1">
+                <dt className={MUTED}>{L(isZal ? 'Data otrzymania zaliczki' : 'Data sprzedaży')}</dt>
+                <dd className={`text-right font-semibold ${INK}`}>{plDate(inv.sale_date)}</dd>
+              </div>
+            )}
+          </dl>
+          {inv.ksef_number && (
+            <div className="mt-2 rounded-md bg-[#0b1f3a] px-3 py-2 text-white" data-ksef-number>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[#d9c08f]">{L('Numer KSeF')}</p>
+              <p className="mt-0.5 whitespace-nowrap font-mono text-[12px] font-bold tracking-wide">{inv.ksef_number}</p>
+            </div>
           )}
         </div>
       </div>
 
       {isKor && (
-        <div className="mt-4 rounded border border-neutral-300 p-3 text-xs">
-          {L('Korekta faktury')} <b>{inv.corrected_number}</b> {L('z dnia')} {inv.corrected_issue_date}
-          {inv.corrected_ksef_number ? ` (KSeF: ${inv.corrected_ksef_number})` : ''}.
+        <div className={`inv-sec mt-4 rounded-md border-l-4 border-[#b08d57] ${PANEL} p-3 text-[11px]`} data-pdf-block>
+          {L('Korekta faktury')} <b className={INK}>{inv.corrected_number}</b> {L('z dnia')} {plDate(inv.corrected_issue_date)}
+          {inv.corrected_ksef_number ? (
+            <>
+              {' '}
+              ({L('Numer KSeF')}: <b className="font-mono">{inv.corrected_ksef_number}</b>)
+            </>
+          ) : null}
+          .
           {inv.correction_reason && (
             <>
               {' '}
@@ -203,25 +367,33 @@ export function InvoicePreview({
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-6">
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">{L('Sprzedawca')}</p>
-          <p className="font-semibold">{seller.name || L('(dane firmy pojawią się po wystawieniu)')}</p>
+      {/* Sprzedawca i nabywca obok siebie */}
+      <div className="inv-sec mt-4 grid grid-cols-2 gap-4" data-pdf-block>
+        <div className={`inv-party rounded-md ${PANEL} px-4 py-3`}>
+          <Label pl="Sprzedawca" lang={lang} className="mb-1.5" />
+          <p className={`font-bold ${INK}`}>{seller.name || L('(dane firmy pojawią się po wystawieniu)')}</p>
           {seller.address && <p>{seller.address}</p>}
           {(seller.postal_code || seller.city) && (
             <p>
               {seller.postal_code} {seller.city}
             </p>
           )}
-          {seller.nip && <p>{L('NIP')}: {seller.nip}</p>}
+          {seller.nip && (
+            <p className="mt-1">
+              {L('NIP')}: <b className={INK}>{seller.nip}</b>
+            </p>
+          )}
           {seller.bdo && <p>{L('Nr BDO')}: {seller.bdo}</p>}
           {seller.eori && <p>{L('Nr EORI')}: {seller.eori}</p>}
-          {seller.email && <p>{seller.email}</p>}
-          {seller.phone && <p>{lang ? `tel. / ${labelIn('tel', lang) ?? 'tel.'}` : 'tel.'} {seller.phone}</p>}
+          {(seller.email || seller.phone) && (
+            <p className={`mt-1 text-[11px] ${MUTED}`}>
+              {[seller.email, seller.phone && `${lang ? `tel. / ${labelIn('tel', lang) ?? 'tel.'}` : 'tel.'} ${seller.phone}`].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">{L('Nabywca')}</p>
-          <p className="font-semibold">{inv.buyer_name}</p>
+        <div className={`inv-party rounded-md border ${HAIR} px-4 py-3`}>
+          <Label pl="Nabywca" lang={lang} className="mb-1.5" />
+          <p className={`font-bold ${INK}`}>{inv.buyer_name}</p>
           {inv.buyer_address && <p>{inv.buyer_address}</p>}
           {(inv.buyer_postal_code || inv.buyer_city) && (
             <p>
@@ -229,19 +401,19 @@ export function InvoicePreview({
               {inv.buyer_country && inv.buyer_country !== 'PL' ? `, ${inv.buyer_country}` : ''}
             </p>
           )}
-          {buyerId(inv, lang) && <p>{buyerId(inv, lang)}</p>}
+          {buyerId(inv, lang) && <p className={`mt-1 font-semibold ${INK}`}>{buyerId(inv, lang)}</p>}
           {inv.buyer_eori && <p>{L('Nr EORI')}: {inv.buyer_eori}</p>}
         </div>
       </div>
 
       {(inv.third_parties ?? []).length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-6">
+        <div className="inv-sec mt-4 grid grid-cols-2 gap-4" data-pdf-block>
           {(inv.third_parties ?? []).map((p, i) => (
-            <div key={i}>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+            <div key={i} className={`rounded-md border ${HAIR} p-4`}>
+              <p className={`${LABEL} mb-2`}>
                 {L('Podmiot trzeci')}: {roleLabel(p.role, p.role_other)}
               </p>
-              <p className="font-semibold">{p.name}</p>
+              <p className={`font-bold ${INK}`}>{p.name}</p>
               {p.address && <p>{p.address}</p>}
               {(p.postal_code || p.city) && (
                 <p>
@@ -258,134 +430,211 @@ export function InvoicePreview({
       )}
 
       {(inv.contract_number || inv.contract_date || inv.order_number || inv.order_date) && (
-        <div className="mt-3 text-xs">
+        <div className="inv-sec mt-3 flex flex-wrap gap-x-6 text-[11px]" data-pdf-block>
           {(inv.contract_number || inv.contract_date) && (
             <p>
-              {L('Umowa nr')} <b>{inv.contract_number || '—'}</b>
-              {inv.contract_date ? ` ${L('z dnia')} ${inv.contract_date}` : ''}
+              {L('Umowa nr')} <b className={INK}>{inv.contract_number || '—'}</b>
+              {inv.contract_date ? ` ${L('z dnia')} ${plDate(inv.contract_date)}` : ''}
             </p>
           )}
           {(inv.order_number || inv.order_date) && (
             <p>
-              {L('Zamówienie nr')} <b>{inv.order_number || '—'}</b>
-              {inv.order_date ? ` ${L('z dnia')} ${inv.order_date}` : ''}
+              {L('Zamówienie nr')} <b className={INK}>{inv.order_number || '—'}</b>
+              {inv.order_date ? ` ${L('z dnia')} ${plDate(inv.order_date)}` : ''}
             </p>
           )}
         </div>
       )}
 
-      {isKor && before.length > 0 && <ItemsTable items={before} currency={inv.currency} title="Przed korektą" lang={lang} />}
+      {isKor && before.length > 0 && <ItemsTable items={before} currency={inv.currency} title="Przed korektą" lang={lang} grossPrices={grossPrices} />}
       <ItemsTable
         items={after}
         currency={inv.currency}
         lang={lang}
+        grossPrices={grossPrices}
         title={isKor ? 'Po korekcie' : isZal ? 'Zamówienie' : isRoz ? 'Pozycje zamówienia' : undefined}
       />
 
       {(isZal || isRoz) && (
-        <div className="mt-3 rounded border border-neutral-300 p-3 text-xs">
+        <div className={`inv-sec mt-3 rounded-md ${PANEL} p-3 text-[11px]`} data-pdf-block>
           <p>
-            {L('Wartość zamówienia brutto')}: <b>{n2(inv.order_total)} {inv.currency}</b>
+            {L('Wartość zamówienia brutto')}: <b className={INK}>{n2(inv.order_total)} {inv.currency}</b>
           </p>
           {isZal && (
             <p>
-              {L('Otrzymana zaliczka')}: <b>{n2(inv.advance_amount ?? inv.gross_total)} {inv.currency}</b>
+              {L('Otrzymana zaliczka')}: <b className={INK}>{n2(inv.advance_amount ?? inv.gross_total)} {inv.currency}</b>
             </p>
           )}
           {isRoz &&
             (inv.advance_invoices ?? []).map(a => (
               <p key={a.id}>
-                {L('Zaliczka')}: {L('faktura')} {a.number} {L('z')} {a.issue_date}
-                {a.ksef_number ? ` (KSeF ${a.ksef_number})` : ''}: <b>{n2(a.gross_total)} {inv.currency}</b>
+                {L('Zaliczka')}: {L('faktura')} {a.number} {L('z')} {plDate(a.issue_date)}
+                {a.ksef_number ? ` (KSeF ${a.ksef_number})` : ''}: <b className={INK}>{n2(a.gross_total)} {inv.currency}</b>
               </p>
             ))}
         </div>
       )}
 
-      <div className="mt-4 flex justify-end">
-        <table className="text-xs">
+      {/* Podsumowanie stawek i kwota słownie */}
+      <div className="inv-sec mt-3 flex justify-end" data-pdf-block>
+        <table className="w-[62%] min-w-[300px] border-collapse text-[11px] tabular-nums">
           <thead>
-            <tr className="text-neutral-500">
-              <Th lang={lang} pl={isKor ? 'Różnica wg stawki' : isZal ? 'Zaliczka wg stawki' : isRoz ? 'Pozostało wg stawki' : 'Stawka'} className="px-2 py-1 text-left align-top" />
-              <Th lang={lang} pl="Netto" className="px-2 py-1 text-right align-top" />
-              <Th lang={lang} pl="VAT" className="px-2 py-1 text-right align-top" />
-              <Th lang={lang} pl="Brutto" className="px-2 py-1 text-right align-top" />
+            <tr className={`border-b ${HAIR} ${MUTED}`}>
+              <Th lang={lang} pl={isKor ? 'Różnica wg stawki' : isZal ? 'Zaliczka wg stawki' : isRoz ? 'Pozostało wg stawki' : 'Stawka'} className="px-2 py-1.5 text-left align-top font-medium" />
+              <Th lang={lang} pl="Netto" className="px-2 py-1.5 text-right align-top font-medium" />
+              <Th lang={lang} pl="VAT" className="px-2 py-1.5 text-right align-top font-medium" />
+              <Th lang={lang} pl="Brutto" className="px-2 py-1.5 text-right align-top font-medium" />
             </tr>
           </thead>
           <tbody>
             {inv.vat_breakdown.map(r => (
-              <tr key={r.rate}>
-                <td className="px-2 py-0.5">{L(getVatRate(r.rate).label)}</td>
-                <td className="px-2 py-0.5 text-right">{n2(r.net)}</td>
-                <td className="px-2 py-0.5 text-right">{n2(r.vat)}</td>
-                <td className="px-2 py-0.5 text-right">{n2(r.gross)}</td>
+              <tr key={r.rate} className={`border-b ${HAIR}`}>
+                <td className="px-2 py-1">
+                  {L('Razem')} {L(getVatRate(r.rate).label)}
+                </td>
+                <td className="px-2 py-1 text-right">{n2(r.net)}</td>
+                <td className="px-2 py-1 text-right">{n2(r.vat)}</td>
+                <td className="px-2 py-1 text-right">{n2(r.gross)}</td>
               </tr>
             ))}
-            <tr className="border-t border-neutral-400 font-semibold">
-              <td className="px-2 py-1">{L('Razem')}</td>
-              <td className="px-2 py-1 text-right">{n2(inv.net_total)}</td>
-              <td className="px-2 py-1 text-right">{n2(inv.vat_total)}</td>
-              <td className="px-2 py-1 text-right">{n2(inv.gross_total)}</td>
+            <tr className="bg-[#0b1f3a] font-bold text-white">
+              <td className="px-2 py-1.5">
+                {L('Razem')} ({inv.currency})
+              </td>
+              <td className="px-2 py-1.5 text-right">{n2(inv.net_total)}</td>
+              <td className="px-2 py-1.5 text-right">{n2(inv.vat_total)}</td>
+              <td className="px-2 py-1.5 text-right">{n2(inv.gross_total)}</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <div className="mt-2 flex justify-end text-right text-[11px]" data-pdf-block>
+        <div className="max-w-[62%]">
+          <p>
+            <span className={MUTED}>{L('Razem brutto słownie')}: </span>
+            <span className={`font-semibold ${INK}`}>{amountInWords(Math.abs(gross), inv.currency)}</span>
+          </p>
+          {lang && (
+            <p className={MUTED}>
+              {labelIn('Słownie', lang)}: {amountInWordsIn(Math.abs(gross), inv.currency, lang)}
+            </p>
+          )}
+        </div>
+      </div>
 
       {inv.currency !== 'PLN' && inv.exchange_rate && (
-        <p className="mt-2 text-right text-xs text-neutral-600">
-          {L('Kurs')} {inv.currency} {inv.exchange_rate} (NBP {inv.exchange_rate_table}, {inv.exchange_rate_date}); {L('VAT w PLN')}:{' '}
+        <p className={`mt-2 text-right text-[11px] ${MUTED}`} data-pdf-block>
+          {L('Kurs')} {inv.currency} {inv.exchange_rate} (NBP {inv.exchange_rate_table}, {plDate(inv.exchange_rate_date)}); {L('VAT w PLN')}:{' '}
           {n2(inv.vat_total_pln)} PLN
         </p>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-6 text-xs">
-        <div className="space-y-1">
-          <p>
-            {L('Sposób płatności')}: <b>{PAYMENT_METHODS[inv.payment_method] ? L(PAYMENT_METHODS[inv.payment_method]) : inv.payment_method}</b>
-          </p>
-          {inv.due_date && (
-            <p>
-              {L('Termin płatności')}: <b>{inv.due_date}</b>
+      {/* Szczegóły płatności i kwota do zapłaty */}
+      <div className="inv-sec mt-4 grid grid-cols-[1fr_auto] items-start gap-6" data-pdf-block>
+        <div>
+          <Label pl="Szczegóły płatności" lang={lang} className="mb-1" />
+          <div className="grid grid-cols-3 gap-x-5 text-[11px]">
+            <Detail pl="Forma płatności" lang={lang}>
+              {methodLabel}
+            </Detail>
+            {issued && !isKor ? (
+              <Detail pl="Status płatności" lang={lang}>
+                {L(paymentStatusLabel(inv.payment_status))}
+              </Detail>
+            ) : (
+              <Detail pl="Waluta" lang={lang}>
+                {inv.currency}
+              </Detail>
+            )}
+            {inv.due_date && (
+              <Detail pl="Termin płatności" lang={lang}>
+                {plDate(inv.due_date)}
+              </Detail>
+            )}
+            {issued && !isKor && (
+              <Detail pl="Waluta" lang={lang}>
+                {inv.currency}
+              </Detail>
+            )}
+            {inv.bank_account && (
+              <Detail pl="Numer konta" lang={lang} wide>
+                <span className="font-mono tracking-wide">{formatAccount(inv.bank_account)}</span>
+              </Detail>
+            )}
+          </div>
+          {showTransferTitle && (
+            <div className={`mt-2.5 rounded-md border-l-4 border-[#b08d57] ${PANEL} px-3 py-1.5 text-[11px]`} data-transfer-title>
+              <p className={`text-[10px] ${MUTED}`}>{L('Tytuł przelewu')}</p>
+              <p className={`select-all break-all font-mono font-bold ${INK}`}>{transferTitle(inv)}</p>
+            </div>
+          )}
+          {(inv.split_payment || inv.reverse_charge || inv.oss_country) && (
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
+              {inv.split_payment && <span className={`rounded border border-[#0b1f3a] px-2 py-0.5 ${INK}`}>{L('Mechanizm podzielonej płatności')}</span>}
+              {inv.reverse_charge && <span className={`rounded border border-[#0b1f3a] px-2 py-0.5 ${INK}`}>{L('Odwrotne obciążenie')}</span>}
+              {inv.oss_country && (
+                <span className={`rounded border border-[#0b1f3a] px-2 py-0.5 ${INK}`}>
+                  {L('Procedura OSS')} ({inv.oss_country})
+                </span>
+              )}
+            </div>
+          )}
+          {inv.exemption_basis && (
+            <p className="mt-2 text-[11px]">
+              {L('Podstawa zwolnienia z VAT')}: {inv.exemption_basis}
             </p>
           )}
-          {inv.bank_account && (
-            <p>
-              {L('Konto')}: <b className="font-mono">{formatAccount(inv.bank_account)}</b>
-            </p>
-          )}
-          {inv.split_payment && <p className="font-semibold">{L('Mechanizm podzielonej płatności')}</p>}
-          {inv.reverse_charge && <p className="font-semibold">{L('Odwrotne obciążenie')}</p>}
-          {inv.oss_country && <p className="font-semibold">{L('Procedura OSS')} ({inv.oss_country})</p>}
-          {inv.exemption_basis && <p>{L('Podstawa zwolnienia z VAT')}: {inv.exemption_basis}</p>}
         </div>
-        <div className="text-right">
-          <p className="text-base font-bold">
-            {L(isKor ? (gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : inv.payment_status === 'paid' ? 'Zapłacono' : 'Do zapłaty')}:{' '}
-            {formatMoney(Math.abs(inv.payment_status === 'paid' || isKor ? gross : due), inv.currency)}
-          </p>
-          <p className="text-neutral-600">Słownie: {amountInWords(Math.abs(gross), inv.currency)}</p>
-          {lang && <p className="text-neutral-600">{labelIn('Słownie', lang)}: {amountInWordsIn(Math.abs(gross), inv.currency, lang)}</p>}
+        <div className="min-w-[210px] rounded-md bg-[#0b1f3a] px-5 py-4 text-right text-white" data-amount-due>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d9c08f]">{L(payLabel)}</p>
+          <p className="mt-1 whitespace-nowrap text-[24px] font-bold leading-none tabular-nums">{formatMoney(payAmount, inv.currency)}</p>
+          {inv.due_date && payLabel === 'Do zapłaty' && (
+            <p className="mt-2 text-[10px] text-white/70">
+              {L('Termin płatności')}: {plDate(inv.due_date)}
+            </p>
+          )}
         </div>
       </div>
 
-      {inv.payment_url && <PaymentBox inv={inv} url={inv.payment_url} lang={lang} />}
-
-      {customerNotes(inv.notes) && <p className="mt-6 whitespace-pre-wrap border-t border-neutral-200 pt-3 text-xs">{customerNotes(inv.notes)}</p>}
-
-      {inv.ksef_qr_url && inv.ksef_number && (
-        <div className="mt-6 flex items-end gap-4 border-t border-neutral-200 pt-4 text-xs text-neutral-600">
-          <KsefQr url={inv.ksef_qr_url} ksefNumber={inv.ksef_number} />
-          <p>
-            Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.
-            {lang && <span className="block italic">{labelIn('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}</span>}
+      {customerNotes(inv.notes) && (
+        <div className={`inv-sec mt-4 border-t ${HAIR} pt-2.5 text-[11px]`} data-pdf-block>
+          <p className="whitespace-pre-wrap">
+            <span className={`${LABEL} mr-2`}>{L('Uwagi')}</span>
+            {customerNotes(inv.notes)}
           </p>
         </div>
       )}
 
+      {/* Dół: kod QR KSeF (z numerem KSeF) i, gdy jest, szybka płatność – obok siebie, żeby faktura mieściła się na stronie */}
+      {((inv.ksef_qr_url && inv.ksef_number) || inv.payment_url) && (
+        <div data-pdf-block className={`inv-sec mt-4 grid gap-4 border-t ${HAIR} pt-4 ${inv.ksef_qr_url && inv.ksef_number && inv.payment_url ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {inv.ksef_qr_url && inv.ksef_number && (
+            <div className={`flex items-center gap-4 text-[11px] ${MUTED}`}>
+              <KsefQr url={inv.ksef_qr_url} ksefNumber={inv.ksef_number} />
+              <div className="min-w-0">
+                <Label pl="Weryfikacja w KSeF" lang={lang} className="mb-1" />
+                <p>
+                  Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.
+                  {lang && <span className="block italic">{labelIn('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}</span>}
+                </p>
+                {!inv.payment_url && (
+                  <a href={inv.ksef_qr_url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-[9px] text-[#0b1f3a] underline decoration-[#b08d57]">
+                    {inv.ksef_qr_url}
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+          {inv.payment_url && <PaymentBox inv={inv} url={inv.payment_url} lang={lang} />}
+        </div>
+      )}
+
       {showAppFooter && (
-      <p className="mt-8 border-t border-neutral-200 pt-2 text-center text-[10px] text-neutral-400">
-        Wygenerowano za pomocą aplikacji MiSKA – mojasuperksiegowa.pl
-      </p>
+        <div className={`inv-sec mt-5 flex items-center justify-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-pdf-block>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/misk-napis.png" alt="MiSK" width={52} height={21} className="h-[21px] w-auto" />
+          <span>Wystawiono w MiSK – Moja Interaktywna Super Księgowa · mojasuperksiegowa.pl</span>
+        </div>
       )}
     </div>
   )

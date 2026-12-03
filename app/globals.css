@@ -690,3 +690,37 @@ html[data-brand-color] ::selection {
 html[data-brand-color].dark ::selection {
   background: color-mix(in oklch, var(--brand) 45%, transparent);
 }
+
+/*
+ * Faktura ściśnięta (gdy w zwykłym układzie wystaje nieco poza jedną stronę A4):
+ * mniejsze odstępy między sekcjami, niższe wiersze pozycji i mniejsze kody QR.
+ */
+.invoice-sheet[data-dense] .inv-sec {
+  margin-top: 0.5rem !important;
+}
+.invoice-sheet[data-dense] .inv-sec.border-t {
+  padding-top: 0.5rem !important;
+}
+.invoice-sheet[data-dense] .inv-cell {
+  padding-top: 0.15rem !important;
+  padding-bottom: 0.15rem !important;
+}
+.invoice-sheet[data-dense] .inv-party {
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+}
+.invoice-sheet[data-dense] .inv-qr {
+  width: 80px !important;
+  height: 80px !important;
+}
+
+/* Wydruk faktury: strony dzielone między pozycjami i sekcjami, nagłówek tabeli na każdej stronie */
+@media print {
+  .invoice-sheet tr,
+  .invoice-sheet [data-pdf-block] {
+    break-inside: avoid;
+  }
+  .invoice-sheet thead {
+    display: table-header-group;
+  }
+}

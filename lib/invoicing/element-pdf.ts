@@ -1,12 +1,55 @@
 'use client'
 
 /**
+ * Miejsca, w których wolno przeciąć stronę (w pikselach od góry elementu): granice wierszy tabel
+ * i bloków oznaczonych `data-pdf-block` – żeby nie ciąć pozycji ani ramek w połowie.
+ */
+export function pageBreakCandidates(el: HTMLElement): number[] {
+  const top = el.getBoundingClientRect().top
+  const ys = new Set<number>()
+  el.querySelectorAll<HTMLElement>('tr, [data-pdf-block]').forEach(n => {
+    const r = n.getBoundingClientRect()
+    ys.add(Math.round(r.top - top))
+    ys.add(Math.round(r.bottom - top))
+  })
+  return [...ys].filter(y => y > 0).sort((a, b) => a - b)
+}
+
+/**
+ * Podział na strony: każda strona kończy się na ostatniej dozwolonej granicy, która się mieści.
+ * Gdy żadna się nie mieści (bardzo wysoki blok), cięcie na pełnej wysokości strony.
+ * Zwraca pary [od, do] w pikselach.
+ */
+export function planPages(total: number, pageHeight: number, candidates: number[]): [number, number][] {
+  const pages: [number, number][] = []
+  let start = 0
+  // Tolerancja zaokrągleń: zawartość wystająca o 1–2 px nie robi nowej strony
+  while (start < total - 2) {
+    const limit = start + pageHeight
+    if (limit >= total - 2) {
+      pages.push([start, total])
+      break
+    }
+    // Granica nie może być za blisko początku strony (min. 30% strony), żeby nie robić pustych kartek
+    const fit = candidates.filter(y => y > start + pageHeight * 0.3 && y <= limit)
+    const end = fit.length ? fit[fit.length - 1] : limit
+    pages.push([start, end])
+    start = end
+  }
+  return pages.length ? pages : [[0, total]]
+}
+
+/**
  * Plik PDF z widocznego elementu strony (faktura, protokół): zrzut w wysokiej rozdzielczości
  * na stronach A4, pobierany od razu jako plik (bez okna drukowania).
+ * Strony dzielone są między wierszami i blokami (planPages), nie w połowie pozycji.
  */
 export async function downloadElementPdf(el: HTMLElement, fileName: string): Promise<void> {
-  const [{ toPng }, { PDFDocument }] = await Promise.all([import('html-to-image'), import('pdf-lib')])
-  const dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true })
+  const [{ toPng }, { PDFDocument, rgb }] = await Promise.all([import('html-to-image'), import('pdf-lib')])
+  const cssHeight = el.offsetHeight || 1
+  const candidates = pageBreakCandidates(el)
+  // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
+  const dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
   const pngBytes = await fetch(dataUrl).then(r => r.arrayBuffer())
   const pdf = await PDFDocument.create()
   const png = await pdf.embedPng(pngBytes)
@@ -15,18 +58,19 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
   const H = 841.89
   const M = 24
   const scale = (W - 2 * M) / png.width
-  const pageContent = H - 2 * M
   const fullHeight = png.height * scale
-  const pages = Math.max(1, Math.ceil(fullHeight / pageContent - 0.01))
-  for (let i = 0; i < pages; i++) {
+  // Punkty PDF na piksel CSS elementu
+  const ptPerPx = fullHeight / cssHeight
+  const pageContentPx = (H - 2 * M) / ptPerPx
+  const plan = planPages(cssHeight, pageContentPx, candidates)
+  for (const [from, to] of plan) {
     const page = pdf.addPage([W, H])
-    // Każda strona pokazuje kolejny fragment obrazu (przesunięty w górę), reszta przycięta marginesem
-    page.drawImage(png, { x: M, y: H - M - fullHeight + i * pageContent, width: W - 2 * M, height: fullHeight })
-    if (pages > 1) {
-      // Zakrycie marginesów, żeby fragmenty sąsiednich stron nie wchodziły na margines
-      const { rgb } = await import('pdf-lib')
+    // Strona pokazuje fragment obrazu od „from” do „to”, reszta zakryta bielą
+    page.drawImage(png, { x: M, y: H - M - fullHeight + from * ptPerPx, width: W - 2 * M, height: fullHeight })
+    if (plan.length > 1) {
+      const sliceBottom = H - M - (to - from) * ptPerPx
       page.drawRectangle({ x: 0, y: H - M, width: W, height: M, color: rgb(1, 1, 1) })
-      page.drawRectangle({ x: 0, y: 0, width: W, height: M, color: rgb(1, 1, 1) })
+      page.drawRectangle({ x: 0, y: 0, width: W, height: sliceBottom, color: rgb(1, 1, 1) })
     }
   }
   const bytes = await pdf.save()
