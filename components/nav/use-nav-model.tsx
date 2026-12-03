@@ -339,6 +339,23 @@ export function useNavModel() {
 
   const clientNavItems = [...visibleTopItems, ...clientNavGroups.flatMap(group => group.items)]
 
+  // Kolejność menu bocznego klienta: praca na górze, komunikacja na dole.
+  // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
+  const clientSidebarOrder = [
+    '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
+    '/messages', '/whatsapp', '/si-msk',
+  ]
+  type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }
+  const clientSidebarEntries: ClientSidebarEntry[] = [
+    ...visibleTopItems.map(item => ({ kind: 'item' as const, key: item.href, item })),
+    ...clientNavGroups.map(group => ({ kind: 'group' as const, key: `group:${group.id}`, group })),
+  ]
+  const orderRank = (key: string) => {
+    const i = clientSidebarOrder.indexOf(key)
+    return i === -1 ? clientSidebarOrder.length : i
+  }
+  clientSidebarEntries.sort((a, b) => orderRank(a.key) - orderRank(b.key))
+
   const managementNavItems = [
     { 
       title: 'Użytk. i uprawnienia', 
@@ -418,7 +435,7 @@ export function useNavModel() {
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,
     accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
-    visibleTopItems, clientNavGroups, clientNavItems, activeClientHref, activeClientGroupId,
+    visibleTopItems, clientNavGroups, clientNavItems, clientSidebarEntries, activeClientHref, activeClientGroupId,
     managementNavItems, hiddenModuleItems,
     panelVersion, setPanelVersion, panelV2, v2,
   }

@@ -89,7 +89,7 @@ export function AppSidebar() {
   const { currentUser, viewMode, setViewMode, activeCompany } = useApp()
   const {
     getInitials, accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
-    visibleTopItems, clientNavGroups, activeClientHref, activeClientGroupId,
+    clientSidebarEntries, activeClientHref, activeClientGroupId,
     panelVersion, setPanelVersion, panelV2, v2,
   } = useNavModel()
 
@@ -239,7 +239,10 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
-                {visibleTopItems.map((item) => (
+                {clientSidebarEntries.map((entry) => {
+                  if (entry.kind === 'item') {
+                    const item = entry.item
+                    return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       asChild
@@ -257,8 +260,9 @@ export function AppSidebar() {
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                ))}
-                {clientNavGroups.map((group) => {
+                    )
+                  }
+                  const group = entry.group
                   const isOpen = openClientGroups.includes(group.id)
                   const hasActive = group.id === activeClientGroupId
                   return (
