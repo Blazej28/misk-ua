@@ -1,4 +1,4 @@
-import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target'
+import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target-server'
 /**
  * KSeF Client - Real KSeF API 2.0 Implementation
  * 

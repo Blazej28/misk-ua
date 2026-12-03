@@ -1,7 +1,7 @@
 import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { claimPhotoInvoices } from '@/lib/documents/photo-purchase'
-import { KSEF_GRANT_WHO } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_WHO } from '@/lib/ksef/grant-target-server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'

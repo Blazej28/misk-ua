@@ -13,9 +13,10 @@ export const KSEF_GRANT_TARGET = {
   name: 'Błażej Dąbrowski',
   firstName: 'Błażej',
   lastName: 'Dąbrowski',
-  pesel: '84020315575',
   office: 'Twoja Super Księgowa',
 } as const
+// PESEL osoby NIE jest w tym pliku (ten plik trafia do przeglądarki): serwer bierze go z
+// lib/ksef/grant-target-server.ts, a ekrany pobierają go po zalogowaniu z GET /api/ksef/grant-target.
 
 const ENTITY_NIP = String(process.env.NEXT_PUBLIC_KSEF_ENTITY_NIP ?? '').replace(/\D/g, '')
 const ENTITY_NAME = String(process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME ?? '').trim()
@@ -24,17 +25,22 @@ const ENTITY_NAME = String(process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME ?? '').trim(
 export const KSEF_ENTITY_TARGET = { nip: ENTITY_NIP, name: ENTITY_NAME } as const
 export const KSEF_ENTITY_ACTIVE = /^\d{10}$/.test(ENTITY_NIP) && ENTITY_NAME.length >= 5
 
-/** „osobie: Błażej Dąbrowski, PESEL …” albo „podmiotowi: V-Task, NIP …” */
-export const KSEF_GRANT_WHO = KSEF_ENTITY_ACTIVE
-  ? `podmiotowi: ${ENTITY_NAME}, NIP ${ENTITY_NIP}`
-  : `osobie: ${KSEF_GRANT_TARGET.name}, PESEL ${KSEF_GRANT_TARGET.pesel}`
+/** „osobie: Błażej Dąbrowski, PESEL …” albo „podmiotowi: V-Task, NIP …” (bez PESEL-u, gdy jeszcze nieznany) */
+export function grantWho(pesel?: string | null): string {
+  return KSEF_ENTITY_ACTIVE
+    ? `podmiotowi: ${ENTITY_NAME}, NIP ${ENTITY_NIP}`
+    : `osobie: ${KSEF_GRANT_TARGET.name}${pesel ? `, PESEL ${pesel}` : ''}`
+}
 
 /** Ręczne nadanie w portalu KSeF: co wybrać */
-export const KSEF_GRANT_KIND = KSEF_ENTITY_ACTIVE
-  ? `„Podmiotowi” (uprawnienia do obsługi faktur), identyfikator NIP ${ENTITY_NIP} (${ENTITY_NAME})`
-  : `„Osobie fizycznej do pracy w KSeF”, identyfikator PESEL ${KSEF_GRANT_TARGET.pesel} (${KSEF_GRANT_TARGET.name})`
+export function grantKind(pesel?: string | null): string {
+  return KSEF_ENTITY_ACTIVE
+    ? `„Podmiotowi” (uprawnienia do obsługi faktur), identyfikator NIP ${ENTITY_NIP} (${ENTITY_NAME})`
+    : `„Osobie fizycznej do pracy w KSeF”, identyfikator PESEL${pesel ? ` ${pesel}` : ''} (${KSEF_GRANT_TARGET.name})`
+}
 
 export const KSEF_PORTAL_URL = 'https://ap.ksef.mf.gov.pl/web/'
 
-export const KSEF_NO_PERMISSION_SHORT =
-  `Brak uprawnień — firma musi w portalu KSeF (${KSEF_PORTAL_URL}) w „Uprawnienia → Nadaj uprawnienie” wybrać ${KSEF_GRANT_KIND}, zakres: wystawiania i przeglądania faktur`
+export function noPermissionShort(pesel?: string | null): string {
+  return `Brak uprawnień — firma musi w portalu KSeF (${KSEF_PORTAL_URL}) w „Uprawnienia → Nadaj uprawnienie” wybrać ${grantKind(pesel)}, zakres: wystawiania i przeglądania faktur`
+}

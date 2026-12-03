@@ -1,4 +1,5 @@
-import { KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_GRANT_WHO, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_ENTITY_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_PESEL, KSEF_GRANT_WHO } from '@/lib/ksef/grant-target-server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, ksefCredentials } from '@/lib/ksef/ksef-client'
 
@@ -107,7 +108,7 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
     // Którym certyfikatem weszliśmy (okres przejściowy V-Task / PESEL)
     const via = tokens.credential === 'entity'
       ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
-      : ksefCredentials().some(c => c.kind === 'entity') ? ` (stary dostęp osobisty – PESEL ${KSEF_GRANT_TARGET.pesel})` : ''
+      : ksefCredentials().some(c => c.kind === 'entity') ? ` (stary dostęp osobisty – PESEL ${KSEF_GRANT_PESEL})` : ''
 
     return { body: {
       success: connectionStatus === 'connected',

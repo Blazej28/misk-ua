@@ -1,6 +1,7 @@
 'use client'
 
 import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -45,9 +46,12 @@ type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'statu
 type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
 
 // Komu nadać uprawnienia ręcznie: podmiot (NIP V-Task), gdy skonfigurowany, inaczej osoba (PESEL)
-const ACCOUNTING_FIRM = KSEF_ENTITY_ACTIVE
-  ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: 'Podmiotowi', kindLong: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
-  : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: KSEF_GRANT_TARGET.pesel, kind: 'Osobie', kindLong: '„Osobie fizycznej do pracy w KSeF”' }
+// PESEL przychodzi po zalogowaniu z /api/ksef/grant-target (nie jest wbudowany w kod strony)
+function accountingFirm(pesel: string | null) {
+  return KSEF_ENTITY_ACTIVE
+    ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: 'Podmiotowi', kindLong: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
+    : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: pesel ?? '…', kind: 'Osobie', kindLong: '„Osobie fizycznej do pracy w KSeF”' }
+}
 
 const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
@@ -59,6 +63,7 @@ const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string;
 }
 
 export default function KsefConfigWizardPage() {
+  const ACCOUNTING_FIRM = accountingFirm(useGrantPesel())
   const { activeCompany } = useApp()
   const [currentStep, setCurrentStep] = useState<ConfigurationStep>('company')
   const [configStatus, setConfigStatus] = useState<ConfigStatus>('not_started')

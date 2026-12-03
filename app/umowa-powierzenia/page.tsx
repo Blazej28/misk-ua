@@ -49,6 +49,11 @@ export default function DpaPage() {
           <li>Przetwarza dane wyłącznie na udokumentowane polecenie Administratora. Poleceniem jest w szczególności korzystanie z funkcji Serwisu przez Użytkowników Administratora.</li>
           <li>Nie wykorzystuje danych do własnych celów, nie sprzedaje ich i nie używa do trenowania modeli AI.</li>
           <li>Dopuszcza do danych tylko osoby upoważnione, zobowiązane do zachowania tajemnicy.</li>
+          <li>
+            Osoby z obsługi Przetwarzającego (administratorzy Serwisu) mają wgląd w dane Administratora, w tym w faktury z KSeF, tylko w celach z § 10a
+            regulaminu: pomoc techniczna na zgłoszenie, usunięcie awarii, bezpieczeństwo Serwisu, obowiązek prawny. Wgląd jest tylko do odczytu,
+            w niezbędnym zakresie, a każde wejście jest zapisywane w dzienniku dostępu, z którego Administrator może otrzymać informację na żądanie.
+          </li>
           <li>Stosuje środki bezpieczeństwa z art. 32 RODO, opisane w polityce prywatności: szyfrowanie połączeń, zamkniętą bazę danych, kontrolę dostępu według ról, kopie zapasowe i regularne przeglądy bezpieczeństwa.</li>
           <li>Pomaga Administratorowi w realizacji praw osób, których dane dotyczą, oraz w wypełnianiu obowiązków z art. 32–36 RODO, w zakresie wynikającym z charakteru usługi.</li>
           <li>Informuje Administratora niezwłocznie, jeśli polecenie jego zdaniem narusza przepisy o ochronie danych.</li>

@@ -15,7 +15,8 @@
  */
 import axios from 'axios'
 import { constants, createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes, X509Certificate } from 'crypto'
-import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_KIND, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { KSEF_GRANT_KIND, KSEF_GRANT_PESEL } from '@/lib/ksef/grant-target-server'
 import { ksefCredentials } from '@/lib/ksef/ksef-client'
 import { buildAuthTokenRequest, readSignedAuthRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { testKsefConnection } from '@/lib/ksef/test-connection'
@@ -238,7 +239,7 @@ export function grantRequest(): { url: string; body: Record<string, unknown> } {
   return {
     url: `${KSEF_BASE}/permissions/persons/grants`,
     body: {
-      subjectIdentifier: { type: 'Pesel', value: KSEF_GRANT_TARGET.pesel },
+      subjectIdentifier: { type: 'Pesel', value: KSEF_GRANT_PESEL },
       permissions: [...GRANT_PERMISSIONS],
       description: GRANT_DESCRIPTION,
       subjectDetails: {

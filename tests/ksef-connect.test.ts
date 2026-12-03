@@ -141,7 +141,7 @@ describe('KSeF: przejście na certyfikat podmiotu (V-Task)', () => {
     vi.resetModules()
     const { grantRequest } = await import('@/lib/ksef/client-connect')
     const { ksefCredentials } = await import('@/lib/ksef/ksef-client')
-    const { KSEF_GRANT_WHO } = await import('@/lib/ksef/grant-target')
+    const { KSEF_GRANT_WHO } = await import('@/lib/ksef/grant-target-server')
     const r = grantRequest()
     expect(r.url).toMatch(/permissions\/entities\/grants$/)
     expect(r.body).toMatchObject({

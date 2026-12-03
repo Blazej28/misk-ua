@@ -101,6 +101,32 @@ export default function TermsPage() {
         </p>
       </S>
 
+      <S title="§ 10a. Dostęp obsługi Serwisu do danych Klienta">
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Osoby z obsługi Usługodawcy (administratorzy Serwisu) mogą zajrzeć do danych i dokumentów Klienta, w tym do faktur pobranych z KSeF,
+            wyłącznie w celu: pomocy technicznej na zgłoszenie Klienta lub jego księgowej, usunięcia awarii lub błędu, zapewnienia bezpieczeństwa
+            Serwisu i wykrywania nadużyć albo wykonania obowiązku prawnego lub żądania uprawnionego organu.
+          </li>
+          <li>
+            Dostęp mają tylko imiennie upoważnione osoby zobowiązane do zachowania poufności, w zakresie niezbędnym do danego celu. Podgląd danych firmy
+            przez obsługę jest tylko do odczytu: obsługa nie zmienia, nie wysyła i nie usuwa dokumentów Klienta bez jego polecenia.
+          </li>
+          <li>
+            Usługodawca nie przegląda danych Klienta w innych celach, w szczególności dla własnych analiz handlowych, i nie ujawnia ich innym Klientom
+            ani biurom rachunkowym korzystającym z Serwisu.
+          </li>
+          <li>
+            Każde wejście obsługi w dane firmy Klienta jest zapisywane w dzienniku dostępu (kto i kiedy). Właściciel firmy może w każdej chwili poprosić
+            o informację z dziennika, pisząc na adres {mail}.
+          </li>
+          <li>
+            Usługodawca jest dostawcą programu, a nie biurem rachunkowym ani pełnomocnikiem Klienta w KSeF. Dostęp obsługi do danych odbywa się
+            na zasadach tej części i <Link href="/umowa-powierzenia" className="text-primary underline">umowy powierzenia</Link>.
+          </li>
+        </ul>
+      </S>
+
       <S title="§ 11. Reklamacje">
         <p>
           Reklamacje można składać e-mailem na adres {mail} albo przez Wiadomości w Serwisie. Prosimy o opis problemu i adres e-mail konta.

@@ -1,6 +1,7 @@
 'use client'
 
 import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,7 @@ import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import Image from 'next/image'
 
 export default function KsefIntegrationPage() {
+  const grantPesel = useGrantPesel() ?? '…'
   const { activeCompany } = useApp()
   const router = useRouter()
   const [importOpen, setImportOpen] = useState(false)
@@ -130,7 +132,7 @@ export default function KsefIntegrationPage() {
             <p className="text-sm font-medium text-gray-700 mb-3">Tak ma wyglądać wypełniony formularz w KSeF:</p>
             <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
               <Image
-                src="/images/ksef-uprawnienia-osoba-pesel.jpg"
+                src="/images/ksef-uprawnienia-osoba.jpg"
                 alt="Formularz KSeF: Osobie fizycznej do pracy w KSeF, identyfikator PESEL, imię i nazwisko, zakres uprawnień"
                 width={1404}
                 height={1093}
@@ -152,7 +154,7 @@ export default function KsefIntegrationPage() {
             </div>
             <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-green-900">Pole 2: Identyfikator</h5>
-              <p className="text-sm text-green-800">Zaznacz <strong>{KSEF_ENTITY_ACTIVE ? 'NIP' : 'PESEL'}</strong> i wpisz: <strong>{KSEF_ENTITY_ACTIVE ? KSEF_ENTITY_TARGET.nip : KSEF_GRANT_TARGET.pesel}</strong></p>
+              <p className="text-sm text-green-800">Zaznacz <strong>{KSEF_ENTITY_ACTIVE ? 'NIP' : 'PESEL'}</strong> i wpisz: <strong>{KSEF_ENTITY_ACTIVE ? KSEF_ENTITY_TARGET.nip : grantPesel}</strong></p>
             </div>
             <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
               <h5 className="font-semibold text-sm text-purple-900">{KSEF_ENTITY_ACTIVE ? 'Pole 3: Nazwa podmiotu' : 'Pole 3: Imię i Nazwisko'}</h5>
@@ -183,7 +185,7 @@ export default function KsefIntegrationPage() {
               {KSEF_ENTITY_ACTIVE ? (
                 <li>Uprawnienie nadano <strong>podmiotowi</strong> z identyfikatorem <strong>NIP {KSEF_ENTITY_TARGET.nip}</strong> ({KSEF_ENTITY_TARGET.name}).</li>
               ) : (
-                <li>Uprawnienie nadano <strong>osobie</strong> z identyfikatorem <strong>PESEL {KSEF_GRANT_TARGET.pesel}</strong>. Uprawnienie nadane na NIP biura nie zadziała.</li>
+                <li>Uprawnienie nadano <strong>osobie</strong> z identyfikatorem <strong>PESEL {grantPesel}</strong>. Uprawnienie nadane na NIP biura nie zadziała.</li>
               )}
               <li>Zaznaczono <strong>przeglądanie faktur</strong> (bez niego nie pobierzemy faktur).</li>
               <li>Nadano w portalu produkcyjnym <strong>ap.ksef.mf.gov.pl</strong>, a nie w wersji testowej lub demo.</li>
