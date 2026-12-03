@@ -11,6 +11,7 @@ import { InvoiceImportModal } from '@/components/ksef/invoice-import-modal'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
+import { KsefAccessCard } from '@/components/ksef/ksef-access-card'
 import Image from 'next/image'
 
 export default function KsefIntegrationPage() {
@@ -70,6 +71,9 @@ export default function KsefIntegrationPage() {
 
       {/* Status card with active company */}
       <KsefStatusCard companyId={activeCompany?.id} />
+
+      {/* Kto ma jaki dostęp: token firmy, certyfikat księgowej, dotychczasowe połączenie */}
+      <KsefAccessCard companyId={activeCompany?.id} />
 
       {/* Które faktury pobierać i od kiedy (kreator, krok 3) */}
       <Card>

@@ -16,6 +16,8 @@ import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target-server'
 import axios from 'axios'
 import { fetchAllInvoiceMetadata, splitRange } from '@/lib/ksef/metadata'
 import { buildAuthTokenRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
+import { downloadCredentials, markCredentialUsed, type StoredCredential } from '@/lib/ksef/credentials'
+import { encryptKsefToken, ksefTokenPublicKey } from '@/lib/ksef/token-crypto'
 
 // ============= Types & Interfaces =============
 
@@ -96,8 +98,12 @@ export interface AuthResult {
   canSendInvoices: boolean
   certValid: boolean
   hasPermissions: boolean
-  /** którym certyfikatem się udało */
-  credential: 'entity' | 'personal'
+  /** czym się udało: certyfikat platformy (entity/personal) albo własne poświadczenie firmy/księgowej */
+  credential: KsefCredential['kind']
+  /** nazwa osoby, gdy użyto certyfikatu księgowej */
+  credentialOwner?: string | null
+  /** uprawnienia z tokenu dostępowego KSeF (JWT „per”), np. Owner, InvoiceRead, InvoiceWrite */
+  permissions?: string[]
 }
 
 export interface KsefError extends Error {
@@ -114,11 +120,27 @@ const POLL_TIMEOUT = 600000
 const envPem = (v: string | undefined) => (v ? v.replace(/\\n/g, '\n') : '')
 
 export interface KsefCredential {
-  /** 'entity' = certyfikat podmiotu (NIP, np. V-Task), 'personal' = certyfikat osobisty (PESEL) */
-  kind: 'entity' | 'personal'
+  /**
+   * 'entity' = certyfikat podmiotu platformy (NIP, np. V-Task), 'personal' = certyfikat osobisty platformy (PESEL),
+   * 'company_token' = token KSeF firmy, 'accountant_cert' = certyfikat księgowej (lib/ksef/credentials.ts)
+   */
+  kind: 'entity' | 'personal' | 'company_token' | 'accountant_cert'
   certPem: string
   keyPem: string
   password: string
+  /** token KSeF (tylko 'company_token') */
+  token?: string
+  /** wiersz ksef_credentials */
+  storedId?: string
+  ownerName?: string | null
+}
+
+/** Wiersz z sejfu → poświadczenie do logowania */
+export function fromStored(c: StoredCredential): KsefCredential {
+  const base = { kind: c.kind, storedId: c.id, ownerName: c.userName }
+  return c.secret.type === 'token'
+    ? { ...base, certPem: '', keyPem: '', password: '', token: c.secret.token }
+    : { ...base, certPem: c.secret.certPem, keyPem: c.secret.keyPem, password: c.secret.password }
 }
 
 /** Certyfikaty do logowania, w kolejności prób: najpierw podmiot (gdy jest), potem osobisty */
@@ -173,18 +195,43 @@ export class KsefClient {
    * podmiotu (V-Task), a gdy firma nie dała mu uprawnień albo certyfikat nie działa – osobisty.
    */
   async authenticateXades(contextNip: string): Promise<AuthResult> {
-    const creds = ksefCredentials()
+    // Najpierw własne poświadczenia firmy (token) i jej księgowych (certyfikat), potem certyfikat platformy.
+    let stored: KsefCredential[] = []
+    if (this.config.companyId) {
+      try {
+        stored = (await downloadCredentials(this.config.companyId)).map(fromStored)
+      } catch (e: any) {
+        console.warn('[KSeF] Nie udało się wczytać własnych poświadczeń:', e?.message)
+      }
+    }
+    return this.authenticateWith(contextNip, [...stored, ...ksefCredentials()])
+  }
+
+  /** Logowanie w kontekście NIP kolejnymi poświadczeniami, aż któreś zadziała */
+  async authenticateWith(contextNip: string, creds: KsefCredential[]): Promise<AuthResult> {
     if (!creds.length) throw Object.assign(new Error('Brak certyfikatu KSeF na serwerze (KSEF_CERT_PEM / KSEF_ENTITY_CERT_PEM)'), { certInvalid: true })
     let lastError: any
     for (let i = 0; i < creds.length; i++) {
       try {
         const r = await this._authenticateWith(contextNip, creds[i])
-        return { ...r, credential: creds[i].kind }
+        if (creds[i].storedId) {
+          markCredentialUsed(creds[i].storedId!, {
+            companyId: this.config.companyId,
+            read: r.canReceiveInvoices,
+            write: r.canSendInvoices,
+            permissions: r.permissions,
+          }).catch(() => undefined)
+        }
+        return { ...r, credential: creds[i].kind, credentialOwner: creds[i].ownerName ?? null }
       } catch (e: any) {
         lastError = e
-        const retry = i < creds.length - 1 && (e?.noPermissions || e?.certInvalid || e?.statusCode === 415)
+        if (creds[i].storedId) {
+          markCredentialUsed(creds[i].storedId!, { companyId: this.config.companyId, error: String(e?.message ?? e) }).catch(() => undefined)
+        }
+        // Własne poświadczenie, które nie zadziałało (np. unieważniony token), nie blokuje kolejnych
+        const retry = i < creds.length - 1 && (!!creds[i].storedId || e?.noPermissions || e?.certInvalid || e?.statusCode === 415)
         if (!retry) throw e
-        console.warn(`[KSeF] Certyfikat ${creds[i].kind} nie zadziałał dla NIP ${contextNip} – próbuję następnego`)
+        console.warn(`[KSeF] Poświadczenie ${creds[i].kind} nie zadziałało dla NIP ${contextNip} – próbuję następnego`)
       }
     }
     throw lastError
@@ -196,15 +243,26 @@ export class KsefClient {
       throw new Error(`authenticateXades: contextNip is required, received: "${contextNip}"`)
     }
     const { data: ch } = await axios.post(`${KSEF_BASE}/auth/challenge`)
-    const signedXml = this._buildXadesXml(ch.challenge, contextNip, cred)
-    
-    // Step 3: submit XAdES — this tells us if CERTIFICATE is valid
+
+    // Step 3: submit XAdES (certyfikat) albo token KSeF firmy — tu wychodzi, czy poświadczenie jest ważne
     let authData: any
     try {
-      const { data } = await axios.post(`${KSEF_BASE}/auth/xades-signature`, signedXml, {
-        headers: { 'Content-Type': 'application/xml', Accept: 'application/json' }
-      })
-      authData = data
+      if (cred.token) {
+        const timestampMs = Number(ch.timestampMs ?? Date.parse(ch.timestamp))
+        const encryptedToken = encryptKsefToken(cred.token, timestampMs, await ksefTokenPublicKey())
+        const { data } = await axios.post(
+          `${KSEF_BASE}/auth/ksef-token`,
+          { challenge: ch.challenge, contextIdentifier: { type: 'Nip', value: contextNip }, encryptedToken },
+          { headers: { 'Content-Type': 'application/json', Accept: 'application/json' } },
+        )
+        authData = data
+      } else {
+        const signedXml = this._buildXadesXml(ch.challenge, contextNip, cred)
+        const { data } = await axios.post(`${KSEF_BASE}/auth/xades-signature`, signedXml, {
+          headers: { 'Content-Type': 'application/xml', Accept: 'application/json' }
+        })
+        authData = data
+      }
     } catch (submitError: any) {
       // Certificate rejected by KSeF (bad signature, expired cert, etc.)
       const ksefCode = submitError.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionCode
@@ -252,6 +310,7 @@ export class KsefClient {
     // Step 6: Read real permissions from KSeF JWT token payload
     let canReceiveInvoices = false
     let canSendInvoices = false
+    let grantedPermissions: string[] = []
 
     try {
       const jwtPayload = tokens.accessToken.token.split('.')[1]
@@ -272,6 +331,7 @@ export class KsefClient {
       }
 
       console.log('[KSeF] Permissions from JWT:', permissions)
+      grantedPermissions = Array.isArray(permissions) ? permissions.map(String) : []
 
       // "Owner" has all permissions
       if (permissions.includes('Owner')) {
@@ -337,6 +397,7 @@ export class KsefClient {
       canSendInvoices,
       certValid: true,
       hasPermissions: canReceiveInvoices || canSendInvoices,
+      permissions: grantedPermissions,
     }
   }
 

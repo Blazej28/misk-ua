@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   if (!ids.length) return NextResponse.json({ error: 'Nie wybrano faktur' }, { status: 400 })
   if (ids.length > 25) return NextResponse.json({ error: 'Naraz można wysłać do 25 faktur' }, { status: 400 })
   try {
-    const results = await sendInvoicesToKsef(body.company_id!, ids)
+    const results = await sendInvoicesToKsef(body.company_id!, ids, { actorUserId: g.user.id })
     return NextResponse.json({ results })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })

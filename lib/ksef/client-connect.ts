@@ -14,12 +14,13 @@
  * jako zaszyfrowany i podpisany pakiet (AES-256-GCM, klucz z sekretu serwera).
  */
 import axios from 'axios'
-import { constants, createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes, X509Certificate } from 'crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
 import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import { KSEF_GRANT_KIND, KSEF_GRANT_PESEL } from '@/lib/ksef/grant-target-server'
 import { ksefCredentials } from '@/lib/ksef/ksef-client'
 import { buildAuthTokenRequest, readSignedAuthRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { testKsefConnection } from '@/lib/ksef/test-connection'
+import { encryptKsefToken, ksefTokenPublicKey } from '@/lib/ksef/token-crypto'
 
 const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
 /** Czas życia wyzwania w KSeF: 10 minut */
@@ -155,23 +156,15 @@ export async function submitSignedXml(sealed: unknown, companyId: string, signed
   }
 }
 
-/** Klucz publiczny KSeF do szyfrowania tokenów (usage: KsefTokenEncryption) */
 async function tokenEncryptionKey() {
-  const { data } = await axios.get(`${KSEF_BASE}/security/public-key-certificates`, { headers: { Accept: 'application/json' } })
-  const now = Date.now()
-  const certs = (Array.isArray(data) ? data : []).filter(
-    (c: any) => Array.isArray(c?.usage) && c.usage.includes('KsefTokenEncryption') && (!c.validTo || Date.parse(c.validTo) > now),
-  )
-  if (!certs.length) throw new ConnectError('KSeF nie udostępnił klucza do szyfrowania tokenów. Spróbuj później.', 502)
-  return new X509Certificate(Buffer.from(certs[0].certificate, 'base64')).publicKey
+  try {
+    return await ksefTokenPublicKey()
+  } catch (e: any) {
+    throw new ConnectError(e?.message || 'KSeF nie udostępnił klucza do szyfrowania tokenów. Spróbuj później.', 502)
+  }
 }
 
-export function encryptKsefToken(token: string, timestampMs: number, publicKey: Parameters<typeof publicEncrypt>[0]): string {
-  return publicEncrypt(
-    { key: publicKey as any, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
-    Buffer.from(`${token}|${timestampMs}`, 'utf8'),
-  ).toString('base64')
-}
+export { encryptKsefToken }
 
 export async function submitKsefToken(sealed: unknown, companyId: string, token: string) {
   const st = requireChallenge(sealed, companyId)

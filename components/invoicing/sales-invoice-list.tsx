@@ -25,6 +25,7 @@ import { useModuleEnabled, useOptInModuleOn } from '@/lib/use-company-access'
 import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
 import { SalesInvoiceRowMenu } from './sales-invoice-row-menu'
 import { ksefDeadlineInfo, shortDate } from '@/lib/ksef/offline-deadline'
+import { KsefSendMissingBanner } from '@/components/ksef/ksef-access-card'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -351,6 +352,8 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
         {cashOn && <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />}
       </ListHero>
+
+      <KsefSendMissingBanner companyId={companyId} />
 
       {waiting.length > 0 && (
         <div

@@ -17,7 +17,7 @@ import { isOtherRole, normalizeSubjects, KSEF_OTHER_ROLES, KSEF_SUBJECT_LABEL, t
 
 export const KSEF_PERMISSIONS_URL = 'https://ap.ksef.mf.gov.pl/web/'
 export const NO_PERMISSION_MESSAGE =
-  `Brak uprawnień w KSeF dla tej firmy. Firma musi w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}) nadać uprawnienie „Przeglądanie faktur” ${KSEF_GRANT_WHO} (albo połączyć się przez „Połącz z KSeF” w kreatorze KSeF). Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
+  `Brak uprawnień w KSeF dla tej firmy. Firma musi w Aplikacji Podatnika KSeF (${KSEF_PERMISSIONS_URL}) nadać uprawnienie „Przeglądanie faktur” ${KSEF_GRANT_WHO} (albo połączyć się przez „Połącz z KSeF” w kreatorze KSeF), wkleić własny token KSeF albo poprosić księgową o podłączenie jej certyfikatu w Integracje → KSeF → „Kto ma jaki dostęp do KSeF”. Sprawdź też, czy NIP firmy w aplikacji jest poprawny.`
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = any

@@ -4,6 +4,8 @@ import crypto from 'crypto'
 import axios, { type AxiosError } from 'axios'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getToken } from '@/lib/ksef/sync-company'
+import { sendCredentials } from '@/lib/ksef/credentials'
+import { createKsefClient, fromStored, ksefCredentials } from '@/lib/ksef/ksef-client'
 import { getInvoiceXml } from '@/lib/invoicing/invoice-xml'
 import { FA3_SCHEMA_VERSION, FA3_SYSTEM_CODE } from '@/lib/invoicing/fa3-xml'
 
@@ -120,6 +122,35 @@ async function companyToken(supabase: Supa, companyId: string): Promise<{ token:
   return { token, nip }
 }
 
+/** Czerwony komunikat, gdy firma nie ma czym wysyłać faktur (tekst też w lib/ksef/access-summary.ts) */
+export const NO_SEND_INTEGRATION_MESSAGE =
+  'Brak integracji z KSeF na wysyłanie faktur. Wklej token KSeF firmy z uprawnieniem do wystawiania faktur (Integracje → KSeF → „Wklej token KSeF”) albo poproś księgową, żeby wysłała fakturę.'
+
+/**
+ * Logowanie do WYSYŁKI: token firmy z prawem wystawiania, certyfikat księgowej tylko gdy wysyła ona sama,
+ * a na końcu (okres przejściowy) certyfikat platformy. Zawsze świeże logowanie – nie używamy tokenu
+ * z pobierania, bo mógł pochodzić z certyfikatu księgowej (w KSeF wysyłka zapisałaby się na nią).
+ */
+async function sendToken(companyId: string, actorUserId?: string | null): Promise<{ token: string; nip: string }> {
+  const supabase = createServiceRoleClient()
+  const { data: company } = await supabase.from('companies').select('id, nip').eq('id', companyId).maybeSingle()
+  const nip = String(company?.nip ?? '').replace(/\D/g, '')
+  if (nip.length !== 10) throw new Error('Firma nie ma poprawnego NIP-u')
+  const own = (await sendCredentials(companyId, actorUserId, supabase)).map(fromStored)
+  const creds = [...own, ...ksefCredentials()]
+  if (!creds.length) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
+  const client = createKsefClient({ companyId, nip, environment: 'production', authMethod: 'certificate', canReceiveInvoices: true, canSendInvoices: true })
+  try {
+    const r = await client.authenticateWith(nip, creds)
+    if (!r.canSendInvoices) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
+    return { token: r.accessToken, nip }
+  } catch (e) {
+    const err = e as { noPermissions?: boolean; statusCode?: number }
+    if (err?.noPermissions || err?.statusCode === 415) throw new Error(NO_SEND_INTEGRATION_MESSAGE)
+    throw e
+  }
+}
+
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 interface InvoiceStatus {
@@ -156,7 +187,11 @@ async function applyStatus(supabase: Supa, invoiceId: string, st: InvoiceStatus)
  * Wysyła faktury jednej firmy w jednej sesji interaktywnej.
  * Faktury muszą być wystawione i jeszcze nie przyjęte przez KSeF.
  */
-export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]): Promise<SendResult[]> {
+/**
+ * opts.actorUserId: kto klika „Wyślij” (tylko wtedy można użyć certyfikatu księgowej – jej własnego).
+ * Wysyłki automatyczne (faktury cykliczne, po akceptacji) idą tokenem firmy albo certyfikatem platformy.
+ */
+export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[], opts: { actorUserId?: string | null } = {}): Promise<SendResult[]> {
   // Firma demo nigdy nie łączy się z KSeF (lib/demo/guard.ts)
   if ((await isDemoCompany(companyId)) || (await isDemoRequest())) {
     return invoiceIds.map(id => ({ id, number: null, status: 'error' as const, message: DEMO_BLOCKED_MESSAGE }))
@@ -224,7 +259,7 @@ export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[]
   let sessionRef: string
   let enc: ReturnType<typeof encryptionData>
   try {
-    const auth = await companyToken(supabase, companyId)
+    const auth = await sendToken(companyId, opts.actorUserId)
     token = auth.token
     const mf = await getMfKey()
     enc = encryptionData(mf.certificate)
