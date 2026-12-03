@@ -30,6 +30,12 @@ export interface KsefConnectPanelProps {
   onConnected?: (r: { connected: boolean; canReceiveInvoices?: boolean; canSendInvoices?: boolean }) => void
   /** „Mój token KSeF”: token tej osoby (wysyłka na jej nazwisko), a nie token firmy */
   forMe?: boolean
+  /** „Uprawnienia w KSeF”: logowanie właściciela tylko po to, żeby pobrać (i ewentualnie odebrać) uprawnienia */
+  manage?: boolean
+  /** id uprawnień do odebrania w KSeF po zalogowaniu (tylko manage) */
+  revokeIds?: string[]
+  /** pełna odpowiedź po zakończeniu (manage: lista uprawnień z KSeF) */
+  onResult?: (r: any) => void
 }
 
 function toBase64(buf: ArrayBuffer): string {
@@ -39,7 +45,7 @@ function toBase64(buf: ArrayBuffer): string {
   return btoa(bin)
 }
 
-export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected, forMe }: KsefConnectPanelProps) {
+export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected, forMe, manage, revokeIds, onResult }: KsefConnectPanelProps) {
   const [tab, setTab] = useState('signature')
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
@@ -69,7 +75,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...(forMe ? { for: 'me' } : {}), ...payload }),
+      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...(forMe ? { for: 'me' } : manage ? { for: 'manage' } : {}), ...payload }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error || 'Nie udało się połączyć z KSeF')
@@ -117,11 +123,12 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     const deadline = Date.now() + 15 * 60 * 1000
     while (!cancelled.current && Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 3000))
-      const r = await call({ action: 'status', state })
+      const r = await call({ action: 'status', state, ...(manage && revokeIds?.length ? { revoke_ids: revokeIds } : {}) })
       if (r.done) {
         setPhase('done')
         setResult({ connected: !!r.connected, message: r.message })
         onConnected?.({ connected: !!r.connected, canReceiveInvoices: r.canReceiveInvoices, canSendInvoices: r.canSendInvoices })
+        onResult?.(r)
         return
       }
       setMessage(r.message || 'KSeF sprawdza logowanie…')
@@ -138,7 +145,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       const r = await call(await build(state!))
       setChallengeState(null)
       setExpiresAt(null)
-      setMessage(forMe ? 'Po zalogowaniu utworzymy Twój token KSeF w tej firmie…' : 'Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
+      setMessage(manage ? 'Po zalogowaniu pobierzemy uprawnienia z KSeF…' : forMe ? 'Po zalogowaniu utworzymy Twój token KSeF w tej firmie…' : 'Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
       await poll(r.state)
     } catch (e) {
       fail(e)
@@ -166,7 +173,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     return (
       <div className="space-y-4 text-center py-4">
         {result.connected ? <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" /> : <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />}
-        <p className="font-semibold">{result.connected ? (forMe ? 'Masz własny token KSeF' : 'Połączono z KSeF') : 'Prawie gotowe'}</p>
+        <p className="font-semibold">{result.connected ? (manage ? 'Gotowe' : forMe ? 'Masz własny token KSeF' : 'Połączono z KSeF') : 'Prawie gotowe'}</p>
         <p className="text-sm text-muted-foreground">{result.message}</p>
       </div>
     )
@@ -181,6 +188,16 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         </div>
         <Badge variant="outline" className="border-green-600 text-green-700">Środowisko produkcyjne</Badge>
       </div>
+      {manage && (
+        <Alert>
+          <ShieldCheck className="h-4 w-4" />
+          <AlertDescription>
+            {revokeIds?.length
+              ? `Zaloguj się jako właściciel (albo osoba z prawem zarządzania uprawnieniami w KSeF). Po zalogowaniu odbierzemy w KSeF ${revokeIds.length} uprawnienie(a) i pokażemy aktualną listę. Tego nie da się cofnąć – tej osobie trzeba będzie nadać uprawnienie od nowa.`
+              : 'Zaloguj się jako właściciel (albo osoba z prawem przeglądania uprawnień w KSeF). Pobierzemy listę uprawnień z KSeF. Nic nie zapisujemy.'}
+          </AlertDescription>
+        </Alert>
+      )}
       {forMe && (
         <Alert>
           <ShieldCheck className="h-4 w-4" />
@@ -294,7 +311,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         </Alert>
       )}
 
-      {!forMe && (
+      {!forMe && !manage && (
         <>
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">Jednoosobowa działalność (JDG)</summary>
@@ -320,7 +337,9 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
           token”, uprawnienia: przeglądanie i wystawianie faktur. Potem wklej go w zakładce „Token KSeF”.
         </p>
       </details>
-      {forMe ? (
+      {manage ? (
+        <p className="text-xs text-muted-foreground">Nie zapisujemy Twojego podpisu, certyfikatu, hasła ani tokena. Logowanie służy tylko do tej jednej operacji.</p>
+      ) : forMe ? (
         <p className="text-xs text-muted-foreground">
           Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko Twój token KSeF, zaszyfrowany, i używamy go tylko wtedy,
           gdy Ty wysyłasz fakturę z tej firmy. Token możesz usunąć w Integracje → KSeF albo unieważnić w portalu KSeF („Tokeny”).
@@ -345,9 +364,9 @@ export function KsefConnectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle>{panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}</DialogTitle>
+          <DialogTitle>{panel.manage ? 'Uprawnienia w KSeF' : panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}</DialogTitle>
           <DialogDescription>
-            {panel.forMe ? 'Zaloguj się do KSeF, a aplikacja utworzy Twój własny token w tej firmie.' : 'Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.'}
+            {panel.manage ? 'Zaloguj się do KSeF jako właściciel firmy.' : panel.forMe ? 'Zaloguj się do KSeF, a aplikacja utworzy Twój własny token w tej firmie.' : 'Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.'}
           </DialogDescription>
         </DialogHeader>
         {open && <KsefConnectPanel {...panel} />}

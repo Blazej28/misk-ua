@@ -1,6 +1,7 @@
 'use client'
 
 import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
+import { KsefPermissionsCard } from '@/components/ksef/ksef-permissions-card'
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -332,6 +333,9 @@ export default function KsefConfigWizardPage() {
           </CardContent>
         </Card>
       )}
+      {/* Kto ma jakie uprawnienia w KSeF i w MiSK (właściciel / administrator) */}
+      <KsefPermissionsCard companyId={activeCompany.id} companyName={activeCompany.name} nip={activeCompany.nip} />
+
       <KsefConnectDialog
         open={connectOpen}
         onOpenChange={setConnectOpen}

@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import { KsefAccessCard } from '@/components/ksef/ksef-access-card'
+import { KsefPermissionsCard } from '@/components/ksef/ksef-permissions-card'
 
 export default function KsefIntegrationPage() {
   const { activeCompany } = useApp()
@@ -71,6 +72,9 @@ export default function KsefIntegrationPage() {
 
       {/* Kto ma jaki dostęp: token firmy, certyfikat księgowej, dotychczasowe połączenie */}
       <KsefAccessCard companyId={activeCompany?.id} companyName={activeCompany?.name} nip={activeCompany?.nip} />
+
+      {/* Uprawnienia w KSeF i w MiSK (właściciel / administrator) */}
+      <KsefPermissionsCard companyId={activeCompany?.id} companyName={activeCompany?.name} nip={activeCompany?.nip} />
 
       {/* Które faktury pobierać i od kiedy (kreator, krok 3) */}
       <Card>

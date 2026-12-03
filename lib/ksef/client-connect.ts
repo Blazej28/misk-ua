@@ -18,6 +18,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypt
 import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import { openSecret, sealSecret, type StoredSecret } from '@/lib/ksef/credentials'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { fetchGrants, revokeGrants } from '@/lib/ksef/permissions'
 import { buildAuthTokenRequest, readSignedAuthRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { testKsefConnection } from '@/lib/ksef/test-connection'
 import { encryptKsefToken, ksefTokenPublicKey } from '@/lib/ksef/token-crypto'
@@ -35,8 +36,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 // ───────────── zaszyfrowany stan ─────────────
 
 export type ConnectState =
-  | { v: 1; step: 'challenge'; companyId: string; nip: string; challenge: string; timestampMs: number; exp: number; forMe?: boolean }
-  | { v: 1; step: 'auth'; companyId: string; nip: string; ref: string; authToken: string; method: string; exp: number; secret?: string; forMe?: boolean }
+  | { v: 1; step: 'challenge'; companyId: string; nip: string; challenge: string; timestampMs: number; exp: number; forMe?: boolean; manage?: boolean }
+  | { v: 1; step: 'auth'; companyId: string; nip: string; ref: string; authToken: string; method: string; exp: number; secret?: string; forMe?: boolean; manage?: boolean }
 
 function stateKey(): Buffer {
   const secret = process.env.KSEF_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -108,14 +109,14 @@ export function authFailureMessage(code: number, details: string[] = []): string
 // ───────────── krok 1: wyzwanie i plik do podpisu ─────────────
 
 /** forMe: „Mój token KSeF” – osoba tworzy token dla siebie (user_token), a nie token firmy */
-export async function startConnect(companyId: string, nip: string, forMe = false) {
+export async function startConnect(companyId: string, nip: string, forMe = false, manage = false) {
   if (!/^\d{10}$/.test(nip)) throw new ConnectError('Firma nie ma poprawnego NIP')
   const { data } = await axios.post(`${KSEF_BASE}/auth/challenge`, {}, { headers: { Accept: 'application/json' } })
   const challenge = String(data?.challenge ?? '')
   const timestampMs = Number(data?.timestampMs ?? Date.parse(data?.timestamp))
   const xml = buildAuthTokenRequest(challenge, nip)
   const exp = Date.now() + CHALLENGE_TTL_MS - 15_000
-  const state = sealState({ v: 1, step: 'challenge', companyId, nip, challenge, timestampMs, exp, ...(forMe ? { forMe: true } : {}) })
+  const state = sealState({ v: 1, step: 'challenge', companyId, nip, challenge, timestampMs, exp, ...(forMe ? { forMe: true } : {}), ...(manage ? { manage: true } : {}) })
   return { state, xml, fileName: `KSeF-logowanie-${nip}.xml`, expiresAt: new Date(exp).toISOString() }
 }
 
@@ -128,11 +129,11 @@ function requireChallenge(sealed: unknown, companyId: string) {
   return st
 }
 
-function authState(st: { companyId: string; nip: string; forMe?: boolean }, data: any, method: string, secret?: string) {
+function authState(st: { companyId: string; nip: string; forMe?: boolean; manage?: boolean }, data: any, method: string, secret?: string) {
   const ref = String(data?.referenceNumber ?? '')
   const authToken = String(data?.authenticationToken?.token ?? '')
   if (!ref || !authToken) throw new ConnectError('KSeF nie zwrócił numeru operacji logowania', 502)
-  return sealState({ v: 1, step: 'auth', companyId: st.companyId, nip: st.nip, ref, authToken, method, exp: Date.now() + AUTH_TTL_MS, ...(secret ? { secret } : {}), ...(st.forMe ? { forMe: true } : {}) })
+  return sealState({ v: 1, step: 'auth', companyId: st.companyId, nip: st.nip, ref, authToken, method, exp: Date.now() + AUTH_TTL_MS, ...(secret ? { secret } : {}), ...(st.forMe ? { forMe: true } : {}), ...(st.manage ? { manage: true } : {}) })
 }
 
 // ───────────── krok 2: podpisany plik / token / certyfikat ─────────────
@@ -236,6 +237,16 @@ export type ConnectStatus =
       oldGrantsRemoved?: number
     }
 
+export type ManageStatus = {
+  done: true
+  connected: true
+  tokenSaved: false
+  manage: true
+  grants: any[]
+  revoked: { removed: string[]; failed: { id: string; error: string }[] } | null
+  message: string
+}
+
 /** Kto uruchomił „Połącz z KSeF” (zalogowana osoba albo klient z linku) */
 export interface ConnectActor {
   id: string | null
@@ -271,7 +282,8 @@ export async function generateCompanyToken(accessToken: string): Promise<Generat
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' }
   const description = tokenDescription()
   let lastError: unknown
-  for (const permissions of [['InvoiceRead', 'InvoiceWrite'], ['InvoiceRead']]) {
+  // Przeglądanie uprawnień – żeby właściciel widział w MiSK, kto ma jakie uprawnienia w KSeF (bez prawa ich zmiany)
+  for (const permissions of [['InvoiceRead', 'InvoiceWrite', 'CredentialsRead'], ['InvoiceRead', 'InvoiceWrite'], ['InvoiceRead']]) {
     let data: any
     let rev2 = true
     const validTo = new Date(Date.now() + TOKEN_VALID_DAYS * DAY_MS).toISOString()
@@ -414,7 +426,12 @@ async function saveToken(
 const plDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw' }) : '')
 
 /** Sprawdza logowanie klienta; po sukcesie tworzy token firmy, usuwa stare uprawnienia MiSK i testuje połączenie tokenem */
-export async function checkConnect(sealed: unknown, companyId: string, actor: ConnectActor = { id: null, name: null }): Promise<ConnectStatus> {
+export async function checkConnect(
+  sealed: unknown,
+  companyId: string,
+  actor: ConnectActor = { id: null, name: null },
+  opts: { revokeIds?: string[] } = {},
+): Promise<ConnectStatus | ManageStatus> {
   const st = openState(sealed)
   if (!st || st.step !== 'auth') throw new ConnectError('Logowanie wygasło. Zacznij od nowa.', 410)
   if (st.companyId !== companyId) throw new ConnectError('To logowanie dotyczy innej firmy', 403)
@@ -451,6 +468,29 @@ export async function checkConnect(sealed: unknown, companyId: string, actor: Co
 
   const endSession = () =>
     axios.delete(`${KSEF_BASE}/auth/sessions/current`, { headers: { Authorization: `Bearer ${clientAccess}` } }).catch(() => {})
+
+  // „Uprawnienia w KSeF”: właściciel loguje się, żeby zobaczyć (i ewentualnie odebrać) uprawnienia – nic nie zapisujemy
+  if (st.manage) {
+    try {
+      const revoked = opts.revokeIds?.length ? await revokeGrants(clientAccess, opts.revokeIds) : null
+      const raw = await fetchGrants(clientAccess)
+      return {
+        done: true,
+        connected: true,
+        tokenSaved: false,
+        manage: true,
+        grants: raw,
+        revoked,
+        message: revoked
+          ? `Odebrano w KSeF ${revoked.removed.length} uprawnienie(a)${revoked.failed.length ? `, nie udało się ${revoked.failed.length}: ${revoked.failed[0].error}` : ''}.`
+          : 'Pobrano uprawnienia z KSeF.',
+      }
+    } catch (e: any) {
+      throw new ConnectError(`KSeF nie pokazał uprawnień: ${ksefErrorText(e)}. Zaloguj się jako właściciel albo osoba z prawem zarządzania uprawnieniami.`, 422)
+    } finally {
+      await endSession()
+    }
+  }
 
   // 1. Token firmy: wklejony przez klienta albo nowy, wygenerowany w jego sesji
   let secret: StoredSecret & { type: 'token' }
@@ -547,16 +587,17 @@ export async function runConnectAction(
   companyId: string,
   nip: string,
   actor: ConnectActor = { id: null, name: null },
-  opts: { forMe?: boolean } = {},
+  opts: { forMe?: boolean; manage?: boolean } = {},
 ): Promise<{ status: number; body: Record<string, any> }> {
   try {
     const action = String(body?.action ?? '')
     const forMe = !!opts.forMe
+    const manage = !!opts.manage
     if (forMe && !actor.id) return { status: 403, body: { error: 'Własny token KSeF dodaje zalogowana osoba' } }
-    if (action === 'start') return { status: 200, body: await startConnect(companyId, nip, forMe) }
+    if (action === 'start') return { status: 200, body: await startConnect(companyId, nip, forMe, manage) }
     // Stan z jednego trybu (token firmy / mój token) nie przechodzi do drugiego
     const st = openState(body?.state)
-    if (st && !!st.forMe !== forMe) return { status: 403, body: { error: 'To logowanie dotyczy innego rodzaju połączenia. Zacznij od nowa.' } }
+    if (st && (!!st.forMe !== forMe || !!st.manage !== manage)) return { status: 403, body: { error: 'To logowanie dotyczy innego rodzaju połączenia. Zacznij od nowa.' } }
     if (action === 'submit_signed') {
       const b64 = String(body?.file_base64 ?? '')
       return { status: 200, body: await submitSignedXml(body?.state, companyId, Buffer.from(b64, 'base64')) }
@@ -568,7 +609,10 @@ export async function runConnectAction(
         body: await submitCertificate(body?.state, companyId, String(body?.certificate ?? ''), String(body?.private_key ?? ''), String(body?.password ?? '')),
       }
     }
-    if (action === 'status') return { status: 200, body: await checkConnect(body?.state, companyId, actor) }
+    if (action === 'status') return { status: 200, body: await checkConnect(body?.state, companyId, actor, {
+          revokeIds: Array.isArray(body?.revoke_ids) ? body.revoke_ids.map(String).filter((x: string) => /^[A-Za-z0-9-]{1,100}$/.test(x)) : [],
+        }),
+      }
     return { status: 400, body: { error: 'Nieznana akcja' } }
   } catch (e: any) {
     if (e instanceof ConnectError) return { status: e.status, body: { error: e.message } }
