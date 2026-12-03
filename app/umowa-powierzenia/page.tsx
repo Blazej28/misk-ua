@@ -52,7 +52,7 @@ export default function DpaPage() {
           <li>
             Osoby z obsługi Przetwarzającego (administratorzy Serwisu) mają wgląd w dane Administratora, w tym w faktury z KSeF, tylko w celach z § 10a
             regulaminu: pomoc techniczna na zgłoszenie, usunięcie awarii, bezpieczeństwo Serwisu, obowiązek prawny. Wgląd jest tylko do odczytu,
-            w niezbędnym zakresie, a każde wejście jest zapisywane w dzienniku dostępu, z którego Administrator może otrzymać informację na żądanie.
+            w niezbędnym zakresie, a każde wejście jest zapisywane w dzienniku dostępu (kto, kiedy, w jakim celu), który Administrator widzi w Serwisie i z którego może otrzymać informację na żądanie.
           </li>
           <li>Stosuje środki bezpieczeństwa z art. 32 RODO, opisane w polityce prywatności: szyfrowanie połączeń, zamkniętą bazę danych, kontrolę dostępu według ról, kopie zapasowe i regularne przeglądy bezpieczeństwa.</li>
           <li>Pomaga Administratorowi w realizacji praw osób, których dane dotyczą, oraz w wypełnianiu obowiązków z art. 32–36 RODO, w zakresie wynikającym z charakteru usługi.</li>

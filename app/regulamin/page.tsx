@@ -117,8 +117,8 @@ export default function TermsPage() {
             ani biurom rachunkowym korzystającym z Serwisu.
           </li>
           <li>
-            Każde wejście obsługi w dane firmy Klienta jest zapisywane w dzienniku dostępu (kto i kiedy). Właściciel firmy może w każdej chwili poprosić
-            o informację z dziennika, pisząc na adres {mail}.
+            Każde wejście obsługi w dane firmy Klienta jest zapisywane w dzienniku dostępu (kto, kiedy i w jakim celu). Właściciel i administrator
+            firmy widzą dziennik w Serwisie (Firma → Dostępy firmy → „Dziennik dostępu obsługi MiSK”) i mogą też poprosić o informację z niego, pisząc na adres {mail}.
           </li>
           <li>
             Usługodawca jest dostawcą programu, a nie biurem rachunkowym ani pełnomocnikiem Klienta w KSeF. Dostęp obsługi do danych odbywa się

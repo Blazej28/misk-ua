@@ -321,22 +321,8 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     }
   }, [authUser, currentUser, userCompanies, getUserRoleInCompany])
   
-  // Wejście superadmina w firmę, której nie jest członkiem, zapisujemy w dzienniku (raz na firmę w karcie przeglądarki).
-  useEffect(() => {
-    if (!activeCompany?.superadmin_access) return
-    const key = `sk_sa_access_${activeCompany.id}`
-    try {
-      if (sessionStorage.getItem(key)) return
-      sessionStorage.setItem(key, '1')
-    } catch {
-      /* prywatne okno: zapisujemy przy każdym wejściu */
-    }
-    fetch('/api/nimda/company-access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ companyId: activeCompany.id }),
-    }).catch(() => undefined)
-  }, [activeCompany?.id, activeCompany?.superadmin_access])
+  // Wejście superadmina w firmę, której nie jest członkiem: dziennik z powodem zapisuje okno
+  // components/nimda/support-access-dialog.tsx (regulamin § 10a).
 
   const setViewMode = useCallback((mode: 'accountant' | 'client') => {
     setViewModeState(mode)

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { SupportAccessLog } from '@/components/team/support-access-log'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -598,6 +599,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
           </CardContent>
         </Card>
       )}
+
+      {data.canManage && <SupportAccessLog companyId={companyId} />}
 
       {!data.canManage && (
         <p className="text-sm text-muted-foreground">
