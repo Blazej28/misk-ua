@@ -52,7 +52,8 @@ export async function GET(request: NextRequest) {
       paid: Math.round(ob.reduce((a, o) => a + o.paid_amount, 0) * 100) / 100,
       declared_at: declared,
       kedu_generated_at: zm?.kedu_generated_at ?? null,
-      kedu_possible: (!c.legal_form || c.legal_form === 'jdg') && ['skala', 'liniowy', 'ryczalt'].includes(String(c.tax_form ?? '')),
+      // JDG: DRA właściciela (z RCA, gdy są pracownicy); spółki: DRA i RCA za pracowników i zleceniobiorców
+      kedu_possible: c.legal_form && c.legal_form !== 'jdg' ? true : ['skala', 'liniowy', 'ryczalt'].includes(String(c.tax_form ?? '')),
       state: zusMonthState(ob, !!declared, today),
       pel_status: s?.pel_status ?? null,
       pel_person: s?.pel_person ?? null,

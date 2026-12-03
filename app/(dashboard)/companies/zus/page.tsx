@@ -460,6 +460,8 @@ function PelDialog({ row, onClose, onSave }: { row: Row; onClose: () => void; on
 }
 
 interface KeduPreview {
+  mode: 'self' | 'employer'
+  is_jdg: boolean
   input: {
     titleCode: string
     socialBase: number
@@ -473,9 +475,17 @@ interface KeduPreview {
     health: { form: string; income: number; base: number; amount: number }
   } | null
   totals: { social: number; health: number; fp: number; toPay: number } | null
+  employer: {
+    dueDay: number
+    accidentRatePct: number
+    titleCode: string | null
+    totals: { persons: number; social: number; socialInsured: number; socialPayer: number; health: number; fp: number; fgsp: number; toPay: number }
+    persons: { name: string; source: string; titleCode: string; base: number; insured: number; payer: number; health: number; funds: number }[]
+  } | null
   blockers: string[]
   warnings: string[]
   owner_pesel: string | null
+  accident_rate: number | null
 }
 
 const HEALTH_FORM: Record<string, string> = { skala: 'skala', liniowy: 'liniowy', ryczalt: 'ryczałt' }
@@ -484,6 +494,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
   const [data, setData] = useState<KeduPreview | null>(null)
   const [code, setCode] = useState<string | null>(null)
   const [pesel, setPesel] = useState('')
+  const [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(
@@ -491,8 +502,9 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
       try {
         const d = await api<KeduPreview>(`/api/office/zus/kedu?company_id=${row.id}&month=${month}${c ? `&title_code=${c}` : ''}`)
         setData(d)
-        setCode(d.input?.titleCode ?? c)
+        setCode(d.input?.titleCode ?? d.employer?.titleCode ?? c)
         setPesel(p => p || d.owner_pesel || '')
+        setRate(r => r || (d.accident_rate ? String(d.accident_rate).replace('.', ',') : ''))
       } catch (e) {
         toast.error((e as Error).message)
       }
@@ -506,7 +518,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
   const saveSettings = async () => {
     setSaving(true)
     try {
-      await api('/api/office/zus/kedu', { method: 'POST', body: JSON.stringify({ company_id: row.id, owner_pesel: pesel, title_code: code }) })
+      await api('/api/office/zus/kedu', { method: 'POST', body: JSON.stringify({ company_id: row.id, owner_pesel: pesel, title_code: code, accident_rate: rate.trim() || null }) })
       toast.success('Zapisano dane do pliku')
       await load(code)
     } catch (e) {
@@ -529,9 +541,12 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Plik KEDU (DRA) – {row.name}</DialogTitle>
+          <DialogTitle>Plik KEDU ({data?.mode === 'employer' ? 'DRA i RCA' : 'DRA'}) – {row.name}</DialogTitle>
           <DialogDescription>
-            Deklaracja DRA właściciela za {monthLabelLower(month)} do importu w ePłatniku (eZUS → Dokumenty → „Import KEDU”) albo w Płatniku. Dokument trafi tam jako roboczy – sprawdź go, podpisz i wyślij.
+            {data?.mode === 'employer'
+              ? `Deklaracja DRA i raporty RCA za ${monthLabelLower(month)} (pracownicy i zleceniobiorcy${data.is_jdg ? ' oraz właściciel' : ''})`
+              : `Deklaracja DRA właściciela za ${monthLabelLower(month)}`}{' '}
+            do importu w ePłatniku (eZUS → Dokumenty → „Import KEDU”) albo w Płatniku. Dokumenty trafią tam jako robocze – sprawdź je, podpisz i wyślij.
           </DialogDescription>
         </DialogHeader>
         {!data ? (
@@ -568,35 +583,72 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                 <p className="text-xs text-muted-foreground">Kwoty z ustawień ZUS właściciela i z księgi (KPiR / ewidencji) – zmienisz je w „KPiR i zaliczki PIT” → ustawienia.</p>
               </div>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label>Kod tytułu ubezpieczenia</Label>
-                <Select
-                  value={code ?? undefined}
-                  onValueChange={v => {
-                    setCode(v)
-                    load(v)
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wybierz" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TITLE_CODES.map(c => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            {data.employer && (
+              <div className="space-y-2 rounded border p-3">
+                <div className="max-h-64 space-y-1 overflow-y-auto">
+                  {data.employer.persons.map((p, n) => (
+                    <div key={`${p.name}-${p.titleCode}-${n}`} className="flex justify-between gap-3 border-b pb-1 last:border-0">
+                      <div className="min-w-0">
+                        <p className="truncate">{p.name || '(bez nazwiska)'}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {p.source} · kod {p.titleCode} · podstawa {fmtAmount(p.base)} zł
+                        </p>
+                      </div>
+                      <span className="shrink-0 tabular-nums">{fmtAmount(p.insured + p.payer + p.health + p.funds)} zł</span>
+                    </div>
+                  ))}
+                </div>
+                {line('Społeczne – część ubezpieczonych', data.employer.totals.socialInsured)}
+                {line(`Społeczne – część płatnika (wypadkowa ${String(data.employer.accidentRatePct).replace('.', ',')}%)`, data.employer.totals.socialPayer)}
+                {line('Zdrowotna', data.employer.totals.health)}
+                {line('Fundusz Pracy i FS', data.employer.totals.fp)}
+                {line('FGŚP', data.employer.totals.fgsp)}
+                <div className="flex justify-between gap-3 border-t pt-1 font-medium">
+                  <span>
+                    Do zapłaty za {data.employer.totals.persons} {data.employer.totals.persons === 1 ? 'osobę' : 'osoby'} (termin do {data.employer.dueDay}.)
+                  </span>
+                  <span className="tabular-nums">{fmtAmount(data.employer.totals.toPay)} zł</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Osoby i kwoty z list płac (Kadry → Płace) i rachunków do umów zlecenia wystawionych w tym miesiącu.</p>
               </div>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {data.is_jdg && (
+                <div className="space-y-1">
+                  <Label>Kod tytułu ubezpieczenia właściciela</Label>
+                  <Select
+                    value={code ?? undefined}
+                    onValueChange={v => {
+                      setCode(v)
+                      load(v)
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Wybierz" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TITLE_CODES.map(c => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {data.is_jdg && (
+                <div className="space-y-1">
+                  <Label htmlFor="kedu-pesel">PESEL właściciela</Label>
+                  <Input id="kedu-pesel" inputMode="numeric" maxLength={11} value={pesel} onChange={e => setPesel(e.target.value.replace(/\D/g, ''))} />
+                </div>
+              )}
               <div className="space-y-1">
-                <Label htmlFor="kedu-pesel">PESEL właściciela</Label>
-                <Input id="kedu-pesel" inputMode="numeric" maxLength={11} value={pesel} onChange={e => setPesel(e.target.value.replace(/\D/g, ''))} />
+                <Label htmlFor="kedu-rate">Stopa wypadkowa, %</Label>
+                <Input id="kedu-rate" inputMode="decimal" placeholder="1,67" value={rate} onChange={e => setRate(e.target.value.replace(/[^\d,.]/g, ''))} />
               </div>
             </div>
             <Button variant="outline" size="sm" onClick={saveSettings} disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapamiętaj PESEL i kod dla tego klienta
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapamiętaj dane dla tego klienta
             </Button>
           </div>
         )}
