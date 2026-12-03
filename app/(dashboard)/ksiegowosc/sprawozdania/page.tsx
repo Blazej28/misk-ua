@@ -17,6 +17,8 @@ import type { Statements } from '@/lib/gl/ledger'
 import type { CashFlowRow } from '@/lib/gl/cashflow'
 import { ADJ_LABELS, type CitAdjustment, type CitSettings, type CitYear } from '@/lib/gl/cit'
 import { InfoTip } from '@/components/personal/info-tip'
+import { JpkKrPdPanel } from '@/components/ksiegowosc/jpk-kr-pd-panel'
+import { ESprawozdaniePanel } from '@/components/ksiegowosc/e-sprawozdanie-panel'
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
 const pln = (v: number | null | undefined) => (v == null ? '' : v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -117,6 +119,8 @@ export default function StatementsPage() {
             <TabsTrigger value="cf">Przepływy pieniężne</TabsTrigger>
             <TabsTrigger value="cit">CIT</TabsTrigger>
             <TabsTrigger value="close">Zamknięcie roku</TabsTrigger>
+            <TabsTrigger value="jpk">JPK_KR_PD</TabsTrigger>
+            <TabsTrigger value="esf">e-Sprawozdanie</TabsTrigger>
           </TabsList>
 
           {s.unmapped.length > 0 && (
@@ -301,10 +305,18 @@ export default function StatementsPage() {
             <Card>
               <CardHeader><CardTitle className="text-base">Sprawozdanie finansowe i JPK</CardTitle></CardHeader>
               <CardContent className="space-y-2 text-sm">
-                <p><b>e-Sprawozdanie finansowe</b> (XML wg schematu MF dla jednostek małych / pozostałych) — kwoty pozycji bilansu i RZiS bierzesz z zakładek obok; wydruk służy do zatwierdzenia przez zarząd. Termin sporządzenia: 31 marca, złożenia w KRS / Szefie KAS: 15 dni od zatwierdzenia.</p>
-                <p><b>JPK_KR_PD</b> (księgi rachunkowe do CIT, za lata od 2025 dla podatników VAT) — generator XML włączymy po weryfikacji z broszurą informacyjną MF; do tego czasu dane są w Dzienniku i Obrotach i saldach.</p>
+                <p><b>e-Sprawozdanie finansowe</b> (XML jednostki małej, struktura MF SFJMAZ(2)) pobierzesz w zakładce <button type="button" className="underline" onClick={() => setTab('esf')}>e-Sprawozdanie</button>. Termin sporządzenia: 31 marca, złożenia w KRS / u Szefa KAS: 15 dni od zatwierdzenia.</p>
+                <p><b>JPK_KR_PD</b> (księgi rachunkowe do CIT-8) pobierzesz w zakładce <button type="button" className="underline" onClick={() => setTab('jpk')}>JPK_KR_PD</button>.</p>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="jpk">
+            <JpkKrPdPanel companyId={cid} year={year} />
+          </TabsContent>
+
+          <TabsContent value="esf">
+            <ESprawozdaniePanel companyId={cid} year={year} onGoToJpk={() => setTab('jpk')} />
           </TabsContent>
         </Tabs>
       )}

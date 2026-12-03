@@ -19,6 +19,7 @@ import type { VatRegister, VatRow } from '@/lib/jpk/vat-register'
 import { InfoTip } from '@/components/personal/info-tip'
 import { JpkReconcileCard } from '@/components/invoicing/jpk-reconcile-card'
 import type { PurchaseReconciliation } from '@/lib/jpk/reconcile'
+import { SendToMfDialog } from '@/components/mf/send-to-mf-dialog'
 
 interface Settings {
   jpk_period: 'M' | 'K'
@@ -425,6 +426,7 @@ export default function VatJpkPage() {
                               <Download className="h-4 w-4" />
                             </a>
                           </Button>
+                          {cid && <SendToMfDialog companyId={cid} source="jpk_v7" sourceId={f.id} title={`JPK_V7${f.variant} ${MONTHS[f.month - 1]} ${f.year}`} owner={{ nip: activeCompany?.nip }} />}
                           <Button variant="ghost" size="icon" onClick={() => removeFile(f)} title="Usuń z historii">
                             <Trash2 className="h-4 w-4" />
                           </Button>
