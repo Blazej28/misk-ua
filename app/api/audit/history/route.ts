@@ -11,6 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
  * GET /api/audit/history?company_id&from=YYYY-MM-DD&to=YYYY-MM-DD
  * „Historia do kontroli” w CSV: zdarzenia faktur (zakupy z KSeF / zdjęć i sprzedaż z aplikacji)
  * wystawionych w okresie – kto i kiedy dodał, sprawdził, zaksięgował, wystawił, wysłał do KSeF, zapłacił.
+ * &format=json — te same zdarzenia jako JSON (ekran Historia działań).
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
@@ -46,6 +47,11 @@ export async function GET(request: NextRequest) {
     ...rowsK.filter(r => !(r.subject_type === 'Subject1' && appKsef.has(r.ksef_number))).flatMap(r => purchaseEvents(r, name)),
     ...rowsS.flatMap(r => salesEvents(r, name)),
   ]
+  // format=json — podgląd na ekranie Historia działań (najnowsze najpierw)
+  if (sp.get('format') === 'json') {
+    const sorted = [...events].sort((a, b) => b.date.localeCompare(a.date))
+    return NextResponse.json({ events: sorted.slice(0, 2000), total: sorted.length })
+  }
   const nip = String(company.data?.nip ?? '').replace(/\D/g, '')
   const file = `historia_do_kontroli_${nip || 'firma'}_${from}_${to}.csv`
   return new NextResponse(historyCsv(events), {

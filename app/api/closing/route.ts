@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic'
 /**
  * GET /api/closing?company_id&month=YYYY-MM
  * Rozliczenie miesiąca firmy: wynik (VAT, przychód, koszty, dochód), dokumenty, stan zamknięcia i zmiany po zamknięciu.
+ * GET /api/closing?company_id&list=1 — lista zamkniętych miesięcy (Archiwum).
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
@@ -20,8 +21,17 @@ export async function GET(request: NextRequest) {
   const month = sp.get('month') ?? ''
   const g = await requireCompanyAccess(companyId, { permission: 'finance' })
   if (g.error) return g.error
-  if (!parseMonth(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
   const supabase = createServiceRoleClient()
+  // ?list=1 — zamknięte (i ponownie otwarte) miesiące firmy do Archiwum
+  if (sp.get('list') === '1') {
+    const { data, error } = await supabase.from('month_closings').select('id, month, status, closed_at, closed_by, reopened_at, snapshot, current_totals').eq('company_id', companyId!).order('month', { ascending: false }).limit(240)
+    if (error) return NextResponse.json({ closings: [], ready: false })
+    const ids = [...new Set((data ?? []).map(r => r.closed_by).filter(Boolean))] as string[]
+    const { data: users } = ids.length ? await supabase.from('users').select('id, name, email').in('id', ids) : { data: [] }
+    const who = new Map((users ?? []).map((u: { id: string; name: string | null; email: string | null }) => [u.id, u.name || u.email || '']))
+    return NextResponse.json({ ready: true, closings: (data ?? []).map(r => ({ ...r, closed_by_name: r.closed_by ? who.get(r.closed_by) ?? null : null })) })
+  }
+  if (!parseMonth(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
   try {
     const [state, { data: closing }, { data: changes }, { data: company }, { data: obligations }] = await Promise.all([
       computeMonthState(companyId!, month),
