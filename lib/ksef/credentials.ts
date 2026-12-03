@@ -15,7 +15,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypt
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export type StoredSecret =
-  | { type: 'token'; token: string }
+  | { type: 'token'; token: string; /** numer tokena w KSeF (gdy wygenerował go „Połącz z KSeF”) – do unieważnienia */ ref?: string }
   | { type: 'certificate'; certPem: string; keyPem: string; password: string }
 
 export interface StoredCredential {

@@ -1,7 +1,6 @@
 'use client'
 
-import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
-import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -45,13 +44,6 @@ type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permi
 type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
 type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
 
-// Komu nadać uprawnienia ręcznie: podmiot (NIP V-Task), gdy skonfigurowany, inaczej osoba (PESEL)
-// PESEL przychodzi po zalogowaniu z /api/ksef/grant-target (nie jest wbudowany w kod strony)
-function accountingFirm(pesel: string | null) {
-  return KSEF_ENTITY_ACTIVE
-    ? { name: KSEF_ENTITY_TARGET.name, idLabel: 'NIP', id: KSEF_ENTITY_TARGET.nip, kind: 'Podmiotowi', kindLong: '„Podmiotowi” (uprawnienia do obsługi faktur)' }
-    : { name: KSEF_GRANT_TARGET.name, idLabel: 'PESEL', id: pesel ?? '…', kind: 'Osobie', kindLong: '„Osobie fizycznej do pracy w KSeF”' }
-}
 
 const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
@@ -63,7 +55,6 @@ const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string;
 }
 
 export default function KsefConfigWizardPage() {
-  const ACCOUNTING_FIRM = accountingFirm(useGrantPesel())
   const { activeCompany } = useApp()
   const [currentStep, setCurrentStep] = useState<ConfigurationStep>('company')
   const [configStatus, setConfigStatus] = useState<ConfigStatus>('not_started')
@@ -172,32 +163,7 @@ export default function KsefConfigWizardPage() {
     }
   }
 
-  const handleCopyFirmData = () => {
-    const text = `Uprawnienia w KSeF (${ACCOUNTING_FIRM.kind.toLowerCase()})\n${ACCOUNTING_FIRM.name}\n${ACCOUNTING_FIRM.idLabel}: ${ACCOUNTING_FIRM.id}`
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text)
-        .then(() => toast.success('Dane biura skopiowane'))
-        .catch(() => copyFallback(text))
-    } else {
-      copyFallback(text)
-    }
-  }
 
-  const copyFallback = (text: string) => {
-    try {
-      const textarea = document.createElement('textarea')
-      textarea.value = text
-      textarea.style.position = 'fixed'
-      textarea.style.opacity = '0'
-      document.body.appendChild(textarea)
-      textarea.select()
-      document.execCommand('copy')
-      document.body.removeChild(textarea)
-      toast.success('Dane biura skopiowane')
-    } catch {
-      toast.error('Nie można skopiować danych')
-    }
-  }
 
   const handleSendInstruction = async () => {
     if (!activeCompany?.id) return
@@ -253,7 +219,7 @@ export default function KsefConfigWizardPage() {
         } else {
           // Connected but no permissions
           setConfigStatus('waiting_approval')
-          toast.warning('Połączenie działa, ale brak uprawnień. Klient musi nadać dostęp w KSeF.')
+          toast.warning('Logowanie działa, ale brak uprawnień do faktur. Połącz firmę jeszcze raz przez „Połącz z KSeF”.')
         }
       } else {
         setConfigStatus('error')
@@ -294,7 +260,7 @@ export default function KsefConfigWizardPage() {
           </Button>
         </Link>
         <h1 className="text-3xl font-bold">Konfiguracja KSeF</h1>
-        <p className="text-muted-foreground mt-2">Krok po kroku nadaj dostęp do KSeF dla biura rachunkowego</p>
+        <p className="text-muted-foreground mt-2">Krok po kroku połącz firmę z KSeF jej własnym tokenem</p>
       </div>
 
       {/* Status Bar */}
@@ -332,7 +298,7 @@ export default function KsefConfigWizardPage() {
         </CardContent>
       </Card>
 
-      {/* Połącz z KSeF – logowanie klienta i automatyczne nadanie uprawnień */}
+      {/* Połącz z KSeF – logowanie klienta i automatyczne utworzenie tokena firmy */}
       {configStatus !== 'connected' && (
         <Card className="border-primary/40">
           <CardContent className="p-6 space-y-3">
@@ -342,7 +308,7 @@ export default function KsefConfigWizardPage() {
                 <h2 className="text-lg font-semibold">Najszybciej: połącz przez Profil Zaufany</h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   Podpisz plik logowania Profilem Zaufanym (albo podpisem kwalifikowanym, tokenem lub certyfikatem KSeF), a aplikacja sama
-                  nada biuru uprawnienia w KSeF. Bez klikania w portalu KSeF.
+                  utworzy token KSeF tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień.
                 </p>
               </div>
             </div>
@@ -407,25 +373,17 @@ export default function KsefConfigWizardPage() {
           </CardContent>
         </Card>
 
-        {/* Krok 2: Dane biura */}
+        {/* Krok 2: Token firmy bez Profilu Zaufanego */}
         <Card>
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 2</p>
-            <h2 className="text-lg font-semibold mb-1">Dane biura do nadania uprawnień</h2>
-            <p className="text-sm text-muted-foreground mb-4">Potrzebne tylko przy ręcznym nadawaniu uprawnień w portalu KSeF (bez „Połącz z KSeF”).</p>
-            <div className="space-y-3">
-              <div className="p-4 rounded-lg border-2 border-blue-200 bg-blue-50">
-                <p className="text-sm text-blue-900 mb-2">Przekaż poniższe dane do swojego klienta:</p>
-                <div className="space-y-2">
-                  <p className="font-medium text-blue-950">{ACCOUNTING_FIRM.name}</p>
-                  <p className="font-mono text-blue-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
-                </div>
-              </div>
-              <Button onClick={handleCopyFirmData} variant="outline" className="w-full">
-                <Copy className="h-4 w-4 mr-2" />
-                Skopiuj dane biura
-              </Button>
-            </div>
+            <h2 className="text-lg font-semibold mb-1">Albo: token KSeF wygenerowany samodzielnie</h2>
+            <p className="text-sm text-muted-foreground mb-4">Gdy firma woli sama wygenerować token w portalu KSeF zamiast „Połącz z KSeF”.</p>
+            <ol className="space-y-2 list-decimal list-inside text-sm">
+              <li>W Aplikacji Podatnika KSeF wybierz NIP firmy i wejdź w „Tokeny → Generuj token”.</li>
+              <li>Zaznacz uprawnienia: przeglądanie faktur i wystawianie faktur.</li>
+              <li>Skopiuj token i wklej go w Integracje → KSeF → „Kto ma jaki dostęp do KSeF” → „Wklej token KSeF”.</li>
+            </ol>
           </CardContent>
         </Card>
 
@@ -492,20 +450,12 @@ export default function KsefConfigWizardPage() {
         <Card>
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 4</p>
-            <h2 className="text-lg font-semibold mb-4">Instrukcja dla klienta (ręcznie w portalu KSeF)</h2>
+            <h2 className="text-lg font-semibold mb-4">Instrukcja dla klienta</h2>
             <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 space-y-3 text-sm">
-              <p className="font-semibold text-amber-950">Poproś klienta aby:</p>
+              <p className="font-semibold text-amber-950">Poproś klienta, aby:</p>
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
-                <li>Zalogował się do Aplikacji Podatnika KSeF 2.0</li>
-                <li>Wybrał właściwą firmę/NIP</li>
-                <li>Wszedł w „Uprawnienia → Nadaj uprawnienie” i wybrał <strong>{ACCOUNTING_FIRM.kindLong}</strong>, identyfikator: <strong>{ACCOUNTING_FIRM.idLabel}</strong></li>
-                <li>Nadał dostęp dla:
-                  <div className="ml-4 mt-1 p-2 bg-white rounded border border-amber-200">
-                    <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.name}</p>
-                    <p className="font-mono text-amber-950">{ACCOUNTING_FIRM.idLabel}: {ACCOUNTING_FIRM.id}</p>
-                  </div>
-                </li>
-                <li>W „Zakres uprawnień” zaznaczył: wystawiania faktur i przeglądania faktur</li>
+                <li>Otworzył link z „Wyślij link klientowi” i połączył firmę Profilem Zaufanym (albo wkleił token KSeF firmy).</li>
+                <li>Jeśli kiedyś nadał w KSeF uprawnienie osobie {KSEF_GRANT_TARGET.name} (stary sposób MiSK), może je usunąć: „Uprawnienia → Zarządzaj uprawnieniami” → „Odbierz uprawnienia”. „Połącz z KSeF” usuwa je sam.</li>
               </ol>
             </div>
           </CardContent>
@@ -570,7 +520,7 @@ export default function KsefConfigWizardPage() {
                   <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertDescription>
-                      Połączenie z KSeF działa, ale firma nie ma żadnych uprawnień. Klient musi nadać uprawnienia w portalu KSeF.
+                      Logowanie do KSeF działa, ale token nie ma uprawnień do faktur. Połącz firmę jeszcze raz przez „Połącz z KSeF”.
                     </AlertDescription>
                   </Alert>
                   <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
@@ -589,10 +539,6 @@ export default function KsefConfigWizardPage() {
                 </Link>
               )}
               
-              <Button onClick={handleCopyFirmData} variant="ghost" className="w-full">
-                <Copy className="h-4 w-4 mr-2" />
-                Skopiuj dane biura
-              </Button>
             </div>
           </CardContent>
         </Card>
@@ -602,7 +548,7 @@ export default function KsefConfigWizardPage() {
       <Alert>
         <Shield className="h-4 w-4" />
         <AlertDescription>
-          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego logowania – używamy go raz, żeby nadać biuru uprawnienia do faktur.
+          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego podpisu ani certyfikatu – zapisujemy tylko zaszyfrowany token KSeF firmy, którym pobieramy i wysyłamy jej faktury.
         </AlertDescription>
       </Alert>
     </div>

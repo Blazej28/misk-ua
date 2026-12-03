@@ -1,12 +1,11 @@
-import { KSEF_ENTITY_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
-import { KSEF_GRANT_PESEL, KSEF_GRANT_WHO } from '@/lib/ksef/grant-target-server'
+import { KSEF_ENTITY_TARGET } from '@/lib/ksef/grant-target'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { createKsefClient, ksefCredentials } from '@/lib/ksef/ksef-client'
+import { createKsefClient } from '@/lib/ksef/ksef-client'
 
 /**
- * Sprawdzenie połączenia z KSeF naszym certyfikatem (pełne logowanie XAdES) i zapis wyniku
- * w ksef_integrations. Używa go „Testuj połączenie” w kreatorze i okno „Połącz z KSeF”
- * po nadaniu uprawnień.
+ * Sprawdzenie połączenia z KSeF (pełne logowanie: token firmy, certyfikat księgowej, a certyfikat platformy
+ * tylko gdy włączony – lib/ksef/ksef-client.ts) i zapis wyniku w ksef_integrations. Używa go
+ * „Testuj połączenie” w kreatorze i okno „Połącz z KSeF” po utworzeniu tokena firmy.
  */
 export async function testKsefConnection(company_id: string): Promise<{ status?: number; body: Record<string, any> }> {
   const supabase = createServiceRoleClient()
@@ -21,14 +20,6 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
   console.log('[KSeF] test_connection NIP:', company?.nip, 'company_id:', company_id)
   if (!company?.nip) {
     return { status: 400, body: { success: false, message: 'Firma nie ma NIP w bazie danych' } }
-  }
-
-  // Check env vars
-  if (!ksefCredentials().length) {
-    return { body: {
-      success: false,
-      message: 'Brak certyfikatu — skonfiguruj KSEF_ENTITY_CERT_PEM/KEY albo KSEF_CERT_PEM/KEY',
-    } }
   }
 
   const client = createKsefClient({
@@ -106,9 +97,11 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       tokens.canSendInvoices ? '✓ Wysyłanie faktur' : '✗ Brak uprawnień do wysyłania',
     ].join(' | ')
     // Którym certyfikatem weszliśmy (okres przejściowy V-Task / PESEL)
-    const via = tokens.credential === 'entity'
-      ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
-      : ksefCredentials().some(c => c.kind === 'entity') ? ` (stary dostęp osobisty – PESEL ${KSEF_GRANT_PESEL})` : ''
+    const via = tokens.credentialOwner
+      ? ` (${tokens.credential === 'company_token' ? 'token firmy' : 'certyfikat księgowej'}: ${tokens.credentialOwner})`
+      : tokens.credential === 'company_token' ? ' (token firmy)'
+      : tokens.credential === 'entity' ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
+      : tokens.credential === 'personal' ? ' (stary dostęp osobisty)' : ''
 
     return { body: {
       success: connectionStatus === 'connected',
@@ -137,7 +130,11 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       // Certificate works but client removed permissions
       connectionStatus = 'no_permission'
       certificateStatus = 'aktywny'
-      userMessage = `Uprawnienia zostały usunięte — klient musi ponownie nadać w portalu KSeF (${KSEF_PORTAL_URL}) uprawnienia ${KSEF_GRANT_WHO} (albo użyć „Połącz z KSeF” w kreatorze)`
+      userMessage = `KSeF przyjął logowanie, ale nie ma uprawnień do faktur tej firmy. Kliknij „Połącz z KSeF” (Profil Zaufany, token albo certyfikat firmy), żeby utworzyć nowy token firmy.`
+    } else if (authError.noConnection === true) {
+      connectionStatus = 'not_connected'
+      certificateStatus = 'brak'
+      userMessage = authError.message
     } else if (authError.certInvalid === true) {
       // Certificate itself is invalid/expired
       connectionStatus = 'auth_error'

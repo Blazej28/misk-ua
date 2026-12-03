@@ -113,55 +113,48 @@ it('fixture: klucz EC wymaga hasła', () => {
   expect(() => createPrivateKey({ key: fx('ec-enc.key') })).toThrow()
 })
 
-describe('KSeF: przejście na certyfikat podmiotu (V-Task)', () => {
-  const ENV = ['NEXT_PUBLIC_KSEF_ENTITY_NIP', 'NEXT_PUBLIC_KSEF_ENTITY_NAME', 'KSEF_ENTITY_CERT_PEM', 'KSEF_ENTITY_CERT_KEY', 'KSEF_CERT_PEM', 'KSEF_CERT_KEY']
+describe('KSeF: własne tokeny firm zamiast certyfikatu platformy (PESEL)', () => {
+  const ENV = ['KSEF_PLATFORM_CERT_ENABLED', 'KSEF_ENTITY_CERT_PEM', 'KSEF_ENTITY_CERT_KEY', 'KSEF_CERT_PEM', 'KSEF_CERT_KEY']
   const saved: Record<string, string | undefined> = {}
   beforeAll(() => ENV.forEach(k => (saved[k] = process.env[k])))
   const restore = () => ENV.forEach(k => (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k])))
 
-  it('bez konfiguracji podmiotu nadaje uprawnienia osobie (PESEL)', async () => {
+  it('certyfikat platformy jest domyślnie wyłączony, nawet gdy jest w env', async () => {
     ENV.forEach(k => delete process.env[k])
-    const { vi } = await import('vitest')
-    vi.resetModules()
-    const { grantRequest } = await import('@/lib/ksef/client-connect')
-    const r = grantRequest()
-    expect(r.url).toMatch(/permissions\/persons\/grants$/)
-    expect((r.body as any).subjectIdentifier.type).toBe('Pesel')
-    restore()
-  })
-
-  it('z NIP-em i certyfikatem podmiotu nadaje uprawnienia podmiotowi, a logowanie próbuje najpierw podmiotu', async () => {
-    process.env.NEXT_PUBLIC_KSEF_ENTITY_NIP = '123-456-78-90'
-    process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME = 'V-Task Sp. z o.o.'
     process.env.KSEF_ENTITY_CERT_PEM = fx('rsa.crt')
     process.env.KSEF_ENTITY_CERT_KEY = fx('rsa.key')
     process.env.KSEF_CERT_PEM = fx('ec.crt')
     process.env.KSEF_CERT_KEY = fx('ec-enc.key')
-    const { vi } = await import('vitest')
-    vi.resetModules()
-    const { grantRequest } = await import('@/lib/ksef/client-connect')
-    const { ksefCredentials } = await import('@/lib/ksef/ksef-client')
-    const { KSEF_GRANT_WHO } = await import('@/lib/ksef/grant-target-server')
-    const r = grantRequest()
-    expect(r.url).toMatch(/permissions\/entities\/grants$/)
-    expect(r.body).toMatchObject({
-      subjectIdentifier: { type: 'Nip', value: '1234567890' },
-      permissions: [{ type: 'InvoiceRead', canDelegate: false }, { type: 'InvoiceWrite', canDelegate: false }],
-      subjectDetails: { fullName: 'V-Task Sp. z o.o.' },
-    })
+    const { ksefCredentials, platformCertEnabled } = await import('@/lib/ksef/ksef-client')
+    expect(platformCertEnabled()).toBe(false)
+    expect(ksefCredentials()).toEqual([])
+    process.env.KSEF_PLATFORM_CERT_ENABLED = '1'
     expect(ksefCredentials().map(c => c.kind)).toEqual(['entity', 'personal'])
-    expect(KSEF_GRANT_WHO).toContain('NIP 1234567890')
     restore()
   })
 
-  it('NIP podmiotu bez jego certyfikatu na serwerze = dalej nadajemy osobie', async () => {
+  it('bez żadnego połączenia firmy logowanie mówi, co kliknąć', async () => {
     ENV.forEach(k => delete process.env[k])
-    process.env.NEXT_PUBLIC_KSEF_ENTITY_NIP = '1234567890'
-    process.env.NEXT_PUBLIC_KSEF_ENTITY_NAME = 'V-Task Sp. z o.o.'
-    const { vi } = await import('vitest')
-    vi.resetModules()
-    const { grantRequest } = await import('@/lib/ksef/client-connect')
-    expect(grantRequest().url).toMatch(/persons\/grants$/)
+    const { createKsefClient, NO_CONNECTION_MESSAGE } = await import('@/lib/ksef/ksef-client')
+    const c = createKsefClient({ companyId: 'x', nip: NIP, environment: 'production', authMethod: 'certificate', canReceiveInvoices: true, canSendInvoices: true })
+    await expect(c.authenticateWith(NIP, [])).rejects.toMatchObject({ message: NO_CONNECTION_MESSAGE, noConnection: true })
     restore()
+  })
+
+  it('rozpoznaje tylko stare uprawnienia nadane przez MiSK (do usunięcia)', async () => {
+    const { isOldMiskGrant, LEGACY_GRANT_DESCRIPTION, tokenDescription } = await import('@/lib/ksef/client-connect')
+    expect(isOldMiskGrant({ description: LEGACY_GRANT_DESCRIPTION })).toBe(true)
+    expect(isOldMiskGrant({ description: 'Twoja Super Księgowa – biuro: przeglądanie faktur' })).toBe(true)
+    expect(isOldMiskGrant({ description: 'Księgowa Kowalska' })).toBe(false)
+    expect(isOldMiskGrant({ description: null })).toBe(false)
+    expect(tokenDescription(new Date('2026-12-03T10:00:00Z'))).toBe('MiSK – pobieranie i wystawianie faktur (2026-12-03)')
+  })
+
+  it('uprawnienia z tokenu dostępu: Owner = przeglądanie i wystawianie', async () => {
+    const { jwtPermissions } = await import('@/lib/ksef/client-connect')
+    const jwt = (per: unknown) => `x.${Buffer.from(JSON.stringify({ per: JSON.stringify(per) })).toString('base64url')}.y`
+    expect(jwtPermissions(jwt(['Owner']))).toEqual(expect.arrayContaining(['InvoiceRead', 'InvoiceWrite']))
+    expect(jwtPermissions(jwt(['InvoiceRead']))).toEqual(['InvoiceRead'])
+    expect(jwtPermissions('zly')).toEqual([])
   })
 })

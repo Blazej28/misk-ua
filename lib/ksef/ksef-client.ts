@@ -1,4 +1,3 @@
-import { KSEF_NO_PERMISSION_SHORT } from '@/lib/ksef/grant-target-server'
 /**
  * KSeF Client - Real KSeF API 2.0 Implementation
  * 
@@ -144,8 +143,26 @@ export function fromStored(c: StoredCredential): KsefCredential {
 }
 
 /** Certyfikaty do logowania, w kolejności prób: najpierw podmiot (gdy jest), potem osobisty */
+/**
+ * Certyfikat platformy (osobisty – PESEL, albo podmiotu V-Task) z env. Od 3.12.2026 WYŁĄCZONY: MiSK nie loguje się
+ * do KSeF na uprawnienia nadane osobie/podmiotowi, każda firma ma własny token (Połącz z KSeF / Wklej token),
+ * a księgowa – własny certyfikat. Certyfikat zostaje w env; ponowne włączenie: KSEF_PLATFORM_CERT_ENABLED=1.
+ */
+/** Logowanie przyjęte, ale ten token / certyfikat nie ma uprawnień do faktur tej firmy */
+export const NO_PERMISSION_MESSAGE =
+  'Brak uprawnień — KSeF przyjął logowanie, ale ten token lub certyfikat nie ma uprawnień do faktur tej firmy (NIP). Połącz firmę przez „Połącz z KSeF” albo wklej nowy token KSeF firmy.'
+
+/** Firma nie ma jeszcze własnego połączenia z KSeF */
+export const NO_CONNECTION_MESSAGE =
+  'Firma nie ma jeszcze własnego połączenia z KSeF. Wejdź w Integracje → KSeF i kliknij „Połącz z KSeF” (Profil Zaufany, token albo certyfikat firmy) albo wklej token KSeF firmy.'
+
+export function platformCertEnabled(): boolean {
+  return process.env.KSEF_PLATFORM_CERT_ENABLED === '1'
+}
+
 export function ksefCredentials(): KsefCredential[] {
   const out: KsefCredential[] = []
+  if (!platformCertEnabled()) return out
   const ePem = envPem(process.env.KSEF_ENTITY_CERT_PEM)
   const eKey = envPem(process.env.KSEF_ENTITY_CERT_KEY)
   if (ePem && eKey) out.push({ kind: 'entity', certPem: ePem, keyPem: eKey, password: process.env.KSEF_ENTITY_CERT_PASSWORD ?? '' })
@@ -209,7 +226,7 @@ export class KsefClient {
 
   /** Logowanie w kontekście NIP kolejnymi poświadczeniami, aż któreś zadziała */
   async authenticateWith(contextNip: string, creds: KsefCredential[]): Promise<AuthResult> {
-    if (!creds.length) throw Object.assign(new Error('Brak certyfikatu KSeF na serwerze (KSEF_CERT_PEM / KSEF_ENTITY_CERT_PEM)'), { certInvalid: true })
+    if (!creds.length) throw Object.assign(new Error(NO_CONNECTION_MESSAGE), { certInvalid: true, noConnection: true })
     let lastError: any
     for (let i = 0; i < creds.length; i++) {
       try {
@@ -288,7 +305,7 @@ export class KsefClient {
         // Certificate is VALID but no permissions for this context
         console.warn('[KSeF] Auth 415: Certificate valid but no permissions for this client')
         throw Object.assign(
-          new Error(KSEF_NO_PERMISSION_SHORT),
+          new Error(NO_PERMISSION_MESSAGE),
           { noPermissions: true, certValid: true, hasPermissions: false, statusCode: 415 }
         )
       }

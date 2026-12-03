@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * Okno „Połącz z KSeF”: klient loguje się do KSeF (Profil Zaufany / podpis kwalifikowany,
- * token KSeF albo certyfikat KSeF), a aplikacja sama nadaje biuru uprawnienia w KSeF.
+ * Okno „Połącz z KSeF”: firma loguje się do KSeF (Profil Zaufany / podpis kwalifikowany,
+ * token KSeF albo certyfikat KSeF), a aplikacja tworzy w jej imieniu token KSeF firmy (lib/ksef/client-connect.ts).
+ * MiSK nie dostaje w KSeF żadnych uprawnień.
  * Używane w kreatorze (Integracje → KSeF) i na linku dla klienta (/ksef/auth/[sessionId]).
  */
 import { useEffect, useRef, useState } from 'react'
@@ -14,8 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, KeyRound, Loader2, ShieldCheck, Upload } from 'lucide-react'
-import { grantKind, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
-import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
+import { KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 
 export const PODPIS_ZAUFANY_URL = 'https://podpis.gov.pl/podpisz-dokument-elektronicznie/'
 
@@ -38,7 +38,6 @@ function toBase64(buf: ArrayBuffer): string {
 }
 
 export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected }: KsefConnectPanelProps) {
-  const grantPesel = useGrantPesel()
   const [tab, setTab] = useState('signature')
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
@@ -137,7 +136,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       const r = await call(await build(state!))
       setChallengeState(null)
       setExpiresAt(null)
-      setMessage('Po zalogowaniu nadamy biuru uprawnienia i sprawdzimy połączenie…')
+      setMessage('Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
       await poll(r.state)
     } catch (e) {
       fail(e)
@@ -190,7 +189,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
 
         <TabsContent value="signature" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
-            Bezpłatnie, przez gov.pl. Podpisujesz krótki plik logowania do KSeF, a my sami nadajemy biuru dostęp do faktur.
+            Bezpłatnie, przez gov.pl. Podpisujesz krótki plik logowania do KSeF, a my tworzymy token KSeF Twojej firmy do pobierania i wysyłania faktur.
           </p>
           <div className="space-y-3">
             <div className="rounded-lg border p-3 space-y-2">
@@ -234,8 +233,8 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
 
         <TabsContent value="token" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
-            Token wygenerujesz w portalu KSeF w „Tokeny → Generuj token”. Zaznacz uprawnienia: przeglądanie faktur, wystawianie
-            faktur i zarządzanie uprawnieniami (potrzebne, żeby nadać biuru dostęp).
+            Token wygenerujesz w portalu KSeF w „Tokeny → Generuj token”. Zaznacz uprawnienia: przeglądanie faktur i wystawianie
+            faktur. Token zapiszemy zaszyfrowany jako token Twojej firmy.
           </p>
           <div className="space-y-1">
             <Label htmlFor="ksef-token">Token KSeF</Label>
@@ -250,7 +249,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         <TabsContent value="certificate" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
             Certyfikat KSeF (uwierzytelniający) pobrany z portalu KSeF: plik certyfikatu, plik klucza prywatnego i hasło do klucza.
-            Używamy ich tylko do tego jednego logowania i nie zapisujemy.
+            Używamy ich tylko do tego jednego logowania (utworzenia tokena firmy) i nie zapisujemy.
           </p>
           <div className="space-y-1">
             <Label>Certyfikat (.crt / .pem)</Label>
@@ -296,20 +295,20 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
           <li>Spółka bez pieczęci kwalifikowanej: złóż w urzędzie skarbowym formularz ZAW-FA, wskazując osobę (np. członka zarządu), która będzie zarządzać uprawnieniami w KSeF.</li>
           <li>Po przyjęciu ZAW-FA ta osoba podpisuje plik swoim Profilem Zaufanym albo podpisem kwalifikowanym.</li>
           <li>Albo: podpisz plik kwalifikowaną pieczęcią spółki (z NIP spółki) – wtedy ZAW-FA nie jest potrzebny.</li>
-          <li>Po zalogowaniu aplikacja sama nada biuru uprawnienia do faktur.</li>
+          <li>Po zalogowaniu aplikacja sama utworzy token KSeF spółki.</li>
         </ol>
       </details>
       <details className="rounded-lg border p-3 text-sm">
-        <summary className="cursor-pointer font-medium">Wolisz nadać uprawnienia ręcznie?</summary>
+        <summary className="cursor-pointer font-medium">Wolisz wygenerować token sam?</summary>
         <p className="mt-2 text-muted-foreground">
-          W <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">portalu KSeF</a>: „Uprawnienia → Nadaj
-          uprawnienie” → {grantKind(grantPesel)},
-          zakres: wystawianie i przeglądanie faktur.
+          W <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">portalu KSeF</a>: „Tokeny → Generuj
+          token”, uprawnienia: przeglądanie i wystawianie faktur. Potem wklej go w zakładce „Token KSeF”.
         </p>
       </details>
       <p className="text-xs text-muted-foreground">
-        Nie zapisujemy Twojego logowania do KSeF. Używamy go raz, żeby nadać biuru {KSEF_GRANT_TARGET.office} uprawnienia do przeglądania
-        i wystawiania faktur. Uprawnienia możesz w każdej chwili odebrać w portalu KSeF.
+        Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko token KSeF firmy, zaszyfrowany, i używamy go wyłącznie
+        do pobierania i wysyłania faktur tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień. Token możesz w każdej chwili unieważnić
+        w portalu KSeF („Tokeny”) albo usunąć w Integracje → KSeF. Stare uprawnienia nadane kiedyś przez MiSK usuwamy przy połączeniu.
       </p>
     </div>
   )
@@ -325,7 +324,7 @@ export function KsefConnectDialog({
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Połącz z KSeF</DialogTitle>
-          <DialogDescription>Zaloguj się do KSeF, a aplikacja sama nada biuru dostęp do faktur.</DialogDescription>
+          <DialogDescription>Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.</DialogDescription>
         </DialogHeader>
         {open && <KsefConnectPanel {...panel} />}
       </DialogContent>

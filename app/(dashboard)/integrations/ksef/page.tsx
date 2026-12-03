@@ -1,7 +1,6 @@
 'use client'
 
-import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
-import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
+import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -12,10 +11,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import { KsefAccessCard } from '@/components/ksef/ksef-access-card'
-import Image from 'next/image'
 
 export default function KsefIntegrationPage() {
-  const grantPesel = useGrantPesel() ?? '…'
   const { activeCompany } = useApp()
   const router = useRouter()
   const [importOpen, setImportOpen] = useState(false)
@@ -110,89 +107,53 @@ export default function KsefIntegrationPage() {
       </Card>
       <InvoiceImportModal open={importOpen} onOpenChange={setImportOpen} onImport={importSelected} companyId={activeCompany?.id} />
 
-      {/* Section 1: How to Grant Permissions */}
+      {/* Jak połączyć firmę z KSeF – własny token firmy, bez uprawnień dla MiSK */}
       <Card>
         <CardHeader>
-          <CardTitle>Jak nadać uprawnienia aplikacji?</CardTitle>
-          <CardDescription>Instrukcja krok po kroku dla portalu KSeF</CardDescription>
+          <CardTitle>Jak połączyć firmę z KSeF?</CardTitle>
+          <CardDescription>Każda firma łączy się sama, własnym tokenem KSeF. MiSK nie dostaje w KSeF żadnych uprawnień.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Steps */}
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-lg p-4">
-            <h4 className="font-semibold text-blue-900 mb-3">Kroki do wykonania:</h4>
-            <ol className="space-y-2 text-sm text-blue-900">
-              <li><strong>1.</strong> Zaloguj się do <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold hover:underline">portalu KSeF</a></li>
-              <li><strong>2.</strong> Z menu lewego wybierz sekcję <strong>Uprawnienia</strong></li>
-              <li><strong>3.</strong> Kliknij przycisk <strong>"Nadaj uprawnienie"</strong></li>
-              <li><strong>4.</strong> Uzupełnij formularz zgodnie z przewodnikiem poniżej</li>
-              <li><strong>5.</strong> Zaznacz wymagane uprawnienia (wystawiania i przeglądania faktur)</li>
-              <li><strong>6.</strong> Kliknij <strong>"Nadaj uprawnienia"</strong> na stronie KSeF</li>
-              <li><strong>7.</strong> Uprawnienia zostaną automatycznie zsynchronizowane z aplikacją</li>
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+            <h4 className="mb-2 font-semibold">Sposób 1 (najprościej): „Połącz z KSeF”</h4>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>W karcie „Status połączenia z KSeF” powyżej kliknij <strong>„Połącz z KSeF”</strong> (albo wyślij klientowi link do połączenia).</li>
+              <li>Zaloguj się do KSeF: Profil Zaufany (podpisany plik), token KSeF albo certyfikat KSeF firmy.</li>
+              <li>Aplikacja sama tworzy w KSeF <strong>token Twojej firmy</strong> (przeglądanie i wystawianie faktur, ważny do roku) i zapisuje go zaszyfrowany.</li>
+              <li>Gotowe: faktury pobierają się i wysyłają na ten token. Ważność tokena widać w tabeli „Kto ma jaki dostęp do KSeF”.</li>
             </ol>
           </div>
-
-          {/* Guide Image */}
-          <div>
-            <p className="text-sm font-medium text-gray-700 mb-3">Tak ma wyglądać wypełniony formularz w KSeF:</p>
-            <div className="border rounded-lg overflow-hidden bg-white shadow-sm">
-              <Image
-                src="/images/ksef-uprawnienia-osoba.jpg"
-                alt="Formularz KSeF: Osobie fizycznej do pracy w KSeF, identyfikator PESEL, imię i nazwisko, zakres uprawnień"
-                width={1404}
-                height={1093}
-                className="w-full h-auto"
-                priority
-              />
-            </div>
+          <div className="rounded-lg border p-4 text-sm">
+            <h4 className="mb-2 font-semibold">Sposób 2: token wygenerowany samodzielnie</h4>
+            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+              <li>Zaloguj się do <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="font-medium underline">Aplikacji Podatnika KSeF</a> w kontekście NIP firmy.</li>
+              <li>Wejdź w <strong>„Tokeny” → „Generuj token”</strong> i zaznacz: przeglądanie faktur oraz wystawianie faktur.</li>
+              <li>Skopiuj token (KSeF pokazuje go tylko raz) i wklej go w tabeli „Kto ma jaki dostęp do KSeF” → <strong>„Wklej token KSeF”</strong>.</li>
+            </ol>
           </div>
-
-          {/* Field Instructions */}
-          <div className="grid gap-3">
-            <div className="border-l-4 border-blue-500 bg-blue-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-blue-900">Pole 1: Rodzaj uprawnienia</h5>
-              {KSEF_ENTITY_ACTIVE ? (
-                <p className="text-sm text-blue-800">Wybierz <strong>„Podmiotowi”</strong> (uprawnienia do obsługi faktur)</p>
-              ) : (
-                <p className="text-sm text-blue-800">Wybierz <strong>„Osobie fizycznej do pracy w KSeF”</strong>, a w polu „Rodzaj podmiotu uprawnianego” zaznacz <strong>„Osoba fizyczna posługująca się Profilem Zaufanym lub certyfikatem zawierającym identyfikator NIP lub PESEL”</strong></p>
-              )}
-            </div>
-            <div className="border-l-4 border-green-500 bg-green-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-green-900">Pole 2: Identyfikator</h5>
-              <p className="text-sm text-green-800">Zaznacz <strong>{KSEF_ENTITY_ACTIVE ? 'NIP' : 'PESEL'}</strong> i wpisz: <strong>{KSEF_ENTITY_ACTIVE ? KSEF_ENTITY_TARGET.nip : grantPesel}</strong></p>
-            </div>
-            <div className="border-l-4 border-purple-500 bg-purple-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-purple-900">{KSEF_ENTITY_ACTIVE ? 'Pole 3: Nazwa podmiotu' : 'Pole 3: Imię i Nazwisko'}</h5>
-              {KSEF_ENTITY_ACTIVE ? (
-                <p className="text-sm text-purple-800">Nazwa: <strong>{KSEF_ENTITY_TARGET.name}</strong></p>
-              ) : (
-                <p className="text-sm text-purple-800">Imię: <strong>{KSEF_GRANT_TARGET.firstName}</strong>, Nazwisko: <strong>{KSEF_GRANT_TARGET.lastName}</strong></p>
-              )}
-            </div>
-            <div className="border-l-4 border-orange-500 bg-orange-50 p-3 rounded-r">
-              <h5 className="font-semibold text-sm text-orange-900">Pole 4: Zakres uprawnień</h5>
-              <div className="text-sm text-orange-800 mt-1">
-                <p>W sekcji „Zakres uprawnień” zaznacz:</p>
-                <ul className="list-disc list-inside ml-2 mt-1">
-                  <li>☑ <strong>wystawiania faktur</strong></li>
-                  <li>☑ <strong>przeglądania faktur</strong></li>
-                </ul>
-              </div>
-            </div>
+          <div className="rounded-lg border p-4 text-sm">
+            <h4 className="mb-2 font-semibold">Księgowa z własnym certyfikatem</h4>
+            <p className="text-muted-foreground">
+              Księgowa może wgrać swój certyfikat KSeF w tabeli „Kto ma jaki dostęp do KSeF”. Pobiera nim faktury firm, które w KSeF dały uprawnienie jej
+              lub jej biuru. Wysyła nim tylko wtedy, gdy kliknie sama. Klient, który chce wysyłać faktury sam, potrzebuje własnego tokena.
+            </p>
           </div>
-
-          {/* Common mistakes */}
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <h4 className="mb-2 font-semibold">Stare uprawnienie dla {KSEF_GRANT_TARGET.office} / {KSEF_GRANT_TARGET.name}</h4>
+            <p>
+              Do 3.12.2026 firmy nadawały w KSeF uprawnienie osobie {KSEF_GRANT_TARGET.name} (MiSK). Ten sposób jest wyłączony. „Połącz z KSeF” usuwa
+              takie uprawnienie sam. Jeśli nadano je ręcznie, usuń je w{' '}
+              <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="font-medium underline">Aplikacji Podatnika KSeF</a>:
+              {' '}<strong>„Uprawnienia” → „Zarządzaj uprawnieniami”</strong> → wiersz z tą osobą → <strong>„Odbierz uprawnienia”</strong>.
+            </p>
+          </div>
           <div className="border border-red-200 bg-red-50 rounded-lg p-4">
-            <h4 className="font-semibold text-red-900 mb-2">Nadal „brak uprawnień”? Sprawdź najczęstsze błędy</h4>
+            <h4 className="font-semibold text-red-900 mb-2">Nie działa? Sprawdź najczęstsze błędy</h4>
             <ul className="list-disc list-inside space-y-1 text-sm text-red-900">
-              <li>Uprawnienie nadano w kontekście <strong>NIP firmy</strong>, a nie z prywatnego konta (PESEL) ani z innej działalności wspólnika. Po zalogowaniu wybierz kontekst z NIP-em firmy, którą obsługujemy.</li>
-              <li>Spółki (jawne, z o.o. itd.) mogą wejść w kontekst firmy dopiero po złożeniu w urzędzie skarbowym formularza <strong>ZAW-FA</strong> albo przez osobę, której firma nadała uprawnienie do zarządzania uprawnieniami.</li>
-              {KSEF_ENTITY_ACTIVE ? (
-                <li>Uprawnienie nadano <strong>podmiotowi</strong> z identyfikatorem <strong>NIP {KSEF_ENTITY_TARGET.nip}</strong> ({KSEF_ENTITY_TARGET.name}).</li>
-              ) : (
-                <li>Uprawnienie nadano <strong>osobie</strong> z identyfikatorem <strong>PESEL {grantPesel}</strong>. Uprawnienie nadane na NIP biura nie zadziała.</li>
-              )}
-              <li>Zaznaczono <strong>przeglądanie faktur</strong> (bez niego nie pobierzemy faktur).</li>
-              <li>Nadano w portalu produkcyjnym <strong>ap.ksef.mf.gov.pl</strong>, a nie w wersji testowej lub demo.</li>
+              <li>Token wygenerowano w kontekście <strong>NIP firmy</strong>, a nie z prywatnego konta (PESEL) ani z innej działalności wspólnika.</li>
+              <li>Spółki (jawne, z o.o. itd.) logują się do KSeF dopiero po złożeniu w urzędzie skarbowym formularza <strong>ZAW-FA</strong> albo pieczęcią kwalifikowaną spółki.</li>
+              <li>Token ma zaznaczone <strong>przeglądanie faktur</strong> (bez niego nie pobierzemy faktur), a do wysyłki także <strong>wystawianie faktur</strong>.</li>
+              <li>Token pochodzi z portalu produkcyjnego <strong>ap.ksef.mf.gov.pl</strong>, a nie z wersji testowej lub demo, i nie wygasł.</li>
             </ul>
           </div>
         </CardContent>

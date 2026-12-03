@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (nip.length !== 10) return NextResponse.json({ error: 'Firma nie ma poprawnego NIP' }, { status: 400 })
 
   const body = await request.json().catch(() => ({}))
-  const r = await runConnectAction(body, session.company_id, nip)
+  const r = await runConnectAction(body, session.company_id, nip, { id: null, name: 'Klient (link „Połącz z KSeF”)' })
   if (r.body?.done && r.body?.connected) {
     await supabase
       .from('ksef_auth_sessions')

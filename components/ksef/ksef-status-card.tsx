@@ -1,8 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { grantWho } from '@/lib/ksef/grant-target'
-import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +18,6 @@ interface KsefIntegration {
 
 /** Status połączenia KSeF z przyciskiem „Sprawdź połączenie” (strona Integracja KSeF i okno importu faktur). */
 export function KsefStatusCard({ companyId, onStatus }: { companyId?: string; onStatus?: (status: string | null) => void }) {
-  const grantPesel = useGrantPesel()
   const [integration, setIntegration] = useState<KsefIntegration | null>(null)
   const [loading, setLoading] = useState(true)
   const [checking, setChecking] = useState(false)
@@ -211,10 +208,10 @@ export function KsefStatusCard({ companyId, onStatus }: { companyId?: string; on
 
             {isNoPermission && !error && (
               <div className="text-sm text-orange-700 bg-orange-50 rounded p-3 border border-orange-200">
-                Klient musi nadać uprawnienia <strong>{grantWho(grantPesel)}</strong> (albo użyć „Połącz z KSeF” w kreatorze) w portalu{' '}
+                Firma musi połączyć się z KSeF własnym tokenem: „Połącz z KSeF” w kreatorze (Profil Zaufany) albo token wygenerowany w portalu{' '}
                 <a href="https://ap.ksef.mf.gov.pl/web/" target="_blank" rel="noopener noreferrer" className="underline font-semibold">
                   ap.ksef.mf.gov.pl/web
-                </a>. Szczegóły w instrukcji poniżej.
+                </a>{' '}i wklejony w tabeli „Kto ma jaki dostęp do KSeF”. Szczegóły w instrukcji poniżej.
               </div>
             )}
 

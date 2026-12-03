@@ -3,7 +3,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { runConnectAction } from '@/lib/ksef/client-connect'
 
-// Po zalogowaniu klienta: nadanie uprawnień + test połączenia naszym certyfikatem
+// Po zalogowaniu klienta: token firmy + test połączenia tym tokenem
 export const maxDuration = 60
 
 /**
@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle()
   const nip = String(company?.nip ?? '').replace(/\D/g, '')
   if (!company || nip.length !== 10) return NextResponse.json({ error: 'Firma nie ma poprawnego NIP' }, { status: 400 })
-  const r = await runConnectAction(body, company.id, nip)
+  const u = g.access.user
+  const r = await runConnectAction(body, company.id, nip, { id: String(u.id), name: u.name ?? u.email ?? null })
   return NextResponse.json(r.body, { status: r.status, headers: { 'Cache-Control': 'no-store' } })
 }

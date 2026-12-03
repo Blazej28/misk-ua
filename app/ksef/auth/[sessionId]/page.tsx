@@ -36,7 +36,7 @@ export default function KsefClientLinkPage() {
       <Card className="w-full max-w-xl">
         <CardHeader>
           <CardTitle>Połącz firmę z KSeF</CardTitle>
-          <CardDescription>Zaloguj się do KSeF, a aplikacja sama nada biuru dostęp do faktur. Zajmie to kilka minut.</CardDescription>
+          <CardDescription>Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy. Zajmie to kilka minut.</CardDescription>
         </CardHeader>
         <CardContent>
           {error ? (

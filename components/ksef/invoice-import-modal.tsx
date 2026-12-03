@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
-import { grantWho, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
-import { useGrantPesel } from '@/components/ksef/use-grant-pesel'
+import { KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
 import {
   Dialog,
   DialogContent,
@@ -91,7 +90,6 @@ export function InvoiceImportModal({
   onSynced,
   companyId,
 }: InvoiceImportModalProps) {
-  const grantPesel = useGrantPesel()
   const [dateFrom, setDateFrom] = useState(() => addDays(addMonths(today(), -3), 1))
   const [dateTo, setDateTo] = useState(today)
   const [recentBusy, setRecentBusy] = useState(false)
@@ -387,8 +385,8 @@ export function InvoiceImportModal({
                     <a href={KSEF_PORTAL_URL} target="_blank" rel="noreferrer" className="font-medium underline">
                       Aplikacji Podatnika KSeF
                     </a>{' '}
-                    i w „Uprawnieniach” nadaje je <strong>{grantWho(grantPesel)}</strong> (przeglądanie i wystawianie faktur).
-                    Szybciej: „Połącz z KSeF” w kreatorze KSeF (Profil Zaufany).
+                    i w „Tokeny → Generuj token” tworzy token firmy (przeglądanie i wystawianie faktur), a potem wkleja go w Integracje → KSeF.
+                    Szybciej: „Połącz z KSeF” w kreatorze KSeF (Profil Zaufany) – token powstanie sam.
                   </li>
                   <li>Potem kliknij poniżej „Sprawdź połączenie”. Po połączeniu możesz od razu pobrać faktury.</li>
                 </ol>

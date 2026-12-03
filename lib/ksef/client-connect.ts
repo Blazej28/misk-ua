@@ -1,23 +1,23 @@
 /**
- * „Połącz z KSeF” – klient loguje się do KSeF swoją tożsamością (Profil Zaufany, podpis
- * kwalifikowany, token KSeF albo certyfikat KSeF), a serwer od razu nadaje w KSeF
- * uprawnienia biuru: podmiotowi (NIP V-Task) albo osobie z PESEL-em (lib/ksef/grant-target.ts). Klient nie musi
- * nic klikać w portalu KSeF.
+ * „Połącz z KSeF” – firma łączy się z KSeF SAMA, a MiSK nie dostaje w KSeF żadnych uprawnień.
+ * Klient loguje się swoją tożsamością (Profil Zaufany, podpis kwalifikowany, token KSeF albo certyfikat KSeF),
+ * a serwer w jego sesji tworzy TOKEN KSeF FIRMY (przeglądanie + wystawianie faktur) i zapisuje go zaszyfrowany
+ * w ksef_credentials (lib/ksef/credentials.ts). Przy logowaniu tokenem zapisujemy ten wklejony token.
  *
  * Przebieg:
  *  1. start   – wyzwanie z KSeF i niepodpisany XML AuthTokenRequest dla NIP firmy,
  *  2. submit  – podpisany XML (albo token / certyfikat) idzie do KSeF,
- *  3. status  – odpytywanie KSeF; po sukcesie: tokeny klienta → nadanie uprawnień →
- *               sprawdzenie połączenia naszym certyfikatem → koniec sesji klienta.
+ *  3. status  – odpytywanie KSeF; po sukcesie: dostęp klienta → token firmy → usunięcie starych uprawnień
+ *               nadanych kiedyś przez MiSK (PESEL / podmiot) → koniec sesji klienta → test połączenia tokenem.
  *
- * Tokeny klienta nie są nigdzie zapisywane. Stan między krokami jedzie do przeglądarki
+ * Podpis, certyfikat i hasło klienta nie są zapisywane. Stan między krokami jedzie do przeglądarki
  * jako zaszyfrowany i podpisany pakiet (AES-256-GCM, klucz z sekretu serwera).
  */
 import axios from 'axios'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
-import { KSEF_ENTITY_ACTIVE, KSEF_ENTITY_TARGET, KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
-import { KSEF_GRANT_KIND, KSEF_GRANT_PESEL } from '@/lib/ksef/grant-target-server'
-import { ksefCredentials } from '@/lib/ksef/ksef-client'
+import { KSEF_GRANT_TARGET, KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
+import { openSecret, sealSecret, type StoredSecret } from '@/lib/ksef/credentials'
+import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildAuthTokenRequest, readSignedAuthRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { testKsefConnection } from '@/lib/ksef/test-connection'
 import { encryptKsefToken, ksefTokenPublicKey } from '@/lib/ksef/token-crypto'
@@ -27,8 +27,8 @@ const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
 export const CHALLENGE_TTL_MS = 10 * 60 * 1000
 /** Ile czekamy na KSeF po wysłaniu podpisu (podpis kwalifikowany: sprawdzanie OCSP/CRL) */
 const AUTH_TTL_MS = 20 * 60 * 1000
-export const GRANT_PERMISSIONS = ['InvoiceRead', 'InvoiceWrite'] as const
-export const GRANT_DESCRIPTION = `${KSEF_GRANT_TARGET.office} – biuro: przeglądanie i wystawianie faktur`
+/** Opis uprawnień, które „Połącz z KSeF” nadawał do 3.12.2026 (osobie z PESEL-em / podmiotowi) – po nim je usuwamy */
+export const LEGACY_GRANT_DESCRIPTION = `${KSEF_GRANT_TARGET.office} – biuro: przeglądanie i wystawianie faktur`
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -36,7 +36,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 export type ConnectState =
   | { v: 1; step: 'challenge'; companyId: string; nip: string; challenge: string; timestampMs: number; exp: number }
-  | { v: 1; step: 'auth'; companyId: string; nip: string; ref: string; authToken: string; method: string; exp: number }
+  | { v: 1; step: 'auth'; companyId: string; nip: string; ref: string; authToken: string; method: string; exp: number; secret?: string }
 
 function stateKey(): Buffer {
   const secret = process.env.KSEF_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -127,11 +127,11 @@ function requireChallenge(sealed: unknown, companyId: string) {
   return st
 }
 
-function authState(st: { companyId: string; nip: string }, data: any, method: string) {
+function authState(st: { companyId: string; nip: string }, data: any, method: string, secret?: string) {
   const ref = String(data?.referenceNumber ?? '')
   const authToken = String(data?.authenticationToken?.token ?? '')
   if (!ref || !authToken) throw new ConnectError('KSeF nie zwrócił numeru operacji logowania', 502)
-  return sealState({ v: 1, step: 'auth', companyId: st.companyId, nip: st.nip, ref, authToken, method, exp: Date.now() + AUTH_TTL_MS })
+  return sealState({ v: 1, step: 'auth', companyId: st.companyId, nip: st.nip, ref, authToken, method, exp: Date.now() + AUTH_TTL_MS, ...(secret ? { secret } : {}) })
 }
 
 // ───────────── krok 2: podpisany plik / token / certyfikat ─────────────
@@ -177,7 +177,8 @@ export async function submitKsefToken(sealed: unknown, companyId: string, token:
       { challenge: st.challenge, contextIdentifier: { type: 'Nip', value: st.nip }, encryptedToken },
       { headers: { 'Content-Type': 'application/json', Accept: 'application/json' } },
     )
-    return { state: authState(st, data, 'token') }
+    // Wklejony token zostaje tokenem firmy (zapis po udanym logowaniu, w kroku 3)
+    return { state: authState(st, data, 'token', t) }
   } catch (e: any) {
     if (e instanceof ConnectError) throw e
     throw new ConnectError(`KSeF nie przyjął tokena: ${ksefErrorText(e)}`, 422)
@@ -206,74 +207,212 @@ export async function submitCertificate(sealed: unknown, companyId: string, cert
   }
 }
 
-// ───────────── krok 3: status, nadanie uprawnień, sprawdzenie ─────────────
+/** Uprawnienia z tokenu dostępu KSeF (pole „per” w JWT) */
+export function jwtPermissions(accessToken: string): string[] {
+  try {
+    const d = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8'))
+    const raw = d?.per ?? d?.pec ?? '[]'
+    const list = Array.isArray(raw) ? raw : JSON.parse(raw)
+    const out = Array.isArray(list) ? list.map(String) : []
+    return out.includes('Owner') ? Array.from(new Set([...out, 'InvoiceRead', 'InvoiceWrite'])) : out
+  } catch {
+    return []
+  }
+}
+
+// ───────────── krok 3: status, token firmy, sprawdzenie ─────────────
 
 export type ConnectStatus =
   | { done: false; pending: true; message: string }
-  | { done: true; connected: boolean; granted: boolean; message: string; canReceiveInvoices?: boolean; canSendInvoices?: boolean }
-
-/** Nadajemy podmiotowi (V-Task, NIP), gdy jest skonfigurowany razem z certyfikatem; inaczej osobie (PESEL) */
-export function entityGrantEnabled(): boolean {
-  return KSEF_ENTITY_ACTIVE && ksefCredentials().some(c => c.kind === 'entity')
-}
-
-export function grantRequest(): { url: string; body: Record<string, unknown> } {
-  if (entityGrantEnabled()) {
-    return {
-      url: `${KSEF_BASE}/permissions/entities/grants`,
-      body: {
-        subjectIdentifier: { type: 'Nip', value: KSEF_ENTITY_TARGET.nip },
-        permissions: GRANT_PERMISSIONS.map(type => ({ type, canDelegate: false })),
-        description: GRANT_DESCRIPTION,
-        subjectDetails: { fullName: KSEF_ENTITY_TARGET.name.slice(0, 90) },
-      },
+  | {
+      done: true
+      connected: boolean
+      tokenSaved: boolean
+      message: string
+      canReceiveInvoices?: boolean
+      canSendInvoices?: boolean
+      tokenValidUntil?: string | null
+      oldGrantsRemoved?: number
     }
-  }
-  return {
-    url: `${KSEF_BASE}/permissions/persons/grants`,
-    body: {
-      subjectIdentifier: { type: 'Pesel', value: KSEF_GRANT_PESEL },
-      permissions: [...GRANT_PERMISSIONS],
-      description: GRANT_DESCRIPTION,
-      subjectDetails: {
-        subjectDetailsType: 'PersonByIdentifier',
-        personById: { firstName: KSEF_GRANT_TARGET.firstName, lastName: KSEF_GRANT_TARGET.lastName },
-      },
-    },
-  }
+
+/** Kto uruchomił „Połącz z KSeF” (zalogowana osoba albo klient z linku) */
+export interface ConnectActor {
+  id: string | null
+  name: string | null
 }
 
-async function grantOfficePermissions(accessToken: string): Promise<{ ok: boolean; message?: string }> {
+const DAY_MS = 24 * 60 * 60 * 1000
+/** Token firmy: najdłużej, ile pozwala KSeF (rev2: do 365 dni); stary endpoint daje 90 dni */
+const TOKEN_VALID_DAYS = 364
+
+export function tokenDescription(d = new Date()): string {
+  return `MiSK – pobieranie i wystawianie faktur (${d.toISOString().slice(0, 10)})`
+}
+
+/** Uprawnienie nadane kiedyś przez „Połącz z KSeF” (osobie z PESEL-em albo podmiotowi) – opis zaczyna się nazwą biura */
+export function isOldMiskGrant(p: { description?: string | null }): boolean {
+  const d = String(p?.description ?? '')
+  return d === LEGACY_GRANT_DESCRIPTION || d.startsWith(`${KSEF_GRANT_TARGET.office} – biuro`)
+}
+
+function tokenStatus(data: any): string {
+  const s = data?.status
+  return String(typeof s === 'object' && s ? s.code ?? s.rawCode ?? '' : s ?? '')
+}
+
+type GeneratedToken = { ok: true; token: string; ref: string; validTo: string; permissions: string[]; active: boolean } | { ok: false; message: string }
+
+/**
+ * Nowy token KSeF na NIP firmy, wygenerowany w sesji właściciela (Profil Zaufany / podpis / certyfikat – wtedy KSeF
+ * nie wymaga zatwierdzenia). Najpierw przeglądanie + wystawianie; gdy osoba nie może dać wystawiania – samo przeglądanie.
+ */
+export async function generateCompanyToken(accessToken: string): Promise<GeneratedToken> {
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' }
-  let ref: string
-  try {
-    const { data } = await axios.post(grantRequest().url, grantRequest().body, { headers })
-    ref = String(data?.referenceNumber ?? '')
-  } catch (e: any) {
-    return { ok: false, message: ksefErrorText(e) }
-  }
-  if (!ref) return { ok: true }
-  const deadline = Date.now() + 25_000
-  while (Date.now() < deadline) {
-    await sleep(2000)
+  const description = tokenDescription()
+  let lastError: unknown
+  for (const permissions of [['InvoiceRead', 'InvoiceWrite'], ['InvoiceRead']]) {
+    let data: any
+    let rev2 = true
+    const validTo = new Date(Date.now() + TOKEN_VALID_DAYS * DAY_MS).toISOString()
     try {
-      const { data } = await axios.get(`${KSEF_BASE}/permissions/operations/${encodeURIComponent(ref)}`, { headers })
-      const code = Number(data?.status?.code)
-      if (code === 200) return { ok: true }
-      if (code !== 100) {
-        const det = [data?.status?.description, ...(data?.status?.details ?? [])].filter(Boolean).join(' – ')
-        return { ok: false, message: code === 420 ? 'osoba, która się zalogowała, nie może nadawać uprawnień w tej firmie' : det || `kod ${code}` }
-      }
+      ;({ data } = await axios.post(`${KSEF_BASE}/tokens/rev2`, { permissions, description, validTo }, { headers }))
     } catch (e: any) {
-      return { ok: false, message: ksefErrorText(e) }
+      const st = Number(e?.response?.status)
+      if (st !== 404 && st !== 405) {
+        lastError = e
+        continue
+      }
+      rev2 = false
+      try {
+        ;({ data } = await axios.post(`${KSEF_BASE}/tokens`, { permissions, description }, { headers }))
+      } catch (e2) {
+        lastError = e2
+        continue
+      }
     }
+    const token = String(data?.token ?? '')
+    const ref = String(data?.referenceNumber ?? '')
+    if (!token || !ref) {
+      lastError = new Error('KSeF nie zwrócił tokena')
+      continue
+    }
+    // Token działa dopiero po statusie Active (zwykle kilka sekund)
+    let active = false
+    let until = rev2 ? validTo : new Date(Date.now() + 90 * DAY_MS).toISOString()
+    const deadline = Date.now() + 30_000
+    while (Date.now() < deadline) {
+      await sleep(2000)
+      try {
+        const { data: st } = await axios.get(`${KSEF_BASE}/tokens${rev2 ? '/rev2' : ''}/${encodeURIComponent(ref)}`, { headers })
+        const code = tokenStatus(st)
+        if (st?.validTo) until = new Date(st.validTo).toISOString()
+        if (code === 'Active' || code === 'NotYetActive') {
+          active = true
+          break
+        }
+        if (code && code !== 'Pending') return { ok: false, message: `KSeF nie aktywował tokena (status ${code})` }
+      } catch {
+        /* spróbujemy jeszcze raz */
+      }
+    }
+    return { ok: true, token, ref, validTo: until, permissions, active }
   }
-  // KSeF jeszcze przetwarza – sprawdzimy połączeniem
-  return { ok: true }
+  return { ok: false, message: ksefErrorText(lastError) }
 }
 
-/** Sprawdza logowanie klienta; po sukcesie nadaje uprawnienia i testuje nasze połączenie */
-export async function checkConnect(sealed: unknown, companyId: string): Promise<ConnectStatus> {
+/** Ważność tokena, którym klient się zalogował (KSeF zwraca wtedy tylko ten jeden token) */
+async function usedTokenValidTo(accessToken: string): Promise<string | null> {
+  try {
+    const { data } = await axios.get(`${KSEF_BASE}/tokens/rev2`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      params: { pageSize: 10 },
+    })
+    const t = (data?.tokens ?? [])[0]
+    return t?.validTo ? new Date(t.validTo).toISOString() : null
+  } catch {
+    return null
+  }
+}
+
+/** Usuwa w KSeF stare uprawnienia nadane przez MiSK (osobie z PESEL-em / podmiotowi). Wymaga zarządzania uprawnieniami. */
+export async function revokeOldMiskGrants(accessToken: string): Promise<{ removed: number; failed: number }> {
+  const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' }
+  const found: { id: string }[] = []
+  try {
+    for (let page = 0; page < 5; page++) {
+      const { data } = await axios.post(
+        `${KSEF_BASE}/permissions/query/persons/grants`,
+        { queryType: 'PermissionsInCurrentContext', permissionState: 'Active' },
+        { headers, params: { pageOffset: page, pageSize: 100 } },
+      )
+      for (const p of data?.permissions ?? []) if (p?.id && isOldMiskGrant(p)) found.push({ id: String(p.id) })
+      if (!data?.hasMore) break
+    }
+  } catch {
+    return { removed: 0, failed: 0 }
+  }
+  let removed = 0
+  let failed = 0
+  for (const p of found) {
+    try {
+      await axios.delete(`${KSEF_BASE}/permissions/common/grants/${encodeURIComponent(p.id)}`, { headers })
+      removed++
+    } catch {
+      failed++
+    }
+  }
+  return { removed, failed }
+}
+
+/** Zapis tokena firmy (zaszyfrowany); poprzednie tokeny firmy z „Połącz z KSeF” unieważniamy też w KSeF */
+async function saveCompanyToken(
+  companyId: string,
+  nip: string,
+  actor: ConnectActor,
+  secret: StoredSecret & { type: 'token' },
+  p: { read: boolean; write: boolean; validUntil: string | null; clientAccess: string },
+): Promise<string | null> {
+  const supabase = createServiceRoleClient()
+  const { data: prev } = await supabase
+    .from('ksef_credentials')
+    .select('id, encrypted')
+    .eq('kind', 'company_token')
+    .eq('company_id', companyId)
+    .is('revoked_at', null)
+  for (const r of prev ?? []) {
+    const s = openSecret(String(r.encrypted))
+    if (s?.type === 'token' && s.ref && s.ref !== secret.ref) {
+      axios
+        .delete(`${KSEF_BASE}/tokens/${encodeURIComponent(s.ref)}`, { headers: { Authorization: `Bearer ${p.clientAccess}` } })
+        .catch(() => {})
+    }
+  }
+  const now = new Date().toISOString()
+  if (prev?.length) await supabase.from('ksef_credentials').update({ revoked_at: now }).in('id', prev.map(r => r.id))
+  const { data: row } = await supabase
+    .from('ksef_credentials')
+    .insert({
+      kind: 'company_token',
+      company_id: companyId,
+      user_id: actor.id,
+      user_name: actor.name,
+      nip,
+      encrypted: sealSecret(secret),
+      can_read: p.read,
+      can_write: p.write,
+      valid_until: p.validUntil,
+    })
+    .select('id')
+    .single()
+  // Pobieranie od teraz bez starego dostępu z pamięci (mógł pochodzić z certyfikatu platformy)
+  await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId)
+  return row?.id ? String(row.id) : null
+}
+
+const plDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw' }) : '')
+
+/** Sprawdza logowanie klienta; po sukcesie tworzy token firmy, usuwa stare uprawnienia MiSK i testuje połączenie tokenem */
+export async function checkConnect(sealed: unknown, companyId: string, actor: ConnectActor = { id: null, name: null }): Promise<ConnectStatus> {
   const st = openState(sealed)
   if (!st || st.step !== 'auth') throw new ConnectError('Logowanie wygasło. Zacznij od nowa.', 410)
   if (st.companyId !== companyId) throw new ConnectError('To logowanie dotyczy innej firmy', 403)
@@ -297,52 +436,97 @@ export async function checkConnect(sealed: unknown, companyId: string): Promise<
   }
   if (code !== 200) throw new ConnectError(authFailureMessage(code, details), 422)
 
-  // Tokeny klienta – tylko na czas nadania uprawnień
+  // Dostęp klienta – tylko na czas utworzenia tokena firmy
   let clientAccess: string
+  let perms: string[] = []
   try {
     const { data } = await axios.post(`${KSEF_BASE}/auth/token/redeem`, {}, { headers: authHeaders })
     clientAccess = String(data?.accessToken?.token ?? '')
+    perms = jwtPermissions(clientAccess)
   } catch (e: any) {
     throw new ConnectError(`Logowanie udane, ale KSeF nie wydał dostępu: ${ksefErrorText(e)}. Zacznij od nowa.`, 502)
   }
 
-  const grant = await grantOfficePermissions(clientAccess)
+  const endSession = () =>
+    axios.delete(`${KSEF_BASE}/auth/sessions/current`, { headers: { Authorization: `Bearer ${clientAccess}` } }).catch(() => {})
 
-  // Koniec sesji klienta w KSeF – nie trzymamy jego dostępu
-  axios
-    .delete(`${KSEF_BASE}/auth/sessions/current`, { headers: { Authorization: `Bearer ${clientAccess}` } })
-    .catch(() => {})
+  // 1. Token firmy: wklejony przez klienta albo nowy, wygenerowany w jego sesji
+  let secret: StoredSecret & { type: 'token' }
+  let read: boolean
+  let write: boolean
+  let validUntil: string | null
+  let activeNow = true
+  if (st.method === 'token' && st.secret) {
+    secret = { type: 'token', token: st.secret }
+    read = perms.length ? perms.includes('InvoiceRead') : true
+    write = perms.length ? perms.includes('InvoiceWrite') : true
+    validUntil = await usedTokenValidTo(clientAccess)
+  } else {
+    const gen = await generateCompanyToken(clientAccess)
+    if (!gen.ok) {
+      await endSession()
+      throw new ConnectError(
+        `Logowanie udane, ale KSeF nie utworzył tokena firmy (${gen.message}). Sprawdź, czy osoba, która się zalogowała, może zarządzać firmą w KSeF, albo wygeneruj token w portalu KSeF (${KSEF_PORTAL_URL}) i wklej go w zakładce „Token KSeF”.`,
+        422,
+      )
+    }
+    secret = { type: 'token', token: gen.token, ref: gen.ref }
+    read = gen.permissions.includes('InvoiceRead')
+    write = gen.permissions.includes('InvoiceWrite')
+    validUntil = gen.validTo
+    activeNow = gen.active
+  }
 
-  // Nasze połączenie: KSeF czasem potrzebuje chwili, zanim nowe uprawnienie zadziała
+  // 2. Stare uprawnienia nadane przez MiSK (PESEL / podmiot) – już niepotrzebne
+  const old = await revokeOldMiskGrants(clientAccess)
+
+  const savedId = await saveCompanyToken(companyId, st.nip, actor, secret, { read, write, validUntil, clientAccess })
+  await endSession()
+  if (!savedId) throw new ConnectError('Token firmy utworzony, ale nie udało się go zapisać. Spróbuj ponownie.', 500)
+
+  // 3. Sprawdzenie połączenia tokenem firmy (nowy token czasem potrzebuje chwili)
   let test = await testKsefConnection(companyId)
-  for (let i = 0; i < 2 && !test.body.success && test.body.noPermissions; i++) {
-    await sleep(4000)
+  for (let i = 0; i < 2 && !test.body.success; i++) {
+    await sleep(activeNow ? 4000 : 8000)
     test = await testKsefConnection(companyId)
   }
-  const ok = !!test.body.success
-  if (ok) {
+  const removedNote = old.removed ? ` Usunęliśmy też ${old.removed} stare uprawnienie(a) nadane wcześniej przez MiSK.` : ''
+  const until = validUntil ? ` Token jest ważny do ${plDate(validUntil)}.` : ''
+  const scope = (test.body.success ? test.body.canSendInvoices : write) ? 'pobierać i wysyłać faktury' : 'pobierać faktury (bez wysyłki – osoba nie mogła dać uprawnienia do wystawiania)'
+  if (test.body.success) {
+    await createServiceRoleClient()
+      .from('ksef_credentials')
+      .update({ can_read: !!test.body.canReceiveInvoices, can_write: !!test.body.canSendInvoices })
+      .eq('id', savedId)
     return {
       done: true,
       connected: true,
-      granted: grant.ok,
-      message: 'Gotowe. Firma jest połączona z KSeF, biuro ma dostęp do faktur.',
+      tokenSaved: true,
+      message: `Gotowe. Firma ma własny token KSeF i może ${scope}.${until}${removedNote}`,
       canReceiveInvoices: test.body.canReceiveInvoices,
       canSendInvoices: test.body.canSendInvoices,
+      tokenValidUntil: validUntil,
+      oldGrantsRemoved: old.removed,
     }
   }
   return {
     done: true,
     connected: false,
-    granted: grant.ok,
-    message: grant.ok
-      ? 'Uprawnienia nadane. KSeF jeszcze je zapisuje – za minutę kliknij „Testuj połączenie z KSeF”.'
-      : `Logowanie udane, ale KSeF nie nadał uprawnień (${grant.message}). Można je nadać ręcznie w portalu KSeF (${KSEF_PORTAL_URL}): „Uprawnienia → Nadaj uprawnienie” → ${KSEF_GRANT_KIND}, wystawianie i przeglądanie faktur.`,
+    tokenSaved: true,
+    tokenValidUntil: validUntil,
+    oldGrantsRemoved: old.removed,
+    message: `Token firmy zapisany, ale KSeF jeszcze go aktywuje. Za minutę kliknij „Testuj połączenie z KSeF”.${until}${removedNote}`,
   }
 }
 
 // ───────────── wspólna obsługa żądań (zalogowany i link dla klienta) ─────────────
 
-export async function runConnectAction(body: any, companyId: string, nip: string): Promise<{ status: number; body: Record<string, any> }> {
+export async function runConnectAction(
+  body: any,
+  companyId: string,
+  nip: string,
+  actor: ConnectActor = { id: null, name: null },
+): Promise<{ status: number; body: Record<string, any> }> {
   try {
     const action = String(body?.action ?? '')
     if (action === 'start') return { status: 200, body: await startConnect(companyId, nip) }
@@ -357,7 +541,7 @@ export async function runConnectAction(body: any, companyId: string, nip: string
         body: await submitCertificate(body?.state, companyId, String(body?.certificate ?? ''), String(body?.private_key ?? ''), String(body?.password ?? '')),
       }
     }
-    if (action === 'status') return { status: 200, body: await checkConnect(body?.state, companyId) }
+    if (action === 'status') return { status: 200, body: await checkConnect(body?.state, companyId, actor) }
     return { status: 400, body: { error: 'Nieznana akcja' } }
   } catch (e: any) {
     if (e instanceof ConnectError) return { status: e.status, body: { error: e.message } }
