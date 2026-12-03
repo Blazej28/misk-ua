@@ -114,10 +114,10 @@ export function validateDraInput(i: DraSelfInput): string[] {
   return err
 }
 
-type Payer = DraSelfInput['payer']
+export type Payer = DraSelfInput['payer']
 
 /** Blok II DRA i RCA: dane identyfikacyjne płatnika (osoba fizyczna z PESEL, imieniem i nazwiskiem; spółka tylko NIP, REGON, nazwa). */
-function payerBlock(p: Payer): string {
+export function payerBlock(p: Payer): string {
   return (
     el('p1', digits(p.nip)) +
     el('p2', digits(p.regon) || null) +
