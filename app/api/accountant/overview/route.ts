@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { companyFormSummary } from '@/lib/tax-forms'
+import { shiftMonth } from '@/lib/months'
+import { pendingRegistrations } from '@/lib/zus/registration-data'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +72,9 @@ export async function GET() {
 
   const zusArrears = new Map<string, number>()
   for (const b of zusBal.data ?? []) if (!zusArrears.has(b.company_id)) zusArrears.set(b.company_id, Number(b.arrears || 0))
+  // zgłoszenia ZUA / ZWUA (początek / koniec umów) w tym i poprzednim miesiącu, jeszcze nie pobrane
+  const nowMonth = today.slice(0, 7)
+  const zusRegs = await pendingRegistrations(supabase, (companies ?? []).map(c => c.id), [shiftMonth(nowMonth, -1), nowMonth]).catch(() => new Map<string, number>())
 
   const rows = (companies ?? []).map(c => ({
     id: c.id,
@@ -103,6 +108,7 @@ export async function GET() {
         overdue_amount: Math.round(sum('overdue_amount') * 100) / 100,
         zus_arrears_companies: rows.filter(r => r.zus_arrears > 0.005).length,
         zus_arrears_amount: Math.round(sum('zus_arrears') * 100) / 100,
+        zus_registrations_pending: [...zusRegs.values()].reduce((a, n) => a + n, 0),
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

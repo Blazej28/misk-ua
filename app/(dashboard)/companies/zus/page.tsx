@@ -44,8 +44,9 @@ interface Row {
   pel_person: string | null
   pel_date: string | null
   balance: Balance | null
+  registrations_pending?: number
 }
-type Filter = 'all' | 'arrears' | 'to_declare' | 'overdue' | 'no_pel'
+type Filter = 'all' | 'arrears' | 'to_declare' | 'overdue' | 'no_pel' | 'registrations'
 
 const STATE_CLS: Record<ZusMonthState, string> = {
   none: 'bg-muted text-muted-foreground',
@@ -95,6 +96,7 @@ export default function ZusClientsPage() {
     to_declare: all.filter(r => r.state === 'to_declare').length,
     overdue: all.filter(r => r.state === 'overdue').length,
     no_pel: all.filter(r => r.pel_status !== 'yes').length,
+    registrations: all.reduce((a, r) => a + (r.registrations_pending ?? 0), 0),
   }
   const visible = all.filter(r => {
     const s = q.trim().toLowerCase()
@@ -103,6 +105,7 @@ export default function ZusClientsPage() {
     if (filter === 'to_declare') return r.state === 'to_declare'
     if (filter === 'overdue') return r.state === 'overdue'
     if (filter === 'no_pel') return r.pel_status !== 'yes'
+    if (filter === 'registrations') return (r.registrations_pending ?? 0) > 0
     return true
   })
 
@@ -124,6 +127,7 @@ export default function ZusClientsPage() {
     { id: 'arrears', label: 'Zaległości w ZUS', value: String(counts.arrears), hint: counts.arrears ? `razem ${fmtAmount(counts.arrearsSum)} zł` : 'wg ostatnich odczytów z eZUS', warn: counts.arrears > 0 },
     { id: 'to_declare', label: 'DRA do wysłania', value: String(counts.to_declare), hint: `za ${monthLabelLower(month)}`, warn: counts.to_declare > 0 },
     { id: 'overdue', label: 'Po terminie', value: String(counts.overdue), hint: 'składki niezapłacone', warn: counts.overdue > 0 },
+    { id: 'registrations', label: 'Zgłoszenia ZUA / ZWUA', value: String(counts.registrations), hint: 'do wysłania – termin 7 dni', warn: counts.registrations > 0 },
     { id: 'no_pel', label: 'Bez pełnomocnictwa PEL', value: String(counts.no_pel), hint: 'bez PEL nie widzisz konta klienta w eZUS', warn: false },
   ]
 
@@ -152,7 +156,7 @@ export default function ZusClientsPage() {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {tiles.map(t => (
           <button
             key={t.id}
@@ -226,6 +230,7 @@ export default function ZusClientsPage() {
                     )}
                     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRegFor(r)}>
                       <UserPlus className="mr-1 h-3.5 w-3.5" /> Zgłoszenia ZUA / ZWUA
+                      {!!r.registrations_pending && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">{r.registrations_pending} do wysłania</span>}
                     </Button>
                   </div>
 
@@ -275,7 +280,7 @@ export default function ZusClientsPage() {
 
       {balanceFor && <BalanceDialog row={balanceFor} onClose={() => setBalanceFor(null)} onSaved={load} today={today} />}
       {keduFor && <KeduDialog row={keduFor} month={month} onClose={() => setKeduFor(null)} onDone={load} />}
-      {regFor && <RegistrationsDialog row={regFor} month={month} onClose={() => setRegFor(null)} />}
+      {regFor && <RegistrationsDialog row={regFor} month={month} onClose={() => { setRegFor(null); load() }} />}
       {pelFor && (
         <PelDialog
           row={pelFor}
@@ -493,6 +498,7 @@ interface KeduPreview {
   warnings: string[]
   owner_pesel: string | null
   accident_rate: number | null
+  obligation: { amount: number; due_date: string | null; sent_at: string | null } | null
 }
 
 const HEALTH_FORM: Record<string, string> = { skala: 'skala', liniowy: 'liniowy', ryczalt: 'ryczałt' }
@@ -503,6 +509,7 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
   const [pesel, setPesel] = useState('')
   const [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false)
+  const [passing, setPassing] = useState<'draft' | 'send' | null>(null)
 
   const load = useCallback(
     async (c: string | null) => {
@@ -532,6 +539,20 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
       toast.error((e as Error).message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const passOn = async (send: boolean) => {
+    setPassing(send ? 'send' : 'draft')
+    try {
+      const r = await api<{ amount: number }>('/api/office/zus/kedu', { method: 'POST', body: JSON.stringify({ action: 'obligation', company_id: row.id, month, title_code: code, send }) })
+      toast.success(send ? `Kwota ${fmtAmount(r.amount)} zł wysłana klientowi` : `Kwota ${fmtAmount(r.amount)} zł zapisana w „Składki i podatki klientów”`)
+      await load(code)
+      await onDone()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setPassing(null)
     }
   }
 
@@ -625,6 +646,24 @@ function KeduDialog({ row, month, onClose, onDone }: { row: Row; month: string; 
                 <p className="text-[11px] italic text-muted-foreground/80">
                   Wyliczone przez aplikację: składki od przychodu wg stawek ZUS (część pracownika i płatnika osobno), zdrowotna 9% od przychodu po składkach, FP od podstawy co najmniej minimalnej, bez FP i FGŚP dla kobiet 55+ i mężczyzn 60+ (wiek z PESEL), studenci do 26 lat pominięci.
                 </p>
+              </div>
+            )}
+            {(t || data.employer) && data.blockers.length === 0 && (
+              <div className="space-y-2 rounded border p-3">
+                <p className="text-xs text-muted-foreground">
+                  {data.obligation
+                    ? `W „Składki i podatki klientów”: ${fmtAmount(data.obligation.amount)} zł${data.obligation.sent_at ? `, wysłane klientowi ${fmtDate(data.obligation.sent_at.slice(0, 10))}` : ' (szkic)'}.`
+                    : 'Kwoty ZUS za ten miesiąc nie ma jeszcze w „Składki i podatki klientów”.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={!!passing} onClick={() => passOn(false)}>
+                    {passing === 'draft' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz kwotę jako szkic
+                  </Button>
+                  <Button size="sm" disabled={!!passing} onClick={() => passOn(true)}>
+                    {passing === 'send' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz i wyślij klientowi
+                  </Button>
+                </div>
+                <p className="text-[11px] italic text-muted-foreground/80">Kwota do zapłaty z tej deklaracji, termin {data.employer?.dueDay ?? i?.dueDay}. następnego miesiąca. Klient dostaje ją jak inne podatki (powiadomienie, przelew dopasowany z wyciągu).</p>
               </div>
             )}
             <div className="grid gap-2 sm:grid-cols-2">

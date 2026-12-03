@@ -52,6 +52,7 @@ interface Overview {
     overdue_amount: number
     zus_arrears_companies?: number
     zus_arrears_amount?: number
+    zus_registrations_pending?: number
   }
 }
 
@@ -203,7 +204,12 @@ export default function AccountantDashboard() {
             <Tile
               title="Zaległości w ZUS"
               value={t.zus_arrears_companies ? `${t.zus_arrears_companies} ${t.zus_arrears_companies === 1 ? 'klient' : 'klientów'}` : 'brak'}
-              hint={t.zus_arrears_amount ? `razem ${pln(t.zus_arrears_amount)} wg ostatnich odczytów z eZUS` : 'Deklaracje, zapłata, saldo i PEL w ZUS klientów'}
+              hint={[
+                t.zus_arrears_amount ? `razem ${pln(t.zus_arrears_amount)} wg ostatnich odczytów z eZUS` : 'Deklaracje, zapłata, saldo i PEL w ZUS klientów',
+                t.zus_registrations_pending ? `zgłoszenia ZUA / ZWUA do wysłania: ${t.zus_registrations_pending}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               icon={Shield}
               tone="bg-red-500/10 text-red-600"
               href="/companies/zus"

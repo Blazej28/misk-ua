@@ -93,3 +93,26 @@ export async function collectRegistrations(supabase: SupabaseClient, companyId: 
 
   return items.sort((a, b) => a.date.localeCompare(b.date) || a.person.lastName.localeCompare(b.person.lastName, 'pl'))
 }
+
+/** Ile zgłoszeń ZUA / ZWUA czeka na pobranie (w podanych miesiącach), na firmę – do kafelków i listy ZUS klientów. */
+export async function pendingRegistrations(supabase: SupabaseClient, companyIds: string[], months: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (!companyIds.length) return out
+  for (const month of months) {
+    const r = monthRange(month)
+    const [aw, em, ec, regs] = await Promise.all([
+      supabase.from('attendance_workers').select('company_id').in('company_id', companyIds).or(`and(contract_start.gte.${r.from},contract_start.lt.${r.to}),and(contract_end.gte.${r.from},contract_end.lt.${r.to})`),
+      supabase.from('employees').select('company_id').in('company_id', companyIds).gte('hire_date', r.from).lt('hire_date', r.to),
+      supabase.from('employment_contracts').select('company_id').in('company_id', companyIds).or(`and(end_date.gte.${r.from},end_date.lt.${r.to}),and(termination_date.gte.${r.from},termination_date.lt.${r.to})`),
+      supabase.from('zus_registrations').select('person_key, kind, event_date').in('company_id', companyIds).gte('event_date', r.from).lt('event_date', r.to),
+    ])
+    const candidates = [...new Set([...(aw.data ?? []), ...(em.data ?? []), ...(ec.data ?? [])].map(x => String(x.company_id)))]
+    const done = new Set(((regs.data ?? []) as { person_key: string; kind: string; event_date: string }[]).map(x => `${x.person_key}:${x.kind}:${x.event_date}`))
+    for (const id of candidates) {
+      const items = await collectRegistrations(supabase, id, month).catch(() => [] as RegistrationItem[])
+      const n = items.filter(it => !done.has(it.key)).length
+      if (n) out.set(id, (out.get(id) ?? 0) + n)
+    }
+  }
+  return out
+}

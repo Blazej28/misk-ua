@@ -4,6 +4,7 @@ import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { companyFormSummary } from '@/lib/tax-forms'
 import { dueDateFor } from '@/lib/office/core'
 import { inScope, officeCompanies } from '@/lib/office/server'
+import { pendingRegistrations } from '@/lib/zus/registration-data'
 import { isPelStatus, parseAmount, zusDueDay, zusMonthState } from '@/lib/zus/status'
 
 export const dynamic = 'force-dynamic'
@@ -34,6 +35,9 @@ export async function GET(request: NextRequest) {
   if (err) return NextResponse.json({ error: err.message }, { status: 500 })
   const today = new Date().toISOString().slice(0, 10)
 
+  // zgłoszenia ZUA / ZWUA do wysłania w okresie
+  const pending = await pendingRegistrations(supabase, companies.map(c => c.id), [month]).catch(() => new Map<string, number>())
+
   const rows = companies.map(c => {
     const ob = (obl.data ?? []).filter(o => o.company_id === c.id).map(o => ({ ...o, amount: Number(o.amount), paid_amount: Number(o.paid_amount || 0) }))
     const zm = (months.data ?? []).find(m => m.company_id === c.id) as { declared_at: string | null; kedu_generated_at?: string | null } | undefined
@@ -58,10 +62,11 @@ export async function GET(request: NextRequest) {
       pel_status: s?.pel_status ?? null,
       pel_person: s?.pel_person ?? null,
       pel_date: s?.pel_date ?? null,
+      registrations_pending: pending.get(c.id) ?? 0,
       balance: b ? { ...b, arrears: Number(b.arrears), overpayment: Number(b.overpayment) } : null,
     }
   })
-  return NextResponse.json({ month, today, companies: rows }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ month, today, companies: rows, registrations_pending: [...pending.values()].reduce((a, n) => a + n, 0) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 /**

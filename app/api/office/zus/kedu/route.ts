@@ -8,6 +8,8 @@ import { pitParams } from '@/lib/pit/params'
 import { socialZus, type ZusVariant } from '@/lib/settlement/zus'
 import { birthDateFromPesel, peselChecksumOk } from '@/lib/hr/pesel'
 import { zusDueDay } from '@/lib/zus/status'
+import { dueDateFor } from '@/lib/office/core'
+import { saveObligations } from '@/lib/tax/save'
 import { collectRcaPersons } from '@/lib/zus/employer-data'
 import {
   buildDraEmployer,
@@ -57,14 +59,8 @@ type OwnerPart = {
   kpirAccidentRate: number | null
 }
 
-export async function GET(request: NextRequest) {
-  const u = await requireAccountantPanel()
-  if (u.error) return u.error
-  const sp = request.nextUrl.searchParams
-  const companyId = sp.get('company_id') ?? ''
-  const month = sp.get('month') ?? ''
-  if (!inScope(u.scope, companyId)) return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
-  if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
+/** Dane do pliku KEDU klienta za miesiąc: DRA właściciela albo DRA + RCA pracodawcy, z blokadami i ostrzeżeniami. */
+async function prepare(companyId: string, month: string, reqCode: string | null) {
   const supabase = createServiceRoleClient()
   const [y, m] = month.split('-').map(Number)
 
@@ -74,7 +70,7 @@ export async function GET(request: NextRequest) {
     supabase.from('employees').select('id', { count: 'exact', head: true }).eq('company_id', companyId),
     supabase.from('attendance_workers').select('id', { count: 'exact', head: true }).eq('company_id', companyId),
   ])
-  if (company.error || !company.data) return NextResponse.json({ error: 'Nie znaleziono firmy' }, { status: 404 })
+  if (company.error || !company.data) return null
   const c = company.data
   const saved = (zusSet.data ?? null) as { owner_pesel?: string | null; title_code?: string | null; accident_rate?: number | null } | null
   const isJdg = !c.legal_form || c.legal_form === 'jdg'
@@ -103,7 +99,6 @@ export async function GET(request: NextRequest) {
       const revenueToDate = pit.months.slice(0, m).reduce((a, x) => a + (x?.revenue ?? 0), 0)
       if (m === 1 && form !== 'ryczalt') warnings.push('Styczeń: składka zdrowotna liczy się od dochodu z grudnia poprzedniego roku – przyjęto minimum, sprawdź w ePłatniku.')
       const health = ownerHealthDetails(form, prev ? prev.income - (s.zus_deduct !== false ? prev.social : 0) : 0, revenueToDate, p)
-      const reqCode = sp.get('title_code')
       const titleCode: TitleCode = isTitleCode(reqCode)
         ? reqCode
         : isTitleCode(saved?.title_code)
@@ -174,6 +169,23 @@ export async function GET(request: NextRequest) {
     blockers.push(...validateEmployerInput(employer))
   }
 
+  return { c, self, employer, blockers, warnings, saved, owner, dueDay, accidentRatePct, isJdg, mode }
+}
+
+export async function GET(request: NextRequest) {
+  const u = await requireAccountantPanel()
+  if (u.error) return u.error
+  const sp = request.nextUrl.searchParams
+  const companyId = sp.get('company_id') ?? ''
+  const month = sp.get('month') ?? ''
+  if (!inScope(u.scope, companyId)) return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+  if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
+  const prep = await prepare(companyId, month, sp.get('title_code'))
+  if (!prep) return NextResponse.json({ error: 'Nie znaleziono firmy' }, { status: 404 })
+  const { c, self, employer, blockers, warnings, saved, owner, dueDay, accidentRatePct, isJdg, mode } = prep
+  const supabase = createServiceRoleClient()
+  const { data: obligation } = await supabase.from('tax_obligations').select('amount, due_date, sent_at, notes').eq('company_id', companyId).eq('month', month).eq('tax_type', 'ZUS').maybeSingle()
+
   if (sp.get('download') === '1') {
     if (blockers.length || (!self && !employer)) return NextResponse.json({ error: blockers.join(' ') || 'Nie można utworzyć pliku' }, { status: 422 })
     const xml = self ? buildKedu([buildDraSelf(self)]) : buildKedu([buildDraEmployer(employer!, 1), buildRca(employer!, 2)])
@@ -217,6 +229,7 @@ export async function GET(request: NextRequest) {
       blockers,
       warnings,
       owner_pesel: saved?.owner_pesel ?? null,
+      obligation: obligation ? { amount: Number(obligation.amount), due_date: obligation.due_date, sent_at: obligation.sent_at } : null,
       accident_rate: saved?.accident_rate ?? null,
     },
     { headers: { 'Cache-Control': 'no-store' } },
@@ -261,6 +274,27 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const companyId = String(body.company_id ?? '')
   if (!inScope(u.scope, companyId)) return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+
+  // kwota z DRA → „Składki i podatki klientów” (szkic albo od razu do klienta)
+  if (body.action === 'obligation') {
+    const month = String(body.month ?? '')
+    if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
+    const prep = await prepare(companyId, month, typeof body.title_code === 'string' ? body.title_code : null)
+    if (!prep) return NextResponse.json({ error: 'Nie znaleziono firmy' }, { status: 404 })
+    if (prep.blockers.length || (!prep.self && !prep.employer)) return NextResponse.json({ error: prep.blockers.join(' ') || 'Brak kwoty' }, { status: 422 })
+    const amount = prep.self ? draTotals(prep.self).toPay : employerTotals(prep.employer!).toPay
+    const sb = createServiceRoleClient()
+    const { data: tpl } = await sb.from('tax_obligation_templates').select('account_number').eq('company_id', companyId).eq('tax_type', 'ZUS').maybeSingle()
+    const r = await saveObligations({
+      companyId,
+      month,
+      items: [{ tax_type: 'ZUS', amount, due_date: dueDateFor(month, prep.dueDay), account_number: tpl?.account_number ?? null, notes: 'Kwota z deklaracji DRA (plik KEDU)' }],
+      send: body.send === true,
+      userId: u.user.id,
+    })
+    if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
+    return NextResponse.json({ ok: true, amount, sent: body.send === true })
+  }
   const pesel = String(body.owner_pesel ?? '').replace(/\D/g, '')
   if (pesel && !(pesel.length === 11 && peselChecksumOk(pesel))) return NextResponse.json({ error: 'Błędny PESEL' }, { status: 400 })
   const code = body.title_code ?? null
