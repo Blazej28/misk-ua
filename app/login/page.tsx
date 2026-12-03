@@ -30,8 +30,12 @@ import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
-/** Napis z logo (MiSK – Moja Interaktywna Super Księgowa), wycięty z pełnego logo. */
+/**
+ * Napis z logo (MiSK – Moja Interaktywna Super Księgowa), wycięty z pełnego logo.
+ * Na jasnym tle (telefon) napis bez białej podkładki, żeby nie było białej plamy; na ciemnym tle (panel marki, tryb ciemny) z podkładką, żeby granatowe „Mi” było czytelne.
+ */
 function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; className?: string }) {
+  const sizes = size === 'lg' ? '320px' : '208px'
   return (
     <div
       className={cn(
@@ -40,14 +44,28 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
         className,
       )}
     >
-      <Image
-        src="/images/misk-napis.webp"
-        alt="MiSK – Moja Interaktywna Super Księgowa"
-        fill
-        priority
-        sizes={size === 'lg' ? '320px' : '208px'}
-        className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
-      />
+      {size === 'sm' ? (
+        <>
+          <Image
+            src="/images/misk-napis-bez-tla.webp"
+            alt="MiSK – Moja Interaktywna Super Księgowa"
+            fill
+            priority
+            sizes={sizes}
+            className="object-contain dark:hidden"
+          />
+          <Image src="/images/misk-napis.webp" alt="" aria-hidden fill sizes={sizes} className="hidden object-contain dark:block" />
+        </>
+      ) : (
+        <Image
+          src="/images/misk-napis.webp"
+          alt="MiSK – Moja Interaktywna Super Księgowa"
+          fill
+          priority
+          sizes={sizes}
+          className="object-contain drop-shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
+        />
+      )}
     </div>
   )
 }
@@ -264,7 +282,7 @@ function LoginInner() {
               aria-label="Strona główna MiSKA"
               className="relative block aspect-[640/760] h-36 shrink-0 sm:h-44"
             >
-              <div aria-hidden className="absolute inset-[12%] rounded-full bg-sky-300/30 blur-2xl" />
+              <div aria-hidden className="absolute inset-[22%] rounded-full bg-sky-300/15 blur-2xl dark:bg-sky-300/25" />
               <Image
                 src="/images/miska-popiersie.webp"
                 alt="MiSKA – Moja Interaktywna Super Księgowa AI"
