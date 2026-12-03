@@ -22,8 +22,11 @@ export async function GET() {
   if (u.error) return u.error
   const supabase = createServiceRoleClient()
   const scope = u.scope
-  let cq = supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate').is('deleted_at', null).eq('is_demo', false).order('name').limit(200)
+  let cq = supabase.from('companies').select('id, name, nip, tax_form, legal_form, ryczalt_rate').is('deleted_at', null).order('name').limit(200)
+  // Lista własnych firm (scope) może zawierać firmy demo tylko na koncie demo biura rachunkowego;
+  // superadmin (wszystkie firmy) nie widzi firm demo.
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
+  else cq = cq.eq('is_demo', false)
   const { data: companies, error } = await cq
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const ids = (companies ?? []).map(c => c.id)

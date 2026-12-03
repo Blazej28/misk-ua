@@ -171,6 +171,20 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     ],
   },
   {
+    key: 'turystyka',
+    label: 'biuro podróży, agent lub organizator turystyki',
+    categories: [
+      { name: 'Usługi organizatorów turystyki', color: 'blue' },
+      { name: 'Noclegi i wyżywienie dla klientów', color: 'teal' },
+      { name: 'Bilety lotnicze, autokarowe i promowe', color: 'orange' },
+      { name: 'Ubezpieczenia podróżne klientów', color: 'slate' },
+      { name: 'Gwarancja turystyczna i TFG', color: 'red' },
+      { name: 'Systemy rezerwacyjne i prowizje', color: 'violet' },
+      { name: 'Katalogi i materiały reklamowe', color: 'pink' },
+      { name: 'Wyjazdy studyjne (famtripy)', color: 'green' },
+    ],
+  },
+  {
     key: 'uslugi_profesjonalne',
     label: 'usługi dla firm (doradztwo, biuro rachunkowe, projektowanie, szkolenia)',
     categories: [
@@ -271,6 +285,7 @@ export function industryForPkd(pkd: string | null | undefined): string | null {
   if (d === 56) return 'gastronomia'
   if (c === '5821' || c === '5829' || d === 62 || d === 63) return 'it'
   if (d === 68) return 'nieruchomosci'
+  if (d === 79) return 'turystyka'
   if ((d >= 69 && d <= 75) || d === 78 || d === 82 || d === 85) return 'uslugi_profesjonalne'
   if (d === 86 || d === 87 || c === '9602' || c === '9604') return 'uroda_zdrowie'
   if (c === '8121' || c === '8122' || c === '8130') return 'budowlanka'

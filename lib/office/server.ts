@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { canView, effectivePermissions, type ViewArea } from '@/lib/team'
 
-/** Firmy panelu biura (scope = null: wszystkie, superadmin). Bez firm demo i usuniętych. */
+/** Firmy panelu biura (scope = null: wszystkie, superadmin, bez firm demo). Bez usuniętych. */
 export interface OfficeCompany {
   id: string
   name: string
@@ -13,8 +13,10 @@ export interface OfficeCompany {
 
 export async function officeCompanies(scope: string[] | null): Promise<OfficeCompany[]> {
   const supabase = createServiceRoleClient()
-  let q = supabase.from('companies').select('id, name, nip, legal_form, tax_form, vat_payer').is('deleted_at', null).eq('is_demo', false).order('name').limit(500)
+  let q = supabase.from('companies').select('id, name, nip, legal_form, tax_form, vat_payer').is('deleted_at', null).order('name').limit(500)
+  // Firmy demo tylko na liście własnych firm (demo biura rachunkowego); superadmin ich nie widzi
   if (scope) q = q.in('id', scope.length ? scope : ['__none__'])
+  else q = q.eq('is_demo', false)
   const { data, error } = await q
   if (error) throw new Error(error.message)
   return (data ?? []) as OfficeCompany[]

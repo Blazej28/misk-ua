@@ -1,19 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Scissors, Truck } from 'lucide-react'
+import { Calculator, Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Palmtree, Scissors, Truck } from 'lucide-react'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { DEMO_INFO, DEMO_KINDS, type DemoKind } from '@/lib/demo/kinds'
 import { cn } from '@/lib/utils'
 import d from './demo.module.css'
 
-const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2, salon: Scissors, transport: Truck }
+const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2, salon: Scissors, transport: Truck, turystyka: Palmtree, biuro: Calculator }
 const SHOT: Record<DemoKind, { src: string; alt: string }> = {
   budowlana: { src: '/demo/karta-budowlana.svg', alt: 'Podgląd dema firmy budowlanej: projekt z budżetem, faktury i magazyn' },
   auto: { src: '/demo/karta-auto.svg', alt: 'Podgląd dema myjni: oferta z autem klienta i protokół odbioru ze zdjęciami' },
   kwiaciarnia: { src: '/demo/karta-kwiaciarnia.svg', alt: 'Podgląd dema kwiaciarni: faktury cykliczne za abonament i sprzedaż z kasy' },
   salon: { src: '/demo/karta-salon.svg', alt: 'Podgląd dema salonu beauty: karnety i bony oraz utarg z kasy fiskalnej' },
   transport: { src: '/demo/karta-transport.svg', alt: 'Podgląd dema firmy transportowej: terminy polis i przeglądów floty oraz zlecenie przewozu' },
+  turystyka: { src: '/demo/karta-turystyka.svg', alt: 'Podgląd dema biura podróży: kategorie kosztów z PKD 79.11.A i prowizje od organizatorów' },
+  biuro: { src: '/demo/karta-biuro.svg', alt: 'Podgląd dema biura rachunkowego: Panel księgowej z listą firm-klientów i sprawami do zrobienia' },
 }
 /** Ile punktów pokazać na wybranej karcie; reszta pod „więcej”. */
 const TOP = 3
@@ -98,8 +100,11 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
   )
 }
 
-/** Po założeniu lub wyborze demo: zapamiętaj firmę i wejdź do panelu (pełne przeładowanie, świeże dane). */
-export function enterDemoCompany(userId: string, companyId: string) {
+/**
+ * Po założeniu lub wyborze demo: zapamiętaj firmę i wejdź do panelu (pełne przeładowanie, świeże dane).
+ * Demo biura rachunkowego otwiera Panel księgowej (lista klientów).
+ */
+export function enterDemoCompany(userId: string, companyId: string, accountant = false) {
   writeActiveCompanyId(userId, companyId)
-  window.location.href = '/client'
+  window.location.href = accountant ? '/' : '/client'
 }

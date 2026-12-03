@@ -13,10 +13,10 @@ import { offerFieldsFromBody, isStandardVin } from '@/lib/invoicing/offers'
 import { protocolFieldsFromBody } from '@/lib/invoicing/work-protocols'
 import { isValidNip, isValidAccount } from '@/lib/invoicing/validators'
 import { cleanPolicyInput } from '@/lib/insurance/policy-input'
-import { DEMO_INFO, DEMO_KINDS } from '@/lib/demo/kinds'
+import { DEMO_INFO, DEMO_KINDS, isDemoCompanyKind } from '@/lib/demo/kinds'
 test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, protokoły)', async () => {
   const problems: string[] = []
-  for (const k of DEMO_KINDS) {
+  for (const k of DEMO_KINDS.filter(isDemoCompanyKind)) {
     log.length = 0
     await createDemoCompany('u', k, 'demo-x-' + k)
     const rows = (t: string) => log.filter(e => e.table === t).flatMap(e => e.rows)
@@ -32,7 +32,7 @@ test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, p
     const vehicleIds = new Set(rows('vehicles').map(v => v.id))
     if (!vehicleIds.size) problems.push(`${k}: brak aut firmowych`)
     const cash = rows('cash_register_reports')
-    if (k !== 'budowlana' && k !== 'transport' && !cash.some(c => c.report_type === 'monthly')) problems.push(`${k}: brak sprzedaży z kasy`)
+    if (k !== 'budowlana' && k !== 'transport' && k !== 'turystyka' && !cash.some(c => c.report_type === 'monthly')) problems.push(`${k}: brak sprzedaży z kasy`)
     for (const c of cash) if (c.status !== 'ok' || c.gross_total <= 0) problems.push(`${k} kasa ${c.date_from}: ${c.verification_note ?? 'zła kwota'}`)
     const policies = rows('insurance_policies')
     if (!policies.some(p => p.policy_type === 'oc_firm')) problems.push(`${k}: brak polisy OC firmy`)
@@ -56,4 +56,27 @@ test('dane demo przechodzą walidację formularzy (VIN, NIP, rachunek, oferty, p
     for (const a of rows('company_bank_accounts')) if (!isValidAccount(a.account_number)) problems.push(`${k} bank ${a.account_number}`)
   }
   expect(problems).toEqual([])
+})
+
+test('biuro podróży: kategorie kosztów z PKD 79.11.A, zakupy przypisane do kategorii', async () => {
+  log.length = 0
+  await createDemoCompany('u', 'turystyka', 'demo-x-tur')
+  const rows = (t: string) => log.filter(e => e.table === t).flatMap(e => e.rows)
+  const cats = rows('invoice_categories').map(c => c.name)
+  expect(cats).toContain('Usługi organizatorów turystyki')
+  expect(cats).toContain('Gwarancja turystyczna i TFG')
+  const purchases = rows('ksef_imported_invoices')
+  expect(purchases.length).toBeGreaterThan(0)
+  expect(purchases.filter(p => !p.category_id)).toEqual([])
+})
+
+test('demo biura rachunkowego: 5 firm-klientów, osoba jest w nich księgową', async () => {
+  log.length = 0
+  const { createDemoOffice } = await import('@/lib/demo/server')
+  const r = await createDemoOffice('u')
+  expect(r.companyIds.length).toBe(5)
+  const links = log.filter(e => e.table === 'company_users').flatMap(e => e.rows)
+  expect(links.map(l => l.role)).toEqual(Array(5).fill('accountant'))
+  const companies = log.filter(e => e.table === 'companies').flatMap(e => e.rows)
+  expect(companies.some(c => c.tax_form === 'ryczalt' && c.ryczalt_rate === 3)).toBe(true)
 })

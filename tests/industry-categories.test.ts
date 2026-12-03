@@ -23,6 +23,8 @@ describe('branża z PKD', () => {
     ['69.20.Z', 'uslugi_profesjonalne'],
     ['68.20.Z', 'nieruchomosci'],
     ['01.11.Z', 'rolnictwo'],
+    ['79.11.A', 'turystyka'],
+    ['79.12.Z', 'turystyka'],
     ['25.11.Z', 'produkcja'],
   ])('%s → %s', (pkd, key) => expect(industryForPkd(pkd)).toBe(key))
 

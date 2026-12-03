@@ -18,7 +18,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { DEMO_DATA } from '@/lib/demo/data'
-import { DEMO_INFO, isDemoKind } from '@/lib/demo/kinds'
+import { DEMO_INFO, isDemoCompanyKind, isDemoKind } from '@/lib/demo/kinds'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { PersonalizeDemoDialog, personalizedKey } from '@/components/demo/personalize-dialog'
 import { existingFeature, missingFeature } from '@/lib/demo/personalize'
@@ -49,7 +49,7 @@ function clearLocalWarehouse(companyId: string) {
 function useDemoWarehouseSeed(companyId: string | null, kind: string | null | undefined) {
   const { addProduct, ensureDefaultWarehouse, addStockMovement, getCompanyProducts } = useDataStore()
   useEffect(() => {
-    if (!companyId || !isDemoKind(kind)) return
+    if (!companyId || !isDemoCompanyKind(kind)) return
     // Chwila zwłoki: najpierw magazyn musi się wczytać z pamięci przeglądarki
     const t = setTimeout(() => {
       try {
@@ -172,7 +172,7 @@ function PersonalizedSummary({ companyId }: { companyId: string }) {
 
 /** Pasek nad treścią w firmie demo: co to jest, reset, inne demo, przejście na prawdziwe konto. */
 export function DemoBanner() {
-  const { activeCompany, currentUser } = useApp()
+  const { activeCompany, currentUser, activeRole } = useApp()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [personalize, setPersonalize] = useState(false)
@@ -180,7 +180,10 @@ export function DemoBanner() {
   useDemoWarehouseSeed(isDemo ? activeCompany!.id : null, activeCompany?.demo_kind)
   if (!isDemo || !activeCompany) return null
   const kind = activeCompany.demo_kind
-  const title = isDemoKind(kind) ? DEMO_INFO[kind].title : 'Demo'
+  // Firma-klient z demo biura rachunkowego (osoba jest tu księgową)
+  const officeClient = activeRole === 'accountant'
+  const kindTitle = isDemoKind(kind) ? DEMO_INFO[kind].title : 'Demo'
+  const title = officeClient ? `${DEMO_INFO.biuro.title}, klient: ${activeCompany.name}` : kindTitle
 
   const reset = async () => {
     setBusy(true)

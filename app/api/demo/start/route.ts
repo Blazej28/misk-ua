@@ -8,7 +8,7 @@ import { rememberToMs } from '@/lib/session'
 import { clientIp, escapeHtml, hashIp } from '@/lib/visitor-chat/core'
 import { emailConfigured, sendEmail } from '@/lib/email/send'
 import { DEMO_INFO, isDemoKind, type DemoKind } from '@/lib/demo/kinds'
-import { createDemoCompany } from '@/lib/demo/server'
+import { createDemoCompany, createDemoOffice } from '@/lib/demo/server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -94,7 +94,8 @@ export async function POST(request: NextRequest) {
 
   let companyId: string
   try {
-    companyId = (await createDemoCompany(userId, kind)).companyId
+    // Biuro rachunkowe: kilka firm-klientów, osoba wchodzi jako księgowa
+    companyId = kind === 'biuro' ? (await createDemoOffice(userId)).companyId : (await createDemoCompany(userId, kind)).companyId
   } catch (e) {
     console.error('[demo/start] seed:', (e as Error).message)
     await supabase.from('users').delete().eq('id', userId)
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
     {
       success: true,
       companyId,
+      accountant: kind === 'biuro',
       leadId: lead?.id ?? null,
       user: { id: userId, email, name, role: 'company_owner', phone, has_companies: true, is_demo: true, created_at: now, updated_at: now },
       expiresAt: Date.now() + maxAge,

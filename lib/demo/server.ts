@@ -2,7 +2,8 @@ import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { calcInvoice } from '@/lib/invoicing/calc'
 import { DEMO_DATA, type DemoDataset, type DemoLine } from './data'
-import { DEMO_INFO, DEMO_TTL_DAYS, type DemoKind } from './kinds'
+import { DEMO_INFO, DEMO_TTL_DAYS, OFFICE_CLIENTS, isDemoCompanyKind, type DemoCompanyKind } from './kinds'
+import { categoriesForIndustry, industryForPkd } from '@/lib/invoicing/industry-categories'
 import { DEMO_LOGOS } from './logos'
 import { prepareCashReport, type CashRate } from '@/lib/cash-register/core'
 
@@ -103,12 +104,24 @@ export async function purgeDemoCompany(companyId: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
-/** Tworzy firmę demo danego rodzaju z danymi i przypisuje użytkownika jako właściciela. */
-export async function createDemoCompany(userId: string, kind: DemoKind, companyId = `demo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`) {
+type DemoRole = 'company_owner' | 'accountant'
+type TaxOverride = (typeof OFFICE_CLIENTS)[number]['override']
+
+/**
+ * Tworzy firmę demo danego rodzaju z danymi i przypisuje użytkownika: jako właściciela
+ * albo (demo biura rachunkowego) jako księgową tej firmy.
+ */
+export async function createDemoCompany(
+  userId: string,
+  kind: DemoCompanyKind,
+  companyId = `demo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+  opts: { role?: DemoRole; override?: TaxOverride } = {},
+) {
   const supabase = createServiceRoleClient()
   const ds = DEMO_DATA[kind]
   const info = DEMO_INFO[kind]
   const now = new Date().toISOString()
+  const role: DemoRole = opts.role ?? 'company_owner'
 
   // Firma (NIP losowy fikcyjny: w bazie NIP aktywnej firmy musi być unikalny)
   let nip = randomFakeNip()
@@ -124,8 +137,9 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
       postal_code: ds.company.postal,
       voivodeship: ds.company.voivodeship,
       legal_form: ds.company.legal_form,
-      tax_form: ds.company.tax_form,
-      accounting_records: ds.company.accounting_records,
+      tax_form: opts.override?.tax_form ?? ds.company.tax_form,
+      accounting_records: opts.override?.accounting_records ?? ds.company.accounting_records,
+      ryczalt_rate: opts.override?.ryczalt_rate ?? null,
       pkd_main: ds.company.pkd_main,
       vat_payer: true,
       status: 'active',
@@ -144,7 +158,7 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
   }
 
   try {
-    await seedCompany(supabase, companyId, userId, ds, nip, DEMO_LOGOS[kind] ?? null)
+    await seedCompany(supabase, companyId, userId, ds, nip, DEMO_LOGOS[kind] ?? null, role)
   } catch (e) {
     // Niepełna firma demo nie zostaje
     await purgeDemoCompany(companyId).catch(() => undefined)
@@ -153,7 +167,37 @@ export async function createDemoCompany(userId: string, kind: DemoKind, companyI
   return { companyId, name: ds.company.name }
 }
 
-async function seedCompany(supabase: Supa, companyId: string, userId: string, ds: DemoDataset, nip: string, logo: string | null) {
+/**
+ * Demo biura rachunkowego: kilka firm-klientów (OFFICE_CLIENTS), w każdej użytkownik jest księgową.
+ * Zwraca pierwszą firmę. Gdy coś się nie uda, usuwa już utworzone firmy.
+ */
+export async function createDemoOffice(userId: string): Promise<{ companyId: string; companyIds: string[] }> {
+  const ids: string[] = []
+  try {
+    for (const c of OFFICE_CLIENTS) {
+      const r = await createDemoCompany(userId, c.kind, undefined, { role: 'accountant', override: c.override })
+      ids.push(r.companyId)
+    }
+  } catch (e) {
+    for (const id of ids) await purgeDemoCompany(id).catch(() => undefined)
+    throw e
+  }
+  return { companyId: ids[0], companyIds: ids }
+}
+
+/** Czy użytkownik ma już demo biura rachunkowego (jest księgową w firmie demo). */
+export async function demoOfficeCompanyId(userId: string): Promise<string | null> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('company_id, companies!inner(is_demo)')
+    .eq('user_id', userId)
+    .eq('role', 'accountant')
+    .eq('companies.is_demo', true)
+    .limit(1)
+  return (data?.[0] as { company_id?: string } | undefined)?.company_id ?? null
+}
+
+async function seedCompany(supabase: Supa, companyId: string, userId: string, ds: DemoDataset, nip: string, logo: string | null, role: DemoRole) {
   const base = new Date()
   const today = day(0, base)
   const co = ds.company
@@ -162,8 +206,8 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     id: `cu-demo-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     company_id: companyId,
     user_id: userId,
-    role: 'company_owner',
-    is_primary_contact: true,
+    role,
+    is_primary_contact: role === 'company_owner',
   })
 
   await insert(supabase, 'invoice_settings', {
@@ -198,15 +242,18 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     status: 'active',
   })
 
-  // Kategorie kosztów i zakresy
+  // Kategorie kosztów i zakresy. Przy categoriesFromPkd: zestaw branżowy dobrany z kodu PKD (jak w nowej prawdziwej firmie).
   const catIds = new Map<string, string>()
+  const categories: { name: string; color?: string }[] = ds.categoriesFromPkd
+    ? categoriesForIndustry(industryForPkd(co.pkd_main))
+    : ds.categories.map(name => ({ name }))
   await insert(
     supabase,
     'invoice_categories',
-    ds.categories.map((name, i) => {
+    categories.map((c, i) => {
       const id = uuid()
-      catIds.set(name, id)
-      return { id, company_id: companyId, name, sort_order: i }
+      catIds.set(c.name, id)
+      return { id, company_id: companyId, name: c.name, ...(c.color ? { color: c.color } : {}), sort_order: ds.categoriesFromPkd ? (i + 1) * 10 : i }
     }),
   )
   if (ds.scopes?.length) {
@@ -867,9 +914,13 @@ export async function resetDemoCompany(companyId: string, userId: string): Promi
   const { data: c } = await supabase.from('companies').select('id, is_demo, demo_kind').eq('id', companyId).maybeSingle()
   const row = c as { is_demo?: boolean; demo_kind?: string } | null
   if (!row?.is_demo) throw new Error('To nie jest firma demo')
-  const kind = (row.demo_kind ?? 'budowlana') as DemoKind
+  const kind: DemoCompanyKind = isDemoCompanyKind(row.demo_kind) ? row.demo_kind : 'budowlana'
+  // Firma-klient z demo biura rachunkowego wraca z tą samą rolą (księgowa) i formą opodatkowania
+  const { data: link } = await supabase.from('company_users').select('role').eq('company_id', companyId).eq('user_id', userId).maybeSingle()
+  const role: DemoRole = (link as { role?: string } | null)?.role === 'accountant' ? 'accountant' : 'company_owner'
+  const override = role === 'accountant' ? OFFICE_CLIENTS.find(o => o.kind === kind)?.override : undefined
   await purgeDemoCompany(companyId)
-  await createDemoCompany(userId, kind, companyId)
+  await createDemoCompany(userId, kind, companyId, { role, override })
   return { companyId }
 }
 

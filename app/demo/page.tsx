@@ -63,7 +63,7 @@ export default function DemoPage() {
       }
       // Logowanie tym samym hasłem: zapisuje sesję w aplikacji tak jak zwykłe logowanie
       await login(form.email, form.password, '30d')
-      enterDemoCompany(j.user.id, j.companyId)
+      enterDemoCompany(j.user.id, j.companyId, j.accountant === true)
     } catch {
       setError('Brak połączenia. Spróbuj ponownie.')
       setBusy(false)
@@ -81,7 +81,7 @@ export default function DemoPage() {
       setBusy(false)
       return
     }
-    enterDemoCompany(currentUser.id, j.companyId)
+    enterDemoCompany(currentUser.id, j.companyId, j.accountant === true)
   }
 
   return (
@@ -119,7 +119,7 @@ export default function DemoPage() {
             Zobacz MiSKA <em>w firmie</em> takiej jak Twoja.
           </h1>
           <p className={d.lead}>
-            Wybierz branżę, zostaw kontakt i w kilka sekund wchodzisz jako właściciel firmy demo: faktury, bank, magazyn, oferty, pracownicy, auta i polisy.
+            Wybierz branżę, zostaw kontakt i w kilka sekund wchodzisz jako właściciel firmy demo: faktury, bank, magazyn, oferty, pracownicy, auta i polisy. Prowadzisz biuro rachunkowe? Wybierz „Biuro rachunkowe” i wejdź jako księgowa z kilkoma klientami.
           </p>
         </section>
 

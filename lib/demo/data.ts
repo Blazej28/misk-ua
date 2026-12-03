@@ -1,4 +1,4 @@
-import type { DemoKind } from './kinds'
+import type { DemoCompanyKind } from './kinds'
 
 /**
  * Fikcyjne dane dem. Wszystko jest wymyślone: nazwy firm i osób, adresy, kwoty.
@@ -161,7 +161,10 @@ export interface DemoDataset {
     phone: string
     bank: string
   }
+  /** Kategorie kosztów. Puste przy categoriesFromPkd (wtedy zestaw branżowy wg PKD, jak w prawdziwej nowej firmie). */
   categories: string[]
+  /** Kategorie dobierane automatycznie z kodu PKD firmy (lib/invoicing/industry-categories.ts) */
+  categoriesFromPkd?: boolean
   scopes?: string[]
   projects: DemoProject[]
   products: DemoProduct[]
@@ -888,4 +891,128 @@ const transport: DemoDataset = {
   ],
 }
 
-export const DEMO_DATA: Record<DemoKind, DemoDataset> = { budowlana, auto, kwiaciarnia, salon, transport }
+// ============================================================================
+// BIURO PODRÓŻY (agent turystyczny, PKD 79.11.A)
+// Kategorie kosztów nie są wpisane ręcznie: przy tworzeniu demo dobiera je PKD (zestaw „turystyka”).
+// ============================================================================
+const P_TOUR1: DemoParty = { name: 'Touroperator Lazurowe Wybrzeże Demo sp. z o.o.', nip: fakeNip(101), ...city('ul. Wakacyjna 10', '00-920', 'Warszawa'), email: 'agenci@lazurowe-demo.example.com' }
+const P_TOUR2: DemoParty = { name: 'Góry i Jeziora Travel Demo S.A.', nip: fakeNip(102), ...city('ul. Turystyczna 44', '00-921', 'Katowice'), email: 'rozliczenia@gory-jeziora.example.com' }
+const P_AUTOKAR: DemoParty = { name: 'Autokary Podróżnik Demo sp. z o.o.', nip: fakeNip(103), ...city('ul. Dworcowa 3', '00-922', 'Gdańsk') }
+const P_HOTEL: DemoParty = { name: 'Hotel Nad Zatoką Demo sp. z o.o.', nip: fakeNip(104), ...city('ul. Plażowa 1', '00-923', 'Sopot') }
+const P_UBEZP: DemoParty = { name: 'Ubezpieczenia w Podróży Demo TU S.A.', nip: fakeNip(105), ...city('ul. Polisowa 8', '00-924', 'Warszawa') }
+const P_SYSTEM: DemoParty = { name: 'Rezerwacje Online Demo sp. z o.o.', nip: fakeNip(106), ...city('ul. Serwerowa 2', '00-925', 'Wrocław') }
+const P_DRUK: DemoParty = { name: 'Drukarnia Katalogów Demo s.c.', nip: fakeNip(107), ...city('ul. Papiernicza 5', '00-926', 'Gdańsk') }
+const P_NAJEM: DemoParty = { name: 'Galeria Bałtycka Nieruchomości Demo sp. z o.o.', nip: fakeNip(108), ...city('ul. Handlowa 20', '00-927', 'Gdańsk') }
+const P_TEL: DemoParty = { name: 'Telefonia Komórkowa Demo S.A.', nip: fakeNip(17), ...city('ul. Antenowa 1', '00-956', 'Warszawa') }
+const P_BIURO: DemoParty = { name: 'Biuro Rachunkowe Liczydło sp. z o.o.', nip: fakeNip(18), ...city('ul. Bilansowa 3', '00-957', 'Łódź') }
+
+const P_FIRMA: DemoParty = { name: 'Bursztyn IT Demo sp. z o.o.', nip: fakeNip(110), ...city('ul. Programistów 12', '00-929', 'Gdynia'), email: 'hr@bursztyn-it.example.com' }
+const P_SZKOLA: DemoParty = { name: 'Szkoła Podstawowa nr 7 Demo w Gdańsku', nip: fakeNip(111), ...city('ul. Szkolna 7', '00-930', 'Gdańsk'), email: 'sekretariat@sp7-demo.example.com' }
+
+const turystyka: DemoDataset = {
+  company: {
+    name: 'Biuro Podróży Słoneczny Szlak Demo Marta Wiśniewska',
+    nip: fakeNip(6),
+    regon: '000000006',
+    street: 'ul. Długa 15/1',
+    postal: '00-931',
+    city: 'Gdańsk',
+    voivodeship: 'pomorskie',
+    legal_form: 'jdg',
+    tax_form: 'liniowy',
+    accounting_records: 'kpir',
+    pkd_main: '79.11.A',
+    email: 'rezerwacje@slonecznyszlak-demo.example.com',
+    phone: '+48 000 790 110',
+    bank: 'Bank Demo S.A.',
+  },
+  categories: [],
+  categoriesFromPkd: true,
+  projects: [],
+  products: [
+    { name: 'Prowizja agencyjna od sprzedaży imprez turystycznych', kind: 'service', unit: 'usł.', price: 1, vat: '23', category: 'Prowizje', description: 'Fakturowana organizatorowi turystyki za sprzedane imprezy' },
+    { name: 'Opłata rezerwacyjna (bilet lotniczy)', kind: 'service', unit: 'szt.', price: 60, vat: '23', category: 'Opłaty serwisowe' },
+    { name: 'Organizacja wyjazdu firmowego – usługa agenta', kind: 'service', unit: 'os.', price: 85, vat: '23', category: 'Wyjazdy firmowe' },
+    { name: 'Przygotowanie wycieczki szkolnej – usługa agenta', kind: 'service', unit: 'os.', price: 35, vat: '23', category: 'Wycieczki szkolne' },
+    { name: 'Wiza i dokumenty podróży – pomoc w załatwieniu', kind: 'service', unit: 'szt.', price: 120, vat: '23', category: 'Opłaty serwisowe' },
+    { name: 'Przewodnik po Polsce – katalog', kind: 'product', unit: 'szt.', price: 32, vat: '5', category: 'Akcesoria', stock: 40, minStock: 10, purchasePrice: 18 },
+    { name: 'Poduszka podróżna', kind: 'product', unit: 'szt.', price: 45, vat: '23', category: 'Akcesoria', stock: 6, minStock: 10, purchasePrice: 22 },
+    { name: 'Adapter do gniazdek uniwersalny', kind: 'product', unit: 'szt.', price: 39, vat: '23', category: 'Akcesoria', stock: 18, minStock: 8, purchasePrice: 17 },
+  ],
+  sales: [
+    // Prowizje od touroperatorów (co miesiąc)
+    { daysAgo: 60, buyer: P_TOUR1, paid: 'paid', lines: [{ name: 'Prowizja agencyjna – sprzedaż imprez (14 rezerwacji)', unit: 'usł.', qty: 1, price: 7840, vat: '23' }] },
+    { daysAgo: 30, buyer: P_TOUR1, paid: 'paid', lines: [{ name: 'Prowizja agencyjna – sprzedaż imprez (9 rezerwacji)', unit: 'usł.', qty: 1, price: 5210, vat: '23' }] },
+    { daysAgo: 2, buyer: P_TOUR1, paid: 'unpaid', dueDays: 21, lines: [{ name: 'Prowizja agencyjna – sprzedaż imprez (17 rezerwacji, oferty zimowe)', unit: 'usł.', qty: 1, price: 9460, vat: '23' }] },
+    { daysAgo: 58, buyer: P_TOUR2, paid: 'paid', lines: [{ name: 'Prowizja agencyjna – wyjazdy górskie (6 rezerwacji)', unit: 'usł.', qty: 1, price: 2380, vat: '23' }] },
+    { daysAgo: 28, buyer: P_TOUR2, paid: 'partial', dueDays: 30, lines: [{ name: 'Prowizja agencyjna – ferie zimowe (11 rezerwacji)', unit: 'usł.', qty: 1, price: 4120, vat: '23' }] },
+    // Wyjazd integracyjny i wycieczka szkolna (usługa agenta)
+    { daysAgo: 40, buyer: P_FIRMA, paid: 'paid', lines: [{ name: 'Organizacja wyjazdu integracyjnego – Zakopane, 42 os.', unit: 'os.', qty: 42, price: 85, vat: '23' }] },
+    { daysAgo: 12, buyer: P_SZKOLA, paid: 'unpaid', dueDays: 14, lines: [{ name: 'Przygotowanie wycieczki szkolnej – Kraków i Wieliczka, 48 os.', unit: 'os.', qty: 48, price: 35, vat: '23' }] },
+    // Klienci indywidualni
+    { daysAgo: 33, buyer: null, buyerPerson: 'Katarzyna Przykładowa', paid: 'paid', method: 'card', lines: [{ name: 'Opłata rezerwacyjna (bilet lotniczy)', unit: 'szt.', qty: 4, price: 60, vat: '23' }] },
+    { daysAgo: 16, buyer: null, buyerPerson: 'Paweł Testowy', paid: 'paid', method: 'cash', lines: [{ name: 'Wiza i dokumenty podróży – pomoc w załatwieniu', unit: 'szt.', qty: 2, price: 120, vat: '23' }, { name: 'Adapter do gniazdek uniwersalny', unit: 'szt.', qty: 2, price: 39, vat: '23' }] },
+    { daysAgo: 1, buyer: P_FIRMA, paid: 'unpaid', draft: true, lines: [{ name: 'Organizacja wyjazdu firmowego – Malta, 18 os.', unit: 'os.', qty: 18, price: 85, vat: '23' }] },
+  ],
+  purchases: [
+    { daysAgo: 62, seller: P_NAJEM, title: 'Najem lokalu biura w galerii – miesiąc', net: 4200, vat: '23', category: 'Najem i leasing', paid: true },
+    { daysAgo: 60, seller: P_SYSTEM, title: 'System rezerwacyjny – abonament i opłaty za rezerwacje', net: 890, vat: '23', category: 'Systemy rezerwacyjne i prowizje', paid: true },
+    { daysAgo: 57, seller: P_TEL, title: 'Abonament telefoniczny i internet', net: 249, vat: '23', category: 'Media i telekomunikacja', paid: true },
+    { daysAgo: 55, seller: P_BIURO, title: 'Usługi księgowe i kadry', net: 900, vat: '23', category: 'Księgowość i usługi prawne', paid: true },
+    { daysAgo: 48, seller: P_DRUK, title: 'Katalogi „Zima 2026/27” – 2000 szt.', net: 3600, vat: '23', category: 'Katalogi i materiały reklamowe', paid: true },
+    { daysAgo: 44, seller: P_AUTOKAR, title: 'Autokar Gdynia – Zakopane – Gdynia, wyjazd Bursztyn IT', net: 9800, vat: '8', category: 'Bilety lotnicze, autokarowe i promowe', paid: true },
+    { daysAgo: 43, seller: P_HOTEL, title: 'Noclegi z wyżywieniem – wyjazd integracyjny 42 os.', net: 24150, vat: '8', category: 'Noclegi i wyżywienie dla klientów', paid: true },
+    { daysAgo: 42, seller: P_UBEZP, title: 'Ubezpieczenie KL i NNW uczestników – 42 os.', net: 1260, vat: 'zw', category: 'Ubezpieczenia podróżne klientów', paid: true },
+    { daysAgo: 32, seller: P_NAJEM, title: 'Najem lokalu biura w galerii – miesiąc', net: 4200, vat: '23', category: 'Najem i leasing', paid: true },
+    { daysAgo: 30, seller: P_SYSTEM, title: 'System rezerwacyjny – abonament i opłaty za rezerwacje', net: 940, vat: '23', category: 'Systemy rezerwacyjne i prowizje', paid: true },
+    { daysAgo: 27, seller: P_TEL, title: 'Abonament telefoniczny i internet', net: 249, vat: '23', category: 'Media i telekomunikacja', paid: true },
+    { daysAgo: 25, seller: P_BIURO, title: 'Usługi księgowe i kadry', net: 900, vat: '23', category: 'Księgowość i usługi prawne', paid: true },
+    { daysAgo: 20, seller: P_TOUR2, title: 'Wyjazd studyjny dla agentów – Tatry (2 os.)', net: 1100, vat: '23', category: 'Wyjazdy studyjne (famtripy)', paid: true },
+    { daysAgo: 9, seller: P_AUTOKAR, title: 'Autokar Gdańsk – Kraków – Gdańsk, wycieczka SP 7 (zaliczka)', net: 6400, vat: '8', category: 'Bilety lotnicze, autokarowe i promowe', paid: false, dueDays: 14 },
+    { daysAgo: 3, seller: P_NAJEM, title: 'Najem lokalu biura w galerii – miesiąc', net: 4200, vat: '23', category: 'Najem i leasing', paid: false, review: 'new', dueDays: 10 },
+    { daysAgo: 1, seller: P_SYSTEM, title: 'System rezerwacyjny – abonament i opłaty za rezerwacje', net: 1020, vat: '23', category: 'Systemy rezerwacyjne i prowizje', paid: false, review: 'new', dueDays: 14 },
+  ],
+  offers: [
+    { daysAgo: 6, title: 'Wyjazd firmowy – Malta, 4 dni, 18 osób', status: 'sent', buyer: P_FIRMA, lines: [
+      { name: 'Organizacja wyjazdu firmowego – usługa agenta', unit: 'os.', qty: 18, price: 85, vat: '23' },
+      { name: 'Opłata rezerwacyjna (bilet lotniczy)', unit: 'szt.', qty: 18, price: 60, vat: '23' },
+    ], notes: 'Cena imprezy u organizatora: 3 450 zł/os. (przelot, hotel 4*, śniadania i kolacje, transfery). Zaliczka 30% przy podpisaniu umowy.' },
+    { daysAgo: 25, title: 'Wycieczka szkolna Kraków i Wieliczka, 3 dni', status: 'accepted', buyer: P_SZKOLA, lines: [
+      { name: 'Przygotowanie wycieczki szkolnej – usługa agenta', unit: 'os.', qty: 48, price: 35, vat: '23' },
+    ], notes: 'Autokar, 2 noclegi w hostelu, przewodnik, bilety do kopalni soli. Ubezpieczenie NNW w cenie.' },
+    { daysAgo: 2, title: 'Wyjazd integracyjny – Mazury, weekend', status: 'draft', buyer: { name: 'Pracownia Architektoniczna Kreska', nip: fakeNip(26), ...city('ul. Projektantów 6', '00-964', 'Łódź') }, lines: [
+      { name: 'Organizacja wyjazdu firmowego – usługa agenta', unit: 'os.', qty: 25, price: 85, vat: '23' },
+    ] },
+  ],
+  protocols: [],
+  workers: [
+    { first: 'Joanna', last: 'Malinowska', position: 'Konsultantka ds. turystyki', kind: 'employment_contract', gross: 5600, startDaysAgo: 720 },
+    { first: 'Bartosz', last: 'Lewandowski', position: 'Specjalista ds. wyjazdów firmowych', kind: 'employment_contract', gross: 6200, startDaysAgo: 410 },
+    { first: 'Natalia', last: 'Kowal', position: 'Pilotka wycieczek', kind: 'civil_law', hourly: 45, startDaysAgo: 90, endInDays: 120 },
+  ],
+  vehicles: [
+    { registration: 'GD 7DEMO', make: 'Skoda', model: 'Superb Combi', year: 2023, vin: 'TMBDEM00000000011', fuel: 'petrol', odometer: 41200, inspectionInDays: 75, driver: 'Bartosz Lewandowski' },
+  ],
+  policies: [
+    { number: 'KOM/2026/790011', type: 'oc_auto', insurer: 'Ochrona Demo TUiR S.A.', object: 'Skoda Superb GD 7DEMO (wyjazdy do klientów i hoteli)', vehicle: 0, startDaysAgo: 120, premium: 2350, frequency: 'annual' },
+    { number: 'GT/2026/554410', type: 'other', insurer: 'TU Gwarancje Turystyczne Demo S.A.', object: 'Gwarancja ubezpieczeniowa agenta turystycznego (wpis do rejestru)', startDaysAgo: 340, endInDays: 25, premium: 2400, frequency: 'annual', agent: 'Agencja Ubezpieczeń Demo, Anna Polisowa', notes: 'Przedłużyć przed końcem okresu, inaczej marszałek województwa wykreśli biuro z rejestru.' },
+    { number: 'OC/2026/779120', type: 'oc_firm', insurer: 'TU Bezpieczna Demo S.A.', object: 'OC działalności agenta turystycznego', startDaysAgo: 150, premium: 1100, frequency: 'annual' },
+    { number: 'MAJ/2026/112045', type: 'property', insurer: 'Ochrona Demo TUiR S.A.', object: 'Wyposażenie biura w galerii (komputery, meble)', startDaysAgo: 200, premium: 640, frequency: 'annual' },
+  ],
+  bankExtras: [
+    // Wpłaty klientów za imprezy i przekazanie ich organizatorom (agent tylko pośredniczy)
+    { daysAgo: 38, amount: 13800, name: 'Anna i Piotr Przykładowi', title: 'Wpłata za imprezę LW/2026/4410 – Wyspy Kanaryjskie' },
+    { daysAgo: 37, amount: -13800, name: P_TOUR1.name, title: 'Przekazanie wpłaty klienta – rezerwacja LW/2026/4410' },
+    { daysAgo: 14, amount: 6240, name: 'Szkoła Podstawowa nr 7 Demo w Gdańsku', title: 'Zaliczka za wycieczkę Kraków – Wieliczka' },
+    { daysAgo: 8, amount: 9150, name: 'Ewa Testowa', title: 'Wpłata za ferie – rezerwacja GJ/2026/0318' },
+    { daysAgo: 7, amount: -9150, name: P_TOUR2.name, title: 'Przekazanie wpłaty klienta – rezerwacja GJ/2026/0318' },
+    { daysAgo: 50, amount: -2410, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 20, amount: -2410, name: 'ZUS', title: 'Składki ZUS za poprzedni miesiąc' },
+    { daysAgo: 49, amount: -10120, name: 'Wynagrodzenia', title: 'Wypłaty pracowników za poprzedni miesiąc' },
+    { daysAgo: 19, amount: -10120, name: 'Wynagrodzenia', title: 'Wypłaty pracowników za poprzedni miesiąc' },
+    { daysAgo: 30, amount: -29, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+    { daysAgo: 0, amount: -29, name: 'Bank Demo S.A.', title: 'Opłata za prowadzenie rachunku' },
+  ],
+}
+
+export const DEMO_DATA: Record<DemoCompanyKind, DemoDataset> = { budowlana, auto, kwiaciarnia, salon, transport, turystyka }

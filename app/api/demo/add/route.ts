@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireDemoOwner } from '@/lib/demo/api'
 import { requireUser } from '@/lib/auth/company-access'
 import { isDemoKind } from '@/lib/demo/kinds'
-import { createDemoCompany } from '@/lib/demo/server'
+import { createDemoCompany, createDemoOffice, demoOfficeCompanyId } from '@/lib/demo/server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -20,16 +20,31 @@ export async function POST(request: NextRequest) {
   const g = await requireDemoOwner(u.user.id)
   if ('error' in g) return g.error
   const supabase = createServiceRoleClient()
+  if (body.kind === 'biuro') {
+    // Demo biura rachunkowego: firmy-klienci, w których osoba jest księgową
+    const existing = await demoOfficeCompanyId(g.userId)
+    if (existing) return NextResponse.json({ success: true, companyId: existing, accountant: true, existed: true })
+    try {
+      const r = await createDemoOffice(g.userId)
+      await supabase.from('demo_leads').update({ last_seen_at: new Date().toISOString() }).eq('user_id', g.userId)
+      return NextResponse.json({ success: true, companyId: r.companyId, accountant: true })
+    } catch (e) {
+      console.error('[demo/add biuro]', (e as Error).message)
+      return NextResponse.json({ error: 'Nie udało się przygotować demo. Spróbuj ponownie.' }, { status: 500 })
+    }
+  }
+  const kind = body.kind
   const { data: own } = await supabase
     .from('company_users')
     .select('company_id, companies!inner(id, is_demo, demo_kind)')
     .eq('user_id', g.userId)
     .eq('companies.is_demo', true)
-    .eq('companies.demo_kind', body.kind)
+    .eq('companies.demo_kind', kind)
+    .eq('role', 'company_owner')
     .limit(1)
   if (own && own.length) return NextResponse.json({ success: true, companyId: own[0].company_id, existed: true })
   try {
-    const r = await createDemoCompany(g.userId, body.kind)
+    const r = await createDemoCompany(g.userId, kind)
     await supabase.from('demo_leads').update({ last_seen_at: new Date().toISOString() }).eq('user_id', g.userId)
     return NextResponse.json({ success: true, companyId: r.companyId })
   } catch (e) {
