@@ -23,6 +23,9 @@ export interface ProjectRow {
   status: 'active' | 'finished' | 'settled'
   totals: { count: number; gross: number; paid: number; remainingNow: number; retention: number; retentionHeld: number; remaining: number; overdue: number; overdueCount: number }
   costs?: { count: number; net: number; gross: number; unpaid: number }
+  /** Wydatki bez faktur (projekty poza księgami) */
+  expenses?: { count: number; total: number }
+  off_books?: boolean
 }
 
 export const PROJECT_STATUS: Record<string, string> = {
@@ -145,15 +148,27 @@ export function ProjectsList({ companyId }: { companyId: string }) {
                     <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline" onClick={e => e.stopPropagation()}>
                       {p.name}
                     </Link>
+                    {p.off_books && (
+                      <span className="ml-2 whitespace-nowrap rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">
+                        poza księgami
+                      </span>
+                    )}
                     {p.buyer_name && <p className="text-xs text-muted-foreground">{p.buyer_name}</p>}
                   </td>
                   <td className="px-3 py-2">{p.totals.count}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.gross)}</td>
                   <td
                     className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
-                    title={p.costs?.count ? `${p.costs.count} faktur kosztowych, netto ${money(p.costs.net)}` : undefined}
+                    title={
+                      [
+                        p.costs?.count ? `${p.costs.count} faktur kosztowych, netto ${money(p.costs.net)}` : null,
+                        p.expenses?.count ? `${p.expenses.count} wydatków bez faktur: ${money(p.expenses.total)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
                   >
-                    {p.costs?.count ? money(p.costs.gross) : '—'}
+                    {p.costs?.count || p.expenses?.count ? money((p.costs?.gross ?? 0) + (p.expenses?.total ?? 0)) : '—'}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(p.totals.remainingNow)}</td>
                   <td

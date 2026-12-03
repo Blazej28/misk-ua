@@ -19,7 +19,56 @@ export interface Project {
   reminder_sent_at: string | null
   status: 'active' | 'finished' | 'settled'
   notes: string | null
+  /** Projekt prywatny, poza księgami firmy (np. remont własnego domu): wydatki bez faktur */
+  off_books?: boolean
   created_at: string
+}
+
+export interface ProjectExpense {
+  id: string
+  project_id: string
+  expense_date: string
+  title: string
+  contractor: string | null
+  payment_method: 'cash' | 'transfer' | 'card' | 'other' | null
+  amount: number
+  notes: string | null
+  created_at: string
+}
+
+/** Wydatki bez faktur (projekty poza księgami). */
+export async function projectExpenses(projectIds: string[]): Promise<ProjectExpense[]> {
+  if (!projectIds.length) return []
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase
+    .from('project_expenses')
+    .select('id, project_id, expense_date, title, contractor, payment_method, amount, notes, created_at')
+    .in('project_id', projectIds)
+    .order('expense_date', { ascending: true })
+    .order('created_at', { ascending: true })
+  return ((data ?? []) as ProjectExpense[]).map(e => ({ ...e, amount: Number(e.amount) || 0 }))
+}
+
+export function expenseTotals(expenses: Pick<ProjectExpense, 'amount'>[]) {
+  return { count: expenses.length, total: round2(expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0)) }
+}
+
+const PAYMENT_METHODS = ['cash', 'transfer', 'card', 'other'] as const
+
+/** Pola wydatku z body żądania; null, gdy brak opisu albo kwoty. */
+export function expenseFields(body: Record<string, unknown>) {
+  const title = textOrNull(body.title, 300)
+  const amount = round2(Number(String(body.amount ?? '').replace(/\s/g, '').replace(',', '.')))
+  if (!title || !Number.isFinite(amount) || amount <= 0) return null
+  const pm = String(body.payment_method ?? '')
+  return {
+    title,
+    amount,
+    expense_date: dateOrNull(body.expense_date) ?? new Date().toISOString().slice(0, 10),
+    contractor: textOrNull(body.contractor, 200),
+    payment_method: (PAYMENT_METHODS as readonly string[]).includes(pm) ? pm : null,
+    notes: textOrNull(body.notes, 1000),
+  }
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -49,6 +98,7 @@ export function projectFields(body: Record<string, unknown>) {
     retention_due_date: end_date && (reminder_years || reminder_months) ? addYearsMonths(end_date, reminder_years, reminder_months) : null,
     status: ['active', 'finished', 'settled'].includes(String(body.status)) ? String(body.status) : 'active',
     notes: textOrNull(body.notes, 2000),
+    off_books: body.off_books === true,
   }
 }
 

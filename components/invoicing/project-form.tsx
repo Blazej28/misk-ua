@@ -21,6 +21,8 @@ export interface ProjectFormValues {
   reminder_months: string
   status: 'active' | 'finished' | 'settled'
   notes: string
+  /** Projekt prywatny, poza księgami firmy (wydatki bez faktur) */
+  off_books: boolean
 }
 
 export const emptyProject: ProjectFormValues = {
@@ -35,6 +37,7 @@ export const emptyProject: ProjectFormValues = {
   reminder_months: '0',
   status: 'active',
   notes: '',
+  off_books: false,
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,6 +54,7 @@ export function projectToForm(p: any): ProjectFormValues {
     reminder_months: String(p.reminder_months ?? 0),
     status: p.status ?? 'active',
     notes: p.notes ?? '',
+    off_books: !!p.off_books,
   }
 }
 
@@ -107,6 +111,21 @@ export function ProjectForm({
         <Label>Nazwa projektu</Label>
         <Input required value={v.name} onChange={set('name')} placeholder="np. Budynek biurowy ul. Leśna 5" />
       </div>
+      <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm sm:col-span-2">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4"
+          checked={v.off_books}
+          onChange={e => setV(prev => ({ ...prev, off_books: e.target.checked }))}
+        />
+        <span>
+          <span className="font-medium">Projekt prywatny – poza księgami</span>
+          <span className="block text-xs text-muted-foreground">
+            Np. remont własnego domu. Wydatki wpisujesz ręcznie, bez faktur; nic nie trafia do KPiR, VAT ani kosztów firmy.
+          </span>
+        </span>
+      </label>
+      {!v.off_books && <>
       <div className="space-y-1">
         <Label>Zamawiający</Label>
         <Input value={v.buyer_name} onChange={set('buyer_name')} />
@@ -125,6 +144,7 @@ export function ProjectForm({
           <Input inputMode="decimal" value={v.retention_percent} onChange={set('retention_percent')} placeholder="np. 5" />
         </div>
       )}
+      </>}
       <div className="space-y-1">
         <Label>Data rozpoczęcia</Label>
         <Input type="date" value={v.start_date} onChange={set('start_date')} />
@@ -133,7 +153,7 @@ export function ProjectForm({
         <Label>Data zakończenia (odbioru)</Label>
         <Input type="date" value={v.end_date} onChange={set('end_date')} />
       </div>
-      {retentionOn && <div className="space-y-1 sm:col-span-2">
+      {retentionOn && !v.off_books && <div className="space-y-1 sm:col-span-2">
         <Label>Przypomnij o zwrocie kaucji po</Label>
         <div className="flex items-center gap-2">
           <Input className="w-20" type="number" min={0} value={v.reminder_years} onChange={set('reminder_years')} />

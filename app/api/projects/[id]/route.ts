@@ -5,7 +5,9 @@ import { paymentSummary, toTarget, TARGET_COLUMNS, parseRef } from '@/lib/invoic
 import {
   assignInvoiceToProject,
   costTotals,
+  expenseTotals,
   projectCosts,
+  projectExpenses,
   projectFields,
   projectInvoices,
   projectTotals,
@@ -31,7 +33,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const g = await guardCompany(p.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const [invoices, costs] = await Promise.all([projectInvoices([id]), projectCosts([id])])
+  const [invoices, costs, expenses] = await Promise.all([projectInvoices([id]), projectCosts([id]), projectExpenses([id])])
   const [app, ksef] = await Promise.all([
     supabase
       .from('sales_invoices')
@@ -58,7 +60,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   // (tylko dla osób z dostępem do „Pracownicy na budowach” – Księgowa domyślnie ich nie widzi)
   const seesJournal = !(await guardCompany(p.company_id, undefined, 'site_workers', 'site_workers')).error
   const journal = seesJournal ? ((await journalCostTotals([id])).get(id) ?? null) : null
-  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), journal, available })
+  return NextResponse.json({ project: p, invoices, totals: projectTotals(invoices), costs, costTotals: costTotals(costs), expenses, expenseTotals: expenseTotals(expenses), journal, available })
 }
 
 /**

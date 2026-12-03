@@ -17,6 +17,7 @@ import { projectStatusLabel } from '@/components/invoicing/projects-list'
 import { useModuleEnabled, useSiteWorkersVisible } from '@/lib/use-company-access'
 import { ProjectContracts } from '@/components/invoicing/project-contracts'
 import { SiteJournal } from '@/components/site-workers/site-journal'
+import { ProjectExpenses, type ProjectExpenseRow } from '@/components/invoicing/project-expenses'
 
 interface Summary {
   gross: number
@@ -49,6 +50,8 @@ interface Data {
   available: Inv[]
   costs: Cost[]
   costTotals: { count: number; net: number; gross: number; unpaid: number }
+  expenses?: ProjectExpenseRow[]
+  expenseTotals?: { count: number; total: number }
   journal?: { laborEstimate: number; receipts: number; hours: number } | null
 }
 interface Cost {
@@ -123,6 +126,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const t = data.totals
   const ct = data.costTotals ?? { count: 0, net: 0, gross: 0, unpaid: 0 }
   const jr = data.journal ?? null
+  const offBooks = !!p.off_books
+  const expenses = data.expenses ?? []
+  const et = data.expenseTotals ?? { count: 0, total: 0 }
   // Do kosztów wchodzą tylko rachunki z dziennika; robocizna z godzin jest szacunkowa (oficjalnie: Kadry / faktura podwykonawcy)
   const journalCost = jr ? jr.receipts : 0
 
@@ -139,10 +145,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             <h1 className="text-2xl font-bold">{p.name}</h1>
             <p className="text-sm text-muted-foreground">
               {[p.buyer_name, p.buyer_nip && `NIP ${p.buyer_nip}`, p.contract_number && `umowa ${p.contract_number}`].filter(Boolean).join(' · ') ||
-                'Bez danych zamawiającego'}
+                (offBooks ? 'Projekt prywatny, poza księgami firmy' : 'Bez danych zamawiającego')}
             </p>
             <div className="mt-1 flex flex-wrap gap-2">
               <Badge variant="outline">{projectStatusLabel(p.status, retentionOn)}</Badge>
+              {offBooks && <Badge className="bg-violet-500/15 text-violet-700 hover:bg-violet-500/15 dark:text-violet-300">poza księgami</Badge>}
               {p.end_date && <Badge variant="secondary">zakończenie {p.end_date}</Badge>}
               {retentionOn && p.retention_due_date && <Badge variant="secondary">zwrot kaucji {p.retention_due_date}</Badge>}
               {retentionOn && p.retention_percent && <Badge variant="secondary">kaucja {p.retention_percent}%</Badge>}
@@ -190,7 +197,19 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
+      {offBooks && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label="Wydano razem" value={money(et.total + ct.gross + journalCost)} tone="primary" hint={`${et.count} wydatków bez faktur${ct.count ? ` + ${ct.count} faktur` : ''}`} />
+          {(['cash', 'transfer', 'card'] as const).map(m => {
+            const sum = expenses.filter(e => e.payment_method === m).reduce((s, e) => s + Number(e.amount), 0)
+            return sum > 0 ? <Stat key={m} label={m === 'cash' ? 'Gotówką' : m === 'transfer' ? 'Przelewem' : 'Kartą'} value={money(sum)} /> : null
+          })}
+        </div>
+      )}
+
+      {offBooks && <ProjectExpenses projectId={id} expenses={expenses} total={et.total} onChanged={load} />}
+
+      {(!offBooks || t.count > 0) && <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
@@ -239,11 +258,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             </tr>
           </tbody>
         </table>
-      </div>
+      </div>}
 
-      <ProjectContracts projectId={id} companyId={p.company_id} endDate={p.end_date ?? null} onChanged={load} />
+      {!offBooks && <ProjectContracts projectId={id} companyId={p.company_id} endDate={p.end_date ?? null} onChanged={load} />}
 
-      <div className="space-y-3">
+      {(!offBooks || data.invoices.length > 0) && <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Faktury w projekcie</h2>
           <Button
@@ -326,10 +345,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             ? 'Wpłaty (także częściowe), kaucję i protokół przerobowy dodajesz w karcie każdej faktury. Faktura dołączona do projektu z ustawionym procentem kaucji dostaje kaucję wyliczoną automatycznie.'
             : 'Wpłaty (także częściowe) i protokół przerobowy dodajesz w karcie każdej faktury.'}
         </p>
-      </div>
+      </div>}
 
-      <div className="space-y-3">
-        <h2 className="font-semibold">Koszty projektu</h2>
+      {(!offBooks || data.costs.length > 0) && <div className="space-y-3">
+        <h2 className="font-semibold">{offBooks ? 'Faktury kosztowe' : 'Koszty projektu'}</h2>
         {data.costs.length === 0 ? (
           <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
             Brak kosztów. Fakturę zakupową przypiszesz do projektu na liście Zakupy albo w jej podglądzie. Bez projektu zostaje kosztem ogólnym.
@@ -409,7 +428,9 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             </table>
           </div>
         )}
-      </div>
+      </div>}
+
+      {!offBooks && expenses.length > 0 && <ProjectExpenses projectId={id} expenses={expenses} total={et.total} onChanged={load} />}
 
       {siteWorkersOn && (
         <div className="space-y-3">
@@ -423,11 +444,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      {!offBooks && <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Zapłacono" value={money(t.paid)} />
         <Stat
           label="Wynik (sprzedaż − koszty, brutto)"
-          value={money(t.gross - ct.gross - journalCost)}
+          value={money(t.gross - ct.gross - journalCost - et.total)}
           hint={ct.unpaid > 0 ? `koszty do zapłaty: ${money(ct.unpaid)}` : undefined}
         />
         {jr && jr.hours > 0 && (
@@ -437,7 +458,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             hint={`${jr.hours} h zaakceptowanych × stawki. Nieoficjalnie – nie wchodzi do kosztów; oficjalne kwoty ustalają Kadry albo faktura podwykonawcy.`}
           />
         )}
-      </div>
+      </div>}
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
